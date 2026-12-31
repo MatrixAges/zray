@@ -1,0 +1,74 @@
+import childProcess from "std:child_process"
+import { TerminationKind } from "std:child_process"
+import encoding from "std:encoding"
+import path from "std:path"
+import strings from "std:string"
+
+export type Input = { root: string, ref: string }
+
+export type Output = { files: string[], error_msg: string }
+
+export default function (in: Input): Output {
+    const [err, res] = try childProcess.spawnSync({
+        command: "git",
+        args: [
+            "-C",
+            in.root,
+            "diff",
+            "--name-only",
+            in.ref
+        ],
+        max_stdout_bytes: 4194304,
+        max_stderr_bytes: 1048576
+    })
+
+    if (err.is_not_null) {
+        return {
+            files: [],
+            error_msg: `error: failed to run git diff for ref: ${in.ref}\n`
+        }
+    }
+
+    if (res.kind != TerminationKind.Exited || res.code.is_not_zero) {
+        const [e, text] = try encoding.decodeUtf8(res.stderr)
+
+        if (e.is_not_null) {
+            return {
+                files: [],
+                error_msg: `error: git diff failed for ref '${in.ref}': \n`
+            }
+        }
+
+        return {
+            files: [],
+            error_msg: `error: git diff failed for ref '${in.ref}': ${text}\n`
+        }
+    }
+
+    const [out_err, out_text] = try encoding.decodeUtf8(res.stdout)
+
+    if (out_err.is_not_null) {
+        return { files: [], error_msg: "error: git diff output is not valid UTF-8\n" }
+    }
+
+    const raw_lines = strings.lines(out_text)
+    const empty_files: string[] = []
+
+    const files = loop({ i: 0, out: empty_files }, {
+        while: s => s.i < raw_lines.length,
+        next: s => {
+            const line = raw_lines[s.i].trimmed
+
+            if (line.is_not_empty) {
+                const full = strings.replaceAll(path.join([in.root, line]), "\\", "/")
+
+                s.out = s.out.push(full).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return { files, error_msg: "" }
+}

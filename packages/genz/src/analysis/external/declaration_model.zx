@@ -1,7 +1,6 @@
-import type { AstWriter } from "ast_rows"
 import type { Table as Signatures } from "core/signature_table/model"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 import type { Input as Body } from "./model"
 
 export type Rows = Signatures.Pick(
@@ -11,22 +10,10 @@ export type Rows = Signatures.Pick(
     "external"
 )
 
-export type Source = {
-    frame: Lowering,
-    writer: AstWriter,
-    signatures: Rows,
-    id: u32
-}
+export type Source = { emit: EmitState, signatures: Rows, id: u32 }
 
-export type Declaration = Source & {
-    types: Table,
-    aliases: u8[][],
-    exported: bool
-}
+export type Declaration = Source & { types: Table, aliases: u8[][], exported: bool }
 
-export type Published = {
-    span: u64,
-    uses_allocator: bool
-}
+export type Published = { emit: EmitState, span: u64, uses_allocator: bool }
 
 export type Call = Body.Omit("bases")

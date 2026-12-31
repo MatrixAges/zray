@@ -12,11 +12,7 @@ export type BindingsState = {
     part_index: u32[]
 }
 
-export type Input = {
-    control: Control,
-    root_block: u32,
-    symbol_count: u64
-}
+export type Input = { control: Control, root_block?: u32, symbol_count: u64 }
 
 export type Output = BindingsState
 
@@ -46,7 +42,7 @@ export default function (in: Input): Output {
     })
 
     return loop({
-        blocks: [in.root_block],
+        blocks: [in.root_block ?? zero_u32],
         is_local: init.is_local,
         has_rhs: init.has_rhs,
         rhs: init.rhs,
@@ -63,8 +59,12 @@ export default function (in: Input): Output {
 
             if (blk_opt.is_not_null) {
                 const blk: u64 = blk_opt
-                const first: u64 = in.control.block_first[blk]
-                const end = first + in.control.block_count[blk]
+                const flat = in.root_block.is_null
+                const first: u64 = flat ? 0 : in.control.block_first[blk]
+                const end = match {
+                    flat => in.control.statement_kinds.length,
+                    _ => first + in.control.block_count[blk]
+                }
 
                 b = loop({
                     pos: first,
@@ -90,10 +90,17 @@ export default function (in: Input): Output {
                                 s.has_rhs[sym] = true
                                 s.rhs[sym] = in.control.constant_values[pl]
                             }
+                        } else if (sk == StatementKind.MutBind) {
+                            const sym: u64 = in.control.mut_bind_symbols[pl]
+
+                            if (sym < in.symbol_count) {
+                                s.is_local[sym] = true
+                                s.has_rhs[sym] = true
+                                s.rhs[sym] = in.control.mut_bind_values[pl]
+                            }
                         } else if (sk == StatementKind.Destructure) {
                             const df: u64 = in.control.destructure_first[pl]
-                            const de = df +
-                                in.control.destructure_count[pl]
+                            const de = df + in.control.destructure_count[pl]
                             const dv = in.control.destructure_values[pl]
 
                             const dest_out = loop({
@@ -109,10 +116,7 @@ export default function (in: Input): Output {
                                 next: d => {
                                     const ds = in.control.destructure_symbols[d.p]
 
-                                    if (
-                                        ds.is_not_null &&
-                                            ds < in.symbol_count
-                                    ) {
+                                    if (ds.is_not_null && ds < in.symbol_count) {
                                         const dsi: u64 = ds
 
                                         d.is_local[dsi] = true
@@ -133,8 +137,7 @@ export default function (in: Input): Output {
                             s.part_index = dest_out.part_index
                         } else if (sk == StatementKind.Parallel) {
                             const pf: u64 = in.control.parallel_first[pl]
-                            const pe = pf +
-                                in.control.parallel_count[pl]
+                            const pe = pf + in.control.parallel_count[pl]
 
                             const po = loop({
                                 p: pf,
@@ -146,10 +149,7 @@ export default function (in: Input): Output {
                                 next: d => {
                                     const ps = in.control.parallel_symbols[d.p]
 
-                                    if (
-                                        ps.is_not_null &&
-                                            ps < in.symbol_count
-                                    ) {
+                                    if (ps.is_not_null && ps < in.symbol_count) {
                                         const psi: u64 = ps
 
                                         d.is_local[psi] = true
@@ -165,19 +165,15 @@ export default function (in: Input): Output {
                             s.is_local = po.is_local
                             s.has_rhs = po.has_rhs
                             s.rhs = po.rhs
-                        } else if (sk == StatementKind.Branch) {
+                        } else if (!flat && sk == StatementKind.Branch) {
                             s.blocks =
                                 s.blocks.push(in.control.branch_yes[pl]).value
                             s.blocks = s.blocks.push(in.control.branch_no[pl]).value
-                        } else if (sk == StatementKind.Switch) {
+                        } else if (!flat && sk == StatementKind.Switch) {
                             const cf: u64 = in.control.selection_first[pl]
-                            const ce = cf +
-                                in.control.selection_count[pl]
+                            const ce = cf + in.control.selection_count[pl]
 
-                            s.blocks = loop({
-                                c: cf,
-                                blocks: s.blocks
-                            }, {
+                            s.blocks = loop({ c: cf, blocks: s.blocks }, {
                                 while: sw => sw.c < ce,
                                 next: sw => {
                                     sw.blocks = sw.blocks.push(

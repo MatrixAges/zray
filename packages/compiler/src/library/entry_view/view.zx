@@ -3,10 +3,7 @@ import type { FunctionBodyRow } from "memory/columns"
 import type { Body } from "../../zx/modules/entry_body/model"
 import type { Initializer } from "./model"
 
-export type Input = {
-    body: Body,
-    initializer?: Initializer
-}
+export type Input = { body: Body, initializer?: Initializer }
 
 export type Output = FunctionBodyRow
 
@@ -26,6 +23,7 @@ export default function (in: Input): Output {
         input_types: body.input_type,
         output_types: body.output_type,
         ownership: body.ownership,
+        mut_masks: body.mut_mask,
         store_modes: initializer.is_not_null ? initializer.store_mode : body.store_mode,
         contracts: body.contracts,
         symbols: body.symbols,

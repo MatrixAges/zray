@@ -3,19 +3,13 @@ import space from "./space"
 
 import type { Cursor as Input } from "./model"
 
-export type Output = {
-    kind: Kind,
-    offset: u64
-}
+export type Output = { kind: Kind, offset: u64 }
 
 export default function (in: Input): Output {
     const offset = space(in)
 
     if (offset == in.source.length) {
-        return {
-            kind: Kind.End,
-            offset
-        }
+        return { kind: Kind.End, offset }
     }
 
     const byte = in.source[offset]

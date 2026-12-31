@@ -1,8 +1,8 @@
 import { builtin, field, identifier, primitive } from "@/ast/context"
-import { result } from "@/ast/statements/builder"
 import { ExpressionsBuiltinName, ExpressionsPrimitive } from "@/printer/model"
+import { result } from "@ast/statements/builder"
 
-import { claim_field, observe_method, invalidate } from "../../claim"
+import { claim_field, claim_lock_field, observe_method, invalidate } from "../../claim"
 import { self_name, Policy } from "../../lifecycle"
 import method from "../method"
 
@@ -16,31 +16,19 @@ export default function (in: Input): Output {
     const slot_name = "location"
     const value_name = "observed"
 
-    const claim = field({
-        state: in.context,
-        target: in.self,
-        name: claim_field.bytes
-    })
+    const claim = field({ state: in.context, target: in.self, name: claim_field.bytes })
 
-    const slot = identifier({
+    const lock = field({
         state: claim.state,
-        name: slot_name
+        target: in.self,
+        name: claim_lock_field.bytes
     })
 
-    const value = identifier({
-        state: slot.state,
-        name: value_name
-    })
+    const slot = identifier({ state: lock.state, name: slot_name })
+    const value = identifier({ state: slot.state, name: value_name })
 
-    const word = primitive({
-        state: value.state,
-        value: ExpressionsPrimitive.Usize
-    })
-
-    const any = primitive({
-        state: word.state,
-        value: ExpressionsPrimitive.Anytype
-    })
+    const word = primitive({ state: value.state, value: ExpressionsPrimitive.Usize })
+    const any = primitive({ state: word.state, value: ExpressionsPrimitive.Anytype })
 
     const return_type = builtin({
         state: any.state,
@@ -51,6 +39,7 @@ export default function (in: Input): Output {
     const invalidated = invalidate({
         context: return_type.state,
         statements: in.statements,
+        lock: lock.id,
         claim: claim.id,
         address: slot.id
     })
@@ -59,22 +48,11 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: invalidated.context,
-            statements: result({
-                state: invalidated.statements,
-                value: value.id
-            })
+            statements: result({ state: invalidated.statements, value: value.id })
         },
         name: observe_method.bytes,
-        names: [
-            self_name.bytes,
-            slot_name,
-            value_name
-        ],
-        types: [
-            in.request_pointer,
-            word.id,
-            any.id
-        ],
+        names: [self_name.bytes, slot_name, value_name],
+        types: [in.request_pointer, word.id, any.id],
         return_type: return_type.id
     })
 }

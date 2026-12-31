@@ -1,12 +1,12 @@
 import encoding from "std:encoding"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import ensureUsedSlice from "./ensure_used_slice"
 import matchListener from "./match_listener"
 import registerHelper from "./register_helper"
 
-import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { ExprNode, ExprTree } from "@frontend/parser/expressions/state"
 import type {
     DiagnosticOut,
     EmitCall,
@@ -48,11 +48,13 @@ export default function (in: Input): Output {
 
     const mid = expressions.nodes[act_callee.first]
 
-    if (
-        mid.kind != ExprKind.Field ||
-            encoding.sliceBytes(hooks.source, mid.name.start, mid.name.end) !=
-            "actions"
-    ) {
+    const is_actions = match mid.kind == ExprKind.Field {
+        true =>
+            encoding.sliceBytes(hooks.source, mid.name.start, mid.name.end) == "actions",
+        _ => false
+    }
+
+    if (!is_actions) {
         return fail(
             in,
             act_call.span.start,
@@ -124,11 +126,10 @@ export default function (in: Input): Output {
         _ => prev_u.first_write_offset
     }
 
-    const next_used = copy(ensured.used).with(ensured.used_idx, {
-        ...prev_u,
-        has_write: true,
-        first_write_offset: write_off
-    })
+    const next_used = copy(ensured.used).with(
+        ensured.used_idx,
+        { ...prev_u, has_write: true, first_write_offset: write_off }
+    )
 
     const reg = registerHelper({
         helpers: in.helpers,
@@ -168,10 +169,7 @@ export default function (in: Input): Output {
 function findReducer(hooks: HooksInput, slice: SliceMeta, name: string): u64? {
     const empty_idx: u64? = null
 
-    return loop({
-        pos: 0,
-        found: empty_idx
-    }, {
+    return loop({ pos: 0, found: empty_idx }, {
         while: cur => cur.pos < slice.reducer_count && cur.found.is_null,
         next: cur => {
             const idx = slice.first_reducer + cur.pos
@@ -197,10 +195,6 @@ function fail(input: Input, offset: u64, message: string): Output {
         used_listeners: copy(input.used_listeners),
         emit_calls: copy(input.emit_calls),
         arg_to_walk: no_arg,
-        diagnostic: {
-            code: "contract",
-            offset,
-            message
-        }
+        diagnostic: { code: "contract", offset, message }
     }
 }

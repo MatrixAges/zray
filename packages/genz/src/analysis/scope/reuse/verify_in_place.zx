@@ -25,12 +25,12 @@ export default function (in: Input): Output {
         return true
     }
 
-    return loop({
-        current: start,
-        pos: in.alias_symbols.length
-    }, {
+    return loop({ current: start, pos: in.alias_symbols.length }, {
         while: state =>
-            state.pos.is_not_zero && state.current != in.in_place_state,
+            (
+                - state.pos.is_not_zero
+                - and state.current != in.in_place_state
+            ),
         next: state => {
             state.pos -= 1
 

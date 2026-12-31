@@ -2,10 +2,7 @@ import integers from "./integers"
 
 import type { Renewals } from "../../renewals"
 
-export type Input = {
-    left: Renewals,
-    right: Renewals
-}
+export type Input = { left: Renewals, right: Renewals }
 
 export type Output = bool
 
@@ -14,20 +11,20 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < in.left.keys.length,
         next: state => {
             const index = state.index
             const left = in.left.keys[index]
             const right = in.right.keys[index]
 
-            state.equal = left == right && integers({
-                left: in.left.paths[index],
-                right: in.right.paths[index]
-            })
+            state.equal = match {
+                left != right => false,
+                _ => integers({
+                    left: in.left.paths[index],
+                    right: in.right.paths[index]
+                })
+            }
             state.index += 1
         },
         return: state => state.equal

@@ -1,0 +1,53 @@
+import parent from "./parent"
+import requireDir from "./require_dir"
+
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string, bool]
+
+export type Output = FileSystem
+
+export default function (in: Input): Output {
+    const [fs, path, recursive] = in
+
+    if (path == "/" || fs.dirs.has(path)) {
+        return fs
+    }
+
+    if (!recursive) {
+        requireDir(fs, path)
+
+        return fs
+    }
+
+    const now = fs.clock_ms + 1
+
+    return loop({
+        paths: fs.paths,
+        dirs: fs.dirs,
+        mtimes: fs.mtimes,
+        key: path
+    }, {
+        while: s => s.key != "/" && !s.dirs.has(s.key),
+        next: s => {
+            const key = s.key
+
+            if (fs.files.has(key) || fs.symlinks.has(key)) {
+                throw error.NotDir
+            }
+
+            s.key = parent(key)
+            s.paths = s.paths.push(key).value
+            s.dirs = s.dirs.set(key, true).value
+            s.mtimes = s.mtimes.set(key, now).value
+            s.mtimes = s.mtimes.set(s.key, now).value
+        },
+        return: s => ({
+            ...fs,
+            paths: s.paths,
+            dirs: s.dirs,
+            mtimes: s.mtimes,
+            clock_ms: now
+        })
+    })
+}

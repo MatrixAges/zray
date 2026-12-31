@@ -1,0 +1,196 @@
+import appendSystemOp from "core/expression_table/append/system_op"
+import { SystemOpKind } from "core/expression_table/kinds"
+import { scalar_string, scalar_u64, scalar_u8 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { first_json_intrinsic } from "@zx_modules/intrinsic"
+
+import { type_code } from "..3/utilities"
+import { invalid } from "../../imported"
+import publish from "../publish"
+import validateType from "./validate_type"
+
+import type { Tables } from "core/type_table/model"
+import type { Span } from "@frontend/lexer"
+import type { Work } from "../../model"
+
+export type Input = { work: Work, op: u8 }
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, op } = in
+
+    const frame = work.frames.imported[work.frames.imported.length - 1]
+    const span = work.source.tree.nodes[frame.node].span
+    const arg_id = frame.values[0]
+    const arg_type = work.state.local.expressions.types[arg_id]
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
+    const arg_row = row({ tables, id: arg_type })
+
+    if (op == first_json_intrinsic || op == first_json_intrinsic + 1) {
+        const is_bytes = arg_row.kind == Kind.List && arg_row.first == scalar_u8
+        const is_decode = op == first_json_intrinsic
+        const op_name = is_decode ? "json.decode" : "json.tryDecode"
+
+        if (arg_type != scalar_string && !is_bytes) {
+            return fail(work, span, `${op_name} input argument must be string or u8[]`)
+        }
+
+        const target_type = frame.expected
+
+        if (target_type.is_null) {
+            return invalid({ work, node: frame.node })
+        }
+
+        const sys_kind = is_decode ? SystemOpKind.JsonDecode : SystemOpKind.JsonTryDecode
+
+        return emitOp({
+            work,
+            kind: sys_kind,
+            type_id: target_type,
+            arg_id,
+            span
+        })
+    }
+
+    if (op == first_json_intrinsic + 2) {
+        const checked = validateType({
+            tables,
+            type_id: arg_type,
+            op_name: "json.encode"
+        })
+
+        if (!checked.ok) {
+            return fail(work, span, checked.message)
+        }
+
+        return emitOp({
+            work,
+            kind: SystemOpKind.JsonEncode,
+            type_id: scalar_string,
+            arg_id,
+            span
+        })
+    }
+
+    if (arg_row.kind != Kind.Object) {
+        return fail(
+            work,
+            span,
+            "json.encodePretty requires an options object { value, indent? }"
+        )
+    }
+
+    const opts = inspectPrettyOptions({ tables, obj_id: arg_type })
+
+    if (opts.message.is_not_empty) {
+        return fail(work, span, opts.message)
+    }
+
+    const checked = validateType({
+        tables,
+        type_id: opts.value_type,
+        op_name: "json.encodePretty"
+    })
+
+    if (!checked.ok) {
+        return fail(work, span, checked.message)
+    }
+
+    return emitOp({
+        work,
+        kind: SystemOpKind.JsonEncodePretty,
+        type_id: scalar_string,
+        arg_id,
+        span
+    })
+}
+
+function inspectPrettyOptions(
+    req: { tables: Tables, obj_id: u32 }
+): { value_type: u32, message: string } {
+    const obj = row({ tables: req.tables, id: req.obj_id })
+    const table = obj.delta ? req.tables.delta : req.tables.base
+    const first: u64 = obj.first
+    const count: u64 = obj.second
+    const none_u32: u32? = null
+
+    const scan = loop({ idx: 0, value_type: none_u32, message: "" }, {
+        while: st => st.idx < count && st.message.is_empty,
+        next: st => {
+            const fname = table.field_names[first + st.idx]
+            const ftype = table.field_types[first + st.idx]
+
+            if (fname == "value") {
+                st.value_type = ftype
+            } else if (fname == "indent") {
+                const indent_row = row({ tables: req.tables, id: ftype })
+                const is_opt = indent_row.kind == Kind.Optional
+                const inner = is_opt ? indent_row.first : ftype
+
+                const ok = inner == scalar_u8 || inner == scalar_u64
+
+                if (!ok) {
+                    st.message =
+                        "json.encodePretty 'indent' field must have type u8, u64, u8?, or u64?"
+                }
+            } else {
+                st.message =
+                    `json.encodePretty unknown options field '${fname}'; expected 'value' or 'indent'`
+            }
+
+            st.idx += 1
+        }
+    })
+
+    if (scan.message.is_not_empty) {
+        return { value_type: 0, message: scan.message }
+    }
+
+    if (scan.value_type.is_null) {
+        return { value_type: 0, message: "json.encodePretty requires a 'value' field" }
+    }
+
+    return { value_type: scan.value_type, message: "" }
+}
+
+function emitOp(req: {
+    work: Work,
+    kind: SystemOpKind,
+    type_id: u32,
+    arg_id: u32,
+    span: Span
+}): Work {
+    const { work, kind, type_id, arg_id, span } = req
+
+    const emitted = appendSystemOp({
+        table: work.state.local.expressions,
+        metadata: { type_id, span_start: span.start, span_end: span.end },
+        kind,
+        flags: 0,
+        arguments: [arg_id]
+    })
+
+    return publish({
+        work: work.omit("state"),
+        result: {
+            state: { ...work.state, local.expressions: emitted.table },
+            value: emitted.id
+        }
+    })
+}
+
+function fail(work: Work, span: Span, message: string): Work {
+    return {
+        ...work,
+        frames.imported: work.frames.imported.pop().value,
+        state.diagnostic: {
+            code: type_code,
+            message,
+            start: span.start,
+            end: span.end
+        }
+    }
+}

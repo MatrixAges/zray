@@ -1,0 +1,33 @@
+import emptyDiagnostic from "./empty_diagnostic"
+import emptyTypesState from "./empty_types_state"
+
+import type { ClassifyResult, MonoInput, WorkItem, WorkState } from "./model"
+
+export type Input = { mono: MonoInput, classified: ClassifyResult }
+
+export type Output = WorkState
+
+export default function (in: Input): Output {
+    const empty_str: string[] = []
+    const empty_u32: u32[] = []
+    const empty_items: WorkItem[] = []
+
+    return {
+        types: emptyTypesState(in.mono.types),
+        functions: in.mono.functions,
+        root_expressions: in.mono.root_expressions,
+        rx_call_fns: in.mono.rx_call_fns,
+        rx_call_inputs: in.mono.rx_call_inputs,
+        rx_call_outputs: in.mono.rx_call_outputs,
+        is_generic: in.classified.is_generic,
+        param_names: in.classified.param_names,
+        memo_keys: empty_str,
+        memo_ids: empty_u32,
+        cloned_ids: empty_u32,
+        worklist: empty_items,
+        cursor: 0,
+        seeded: false,
+        changed: false,
+        diagnostic: emptyDiagnostic({})
+    }
+}

@@ -15,10 +15,7 @@ export type Input = {
     self_any: bool
 }
 
-export type Output = {
-    state: State,
-    first: u32
-}
+export type Output = { state: State, first: u32 }
 
 export default function (in: Input): Output {
     const self = match {
@@ -33,14 +30,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const value = primitive({
-        state: self.state,
-        value: ExpressionsPrimitive.Anytype
-    })
+    const value = primitive({ state: self.state, value: ExpressionsPrimitive.Anytype })
 
     const first = integers.narrow(
-        in.state.source.bases.field_base +
-            in.state.fields.name.length
+        in.state.source.bases.field_base + in.state.fields.name.length
     )
 
     const owner = append({
@@ -59,12 +52,5 @@ export default function (in: Input): Output {
         comptime_parameter: in.comptime_parameter
     })
 
-    return {
-        first,
-        state: {
-            ...in.state,
-            context: value.state,
-            fields
-        }
-    }
+    return { first, state: { ...in.state, context: value.state, fields } }
 }

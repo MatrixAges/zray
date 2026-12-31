@@ -13,11 +13,7 @@ export default function (in: Input): Output {
         WrapRight.Optional =>
             appendNode([
                 in.state,
-                {
-                    kind: Kind.Optional,
-                    argument: in.item.right,
-                    members: empty_u32
-                },
+                { kind: Kind.Optional, argument: in.item.right, members: empty_u32 },
                 in.item.site
             ]),
         WrapRight.OptionalLayers =>
@@ -28,14 +24,8 @@ export default function (in: Input): Output {
                 count: in.item.layers,
                 site: in.item.site
             }),
-        _ => {
-            state: in.state,
-            id: in.item.right
-        }
+        _ => { state: in.state, id: in.item.right }
     }
 
-    return {
-        state: added.state,
-        id: added.id
-    }
+    return { state: added.state, id: added.id }
 }

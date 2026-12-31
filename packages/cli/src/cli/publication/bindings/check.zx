@@ -4,11 +4,7 @@ import fs from "std:fs"
 import { resolve as resolvePathParts } from "../../standard/path"
 import { binding_marker } from "../const"
 
-export type Input = {
-    module: string,
-    declaration: string,
-    assembly?: string
-}
+export type Input = { module: string, declaration: string, assembly?: string }
 
 export enum Status {
     Ready,
@@ -28,14 +24,7 @@ export default function (in: Input): Output {
 
     const marker = binding_marker.bytes
 
-    return loop({
-        paths: [
-            in.module,
-            in.declaration
-        ],
-        index: 0,
-        status: Status.Ready
-    }, {
+    return loop({ paths: [in.module, in.declaration], index: 0, status: Status.Ready }, {
         while: state => state.index < state.paths.length && state.status == Status.Ready,
         next: state => {
             const path = state.paths[state.index]
@@ -43,10 +32,7 @@ export default function (in: Input): Output {
             if (assembly.is_not_null && resolvePathParts([path]) == assembly) {
                 state.status = Status.ConflictingPaths
             } else {
-                const prefix = fs.readFilePrefix({
-                    path,
-                    max_bytes: marker.length
-                })
+                const prefix = fs.readFilePrefix({ path, max_bytes: marker.length })
 
                 if (prefix.is_not_null && !bytes.equals(prefix, marker)) {
                     state.status = Status.ForeignFile

@@ -1,0 +1,29 @@
+import { optionalType as optional } from "../expressions"
+
+import type { State, Node } from "./model"
+
+export type Input = { state: State, value: u32, optional_type?: u32[] }
+
+export type Output = Node & { optional_type: u32[] }
+
+export default function (in: Input): Output {
+    const result = optional({
+        table: {
+            ...in.state.expressions.pick("tags", "offsets"),
+            optional_type: in.optional_type.or_empty
+        },
+        base: in.state.source.expression_base,
+        value: in.value
+    })
+
+    return {
+        id: result.id,
+        state: {
+            ...in.state,
+            expressions.tags: result.table.tags,
+            expressions.offsets: result.table.offsets,
+            valid: in.state.valid && result.valid
+        },
+        optional_type: result.table.optional_type
+    }
+}

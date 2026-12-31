@@ -36,7 +36,8 @@ export default function (in: Input): Output {
         StatementKind.Branch => 4,
         StatementKind.Switch => 5,
         StatementKind.StoreSet => 6,
-        _ => 7,
+        StatementKind.Result => 7,
+        _ => 8,
     }
 
     const count: u64 = match kind {
@@ -49,30 +50,16 @@ export default function (in: Input): Output {
 
     const start = state.stack.length - count
 
-    const header: u64[] = [
-        code,
-        payload,
-        count
-    ]
+    const header: u64[] = [code, payload, count]
 
-    const described = append({
-        pool: state.pool,
-        items: header
-    })
+    const described = append({ pool: state.pool, items: header })
 
-    const pool = copy({
-        pool: described,
-        stack: state.stack,
-        start
-    })
+    const pool = copy({ pool: described, stack: state.stack, start })
 
     return {
         ...state,
         pool: pool,
-        stack: truncate({
-            items: state.stack,
-            length: start
-        }),
+        stack: truncate({ items: state.stack, length: start }),
         frames: state.frames.push({
             ...in.frame,
             op: InlineOp.BlockNext,

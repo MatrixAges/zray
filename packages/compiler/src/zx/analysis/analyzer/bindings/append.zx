@@ -13,11 +13,7 @@ export type Input = {
     scope_start: u64
 }
 
-export type Output = {
-    local: Local,
-    id: u32,
-    diagnostic: Diagnostic
-}
+export type Output = { local: Local, id: u32, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const bytes = encoding.encodeUtf8(in.name.text)
@@ -76,7 +72,8 @@ export default function (in: Input): Output {
         local: {
             ...in.local,
             symbols: symbol.table,
-            active: in.local.active.push(symbol.id).value
+            active: in.local.active.push(symbol.id).value,
+            mut_symbols: in.local.mut_symbols.push(false).value
         },
         id: symbol.id,
         diagnostic: {

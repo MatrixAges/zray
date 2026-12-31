@@ -7,18 +7,11 @@ import { async_name, concurrent_name } from "../future"
 import type { Invoked as Output, Prepared as Input } from "./model"
 
 export default function (in: Input): Output {
-    const io = identifier({
-        state: in.context,
-        name: io_name.bytes
-    })
+    const io = identifier({ state: in.context, name: io_name.bytes })
 
     const name = in.source.concurrent ? concurrent_name : async_name
 
-    const callee = field({
-        state: io.state,
-        target: io.id,
-        name: name.bytes
-    })
+    const callee = field({ state: io.state, target: io.id, name: name.bytes })
 
     const worker = field({
         state: callee.state,
@@ -26,24 +19,14 @@ export default function (in: Input): Output {
         name: run_name.bytes
     })
 
-    const arguments = tuple({
-        state: worker.state,
-        values: in.arguments
-    })
+    const arguments = tuple({ state: worker.state, values: in.arguments })
 
     const result = call({
         state: arguments.state,
         callee: callee.id,
-        arguments: [
-            worker.id,
-            arguments.id
-        ],
+        arguments: [worker.id, arguments.id],
         fallible: in.source.concurrent
     })
 
-    return {
-        name: in.source.name,
-        context: result.state,
-        root: result.id
-    }
+    return { name: in.source.name, context: result.state, root: result.id }
 }

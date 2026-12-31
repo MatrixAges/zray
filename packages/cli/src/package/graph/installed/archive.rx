@@ -8,9 +8,7 @@
 
     <If on={$ctx.archive_parent.is_null}>
         <Return
-            value={{
-                status: Project.Status.InvalidPackageInstallation
-            }}
+            value={{ status: Project.Status.InvalidPackageInstallation }}
         />
     </If>
 
@@ -18,9 +16,7 @@
 
     <If on={$ctx.realpath != $in.path}>
         <Return
-            value={{
-                status: Project.Status.InvalidPackageInstallation
-            }}
+            value={{ status: Project.Status.InvalidPackageInstallation }}
         />
     </If>
 
@@ -60,25 +56,18 @@
 
     <Call
         module="../../manifest/input/observed_file"
-        in={{
-            registration: $in.registration,
-            path: $ctx.manifest
-        }}
+        in={{ registration: $in.registration, path: $ctx.manifest }}
     />
 
     <If on={$ctx.observed_file.bytes.is_null}>
         <If on={$ctx.observed_file.error_name == "FileNotFound"}>
             <Return
-                value={{
-                    status: Project.Status.InstalledManifestMissing
-                }}
+                value={{ status: Project.Status.InstalledManifestMissing }}
             />
         </If>
 
         <Return
-            value={{
-                status: Project.Status.InvalidInstalledManifest
-            }}
+            value={{ status: Project.Status.InvalidInstalledManifest }}
         />
     </If>
 
@@ -89,36 +78,25 @@
 
     <If on={$ctx.parseBytes.data.is_null}>
         <Return
-            value={{
-                status: Project.Status.InvalidInstalledManifest
-            }}
+            value={{ status: Project.Status.InvalidInstalledManifest }}
         />
     </If>
 
     <Call
         fn="matches_archive"
-        in={{
-            manifest: $ctx.parseBytes.data,
-            locked: $in.locked,
-            row: $in.index
-        }}
+        in={{ manifest: $ctx.parseBytes.data, locked: $in.locked, row: $in.index }}
     />
 
     <If on={!$ctx.matches_archive}>
         <Return
-            value={{
-                status: Project.Status.InstalledManifestDoesNotMatchLock
-            }}
+            value={{ status: Project.Status.InstalledManifestDoesNotMatchLock }}
         />
     </If>
 
     <Return
         value={{
             status: Project.Status.Valid,
-            row: {
-                path: $ctx.realpath,
-                manifest: $ctx.parseBytes.data
-            }
+            row: { path: $ctx.realpath, manifest: $ctx.parseBytes.data }
         }}
     />
 </Module>

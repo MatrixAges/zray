@@ -1,0 +1,24 @@
+import process from "std:process"
+import time from "std:time"
+
+export type Input = void
+
+export type Output = {
+    is_service: bool,
+    t0_msb: u64
+}
+
+export default function checkServiceRow(in: Input): Output {
+    const argv = process.argv()
+
+    if (argv.length < 2) {
+        throw error.MissingRowName
+    }
+
+    const ns = time.monotonicNs()
+
+    return {
+        is_service: argv[1] == "service_dispatch",
+        t0_msb: ns >> 63
+    }
+}

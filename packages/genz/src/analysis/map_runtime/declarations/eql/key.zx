@@ -1,68 +1,28 @@
-import { identifier, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { identifier, result } from "@/ast/emit"
+import { addFn, callId } from "@runtime_ast/mut"
 
-import { addFn, callId, stmtPos } from "../ast"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-import type { State } from "../model"
+export default function key(mut s: RuntimeState, symbols: Symbols): void {
+    const a_id = identifier(s.context, "a")
+    const b_id = identifier(s.context, "b")
+    const call_eql = callId(s.context, "eqlAny", [a_id, b_id])
 
-export type Input = State
+    const body_start = stmtPos(s)
 
-export type Output = State
+    result(s.context, call_eql)
 
-export default function (in: Input): Output {
-    const syms = in.symbols
+    const body_count = stmtPos(s) - body_start
 
-    const a_id = identifier({
-        state: in.context,
-        name: "a"
-    })
-
-    const b_id = identifier({
-        state: a_id.state,
-        name: "b"
-    })
-
-    const call_eql = callId({
-        state: {
-            ...in,
-            context: b_id.state,
-            valid: in.valid && b_id.state.valid
-        },
-        name: "eqlAny",
-        arguments: [
-            a_id.id,
-            b_id.id
-        ]
-    })
-
-    const body_start = stmtPos(call_eql.state)
-
-    const body_ctx = result({
-        state: call_eql.state.context,
-        value: call_eql.id
-    })
-
-    const s_body: State = {
-        ...call_eql.state,
-        context: body_ctx,
-        valid: call_eql.state.valid && body_ctx.valid
-    }
-
-    return addFn({
-        state: s_body,
+    addFn(s, {
         name: "eqlKey",
-        params: [
-            {
-                name: "a",
-                value: syms.k
-            },
-            {
-                name: "b",
-                value: syms.k
-            }
-        ],
-        return_type: syms.bool_prim,
+        params: [{ name: "a", value: symbols.k }, { name: "b", value: symbols.k }],
+        return_type: symbols.bool_prim,
         body_start,
-        body_count: stmtPos(s_body) - body_start,
+        body_count,
+        inlined: true,
         exported: false
     })
 }

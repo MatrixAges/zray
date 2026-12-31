@@ -1,9 +1,8 @@
-import { assign, shift_right } from "./const"
-import { access_dot, comma, greater, indent_width, less } from "./const"
-import { keyword_case, keyword_default, no_operator, open_call } from "./const"
-import { condition_bullet, open_list, pipeline, print_width } from "./const"
+import breaksFlags from "./breaks_flags"
+import { comma, greater, indent_width, less } from "./const"
+import { condition_bullet, no_operator, print_width, shift_right } from "./const"
+import { LayoutMode } from "./model"
 import operatorPriority from "./operator"
-import segmentWidth from "./segment_width"
 import shouldWrap from "./should_wrap"
 import tableLayout from "./table_layout"
 import tableStep from "./table_step"
@@ -31,6 +30,7 @@ export default function (in: Input): Output {
         previous_priority: no_operator,
         pending: false,
         column: in.graph.input.level * indent_width + in.graph.input.prefix,
+        collapse_until: 0,
         table_open,
         table_columns: 0,
         table_pad_width: 0,
@@ -52,7 +52,20 @@ export default function (in: Input): Output {
 
             const open_idx = current.table_open
 
-            if (open_idx.is_not_null) {
+            if (token.elide.or_false) {
+                current.levels = current.levels.push(current.level).value
+                current.continuations =
+                    current.continuations.push(current.continuation).value
+                current.breaks = current.breaks.push({
+                    index: current.index,
+                    level: current.level,
+                    count: 0,
+                    remove: true,
+                    newline: false,
+                    replace: true
+                }).value
+                current.index += 1
+            } else if (open_idx.is_not_null) {
                 const is_partner = partner.is_not_null && partner == open_idx
                 const table_close = closing && is_partner
 
@@ -107,109 +120,46 @@ export default function (in: Input): Output {
                     current.index += 1
                 }
             } else {
-                const after_open =
-                    (
-                        - layout
-                        - and parent.is_not_null
-                        - and parent + 1 == current.index
-                        - and current.plan.wraps[parent]
-                    )
-                const previous_separator =
-                    current.index.is_not_zero &&
-                    (
-                        graph.input.tokens[current.index - 1].text == comma ||
-                            graph.input.tokens[current.index - 1].separator
-                    )
-                const after_comma =
-                    (
-                        - layout
-                        - and previous_separator
-                        - and parent.is_not_null
-                        - and current.plan.wraps[parent]
-                    )
-                const before_close =
-                    layout && closing && current.plan.wraps[partner]
-                const joined_assign =
-                    token.text == assign && graph.gaps[current.index].is_zero
-                const previous_operator =
-                    current.previous_priority != no_operator && !token.boundary &&
-                    !joined_assign
-                const operator_line = layout && previous_operator && !token.newline
-                const flat_overflow = match {
-                    operator_line =>
-                        current.column + graph.flat_width_suffix[current.index] >
-                        limit,
-                    _ => false
-                }
-                const budget = limit > current.column ? limit - current.column : 0
-                const overflow = match {
-                    !operator_line => false,
-                    flat_overflow => true,
-                    _ => segmentWidth({
-                        graph,
-                        index: current.index,
-                        priority: current.previous_priority,
-                        budget
-                    }) > budget
-                }
-                const chain = token.text == access_dot
-                const pipe = layout && token.text == pipeline
+                const flags = breaksFlags({
+                    graph,
+                    wraps: current.plan.wraps,
+                    index: current.index,
+                    previous_priority: current.previous_priority,
+                    column: current.column,
+                    pending: current.pending,
+                    collapse_until: current.collapse_until,
+                    limit,
+                    bullet,
+                    parent,
+                    partner,
+                    closing,
+                    layout
+                })
+
+                const {
+                    line,
+                    join,
+                    needed,
+                    inline_comment,
+                    flat,
+                    selection,
+                    previous_operator,
+                    chain,
+                    pipe
+                } = flags
+
                 const next = current.index + 1
-                const following = current.index + 2
-                const member = match {
-                    next < graph.input.tokens.length =>
-                        graph.input.tokens[next].text.length,
-                    _ => 0
-                }
-                const bracket =
-                    following < graph.input.tokens.length &&
-                    (
-                        graph.input.tokens[following].text == open_call ||
-                            graph.input.tokens[following].text == open_list
-                    )
-                const index_end = bracket ? graph.partners[following] : null
-                const indexed =
-                    layout && index_end.is_not_null &&
-                    graph.input.tokens[following].block
-
-                const index_width = match {
-                    indexed =>
-                        graph.widths[index_end] - graph.widths[following] +
-                        graph.input.tokens[index_end].text.length,
-                    _ => 0
-                }
-
-                const head =
-                    token.text.length + member + (bracket ? 1 : 0) + index_width
-                const member_line = layout && chain && !token.newline
-                const chain_overflow = match {
-                    member_line => current.column + head > limit,
-                    _ => false
-                }
-                const needed =
-                    (
-                        - current.pending
-                        - or after_open
-                        - or after_comma
-                        - or before_close
-                        - or overflow
-                        - or chain_overflow
-                        - or pipe
-                        - or bullet
-                    )
-                const inline_comment = token.comment && !token.newline && !after_open
-                const line = token.newline || (needed && !inline_comment)
-                const selection =
-                    parent.is_not_null &&
-                    (token.text == keyword_case || token.text == keyword_default)
 
                 if (current.index.is_zero || line) {
                     const parent_level = match {
                         parent.is_not_null => current.levels[parent] + 1,
                         _ => graph.input.level
                     }
-                    const selected =
-                        parent.is_not_null && graph.selections[parent] && !selection
+                    const selected = (
+                        - parent.is_not_null
+                        - and graph.selections[parent]
+                        - and !selection
+                    )
 
                     const selected_base = parent_level + (selected ? 1 : 0)
 
@@ -249,41 +199,68 @@ export default function (in: Input): Output {
                 current.continuations =
                     current.continuations.push(current.continuation).value
 
-                const wrap = shouldWrap({
+                const gap = line ? 0 : graph.gaps[current.index]
+                const decision = shouldWrap({
                     graph,
                     index: current.index,
-                    column: current.column,
+                    column: current.column + gap,
                     limit,
-                    layout
+                    layout: layout && !flat
                 })
 
-                if (wrap) {
-                    current.plan.wraps[current.index] = true
+                const apply = decision == LayoutMode.Wrap || decision == LayoutMode.Attach
+
+                if (apply) {
+                    current.plan.wraps[current.index] = decision
+                } else if (decision == LayoutMode.Collapse && partner.is_not_null) {
+                    current.collapse_until = partner
                 }
 
                 const valid_index = current.index.is_zero && graph.input.prefix.is_zero
 
-                const condition_4 = (
-                    - line
-                    - or (valid_index)
+                const trailing = (
+                    - flat
+                    - and token.text == comma
+                    - and graph.partners[next] == parent
                 )
 
-                if (condition_4) {
+                const replace = token.newline || trailing || gap != token.gap
+
+                if (join && replace) {
+                    current.breaks = current.breaks.push({
+                        index: current.index,
+                        level: current.level,
+                        count: trailing ? 0 : gap,
+                        remove: trailing,
+                        newline: false,
+                        replace: true
+                    }).value
+                } else if (line || valid_index) {
+                    const after_elide = (
+                        - current.index.is_positive
+                        - and graph.input.tokens[current.index - 1].elide.or_false
+                    )
+
                     current.breaks = current.breaks.push({
                         index: current.index,
                         level: current.level,
                         count: current.level * indent_width,
                         newline: true,
-                        replace: false
+                        replace: after_elide
                     }).value
                 }
 
-                current.column += token.text.length + (line ? 0 : token.gap)
+                if (!trailing) {
+                    current.column += token.text.length + gap
+                }
+
                 current.pending = needed && inline_comment
 
-                const angle =
-                    token.text == less || token.text == greater ||
-                    token.text == shift_right
+                const angle = (
+                    - token.text == less
+                    - or token.text == greater
+                    - or token.text == shift_right
+                )
                 const paired_angle = partner.is_not_null && angle
                 const reset_priority = bullet || paired_angle
 

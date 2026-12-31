@@ -27,10 +27,7 @@ export default function convertHex(in: Input): Output {
     const low_shift = mantissa_bits + 2
     const high_shift = mantissa_bits + 3
 
-    const raised = loop({
-        mantissa: n.mantissa,
-        exp: n.exponent + mb_i
-    }, {
+    const raised = loop({ mantissa: n.mantissa, exp: n.exponent + mb_i }, {
         while: s => s.mantissa.is_not_zero && (s.mantissa >> low_shift).is_zero,
         next: s => {
             s.mantissa = s.mantissa << 1
@@ -41,10 +38,7 @@ export default function convertHex(in: Input): Output {
 
     const sticky_init = n.many_digits ? (raised.mantissa | 1) : raised.mantissa
 
-    const lowered = loop({
-        mantissa: sticky_init,
-        exp: raised.exp
-    }, {
+    const lowered = loop({ mantissa: sticky_init, exp: raised.exp }, {
         while: s => (s.mantissa >> high_shift).is_not_zero,
         next: s => {
             s.mantissa = (s.mantissa >> 1) | (s.mantissa & 1)

@@ -9,10 +9,7 @@ import mapType from "./map_type"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { Input } from "./model"
 
-export type Output = {
-    types: TypeTable,
-    origin_ids: u32[]
-}
+export type Output = { types: TypeTable, origin_ids: u32[] }
 
 export default function (in: Input): Output {
     const { t0, t1, o0, o1 } = in.bounds
@@ -59,14 +56,17 @@ export default function (in: Input): Output {
                 Kind.Atomic => true,
                 Kind.AlignedSlice => true,
                 Kind.FixedArray => true,
+                Kind.TypeTemplate => true,
                 _ => false
             }
 
             if (single_child) {
-                const keep_second =
-                    kind == Kind.Vector ||
-                    kind == Kind.AlignedSlice ||
-                    kind == Kind.FixedArray
+                const keep_second = (
+                    - kind == Kind.Vector
+                    - or kind == Kind.AlignedSlice
+                    - or kind == Kind.FixedArray
+                    - or kind == Kind.TypeTemplate
+                )
 
                 state.first = state.first.push(
                     mapType({
@@ -96,9 +96,10 @@ export default function (in: Input): Output {
                     })
                 ).value
             } else if (kind == Kind.Tuple) {
-                const base =
-                    extents.children_count +
-                    integers.narrow(state.children.length)
+                const base = (
+                    - extents.children_count
+                    - add integers.narrow(state.children.length)
+                )
                 state.first = state.first.push(base).value
                 state.second = state.second.push(old_second).value
                 state.children = appendMappedIds({
@@ -111,9 +112,10 @@ export default function (in: Input): Output {
                     before_t
                 })
             } else if (kind == Kind.Object || kind == Kind.TaggedUnion) {
-                const base =
-                    extents.fields_count +
-                    integers.narrow(state.field_types.length)
+                const base = (
+                    - extents.fields_count
+                    - add integers.narrow(state.field_types.length)
+                )
                 state.first = state.first.push(base).value
                 state.second = state.second.push(old_second).value
                 state.field_types = appendMappedIds({
@@ -132,9 +134,10 @@ export default function (in: Input): Output {
                     count: old_second
                 })
             } else if (kind == Kind.ErrorSet || kind == Kind.Enumeration) {
-                const base =
-                    extents.names_count +
-                    integers.narrow(state.names.length)
+                const base = (
+                    - extents.names_count
+                    - add integers.narrow(state.names.length)
+                )
                 state.first = state.first.push(base).value
                 state.second = state.second.push(old_second).value
                 state.names = appendStrings({
@@ -142,6 +145,19 @@ export default function (in: Input): Output {
                     src: prev_types.names,
                     first: old_first,
                     count: old_second
+                })
+            } else if (kind == Kind.NativeReference && (old_second & 1).is_not_zero) {
+                const base = (
+                    - extents.names_count
+                    - add integers.narrow(state.names.length)
+                )
+                state.first = state.first.push(base).value
+                state.second = state.second.push(old_second).value
+                state.names = appendStrings({
+                    dst: state.names,
+                    src: prev_types.names,
+                    first: old_first,
+                    count: 1
                 })
             } else {
                 state.first = state.first.push(old_first).value
@@ -164,10 +180,7 @@ export default function (in: Input): Output {
 
     const origin_init: u32[] = []
 
-    const origin_ids = loop({
-        oid: o0,
-        out: origin_init
-    }, {
+    const origin_ids = loop({ oid: o0, out: origin_init }, {
         while: state => state.oid < o1,
         next: state => {
             const mapped = mapType({
@@ -182,8 +195,5 @@ export default function (in: Input): Output {
         return: state => state.out
     })
 
-    return {
-        types,
-        origin_ids
-    }
+    return { types, origin_ids }
 }

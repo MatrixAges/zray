@@ -1,0 +1,138 @@
+import encoding from "std:encoding"
+import {
+    fromDocs,
+    queryAndIds,
+    queryAndNotIds,
+    queryOrIds
+} from "kit/inverted_index"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function invertedIndexGallop(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const vocab_size: u64 = 128
+    const doc_count: u64 = 1000
+    const vocab0: string[] = Array.withCapacity(vocab_size)
+
+    const vocab = loop({ t: 0, out: vocab0 }, {
+        while: s => s.t < vocab_size,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(makeTerm(s.t))
+            s.t += 1
+        },
+        return: s => s.out
+    })
+
+    const docs0: u64[] = Array.withCapacity(doc_count)
+    const doc_terms0: string[][] = Array.withCapacity(doc_count)
+
+    const corpus = loop({ d: 0, docs: docs0, terms: doc_terms0 }, {
+        while: s => s.d < doc_count,
+        next: s => {
+            const t_buf0: string[] = Array.withCapacity(16)
+
+            const doc_t = loop({ j: 0, buf: t_buf0 }, {
+                while: st => st.j < 16,
+                next: st => {
+                    const raw = mix((s.d *% 31) +% st.j +% 0x41c6ce57) & 255
+                    const tid = (raw * raw) >> 9
+
+                    st.buf = st.buf.appendAssumeCapacity(vocab[tid])
+                    st.j += 1
+                },
+                return: st => st.buf
+            })
+
+            s.docs = s.docs.appendAssumeCapacity(s.d)
+            s.terms = s.terms.appendAssumeCapacity(doc_t)
+            s.d += 1
+        },
+        return: s => ({ docs: s.docs, terms: s.terms })
+    })
+
+    const idx = fromDocs(corpus.docs, corpus.terms)
+
+    const after_and = loop({ q: 0, acc: init_acc }, {
+        while: s => s.q < 2000,
+        next: s => {
+            const r = mix(s.q +% 0x9e3779b97f4a7c15)
+            const t0 = vocab[r & 127]
+            const t1 = vocab[(r >> 8) & 127]
+            const t2 = vocab[(r >> 24) & 127]
+            const three = ((r >> 16) & 1).is_not_zero
+            if (three) {
+                const ids = queryAndIds(idx, [t0, t1, t2])
+
+                s.acc = foldIds(s.acc, ids)
+            } else {
+                const ids = queryAndIds(idx, [t0, t1])
+
+                s.acc = foldIds(s.acc, ids)
+            }
+
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+
+    const after_or = loop({ q: 0, acc: after_and }, {
+        while: s => s.q < 500,
+        next: s => {
+            const r = mix(s.q +% 0x517cc1b727220a95)
+            const ids = queryOrIds(idx, [
+                vocab[r & 127],
+                vocab[(r >> 8) & 127]
+            ])
+
+            s.acc = foldIds(s.acc, ids)
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+
+    return loop({ q: 0, acc: after_or }, {
+        while: s => s.q < 500,
+        next: s => {
+            const r = mix(s.q +% 0x2545f4914f6cdd1d)
+            const inc = [
+                vocab[r & 127],
+                vocab[(r >> 8) & 127]
+            ]
+            const exc = [vocab[(r >> 16) & 127]]
+            const ids = queryAndNotIds(idx, inc, exc)
+
+            s.acc = foldIds(s.acc, ids)
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function makeTerm(tid: u64): string {
+    const b0: u8 = 'a' + (tid >> 4).trunc_u8
+    const b1: u8 = 'a' + (tid & 15).trunc_u8
+    const buf0: u8[] = Array.withCapacity(2)
+    const buf = buf0.appendAssumeCapacity(b0).appendAssumeCapacity(b1)
+
+    return encoding.decodeUtf8(copy(buf))
+}
+
+function foldIds(acc: u64, ids: u32[]): u64 {
+    const xor_val = loop({ i: 0, x: 0 }, {
+        while: s => s.i < ids.length,
+        next: s => {
+            s.x = s.x ^ ids[s.i]
+            s.i += 1
+        },
+        return: s => s.x
+    })
+
+    const a1 = fold({ acc, x: ids.length })
+
+    return fold({ acc: a1, x: xor_val })
+}

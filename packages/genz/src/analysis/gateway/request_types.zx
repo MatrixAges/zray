@@ -16,10 +16,7 @@ import {
 
 import type { State } from "../../ast/context"
 
-export type Input = {
-    state: State,
-    const_pointer: u32[]
-}
+export type Input = { state: State, const_pointer: u32[] }
 
 export type Types = {
     scope: u32,
@@ -29,17 +26,10 @@ export type Types = {
     response: u32
 }
 
-export type Output = {
-    state: State,
-    const_pointer: u32[],
-    types: Types
-}
+export type Output = { state: State, const_pointer: u32[], types: Types }
 
 export default function (in: Input): Output {
-    const state = identifier({
-        state: in.state,
-        name: state_name.bytes
-    })
+    const state = identifier({ state: in.state, name: state_name.bytes })
 
     const request_scope = field({
         state: state.state,
@@ -47,29 +37,16 @@ export default function (in: Input): Output {
         name: request_type_name.bytes
     })
 
-    const scope = pointer({
-        state: request_scope.state,
-        value: request_scope.id
-    })
+    const scope = pointer({ state: request_scope.state, value: request_scope.id })
 
-    const io = standard({
-        state: scope.state,
-        path: [io_type_name]
-    })
+    const io = standard({ state: scope.state, path: [io_type_name] })
 
     const process = standard({
         state: io.state,
-        path: [
-            process_type_name,
-            init_type_name,
-            minimal_type_name
-        ]
+        path: [process_type_name, init_type_name, minimal_type_name]
     })
 
-    const std_id = identifier({
-        state: process.state,
-        name: zxc_standard_name.bytes
-    })
+    const std_id = identifier({ state: process.state, name: zxc_standard_name.bytes })
 
     const gw_field = field({
         state: std_id.state,
@@ -99,10 +76,7 @@ export default function (in: Input): Output {
 
     const const_pointer = in.const_pointer.push(req_struct.id).value
 
-    const std_id2 = identifier({
-        state: after_req_state,
-        name: zxc_standard_name.bytes
-    })
+    const std_id2 = identifier({ state: after_req_state, name: zxc_standard_name.bytes })
 
     const gw_field2 = field({
         state: std_id2.state,
@@ -116,10 +90,7 @@ export default function (in: Input): Output {
         name: http_response_type_name.bytes
     })
 
-    const response = pointer({
-        state: res_struct.state,
-        value: res_struct.id
-    })
+    const response = pointer({ state: res_struct.state, value: res_struct.id })
 
     return {
         state: response.state,

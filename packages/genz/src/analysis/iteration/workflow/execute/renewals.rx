@@ -1,12 +1,14 @@
 <Module>
     <Type from="update_model" as="Loop" />
-    <Type from="../../deferred/model" as="Deferred" />
+    <Type from="../../deferred" as="Deferred" />
 
     <Args in={Loop.Renewals} out={Deferred.Output} />
 
     <If
-        on={$in.renewal_source.is_not_null &&
-            $in.renewal_source.records.keys.is_not_empty}
+        on={(
+            - $in.renewal_source.is_not_null
+            - and $in.renewal_source.records.keys.is_not_empty
+        )}
     >
         <Call
             module="../../deferred/check"
@@ -22,11 +24,8 @@
     </If>
 
     <Call
-        fn="../../deferred/unclassified"
-        in={[
-            0,
-            0
-        ]}
+        fn="../../deferred.unclassified"
+        in={[0, 0]}
     />
 
     <Return value={$ctx.unclassified} />

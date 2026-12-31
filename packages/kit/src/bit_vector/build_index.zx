@@ -1,0 +1,33 @@
+import type { BitVector } from "./model"
+
+export default function buildIndex(mut bv: BitVector): void {
+    const word_len = bv.words.length
+    const block_count = (word_len + 7) >> 3
+    const blocks: u64[] = Array.filled(block_count + 1, 0)
+
+    const built = loop({ b: 0, acc: 0, blocks }, {
+        while: s => s.b < block_count,
+        next: s => {
+            const start = s.b << 3
+            const raw_end = start + 8
+            const end = raw_end < word_len ? raw_end : word_len
+
+            const block_sum = loop({ w: start, sum: 0 }, {
+                while: ws => ws.w < end,
+                next: ws => {
+                    ws.sum += bv.words[ws.w].ones_count
+                    ws.w += 1
+                },
+                return: ws => ws.sum
+            })
+
+            s.acc += block_sum
+            s.blocks[s.b + 1] = s.acc
+            s.b += 1
+        },
+        return: s => s.blocks
+    })
+
+    bv.blocks = built
+    bv.indexed = true
+}

@@ -9,24 +9,18 @@
     <If on={$ctx.is_rx}>
         <If on={!$in.signature}>
             <Return
-                value={{
-                    action: Load.SourceAction.RejectRx
-                }}
+                value={{ action: Load.SourceAction.RejectRx }}
             />
         </If>
 
         <If on={$in.function_import && !$in.exported}>
             <Return
-                value={{
-                    action: Load.SourceAction.SkipSignature
-                }}
+                value={{ action: Load.SourceAction.SkipSignature }}
             />
         </If>
 
         <Return
-            value={{
-                action: Load.SourceAction.DeferSignature
-            }}
+            value={{ action: Load.SourceAction.DeferSignature }}
         />
     </If>
 
@@ -35,16 +29,12 @@
     <If on={$ctx.is_state}>
         <If on={$in.signature}>
             <Return
-                value={{
-                    action: Load.SourceAction.DeferSignature
-                }}
+                value={{ action: Load.SourceAction.DeferSignature }}
             />
         </If>
 
         <Return
-            value={{
-                action: Load.SourceAction.Missing
-            }}
+            value={{ action: Load.SourceAction.Missing }}
         />
     </If>
 
@@ -53,53 +43,37 @@
     <If on={$ctx.lookup.is_not_null}>
         <Call
             fn="admit"
-            in={[
-                $in.sources.states,
-                $ctx.lookup,
-                $in.depth
-            ]}
+            in={[$in.sources.states, $ctx.lookup, $in.depth]}
         />
 
         <Switch on={$ctx.admit}>
             <Case value={Load.Admission.Push}>
                 <Return
-                    value={{
-                        action: Load.SourceAction.Descend,
-                        index: $ctx.lookup
-                    }}
+                    value={{ action: Load.SourceAction.Descend, index: $ctx.lookup }}
                 />
             </Case>
 
             <Case value={Load.Admission.Cycle}>
                 <Return
-                    value={{
-                        action: Load.SourceAction.Cycle
-                    }}
+                    value={{ action: Load.SourceAction.Cycle }}
                 />
             </Case>
 
             <Case value={Load.Admission.Depth}>
                 <Return
-                    value={{
-                        action: Load.SourceAction.Depth
-                    }}
+                    value={{ action: Load.SourceAction.Depth }}
                 />
             </Case>
 
             <Default>
                 <Return
-                    value={{
-                        action: Load.SourceAction.Bind,
-                        index: $ctx.lookup
-                    }}
+                    value={{ action: Load.SourceAction.Bind, index: $ctx.lookup }}
                 />
             </Default>
         </Switch>
     </If>
 
     <Return
-        value={{
-            action: Load.SourceAction.Missing
-        }}
+        value={{ action: Load.SourceAction.Missing }}
     />
 </Module>

@@ -1,14 +1,11 @@
-import { CallRoute } from "@/rx/analysis/call"
+import { CallRoute } from "^analysis/call"
 
 import { callSignature as signature } from "../../references"
 
-import type { Publication, Member } from "@/rx/analysis/call"
+import type { Publication, Member } from "^analysis/call"
 import type { Input as Selection } from "../../references"
 
-export type Input = Selection & {
-    edge?: u64,
-    compiled?: Member
-}
+export type Input = Selection & { edge?: u64, compiled?: Member }
 
 export type Output = Publication
 
@@ -23,6 +20,7 @@ export default function (in: Input): Output {
                 in.compiled.pick("input_type", "output_type"),
             _ => null
         },
+        callee_name: in.admission.callee_name,
         route: in.route,
         local: in.route == CallRoute.Source || in.route == CallRoute.NamedSource
     }

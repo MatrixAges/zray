@@ -9,11 +9,7 @@
             <Return
                 value={{
                     running: false,
-                    outcome: {
-                        done: true,
-                        length: 0,
-                        additions: []
-                    }
+                    outcome: { done: true, length: 0, additions: [] }
                 }}
             />
         </If>
@@ -22,9 +18,36 @@
 
         <If on={$ctx.scan.step == Application.Step.Publish}>
             <If
-                on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action ==
-                    Application.Action.Object &&
-                    $in.cursor.frames[$in.cursor.frames.length - 1].alignment.is_not_null}
+                on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action !=
+                    Application.Action.Object}
+            >
+                <Call fn="pop_cursor" in={$in.cursor} />
+
+                <Call
+                    module="commit"
+                    in={{
+                        frame: $ctx.pop_cursor.snapshot,
+                        view: $in.cursor.view,
+                        members: $ctx.pop_cursor.snapshot.members
+                    }}
+                />
+
+                <Return
+                    value={{
+                        running: false,
+                        cursor: $ctx.pop_cursor.cursor,
+                        outcome: {
+                            done: false,
+                            publish: $ctx.commit,
+                            length: 0,
+                            additions: []
+                        }
+                    }}
+                />
+            </If>
+
+            <If
+                on={$in.cursor.frames[$in.cursor.frames.length - 1].alignment.is_not_null}
             >
                 <Call
                     fn="read_fields"
@@ -35,23 +58,20 @@
                 />
 
                 <Call
-                    fn="../unification/fields/publish"
+                    fn="../unification/fields.publish"
                     in={$ctx.read_fields.publish}
                 />
+
+                <Call fn="pop_cursor" in={$in.cursor} />
 
                 <Call
                     module="commit"
                     in={{
-                        frame:
-                            $in.cursor.frames[$in.cursor.frames.length - 1].snapshot,
+                        frame: $ctx.pop_cursor.snapshot,
                         view: $in.cursor.view,
-                        members:
-                            $in.cursor.frames[$in.cursor.frames.length -
-                                1].snapshot.members
+                        members: $ctx.pop_cursor.snapshot.members
                     }}
                 />
-
-                <Call fn="pop_cursor" in={$in.cursor} />
 
                 <Return
                     value={{
@@ -69,45 +89,10 @@
                 />
             </If>
 
-            <If
-                on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action !=
-                    Application.Action.Object}
-            >
-                <Call
-                    module="commit"
-                    in={{
-                        frame:
-                            $in.cursor.frames[$in.cursor.frames.length - 1].snapshot,
-                        view: $in.cursor.view,
-                        members:
-                            $in.cursor.frames[$in.cursor.frames.length -
-                                1].snapshot.members
-                    }}
-                />
-
-                <Call fn="pop_cursor" in={$in.cursor} />
-
-                <Return
-                    value={{
-                        running: false,
-                        cursor: $ctx.pop_cursor.cursor,
-                        outcome: {
-                            done: false,
-                            publish: $ctx.commit,
-                            length: 0,
-                            additions: []
-                        }
-                    }}
-                />
-            </If>
-
             <Call fn="pop_cursor" in={$in.cursor} />
 
             <Return
-                value={{
-                    running: true,
-                    cursor: $ctx.pop_cursor.cursor
-                }}
+                value={{ running: true, cursor: $ctx.pop_cursor.cursor }}
             />
         </If>
 
@@ -144,24 +129,13 @@
 
         <Call
             module="child"
-            in={{
-                cursor: $in.cursor,
-                scan: $ctx.scan,
-                right: $ctx.scan.right
-            }}
+            in={{ cursor: $in.cursor, scan: $ctx.scan, right: $ctx.scan.right }}
         />
 
         <Return value={$ctx.child} />
     </If>
 
     <Return
-        value={{
-            running: false,
-            outcome: {
-                done: true,
-                length: 0,
-                additions: []
-            }
-        }}
+        value={{ running: false, outcome: { done: true, length: 0, additions: [] } }}
     />
 </Module>

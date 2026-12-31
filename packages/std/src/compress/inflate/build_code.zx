@@ -1,0 +1,174 @@
+import type { Code } from "./model"
+
+export type BuildCodeReq = {
+    lens: u8[],
+    start: u64,
+    count: u64,
+    root_bits: u64,
+    is_dist: bool
+}
+
+export default function buildCode(
+    mut code: Code,
+    mut counts: u32[],
+    mut offsets: u32[],
+    req: BuildCodeReq
+): void {
+    if (req.start + req.count > req.lens.length) {
+        throw error.InvalidCode
+    }
+
+    if (counts.length < 16 || offsets.length < 16) {
+        throw error.InvalidCode
+    }
+
+    if (code.used.length < 16 || code.first.length < 17) {
+        throw error.InvalidCode
+    }
+
+    if (req.count > code.sorted.length || req.count > code.words.length) {
+        throw error.InvalidCode
+    }
+
+    if (!req.is_dist) {
+        if (req.count <= 256 || req.lens[req.start + 256].is_zero) {
+            throw error.MissingEndOfBlockCode
+        }
+    }
+
+    loop({ i: 0 }, {
+        while: s => s.i < 16,
+        next: s => {
+            counts[s.i] = 0
+            s.i += 1
+        }
+    })
+
+    const max_len = loop({ i: 0, max_len: 0 }, {
+        while: s => s.i < req.count,
+        next: s => {
+            const w: u64 = req.lens[req.start + s.i]
+
+            if (w > 15) {
+                throw error.InvalidDynamicBlockHeader
+            }
+
+            if (w.is_not_zero) {
+                counts[w & 15] += 1
+
+                if (w > s.max_len) {
+                    s.max_len = w
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.max_len
+    })
+
+    if (max_len.is_zero) {
+        if (!req.is_dist) {
+            throw error.IncompleteHuffmanTree
+        }
+
+        loop({ i: 0 }, {
+            while: s => s.i < 16,
+            next: s => {
+                code.used[s.i] = 0
+                s.i += 1
+            }
+        })
+
+        code.max_len = 0
+
+        return
+    }
+
+    const acc_used = loop({ len: 0, acc_used: 0, acc_sym: 0 }, {
+        while: s => s.len < 16,
+        next: s => {
+            if (s.len.is_zero) {
+                code.used[0] = 0
+                code.first[0] = 0
+                code.first[1] = 0
+                offsets[0] = 0
+            } else {
+                const c = counts[s.len]
+                const shift = (15 - s.len) & 31
+                const next_used = s.acc_used + (c << shift)
+
+                if (next_used > 32768) {
+                    throw error.OversubscribedHuffmanTree
+                }
+
+                code.used[s.len] = next_used.trunc_u32
+                offsets[s.len] = s.acc_sym.trunc_u32
+                s.acc_used = next_used
+                s.acc_sym += c
+                code.first[s.len + 1] = s.acc_sym.trunc_u16
+            }
+
+            s.len += 1
+        },
+        return: s => s.acc_used
+    })
+
+    const lone = acc_used == 16384 && counts[1] == 1
+
+    if (acc_used != 32768 && !lone) {
+        throw error.IncompleteHuffmanTree
+    }
+
+    loop({ sym: 0 }, {
+        while: s => s.sym < req.count,
+        next: s => {
+            const w: u64 = req.lens[req.start + s.sym] & 15
+
+            if (w.is_not_zero) {
+                const idx: u64 = offsets[w]
+
+                if (idx >= code.sorted.length) {
+                    throw error.InvalidCode
+                }
+
+                code.sorted[idx] = s.sym.trunc_u16
+                offsets[w] = (idx + 1).trunc_u32
+            }
+
+            s.sym += 1
+        }
+    })
+
+    const ml_cap = max_len < req.root_bits ? max_len : req.root_bits
+
+    loop({ len: 1 }, {
+        while: s => s.len <= ml_cap,
+        next: s => {
+            const lo: u64 = code.first[s.len]
+            const hi: u64 = code.first[s.len + 1]
+
+            if (hi > code.words.length) {
+                throw error.InvalidCode
+            }
+
+            if (lo < hi) {
+                const shift = (15 - s.len) & 31
+                const rev_shift = (32 - s.len) & 31
+                const init_fwd = code.used[s.len - 1] >> shift
+
+                loop({ k: lo, fwd: init_fwd }, {
+                    while: w => w.k < hi,
+                    next: w => {
+                        code.words[w.k] = (w.fwd.bit_reverse >> rev_shift).trunc_u16
+                        w.fwd += 1
+                        w.k += 1
+                    }
+                })
+            }
+
+            s.len += 1
+        }
+    })
+
+    code.max_len = max_len.trunc_u8
+}

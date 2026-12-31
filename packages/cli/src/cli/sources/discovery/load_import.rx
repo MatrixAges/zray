@@ -10,11 +10,7 @@
     >
         <If on={$in.resolved.compiled.is_not_null}>
             <Return
-                value={{
-                    ...$in,
-                    phase: Discovery.Phase.AdmitCompiled,
-                    waiting: true
-                }}
+                value={{ ...$in, phase: Discovery.Phase.AdmitCompiled, waiting: true }}
             />
         </If>
 
@@ -35,10 +31,6 @@
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Discovery.Phase.AdvanceImport,
-            index: $in.index + 1
-        }}
+        value={{ ...$in, phase: Discovery.Phase.AdvanceImport, index: $in.index + 1 }}
     />
 </Module>

@@ -20,8 +20,10 @@ export default function (in: Input): Output {
             if (byte == ascii_null) {
                 state.valid = false
             } else if (byte == ascii_slash) {
-                const regular = state.segment > parent_path.length ||
-                    state.segment != state.dots
+                const regular = (
+                    - state.segment > parent_path.length
+                    - or state.segment != state.dots
+                )
 
                 state.valid = state.segment.is_positive && regular
                 state.segment = 0

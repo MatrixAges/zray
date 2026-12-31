@@ -3,8 +3,8 @@ import encoding from "std:encoding"
 import integers from "std:integer"
 import strings from "std:string"
 
-import pascalToSnake from "@/zx/analysis/analyzer/module/effects/pascal_to_snake"
-import { capability_method_prefix, parseCapTag } from "@/zx/modules/intrinsic"
+import { pascalToSnake } from "@zx_analysis/analyzer/module/effects"
+import { capability_method_prefix, parseCapTag } from "@zx_modules/intrinsic"
 
 export type MatchSpec = {
     fn_id: u32,
@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     const empty_specs: MatchSpec[] = []
     const prefix_len = capability_method_prefix.length
 
-    return loop({
-        pos: 0,
-        out: empty_specs
-    }, {
+    return loop({ pos: 0, out: empty_specs }, {
         while: c => c.pos < in.fn_externals.length,
         next: c => {
             const ext = in.fn_externals[c.pos]
@@ -42,26 +39,19 @@ export default function (in: Input): Output {
                 const exp = in.ext_exports[ext_idx]
 
                 if (
-                    exp.is_not_null && strings.startsWith(
-                        exp,
-                        capability_method_prefix
-                    )
+                    - exp.is_not_null
+                    - and strings.startsWith(exp, capability_method_prefix)
                 ) {
                     const sep = bytes.indexOfText(exp.bytes, prefix_len, "__")
 
                     if (sep.is_not_null && sep > prefix_len) {
                         const label = encoding.sliceBytes(exp, prefix_len, sep)
 
-                        const same =
-                            label == in.raw_cap ||
-                            pascalToSnake(label) == in.norm_cap
+                        const name = pascalToSnake(label)
+                        const same = name == in.raw_cap || name == in.norm_cap
 
                         if (same) {
-                            const method = encoding.sliceBytes(
-                                exp,
-                                sep + 2,
-                                exp.length
-                            )
+                            const method = encoding.sliceBytes(exp, sep + 2, exp.length)
 
                             c.out = c.out.push({
                                 fn_id: integers.narrow(c.pos),
@@ -76,9 +66,8 @@ export default function (in: Input): Output {
                 const tag = parseCapTag(in.fn_files[c.pos])
 
                 if (tag.is_not_null) {
-                    const same =
-                        tag.cap == in.raw_cap ||
-                        pascalToSnake(tag.cap) == in.norm_cap
+                    const name = pascalToSnake(tag.cap)
+                    const same = name == in.raw_cap || name == in.norm_cap
 
                     if (same) {
                         c.out = c.out.push({

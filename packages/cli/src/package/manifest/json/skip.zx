@@ -3,10 +3,7 @@ import token from "./token"
 
 import type { Cursor as Input } from "./model"
 
-export type Output = {
-    after: u64,
-    error_name?: string
-}
+export type Output = { after: u64, error_name?: string }
 
 export enum Next {
     Value,
@@ -22,20 +19,13 @@ export default function (in: Input): Output {
     const stack: Next[] = [Next.Value]
     const error_name: string? = null
 
-    const result = loop({
-        offset: in.offset,
-        stack,
-        error_name
-    }, {
+    const result = loop({ offset: in.offset, stack, error_name }, {
         while: state => state.stack.is_not_empty && state.error_name.is_null,
         next: state => {
             const offset = state.offset
             const next = state.stack[state.stack.length - 1]
             const rest = state.stack.pop().value
-            const item = token({
-                source: in.source,
-                offset: state.offset
-            })
+            const item = token({ source: in.source, offset: state.offset })
 
             state.stack = rest
             state.offset = item.after
@@ -108,8 +98,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        after: result.offset,
-        error_name: result.error_name
-    }
+    return { after: result.offset, error_name: result.error_name }
 }

@@ -18,10 +18,7 @@ export default function (in: Input): Output {
     }
 
     if (state.status != Status.Valid) {
-        return {
-            ...in,
-            state
-        }
+        return { ...in, state }
     }
 
     const global: u64 = match {
@@ -30,13 +27,7 @@ export default function (in: Input): Output {
     }
 
     if (state.types[global] != in.stores.types[in.position]) {
-        return {
-            ...in,
-            state: {
-                ...state,
-                status: Status.ConflictingStore
-            }
-        }
+        return { ...in, state: { ...state, status: Status.ConflictingStore } }
     }
 
     const writable = in.stores.writable[in.position]

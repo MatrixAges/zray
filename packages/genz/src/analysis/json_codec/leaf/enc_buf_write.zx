@@ -1,0 +1,307 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    continueLoop,
+    dereference,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    result,
+    slice,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    binChain,
+    bindConst,
+    bindVar,
+    ifStmt,
+    methodCall,
+    stmtPos,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+
+import type { Context } from "@runtime_ast/mut"
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.rt.context, "self".bytes)
+    const s_id = identifier(s.rt.context, "j_s".bytes)
+    const s_len = field(s.rt.context, s_id, "len".bytes)
+    const p_id = syms.p_id
+    const run_id = identifier(s.rt.context, "j_run".bytes)
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+    const m_id = identifier(s.rt.context, "j_m".bytes)
+    const b_id = identifier(s.rt.context, "j_b".bytes)
+
+    const p_plus_16 = binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.sixteen
+    )
+
+    const simd_cond = binary(
+        s.rt.context,
+        O.LessEqual,
+        p_plus_16,
+        s_len
+    )
+
+    const tail16 = slice(s.rt.context, { target: s_id, start: p_id })
+
+    const win16 = slice(
+        s.rt.context,
+        { target: tail16, start: syms.zero, end: syms.sixteen }
+    )
+
+    const m_q = bitCastAs(s.rt.context, syms.u16_prim, binary(
+        s.rt.context,
+        O.Equal,
+        v_id,
+        syms.vec_quote
+    ))
+
+    const m_b = bitCastAs(s.rt.context, syms.u16_prim, binary(
+        s.rt.context,
+        O.Equal,
+        v_id,
+        syms.vec_bs
+    ))
+
+    const m_c = bitCastAs(s.rt.context, syms.u16_prim, binary(
+        s.rt.context,
+        O.Less,
+        v_id,
+        syms.vec_ctrl_u8
+    ))
+
+    const m_all = binChain(s.rt.context, O.BitOr, [m_q, m_b, m_c])
+
+    const ctz_m = asType(
+        s.rt.context,
+        syms.usize_prim,
+        builtin(s.rt.context, B.Ctz, [m_id])
+    )
+
+    const simd_no_hit = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, p_plus_16)
+    continueLoop(s.rt.context)
+
+    const simd_body_start = stmtPos(s.rt.context)
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_v",
+            type_expr: syms.vec16_u8,
+            value: dereference(s.rt.context, win16)
+        }
+    )
+
+    bindConst(s.rt.context, { name: "j_m", type_expr: syms.u16_prim, value: m_all })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            m_id,
+            syms.zero
+        ),
+        yes_start: simd_no_hit,
+        yes_count: 2
+    })
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        ctz_m
+    ))
+
+    expressionStatement(s.rt.context, tryValue(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "putSlice",
+        [
+            syms.alloc_id,
+            slice(s.rt.context, { target: s_id, start: run_id, end: p_id })
+        ]
+    )))
+
+    expressionStatement(s.rt.context, tryValue(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "writeEscapedByte",
+        [syms.alloc_id, subscript(s.rt.context, s_id, p_id)]
+    )))
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    assignment(s.rt.context, run_id, p_id)
+
+    const simd_body_count = stmtPos(s.rt.context) - simd_body_start
+
+    const p_lt_len = binary(
+        s.rt.context,
+        O.Less,
+        p_id,
+        s_len
+    )
+
+    const tail_hit_cond = binChain(s.rt.context, O.LogicalOr, [
+        binary(
+            s.rt.context,
+            O.Equal,
+            b_id,
+            integer(s.rt.context, 34)
+        ),
+        binary(
+            s.rt.context,
+            O.Equal,
+            b_id,
+            integer(s.rt.context, 92)
+        ),
+        binary(
+            s.rt.context,
+            O.Less,
+            b_id,
+            integer(s.rt.context, 32)
+        )
+    ])
+
+    const tail_esc_start = stmtPos(s.rt.context)
+
+    expressionStatement(s.rt.context, tryValue(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "putSlice",
+        [
+            syms.alloc_id,
+            slice(s.rt.context, { target: s_id, start: run_id, end: p_id })
+        ]
+    )))
+
+    expressionStatement(s.rt.context, tryValue(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "writeEscapedByte",
+        [syms.alloc_id, b_id]
+    )))
+
+    assignment(s.rt.context, run_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    const tail_body_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_b", value: subscript(s.rt.context, s_id, p_id) })
+
+    ifStmt(
+        s.rt.context,
+        { condition: tail_hit_cond, yes_start: tail_esc_start, yes_count: 3 }
+    )
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    const tail_body_count = stmtPos(s.rt.context) - tail_body_start
+    const flush_tail_start = stmtPos(s.rt.context)
+
+    expressionStatement(s.rt.context, tryValue(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "putSlice",
+        [
+            syms.alloc_id,
+            slice(s.rt.context, { target: s_id, start: run_id, end: s_len })
+        ]
+    )))
+
+    const body_start = stmtPos(s.rt.context)
+
+    expressionStatement(s.rt.context, tryValue(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "putByte",
+        [syms.alloc_id, integer(s.rt.context, 34)]
+    )))
+
+    bindVar(s.rt.context, { name: "j_p", type_expr: syms.usize_prim, value: syms.zero })
+    bindVar(s.rt.context, { name: "j_run", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileStmt(
+        s.rt.context,
+        {
+            condition: simd_cond,
+            body_start: simd_body_start,
+            body_count: simd_body_count
+        }
+    )
+
+    whileStmt(
+        s.rt.context,
+        { condition: p_lt_len, body_start: tail_body_start, body_count: tail_body_count }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Less,
+            run_id,
+            s_len
+        ),
+        yes_start: flush_tail_start,
+        yes_count: 1
+    })
+
+    result(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "putByte",
+        [syms.alloc_id, integer(s.rt.context, 34)]
+    ))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "writeString",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_s", value: syms.u8_const_slice }
+        ],
+        return_type: codecErrUnion(s, syms.void_prim, false),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}
+
+function bitCastAs(mut ctx: Context, dst_type: u32, value: u32): u32 {
+    return asType(ctx, dst_type, builtin(ctx, B.BitCast, [value]))
+}

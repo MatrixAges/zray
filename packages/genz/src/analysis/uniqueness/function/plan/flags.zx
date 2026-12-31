@@ -10,18 +10,17 @@ import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { Definition } from "../../order"
-import { objectMember, prefix, query, value } from "../levels"
+import { objectMember, prefix, queryReuse, value } from "../levels"
 import { no_flags } from "./const"
 import updateFlags from "./update_flags"
 
-import type { Body } from "../levels"
+import type { Body, VisitFrame } from "../levels"
 import type { Stage as Input, Working as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        index: 0,
-        working: in.working
-    }, {
+    const empty_frames: VisitFrame[] = []
+
+    return loop({ index: 0, working: in.working, frames: empty_frames }, {
         while: state => state.index < in.source.operations.length,
         next: state => {
             const source = in.source
@@ -30,24 +29,27 @@ export default function (in: Input): Output {
             const kind = expressions.kinds[node]
             const lhs: u64 = expressions.lhs[node]
 
-            const is_sys_write = kind == ExpressionKind.SystemOp &&
-                match decodeSystemOpKind(expressions.extra[lhs]) {
-                    SystemOpKind.AlignedSliceWrite => true,
-                    SystemOpKind.AlignedSliceCopyFrom => true,
-                    SystemOpKind.AlignedSliceFill => true,
-                    _ => false
-                }
+            const is_sys_write = match kind {
+                ExpressionKind.SystemOp =>
+                    match decodeSystemOpKind(expressions.extra[lhs]) {
+                        SystemOpKind.AlignedSliceWrite => true,
+                        SystemOpKind.AlignedSliceCopyFrom => true,
+                        SystemOpKind.AlignedSliceFill => true,
+                        _ => false
+                    },
+                _ => false
+            }
 
-            const writable = is_sys_write || (
-                match kind {
+            const writable = match {
+                is_sys_write => true,
+                _ => match kind {
                     ExpressionKind.ListOperation => true,
-                    ExpressionKind.ListUpdate =>
-                        source.context.body
+                    ExpressionKind.ListUpdate => source.context.body
                         .counts[expressions.types[expressions.rhs[node]]].is_not_zero,
                     ExpressionKind.Transform => true,
                     _ => false
                 }
-            )
+            }
 
             if (writable) {
                 const target = match kind {
@@ -57,31 +59,34 @@ export default function (in: Input): Output {
                     _ => expressions.extra[lhs + 1]
                 }
 
-                const result = query({
+                const result = queryReuse({
                     context: source.context,
                     state: {
                         known: state.working.known,
                         carried: source.state.carried,
                         reads: state.working.reads
                     },
-                    request: {
-                        node: target,
-                        slot: 0,
-                        raw: false
-                    }
+                    frames: state.frames,
+                    request: { node: target, slot: 0, raw: false }
                 })
 
                 const target_idx: u64 = target
 
-                const aligned_candidate =
-                    is_sys_write || kind == ExpressionKind.ListUpdate
+                const aligned_candidate = (
+                    - is_sys_write
+                    - or kind == ExpressionKind.ListUpdate
+                )
 
-                const is_aligned = aligned_candidate &&
-                    kindOf(source.types.kinds[expressions.types[target_idx]]) ==
-                    Kind.AlignedSlice
+                const is_aligned = match {
+                    !aligned_candidate => false,
+                    _ => kindOf(source.types.kinds[expressions.types[target_idx]]) ==
+                        Kind.AlignedSlice
+                }
 
-                const input_aligned = is_aligned &&
-                    derivedFromInput(source.context.body, target)
+                const input_aligned = (
+                    - is_aligned
+                    - and derivedFromInput(source.context.body, target)
+                )
 
                 const raw_flag = updateFlags({
                     kind,
@@ -97,19 +102,22 @@ export default function (in: Input): Output {
                             )
                     },
                     target: value(result.value),
-                    prefix: kind == ExpressionKind.ListOperation && prefix({
-                        expressions,
-                        payload: integers.narrow(node)
-                    })
+                    prefix: (
+                        - kind == ExpressionKind.ListOperation
+                        - and prefix({ expressions, payload: integers.narrow(node) })
+                    )
                 })
 
-                const input_blocked =
-                    (is_aligned || is_sys_write) && input_aligned
+                const input_blocked = (
+                    - is_aligned || is_sys_write
+                    - and input_aligned
+                )
 
-                const non_unique_aligned =
-                    is_aligned &&
-                    kind == ExpressionKind.ListUpdate &&
-                    !value(result.value).unique
+                const non_unique_aligned = (
+                    - is_aligned
+                    - and kind == ExpressionKind.ListUpdate
+                    - and !value(result.value).unique
+                )
 
                 const flag = match {
                     input_blocked || non_unique_aligned => no_flags,
@@ -120,6 +128,7 @@ export default function (in: Input): Output {
 
                 state.working.known = result.known
                 state.working.reads = result.reads
+                state.frames = result.frames
                 state.working.flags = state.working.flags.with(
                     node,
                     integers.orBits(previous, flag)
@@ -153,25 +162,20 @@ function derivedFromInput(body: Body, start: u32): bool {
             } else {
                 const k = expressions.kinds[idx]
 
-                if (
-                    k == ExpressionKind.Field ||
-                        k == ExpressionKind.TupleField
-                ) {
+                if (k == ExpressionKind.Field || k == ExpressionKind.TupleField) {
                     st.fields = st.fields.push(expressions.rhs[idx]).value
                     st.cur = expressions.lhs[idx]
                     st.steps += 1
                 } else if (
-                    k == ExpressionKind.OptionalValue ||
-                        k == ExpressionKind.Some
+                    - k == ExpressionKind.OptionalValue
+                    - or k == ExpressionKind.Some
                 ) {
                     st.cur = expressions.lhs[idx]
                     st.steps += 1
                 } else if (k == ExpressionKind.Scope) {
                     st.cur = expressions.extra[expressions.lhs[idx]]
                     st.steps += 1
-                } else if (
-                    k == ExpressionKind.Object || k == ExpressionKind.Tuple
-                ) {
+                } else if (k == ExpressionKind.Object || k == ExpressionKind.Tuple) {
                     if (st.fields.is_empty) {
                         st.done = true
                     } else {
@@ -202,8 +206,8 @@ function derivedFromInput(body: Body, start: u32): bool {
                             const count: u64 = expressions.rhs[idx]
 
                             if (
-                                fi >= count ||
-                                    start_off + fi >= expressions.extra.length
+                                - fi >= count
+                                - or start_off + fi >= expressions.extra.length
                             ) {
                                 st.done = true
                             } else {
@@ -234,9 +238,8 @@ function derivedFromInput(body: Body, start: u32): bool {
                             const iter: u64 = defs.value[sym]
 
                             if (
-                                iter < expressions.kinds.length &&
-                                    expressions.kinds[iter] ==
-                                    ExpressionKind.Iteration
+                                - iter < expressions.kinds.length
+                                - and expressions.kinds[iter] == ExpressionKind.Iteration
                             ) {
                                 st.cur =
                                     expressions.extra[expressions.lhs[iter]]
@@ -253,6 +256,6 @@ function derivedFromInput(body: Body, start: u32): bool {
                 }
             }
         },
-        return: st => st.result
+        return: st => !st.done || st.result
     })
 }

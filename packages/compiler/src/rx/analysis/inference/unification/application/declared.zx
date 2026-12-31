@@ -25,8 +25,10 @@ export default function (in: Input): Output {
 
     const left_members = in.graph.members[index]
 
-    const no_operands = action == Action.Adopt ||
-        (action != Action.KnownChild && left_members.is_empty)
+    const no_operands = (
+        - action == Action.Adopt
+        - or (action != Action.KnownChild && left_members.is_empty)
+    )
 
     if (no_operands) {
         return {

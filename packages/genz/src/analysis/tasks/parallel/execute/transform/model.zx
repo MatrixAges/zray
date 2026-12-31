@@ -1,21 +1,20 @@
-import type { AstWriter } from "ast_rows"
 import type { Control } from "core/control_table/model"
 import type { TransformKind } from "core/expression_table/kinds"
 import type { Expressions as CoreExpressions } from "core/expression_table/model"
+import type { FilterFuseMode } from "@/analysis/collections/filter_fusion"
 import type { Source as Errors } from "@/analysis/functions/errors/query"
-import type { Source as RenewalSource } from "@/analysis/iteration/deferred/model"
+import type { Source as RenewalSource } from "@/analysis/iteration/deferred"
 import type { Input as Sort } from "@/analysis/sorting/execute/model"
-import type { Source as Conversion } from "@/analysis/state/conversion/prepare/model"
-import type { WorkerState } from "@/analysis/tasks/worker/execute"
+import type { Outcome as TransformOutcome } from "@/analysis/transform/execute/run_model"
+import type { Source as Conversion } from "@state_analysis/conversion/prepare/model"
+import type { WorkerState } from "^tasks/worker/execute"
 
 export type TransformSort = Sort.Pick("auxiliary_base") & {
     errors: Errors,
     control: Control,
     root?: u32,
-    worker_writer: AstWriter,
     worker_conversion: Conversion,
     worker_names: u8[][],
-    worker_used: bool[],
     worker_state_active: bool
 }
 
@@ -25,6 +24,8 @@ export type TransformInput = {
     symbol_types: u32[],
     parameters: u32[],
     kind: TransformKind,
+    fused_filter?: FilterFuseMode,
+    filter_id?: u32,
     target: u32,
     reusable?: bool,
     scratch?: bool,
@@ -35,7 +36,10 @@ export type TransformInput = {
     sort?: TransformSort
 }
 
-export type TransformSortReply = {
-    value: u32,
-    state: WorkerState
+export type TransformPending = {
+    outcome: TransformOutcome,
+    filter_id?: u32,
+    fused_filter?: FilterFuseMode
 }
+
+export type TransformSortReply = { value: u32, state: WorkerState }

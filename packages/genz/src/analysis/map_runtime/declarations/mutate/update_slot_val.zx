@@ -1,0 +1,167 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    expressionStatement,
+    field,
+    identifier,
+    slice,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { addFn, callId } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export default function updateSlotVal(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): void {
+    const keys_ptr_id = identifier(s.context, "keys_ptr")
+    const vals_ptr_id = identifier(s.context, "vals_ptr")
+    const col_cap_id = identifier(s.context, "col_cap")
+    const slot_idx_id = identifier(s.context, "slot_idx")
+    const val_id = identifier(s.context, "val")
+    const old_cap_id = identifier(s.context, "old_cap")
+    const old_val_ptr_id = identifier(s.context, "old_val_ptr")
+
+    const old_cap_call = callId(
+        s.context,
+        "valCapAt",
+        [keys_ptr_id, col_cap_id, slot_idx_id]
+    )
+
+    const old_val_at = subscript(s.context, vals_ptr_id, slot_idx_id)
+    const old_val_ptr_expr = field(s.context, old_val_at, "ptr")
+    const new_val_ptr = field(s.context, val_id, "ptr")
+
+    const cap_nz = binary(
+        s.context,
+        O.NotEqual,
+        old_cap_id,
+        symbols.zero
+    )
+
+    const ptr_ne = binary(
+        s.context,
+        O.NotEqual,
+        old_val_ptr_id,
+        new_val_ptr
+    )
+
+    const should_free = binary(
+        s.context,
+        O.LogicalAnd,
+        cap_nz,
+        ptr_ne
+    )
+
+    const mut_ptr = builtin(s.context, B.ConstCast, [old_val_ptr_id])
+
+    const free_slc = slice(
+        s.context,
+        { target: mut_ptr, start: symbols.zero, end: old_cap_id }
+    )
+
+    const free_call = call(
+        s.context,
+        env.free_fn,
+        [free_slc],
+        false
+    )
+
+    const excl_dp = binary(
+        s.context,
+        O.LogicalAnd,
+        env.excl_id,
+        env.drop_prev_id
+    )
+
+    const drop_and = binary(
+        s.context,
+        O.LogicalAnd,
+        excl_dp,
+        env.has_slice_val_id
+    )
+
+    const c_drop = comptimeExpr(s.context, drop_and)
+
+    const set_val_call = callId(s.context, "setValAt", [vals_ptr_id, slot_idx_id, val_id])
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            keys_ptr_id,
+            col_cap_id,
+            slot_idx_id,
+            env.val_cap_id
+        ]
+    )
+
+    const free_yes_start = stmtPos(s)
+
+    expressionStatement(s.context, free_call)
+
+    const free_yes_count = stmtPos(s) - free_yes_start
+
+    const drop_yes_start = stmtPos(s)
+
+    binding(s.context, { name: "old_cap", value: old_cap_call })
+    binding(s.context, { name: "old_val_ptr", value: old_val_ptr_expr })
+
+    branch(s.context, {
+        condition: should_free,
+        yes_start: free_yes_start,
+        yes_count: free_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const drop_yes_count = stmtPos(s) - drop_yes_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: c_drop,
+        yes_start: drop_yes_start,
+        yes_count: drop_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    expressionStatement(s.context, set_val_call)
+    expressionStatement(s.context, set_cap_call)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "updateSlotVal",
+        params: [
+            { name: "allocator", value: env.alloc_type },
+            { name: "keys_ptr", value: symbols.keys_ptr_ty },
+            { name: "vals_ptr", value: symbols.vals_ptr_ty },
+            { name: "col_cap", value: symbols.u32_prim },
+            { name: "slot_idx", value: symbols.u32_prim },
+            { name: "val", value: symbols.v },
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: symbols.void_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

@@ -1,0 +1,13 @@
+import { useState } from "std:state"
+
+import clock from "./clock.state"
+
+export type Input = void
+
+export type Output = u64
+
+export default function monotonicNs(in: Input): Output {
+    const [snap, _] = useState(clock)
+
+    return snap.monotonic_ns
+}

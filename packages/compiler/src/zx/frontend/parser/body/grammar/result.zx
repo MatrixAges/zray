@@ -16,16 +16,9 @@ export default function (in: Input): Output {
             frames: in.frames,
             suspended: in.suspended,
             frame: in.frame,
-            control: {
-                ...in.control,
-                phase: Phase.EndStatement
-            }
+            control: { ...in.control, phase: Phase.EndStatement }
         }
     }
 
-    return expression({
-        state: in,
-        resume: Phase.Value,
-        minimum: 0
-    })
+    return expression({ state: in, resume: Phase.Value, minimum: 0 })
 }

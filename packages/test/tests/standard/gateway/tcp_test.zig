@@ -166,7 +166,7 @@ fn recvLenFrame(allocator: std.mem.Allocator, sock: Sock) ![]u8 {
 }
 
 test "Reactor(TcpHandler) handles raw streaming echo including 64 KB transfers" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     var harness = TcpHarness{ .framing = .raw, .dispatch = rawEchoDispatch };
 
@@ -194,7 +194,7 @@ test "Reactor(TcpHandler) handles raw streaming echo including 64 KB transfers" 
 }
 
 test "Reactor(TcpHandler) length_prefixed_u32 handles pipelining, 1B fragmentation, 64KB, limits, and concurrency" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     var harness = TcpHarness{ .framing = .length_prefixed_u32, .max_frame_bytes = 65536, .dispatch = lenEchoDispatch };
 
@@ -310,7 +310,7 @@ test "Reactor(TcpHandler) length_prefixed_u32 handles pipelining, 1B fragmentati
 }
 
 test "Reactor(TcpHandler) delimiter handles pipelined and partial newline frames" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     var harness = TcpHarness{ .framing = .{ .delimiter = '\n' }, .dispatch = delimEchoDispatch };
 

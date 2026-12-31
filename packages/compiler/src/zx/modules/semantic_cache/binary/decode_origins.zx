@@ -4,15 +4,12 @@ import readU8s from "./read_u8s"
 
 import type {
     Output as Origins
-} from "@/zx/analysis/semantic/extracting/materializing/nominal"
+} from "@zx_analysis/semantic/extracting/materializing/nominal"
 import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    origins: Origins
-}
+export type Output = { stream: Stream, origins: Origins }
 
 export default function (in: Input): Output {
     const ids = readU32s(in)
@@ -30,26 +27,23 @@ export default function (in: Input): Output {
         - and names.values.length == count
     )
 
-    const valid_shape = same_len && loop({
-        index: 0,
-        ok: true
-    }, {
-        while: state => state.ok && state.index < count,
-        next: state => {
-            const kind = kinds.values[state.index]
-            const member = members.values[state.index]
+    const valid_shape = match {
+        same_len => loop({ index: 0, ok: true }, {
+            while: state => state.ok && state.index < count,
+            next: state => {
+                const kind = kinds.values[state.index]
+                const member = members.values[state.index]
 
-            state.ok = kind <= 2 && (kind == 2 || member.is_empty)
-            state.index += 1
-        },
-        return: state => state.ok
-    })
+                state.ok = kind <= 2 && (kind == 2 || member.is_empty)
+                state.index += 1
+            },
+            return: state => state.ok
+        }),
+        _ => false
+    }
 
     return {
-        stream: {
-            ...names.stream,
-            valid: valid_shape
-        },
+        stream: { ...names.stream, valid: valid_shape },
         origins: {
             ids: ids.values,
             kinds: kinds.values,

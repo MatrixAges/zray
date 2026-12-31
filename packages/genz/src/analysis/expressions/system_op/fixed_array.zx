@@ -13,7 +13,11 @@ import {
     undefined,
     variable
 } from "@/ast/context"
-import { ExpressionsBuiltinName } from "@/printer/model"
+import {
+    constant_temp_operand,
+    variable_aux,
+    ExpressionsBuiltinName
+} from "@/printer/model"
 
 import numberedName from "./numbered_name"
 
@@ -40,10 +44,7 @@ export default function (in: Input): Output {
             name: arr_name
         })
 
-        const arr_ptr = address({
-            state: arr_ref.state,
-            value: arr_ref.id
-        })
+        const arr_ptr = address({ state: arr_ref.state, value: arr_ref.id })
 
         const memset_call = builtin({
             state: arr_ptr.state,
@@ -54,29 +55,24 @@ export default function (in: Input): Output {
         const first = memset_call.state.statements.tags.length
 
         const s1 = variable({
+            synthetic: variable_aux,
             state: memset_call.state,
             name: arr_name,
             type_expr: resolved_type,
             value: undef_val.id
         })
 
-        const s2 = expressionStatement({
-            state: s1,
-            value: memset_call.id
-        })
+        const s2 = expressionStatement({ state: s1, value: memset_call.id })
 
         const blk = block({
+            synthetic: true,
             state: s2,
             label,
             first,
             value: arr_ref.id
         })
 
-        return {
-            state: blk.state,
-            root: blk.id,
-            uses_allocator: false
-        }
+        return { state: blk.state, root: blk.id, uses_allocator: false }
     }
 
     const next_serial = state.serial + 1
@@ -88,15 +84,8 @@ export default function (in: Input): Output {
         name: tmp_name
     })
 
-    const tmp_ptr = address({
-        state: tmp_ref.state,
-        value: tmp_ref.id
-    })
-
-    const alloc_id = identifier({
-        state: tmp_ptr.state,
-        name: "allocator".bytes
-    })
+    const tmp_ptr = address({ state: tmp_ref.state, value: tmp_ref.id })
+    const alloc_id = identifier({ state: tmp_ptr.state, name: "allocator".bytes })
 
     const dupe_fn = field({
         state: alloc_id.state,
@@ -111,29 +100,24 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_dupe = tryValue({
-        state: dupe_call.state,
-        value: dupe_call.id
-    })
+    const try_dupe = tryValue({ state: dupe_call.state, value: dupe_call.id })
 
     const first = try_dupe.state.statements.tags.length
 
     const s1 = binding({
+        synthetic: constant_temp_operand,
         state: try_dupe.state,
         name: tmp_name,
         value: arg0
     })
 
     const blk = block({
+        synthetic: true,
         state: s1,
         label,
         first,
         value: try_dupe.id
     })
 
-    return {
-        state: blk.state,
-        root: blk.id,
-        uses_allocator: true
-    }
+    return { state: blk.state, root: blk.id, uses_allocator: true }
 }

@@ -1,10 +1,4 @@
-import {
-    binary,
-    builtin,
-    field,
-    primitive,
-    text
-} from "@/ast/context"
+import { binary, builtin, field, primitive, text } from "@/ast/emit"
 import {
     ExpressionsBuiltinName as Fn,
     ExpressionsPrimitive,
@@ -14,59 +8,55 @@ import {
 
 import member from "./reflect_member"
 
-import type { State as Input, State as Output } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
+import type { Base } from "./model"
 
-export default function (in: Input): Output {
-    const info = builtin({
-        state: in.context,
-        name: Fn.TypeInfo,
-        arguments: [in.symbols.v]
-    })
+export default function (mut s: State, base: Base): void {
+    const { needs } = base
 
-    const tag = text(
-        {
-            state: info.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "vector"
-        }
+    const reflected = (
+        - needs.unary
+        - or needs.binary
+        - or needs.compare
+        - or needs.eql
+        - or needs.select
+        - or needs.reduce
+        - or needs.get
     )
 
-    const test = binary({
-        state: tag.state,
-        operator: Op.Equal,
-        left: info.id,
-        right: tag.id
-    })
-
-    const vector = field({ state: test.state, target: info.id, name: "vector" })
-    const array = field({ state: vector.state, target: info.id, name: "array" })
-
-    const count_type = primitive({
-        state: array.state,
-        value: ExpressionsPrimitive.ComptimeInt
-    })
-
-    const fields = {
-        condition: test.id,
-        vector: vector.id,
-        array: array.id
+    if (!reflected) {
+        return
     }
 
-    const length = member({
+    const info = builtin(s.context, Fn.TypeInfo, [base.v])
+    const tag = text(s.context, ExpressionsKind.EnumLiteral, "vector")
+
+    const test = binary(
+        s.context,
+        Op.Equal,
+        info,
+        tag
+    )
+
+    const vector = field(s.context, info, "vector")
+    const array = field(s.context, info, "array")
+    const count_type = primitive(s.context, ExpressionsPrimitive.ComptimeInt)
+
+    const fields = { condition: test, vector, array }
+
+    member(s, {
         ...fields,
-        rows: { ...in, context: count_type.state },
+        parameter: base.type_prim,
         name: "vecLen",
         field_name: "len",
-        return_type: count_type.id
+        return_type: count_type
     })
 
-    const child_type = length.symbols.type_prim
-
-    return member({
+    member(s, {
         ...fields,
-        rows: length,
+        parameter: base.type_prim,
         name: "vecChild",
         field_name: "child",
-        return_type: child_type
+        return_type: base.type_prim
     })
 }

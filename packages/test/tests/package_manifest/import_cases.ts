@@ -93,9 +93,9 @@ const cases: Array<Case> = [
     },
     {
         name: 'scoped package import',
-        source: call('@scope/a'),
-        dependencies: { '@scope/a': 'workspace:*' },
-        members: { a: { ...a, name: '@scope/a' } },
+        source: call('~scope/a'),
+        dependencies: { '~scope/a': 'workspace:*' },
+        members: { a: { ...a, name: '~scope/a' } },
         increment: 2
     },
     {

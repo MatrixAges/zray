@@ -22,8 +22,10 @@ export type Input = {
 export type Output = Effect
 
 export default function (in: Input): Output {
-    const optional = in.kind == Kind.Optional ||
-        (in.kind == Kind.Known && in.type_kind == kind_optional)
+    const optional = (
+        - in.kind == Kind.Optional
+        - or (in.kind == Kind.Known && in.type_kind == kind_optional)
+    )
 
     if (optional) {
         return Effect.Skip

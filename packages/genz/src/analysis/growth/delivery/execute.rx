@@ -6,16 +6,13 @@
     <If on={$in.expression.is_not_null}>
         <Call
             module="finish_expression"
-            in={{
-                frame: $in.frame,
-                writer: $in.writer,
-                expression: $in.expression
-            }}
+            in={{ emit: $in.emit, expression: $in.expression }}
         />
 
         <Return
             value={{
-                root: $ctx.finish_expression,
+                emit: $ctx.finish_expression.emit,
+                root: $ctx.finish_expression.root,
                 start: 0,
                 count: 0
             }}
@@ -25,10 +22,7 @@
     <If on={$in.request.is_not_null}>
         <Call
             module="publish"
-            in={{
-                writer: $in.writer,
-                request: $in.request
-            }}
+            in={{ emit: $in.emit, request: $in.request }}
         />
 
         <Return value={$ctx.publish} />
@@ -36,6 +30,7 @@
 
     <Return
         value={{
+            emit: $in.emit,
             root: 0,
             start: 0,
             count: 0

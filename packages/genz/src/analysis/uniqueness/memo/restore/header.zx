@@ -4,23 +4,14 @@ import { word_width } from "../encoding"
 
 import type { Cursor as Output } from "./model"
 
-export type Input = {
-    source: u8[],
-    body: u64
-}
+export type Input = { source: u8[], body: u64 }
 
 export default function (in: Input): Output {
     if (in.source.length < word_width) {
-        return {
-            end: 0,
-            valid: false
-        }
+        return { end: 0, valid: false }
     }
 
     const body: u64 = bytes.readU32(in.source, 0, true)
 
-    return {
-        end: word_width,
-        valid: body == in.body
-    }
+    return { end: word_width, valid: body == in.body }
 }

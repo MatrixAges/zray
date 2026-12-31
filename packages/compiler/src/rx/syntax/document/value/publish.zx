@@ -3,11 +3,7 @@ import { Phase, ValueKind } from "../model"
 import type { Value } from "../../model"
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    value: Value,
-    expression: bool
-}
+export type Input = { state: State, value: Value, expression: bool }
 
 export type Output = State
 
@@ -44,14 +40,8 @@ export default function (in: Input): Output {
                 text: in.state.tree.text,
                 parts: in.state.tree.parts
             },
-            frame: {
-                ...in.state.frame,
-                attribute_count: count
-            },
-            control: {
-                ...in.state.control,
-                phase: Phase.Attributes
-            }
+            frame: { ...in.state.frame, attribute_count: count },
+            control: { ...in.state.control, phase: Phase.Attributes }
         }
     }
 
@@ -72,14 +62,7 @@ export default function (in: Input): Output {
             text: text,
             parts: in.state.tree.parts
         },
-        frame: {
-            ...in.state.frame,
-            text: head,
-            text_count: count
-        },
-        control: {
-            ...in.state.control,
-            phase: Phase.Content
-        }
+        frame: { ...in.state.frame, text: head, text_count: count },
+        control: { ...in.state.control, phase: Phase.Content }
     }
 }

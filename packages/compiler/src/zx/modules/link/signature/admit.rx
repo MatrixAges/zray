@@ -3,14 +3,11 @@
     <Type from="core/signature_table/model" as="Signatures" />
 
     <Args
-        in={{
-            native_modules: Native.Modules,
-            signatures: Signatures.Table
-        }}
+        in={{ native_modules: Native.Modules, signatures: Signatures.Table }}
         out={bool}
     />
 
-    <Call fn="@/zx/ir/canonical/native/structure" in={$in.native_modules} />
+    <Call fn="@zx_ir/canonical/native/structure" in={$in.native_modules} />
 
     <If on={!$ctx.structure}>
         <Return value={false} />

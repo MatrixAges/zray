@@ -21,10 +21,7 @@ export default function (in: Input): Output {
         selection
     })
 
-    const used = loop({
-        row: 0,
-        marked: shards.map(file => false).value
-    }, {
+    const used = loop({ row: 0, marked: shards.map(file => false).value }, {
         while: state => state.row < rows.length,
         next: state => {
             const bucket = buckets.owner[rows[state.row]]

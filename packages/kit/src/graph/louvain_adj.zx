@@ -1,0 +1,124 @@
+import type { CsrGraph } from "./model"
+
+export default function buildWeightedUndirected(csr: CsrGraph): {
+    offsets: u32[],
+    targets: u32[],
+    weights: f64[],
+    degree_w: f64[],
+    m2: f64
+} {
+    const n: u64 = csr.node_count
+    const counts_init: u32[] = Array.filled(n, 0)
+    const offsets_init: u32[] = Array.filled(n + 1, 0)
+
+    const counts = loop({
+        u: 0,
+        e: csr.offsets[0],
+        counts: counts_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = csr.targets[s.e]
+
+                s.counts[s.u] += 1
+
+                if (csr.directed && v != s.u) {
+                    s.counts[v] += 1
+                }
+
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => s.counts
+    })
+
+    const acc_zero: u32 = 0
+
+    const prefix = loop({
+        i: 0,
+        acc: acc_zero,
+        counts,
+        offsets: offsets_init
+    }, {
+        while: s => s.i <= n,
+        next: s => {
+            if (s.i < n) {
+                const c = s.counts[s.i]
+
+                s.counts[s.i] = s.acc
+                s.offsets[s.i] = s.acc
+                s.acc += c
+            } else {
+                s.offsets[n] = s.acc
+            }
+
+            s.i += 1
+        },
+        return: s => ({ cursor: s.counts, offsets: s.offsets, total: s.acc })
+    })
+
+    const tgt_init: u32[] = Array.filled(prefix.total, 0)
+    const w_init: f64[] = Array.filled(prefix.total, 0.0)
+    const deg_init: f64[] = Array.filled(n, 0.0)
+
+    return loop({
+        u: 0,
+        e: csr.offsets[0],
+        cursor: prefix.cursor,
+        targets: tgt_init,
+        weights: w_init,
+        degree_w: deg_init,
+        m2: 0.0
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = csr.targets[s.e]
+                const w = csr.weights[s.e]
+                const pos = s.cursor[s.u]
+
+                s.targets[pos] = v
+                s.weights[pos] = w
+                s.cursor[s.u] = pos + 1
+                s.degree_w[s.u] += w
+                s.m2 += w
+
+                if (csr.directed && v != s.u) {
+                    const rpos = s.cursor[v]
+
+                    s.targets[rpos] = s.u.trunc_u32
+                    s.weights[rpos] = w
+                    s.cursor[v] = rpos + 1
+                    s.degree_w[v] += w
+                    s.m2 += w
+                }
+
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => ({
+            offsets: prefix.offsets,
+            targets: s.targets,
+            weights: s.weights,
+            degree_w: s.degree_w,
+            m2: s.m2
+        })
+    })
+}

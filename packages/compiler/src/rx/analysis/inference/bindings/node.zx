@@ -3,18 +3,12 @@ import status from "./status"
 
 import type { Status, Topology } from "./model"
 
-export type Input = {
-    topology: Topology,
-    value: u32
-}
+export type Input = { topology: Topology, value: u32 }
 
 export type Output = Status
 
 export default function (in: Input): Output {
-    const root = representative({
-        parents: in.topology.parents,
-        value: in.value
-    })
+    const root = representative({ parents: in.topology.parents, value: in.value })
 
     const index: u64 = root
     const graph = in.topology.graph

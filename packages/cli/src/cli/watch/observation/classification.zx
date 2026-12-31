@@ -3,24 +3,20 @@ import { PathKind } from "./model"
 import type { ObservationResult } from "snapshot_host"
 import type { ProbeResult } from "./model"
 
-export type Input = {
-    observed: ObservationResult,
-    follow_symlinks: bool
-}
+export type Input = { observed: ObservationResult, follow_symlinks: bool }
 
 export type Output = ProbeResult
 
 export default function (in: Input): Output {
     const { observed, follow_symlinks } = in
 
-    const missing =
-        observed.missing_target || (follow_symlinks && observed.missing_parent)
+    const missing = (
+        - observed.missing_target
+        - or (follow_symlinks && observed.missing_parent)
+    )
 
     if (missing) {
-        return {
-            kind: PathKind.Missing,
-            tag: 0
-        }
+        return { kind: PathKind.Missing, tag: 0 }
     }
 
     const { native_kind } = observed

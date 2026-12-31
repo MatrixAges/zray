@@ -1,0 +1,14 @@
+import type { StatementsKind } from "@/printer/model"
+import type { GrowthState } from "../model"
+
+export type Saved = { tags: StatementsKind[], offsets: u32[] }
+
+export default function open(mut s: GrowthState): Saved {
+    const tags = copy(s.statements.root_tags)
+    const offsets = copy(s.statements.root_offsets)
+
+    s.statements.root_tags = []
+    s.statements.root_offsets = []
+
+    return { tags, offsets }
+}

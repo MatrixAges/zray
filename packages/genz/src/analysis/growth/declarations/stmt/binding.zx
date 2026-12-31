@@ -1,0 +1,49 @@
+import { constant_user, StatementsKind, variable_user } from "@/printer/model"
+
+import header from "./header"
+
+import type { GrowthState } from "../model"
+
+export type Binding = {
+    name: u8[],
+    synthetic?: u8,
+    type_expr?: u32,
+    value: u32,
+    mutable: bool
+}
+
+export default function binding(mut s: GrowthState, spec: Binding): void {
+    if (spec.mutable) {
+        const offset = s.statements.variable_name.length
+
+        header(s, StatementsKind.Variable, offset)
+
+        s.statements.variable_name = s.statements.variable_name.push(spec.name).value
+
+        s.statements.variable_synthetic =
+            s.statements.variable_synthetic.push(variable_user).value
+
+        s.statements.variable_type_expr =
+            s.statements.variable_type_expr.push(spec.type_expr).value
+
+        s.statements.variable_value = s.statements.variable_value.push(spec.value).value
+        s.statements.variable_exported = s.statements.variable_exported.push(false).value
+
+        return
+    }
+
+    const offset = s.statements.constant_name.length
+
+    header(s, StatementsKind.Constant, offset)
+
+    s.statements.constant_name = s.statements.constant_name.push(spec.name).value
+
+    s.statements.constant_synthetic =
+        s.statements.constant_synthetic.push(spec.synthetic ?? constant_user).value
+
+    s.statements.constant_type_expr =
+        s.statements.constant_type_expr.push(spec.type_expr).value
+
+    s.statements.constant_value = s.statements.constant_value.push(spec.value).value
+    s.statements.constant_exported = s.statements.constant_exported.push(false).value
+}

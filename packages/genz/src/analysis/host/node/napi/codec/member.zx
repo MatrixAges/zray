@@ -6,11 +6,7 @@ import { nul_byte } from "./const"
 
 import type { Member as Input } from "./model"
 
-export type Output = {
-    name: u8[],
-    key: u8[],
-    child: u32
-}
+export type Output = { name: u8[], key: u8[], child: u32 }
 
 export default function (in: Input): Output {
     const types = in.state.source.types
@@ -19,10 +15,7 @@ export default function (in: Input): Output {
     const position = first + in.position
 
     if (in.state.kind == Kind.Tuple) {
-        const name = integer({
-            output: [],
-            value: in.position
-        })
+        const name = integer({ output: [], value: in.position })
 
         return {
             name,

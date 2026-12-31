@@ -6,11 +6,13 @@ export type Input = NativeState
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
+    const type_diag = in.declarations.types.control.diagnostic
+    const has_type_diag = type_diag.message.is_not_empty
+
     const issue = match {
         in.lexed.diagnostic.message.is_not_empty => in.lexed.diagnostic,
         in.control.diagnostic.message.is_not_empty => in.control.diagnostic,
-        in.declarations.types.control.diagnostic.message.is_not_empty =>
-            in.declarations.types.control.diagnostic,
+        has_type_diag => type_diag,
         _ => in.declarations.control.diagnostic
     }
 

@@ -1,5 +1,5 @@
-import { constant, initialize as declarations } from "@/ast/declarations/builder"
-import { initialize as expression, named } from "@/ast/expressions/builder"
+import { constant, initialize as declarations } from "@ast/declarations/builder"
+import { initialize as expression, named } from "@ast/expressions/builder"
 
 import { entry_name } from "../const"
 import importMember from "./import_member"
@@ -15,11 +15,7 @@ export default function (in: Input): Output {
 
     const name = entry_name.bytes
 
-    const binding = named({
-        state: member.state,
-        name,
-        text: false
-    })
+    const binding = named({ state: member.state, name, text: false })
 
     return {
         names: in.names,

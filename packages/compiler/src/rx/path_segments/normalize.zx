@@ -9,11 +9,7 @@ export default function (in: Input): Output {
     const ending = tail(in)
 
     if (!ending.valid) {
-        return {
-            valid: false,
-            text: [],
-            spelling: null
-        }
+        return { valid: false, text: [], spelling: null }
     }
 
     const owner = in.owner
@@ -32,11 +28,7 @@ export default function (in: Input): Output {
     })
 
     if (counted.parents.is_not_zero || in.collect != true) {
-        return {
-            valid: counted.parents.is_zero,
-            text: [],
-            spelling: null
-        }
+        return { valid: counted.parents.is_zero, text: [], spelling: null }
     }
 
     const written = walk({
@@ -48,9 +40,5 @@ export default function (in: Input): Output {
         spelling: in.spelling
     })
 
-    return {
-        valid: true,
-        text: written.text,
-        spelling: written.spelling
-    }
+    return { valid: true, text: written.text, spelling: written.spelling }
 }

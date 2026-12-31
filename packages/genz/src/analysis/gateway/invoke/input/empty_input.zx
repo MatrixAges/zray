@@ -1,7 +1,7 @@
 import { binary, field, unit } from "@/ast/context"
 import { block } from "@/ast/expressions"
-import { branch, breakValue, close, open, result } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
+import { branch, breakValue, close, open, result } from "@ast/statements/builder"
 
 import { bad_request_name } from "../../const"
 import { input_name, length_name, empty_body_message } from "../const"
@@ -28,22 +28,13 @@ export default function (in: Input): Output {
     const scope = open(outer.state)
 
     const sent = response({
-        state: {
-            ...in,
-            context: condition.state
-        },
+        state: { ...in, context: condition.state },
         status: bad_request_name,
         message: empty_body_message
     })
 
     const checked = branch({
-        scope: {
-            ...scope,
-            state: result({
-                state: scope.state,
-                value: sent.id
-            })
-        },
+        scope: { ...scope, state: result({ state: scope.state, value: sent.id }) },
         condition: condition.id
     })
 

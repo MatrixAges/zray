@@ -1,38 +1,39 @@
 import readU32 from "core/column_view/u32"
 
+import { helperMode } from "../chunks"
 import renderRange from "../expand_chunks"
 
 import type { ChunkBatch, Destination, Ranges } from "./model"
 
-export type Input = Destination & {
-    ranges: Ranges
-}
+export type Input = Destination & { ranges: Ranges }
 
 export type Output = ChunkBatch
 
 export default function (in: Input): Output {
     const { ast, ranges } = in
 
-    const output: u8[] = []
+    const err_helper_mode = helperMode({
+        tree: ast[0].declarations,
+        expressions: ast[0].expressions,
+        ranges
+    })
 
-    const rendered = loop({
-        index: 0,
-        output
-    }, {
+    const output: u8[] = match {
+        ranges.count.is_not_zero => Array.withCapacity(4096),
+        _ => []
+    }
+
+    const rendered = loop({ index: 0, output }, {
         while: state => state.index < ranges.count,
         next: state => {
-            const first = readU32({
-                ...ranges.starts,
-                row: state.index
-            })
-            const count = readU32({
-                ...ranges.lengths,
-                row: state.index
-            })
+            const first = readU32({ ...ranges.starts, row: state.index })
+            const count = readU32({ ...ranges.lengths, row: state.index })
 
             if (count.is_not_zero) {
                 state.output = renderRange({
                     ast,
+                    compact: in.compact,
+                    err_helper_mode,
                     first,
                     count,
                     output: state.output

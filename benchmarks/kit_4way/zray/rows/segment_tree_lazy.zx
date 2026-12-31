@@ -1,0 +1,94 @@
+import {
+    fromValues,
+    rangeAdd,
+    rangeQuery,
+    rangeSet,
+    rangeSum
+} from "kit/segment_tree"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function segmentTreeLazy(): Output {
+    const n: u64 = 32768
+    const init_acc: u64 = 0xcbf29ce484222325
+    const vals0: i64[] = Array.withCapacity(n)
+
+    const vals = loop({ i: 0, vals: vals0 }, {
+        while: s => s.i < n,
+        next: s => {
+            const raw: i64 = (mix(s.i +% 0xbf58476d1ce4e5b9) & 1023).try_i64.or_zero - 512
+
+            s.vals = s.vals.appendAssumeCapacity(raw)
+            s.i += 1
+        },
+        return: s => s.vals
+    })
+
+    const st0 = fromValues(vals)
+
+    return loop({ i: 0, acc: init_acc, st: st0 }, {
+        while: s => s.i < 80000,
+        next: s => {
+            const r = mix(s.i +% 0x6a09e667f3bcc908)
+            const a = r & 32767
+            const b = (r >> 15) & 32767
+            const lo = a < b ? a : b
+            const hi = a < b ? b : a
+            const v: i64 = ((r >> 30) & 255).try_i64.or_zero - 128
+            const op = (r >> 38) & 3
+
+            if (op.is_zero) {
+                rangeAdd(
+                    mut s.st,
+                    lo,
+                    hi,
+                    v
+                )
+            } else if (op == 1) {
+                rangeSet(
+                    mut s.st,
+                    lo,
+                    hi,
+                    v
+                )
+            } else if (op == 2) {
+                const agg = rangeQuery(mut s.st, lo, hi)
+                const sum_u = signedToU64(agg.sum)
+                const min_u = signedToU64(agg.min_val)
+                const max_u = signedToU64(agg.max_val)
+
+                s.acc = fold({ acc: s.acc, x: sum_u ^ min_u ^ max_u })
+            } else {
+                s.acc = fold({ acc: s.acc, x: signedToU64(rangeSum(mut s.st, lo, hi)) })
+            }
+
+            s.i += 1
+        },
+        return: s => {
+            const final_agg = rangeQuery(mut s.st, 0, 32767)
+            const a1 = fold({ acc: s.acc, x: signedToU64(final_agg.sum) })
+            const a2 = fold({ acc: a1, x: signedToU64(final_agg.min_val) })
+
+            return fold({ acc: a2, x: signedToU64(final_agg.max_val) })
+        }
+    })
+}
+
+function signedToU64(x: i64): u64 {
+    if (x.is_non_negative) {
+        return x.try_u64.or_zero
+    }
+
+    if (x == i64.min) {
+        return 0x8000000000000000
+    }
+
+    const mag: u64 = (-x).try_u64.or_zero
+
+    return 0 -% mag
+}

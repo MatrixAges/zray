@@ -1,17 +1,14 @@
-import { name as readName } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
 import items from "../../items"
 import parseInitial from "./parse_initial"
 
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Diagnostic } from "^analysis/semantic/resolving"
 import type { Source } from "../../request"
 
-export type Input = {
-    source: Source,
-    node: u64
-}
+export type Input = { source: Source, node: u64 }
 
 export type Output = {
     state_node: u64,
@@ -84,10 +81,7 @@ export default function (in: Input): Output {
     })
 
     if (init.diagnostic.message.is_not_empty) {
-        return {
-            ...fail_base,
-            diagnostic: init.diagnostic
-        }
+        return { ...fail_base, diagnostic: init.diagnostic }
     }
 
     const missing: u64? = null
@@ -105,7 +99,10 @@ export default function (in: Input): Output {
         diagnostic: empty_diag
     }, {
         while: cur =>
-            cur.index < cur.fields.length && cur.diagnostic.message.is_empty,
+            (
+                - cur.index < cur.fields.length
+                - and cur.diagnostic.message.is_empty
+            ),
         next: cur => {
             const field = cur.source.tree.fields[cur.fields[cur.index]]
             const name = readName({
@@ -152,10 +149,7 @@ export default function (in: Input): Output {
     })
 
     if (parsed_rules.diagnostic.message.is_not_empty) {
-        return {
-            ...fail_base,
-            diagnostic: parsed_rules.diagnostic
-        }
+        return { ...fail_base, diagnostic: parsed_rules.diagnostic }
     }
 
     const step_id = parsed_rules.step_node

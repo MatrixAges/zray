@@ -5,10 +5,7 @@ import memory from "memory"
 import type { Table } from "core/bytes/index"
 import type { TextColumn } from "memory"
 
-export type Entry = {
-    path: string,
-    spellings: TextColumn
-}
+export type Entry = { path: string, spellings: TextColumn }
 
 export type Input = [Table, Entry]
 
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const found = probe({
-        ...table,
-        key: entry.path.bytes
-    })
+    const found = probe({ ...table, key: entry.path.bytes })
 
     if (found.entry.is_zero) {
         return null

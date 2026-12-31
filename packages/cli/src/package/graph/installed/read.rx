@@ -7,10 +7,7 @@
 
     <Call
         fn="lock_input"
-        in={[
-            $in.registration,
-            $ctx.lock_path
-        ]}
+        in={[$in.registration, $ctx.lock_path]}
     />
 
     <Call module="../../manifest/input/observed_file" />
@@ -18,9 +15,7 @@
     <If on={$ctx.observed_file.bytes.is_null}>
         <If on={$ctx.observed_file.error_name == "FileNotFound"}>
             <Return
-                value={{
-                    status: Project.Status.PackagesNotInstalled
-                }}
+                value={{ status: Project.Status.PackagesNotInstalled }}
             />
         </If>
 
@@ -36,10 +31,7 @@
 
     <Call
         module="../lock_document/validate"
-        in={[
-            $ctx.decodeUtf8,
-            $in.limit
-        ]}
+        in={[$ctx.decodeUtf8, $in.limit]}
     />
 
     <If on={$ctx.validate.origins.is_not_null}>
@@ -59,9 +51,7 @@
 
         <If on={$ctx.compare.is_null || $ctx.compare != $in.member_count}>
             <Return
-                value={{
-                    status: Project.Status.LockFileOutdated
-                }}
+                value={{ status: Project.Status.LockFileOutdated }}
             />
         </If>
 
@@ -69,10 +59,7 @@
 
         <Call
             fn="mapping_path"
-            in={{
-                root: $in.root,
-                digest: $ctx.lock_digest
-            }}
+            in={{ root: $in.root, digest: $ctx.lock_digest }}
         />
 
         <Call

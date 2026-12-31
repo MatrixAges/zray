@@ -3,18 +3,14 @@ import encoding from "std:encoding"
 
 import { StatementKind } from "../../zx/frontend/parser/body"
 import { ExprKind } from "../../zx/frontend/parser/expressions/state"
+import { micro_wrapper } from "./const"
 import finding from "./finding"
 
 import type { Finding, Parsed } from "./model"
 
-export type Input = Parsed & {
-    path: u8[]
-}
+export type Input = Parsed & { path: u8[] }
 
-export type Output = {
-    candidate?: Finding,
-    target?: u8[]
-}
+export type Output = { candidate?: Finding, target?: u8[] }
 
 export default function (in: Input): Output {
     const { path, source, header } = in
@@ -25,10 +21,18 @@ export default function (in: Input): Output {
         return {}
     }
 
-    const declarations = header.private_functions.is_not_empty ||
-        header.constants.is_not_empty || header.contracts.is_not_empty
+    const declarations = (
+        - header.private_functions.is_not_empty
+        - or header.constants.is_not_empty
+        - or header.contracts.is_not_empty
+    )
 
-    const unsupported = declarations || header.has_store || header.generator
+    const context_param = (
+        - header.context_name.is_not_null
+        - or header.context_pattern.is_not_null
+    )
+
+    const unsupported = declarations || context_param || header.generator
 
     if (unsupported) {
         return {}
@@ -70,7 +74,7 @@ export default function (in: Input): Output {
     return {
         candidate: finding({
             source,
-            kind: 9,
+            kind: micro_wrapper,
             span: stmt.span,
             text: encoding.decodeUtf8(name),
             extra: ""
@@ -83,8 +87,10 @@ function exempt(base: u8[]): bool {
     const model = bytes.equals(base, "index.zx") || bytes.equals(base, "model.zx")
     const types = bytes.equals(base, "const.zx") || bytes.equals(base, "types.zx")
 
-    const const_file = base.length >= 9 &&
-        bytes.startsWithText(base, base.length - 9, ".const.zx")
+    const const_file = (
+        - base.length >= 9
+        - and bytes.startsWithText(base, base.length - 9, ".const.zx")
+    )
 
     return model || types || const_file
 }

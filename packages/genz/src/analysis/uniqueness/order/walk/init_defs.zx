@@ -9,34 +9,19 @@ export type Input = u64
 export type Output = Definitions
 
 export default function (in: Input): Output {
-    const empty_kind: Definition[] = []
-    const empty_value: u32[] = []
-    const empty_index: u32[] = []
-    const empty_repeated: u32[] = []
+    if (in.is_zero) {
+        return {
+            kind: [],
+            value: [],
+            index: [],
+            repeated: []
+        }
+    }
 
-    return loop({
-        kind: empty_kind,
-        value: empty_value,
-        index: empty_index,
-        repeated: empty_repeated,
-        pos: 0,
-        count: in
-    }, {
-        while: state => state.pos < state.count,
-        next: state => {
-            state.kind = state.kind.push(
-                state.pos.is_zero ? Definition.Input : Definition.Unknown
-            ).value
-            state.value = state.value.push(max_u32).value
-            state.index = state.index.push(max_u32).value
-            state.repeated = state.repeated.push(max_u32).value
-            state.pos += 1
-        },
-        return: state => ({
-            kind: state.kind,
-            value: state.value,
-            index: state.index,
-            repeated: state.repeated
-        })
-    })
+    return {
+        kind: Array.filled(in, Definition.Unknown).with(0, Definition.Input),
+        value: Array.filled(in, max_u32),
+        index: Array.filled(in, max_u32),
+        repeated: Array.filled(in, max_u32)
+    }
 }

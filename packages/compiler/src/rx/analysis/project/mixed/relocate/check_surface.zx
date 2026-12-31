@@ -15,38 +15,34 @@ export default function (in: Input): Output {
     const { t0, t1, f0, f1 } = in.bounds
     const { type_map, func_map, initializer_layout } = in
 
-    const side = decodeSurface([
-        in.prev_surface,
-        in.surface_layout
-    ])
+    const side = decodeSurface([in.prev_surface, in.surface_layout])
 
-    if (
-        !okType({
-            type_map,
-            id: side.port.input_type,
-            t0,
-            t1
-        }) ||
-            !okType({
-                type_map,
-                id: side.port.output_type,
-                t0,
-                t1
-            })
-    ) {
+    const ok_in = okType({
+        type_map,
+        id: side.port.input_type,
+        t0,
+        t1
+    })
+
+    if (!ok_in) {
         return false
     }
 
-    const ok_exports = loop({
-        row: 0,
-        ok: true
-    }, {
+    const ok_out = okType({
+        type_map,
+        id: side.port.output_type,
+        t0,
+        t1
+    })
+
+    if (!ok_out) {
+        return false
+    }
+
+    const ok_exports = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < side.exports.count,
         next: state => {
-            const tid = readRowId({
-                rows: side.exports,
-                index: state.row
-            })
+            const tid = readRowId({ rows: side.exports, index: state.row })
             state.ok = okType({
                 type_map,
                 id: tid,
@@ -62,16 +58,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ok_consts = loop({
-        row: 0,
-        ok: true
-    }, {
+    const ok_consts = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < side.constants.count,
         next: state => {
-            const tid = readU32({
-                ...side.constants.types,
-                row: state.row
-            })
+            const tid = readU32({ ...side.constants.types, row: state.row })
             state.ok = okType({
                 type_map,
                 id: tid,
@@ -87,15 +77,13 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ok_inits = loop({
-        row: 0,
-        ok: true
-    }, {
+    const ok_inits = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < side.initializers.count,
         next: state => {
-            const offset =
-                state.row * initializer_layout.stride +
-                initializer_layout.function_id
+            const offset = (
+                - state.row * initializer_layout.stride
+                - add initializer_layout.function_id
+            )
             const fid = bytes.readU32(
                 side.initializers.data,
                 offset,
@@ -116,10 +104,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ok_members = loop({
-        row: 0,
-        ok: true
-    }, {
+    const ok_members = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < side.members.count,
         next: state => {
             const row = state.row
@@ -127,13 +112,13 @@ export default function (in: Input): Output {
             const in_t = memory.readColumnOptionalU32(side.members.input_type, row)
             const out_t = memory.readColumnOptionalU32(side.members.output_type, row)
 
-            if (fid.is_not_null && !okFn({
-                func_map,
-                id: fid,
-                f0,
-                f1
-            })) {
-                state.ok = false
+            if (fid.is_not_null) {
+                state.ok = okFn({
+                    func_map,
+                    id: fid,
+                    f0,
+                    f1
+                })
             }
 
             if (state.ok && in_t.is_not_null) {

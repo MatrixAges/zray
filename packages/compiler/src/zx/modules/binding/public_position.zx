@@ -2,10 +2,7 @@ import memory from "memory"
 
 import type { PublicNames } from "./model"
 
-export type Input = {
-    names: PublicNames,
-    name: string
-}
+export type Input = { names: PublicNames, name: string }
 
 export type Output = u64?
 
@@ -22,20 +19,11 @@ export default function (in: Input): Output {
     const count = names.length - first
     const found: u64? = null
 
-    return loop({
-        index: 0,
-        found
-    }, {
+    return loop({ index: 0, found }, {
         while: current => current.found.is_null && current.index < count,
         next: current => {
             if (
-                (
-                    memory.readTextColumn(
-                        names.rows,
-                        current.index,
-                        false
-                    ).or_empty
-                ) == name
+                (memory.readTextColumn(names.rows, current.index, false).or_empty) == name
             ) {
                 current.found = first + current.index
             }

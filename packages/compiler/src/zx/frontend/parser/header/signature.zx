@@ -3,11 +3,14 @@ import bytes from "std:bytes"
 import { Keyword, Kind, Symbol } from "../../lexer"
 import { cursorArgs } from "../types"
 import consume from "./consume"
+import parseContextPattern from "./context_pattern"
 import expect from "./expect"
 import fail from "./fail"
 import parseGeneratorReturn from "./generator_return"
 import { HeaderPhase } from "./model"
+import parseMutDefaultSignature from "./mut_signature"
 
+import type { Token } from "../../lexer"
 import type { State } from "./model"
 
 export type Input = State
@@ -16,13 +19,24 @@ export type Output = State
 
 export default function (in: Input): Output {
     switch (in.control.phase) {
-        case HeaderPhase.Open: return expect({
-            state: in,
-            word: Keyword.Root,
-            symbol: Symbol.OpenParen,
-            phase: HeaderPhase.Input,
-            message: "("
-        })
+        case HeaderPhase.Open:
+            const direct_default = usesDirectDefaultParams(
+                in.expression.prepared.lexical.lexed.tokens,
+                in.expression.control.index,
+                in.control.is_named_default
+            )
+
+            if (direct_default) {
+                return parseMutDefaultSignature(in)
+            }
+
+            return expect({
+                state: in,
+                word: Keyword.Root,
+                symbol: Symbol.OpenParen,
+                phase: HeaderPhase.Input,
+                message: "("
+            })
         case HeaderPhase.Input: return expect({
             state: in,
             word: Keyword.In,
@@ -46,10 +60,7 @@ export default function (in: Input): Output {
         })
         case HeaderPhase.ParameterEnd:
             if (in.control.token.symbol == Symbol.Comma) {
-                return consume({
-                    state: in,
-                    phase: HeaderPhase.Close
-                })
+                return consume({ state: in, phase: HeaderPhase.ContextParam })
             }
 
             return expect({
@@ -59,70 +70,96 @@ export default function (in: Input): Output {
                 phase: HeaderPhase.ResultColon,
                 message: ")"
             })
-        case HeaderPhase.StoreOpen:
-            if (in.control.token.symbol == Symbol.CloseParen) {
-                return consume({
-                    state: in,
-                    phase: HeaderPhase.ResultColon
-                })
+        case HeaderPhase.ContextParam:
+            const ctx_tok = in.control.token
+
+            if (ctx_tok.symbol == Symbol.CloseParen) {
+                return consume({ state: in, phase: HeaderPhase.ResultColon })
             }
 
-            return expect({
-                state: in,
-                word: Keyword.Root,
-                symbol: Symbol.OpenBrace,
-                phase: HeaderPhase.StoreName,
-                message: "{"
-            })
-        case HeaderPhase.StoreName:
-            const token = in.control.token
-            const source = in.expression.prepared.source
-            const is_identifier = token.kind == Kind.Identifier
-            const has_length = token.span.end - token.span.start == 6
-
-            const valid = is_identifier && has_length && bytes.startsWithText(
-                source,
-                token.span.start,
-                "$store"
-            )
-
-            if (!valid) {
+            if (ctx_tok.word == Keyword.Mut) {
                 return fail({
                     state: in,
-                    code: "syntax",
-                    message: "$store"
+                    code: "contract",
+                    message: "Context parameter is read-only and cannot be 'mut'"
                 })
             }
 
-            return consume({
-                state: in,
-                phase: HeaderPhase.StoreClose
-            })
-        case HeaderPhase.StoreClose:
+            if (ctx_tok.symbol == Symbol.OpenBrace) {
+                const pat = parseContextPattern({
+                    tokens: in.expression.prepared.lexical.lexed.tokens,
+                    body: in.body,
+                    start: in.expression.control.index
+                })
 
-            const state = {
-                expression: in.expression,
-                body: in.body,
-                contracts: in.contracts,
-                control: {
-                    ...in.control,
-                    has_store: true
+                if (pat.diagnostic.message.is_not_empty) {
+                    return {
+                        ...in,
+                        body: pat.tree,
+                        control.phase: HeaderPhase.Done,
+                        control.diagnostic: pat.diagnostic
+                    }
+                }
+
+                return {
+                    ...in,
+                    expression.control.index: pat.index,
+                    expression.control.root_index: pat.index,
+                    expression.control.last_end: pat.last_end,
+                    body: pat.tree,
+                    control.phase: HeaderPhase.ContextColon,
+                    control.context_pattern: pat.root
                 }
             }
 
-            return expect({
-                state: state,
-                word: Keyword.Root,
-                symbol: Symbol.CloseBrace,
-                phase: HeaderPhase.StoreEnd,
-                message: "}"
-            })
-        case HeaderPhase.StoreEnd:
-            if (in.control.token.symbol == Symbol.Comma) {
-                return consume({
+            if (ctx_tok.word == Keyword.In) {
+                return fail({
                     state: in,
-                    phase: HeaderPhase.Close
+                    code: "name",
+                    message: "Context parameter cannot be named 'in'"
                 })
+            }
+
+            if (ctx_tok.kind == Kind.Identifier) {
+                return consume({
+                    state: { ...in, control.context_name: ctx_tok.span },
+                    phase: HeaderPhase.ContextColon
+                })
+            }
+
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected Context parameter name or object pattern"
+            })
+        case HeaderPhase.ContextColon: return expect({
+            state: in,
+            word: Keyword.Root,
+            symbol: Symbol.Colon,
+            phase: HeaderPhase.ContextType,
+            message: ":"
+        })
+        case HeaderPhase.ContextType:
+            const type_tok = in.control.token
+            const source = in.expression.prepared.source
+            const type_span = type_tok.span
+
+            const is_ctx_name =
+                bytes.equals(source.slice(type_span.start, type_span.end), "Context")
+
+            const valid_ctx_type = (
+                - type_tok.kind == Kind.Identifier
+                - and is_ctx_name
+            )
+
+            if (!valid_ctx_type) {
+                return fail({ state: in, code: "syntax", message: "Context" })
+            }
+
+            return consume({ state: in, phase: HeaderPhase.ContextEnd })
+        case HeaderPhase.ContextEnd:
+            if (in.control.token.symbol == Symbol.Comma) {
+                return consume({ state: in, phase: HeaderPhase.Close })
             }
 
             return expect({
@@ -165,11 +202,14 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    if (in.control.has_store) {
+                    if (
+                        - in.control.context_name.is_not_null
+                        - or in.control.context_pattern.is_not_null
+                    ) {
                         return fail({
                             state: in,
                             code: "contract",
-                            message: "generator functions cannot access State"
+                            message: "Cursor functions cannot declare a Context parameter"
                         })
                     }
 
@@ -194,4 +234,52 @@ export default function (in: Input): Output {
 
             return parseGeneratorReturn(in)
     }
+}
+
+function usesDirectDefaultParams(
+    tokens: Token[],
+    open_index: u64,
+    is_named_default: bool
+): bool {
+    if (open_index >= tokens.length || tokens[open_index].symbol != Symbol.OpenParen) {
+        return false
+    }
+
+    const has_in = (
+        - open_index + 3 < tokens.length
+        - and tokens[open_index + 1].word == Keyword.In
+    )
+
+    const has_colon = (
+        - has_in
+        - and tokens[open_index + 2].symbol == Symbol.Colon
+    )
+
+    if (has_colon && tokens[open_index + 3].word == Keyword.UpperInput) {
+        return false
+    }
+
+    return is_named_default || hasMutDefaultParams(tokens, open_index)
+}
+
+function hasMutDefaultParams(tokens: Token[], open_index: u64): bool {
+    return loop({ pos: open_index + 1, depth: 1, found: false }, {
+        while: cur => cur.pos < tokens.length && cur.depth.is_positive,
+        next: cur => {
+            const tok = tokens[cur.pos]
+
+            if (tok.kind == Kind.Eof) {
+                cur.depth = 0
+            } else if (tok.symbol == Symbol.OpenParen) {
+                cur.depth += 1
+            } else if (tok.symbol == Symbol.CloseParen) {
+                cur.depth -= 1
+            } else if (tok.word == Keyword.Mut) {
+                cur.found = true
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
 }

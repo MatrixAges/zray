@@ -1,0 +1,27 @@
+export type StaticSource = { path: string, text: string }
+
+export type StaticInput = {
+    entry: string,
+    sources: StaticSource[],
+    baseline_json?: string
+}
+
+export type StaticOutput = {
+    text: string,
+    json: string,
+    regressed: bool,
+    error?: string
+}
+
+export type ProfilePhase = { name: string, ms: u64 }
+
+export type SelfProfileInput = {
+    command: string,
+    entry: string,
+    json_mode: bool,
+    total_ms: u64,
+    rss_kb: u64,
+    cache_hits: u64,
+    cache_misses: u64,
+    phases: ProfilePhase[]
+}

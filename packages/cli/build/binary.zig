@@ -88,9 +88,11 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
 
     if (self_hosted) {
         for (0..inputs.partition_count) |index| files.append(b.allocator, inputs.self_hosted_partitions.?.path(b, b.fmt("zxc_partition_{d}.o", .{index}))) catch @panic("OOM");
-    } else for (llvm_objects.link_objects.items) |item| switch (item) {
+    }
+
+    for (llvm_objects.link_objects.items) |item| switch (item) {
         .other_step => |partition| linked.append(b.allocator, partition) catch @panic("OOM"),
-        .static_path => |path| files.append(b.allocator, path) catch @panic("OOM"),
+        .static_path => |path| if (!self_hosted) files.append(b.allocator, path) catch @panic("OOM"),
         else => {},
     };
 

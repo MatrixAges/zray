@@ -367,7 +367,7 @@ test "deep-relative-import lint flags >=3-level relative imports and ignores sha
     );
 
     try std.testing.expectEqual(@as(usize, 2), dirty.len);
-    try expectHasMessage(dirty, "prefer package-root @/ import");
+    try expectHasMessage(dirty, "replace >=3-level relative path with ^<dir>/, ..N/, or @/");
 
     const clean = try lint.source.collectDeepRelativeImports(alloc,
         \\import a from "./a"
@@ -899,4 +899,985 @@ test "Part D-2 syntax shortcut lint flags nested object spreads while allowing v
 
 comptime {
     _ = @import("barrel_lint_test.zig");
+}
+
+test "match syntax reports repeated subjects at the pattern and keeps visiting children" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const prefix =
+        \\export type Input = { state: { kind: u64 }, xs: u64[], flag: bool }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const value = in.flag
+        \\    const x = in.state.kind
+        \\    return match
+    ;
+
+    inline for (.{
+        .{ "value", "value == true" },
+        .{ "value", "true == value" },
+        .{ "value", "value == false" },
+        .{ "value", "false == value" },
+        .{ "x", "x == 1" },
+        .{ "in.state.kind", "2 == in.state.kind" },
+        .{ "x", "x != 1" },
+        .{ "x", "1 != x" },
+        .{ "x", "x" },
+        .{ "in.xs[2]", "in.xs[2] == 1" },
+    }) |case| {
+        const src = prefix ++ " " ++ case[0] ++ " { " ++ case[1] ++ " => 1, _ => 0 }\n}";
+        const issues = try collectZxSyntax(alloc, src);
+
+        try std.testing.expectEqual(@as(usize, 1), issues.len);
+        try expectHasMessage(issues, "redundant subject comparison in match arm");
+
+        const span = issues[0].span;
+
+        try std.testing.expectEqualStrings(case[1], src[span.start..span.end]);
+    }
+
+    const nested = try collectZxSyntax(alloc, prefix ++ " x { 1 => 2, x => match value { value => 1, _ => 0 }, _ => 0 }\n}");
+
+    try std.testing.expectEqual(@as(usize, 2), nested.len);
+}
+
+test "match syntax allows direct values, unrelated guards and distinct paths" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const issues = try collectZxSyntax(arena.allocator(),
+        \\export type Input = { xs: u64[], flag: bool, x: u64, other: u64 }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const value = in.flag
+        \\    const x = in.x
+        \\    const a = match value { true => 1, false => 0, _ => 2 }
+        \\    const b = match x { 1 => 10, 2 => 20, _ => 0 }
+        \\    const c = match { value == true => 1, _ => 0 }
+        \\    const d = match value { in.other == 1 => 1, _ => 0 }
+        \\    const e = match in.x { in.other => 1, 2..4 => 2, _ => 0 }
+        \\    const f = match in.xs[2] { in.xs[3] => 1, _ => 0 }
+        \\    const g = match mode { Kind.Foo => 1, _ => 0 }
+        \\    return a + b + c + d + e + f + g
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), issues.len);
+}
+
+test "match semantic suggests a single pure subject once per complete chain" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const src =
+        \\export enum Mode {
+        \\    Fast,
+        \\    Safe
+        \\}
+        \\
+        \\export type Input = {
+        \\    mode: u64,
+        \\    k: Mode,
+        \\    s: string,
+        \\    b: u64,
+        \\    c: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x = in.mode
+        \\    const k = in.k
+        \\    const s = in.s
+        \\
+        \\    const a = match {
+        \\        x == 1 => "a",
+        \\        x == 2 => "b",
+        \\        _ => "c"
+        \\    }
+        \\
+        \\    const b = match {
+        \\        1 == x => "a",
+        \\        x == 2 => "b",
+        \\        _ => "c"
+        \\    }
+        \\
+        \\    const c = match {
+        \\        k == Mode.Fast => 1,
+        \\        k == Mode.Safe => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const d = match {
+        \\        s == "a" => 1,
+        \\        s == "b" => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const e = match {
+        \\        in.mode == 1 => 1,
+        \\        in.mode == 2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const f = match {
+        \\        in.b == x => 1,
+        \\        x == in.c => 2,
+        \\        3 == x => 3,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    return a.length + b.length + c + d + e + f
+        \\}
+        \\
+    ;
+
+    const issues = try collectZxSemantic(arena.allocator(), src);
+
+    try std.testing.expectEqual(@as(usize, 6), issues.len);
+
+    for (issues) |issue| {
+        try std.testing.expect(std.mem.indexOf(u8, issue.message, "prefer 'match <subject>") != null);
+
+        const text = src[issue.span.start..issue.span.end];
+
+        try std.testing.expect(std.mem.startsWith(u8, text, "match {"));
+        try std.testing.expect(std.mem.endsWith(u8, text, "}"));
+    }
+}
+
+test "match semantic excludes unsupported types, mixed chains, repeated calls and duplicate integer patterns" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const issues = try collectZxSemantic(arena.allocator(),
+        \\export type Input = {
+        \\    xs: u8[],
+        \\    a: u8[],
+        \\    b: u8[],
+        \\    opt: u64?,
+        \\    p: u64?,
+        \\    q: u64?,
+        \\    x: u64,
+        \\    y: u64,
+        \\    flag: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x = in.x
+        \\
+        \\    const a = match {
+        \\        in.xs == in.a => 1,
+        \\        in.xs == in.b => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const b = match {
+        \\        in.opt == in.p => 1,
+        \\        in.opt == in.q => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const c = match {
+        \\        x == 1 => 1,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const d = match {
+        \\        x == 1 && in.flag => 1,
+        \\        x == 2 => 2,
+        \\        x == 3 => 3,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const e = match {
+        \\        x == 1 => 1,
+        \\        in.y == 2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const f = match {
+        \\        compute(x) == 1 => 1,
+        \\        compute(x) == 2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const g = match {
+        \\        x == 1 => 1,
+        \\        x != 2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const h = match {
+        \\        x == 1 => 1,
+        \\        1 == x => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const i = match x {
+        \\        1 => 1,
+        \\        2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    return a + b + c + d + e + f + g + h + i
+        \\}
+        \\
+        \\function compute(x: u64): u64 {
+        \\    return x + 1
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), issues.len);
+}
+
+test "EX-3: multiline-binary-expression detects line-wrapped arithmetic, bitwise, and coalesce operators" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const expressions = [_][]const u8{
+        "a +\n        b",
+        "a -\n        b",
+        "a *\n        b",
+        "a /\n        b",
+        "a %\n        b",
+        "a +%\n        b",
+        "a -%\n        b",
+        "a *%\n        b",
+        "a -|\n        b",
+        "a &\n        b",
+        "a |\n        b",
+        "a ^\n        b",
+        "a <<\n        b",
+        "a >>\n        b",
+        "opt ??\n        fallback",
+        "a +\n        (b + c)",
+        "(a + b) +\n        c",
+    };
+
+    const header =
+        \\export type Input = { a: u64, b: u64, c: u64, opt: u64?, fallback: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const { a, b, c, opt, fallback } = in
+        \\
+        \\
+    ;
+
+    var source: std.ArrayList(u8) = .empty;
+    const alloc = arena.allocator();
+
+    try source.appendSlice(alloc, header);
+
+    for (expressions, 0..) |expr, i| {
+        try source.print(alloc, "    const value_{d} = {s}\n\n", .{ i, expr });
+    }
+
+    try source.appendSlice(alloc, "    return value_0\n}\n");
+
+    const issues = try collectZxSyntax(alloc, source.items);
+
+    try std.testing.expectEqual(expressions.len, issues.len);
+
+    for (expressions) |expr| {
+        errdefer std.debug.print("missing warning for {s}\n", .{expr});
+
+        const start = std.mem.indexOf(u8, source.items, expr).?;
+
+        for (issues, 0..) |issue, i| {
+            if (issue.span.start < start or issue.span.start >= start + expr.len) continue;
+
+            try expectHasMessage(issues[i..][0..1], "avoid line-wrapped binary expression");
+
+            break;
+        } else return error.TestExpectedShortcutWarning;
+    }
+}
+
+test "EX-3: multiline-binary-expression exempts expression lists, single-line ops, multiline calls, parenthesized lists, logical and comparison ops" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const issues = try collectZxSyntax(arena.allocator(),
+        \\export type Input = { a: u64, b: u64, opt1: u64?, opt2: u64?, fallback: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const { a, b, opt1, opt2, fallback } = in
+        \\
+        \\    const sum = a + b
+        \\    const mask = a & b
+        \\    const value = opt1 ?? fallback
+        \\
+        \\    const total = (
+        \\        - a
+        \\        - add b
+        \\    )
+        \\
+        \\    const flags = (
+        \\        - a
+        \\        - bit_or b
+        \\    )
+        \\
+        \\    const chosen = (
+        \\        - opt1
+        \\        - coalesce opt2
+        \\        - coalesce fallback
+        \\    )
+        \\
+        \\    const right = a + helper(
+        \\        1,
+        \\        2,
+        \\        3,
+        \\        4
+        \\    )
+        \\
+        \\    const left = helper(
+        \\        1,
+        \\        2,
+        \\        3,
+        \\        4
+        \\    ) + 1
+        \\
+        \\    const incremented = (
+        \\        - a
+        \\        - add b
+        \\    ) + 1
+        \\
+        \\    const equal = a ==
+        \\        b
+        \\
+        \\    const different = sum !=
+        \\        mask
+        \\
+        \\    const selected = total + flags + chosen
+        \\    const other = right + left + incremented + value
+        \\
+        \\    return equal || different ? selected : other
+        \\}
+        \\
+        \\function helper(a: u64, b: u64, c: u64, d: u64): u64 {
+        \\    return a + b + c + d
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), issues.len);
+}
+
+test "null_check exempts mut bind fallback rhs while keeping ordinary coalesce checks" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const clean = try collectZxSyntax(alloc,
+        \\export type Input = {
+        \\    keys: string[],
+        \\    lists: Map<string, u64[]>,
+        \\    counts: Map<string, u64>,
+        \\    labels: Map<string, string>,
+        \\    flags: Map<string, bool>
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = loop({ i: 0, m: in.lists }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            const k = in.keys[s.i]
+        \\            mut bucket = s.m.get(k) ?? []
+        \\            bucket = bucket.push(s.i).value
+        \\            s.m = s.m.set(k, bucket).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m.length
+        \\    })
+        \\
+        \\    const b = loop({ i: 0, m: in.counts }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            const k = in.keys[s.i]
+        \\            mut count = s.m.get(k) ?? 0
+        \\            count += 1
+        \\            s.m = s.m.set(k, count).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m.length
+        \\    })
+        \\
+        \\    const c = loop({ i: 0, m: in.labels }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            const k = in.keys[s.i]
+        \\            mut label = s.m.get(k) ?? ""
+        \\            label = k
+        \\            s.m = s.m.set(k, label).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m.length
+        \\    })
+        \\
+        \\    const d = loop({ i: 0, m: in.flags }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            const k = in.keys[s.i]
+        \\            mut seen = s.m.get(k) ?? false
+        \\            seen = true
+        \\            s.m = s.m.set(k, seen).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m.length
+        \\    })
+        \\
+        \\    return a + b + c + d
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+
+    const dirty = try collectZxSyntax(alloc,
+        \\export type Input = {
+        \\    k: string,
+        \\    m: Map<string, u64>,
+        \\    lists: Map<string, u64[]>
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const k = in.k
+        \\    const m = in.m
+        \\    const c = m.get(k) ?? 0
+        \\
+        \\    return c + pickBucket(in.lists, k).length
+        \\}
+        \\
+        \\function pickBucket(m: Map<string, u64[]>, k: string): u64[] {
+        \\    const b = m.get(k) ?? []
+        \\
+        \\    return b
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 2), dirty.len);
+    try expectHasMessage(dirty, "use .or_zero");
+    try expectHasMessage(dirty, "use .or_empty");
+}
+
+fn expectSingleShortcut(alloc: std.mem.Allocator, source: []const u8, expected_msg: []const u8) !void {
+    const issues = try collectZxSyntax(alloc, source);
+
+    try std.testing.expectEqual(@as(usize, 1), issues.len);
+    try expectHasMessage(issues, expected_msg);
+}
+
+test "CL-1: mixed_logical flags unparenthesized && and || while allowing parenthesized expressions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const clean = try collectZxSyntax(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const left = (in.a || in.b) && in.c
+        \\    const right = in.a || (in.b && in.c)
+        \\
+        \\    return left && right
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+
+    const mixed_msg = "&& cannot be mixed with || without parentheses";
+
+    for ([_][]const u8{
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a || in.b && in.c
+        \\}
+        \\
+    ,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a && in.b || in.c
+        \\}
+        \\
+    }) |bad_src| {
+        const parsed = try collectZxSyntax(alloc, bad_src);
+
+        try std.testing.expectEqual(@as(usize, 0), parsed.len);
+
+        var res = try compiler.analyzeProject(alloc, &.{.{ .path = "main.zx", .source = bad_src }}, .{ .entry = "main.zx" });
+
+        defer res.deinit();
+
+        try std.testing.expect(res.value == .diagnostic);
+        try std.testing.expectEqual(.syntax, res.value.diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, res.value.diagnostic.message, mixed_msg) != null);
+    }
+}
+
+test "CL-1: match-arm-complex-condition allows inline condition lists and distinguishes multi-term vs single-term diagnostics" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const clean = try collectZxSyntax(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool, mode: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const cond_name = in.a && in.b && in.c
+        \\
+        \\    const from_cond = match {
+        \\        in.a && in.b => 1,
+        \\        in.a && in.b && in.c => 2,
+        \\        (
+        \\            - in.a
+        \\            - and in.b
+        \\        ) => 3,
+        \\        cond_name => 4,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const from_val = match in.mode {
+        \\        1 => 10,
+        \\        2 => 20,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    return from_cond + from_val
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+
+    const list_msg =
+        "match arm condition wraps or exceeds 60 columns; use an inline condition list '( - a - and/or b ) => ...' (flatten items over 60 columns into outer const bindings)";
+
+    const flatten_msg =
+        "match arm condition wraps or exceeds 60 columns; flatten into an outer const binding";
+    try expectSingleShortcut(alloc,
+        \\export type Input = {
+        \\    very_long_first_condition_flag: bool,
+        \\    very_long_second_condition_flag: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match {
+        \\        in.very_long_first_condition_flag && in.very_long_second_condition_flag => 1,
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+    , list_msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match {
+        \\        in.a &&
+        \\            in.b => 1,
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+    , list_msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match {
+        \\        helper(
+        \\            in.a,
+        \\            in.b
+        \\        ) => 1,
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+        \\function helper(a: bool, b: bool): bool {
+        \\    return a && b
+        \\}
+        \\
+    , flatten_msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = {
+        \\    very_long_single_condition_flag_name_that_exceeds_sixty_columns: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match {
+        \\        in.very_long_single_condition_flag_name_that_exceeds_sixty_columns => 1,
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+    , flatten_msg);
+}
+
+test "CL-1: multiline-logical-expression detects line-wrapped operators, slot newlines, and dedups chains" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+    const msg = "avoid line-wrapped logical expression";
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: u64, b: u64, c: u64, d: u64 }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const equal = in.a ==
+        \\        in.b
+        \\
+        \\    const different = in.c !=
+        \\        in.d
+        \\
+        \\    return equal &&
+        \\        different
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: u64, b: u64, c: u64, d: u64 }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const equal = in.a ==
+        \\        in.b
+        \\
+        \\    const different = in.c !=
+        \\        in.d
+        \\
+        \\    return equal ||
+        \\        different
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, x: u64, y: u64 }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a && helper(
+        \\        in.x,
+        \\        in.y
+        \\    )
+        \\}
+        \\
+        \\function helper(x: u64, y: u64): bool {
+        \\    return x < y
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const ok =
+        \\        in.a || in.b || in.c
+        \\
+        \\    return ok
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return
+        \\        in.a && in.b
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const obj = {
+        \\        ok:
+        \\            in.a && in.b
+        \\    }
+        \\
+        \\    return obj.ok
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Item = { a: bool, b: bool }
+        \\
+        \\export type Input = { items: Item[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const mapped = in.items.map(item =>
+        \\        item.a && item.b
+        \\    ).value
+        \\
+        \\    return mapped.length
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (
+        \\        in.a && in.b
+        \\    ) {
+        \\        return 1
+        \\    }
+        \\
+        \\    return 0
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const g = (
+        \\        in.a && in.b
+        \\    )
+        \\
+        \\    return g
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const chain = in.a &&
+        \\        in.b &&
+        \\        in.c
+        \\
+        \\    return chain
+        \\}
+        \\
+    , msg);
+}
+
+test "CL-1: multiline-logical-expression exempts single-term wraps, single-line slots, and condition lists" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const issues = try collectZxSyntax(arena.allocator(),
+        \\export type Input = { a: bool, b: bool, c: bool, x: u64, y: u64, s1: string, s2: string }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const eq =
+        \\        sameText(in.s1, in.s2)
+        \\
+        \\    const cmp_eq = in.x ==
+        \\        in.y
+        \\
+        \\    const cmp_ne = in.x !=
+        \\        in.y
+        \\
+        \\    const list = [
+        \\        in.a && in.b,
+        \\        in.c
+        \\    ]
+        \\
+        \\    const checked = check(
+        \\        in.a && in.b,
+        \\        in.c
+        \\    )
+        \\
+        \\    const listed = (
+        \\        - in.a
+        \\        - and in.b
+        \\        - or in.c
+        \\    )
+        \\
+        \\    return eq && cmp_eq && cmp_ne && list[0] && checked && listed
+        \\}
+        \\
+        \\function sameText(a: string, b: string): bool {
+        \\    return a == b
+        \\}
+        \\
+        \\function check(a: bool, b: bool): bool {
+        \\    return a || b
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), issues.len);
+}
+
+test "DX-91: mixed_logical, multiline_binary, and multiline_logical use ExprNode parenthesized/outer_span" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const clean = try collectZxSyntax(alloc,
+        \\export type Input = {
+        \\    a: bool,
+        \\    b: bool,
+        \\    c: bool,
+        \\    x: u64,
+        \\    y: u64,
+        \\    text: string,
+        \\    flag: bool,
+        \\    other: bool
+        \\}
+        \\
+        \\export type Output = {
+        \\    logic_comment: bool,
+        \\    logic_string: bool,
+        \\    bin_comment_left: u64,
+        \\    bin_comment_right: u64,
+        \\    bin_multiline_paren: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const logic_comment = (in.a /* ) */ || in.b) && in.c
+        \\    const logic_string = (in.text == "&&" || in.flag) && in.other
+        \\    const bin_comment_left = (in.x /* ) */) + in.y
+        \\    const bin_comment_right = in.x + /* ( */ in.y
+        \\    const bin_multiline_paren = (
+        \\        in.x
+        \\    ) + in.y
+        \\
+        \\    return {
+        \\        logic_comment,
+        \\        logic_string,
+        \\        bin_comment_left,
+        \\        bin_comment_right,
+        \\        bin_multiline_paren
+        \\    }
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+
+    const call_allowed = try collectZxSyntax(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return foo(
+        \\        in.a && in.b
+        \\    )
+        \\}
+        \\
+        \\function foo(v: bool): bool {
+        \\    return v
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), call_allowed.len);
+
+    const logical_msg = "avoid line-wrapped logical expression";
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x = (
+        \\        in.a && in.b
+        \\    )
+        \\
+        \\    return x
+        \\}
+        \\
+    , logical_msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x =
+        \\        (in.a || in.b) && in.c
+        \\
+        \\    return x
+        \\}
+        \\
+    , logical_msg);
 }

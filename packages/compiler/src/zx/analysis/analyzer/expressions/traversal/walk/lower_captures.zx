@@ -1,11 +1,11 @@
 import integers from "std:integer"
 import appendProjection from "core/expression_table/append/projection"
 
-import { reference } from "@/zx/analysis/analyzer/collections/building"
+import { reference } from "^analyzer/collections/building"
 
-import type { Captures } from "@/zx/analysis/analyzer/collections/model"
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Captures } from "^analyzer/collections/model"
+import type { Prepared } from "^analyzer/model"
 
 export type Input = {
     state: Prepared,
@@ -38,11 +38,7 @@ export default function (in: Input): Output {
         while: c => c.idx < captures.targets.length,
         next: c => {
             const target = captures.targets[c.idx]
-            const ref_env = reference({
-                state: c.state,
-                symbol: in.env_sym,
-                span
-            })
+            const ref_env = reference({ state: c.state, symbol: in.env_sym, span })
 
             const slot = appendProjection({
                 table: ref_env.state.local.expressions,
@@ -57,10 +53,7 @@ export default function (in: Input): Output {
                 tuple: true
             })
 
-            c.state = {
-                ...ref_env.state,
-                local.expressions: slot.table
-            }
+            c.state = { ...ref_env.state, local.expressions: slot.table }
             c.symbols = c.symbols.push(target).value
             c.values = c.values.push(slot.id).value
             c.borrows = c.borrows.push(true).value

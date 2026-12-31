@@ -65,9 +65,7 @@
 
                 <If on={$ctx.analyze.outcome == Gateway.AnalysisOutcome.Valid}>
                     <Return
-                        value={{
-                            phase: Execution.Phase.GatewayLink
-                        }}
+                        value={{ phase: Execution.Phase.GatewayLink }}
                     />
                 </If>
             </If>
@@ -78,17 +76,13 @@
                 <Return
                     value={{
                         phase: Execution.Phase.Done,
-                        outcome: {
-                            status: IO.Status.failed
-                        }
+                        outcome: { status: IO.Status.failed }
                     }}
                 />
             </If>
 
             <Return
-                value={{
-                    phase: Execution.Phase.GatewayLink
-                }}
+                value={{ phase: Execution.Phase.GatewayLink }}
             />
         </Case>
 
@@ -96,10 +90,7 @@
             <If on={$in.loaded.is_not_null}>
                 <Call
                     fn="@/compilation/cache/generation_path"
-                    in={{
-                        root: $in.loaded.root,
-                        digest: $in.cache_digest
-                    }}
+                    in={{ root: $in.loaded.root, digest: $in.cache_digest }}
                 />
 
                 <Return
@@ -114,17 +105,12 @@
         <Case value={Execution.Phase.GatewayCache}>
             <If on={$in.linked}>
                 <Return
-                    value={{
-                        phase: Execution.Phase.GatewayServices
-                    }}
+                    value={{ phase: Execution.Phase.GatewayServices }}
                 />
             </If>
 
             <Return
-                value={{
-                    phase: Execution.Phase.GatewayAssemble,
-                    empty_gateway: true
-                }}
+                value={{ phase: Execution.Phase.GatewayAssemble, empty_gateway: true }}
             />
         </Case>
 
@@ -133,35 +119,24 @@
                 <Return
                     value={{
                         phase: Execution.Phase.Done,
-                        outcome: {
-                            status: IO.Status.failed
-                        }
+                        outcome: { status: IO.Status.failed }
                     }}
                 />
             </If>
 
             <Return
-                value={{
-                    phase: Execution.Phase.GatewayAssemble
-                }}
+                value={{ phase: Execution.Phase.GatewayAssemble }}
             />
         </Case>
 
         <Case value={Execution.Phase.GatewayAssemble}>
             <Return
-                value={{
-                    phase: Execution.Phase.ReportCache
-                }}
+                value={{ phase: Execution.Phase.ReportCache }}
             />
         </Case>
     </Switch>
 
     <Return
-        value={{
-            phase: Execution.Phase.Done,
-            outcome: {
-                status: IO.Status.failed
-            }
-        }}
+        value={{ phase: Execution.Phase.Done, outcome: { status: IO.Status.failed } }}
     />
 </Module>

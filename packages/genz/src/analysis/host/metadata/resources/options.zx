@@ -26,10 +26,7 @@ export default function (in: Input): Output {
         in.source.zig_directory
     ]
 
-    const ast = loop({
-        ast: in.ast,
-        index: 0
-    }, {
+    const ast = loop({ ast: in.ast, index: 0 }, {
         while: current => current.index < option_names.length,
         next: current => {
             const value = text({
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
             })
 
             current.ast = constant({
-                state: {
-                    ...current.ast,
-                    context: value.state
-                },
+                state: { ...current.ast, context: value.state },
                 name: option_names[current.index],
                 type_expr: null,
                 value: value.id
@@ -52,8 +46,5 @@ export default function (in: Input): Output {
         return: current => current.ast
     })
 
-    return {
-        ...in,
-        ast
-    }
+    return { ...in, ast }
 }

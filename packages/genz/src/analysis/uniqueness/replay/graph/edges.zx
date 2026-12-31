@@ -7,10 +7,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        row: 0,
-        edges: empty
-    }, {
+    return loop({ row: 0, edges: empty }, {
         while: state => state.row < in.callees.length,
         next: state => {
             state.edges = state.edges.concat(in.callees[state.row]).value

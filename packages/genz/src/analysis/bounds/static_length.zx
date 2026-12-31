@@ -5,35 +5,40 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import { kind_fixed_array } from "core/type_table/const"
 
 import literal from "./literal"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    id: u64
-}
+export type Input = { expressions: Expressions, id: u64, types?: Types }
 
 export type Output = u64?
 
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const id = loop({
-        id: in.id
-    }, {
-        while: state =>
-            expressions.kinds[state.id] == ExpressionKind.Unary && (
-                decodeUnaryOperator(expressions.rhs[state.id]) ==
-                    UnaryOperator.StringBytes ||
-                    decodeUnaryOperator(expressions.rhs[state.id]) ==
-                    UnaryOperator.BytesToString
-            ),
-        next: state => {
-            state.id = expressions.lhs[state.id]
+    const id = loop({ id: in.id, unwrap: true }, {
+        while: s => s.unwrap,
+        next: s => {
+            if (expressions.kinds[s.id] == ExpressionKind.Unary) {
+                const op = decodeUnaryOperator(expressions.rhs[s.id])
+                const is_cast = (
+                    - op == UnaryOperator.StringBytes
+                    - or op == UnaryOperator.BytesToString
+                )
+
+                if (is_cast) {
+                    s.id = expressions.lhs[s.id]
+                } else {
+                    s.unwrap = false
+                }
+            } else {
+                s.unwrap = false
+            }
         },
-        return: state => state.id
+        return: s => s.id
     })
 
     const kind = expressions.kinds[id]
@@ -51,13 +56,24 @@ export default function (in: Input): Output {
     }
 
     if (
-        kind == ExpressionKind.Binary &&
-            decodeBinaryOperator(rhs) == BinaryOperator.ArrayFilled
+        - kind == ExpressionKind.Binary
+        - and decodeBinaryOperator(rhs) == BinaryOperator.ArrayFilled
     ) {
         return literal({
             expressions,
             id: expressions.extra[lhs]
         })
+    }
+
+    if (in.types.is_not_null && id < expressions.types.length) {
+        const types = in.types
+        const tid: u64 = expressions.types[id]
+
+        if (tid < types.kinds.length && types.kinds[tid] == kind_fixed_array) {
+            const len: u64 = types.second[tid]
+
+            return len
+        }
     }
 
     return null

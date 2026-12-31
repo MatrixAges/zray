@@ -1,9 +1,11 @@
+import { CaptureMode } from "../run_captures"
 import lookup from "./lookup"
 
 import type { Captures } from "../run_captures"
 
 export type Input = {
     captures: Captures,
+    mut_symbols: bool[],
     owner?: u32,
     symbol: u32
 }
@@ -17,12 +19,11 @@ export default function (in: Input): Output {
 
     const path: u32[] = []
 
-    const route = loop({
-        frame: in.captures.current,
-        path
-    }, {
-        while: state => state.frame.is_not_null &&
-            (in.owner.is_null || state.frame != in.owner),
+    const route = loop({ frame: in.captures.current, path }, {
+        while: state => (
+            - state.frame.is_not_null
+            - and (in.owner.is_null || state.frame != in.owner)
+        ),
         next: state => {
             const frame = state.frame
 
@@ -40,15 +41,9 @@ export default function (in: Input): Output {
 
     const symbol: u32? = in.symbol
 
-    const loop_initial = {
-        symbol,
-        remaining: route.path.length
-    }
+    const loop_initial = { symbol, remaining: route.path.length }
 
-    const loop_scope = {
-        captures: in.captures,
-        path: route.path
-    }
+    const loop_scope = { captures: in.captures, path: route.path }
 
     return loop(loop_initial, {
         while: state => state.symbol.is_not_null && state.remaining.is_positive,
@@ -57,11 +52,24 @@ export default function (in: Input): Output {
 
             if (symbol.is_not_null) {
                 state.remaining -= 1
-                state.symbol = lookup({
+                const frame = loop_scope.path[state.remaining]
+                const found = lookup({
                     captures: loop_scope.captures,
-                    frame: loop_scope.path[state.remaining],
+                    frame,
                     source: symbol
                 })
+                const mode = loop_scope.captures.frames.modes[frame]
+                const pass_mut = (
+                    - symbol < in.mut_symbols.length
+                    - and in.mut_symbols[symbol]
+                    - and mode != CaptureMode.Closure
+                )
+
+                state.symbol = match {
+                    found.is_not_null => found,
+                    pass_mut => symbol,
+                    _ => null
+                }
             }
         },
         return: state => state.symbol

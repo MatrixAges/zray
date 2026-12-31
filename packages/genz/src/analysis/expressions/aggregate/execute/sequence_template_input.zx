@@ -1,24 +1,72 @@
+import { integer as formatInteger } from "@/printer/text"
+
 import type { AstOrigin } from "ast_rows"
-import type { Input as Output } from "@/analysis/templates"
+import type { Input as Output, StackBuf } from "@/analysis/templates"
 import type { Input as Source } from "./sequence_template_model"
 
 export type Input = [Source, AstOrigin]
 
 export default function (in: Input): Output {
     const [template, origin] = in
-    const [source, values] = template
+
+    const [
+        source,
+        values,
+        emit,
+        template_ctx
+    ] = template
+
+    const empty_strings: string[] = []
+
+    const expression_strings =
+        template_ctx.is_not_null ? template_ctx.expression_strings : empty_strings
+
+    const shared_types = template_ctx.is_not_null && template_ctx.shared_types
+
+    const stack_buf: StackBuf? = match {
+        template_ctx.is_not_null => resolveStackBuf(
+            emit.lower.placement.stack_templates,
+            template_ctx.id
+        ),
+        _ => null
+    }
 
     return {
         ...source.pick(
             "types",
             "expression_types",
             "expression_kinds",
+            "expression_lhs",
             "items",
             "first_item",
             "item_count",
             "scratch"
         ),
         ...origin,
+        expression_strings,
+        shared_types,
+        stack_buf,
         values
+    }
+}
+
+function resolveStackBuf(stack_templates: u32[], row: u32): StackBuf? {
+    const idx: u64 = row
+
+    if (idx >= stack_templates.length) {
+        return null
+    }
+
+    const cap = stack_templates[idx]
+
+    if (cap.is_zero) {
+        return null
+    }
+
+    const cap_u64: u64 = cap
+
+    return {
+        name: formatInteger({ output: copy("zx_tpl_buf_".bytes), value: idx }),
+        cap: cap_u64
     }
 }

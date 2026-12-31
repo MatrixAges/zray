@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import { first_object_path_row, unvisited, visited } from "./const"
 import pathRoot from "./path_root"
@@ -18,11 +18,7 @@ export default function (in: Input): Output {
     const paths: u64[] = []
     const reachable = bytes.repeat(in.root + 1, unvisited)
 
-    return loop({
-        paths,
-        reachable,
-        cursor: in.root + 1
-    }, {
+    return loop({ paths, reachable, cursor: in.root + 1 }, {
         while: state => state.cursor.is_not_zero,
         next: state => {
             state.cursor -= 1
@@ -31,12 +27,16 @@ export default function (in: Input): Output {
             if (index == in.root || state.reachable[index] == visited) {
                 const node = in.tree.nodes[index]
 
-                if (node.kind == ExprKind.Field && pathRoot({
-                    source: in.source,
-                    nodes: in.tree.nodes,
-                    target: node.first
-                })) {
-                    state.paths = state.paths.push(index).value
+                if (node.kind == ExprKind.Field) {
+                    const is_root = pathRoot({
+                        source: in.source,
+                        nodes: in.tree.nodes,
+                        target: node.first
+                    })
+
+                    if (is_root) {
+                        state.paths = state.paths.push(index).value
+                    }
                 }
 
                 const first: u64? = match node.kind {

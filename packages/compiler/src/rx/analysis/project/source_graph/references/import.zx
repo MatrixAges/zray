@@ -1,19 +1,20 @@
-import { Route } from "@/zx/modules/project/target"
-import findInternal from "@/zx/modules/semantic_cache/discovery/find"
+import { Route } from "@zx_modules/project/target"
+import findInternal from "@zx_modules/semantic_cache/discovery/find"
 
 import { invalid_import } from "./const"
 import { Kind as DeliveryKind } from "./send"
 import send from "./send"
 
-import type { SelectOutput as Package } from "@/zx/modules/project/target"
-import type { Registry } from "@/zx/modules/semantic_cache/discovery/find"
+import type { SelectOutput as Package } from "@zx_modules/project/target"
+import type { Registry } from "@zx_modules/semantic_cache/discovery/find"
 import type { ReferenceDelivery, Selection, Site } from "./send"
 
 export type Input = Package & {
     internal?: Registry,
     reference: string,
     site: Site,
-    route: Route
+    route: Route,
+    named?: bool
 }
 
 export type Output = ReferenceDelivery
@@ -22,33 +23,18 @@ export default function (in: Input): Output {
     const { internal, reference, site, route } = in
 
     if (route == Route.Invalid) {
-        return send({
-            kind: DeliveryKind.Diagnostic,
-            site,
-            value: invalid_import
-        })
+        return send({ kind: DeliveryKind.Diagnostic, site, value: invalid_import })
     }
 
     if (route == Route.Intrinsic || route == Route.Interface) {
-        return send({
-            kind: DeliveryKind.Native,
-            site,
-            value: reference
-        })
+        return send({ kind: DeliveryKind.Native, site, value: reference })
     }
 
     if (route == Route.Package && internal.is_not_null) {
-        const name = findInternal({
-            registry: internal,
-            name: reference
-        })
+        const name = findInternal({ registry: internal, name: reference })
 
         if (name.is_not_null) {
-            return send({
-                kind: DeliveryKind.Native,
-                site,
-                value: name
-            })
+            return send({ kind: DeliveryKind.Native, site, value: name })
         }
     }
 
@@ -61,6 +47,7 @@ export default function (in: Input): Output {
         kind: DeliveryKind.Import,
         site,
         value: reference,
+        named: in.named,
         selection
     })
 }

@@ -2,24 +2,15 @@ import integers from "std:integer"
 
 import type { ValuePool } from "../model"
 
-export type Input = {
-    pool: ValuePool,
-    items: u32[]
-}
+export type Input = { pool: ValuePool, items: u32[] }
 
-export type Output = {
-    pool: ValuePool,
-    id: u32
-}
+export type Output = { pool: ValuePool, id: u32 }
 
 export default function (in: Input): Output {
     const first = integers.narrow(in.pool.children.length)
     const count = integers.narrow(in.items.length)
 
-    const children = loop({
-        i: 0,
-        arr: in.pool.children
-    }, {
+    const children = loop({ i: 0, arr: in.pool.children }, {
         while: s => s.i < in.items.length,
         next: s => {
             s.arr = s.arr.push(in.items[s.i]).value
@@ -28,17 +19,7 @@ export default function (in: Input): Output {
         return: s => s.arr
     })
 
-    const [nodes, id] = in.pool.nodes.append({
-        scalar: null,
-        first,
-        count
-    })
+    const [nodes, id] = in.pool.nodes.append({ scalar: null, first, count })
 
-    return {
-        pool: {
-            nodes,
-            children
-        },
-        id
-    }
+    return { pool: { nodes, children }, id }
 }

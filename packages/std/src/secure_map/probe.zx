@@ -1,0 +1,28 @@
+import hashKey from "./hash_key"
+
+import type { KeyInput } from "./model"
+
+export type Probe = { pos: u64, hash: u64 }
+
+export type Input = KeyInput
+
+export type Output = Probe
+
+export default function probe(in: Input): Output {
+    const map = in.map
+    const mask = map.occupied.length - 1
+    const hash = hashKey(in)
+
+    const slot = loop({ pos: hash & mask, found: false }, {
+        while: s => !s.found && map.occupied[s.pos],
+        next: s => {
+            if (map.hashes[s.pos] == hash && map.keys[s.pos] == in.key) {
+                s.found = true
+            } else {
+                s.pos = (s.pos + 1) & mask
+            }
+        }
+    })
+
+    return { pos: slot.pos, hash }
+}

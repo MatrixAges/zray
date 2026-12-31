@@ -15,11 +15,7 @@ import { Kind } from "core/type_table/model"
 import type { Table as Types } from "core/type_table/model"
 import type { ScalarInfo } from "./model"
 
-export type Input = {
-    types: Types,
-    type_id: u32,
-    allow_enum: bool
-}
+export type Input = { types: Types, type_id: u32, allow_enum: bool }
 
 export type Output = ScalarInfo
 
@@ -34,10 +30,7 @@ export default function (in: Input): Output {
 
         const bits = match members <= 2 {
             true => 1,
-            _ => loop({
-                b: 1,
-                rem: members - 1
-            }, {
+            _ => loop({ b: 1, rem: members - 1 }, {
                 while: s => s.rem > 1,
                 next: s => {
                     s.rem = s.rem / 2

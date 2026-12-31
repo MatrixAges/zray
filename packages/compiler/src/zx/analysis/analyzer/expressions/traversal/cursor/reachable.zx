@@ -12,8 +12,8 @@ export default function (in: Input): Output {
     const {sig, arms} = in
 
     if (
-        in.work.state.diagnostic.message.is_not_empty ||
-            sig.cursor_return_type == scalar_void
+        - in.work.state.diagnostic.message.is_not_empty
+        - or sig.cursor_return_type == scalar_void
     ) {
         return in
     }
@@ -40,8 +40,10 @@ export default function (in: Input): Output {
                     s.ids[arm.yes - 1] = s.order.length
                 }
 
-                const delegated =
-                    arm.op == Op.DelegateBranch || arm.op == Op.DelegateOptional
+                const delegated = (
+                    - arm.op == Op.DelegateBranch
+                    - or arm.op == Op.DelegateOptional
+                )
 
                 if (arm.op == Op.Branch || delegated) {
                     if (arm.no.is_zero) {

@@ -20,10 +20,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { request } = in
 
-    const initial: Field = {
-        route: Route.DeferLength,
-        value: 0
-    }
+    const initial: Field = { route: Route.DeferLength, value: 0 }
 
     const zero: u32 = 0
     const missing: u32? = null
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
         _ => request.targets.length
     }
 
-    const scalar = find({
-        known: request.known,
-        type_id: scalar_u64
-    })
+    const scalar = find({ known: request.known, type_id: scalar_u64 })
 
     const result = loop({
         row: in.row,
@@ -45,7 +39,10 @@ export default function (in: Input): Output {
         node: missing
     }, {
         while: state =>
-            state.plan.route == Route.DeferLength && state.row < end,
+            (
+                - state.plan.route == Route.DeferLength
+                - and state.row < end
+            ),
         next: state => {
             const row = state.row
             const root = representative({
@@ -72,13 +69,14 @@ export default function (in: Input): Output {
                     _ => null
                 }
 
-                const done = node.is_not_null && representative({
-                    parents: request.parents,
-                    value: node
-                }) == representative({
-                    parents: request.parents,
-                    value: request.values[row]
-                })
+                const done = match {
+                    node.is_null => false,
+                    _ => representative({ parents: request.parents, value: node }) ==
+                        representative({
+                            parents: request.parents,
+                            value: request.values[row]
+                        })
+                }
 
                 if (!done) {
                     state.root = root
@@ -96,9 +94,6 @@ export default function (in: Input): Output {
 
     return {
         ...result,
-        cursor: {
-            request,
-            row: result.row == end ? end : result.row + 1
-        }
+        cursor: { request, row: result.row == end ? end : result.row + 1 }
     }
 }

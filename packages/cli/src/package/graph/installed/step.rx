@@ -5,10 +5,7 @@
 
     <Call
         fn="origin_value"
-        in={{
-            origins: $in.origins,
-            index: $in.index
-        }}
+        in={{ origins: $in.origins, index: $in.index }}
     />
 
     <If on={$in.origins.local[$in.index].is_zero}>
@@ -35,11 +32,7 @@
             <Else>
                 <Call
                     fn="append"
-                    in={{
-                        walk: $in,
-                        row: $ctx.archive.row,
-                        workspace: false
-                    }}
+                    in={{ walk: $in, row: $ctx.archive.row, workspace: false }}
                 />
 
                 <Return value={$ctx.append} />
@@ -60,20 +53,13 @@
 
     <If on={$ctx.member.row.is_null}>
         <Return
-            value={{
-                ...$in,
-                status: $ctx.member.status
-            }}
+            value={{ ...$in, status: $ctx.member.status }}
         />
 
         <Else>
             <Call
                 fn="append"
-                in={{
-                    walk: $in,
-                    row: $ctx.member.row,
-                    workspace: true
-                }}
+                in={{ walk: $in, row: $ctx.member.row, workspace: true }}
             />
 
             <Return value={$ctx.append} />

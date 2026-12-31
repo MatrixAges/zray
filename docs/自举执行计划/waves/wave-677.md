@@ -1,0 +1,10 @@
+# Wave 677 — `JU-4` 静态引导 Lint、CLI `std:json` 升级、四语种文档闭环与 `JU-1..4` 收官
+
+- **结论**：完成 `prefer-typed-json-decode` 静态防踩坑规则、多入口混合工程 `std:json` 内置接口发布修复、`packages/cli` 6 处静态 JSON 读写升级、`SKILL.md`/`rules/`/`docs/` 与官网四语种文档防漂移闭环，并晋升单分区 `ReleaseSmall` 三阶段不动点 `w677r-stage3`，正式收口 `[x] JU-4` 与 `[x] JU-1..4`。
+- **Metrics**：`w677r-stage1==w677r-stage2==w677r-stage3=16,017,376 B (15.28 MiB, -Doptimize=ReleaseSmall -Dgenerated-partitions=0, SHA-256 4a145e863978db1095d6f161ae99fa30f9a06633ccfbfe6e6a090e7934de7d8f)` | `smoke_stage1(3x)=10.94s/262MB, 10.86s/262MB, 10.97s/263MB (ast_check=PASS, STAGE1_SMOKE=PASS)` | `pitfalls_test=47/47 PASS (prefer-typed-json-decode 8/8)` | `inspect_profile_test=6/6 PASS` | `doc_examples_drift_test=5/5 PASS (checked=100, website en/zh/ja/ko 13x4)` | `test-standard-json (ZXC_RT_SCRUB=1)=PASS` | `packages/compiler zig build test=PASS`
+- **核心改动**：
+    - `packages/lint/src/semantic/pitfalls/source/{prefer_typed_json_decode,json_decode_keys,json_key_usage,collect}.zx` & `packages/test/tests/semantic_lint/pitfalls_test.ts`：新增零误报 `prefer-typed-json-decode`（仅对不逃逸且按 `JsonValue.Object` 静态字面键拆解的 `json.parse`/`tryParse` 提示），对既有 `std:json` 夹具 0 误报。
+    - `packages/std/modules.json` & `packages/compiler/src/{zx/modules/function_import.zig,zx/modules/project/execution/body.zig,rx/analysis/project/mixed/zx.zig}`：为 `"std:float/codec"` 与 `"std:json"` 开启 `bootstrap: true`，抽出共享 `FunctionImport.appendJsonMembers` 并补齐 `mixed/zx.zig` 多入口工程 `std:json` 内置函数发布。
+    - `packages/cli/src/{arguments/commands_info,cli/profile/{baseline,format_self_profile,static_scan},cli/inspect/{list_modules,render,show_report}}.zx`：将静态 Schema JSON 编解码迁至强类型 `json.decode` / `json.encode` 并净删手写解析/拼接样板。
+    - `SKILL.md`、`rules/代码规范.md`、`docs/{zx_design_doc,blood_as_teacher}.md`、`packages/website/content/docs/{en,zh,ja,ko}/zx_reference.md` & `doc_examples_drift_test.ts`：同步四语种强类型 JSON 文档与正反例编译器防漂移校验。
+- **Diff 摘要**：生产 Zig 仅收拢共享辅助函数（净删 `body.zig` 重复实现），CLI/Lint/文档全绿，下一步转入 `DX-89` 收缩 `json_codec/` 分形碎片并回压引导器体积与耗时。

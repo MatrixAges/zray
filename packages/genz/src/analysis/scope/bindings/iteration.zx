@@ -1,3 +1,4 @@
+import type { EmitState } from "@lower_state/emit"
 import type { Bindings } from "../../iteration/scope/model"
 import type { Binding, Input as Scope, Prepared, Selected } from "./model"
 
@@ -10,14 +11,13 @@ export type Cursor = {
     binding?: Binding
 }
 
+export type Step = { emit: EmitState, cursor: Cursor }
+
 export type Input = [Scope, Selected, Prepared]
 
 export type Output = Cursor
 
-export type Resume = {
-    cursor: Cursor,
-    value?: u32
-}
+export type Resume = { emit: EmitState, cursor: Cursor, value?: u32 }
 
 export default function (in: Input): Output {
     const [source, selection, prepared] = in
@@ -54,9 +54,6 @@ export default function (in: Input): Output {
         selection,
         remaining: count,
         result: value,
-        bindings: {
-            ...initial,
-            symbols: selection.symbols
-        }
+        bindings: { ...initial, symbols: selection.symbols }
     }
 }

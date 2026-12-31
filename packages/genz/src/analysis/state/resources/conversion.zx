@@ -1,4 +1,4 @@
-import { isInput, isView, Mode, Operation } from "../conversion"
+import { isInput, isView, Mode, Operation } from "../conversion/spec"
 import { Resource } from "./model"
 
 import type { Conversion as Input, Selection as Output } from "./model"
@@ -37,8 +37,10 @@ export default function (in: Input): Output {
 
     const outbound_value = !list && !tagged_union
 
-    const represented =
-        operation != Operation.Value && (input || outbound_value)
+    const represented = (
+        - operation != Operation.Value
+        - and (input || outbound_value)
+    )
 
     const aggregate = object || tuple
 

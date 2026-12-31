@@ -6,11 +6,7 @@ export default function (in: Input): Output {
     const { keys, key, capacity, count } = in
 
     if (!in.resized) {
-        return {
-            buckets: [],
-            slot: in.position,
-            value: count + 1
-        }
+        return { buckets: [], slot: in.position, value: count + 1 }
     }
 
     const empty: u64[] = []
@@ -22,10 +18,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const rebuilt = loop({
-        row: 0,
-        buckets: initialized
-    }, {
+    const rebuilt = loop({ row: 0, buckets: initialized }, {
         while: state => state.row < count,
         next: state => {
             const row = state.row
@@ -51,9 +44,5 @@ export default function (in: Input): Output {
 
     const buckets = rebuilt.with(located, count + 1)
 
-    return {
-        buckets,
-        slot: located,
-        value: count + 1
-    }
+    return { buckets, slot: located, value: count + 1 }
 }

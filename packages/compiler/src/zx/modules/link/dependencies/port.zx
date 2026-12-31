@@ -1,3 +1,4 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import { Status } from "./model"
@@ -48,5 +49,8 @@ export default function (in: Input): Output {
 
     const same_output = types[output] == linked.output_types[target]
 
-    return same_output ? Status.Ready : Status.Conflict
+    const same_mut =
+        readU32({ ...imports.mut_masks, row }) == linked.mut_masks[target]
+
+    return same_output && same_mut ? Status.Ready : Status.Conflict
 }

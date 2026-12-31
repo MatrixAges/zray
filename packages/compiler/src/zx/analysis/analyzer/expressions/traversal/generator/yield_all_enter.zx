@@ -1,6 +1,6 @@
-import { name as readName } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
 import { Phase, Action } from "../model"
 import lookupGen from "./lookup_gen"
@@ -22,9 +22,10 @@ export default function (in: Input): Output {
     const work = in.work
     const expr = work.source.tree.nodes[in.node]
 
-    const is_ident_call =
-        expr.kind == ExprKind.Call &&
-        work.source.tree.nodes[expr.first].kind == ExprKind.Identifier
+    const is_ident_call = match {
+        expr.kind != ExprKind.Call => false,
+        _ => work.source.tree.nodes[expr.first].kind == ExprKind.Identifier
+    }
 
     if (!is_ident_call) {
         return {
@@ -119,10 +120,7 @@ export default function (in: Input): Output {
     const empty_u64: u64[] = []
     const empty_u32: u32[] = []
 
-    const arg_nodes = loop({
-        idx: 0,
-        nodes: empty_u64
-    }, {
+    const arg_nodes = loop({ idx: 0, nodes: empty_u64 }, {
         while: cur => cur.idx < expr.count,
         next: cur => {
             cur.nodes = cur.nodes.push(
@@ -138,10 +136,7 @@ export default function (in: Input): Output {
         arg_nodes,
         arg_vals: empty_u32,
         arg_idx: 0,
-        span: {
-            start: in.start,
-            end: in.end
-        },
+        span: { start: in.start, end: in.end },
         prev_scope_floor: work.state.local.scope_floor,
         prev_lambda_depth: work.state.local.lambda_depth,
         prev_captures: work.state.local.captures.current,
@@ -172,10 +167,7 @@ function isActiveGenerator(
     target: string,
     target_mod: u32?
 ): bool {
-    return loop({
-        idx: 0,
-        found: false
-    }, {
+    return loop({ idx: 0, found: false }, {
         while: cur => cur.idx < gens.length && !cur.found,
         next: cur => {
             const g = gens[cur.idx]

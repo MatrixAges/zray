@@ -1,32 +1,28 @@
 <Module>
     <Type from="execute_model" as="Projection" />
 
-    <Args in={Projection.Execute} out={u32} />
+    <Args in={Projection.Execute} out={Projection.Result} />
 
     <Call fn="validate" in={$in.prepared.plan.valid} />
 
     <If on={$in.prepared.plan.operations.is_empty}>
-        <Return value={$in.value} />
+        <Return
+            value={{ emit: $in.emit, value: $in.value }}
+        />
     </If>
 
-    <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <Call fn="@lower_state/emit.emitOrigin" in={$in.emit} />
 
     <Call
         fn="emission_input"
-        in={[
-            $in,
-            $ctx.origin
-        ]}
+        in={[$in, $ctx.emitOrigin]}
     />
 
     <Call module="../emit" />
 
     <Call
         fn="publish_ast"
-        in={[
-            $in.writer,
-            $ctx.emit
-        ]}
+        in={[$in.emit, $ctx.emit]}
     />
 
     <Return value={$ctx.publish_ast} />

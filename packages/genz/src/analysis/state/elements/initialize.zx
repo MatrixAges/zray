@@ -18,28 +18,16 @@ export default function (in: Input): Output {
     )
 
     const name = match {
-        in.choice.capture => fresh({
-            serial: context.serial,
-            prefix: element_prefix
-        }),
-        _ => {
-            serial: context.serial,
-            name: in.name
-        }
+        in.choice.capture => fresh({ serial: context.serial, prefix: element_prefix }),
+        _ => { serial: context.serial, name: in.name }
     }
 
     const value = match {
         in.choice.capture => identifier({
-            state: {
-                ...context,
-                serial: name.serial
-            },
+            state: { ...context, serial: name.serial },
             name: name.name
         }),
-        _ => {
-            state: context,
-            id: in.value
-        }
+        _ => { state: context, id: in.value }
     }
 
     return {
@@ -48,18 +36,9 @@ export default function (in: Input): Output {
         name: name.name,
         state: {
             context: value.state,
-            body: {
-                tags: [],
-                offsets: []
-            },
-            storage: {
-                tags: [],
-                offsets: []
-            },
-            borrow_storage: {
-                tags: [],
-                offsets: []
-            },
+            body: { tags: [], offsets: [] },
+            storage: { tags: [], offsets: [] },
+            borrow_storage: { tags: [], offsets: [] },
             fields: emptyFields({}),
             nodes: [],
             index: 0,

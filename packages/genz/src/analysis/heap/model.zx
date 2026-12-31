@@ -4,10 +4,7 @@ import type { Table } from "core/type_table/model"
 import type { Boundaries, Program } from "../model"
 import type { Definition } from "../uniqueness/order"
 
-export type HeapProvenance = {
-    heap_first: u32[],
-    heap_flags: bool[]
-}
+export type HeapProvenance = { heap_first: u32[], heap_flags: bool[] }
 
 export type Defs = {
     def_kind: Definition[],
@@ -16,12 +13,7 @@ export type Defs = {
     returns: u32[]
 }
 
-export type ProgramDefs = {
-    root_defs: Defs,
-    fn_defs: Defs[],
-    called: bool[],
-    poisoned: bool[]
-}
+export type ProgramDefs = { root_defs: Defs, active_defs: Defs[] }
 
 export type ProvenanceInput = {
     program: Program,
@@ -39,7 +31,10 @@ export type SlotLookup = {
     slot: u32
 }
 
+export type SlotCounts = { counts: u64[], valid: bool[] }
+
 export type ExprQuery = {
+    slot_counts?: SlotCounts,
     table: Expressions,
     types: Table,
     def_kind: Definition[],
@@ -54,16 +49,9 @@ export type ExprQuery = {
     slot: u32
 }
 
-export type ExprPath = {
-    id: u32,
-    slot: u32
-}
+export type ExprPath = { id: u32, slot: u32 }
 
-export type UnitDefsInput = {
-    control: Control,
-    expressions: Expressions,
-    sym_count: u64
-}
+export type UnitDefsInput = { control: Control, expressions: Expressions, sym_count: u64 }
 
 export type ScanCallsInput = {
     exprs: Expressions,
@@ -74,6 +62,7 @@ export type ScanCallsInput = {
 }
 
 export type PushSlotsInput = {
+    slot_counts: SlotCounts,
     types: Table,
     type_id: u32,
     ok_fn: bool,
@@ -82,13 +71,24 @@ export type PushSlotsInput = {
     depth: u32
 }
 
-export type CheckUnitInput = {
-    program: Program,
-    exprs: Expressions,
-    fdefs: Defs,
-    current_fn?: u32,
-    out_slot_fn?: u64,
-    enabled: bool,
-    heap_first: u32[],
-    flags: bool[]
+export type CallIndex = {
+    root_call_targets: u32[],
+    root_call_callees: u32[],
+    root_calls_callee: bool[],
+    fn_call_first: u32[],
+    fn_call_targets: u32[],
+    fn_call_callees: u32[],
+    has_work: bool[],
+    active_fns: u32[],
+    rev_first: u32[],
+    rev_callers: u32[]
 }
+
+export type CallSites = {
+    targets: u32[],
+    callees: u32[],
+    start: u64,
+    end: u64
+}
+
+export type RejectedInput = { pos: u32, callee: u32 }

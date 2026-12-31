@@ -1,13 +1,16 @@
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeOptional from "core/expression_table/decode/optional"
-import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import prefix expr_decode from "core/expression_table/decode"
+
 import {
     BinaryOperator,
     ExpressionKind,
     SystemOpKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeOptional from "@expr_decode/optional"
+import decodeSystemOpKind from "@expr_decode/system_op_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import type { Body } from "../levels"
 
@@ -36,10 +39,11 @@ export default function (in: Input): Output {
         const offsets = in.body.layout.offsets[owner]
         const members = in.body.layout.members[owner]
 
-        const has_variant =
-            payload.is_not_null &&
-            variant < offsets.length &&
-            variant < members.length
+        const has_variant = (
+            - payload.is_not_null
+            - and variant < offsets.length
+            - and variant < members.length
+        )
 
         if (has_variant) {
             const v_off = offsets[variant]

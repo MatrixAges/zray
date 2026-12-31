@@ -1,0 +1,12 @@
+import type { CircularBuffer } from "./model"
+
+export default function create<T>(capacity: u64): CircularBuffer<T> {
+    const empty_item: T? = null
+
+    return {
+        items: Array.filled(capacity, empty_item),
+        head: 0,
+        count: 0,
+        capacity
+    }
+}

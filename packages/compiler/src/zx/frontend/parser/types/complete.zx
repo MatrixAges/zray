@@ -17,10 +17,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const state = loop(in, {
-        while: current =>
-            current.frames.is_not_empty &&
-            current.frames[current.frames.length - 1].kind ==
-            TypeKind.Intersection,
+        while: current => isIntersectionTop(current),
         next: current => {
             const frame = current.frames[current.frames.length - 1]
             const result = addNode({
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
                 count: 0
             })
 
-            current = {
-                ...result,
-                frames: result.frames.pop().value
-            }
+            current = { ...result, frames: result.frames.pop().value }
         }
     })
 
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
         return {
             tree: state.tree,
             frames: state.frames,
-            control: {
-                ...state.control,
-                phase: Phase.Done
-            }
+            control: { ...state.control, phase: Phase.Done }
         }
     }
 
@@ -54,18 +45,11 @@ export default function (in: Input): Output {
 
     if (kind == TypeKind.Group) {
         if (state.control.token.symbol != Symbol.CloseParen) {
-            return fail({
-                state,
-                code: "syntax",
-                message: "expected )"
-            })
+            return fail({ state, code: "syntax", message: "expected )" })
         }
 
         return consume({
-            state: {
-                ...state,
-                frames: state.frames.pop().value
-            },
+            state: { ...state, frames: state.frames.pop().value },
             phase: Phase.Suffix
         })
     }
@@ -79,4 +63,12 @@ export default function (in: Input): Output {
     }
 
     return tupleSeparator(addItem(state))
+}
+
+function isIntersectionTop(current: State): bool {
+    if (current.frames.is_empty) {
+        return false
+    }
+
+    return current.frames[current.frames.length - 1].kind == TypeKind.Intersection
 }

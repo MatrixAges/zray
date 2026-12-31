@@ -1,0 +1,26 @@
+import { StatementsKind, variable_user } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { BindingSpec, Context } from "./model"
+
+export default function variable(mut ctx: Context, spec: BindingSpec): void {
+    const offset = ctx.variables.variable_name.length
+
+    if (!stmtHeader(ctx, StatementsKind.Variable, offset)) {
+        return
+    }
+
+    ctx.variables.variable_name = ctx.variables.variable_name.push(spec.name).value
+
+    ctx.variables.variable_synthetic =
+        ctx.variables.variable_synthetic.push(spec.synthetic ?? variable_user).value
+
+    ctx.variables.variable_type_expr =
+        ctx.variables.variable_type_expr.push(spec.type_expr).value
+
+    ctx.variables.variable_value =
+        ctx.variables.variable_value.push(spec.value).value
+
+    ctx.variables.variable_exported =
+        ctx.variables.variable_exported.push(false).value
+}

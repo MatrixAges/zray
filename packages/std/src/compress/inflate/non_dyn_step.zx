@@ -1,0 +1,142 @@
+import refillSlow from "./bitreader"
+import inflateBlockFast from "./block_fast"
+import inflateBlockTail from "./block_tail"
+import { fixed_dist_table, fixed_litlen_table } from "./fixed_tables.const"
+
+import type { BlockInput, BlockTailOutput } from "./model"
+
+export type Input = BlockTailOutput & { src: u8[] }
+
+export type Output = BlockTailOutput & { bfinal: bool, is_dyn: bool }
+
+export default function stepNonDynBlock(in: Input): Output {
+    const br = refillSlow({
+        src: in.src,
+        in_pos: in.in_pos,
+        bitbuf: in.bitbuf,
+        bitsleft: in.bitsleft
+    })
+
+    if (br.bitsleft < 3) {
+        throw error.TruncatedInput
+    }
+
+    const bfinal = (br.bitbuf & 1).is_not_zero
+    const btype = (br.bitbuf >> 1) & 3
+    const next_bitbuf = br.bitbuf >> 3
+    const next_bitsleft = br.bitsleft - 3
+
+    if (btype.is_zero) {
+        const blk = decodeStoredBlock({
+            src: in.src,
+            in_pos: br.in_pos,
+            bitsleft: next_bitsleft,
+            out: in.out,
+            cap: in.cap
+        })
+
+        return { ...blk, bfinal, is_dyn: false }
+    }
+
+    if (btype == 1) {
+        const blk = inflateFixedBlock({
+            src: in.src,
+            in_pos: br.in_pos,
+            bitbuf: next_bitbuf,
+            bitsleft: next_bitsleft,
+            out: in.out,
+            cap: in.cap,
+            litlen_table: fixed_litlen_table,
+            dist_table: fixed_dist_table
+        })
+
+        return { ...blk, bfinal, is_dyn: false }
+    }
+
+    if (btype == 2) {
+        return {
+            in_pos: br.in_pos,
+            bitbuf: next_bitbuf,
+            bitsleft: next_bitsleft,
+            out: in.out,
+            cap: in.cap,
+            bfinal,
+            is_dyn: true
+        }
+    }
+
+    throw error.InvalidBlockType
+}
+
+function decodeStoredBlock(req: {
+    src: u8[],
+    in_pos: u64,
+    bitsleft: u64,
+    out: u8[],
+    cap: u64
+}): BlockTailOutput {
+    const src = req.src
+    const aligned = req.in_pos - (req.bitsleft >> 3)
+
+    if (src.length - aligned < 4) {
+        throw error.TruncatedInput
+    }
+
+    const lo0: u64 = src[aligned]
+    const hi0: u64 = src[aligned + 1]
+    const len = lo0 | (hi0 << 8)
+    const lo1: u64 = src[aligned + 2]
+    const hi1: u64 = src[aligned + 3]
+    const nlen = lo1 | (hi1 << 8)
+    const payload_pos = aligned + 4
+
+    if (len != (nlen ^ 65535)) {
+        throw error.WrongStoredBlockNlen
+    }
+
+    if (src.length - payload_pos < len) {
+        throw error.TruncatedInput
+    }
+
+    const end_pos = payload_pos + len
+
+    if (req.out.length + len > req.cap) {
+        const min_cap = req.out.length + len + 1056
+        const doubled = req.cap * 2
+        const next_cap = doubled > min_cap ? doubled : min_cap
+        const larger: u8[] = Array.withCapacity(next_cap)
+        const base_out = larger.appendSliceAssumeCapacity(req.out)
+
+        return {
+            in_pos: end_pos,
+            bitbuf: 0,
+            bitsleft: 0,
+            out: base_out.appendSliceAssumeCapacity(src.slice(payload_pos, end_pos)),
+            cap: next_cap
+        }
+    }
+
+    return {
+        in_pos: end_pos,
+        bitbuf: 0,
+        bitsleft: 0,
+        out: req.out.appendSliceAssumeCapacity(src.slice(payload_pos, end_pos)),
+        cap: req.cap
+    }
+}
+
+function inflateFixedBlock(req: BlockInput): BlockTailOutput {
+    const fast = inflateBlockFast({ ...req, warmup: false })
+    const state = fast.omit("done")
+
+    if (fast.done) {
+        return state
+    }
+
+    return inflateBlockTail({
+        ...state,
+        src: req.src,
+        litlen_table: req.litlen_table,
+        dist_table: req.dist_table
+    })
+}

@@ -1,0 +1,15 @@
+import { call } from "@/ast/emit"
+import { stdPath } from "@runtime_ast/mut"
+
+import type { Context } from "@/ast/emit"
+
+export default function stdCall(mut ctx: Context, path: string[], arguments: u32[]): u32 {
+    const callee = stdPath(ctx, path)
+
+    return call(
+        ctx,
+        callee,
+        arguments,
+        false
+    )
+}

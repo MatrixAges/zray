@@ -1,30 +1,27 @@
-import { astFieldCount } from "@/ast/rows"
-
 import boxedStep from "./boxed_step"
 
+import type { EmitState } from "@lower_state/emit"
 import type { BoxProgress, Boxes, Cursor } from "./update_model"
 
 export type Input = {
+    emit: EmitState,
     cursor: Cursor.Pick("source", "box_progress"),
     value?: u32
 }
 
 export type Output = {
+    emit: EmitState,
     progress?: BoxProgress,
     ready?: Boxes,
     child?: u32
 }
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { emit, cursor, value } = in
     const { source } = cursor
 
     if (source.selected) {
-        return {
-            ready: {
-                spans: []
-            }
-        }
+        return { emit, ready: { spans: [] } }
     }
 
     const { positions } = source.change
@@ -37,9 +34,7 @@ export default function (in: Input): Output {
         cursor.box_progress.is_not_null => cursor.box_progress,
         _ => {
             row: 0,
-            values: loop({
-                values: empty
-            }, {
+            values: loop({ values: empty }, {
                 while: state => state.values.length < source.field_names.length,
                 next: state => {
                     state.values = state.values.push(null).value
@@ -50,34 +45,32 @@ export default function (in: Input): Output {
         }
     }
 
-    const resolve = match {
+    const resolved = match {
         value.is_not_null => boxedStep({
+            emit,
             source,
             progress,
             value
         }),
-        _ => progress
+        _ => { emit, progress }
     }
 
-    if (resolve.row == count) {
+    if (resolved.progress.row == count) {
+        const field_base = resolved.emit.log.field_count
+
         return {
+            emit: resolved.emit,
             ready: {
-                boxed: {
-                    values: resolve.values,
-                    field_base: astFieldCount(source.writer)
-                },
-                spans: resolve.spans
+                boxed: { values: resolved.progress.values, field_base },
+                spans: resolved.progress.spans
             }
         }
     }
 
     const child = match {
         positions.is_empty => source.change.field_value,
-        _ => source.fields[positions[resolve.row]]
+        _ => source.fields[positions[resolved.progress.row]]
     }
 
-    return {
-        progress: resolve,
-        child
-    }
+    return { emit: resolved.emit, progress: resolved.progress, child }
 }

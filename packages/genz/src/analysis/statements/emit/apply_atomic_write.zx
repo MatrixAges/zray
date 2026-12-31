@@ -2,35 +2,31 @@ import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { identifier, initialize, integer, method, text } from "@/ast/context"
-import { origin, publish as publishAstRows } from "@/ast/rows"
 import { empty as emptyStatements } from "@/ast/statements"
-import { publishSpan } from "@/ast/statements/publish"
 import { ExpressionsKind, StatementsKind } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { context_name } from "../../comparison/const"
 import { invokeZx } from "../../store"
 import { atomic_ref_method } from "../../store/claim"
+import { publishSpan } from "../rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@lower_state/emit"
+import type { SpanOutput as Output } from "../rows"
 
-export type Input = [AstWriter, u32, u32]
-
-export type Output = u64
+export type Input = { emit: EmitState, slot: u32, value: u32 }
 
 export default function (in: Input): Output {
-    const [writer, slot, value] = in
+    const { emit, slot, value } = in
 
     const slot_val: u64 = slot
 
     const ctx = identifier({
-        state: initialize(origin(writer)),
+        state: initialize(emitOrigin(emit)),
         name: context_name.bytes
     })
 
-    const idx = integer({
-        state: ctx.state,
-        value: slot_val
-    })
+    const idx = integer({ state: ctx.state, value: slot_val })
 
     const ptr = invokeZx({
         state: idx.state,
@@ -50,27 +46,24 @@ export default function (in: Input): Output {
         state: rel.state,
         target: ptr.id,
         path: ["store"],
-        arguments: [
-            value,
-            rel.id
-        ]
+        arguments: [value, rel.id]
     })
 
     requireAllocation(stored.state.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: stored.state.expressions,
                 forms: stored.state.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
     return publishSpan({
-        writer,
+        emit: published.state,
         rows: {
             ...emptyStatements({}),
             tags: [StatementsKind.Expression],

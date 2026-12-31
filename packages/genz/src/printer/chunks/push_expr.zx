@@ -1,13 +1,23 @@
-import { builtin, operator } from "../expression"
-import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import { builtin, compactBinary } from "../expression"
+import {
+    Action,
+    ByteSource,
+    call_list_view,
+    ExpressionsKind as E,
+    Token
+} from "../model"
 import emptyFrame from "./empty_frame"
+import unwrapFromSliceView from "./unwrap_from_slice_view"
 
-import type { Ast, Frame } from "../model"
+import type { Ast, Breaks, Frame, Scope } from "../model"
 
 export type Input = {
     ast: Ast[],
+    breaks: Breaks,
     stack: Frame[],
-    id: u32
+    id: u32,
+    compact: bool,
+    scopes: Scope[]
 }
 
 export type Output = Frame[]
@@ -23,69 +33,87 @@ export default function (in: Input): Output {
     const eid = tree.offsets[expr_idx]
     const erow: u64 = eid
 
-    if (ekind == ExpressionsKind.Field) {
+    if (ekind == E.Field) {
+        const target = tree.field_target[erow]
+        const fname = tree.field_name[erow]
+
+        const length = (
+            - fname.length == 3
+            - and fname[0] == 'l'
+            - and fname[1] == 'e'
+            - and fname[2] == 'n'
+        )
+
+        const receiver = match {
+            length && mayResolveView(in, target) => unwrapFromSliceView({
+                ast,
+                scopes: in.scopes,
+                breaks: in.breaks,
+                target
+            }),
+            _ => target
+        }
+
         return in.stack.push({
             ...base,
             action: Action.Identifier,
             bytes: ByteSource.FieldName,
             id: eid
-        }).value.push({
-            ...base,
-            token: Token.Field
-        }).value.push({
+        }).value.push({ ...base, token: Token.Field }).value.push({
             ...base,
             action: Action.Expression,
-            id: tree.field_target[erow]
-        }).value.push({
-            ...base,
-            token: Token.Open
+            id: receiver,
+            prec: 90
         }).value
     }
 
-    if (ekind == ExpressionsKind.Binary) {
-        return in.stack.push({
-            ...base,
-            token: Token.Close
-        }).value.push({
-            ...base,
-            action: Action.Expression,
-            id: tree.binary_right[erow]
-        }).value.push({
-            ...base,
-            token: Token.Space
-        }).value.push({
-            ...base,
-            token: operator(tree.binary_operator[erow])
-        }).value.push({
-            ...base,
-            token: Token.Space
-        }).value.push({
-            ...base,
-            action: Action.Expression,
-            id: tree.binary_left[erow]
-        }).value.push({
-            ...base,
-            token: Token.Open
+    if (ekind == E.Binary) {
+        const { prec, flags, token, tight } = compactBinary(
+            ast,
+            in.scopes,
+            eid,
+            in.compact
+        )
+
+        const left_id = tree.binary_left[erow]
+        const right_id = tree.binary_right[erow]
+        const operand = { ...base, action: Action.Expression, flags }
+
+        const left: Frame = {
+            ...operand,
+            id: left_id,
+            count: right_id,
+            prec: prec == 30 ? 31 : prec
+        }
+
+        const op = { ...base, token }
+
+        const right = in.stack.push({
+            ...operand,
+            id: right_id,
+            count: left_id,
+            prec: prec + 1
         }).value
+
+        if (tight) {
+            return right.push(op).value.push(left).value
+        }
+
+        const space = { ...base, token: Token.Space }
+
+        return right.push(space).value.push(op).value.push(space).value.push(left).value
     }
 
-    const is_builtin = ekind == ExpressionsKind.Builtin
+    const is_builtin = ekind == E.Builtin
 
     const args = match {
         is_builtin => tree.builtin_arguments[erow],
         _ => tree.call_arguments[erow]
     }
 
-    const closed = in.stack.push({
-        ...base,
-        token: Token.Close
-    }).value
+    const closed = in.stack.push({ ...base, token: Token.Close }).value
 
-    const pushed = loop({
-        stack: closed,
-        remaining: args.length,
-        args
-    }, {
+    const pushed = loop({ stack: closed, remaining: args.length, args }, {
         while: pending => pending.remaining.is_not_zero,
         next: pending => {
             pending.remaining -= 1
@@ -105,24 +133,33 @@ export default function (in: Input): Output {
         }
     })
 
-    const opened = pushed.stack.push({
-        ...base,
-        token: Token.Open
-    }).value
+    const opened = pushed.stack.push({ ...base, token: Token.Open }).value
 
     if (is_builtin) {
         return opened.push({
             ...base,
             token: builtin(tree.builtin_name[erow])
-        }).value.push({
-            ...base,
-            token: Token.Builtin
-        }).value
+        }).value.push({ ...base, token: Token.Builtin }).value
     }
 
     return opened.push({
         ...base,
         action: Action.Expression,
-        id: tree.call_callee[erow]
+        id: tree.call_callee[erow],
+        prec: 90
     }).value
+}
+
+function mayResolveView(input: Input, target: u32): bool {
+    const tree = input.ast[0].expressions
+    const scopes = input.scopes
+
+    return match tree.tags[target] {
+        E.Call => tree.call_kind[tree.offsets[target]] == call_list_view,
+        E.Identifier => scopes.is_not_empty && scopes[scopes.length - 1].has_replacements,
+        E.Builtin => true,
+        E.Block => true,
+        E.Field => true,
+        _ => false
+    }
 }

@@ -1,0 +1,14 @@
+import add from "./add"
+import rangeSum from "./range_sum"
+
+import type { FenwickTree } from "./model"
+
+export default function set(mut ft: FenwickTree, index: u64, value: i64): void {
+    if (index >= ft.len) {
+        return
+    }
+
+    const cur = rangeSum(ft, index, index)
+
+    add(ft, index, value - cur)
+}

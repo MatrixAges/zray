@@ -12,39 +12,18 @@ export type Input = Vm
 export type Output = Vm
 
 export default function (in: Input): Output {
-    return loop({
-        cur: in
-    }, {
+    return loop({ cur: in }, {
         while: s => !s.cur.state.failed && s.cur.stack.is_not_empty,
         next: s => {
             const top = s.cur.stack.length - 1
             const frame = s.cur.stack[top]
 
             s.cur = match frame.kind {
-                FrameKind.Expr => stepExpr({
-                    vm: s.cur,
-                    top,
-                    frame
-                }),
-                FrameKind.Block => stepBlock({
-                    vm: s.cur,
-                    top,
-                    frame
-                }),
-                FrameKind.InlineCall => stepInlineCall({
-                    vm: s.cur,
-                    frame
-                }),
-                FrameKind.ModularCall => stepModularCall({
-                    vm: s.cur,
-                    top,
-                    frame
-                }),
-                _ => stepContractLoop({
-                    vm: s.cur,
-                    top,
-                    frame
-                })
+                FrameKind.Expr => stepExpr({ vm: s.cur, top, frame }),
+                FrameKind.Block => stepBlock({ vm: s.cur, top, frame }),
+                FrameKind.InlineCall => stepInlineCall({ vm: s.cur, frame }),
+                FrameKind.ModularCall => stepModularCall({ vm: s.cur, top, frame }),
+                _ => stepContractLoop({ vm: s.cur, top, frame })
             }
         },
         return: s => s.cur

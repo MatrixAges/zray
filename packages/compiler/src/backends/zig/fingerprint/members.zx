@@ -17,31 +17,16 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: [
-                digest
-            ]
-        },
+        { index: start_index, parts: [digest] },
         {
             while: state => state.index < rows.count,
             next: state => {
-                const name = readRowName({
-                    rows: rows.members,
-                    index: state.index
-                })
-                const id = readRowId({
-                    rows: rows.members,
-                    index: state.index
-                })
+                const name = readRowName({ rows: rows.members, index: state.index })
+                const id = readRowId({ rows: rows.members, index: state.index })
                 const target = rows.names[id]
 
                 state.parts = state.parts.push(
-                    length({
-                        size: name.length,
-                        width: word_width,
-                        little_endian
-                    })
+                    length({ size: name.length, width: word_width, little_endian })
                 ).value
                 state.parts = state.parts.push(name.bytes).value
                 state.parts = state.parts.push(

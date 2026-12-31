@@ -1,0 +1,25 @@
+import { none_slot } from "./model"
+
+import type { LruCache } from "./model"
+
+export default function create<K, V>(max_entries: u32, max_bytes: u64): LruCache<K, V> {
+    const index: Map<K, u32> = match max_entries.is_zero {
+        true => Map.empty(),
+        _ => Map.withCapacity(max_entries)
+    }
+
+    return {
+        index,
+        links: [],
+        keys: [],
+        values: [],
+        free: [],
+        head: none_slot,
+        tail: none_slot,
+        count: 0,
+        max_entries,
+        bytes: 0,
+        max_bytes,
+        evictions: 0
+    }
+}

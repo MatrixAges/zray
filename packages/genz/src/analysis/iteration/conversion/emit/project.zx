@@ -10,10 +10,7 @@ export default function (in: Input): Output {
     const parent = in.source.plan.parents[in.node]
 
     if (parent == max_u32) {
-        return {
-            state: in.state,
-            value: in.source.value
-        }
+        return { state: in.state, value: in.source.value }
     }
 
     const index: u64 = parent
@@ -32,11 +29,5 @@ export default function (in: Input): Output {
         name: in.source.plan.names[in.node]
     })
 
-    return {
-        state: {
-            ...in.state,
-            context: value.state
-        },
-        value: value.id
-    }
+    return { state: { ...in.state, context: value.state }, value: value.id }
 }

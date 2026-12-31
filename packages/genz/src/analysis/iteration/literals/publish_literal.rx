@@ -1,21 +1,18 @@
 <Module>
     <Type from="publication" as="Publication" />
 
-    <Args in={Publication.Input} out={u32} />
+    <Args in={Publication.Input} out={Publication.Output} />
 
     <Call
         module="emit"
-        in={$in.omit("frame", "writer")}
+        in={$in.omit("emit")}
     />
 
     <Call fn="publication.requireAllocation" in={$ctx.emit.valid} />
 
     <Call
         fn="block_input"
-        in={{
-            bases: $in.bases,
-            literal: $ctx.emit
-        }}
+        in={{ bases: $in.bases, literal: $ctx.emit }}
     />
 
     <Call fn="../../aggregate/binding/plan" />
@@ -23,47 +20,27 @@
     <Call fn="publication.requireAllocation" in={$ctx.plan.valid} />
 
     <Call
-        fn="publication.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.emit.expressions,
                     forms: $ctx.emit.forms,
                     ownership: Publication.AstPayloadOwnership.BorrowingText
-                }
+                },
+                field: { source: $ctx.emit.fields, borrow_text: true }
             }
-        ]}
-    />
-
-    <Call
-        fn="publication.appendAstFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.emit.fields,
-                    borrow_text: true
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../aggregate/binding/rows.retainText"
-        in={[
-            $in.writer,
-            $ctx.plan.name
-        ]}
+        }}
     />
 
     <Call
         fn="publish_request"
         in={[
-            $in.pick("frame", "writer"),
+            { emit: $ctx.emitPublish.state },
             $ctx.plan,
             $ctx.emit,
-            $ctx.retainText
+            $ctx.plan.name
         ]}
     />
 

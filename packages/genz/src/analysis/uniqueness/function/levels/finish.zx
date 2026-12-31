@@ -7,10 +7,10 @@ import unique from "./unique"
 import usage from "./usage"
 import value from "./value"
 
-import type { Context } from "./model"
+import type { Environment } from "./model"
 
 export type Input = {
-    context: Context,
+    environment: Environment,
     operation: Operation,
     empty: bool,
     linear_root: u32,
@@ -28,12 +28,15 @@ export default function (in: Input): Output {
             - or in.linear_root == max_u32
         )
 
-        const retained = unrestricted || usage({
-            body: in.context.body,
-            root: in.linear_root,
-            slot: in.slot,
-            observe: false
-        })
+        const retained = match {
+            unrestricted => true,
+            _ => usage({
+                body: in.environment.context.body,
+                root: in.linear_root,
+                slot: in.slot,
+                observe: false
+            })
+        }
 
         if (retained) {
             return in.value == Knowledge.Unknown ? Knowledge.None : in.value
@@ -57,15 +60,8 @@ export default function (in: Input): Output {
             right: target,
             linear: false
         }),
-        Operation.Push => {
-            headered: true,
-            unique: true,
-            deferred: false
-        },
-        Operation.Concat => {
-            ...target,
-            deferred: !target.headered
-        },
+        Operation.Push => { headered: true, unique: true, deferred: false },
+        Operation.Concat => { ...target, deferred: !target.headered },
         _ => target
     }
 
@@ -75,15 +71,15 @@ export default function (in: Input): Output {
         - or in.linear_root == max_u32
     )
 
-    const linear = unrestricted || usage({
-        body: in.context.body,
-        root: in.linear_root,
-        slot: in.slot,
-        observe: false
-    })
+    const linear = match {
+        unrestricted => true,
+        _ => usage({
+            body: in.environment.context.body,
+            root: in.linear_root,
+            slot: in.slot,
+            observe: false
+        })
+    }
 
-    return knowledge({
-        ...result,
-        unique: result.unique && linear
-    })
+    return knowledge({ ...result, unique: result.unique && linear })
 }

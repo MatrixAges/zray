@@ -19,11 +19,7 @@ export type Input = {
     index: u64
 }
 
-export type Output = {
-    slots: OptionSlot[],
-    next_index: u64,
-    issue?: ParseError
-}
+export type Output = { slots: OptionSlot[], next_index: u64, issue?: ParseError }
 
 export default function (in: Input): Output {
     const { cmd_id, opts, slots, argv, index } = in
@@ -37,10 +33,7 @@ export default function (in: Input): Output {
         _ => raw_flag
     }
 
-    const found = findOptionIndex({
-        opts,
-        name
-    })
+    const found = findOptionIndex({ opts, name })
 
     const none_err: ParseError? = null
 
@@ -48,10 +41,7 @@ export default function (in: Input): Output {
         if (eq.is_null && strings.startsWith(name, "no-")) {
             const base = encoding.sliceBytes(name, 3, name.bytes.length)
 
-            const neg_idx = findOptionIndex({
-                opts,
-                name: base
-            })
+            const neg_idx = findOptionIndex({ opts, name: base })
 
             if (neg_idx.is_not_null) {
                 const neg_opt = opts[neg_idx]
@@ -169,11 +159,7 @@ function applyValue(req: {
     })
 
     if (parsed.issue.is_not_null) {
-        return {
-            slots: req.slots,
-            next_index: req.next_index,
-            issue: parsed.issue
-        }
+        return { slots: req.slots, next_index: req.next_index, issue: parsed.issue }
     }
 
     return {

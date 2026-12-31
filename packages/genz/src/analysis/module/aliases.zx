@@ -3,16 +3,10 @@ import { input_type_name, output_type_name } from "./const"
 
 import type { Result as Output } from "../../ast/declarations"
 
-export type Input = {
-    input_type?: u32,
-    output_type?: u32
-}
+export type Input = { input_type?: u32, output_type?: u32 }
 
 export default function (in: Input): Output {
-    const initial: Output = {
-        table: empty({}),
-        valid: true
-    }
+    const initial: Output = { table: empty({}), valid: true }
 
     const input_type = in.input_type
     const output_type = in.output_type
@@ -20,11 +14,7 @@ export default function (in: Input): Output {
     const input = match {
         input_type.is_not_null => constant({
             table: initial.table,
-            value: {
-                name: input_type_name.bytes,
-                value: input_type,
-                exported: true
-            }
+            value: { name: input_type_name.bytes, value: input_type, exported: true }
         }),
         _ => initial
     }
@@ -35,15 +25,8 @@ export default function (in: Input): Output {
 
     const output = constant({
         table: input.table,
-        value: {
-            name: output_type_name.bytes,
-            value: output_type,
-            exported: true
-        }
+        value: { name: output_type_name.bytes, value: output_type, exported: true }
     })
 
-    return {
-        table: output.table,
-        valid: input.valid && output.valid
-    }
+    return { table: output.table, valid: input.valid && output.valid }
 }

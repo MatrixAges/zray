@@ -1,0 +1,17 @@
+import { sha256_digest_width } from "core/const"
+
+import { writeBytes } from "./primitives"
+
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, u8[], u64]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, keys, index] = in
+
+    const start = index * sha256_digest_width
+
+    return writeBytes(cursor, keys.slice(start, start + sha256_digest_width))
+}

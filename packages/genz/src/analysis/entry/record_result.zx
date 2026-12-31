@@ -1,68 +1,108 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
-import scalar from "core/type_table/scalar"
 
 import { maximum_result_fields } from "./const"
+import leafType from "./leaf_type"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    type_id: u32
-}
+export type Input = { types: Table, type_id: u32 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const type_id_initial = {
-        type_id: in.type_id
-    }
-
-    const readonly_types = in.types
-
-    const type_id = loop(type_id_initial, {
-        while: current =>
-            kind(readonly_types.kinds[current.type_id]) == Kind.Optional,
-        next: current => {
-            current.type_id = readonly_types.first[current.type_id]
-        },
-        return: state => state.type_id
-    })
-
-    const row: u64 = type_id
+    const row: u64 = peelOptional(in.types, in.type_id)
+    const category = kind(in.types.kinds[row])
+    const is_object = category == Kind.Object
+    const is_tuple = category == Kind.Tuple
     const count = in.types.second[row]
+    const invalid_tuple = is_tuple && count.is_zero
 
-    if (
-        kind(in.types.kinds[row]) != Kind.Object || count > maximum_result_fields
-    ) {
+    const invalid_aggregate = (
+        - (!is_object && !is_tuple)
+        - or invalid_tuple
+        - or count > maximum_result_fields
+    )
+
+    if (invalid_aggregate) {
         return false
     }
 
-    const loop_initial = {
-        index: 0,
-        valid: true
-    }
-
-    const first_u64: u64 = in.types.first[row]
+    const types = in.types
+    const first_u64: u64 = types.first[row]
     const count_u64: u64 = count
+    const zero_u32: u32 = 0
 
-    const loop_scope = {
-        types: in.types,
-        first: first_u64,
-        count: count_u64
-    }
-
-    return loop(loop_initial, {
-        while: current => current.valid && current.index < loop_scope.count,
+    return loop({ index: 0, total: zero_u32, valid: true }, {
+        while: current => current.valid && current.index < count_u64,
         next: current => {
-            current.valid = scalar({
-                kinds: loop_scope.types.kinds,
-                first: loop_scope.types.first,
-                type_id: loop_scope.types.field_types[loop_scope.first +
-                    current.index]
-            })
+            const pos = first_u64 + current.index
+            const field_type = is_object ? types.field_types[pos] : types.children[pos]
+            const cost = fieldLeafCost(types, field_type)
+
+            if (cost.is_null) {
+                current.valid = false
+            } else {
+                const next_total = current.total + cost
+
+                if (next_total > maximum_result_fields) {
+                    current.valid = false
+                } else {
+                    current.total = next_total
+                }
+            }
+
             current.index += 1
         },
         return: state => state.valid
     })
+}
+
+function peelOptional(types: Table, raw_type_id: u32): u32 {
+    return loop({ type_id: raw_type_id }, {
+        while: current => kind(types.kinds[current.type_id]) == Kind.Optional,
+        next: current => {
+            current.type_id = types.first[current.type_id]
+        },
+        return: state => state.type_id
+    })
+}
+
+function fieldLeafCost(types: Table, raw_type_id: u32): u32? {
+    if (leafType({ types, type_id: raw_type_id }).supported) {
+        return 1
+    }
+
+    const inner: u64 = peelOptional(types, raw_type_id)
+    const sub_kind = kind(types.kinds[inner])
+    const sub_object = sub_kind == Kind.Object
+    const sub_tuple = sub_kind == Kind.Tuple
+    const sub_count = types.second[inner]
+
+    const invalid_aggregate = (
+        - (!sub_object && !sub_tuple)
+        - or sub_count.is_zero
+        - or sub_count > maximum_result_fields
+    )
+
+    if (invalid_aggregate) {
+        return null
+    }
+
+    const sub_first: u64 = types.first[inner]
+    const sub_count_u64: u64 = sub_count
+
+    const all_leaf = loop({ index: 0, valid: true }, {
+        while: current => current.valid && current.index < sub_count_u64,
+        next: current => {
+            const pos = sub_first + current.index
+            const sub_type = sub_object ? types.field_types[pos] : types.children[pos]
+
+            current.valid = leafType({ types, type_id: sub_type }).supported
+            current.index += 1
+        },
+        return: state => state.valid
+    })
+
+    return all_leaf ? sub_count : null
 }

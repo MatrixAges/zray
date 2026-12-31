@@ -1,0 +1,279 @@
+import integers from "std:integer"
+
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { WitnessKind, no_fact } from "./witness_model"
+
+import type { Output as Access } from "./access_info"
+import type { FactIndex } from "./fact_index"
+import type { Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    facts: Fact[],
+    index?: FactIndex,
+    access: Access,
+    expr_id: u32,
+    edge: bool
+}
+
+export type Output = {
+    len: u64,
+    fact_idx: u32,
+    same_idx: u32,
+    edge_witness?: Witness
+}
+
+export default function (in: Input): Output {
+    const { facts, index, access, expr_id, edge } = in
+
+    const empty_w: Witness? = null
+    const base_len: u64 = access.static_len.or_zero
+
+    if (!access.target_key.valid) {
+        return {
+            len: base_len,
+            fact_idx: no_fact,
+            same_idx: no_fact,
+            edge_witness: empty_w
+        }
+    }
+
+    const direct = scanDirect(facts, index, {
+        key: access.target_key,
+        base_len,
+        allow_edge: !access.vector && !access.slice && edge,
+        expr_id
+    })
+
+    if (direct.edge_witness.is_not_null || direct.len.is_positive) {
+        return direct
+    }
+
+    return scanPeerLen(facts, index, {
+        key: access.target_key,
+        base_len,
+        allow_edge: !access.vector && !access.slice && edge,
+        expr_id
+    })
+}
+
+function scanDirect(
+    facts: Fact[],
+    index: FactIndex?,
+    req: {
+        key: PathKey,
+        base_len: u64,
+        allow_edge: bool,
+        expr_id: u32
+    }
+): Output {
+    const empty_w: Witness? = null
+
+    if (index.is_not_null) {
+        const sym: u64 = req.key.symbol
+        const start: u32 = sym < index.head_arr.length ? index.head_arr[sym] : 0
+
+        return loop({
+            slot: start,
+            len: req.base_len,
+            fact_idx: no_fact,
+            edge_witness: empty_w
+        }, {
+            while: s => s.edge_witness.is_null && s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+                const fact = facts[pos]
+
+                s.slot = index.prev_arr[pos]
+                const updated = stepLenFact(
+                    fact,
+                    integers.narrow(pos),
+                    no_fact,
+                    req,
+                    { len: s.len, fact_idx: s.fact_idx }
+                )
+
+                s.len = updated.len
+                s.fact_idx = updated.fact_idx
+                s.edge_witness = updated.edge_witness
+            },
+            return: s => ({
+                len: s.len,
+                fact_idx: s.fact_idx,
+                same_idx: no_fact,
+                edge_witness: s.edge_witness
+            })
+        })
+    }
+
+    return loop({
+        pos: facts.length,
+        len: req.base_len,
+        fact_idx: no_fact,
+        edge_witness: empty_w
+    }, {
+        while: s => s.edge_witness.is_null && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const updated = stepLenFact(
+                facts[s.pos],
+                integers.narrow(s.pos),
+                no_fact,
+                req,
+                { len: s.len, fact_idx: s.fact_idx }
+            )
+
+            s.len = updated.len
+            s.fact_idx = updated.fact_idx
+            s.edge_witness = updated.edge_witness
+        },
+        return: s => ({
+            len: s.len,
+            fact_idx: s.fact_idx,
+            same_idx: no_fact,
+            edge_witness: s.edge_witness
+        })
+    })
+}
+
+function scanPeerLen(
+    facts: Fact[],
+    index: FactIndex?,
+    req: {
+        key: PathKey,
+        base_len: u64,
+        allow_edge: bool,
+        expr_id: u32
+    }
+): Output {
+    const empty_w: Witness? = null
+
+    if (index.is_null) {
+        return {
+            len: req.base_len,
+            fact_idx: no_fact,
+            same_idx: no_fact,
+            edge_witness: empty_w
+        }
+    }
+
+    const sym: u64 = req.key.symbol
+    const start_arr: u32 = sym < index.head_arr.length ? index.head_arr[sym] : 0
+    const start_idx: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+    const first_pass = scanSameList(facts, index, { start: start_arr, by_arr: true, req })
+
+    if (first_pass.edge_witness.is_not_null || first_pass.len.is_positive) {
+        return first_pass
+    }
+
+    return scanSameList(facts, index, { start: start_idx, by_arr: false, req })
+}
+
+function scanSameList(
+    facts: Fact[],
+    index: FactIndex,
+    ctx: {
+        start: u32,
+        by_arr: bool,
+        req: {
+            key: PathKey,
+            base_len: u64,
+            allow_edge: bool,
+            expr_id: u32
+        }
+    }
+): Output {
+    const empty_w: Witness? = null
+
+    return loop({
+        slot: ctx.start,
+        len: ctx.req.base_len,
+        fact_idx: no_fact,
+        same_idx: no_fact,
+        edge_witness: empty_w
+    }, {
+        while: s => s.edge_witness.is_null && s.len.is_zero && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+            const fact = facts[pos]
+
+            s.slot = ctx.by_arr ? index.prev_arr[pos] : index.prev_idx[pos]
+
+            if (fact.kind == FactKind.SameLength) {
+                const match_a = sameKey({ a: fact.arr, b: ctx.req.key })
+                const match_i = sameKey({ a: fact.idx, b: ctx.req.key })
+
+                if (match_a || match_i) {
+                    const peer = match_a ? fact.idx : fact.arr
+                    const peer_res = scanDirect(facts, index, { ...ctx.req, key: peer })
+
+                    if (peer_res.edge_witness.is_not_null) {
+                        const ew = peer_res.edge_witness
+
+                        s.edge_witness = { ...ew, fact_b: integers.narrow(pos) }
+                    } else if (peer_res.len.is_positive) {
+                        s.len = peer_res.len
+                        s.fact_idx = peer_res.fact_idx
+                        s.same_idx = integers.narrow(pos)
+                    }
+                }
+            }
+        },
+        return: s => ({
+            len: s.len,
+            fact_idx: s.fact_idx,
+            same_idx: s.same_idx,
+            edge_witness: s.edge_witness
+        })
+    })
+}
+
+function stepLenFact(
+    fact: Fact,
+    pos: u32,
+    same_idx: u32,
+    req: {
+        key: PathKey,
+        base_len: u64,
+        allow_edge: bool,
+        expr_id: u32
+    },
+    cur: {
+        len: u64,
+        fact_idx: u32
+    }
+): { len: u64, fact_idx: u32, edge_witness?: Witness } {
+    const empty_w: Witness? = null
+    const is_len = fact.kind == FactKind.StaticLength || fact.kind == FactKind.NonEmpty
+
+    if (!is_len || !sameKey({ a: fact.arr, b: req.key })) {
+        return { len: cur.len, fact_idx: cur.fact_idx, edge_witness: empty_w }
+    }
+
+    if (fact.kind == FactKind.StaticLength) {
+        return { len: fact.len, fact_idx: pos, edge_witness: empty_w }
+    }
+
+    if (req.allow_edge && fact.len.is_positive) {
+        return {
+            len: fact.len > cur.len ? fact.len : cur.len,
+            fact_idx: pos,
+            edge_witness: {
+                kind: WitnessKind.NonEmptyEdge,
+                expr_id: req.expr_id,
+                fact_a: pos,
+                fact_b: same_idx,
+                fact_c: no_fact,
+                direct: false
+            }
+        }
+    }
+
+    if (fact.len > cur.len) {
+        return { len: fact.len, fact_idx: pos, edge_witness: empty_w }
+    }
+
+    return { len: cur.len, fact_idx: cur.fact_idx, edge_witness: empty_w }
+}

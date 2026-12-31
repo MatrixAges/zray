@@ -6,20 +6,12 @@
     <If on={$in.check_attribute}>
         <Call
             fn="attribute_required"
-            in={[
-                $in.source,
-                $in.layout.level,
-                $in.layout.prefix
-            ]}
+            in={[$in.source, $in.layout.level, $in.layout.prefix]}
         />
 
         <Call
             fn="result"
-            in={[
-                $ctx.attribute_required,
-                null,
-                null
-            ]}
+            in={[$ctx.attribute_required, null, null]}
         />
 
         <Return value={$ctx.result} />
@@ -27,10 +19,7 @@
         <Else>
             <Call
                 fn="projection/projection"
-                in={[
-                    $in.source,
-                    $in.projection
-                ]}
+                in={[$in.source, $in.projection]}
             />
 
             <Call
@@ -62,27 +51,17 @@
 
             <Call
                 fn="render_edits"
-                in={[
-                    $ctx.edits,
-                    $ctx.line_ending
-                ]}
+                in={[$ctx.edits, $ctx.line_ending]}
             />
 
             <Call
                 fn="../source/apply_edits"
-                in={[
-                    $in.source,
-                    $ctx.render_edits
-                ]}
+                in={[$in.source, $ctx.render_edits]}
             />
 
             <Call
                 fn="result"
-                in={[
-                    false,
-                    $ctx.apply_edits,
-                    $ctx.render_edits
-                ]}
+                in={[false, $ctx.apply_edits, $ctx.render_edits]}
             />
 
             <Return value={$ctx.result} />

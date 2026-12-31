@@ -16,27 +16,14 @@ export default function (in: Input): Output {
     const functions: FunctionRow[] = []
     const members: Binding[] = []
 
-    return loop({
-        row: 0,
-        functions,
-        members
-    }, {
+    return loop({ row: 0, functions, members }, {
         while: state => state.row < rows.count,
         next: state => {
             const row = state.row
-            const source = read({
-                rows,
-                row
-            })
-            const record = own({
-                source,
-                owner
-            })
+            const source = read({ rows, row })
+            const record = own({ source, owner })
             const fields = signature(record.pick("signature", "flags"))
-            const value = complete({
-                signature: fields,
-                empty
-            })
+            const value = complete({ signature: fields, empty })
 
             const member = bind({
                 row,
@@ -50,9 +37,6 @@ export default function (in: Input): Output {
             state.members = state.members.push(member).value
             state.row += 1
         },
-        return: state => ({
-            functions: state.functions,
-            members: state.members
-        })
+        return: state => ({ functions: state.functions, members: state.members })
     })
 }

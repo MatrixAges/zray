@@ -6,10 +6,7 @@ import { ascii_backslash, ascii_slash } from "core/ascii/const"
 import { unix_backend_temporary, windows_backend_temporary } from "./const"
 import hexName from "./hex_name"
 
-export type Input = {
-    message: string,
-    windows: bool
-}
+export type Input = { message: string, windows: bool }
 
 export type Output = string?
 
@@ -41,11 +38,7 @@ export default function (in: Input): Output {
                 if (end.is_null) {
                     state.done = true
                 } else {
-                    if (hexName({
-                        bytes: text,
-                        start,
-                        end
-                    })) {
+                    if (hexName({ bytes: text, start, end })) {
                         const before =
                             encoding.sliceBytes(message, state.written, start)
 
@@ -57,10 +50,7 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            written: state.written,
-            parts: state.parts
-        })
+        return: state => ({ written: state.written, parts: state.parts })
     })
 
     if (normalized.written.is_zero) {

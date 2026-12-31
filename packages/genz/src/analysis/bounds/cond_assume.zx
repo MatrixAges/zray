@@ -1,0 +1,83 @@
+import sameKey from "./same_key"
+
+import type { PathKey } from "./model"
+
+export type CondSlot = { key: PathKey, truth: bool }
+
+export type CondAssumptions = { len: u8, items: FixedArray<CondSlot, 4> }
+
+export enum CondAction {
+    Empty,
+    Match(PathKey),
+    Push(CondSlot)
+}
+
+export type Input = { ca?: CondAssumptions, action: CondAction }
+
+export type Output = { ca: CondAssumptions, matched?: bool }
+
+export default function (in: Input): Output {
+    const empty_key: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    const empty_slot: CondSlot = { key: empty_key, truth: false }
+
+    const empty_items: FixedArray<CondSlot, 4> = [
+        empty_slot,
+        empty_slot,
+        empty_slot,
+        empty_slot
+    ]
+
+    const empty_ca: CondAssumptions = { len: 0, items: empty_items }
+    const base = in.ca ?? empty_ca
+    const none: bool? = null
+
+    return match in.action {
+        CondAction.Empty => { ca: empty_ca, matched: none },
+        CondAction.Push(slot) => pushSlot(base, slot),
+        CondAction.Match(key) => { ca: base, matched: matchSlot(base, key) }
+    }
+}
+
+function pushSlot(base: CondAssumptions, slot: CondSlot): Output {
+    const none: bool? = null
+
+    if (base.len >= base.items.length) {
+        return { ca: base, matched: none }
+    }
+
+    const next_ca = copy(base)
+
+    writeSlot(mut next_ca, slot)
+
+    return { ca: next_ca, matched: none }
+}
+
+function writeSlot(mut ca: CondAssumptions, slot: CondSlot): void {
+    ca.items[ca.len] = slot
+    ca.len += 1
+}
+
+function matchSlot(base: CondAssumptions, key: PathKey): bool? {
+    const none: bool? = null
+
+    return loop({ pos: base.len, found: false, truth: false }, {
+        while: s => !s.found && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const slot = base.items[s.pos]
+
+            if (sameKey({ a: slot.key, b: key })) {
+                s.found = true
+                s.truth = slot.truth
+            }
+        },
+        return: s => s.found ? s.truth : none
+    })
+}

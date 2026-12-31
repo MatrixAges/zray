@@ -31,17 +31,11 @@ export type Input = {
     hexadecimal: bool
 }
 
-export type Output = {
-    codepoint: u64,
-    message: string
-}
+export type Output = { codepoint: u64, message: string }
 
 export default function (in: Input): Output {
     if (in.start == in.end) {
-        return {
-            codepoint: 0,
-            message: empty_reference
-        }
+        return { codepoint: 0, message: empty_reference }
     }
 
     const state = loop({
@@ -72,26 +66,24 @@ export default function (in: Input): Output {
     })
 
     if (!state.valid) {
-        return {
-            codepoint: 0,
-            message: invalid_reference
-        }
+        return { codepoint: 0, message: invalid_reference }
     }
 
     if (state.overflow) {
-        return {
-            codepoint: 0,
-            message: overflow_reference
-        }
+        return { codepoint: 0, message: overflow_reference }
     }
 
     const character = state.value
 
-    const valid_character =
-        character >= xml_after_surrogates_first && character <= xml_bmp_last
+    const valid_character = (
+        - character >= xml_after_surrogates_first
+        - and character <= xml_bmp_last
+    )
 
-    const valid_character_2 =
-        character >= xml_supplementary_first && character <= unicode_last
+    const valid_character_2 = (
+        - character >= xml_supplementary_first
+        - and character <= unicode_last
+    )
 
     const allowed_tab = character == ascii_tab
     const allowed_newline = character == ascii_line_feed

@@ -1,0 +1,11 @@
+import fs from "std:fs"
+
+export type Input = { cache_dir: string, cache_key: string }
+
+export type Output = u8[]?
+
+export default function (in: Input): Output {
+    const prefix = in.cache_key.slice(0, 2)
+
+    return fs.readFileOptional(`${in.cache_dir}/v1/${prefix}/${in.cache_key}.json`)
+}

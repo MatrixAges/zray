@@ -1,4 +1,4 @@
-import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
+import { Keyword, Kind, Symbol } from "@frontend/lexer"
 
 import {
     consume,
@@ -101,11 +101,7 @@ export default function (in: Input): Output {
         }
 
         if (taken.frame.condition) {
-            return fail({
-                state: taken.state,
-                code: "syntax",
-                message: ":"
-            })
+            return fail({ state: taken.state, code: "syntax", message: ":" })
         }
 
         const value = {
@@ -115,17 +111,11 @@ export default function (in: Input): Output {
                 end: taken.frame.name.end,
                 depth: 1
             }),
-            name: {
-                start: taken.frame.name.start,
-                end: taken.frame.name.end
-            }
+            name: { start: taken.frame.name.start, end: taken.frame.name.end }
         }
 
         return complete({
-            state: emit({
-                state: taken.state,
-                node: value
-            }),
+            state: emit({ state: taken.state, node: value }),
             frame: taken.frame
         })
     }
@@ -135,10 +125,7 @@ export default function (in: Input): Output {
     }
 
     if (taken.state.control.token.symbol == Symbol.Spread) {
-        const frames = taken.state.frames.push({
-            ...taken.frame,
-            flag: true
-        }).value
+        const frames = taken.state.frames.push({ ...taken.frame, flag: true }).value
 
         const control: ExprControl = {
             ...taken.state.control,
@@ -163,16 +150,13 @@ export default function (in: Input): Output {
 
     const condition = taken.state.control.token.kind == Kind.Keyword
 
-    const callback =
-        options &&
-        (
-            taken.state.control.token.word == Keyword.Next ||
-                taken.state.control.token.word == Keyword.Do
-        )
+    const word = taken.state.control.token.word
+    const is_callback_key = word == Keyword.Next || word == Keyword.Do
+    const callback = options && is_callback_key
 
     if (
-        taken.state.control.token.kind != Kind.Identifier &&
-            taken.state.control.token.kind != Kind.Keyword
+        - taken.state.control.token.kind != Kind.Identifier
+        - and taken.state.control.token.kind != Kind.Keyword
     ) {
         return fail({
             state: taken.state,

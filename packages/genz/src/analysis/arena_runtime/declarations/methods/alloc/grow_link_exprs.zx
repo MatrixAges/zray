@@ -1,23 +1,15 @@
-import { binary, builtin, dereference, field, optionalUnwrap, slice } from "@/ast/context"
+import { binary, builtin, dereference, field, optionalUnwrap, slice } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
+import { methodCall, objectValues } from "@runtime_ast/mut"
 
-import { methodCall, objectValues } from "../../ast"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../../model"
+import type { GrowExprs } from "./grow_exprs"
 
-import type { State } from "../../model"
-import type { Output as GrowExprs } from "./grow_exprs"
-
-export type Input = {
-    exprs: GrowExprs,
-    header_id: u32,
-    align_id: u32,
-    len_id: u32
-}
-
-export type Output = {
-    state: State,
+export type GrowLink = {
     maybe_eq_null: u32,
     unwrap_mem: u32,
     ptr_cast_chunk: u32,
@@ -33,156 +25,97 @@ export type Output = {
     ret_ptr: u32
 }
 
-export default function (in: Input): Output {
-    const e = in.exprs
-    const s0 = e.state
-    const sym = s0.symbols
+export default function growLinkExprs(
+    mut s: RuntimeState,
+    sym: Symbols,
+    spec: {
+        exprs: GrowExprs,
+        header_id: u32,
+        align_id: u32,
+        len_id: u32
+    }
+): GrowLink {
+    const e = spec.exprs
 
-    const maybe_eq_null = binary({
-        state: s0.context,
-        operator: O.Equal,
-        left: e.maybe_id,
-        right: sym.null_val
-    })
+    const maybe_eq_null = binary(
+        s.context,
+        O.Equal,
+        e.maybe_id,
+        sym.null_val
+    )
 
-    const unwrap_mem = optionalUnwrap({
-        state: maybe_eq_null.state,
-        value: e.maybe_id
-    })
+    const unwrap_mem = optionalUnwrap(s.context, e.maybe_id)
+    const align_cast_mem = builtin(s.context, B.AlignCast, [e.mem_id])
+    const ptr_cast_chunk = builtin(s.context, B.PtrCast, [align_cast_mem])
+    const chunk_deref = dereference(s.context, e.chunk_id)
 
-    const align_cast_mem = builtin({
-        state: unwrap_mem.state,
-        name: B.AlignCast,
-        arguments: [e.mem_id]
-    })
+    const chunk_init = objectValues(
+        s,
+        { names: ["next", "size"], values: [sym.null_val, e.size_id] }
+    )
 
-    const ptr_cast_chunk = builtin({
-        state: align_cast_mem.state,
-        name: B.PtrCast,
-        arguments: [align_cast_mem.id]
-    })
+    const tail_next = field(s.context, e.unwrap_tail, "next")
+    const self_first = field(s.context, sym.self_id, "first")
+    const mem_int = builtin(s.context, B.IntFromPtr, [e.mem_id])
 
-    const chunk_deref = dereference({
-        state: ptr_cast_chunk.state,
-        value: e.chunk_id
-    })
+    const base_addr = binary(
+        s.context,
+        O.Add,
+        mem_int,
+        spec.header_id
+    )
 
-    const chunk_init = objectValues({
-        state: {
-            ...s0,
-            context: chunk_deref.state,
-            valid: s0.valid && chunk_deref.state.valid
-        },
-        names: [
-            "next",
-            "size"
-        ],
-        values: [
-            sym.null_val,
-            e.size_id
-        ]
-    })
+    const fwd_call = methodCall(
+        s.context,
+        spec.align_id,
+        "forward",
+        [base_addr]
+    )
 
-    const tail_next = field({
-        state: chunk_init.state.context,
-        target: e.unwrap_tail,
-        name: "next"
-    })
+    const off_expr = binary(
+        s.context,
+        O.Subtract,
+        e.aligned_id,
+        mem_int
+    )
 
-    const self_first = field({
-        state: tail_next.state,
-        target: sym.self_id,
-        name: "first"
-    })
+    const off_plus_len = binary(
+        s.context,
+        O.Add,
+        e.offset_id,
+        spec.len_id
+    )
 
-    const mem_int = builtin({
-        state: self_first.state,
-        name: B.IntFromPtr,
-        arguments: [e.mem_id]
-    })
+    const new_end = binary(
+        s.context,
+        O.Subtract,
+        off_plus_len,
+        spec.header_id
+    )
 
-    const base_addr = binary({
-        state: mem_int.state,
-        operator: O.Add,
-        left: mem_int.id,
-        right: in.header_id
-    })
+    const self_cur = field(s.context, sym.self_id, "current")
+    const self_end = field(s.context, sym.self_id, "end")
 
-    const fwd_call = methodCall({
-        state: {
-            ...chunk_init.state,
-            context: base_addr.state,
-            valid: chunk_init.state.valid && base_addr.state.valid
-        },
-        target: in.align_id,
-        member: "forward",
-        arguments: [base_addr.id]
-    })
+    const ret_slice = slice(
+        s.context,
+        { target: e.mem_id, start: e.offset_id, end: off_plus_len }
+    )
 
-    const off_expr = binary({
-        state: fwd_call.state.context,
-        operator: O.Subtract,
-        left: e.aligned_id,
-        right: mem_int.id
-    })
-
-    const off_plus_len = binary({
-        state: off_expr.state,
-        operator: O.Add,
-        left: e.offset_id,
-        right: in.len_id
-    })
-
-    const new_end = binary({
-        state: off_plus_len.state,
-        operator: O.Subtract,
-        left: off_plus_len.id,
-        right: in.header_id
-    })
-
-    const self_cur = field({
-        state: new_end.state,
-        target: sym.self_id,
-        name: "current"
-    })
-
-    const self_end = field({
-        state: self_cur.state,
-        target: sym.self_id,
-        name: "end"
-    })
-
-    const ret_slice = slice({
-        state: self_end.state,
-        target: e.mem_id,
-        start: e.offset_id,
-        end: off_plus_len.id
-    })
-
-    const ret_ptr = field({
-        state: ret_slice.state,
-        target: ret_slice.id,
-        name: "ptr"
-    })
+    const ret_ptr = field(s.context, ret_slice, "ptr")
 
     return {
-        state: {
-            ...fwd_call.state,
-            context: ret_ptr.state,
-            valid: fwd_call.state.valid && ret_ptr.state.valid
-        },
-        maybe_eq_null: maybe_eq_null.id,
-        unwrap_mem: unwrap_mem.id,
-        ptr_cast_chunk: ptr_cast_chunk.id,
-        chunk_deref: chunk_deref.id,
-        chunk_init: chunk_init.id,
-        tail_next: tail_next.id,
-        self_first: self_first.id,
-        self_cur: self_cur.id,
-        self_end: self_end.id,
-        fwd_call: fwd_call.id,
-        off_expr: off_expr.id,
-        new_end: new_end.id,
-        ret_ptr: ret_ptr.id
+        maybe_eq_null,
+        unwrap_mem,
+        ptr_cast_chunk,
+        chunk_deref,
+        chunk_init,
+        tail_next,
+        self_first,
+        self_cur,
+        self_end,
+        fwd_call,
+        off_expr,
+        new_end,
+        ret_ptr
     }
 }

@@ -3,16 +3,10 @@ import type { Column } from "../../package_rules/metadata/text"
 import type { Manifests } from "../../package_rules/workspace/manifest"
 import type { Entry } from "../../package_rules/workspace/manifest/declarations"
 
-export type Input = [string[], ManifestData[]]
-
-export type Output = {
-    paths: Column,
-    declarations: Manifests
-}
-
-export default function (in: Input): Output {
-    const [paths, manifests] = in
-
+export default function memberColumns(
+    paths: string[],
+    manifests: ManifestData[]
+): { paths: Column, declarations: Manifests } {
     const names: string[] = []
     const versions: string[] = []
     const production: Entry[][] = []
@@ -31,37 +25,29 @@ export default function (in: Input): Output {
 
             state.names = state.names.push(manifest.name).value
             state.versions = state.versions.push(manifest.version).value
-            state.production = state.production.push(manifest.dependencies).value
-            state.development = state.development.push(manifest.dev_dependencies).value
+            const production_rows: Entry[] = manifest.dependencies.map(
+                item => ({ name: item.name, requirement: item.requirement })
+            ).value
+
+            const development_rows: Entry[] = manifest.dev_dependencies.map(
+                item => ({ name: item.name, requirement: item.requirement })
+            ).value
+
+            state.production = state.production.push(production_rows).value
+            state.development = state.development.push(development_rows).value
             state.index += 1
         }
     })
 
     return {
-        paths: {
-            values: paths
-        },
+        paths: { values: paths },
         declarations: {
-            names: {
-                values: rows.names
-            },
-            versions: {
-                values: rows.versions
-            },
-            production_names: {
-                rows: rows.production
-            },
-            production_requirements: {
-                rows: rows.production,
-                requirement: true
-            },
-            development_names: {
-                rows: rows.development
-            },
-            development_requirements: {
-                rows: rows.development,
-                requirement: true
-            }
+            names: { values: rows.names },
+            versions: { values: rows.versions },
+            production_names: { rows: rows.production },
+            production_requirements: { rows: rows.production, requirement: true },
+            development_names: { rows: rows.development },
+            development_requirements: { rows: rows.development, requirement: true }
         }
     }
 }

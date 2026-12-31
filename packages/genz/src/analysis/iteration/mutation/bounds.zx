@@ -15,16 +15,10 @@ export default function (in: Input): Output {
         right: in.length
     })
 
-    const failed = failure({
-        context: condition.state,
-        name: bounds_error.bytes
-    })
+    const failed = failure({ context: condition.state, name: bounds_error.bytes })
 
     const selected = branch({
-        table: {
-            ...failed.context.statements,
-            ...in.body
-        },
+        table: { ...failed.context.statements, ...in.body },
         base: 0,
         condition: condition.id,
         yes_start: failed.first,

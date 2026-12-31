@@ -6,21 +6,10 @@ export default function (in: Input): Output {
     const { cursor, chunks } = in
 
     if (chunks.is_null) {
-        return {
-            ...cursor,
-            valid: false
-        }
+        return { ...cursor, valid: false }
     }
 
-    const rendered = recordFile([
-        cursor.rendered,
-        cursor.first + cursor.row,
-        chunks
-    ])
+    const rendered = recordFile([cursor.rendered, cursor.first + cursor.row, chunks])
 
-    return {
-        ...cursor,
-        row: cursor.row + 1,
-        rendered
-    }
+    return { ...cursor, row: cursor.row + 1, rendered }
 }

@@ -1,0 +1,19 @@
+import retainSnap from "./retain_snap"
+
+import type { VecBatch, VecSnap, VecTriePool } from "./model"
+
+export default function beginBatch<T>(mut pool: VecTriePool<T>, snap: VecSnap): VecBatch {
+    const tx = pool.next_tx
+
+    pool.next_tx += 1
+
+    retainSnap(pool, snap)
+
+    return {
+        root: snap.root,
+        tail: snap.tail,
+        len: snap.len,
+        shift: snap.shift,
+        tx
+    }
+}

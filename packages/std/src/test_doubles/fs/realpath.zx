@@ -1,0 +1,20 @@
+import { useState } from "std:state"
+
+import state from "./fs.state"
+import resolve from "./resolve"
+
+export type Input = string
+
+export type Output = string
+
+export default function realpath(in: Input): Output {
+    const [fs, _] = useState(state)
+
+    const path = resolve(fs, in, true)
+
+    if (path != "/" && !fs.mtimes.has(path)) {
+        throw error.FileNotFound
+    }
+
+    return path
+}

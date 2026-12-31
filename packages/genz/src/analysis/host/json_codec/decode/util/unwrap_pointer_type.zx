@@ -9,10 +9,7 @@ import childType from "./child_type"
 
 import type { State, Node } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    target: u32
-}
+export type Input = { state: State, target: u32 }
 
 export type Output = Node
 
@@ -23,11 +20,7 @@ export default function (in: Input): Output {
         arguments: [in.target]
     })
 
-    const ptr_tag = text({
-        state: info.state,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
+    const ptr_tag = text({ state: info.state, kind: K.EnumLiteral, value: "pointer" })
 
     const is_ptr = binary({
         state: ptr_tag.state,
@@ -36,10 +29,7 @@ export default function (in: Input): Output {
         right: ptr_tag.id
     })
 
-    const child = childType({
-        state: is_ptr.state,
-        target: in.target
-    })
+    const child = childType({ state: is_ptr.state, target: in.target })
 
     return conditional({
         state: child.state,

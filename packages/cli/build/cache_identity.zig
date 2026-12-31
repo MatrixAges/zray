@@ -79,6 +79,8 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     source(b, run, &inputs, "directory", "std/src", standard.path("src"));
     source(b, run, &inputs, "file", "pkgs/index.json", pkgs.namedLazyPath("index"));
     source(b, run, &inputs, "file", "pkgs/build/pkg.yaml", pkgs.path("build/pkg.yaml"));
+    source(b, run, &inputs, "directory", "kit/src/deque", b.path("../kit/src/deque"));
+    source(b, run, &inputs, "directory", "kit/src/lru", b.path("../kit/src/lru"));
 
     for ([_][]const u8{ "compiler", "core", "lint", "genz", "pkgs", "napi" }) |name| {
         const dependency = if (std.mem.eql(u8, name, "compiler")) compiler else if (std.mem.eql(u8, name, "pkgs")) pkgs else if (std.mem.eql(u8, name, "lint"))

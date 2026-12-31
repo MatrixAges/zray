@@ -1,0 +1,72 @@
+import { emitOrigin } from "@lower_state/emit"
+
+import type { ProgramContext } from "@/analysis/lower_state"
+import type { GrowthInput } from "@/analysis/string_append"
+import type {
+    ExtraRootSources,
+    Input as AbiInput
+} from "@/analysis/types/definitions/bundle_model"
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = { emit: EmitState, program: ProgramContext }
+
+export type Output = AbiInput
+
+export default function (in: Input): Output {
+    const program = in.program
+    const plan = program.state_plan
+    const origin = emitOrigin(in.emit)
+    const scan = !program.shared_types
+
+    const growth_scan: GrowthInput? = match {
+        scan => {
+            types: program.types,
+            body_symbols: program.entry_symbols,
+            body_expressions: program.entry_expressions,
+            body_contracts: program.entry_contracts.expressions,
+            reachable_functions: null,
+            functions: program.functions,
+            function_symbols: program.function_symbols
+        },
+        _ => null
+    }
+
+    const extra_root_types: ExtraRootSources? = match {
+        scan && program.public_exports.is_null => {
+            input_type: program.entry_input_type,
+            output_type: program.entry_output_type,
+            store_types: program.entry_stores.types,
+            contracts: program.entry_contracts,
+            exports: program.exports.pick("types", "count"),
+            constants: program.constants.pick("types", "count"),
+            c_exports: match {
+                program.c_exports.is_not_null =>
+                    program.c_exports.pick("return_types", "param_types", "count"),
+                _ => null
+            }
+        },
+        _ => null
+    }
+
+    return {
+        types: program.types,
+        selected: plan.selected,
+        element_storage: plan.element_storage,
+        state_elements: plan.state_elements,
+        borrowed: plan.borrowed,
+        unboxed: plan.unboxed,
+        keys: plan.keys,
+        names: program.type_names,
+        origin,
+        exported: false,
+        declaration_base: in.emit.log.decl_count,
+        shared_types: program.shared_types,
+        reuse_workspace: program.shared_types,
+        force_growth: false,
+        extra_root_types,
+        growth_scan,
+        reachable_functions: null,
+        has_stores: program.entry_stores.paths.is_not_empty,
+        native_namespaces: null
+    }
+}

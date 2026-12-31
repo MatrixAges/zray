@@ -46,10 +46,7 @@ export default function (in: Input): Output {
             }
 
             if (disk.is_not_null) {
-                const kind = readByte({
-                    column: disk.kinds,
-                    row: index
-                })
+                const kind = readByte({ column: disk.kinds, row: index })
 
                 if (kind == disk.stored) {
                     state.stored = state.stored.push(index).value
@@ -77,10 +74,7 @@ export default function (in: Input): Output {
 
     return {
         count: in.count,
-        reused: {
-            chunks: result.chunks,
-            sources: result.sources
-        },
+        reused: { chunks: result.chunks, sources: result.sources },
         pending: result.pending,
         stored: result.stored,
         accounting: {

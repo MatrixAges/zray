@@ -1,0 +1,21 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { State } from "../model"
+
+export default function errorSet(mut s: State, names: string[]): u32 {
+    const offset = s.extra.error_set.length
+    const id = exprHeader(s.rt.context, ExpressionsKind.ErrorSet, offset)
+
+    if (id.is_null) {
+        s.rt.valid = false
+
+        return 0
+    }
+
+    const bytes_list = names.map(m => m.bytes).value
+
+    s.extra.error_set = s.extra.error_set.push(bytes_list).value
+
+    return id
+}

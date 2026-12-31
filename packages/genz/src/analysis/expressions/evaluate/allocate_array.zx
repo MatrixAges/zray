@@ -1,184 +1,283 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
-
+import { recordTplBuf } from "@/analysis/lower_state"
 import { bind, block, evaluate } from "@/ast/body"
 import {
+    address,
+    binary,
     builtin,
     checked,
-    field,
+    conditional,
     identifier,
     initialize,
     integer,
     method,
+    primitive,
     slice
 } from "@/ast/context"
-import { empty } from "@/ast/fields"
-import { origin } from "@/ast/rows"
-import { ExpressionsBuiltinName as F } from "@/printer/model"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName as F,
+    ExpressionsPrimitive
+} from "@/printer/model"
+import { integer as formatInteger } from "@/printer/text"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize, emitOrigin } from "@lower_state/emit"
 
+import { resultOwner } from "../../allocator"
 import { publishAst as publish } from "../../collections/workflow"
-import { allocator_name } from "../../construction"
-import { head } from "../../state/list"
-import { len_field, ptr_field } from "../../types/state"
+import buildResult from "./allocate_array_result"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 import type { Body, StateBody } from "@/ast/body"
+import type { State } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+
+export type StackBuf = { row: u32, cap: u32, exact: bool }
 
 export type ArrayLayout = {
     element: u32,
     type_id: u32,
-    selected: bool
+    selected: bool,
+    scratch?: bool,
+    stack_buf?: StackBuf
 }
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     layout: ArrayLayout,
     size: u32,
-    fill?: u32
+    fill?: u32,
+    scratch?: bool
 }
 
-export type Output = u32
+export type Output = { emit: EmitState, value: u32 }
+
+export type ResolvedLayout = { emit: EmitState, layout: u32 }
 
 export default function (in: Input): Output {
-    const layout = match {
-        in.layout.selected =>
-            host.materializeType(in.frame, in.layout.type_id, StoredType.StateType),
-        _ => 0
+    const resolved = match {
+        in.layout.selected => materializeLayout(in.emit, in.layout.type_id),
+        _ => ({ emit: in.emit, layout: 0 })
     }
 
-    const bases = origin(in.writer)
+    const next_emit = resolved.emit
+    const layout = resolved.layout
+    const bases = emitOrigin(next_emit)
+    const body: Body = { tags: [], offsets: [] }
+    const scratch = in.scratch.is_not_null ? in.scratch : in.layout.scratch
+    const stack_buf = in.layout.stack_buf
 
-    const body: Body = {
-        tags: [],
-        offsets: []
+    const raw = match {
+        stack_buf.is_not_null => bindStackRaw({
+            context: initialize(bases),
+            body,
+            sb: stack_buf,
+            element: in.layout.element,
+            size_id: in.size,
+            scratch
+        }),
+        _ => bindHeapRaw({
+            context: initialize(bases),
+            body,
+            element: in.layout.element,
+            size_id: in.size,
+            scratch
+        })
     }
 
-    const allocator = identifier({
-        state: initialize(bases),
-        name: allocator_name.bytes
-    })
+    const uses_allocator = stack_buf.is_null || !stack_buf.exact
 
-    const size = builtin({
-        state: allocator.state,
-        name: F.IntCast,
-        arguments: [in.size]
-    })
-
-    const allocation = checked(method({
-        state: size.state,
-        target: allocator.id,
-        path: ["alloc"],
-        arguments: [
-            in.layout.element,
-            size.id
-        ]
-    }))
-
-    const raw = bind({
-        state: {
-            context: allocation.state,
-            body
-        },
-        value: allocation.id
-    })
+    const buf_emit: EmitState = match {
+        stack_buf.is_not_null => ({
+            log: next_emit.log,
+            cache: next_emit.cache,
+            lower: recordTplBuf({
+                state: next_emit.lower,
+                buf: {
+                    row: stack_buf.row,
+                    cap: stack_buf.cap,
+                    element: in.layout.element
+                }
+            })
+        }),
+        _ => next_emit
+    }
 
     const initialized = match {
         in.fill.is_not_null => fill(raw.state, raw.id, in.fill),
         _ => raw.state
     }
 
-    const length = field({
-        state: initialized.context,
-        target: raw.id,
-        name: len_field.bytes
+    const result = buildResult({
+        context: initialized.context,
+        first: bases.field_base,
+        layout,
+        selected: in.layout.selected,
+        raw_id: raw.id,
+        has_fill: in.fill.is_not_null,
+        exact: match {
+            stack_buf.is_not_null && stack_buf.exact => ({
+                element: in.layout.element,
+                cap: stack_buf.cap
+            }),
+            _ => null
+        }
     })
-
-    const used = match {
-        in.fill.is_null => integer({
-            state: length.state,
-            value: 0
-        }),
-        _ => length
-    }
-
-    const ptr = field({
-        state: used.state,
-        target: raw.id,
-        name: ptr_field.bytes
-    })
-
-    const native = match {
-        !in.layout.selected && in.fill.is_null => slice({
-            state: ptr.state,
-            target: raw.id,
-            end: used.id
-        }),
-        _ => ({
-            state: ptr.state,
-            id: raw.id
-        })
-    }
-
-    const result = match {
-        in.layout.selected => head({
-            context: native.state,
-            fields: empty({}),
-            first: bases.field_base,
-            layout,
-            ptr: ptr.id,
-            len: used.id,
-            cap: length.id
-        }),
-        _ => ({
-            context: native.state,
-            fields: empty({}),
-            root: native.id
-        })
-    }
 
     const value = block({
-        state: {
-            context: result.context,
-            body: initialized.body
-        },
+        state: { context: result.context, body: initialized.body },
         value: result.root
     })
 
     const published = publish({
-        ...in.pick("frame", "writer"),
+        emit: buf_emit,
         output: {
-            state: {
-                context: value.state,
-                body
-            },
+            state: { context: value.state, body },
             fields: result.fields,
             root: value.id,
             serial: value.state.serial,
-            uses_allocator: true,
+            uses_allocator,
             valid: value.state.valid
         }
     })
 
-    return published.root
+    return { emit: published.emit, value: published.root }
+}
+
+function bindHeapRaw(arg: {
+    context: State,
+    body: Body,
+    element: u32,
+    size_id: u32,
+    scratch?: bool
+}): { state: StateBody, id: u32 } {
+    const allocator = identifier({
+        state: arg.context,
+        name: resultOwner(arg.scratch).bytes
+    })
+
+    const size = builtin({
+        state: allocator.state,
+        name: F.IntCast,
+        arguments: [arg.size_id]
+    })
+
+    const allocation = checked(method({
+        state: size.state,
+        target: allocator.id,
+        path: ["alloc"],
+        arguments: [arg.element, size.id]
+    }))
+
+    return bind({
+        state: { context: allocation.state, body: arg.body },
+        value: allocation.id
+    })
+}
+
+function bindStackRaw(arg: {
+    context: State,
+    body: Body,
+    sb: StackBuf,
+    element: u32,
+    size_id: u32,
+    scratch?: bool
+}): { state: StateBody, id: u32 } {
+    const row_u64: u64 = arg.sb.row
+    const cap_u64: u64 = arg.sb.cap
+
+    const buf_name = formatInteger({ output: copy("zx_arr_buf_".bytes), value: row_u64 })
+
+    if (arg.sb.exact) {
+        const buf_id = identifier({ state: arg.context, name: buf_name })
+        const buf_ref = address({ state: buf_id.state, value: buf_id.id })
+
+        return bind({
+            state: { context: buf_ref.state, body: arg.body },
+            value: buf_ref.id
+        })
+    }
+
+    const usize_ty = primitive({ state: arg.context, value: ExpressionsPrimitive.Usize })
+
+    const size_cast = builtin({
+        state: usize_ty.state,
+        name: F.IntCast,
+        arguments: [arg.size_id]
+    })
+
+    const as_usize = builtin({
+        state: size_cast.state,
+        name: F.As,
+        arguments: [usize_ty.id, size_cast.id]
+    })
+
+    const len_bound = bind({
+        state: { context: as_usize.state, body: arg.body },
+        value: as_usize.id
+    })
+
+    const cap_lit = integer({ state: len_bound.state.context, value: cap_u64 })
+
+    const fits = binary({
+        state: cap_lit.state,
+        operator: ExpressionsBinaryOperator.LessEqual,
+        left: len_bound.id,
+        right: cap_lit.id
+    })
+
+    const buf_id = identifier({ state: fits.state, name: buf_name })
+    const zero = integer({ state: buf_id.state, value: 0 })
+
+    const stack_slice = slice({
+        state: zero.state,
+        target: buf_id.id,
+        start: zero.id,
+        end: len_bound.id
+    })
+
+    const alloc_id = identifier({
+        state: stack_slice.state,
+        name: resultOwner(arg.scratch).bytes
+    })
+
+    const heap_alloc = checked(method({
+        state: alloc_id.state,
+        target: alloc_id.id,
+        path: ["alloc"],
+        arguments: [arg.element, len_bound.id]
+    }))
+
+    const chosen = conditional({
+        state: heap_alloc.state,
+        condition: fits.id,
+        yes: stack_slice.id,
+        no: heap_alloc.id
+    })
+
+    return bind({
+        state: { context: chosen.state, body: len_bound.state.body },
+        value: chosen.id
+    })
+}
+
+function materializeLayout(emit: EmitState, type_id: u32): ResolvedLayout {
+    const materialized = emitMaterialize({
+        state: emit,
+        type_id,
+        representation: Representation.StateType
+    })
+
+    return { emit: materialized.state, layout: materialized.id }
 }
 
 function fill(state: StateBody, target: u32, value: u32): StateBody {
     const call = builtin({
         state: state.context,
         name: F.Memset,
-        arguments: [
-            target,
-            value
-        ]
+        arguments: [target, value]
     })
 
     return evaluate({
-        state: {
-            context: call.state,
-            body: state.body
-        },
+        state: { context: call.state, body: state.body },
         value: call.id,
         discard: false
     })

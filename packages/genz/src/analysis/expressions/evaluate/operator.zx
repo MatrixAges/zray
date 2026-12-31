@@ -1,22 +1,20 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
-import { kind_vector } from "core/type_table/const"
+import { kind_map, kind_scalar, kind_vector, scalar_string } from "core/type_table/const"
 
 import { materializeType } from "../../state/elements"
-import selectListType from "../../state/list/emit/select_type"
+import { selectType as selectListType } from "../../state/list/emit"
 import isCopyShallow from "./copy_shallow_check"
 
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
-import type { ArrayLayout } from "./allocate_array"
+import type { EmitState } from "@lower_state/emit"
+import type { ArrayLayout, StackBuf } from "./allocate_array"
 import type { Input as Binary } from "./binary/model"
 import type { Expressions } from "./state/model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     expressions: Expressions,
     types: Table,
     id: u32,
@@ -26,12 +24,11 @@ export type Input = {
     scratch?: bool,
     state_active: bool,
     element_storage: bool[],
+    state_elements: bool[],
     represented: bool[]
 }
 
 export type Unary = {
-    frame: Lowering,
-    writer: AstWriter,
     operator: UnaryOperator,
     operand: u32,
     operand_type: u32,
@@ -40,6 +37,8 @@ export type Unary = {
     type_expr: u32,
     array?: ArrayLayout,
     wrap_bytes: bool,
+    needs_state_conv: bool,
+    inner_is_string: bool,
     vector: bool,
     lanes: u32,
     child: u32,
@@ -49,47 +48,59 @@ export type Unary = {
 }
 
 export type Output = {
-    binary?: Binary,
+    emit: EmitState,
+    binary?: Binary.Omit("emit"),
     unary?: Unary,
     left?: u32
 }
 
+export type MaterializedArray = { emit: EmitState, array?: ArrayLayout }
+
+export type MaterializeArrayInput = {
+    emit: EmitState,
+    types: Table,
+    type_id: u32,
+    id: u32,
+    state_active: bool,
+    element_storage: bool[],
+    state_elements: bool[],
+    represented: bool[],
+    scratch?: bool
+}
+
 export default function (in: Input): Output {
-    const { frame, writer, expressions, types, id } = in
+    const { expressions, types, id } = in
 
     const type_id = expressions.types[id]
 
     const creates_array = match {
         in.binary =>
             decodeBinaryOperator(expressions.rhs[id]) == BinaryOperator.ArrayFilled,
+        types.kinds[type_id] == kind_map => false,
         _ => decodeUnaryOperator(expressions.rhs[id]) == UnaryOperator.ArrayWithCapacity
     }
 
-    const array: ArrayLayout? = match {
-        creates_array => {
-            type_id,
-            selected: in.state_active && in.represented[type_id],
-            element: materializeType({
-                frame,
-                source: {
-                    types,
-                    active: in.state_active,
-                    selected: in.represented,
-                    element_storage: in.element_storage
-                },
-                list: type_id
-            })
-        },
-        _ => null
-    }
+    const resolved = resolveArray({
+        emit: in.emit,
+        types,
+        type_id,
+        id,
+        state_active: in.state_active,
+        element_storage: in.element_storage,
+        state_elements: in.state_elements,
+        represented: in.represented,
+        scratch: in.scratch
+    }, creates_array)
+
+    const next_emit = resolved.emit
+    const array = resolved.array
 
     if (in.binary) {
         const base: u64 = expressions.lhs[id]
 
         return {
+            emit: next_emit,
             binary: {
-                frame,
-                writer,
                 array,
                 expressions: expressions.pick("kinds", "types"),
                 types,
@@ -105,8 +116,42 @@ export default function (in: Input): Output {
     const operand = expressions.lhs[id]
     const operand_type = expressions.types[operand]
 
+    const is_map_view = match operator {
+        UnaryOperator.MapValues => true,
+        UnaryOperator.MapKeys => true,
+        UnaryOperator.SetValues => true,
+        _ => false
+    }
+
+    const inner_type = types.first[type_id]
+
+    const inner_is_string = (
+        - is_map_view
+        - and inner_type < types.kinds.length
+        - and types.kinds[inner_type] == kind_scalar
+        - and types.first[inner_type] == scalar_string
+    )
+
     const wrap_bytes = match operator {
         UnaryOperator.StringBytes => selectListType({
+            type_id,
+            state_active: in.state_active,
+            represented: in.represented,
+            type_kinds: types.kinds
+        }),
+        UnaryOperator.MapValues => selectListType({
+            type_id,
+            state_active: in.state_active,
+            represented: in.represented,
+            type_kinds: types.kinds
+        }),
+        UnaryOperator.MapKeys => selectListType({
+            type_id,
+            state_active: in.state_active,
+            represented: in.represented,
+            type_kinds: types.kinds
+        }),
+        UnaryOperator.SetValues => selectListType({
             type_id,
             state_active: in.state_active,
             represented: in.represented,
@@ -121,6 +166,19 @@ export default function (in: Input): Output {
         _ => false
     }
 
+    const has_elem_storage = (
+        - type_id < in.element_storage.length
+        - and in.element_storage[type_id]
+    )
+
+    const has_state_elem = (
+        - type_id < in.state_elements.length
+        - and in.state_elements[type_id]
+    )
+
+    const state_list_elem = has_elem_storage || has_state_elem
+    const needs_state_conv = is_map_view && in.state_active && state_list_elem
+
     const shallow = match operator {
         UnaryOperator.Copy => isCopyShallow({
             expressions,
@@ -128,23 +186,25 @@ export default function (in: Input): Output {
             id,
             state_active: in.state_active,
             element_storage: in.element_storage,
+            state_elements: in.state_elements,
             represented: in.represented
         }),
         _ => false
     }
 
     return {
+        emit: next_emit,
         unary: {
-            frame,
-            writer,
             array,
             operator,
             operand,
             operand_type,
             type_id,
-            inner_type: types.first[type_id],
+            inner_type,
             type_expr: in.type_expr,
             wrap_bytes,
+            needs_state_conv,
+            inner_is_string,
             vector: types.kinds[operand_type] == kind_vector,
             lanes: types.second[type_id],
             child: match {
@@ -154,6 +214,58 @@ export default function (in: Input): Output {
             shared: in.shared,
             scratch: in.scratch,
             shallow
+        }
+    }
+}
+
+function resolveArray(
+    req: MaterializeArrayInput,
+    creates_array: bool
+): MaterializedArray {
+    if (!creates_array) {
+        return { emit: req.emit, array: null }
+    }
+
+    return materializeArray(req)
+}
+
+function materializeArray(req: MaterializeArrayInput): MaterializedArray {
+    const materialized = materializeType({
+        state: req.emit,
+        source: {
+            types: req.types,
+            active: req.state_active,
+            selected: req.represented,
+            element_storage: req.element_storage,
+            state_elements: req.state_elements
+        },
+        list: req.type_id
+    })
+
+    const sa = req.emit.lower.placement.stack_templates
+    const idx: u64 = req.id
+    const raw: u32 = idx < sa.length ? sa[idx] : 0
+    const exact_bit: u32 = 2147483648
+    const cap_mask: u32 = 2147483647
+    const no_buf: StackBuf? = null
+
+    const stack_buf: StackBuf? = match {
+        raw.is_not_zero => {
+            row: req.id,
+            cap: raw & cap_mask,
+            exact: (raw & exact_bit).is_not_zero
+        },
+        _ => no_buf
+    }
+
+    return {
+        emit: materialized.state,
+        array: {
+            type_id: req.type_id,
+            selected: req.state_active && req.represented[req.type_id],
+            element: materialized.id,
+            scratch: req.scratch,
+            stack_buf
         }
     }
 }

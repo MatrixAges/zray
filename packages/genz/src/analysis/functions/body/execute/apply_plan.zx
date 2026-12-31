@@ -46,11 +46,7 @@ export default function (in: Input): Output {
     const empty_u64: u64[] = []
     const empty_bools: bool[] = []
 
-    const scanned = loop({
-        idx: 0,
-        writes: empty_u64,
-        conflicts: empty_bools
-    }, {
+    const scanned = loop({ idx: 0, writes: empty_u64, conflicts: empty_bools }, {
         while: s => s.idx < in.src.handles.length,
         next: s => {
             const handle = in.src.handles[s.idx]
@@ -81,6 +77,7 @@ export default function (in: Input): Output {
 
     const commit_apply: CommitApply = {
         module: null,
+        shard_functions: in.src.shard_functions,
         fn_name: empty_bytes,
         fn_is_value: false,
         write_slots: scanned.writes,
@@ -106,17 +103,10 @@ export default function (in: Input): Output {
     }
 }
 
-function findApplyCall(req: {
-    expressions: Expressions,
-    function_files: u8[][]
-}): u32? {
+function findApplyCall(req: { expressions: Expressions, function_files: u8[][] }): u32? {
     const empty: u32? = null
 
-    return loop({
-        idx: 0,
-        found: empty,
-        last: empty
-    }, {
+    return loop({ idx: 0, found: empty, last: empty }, {
         while: s => s.idx < req.expressions.kinds.length,
         next: s => {
             if (req.expressions.kinds[s.idx] == ExpressionKind.Call) {
@@ -142,10 +132,7 @@ function findApplyCall(req: {
 function findTxnSymbol(names: u8[][]): u64? {
     const empty: u64? = null
 
-    return loop({
-        idx: 0,
-        found: empty
-    }, {
+    return loop({ idx: 0, found: empty }, {
         while: s => s.found.is_null && s.idx < names.length,
         next: s => {
             if (bytes.equals(names[s.idx], "__zx_txn".bytes)) {
@@ -158,10 +145,7 @@ function findTxnSymbol(names: u8[][]): u64? {
     })
 }
 
-function endsWithText(req: {
-    haystack: u8[],
-    suffix: string
-}): bool {
+function endsWithText(req: { haystack: u8[], suffix: string }): bool {
     if (req.haystack.length < req.suffix.length) {
         return false
     }

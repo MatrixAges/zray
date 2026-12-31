@@ -1,0 +1,35 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import emitPublish from "./publish"
+
+import type { State } from "@/ast/context"
+import type { EmitState } from "./model"
+
+export type Input = { emit: EmitState, context: State }
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const ctx = in.context
+
+    requireAllocation(ctx.valid)
+
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
+            expression: {
+                source: ctx.expressions,
+                forms: ctx.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: ctx.statements,
+                variables: ctx.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return { ...published.state, log.serial: ctx.serial }
+}

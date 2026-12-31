@@ -4,13 +4,13 @@ import { ExpressionKind, SystemOpKind } from "core/expression_table/kinds"
 import { scalar_bool, scalar_i64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import { construct } from "@/zx/analysis/analyzer/types"
-import { isMemoryOrder } from "@/zx/analysis/semantic/types/memory_order"
+import { isMemoryOrder } from "^analysis/semantic/types/memory_order"
+import { construct } from "^analyzer/types"
 
 import { Action, Phase } from "../model"
 
 import type { Tables } from "core/type_table/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -53,23 +53,19 @@ export default function (in: Input): Output {
             expected: frame.expected_args[next_index],
             phase: Phase.Evaluate,
             frames.actions: in.frames.actions.push(Action.SystemOp).value,
-            frames.system_ops: in.frames.system_ops.with(position, {
-                ...frame,
-                index: next_index,
-                values
-            })
+            frames.system_ops: in.frames.system_ops.with(
+                position,
+                { ...frame, index: next_index, values }
+            )
         }
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const exprs = in.state.local.expressions
 
-    const order_check = match {
-        frame.order_count == 1 => validateSingleOrder({
+    const order_check = match frame.order_count {
+        1 => validateSingleOrder({
             kinds: exprs.kinds,
             types: exprs.types,
             lhs: exprs.lhs,
@@ -77,7 +73,7 @@ export default function (in: Input): Output {
             op: frame.kind,
             arg_id: values[values.length - 1]
         }),
-        frame.order_count == 2 => validateCmpXchgOrder({
+        2 => validateCmpXchgOrder({
             kinds: exprs.kinds,
             types: exprs.types,
             lhs: exprs.lhs,
@@ -105,10 +101,7 @@ export default function (in: Input): Output {
         _ => empty_args
     }
 
-    const final_args = loop({
-        pos: 0,
-        args: base_args
-    }, {
+    const final_args = loop({ pos: 0, args: base_args }, {
         while: cur => cur.pos < value_count,
         next: cur => {
             cur.args = cur.args.push(values[cur.pos]).value
@@ -131,7 +124,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: { ...in.state, local.expressions: emitted.table },
+        state.local.expressions: emitted.table,
         value: emitted.id,
         frames.system_ops: in.frames.system_ops.pop().value
     }
@@ -191,11 +184,7 @@ function finishAtomicInit(req: {
 
     const emitted = append({
         table: result_type.state.local.expressions,
-        metadata: {
-            type_id: result_type.id,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: result_type.id, span_start: span.start, span_end: span.end },
         kind: SystemOpKind.AtomicInit,
         flags: 0,
         arguments: [work.value]
@@ -227,7 +216,10 @@ function validateSingleOrder(req: {
         }
     }
 
-    if (!isMemoryOrder({ tables, id: types[arg_id] })) {
+    if (!isMemoryOrder({
+        tables,
+        id: types[arg_id]
+    })) {
         return {
             ok: false,
             flags: 0,
@@ -275,8 +267,8 @@ function validateCmpXchgOrder(req: {
     const { kinds, types, lhs, tables, ok_id, fail_id } = req
 
     if (
-        kinds[ok_id] != ExpressionKind.EnumValue ||
-            kinds[fail_id] != ExpressionKind.EnumValue
+        - kinds[ok_id] != ExpressionKind.EnumValue
+        - or kinds[fail_id] != ExpressionKind.EnumValue
     ) {
         return {
             ok: false,
@@ -285,10 +277,17 @@ function validateCmpXchgOrder(req: {
         }
     }
 
-    if (
-        !isMemoryOrder({ tables, id: types[ok_id] }) ||
-            !isMemoryOrder({ tables, id: types[fail_id] })
-    ) {
+    const ok_valid = isMemoryOrder({
+        tables,
+        id: types[ok_id]
+    })
+
+    const fail_valid = isMemoryOrder({
+        tables,
+        id: types[fail_id]
+    })
+
+    if (!ok_valid || !fail_valid) {
         return {
             ok: false,
             flags: 0,
@@ -307,12 +306,7 @@ function validateCmpXchgOrder(req: {
         }
     }
 
-    const fail_invalid = match fail_ord {
-        1 => false,
-        2 => false,
-        5 => false,
-        _ => true
-    }
+    const fail_invalid = fail_ord != 1 && fail_ord != 2 && fail_ord != 5
 
     if (fail_invalid) {
         return {

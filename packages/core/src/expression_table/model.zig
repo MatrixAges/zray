@@ -43,6 +43,9 @@ pub const ExpressionKind = if (Layouts != void) Layouts.ExpressionKind else enum
     UnionMatch,
     Map,
     SystemOp,
+    MutRef,
+    MutProject,
+    MutWrite,
 };
 
 pub const SystemOpKind = if (Layouts != void) Layouts.SystemOpKind else enum {
@@ -71,6 +74,10 @@ pub const SystemOpKind = if (Layouts != void) Layouts.SystemOpKind else enum {
     PageRegionIntoAlignedSlice,
     FixedArrayFilled,
     FixedArrayToArray,
+    JsonDecode,
+    JsonTryDecode,
+    JsonEncode,
+    JsonEncodePretty,
 };
 
 pub const CollectionKind = if (Layouts != void) Layouts.CollectionKind else enum {
@@ -156,6 +163,9 @@ pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
     IntTrunc,
     FloatTryInt,
     Throw,
+    MapValues,
+    MapKeys,
+    SetValues,
 };
 
 pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum {
@@ -280,11 +290,16 @@ pub const Validation = struct {
         var extra_cursor: usize = 0;
         var string_cursor: usize = 0;
 
-        for (table.kinds, table.lhs, table.rhs) |kind, lhs, rhs| {
+        for (table.kinds, table.lhs, table.rhs, 0..) |kind, lhs, rhs, index| {
             const count: u64 = rhs;
 
             const words: u64 = switch (kind) {
                 .Integer, .NegativeInteger, .Float, .Field, .TupleField, .Index, .UnionValue => continue,
+                .MutWrite => {
+                    if (lhs >= index or rhs >= index) return false;
+
+                    continue;
+                },
                 .None, .Unit, .Boolean, .String, .Some, .Capture, .AwaitTask, .CancelTask, .OptionalValue, .EnumValue, .ErrorValue, .Reference, .StoreGet, .Length => {
                     if (rhs != 0) return false;
 
@@ -301,8 +316,13 @@ pub const Validation = struct {
 
                     continue;
                 },
+                .MutRef => {
+                    if (lhs >= index or rhs != 0) return false;
+
+                    continue;
+                },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.Throw)) return false;
+                    if (rhs > @backingInt(UnaryOperator.SetValues)) return false;
 
                     continue;
                 },
@@ -322,6 +342,11 @@ pub const Validation = struct {
                     break :blk 1 + 2 * count + table.extra[extra_cursor];
                 },
                 .UnionMatch => 2 + 3 * count,
+                .MutProject => switch (rhs) {
+                    0 => 1,
+                    1 => 3,
+                    else => return false,
+                },
             };
 
             if (lhs != extra_cursor or words > table.extra.len - extra_cursor) return false;
@@ -331,11 +356,21 @@ pub const Validation = struct {
             switch (kind) {
                 .Binary => if (rhs > @backingInt(BinaryOperator.SameStorage)) return false,
                 .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.AssumeCapacitySlice)) return false,
-                .SystemOp => if (table.extra[extra_cursor] > @backingInt(SystemOpKind.FixedArrayToArray)) return false,
+                .SystemOp => if (table.extra[extra_cursor] > @backingInt(SystemOpKind.JsonEncodePretty)) return false,
                 .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.ParallelMap)) return false,
                 .Iteration => if (rhs > 1) return false,
                 .Scope => for (table.extra[end - rhs .. end]) |borrow| {
                     if (borrow > 1) return false;
+                },
+                .MutProject => {
+                    if (table.extra[extra_cursor] >= index) return false;
+
+                    if (rhs == 1) {
+                        const default_value = table.extra[extra_cursor + 2];
+
+                        if (table.extra[extra_cursor + 1] >= index) return false;
+                        if (default_value != none_id and default_value >= index) return false;
+                    }
                 },
                 else => {},
             }

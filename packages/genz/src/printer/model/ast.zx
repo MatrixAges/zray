@@ -19,13 +19,9 @@ export type Range = {
 
 export type Source = Ast & Range
 
-export type Render = {
-    source: Source
-}
+export type Render = { source: Source }
 
-export type Published = Source & {
-    valid: bool
-}
+export type Published = Source & { valid: bool }
 
 export enum Action {
     Text,
@@ -33,6 +29,7 @@ export enum Action {
     BindingIdentifier,
     Quoted,
     Integer,
+    Float,
     Expression,
     Statement,
     Block,
@@ -43,7 +40,11 @@ export enum Action {
     Arm,
     Indent,
     Enter,
-    Leave
+    Leave,
+    EnterFn,
+    LeaveFn,
+    LeaveBlock,
+    ReturnOperand
 }
 
 export enum ByteSource {
@@ -86,9 +87,29 @@ export type Frame = {
     bytes: ByteSource
     index: u64
     number: u64
+    flags: u8
+    prec: u8
+}
+
+export type Breaks = Statements.Pick(
+    "tags",
+    "offsets",
+    "break_value_label",
+    "break_value_value"
+) & { jumps: Map<string, u32> }
+
+export type Scope = {
+    has_replacements: bool,
+    breaks: Breaks,
+    substitutions: Map<u64, u64>,
+    aliases: Map<string, u32>
 }
 
 export type Step = {
+    breaks: Breaks,
+    scopes: Scope[],
     ast: Ast[],
-    frame: Frame
+    frame: Frame,
+    compact: bool,
+    typed_return: bool
 }

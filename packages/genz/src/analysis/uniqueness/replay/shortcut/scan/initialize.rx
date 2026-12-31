@@ -9,10 +9,7 @@
             module="resume"
             in={{
                 ...$in.omit("recovered", "recovery"),
-                replacements: {
-                    visits: [],
-                    rows: []
-                },
+                replacements: { visits: [], rows: [] },
                 row: $in.recovered
             }}
         />
@@ -22,19 +19,13 @@
 
     <Call
         module="../advance"
-        in={{
-            ...$in.replay,
-            agreed: $in.replay.cursor.phase == Trace.Phase.Start
-        }}
+        in={{ ...$in.replay, agreed: $in.replay.cursor.phase == Trace.Phase.Start }}
     />
 
     <Return
         value={{
             cursor: $ctx.advance.cursor,
-            replacements: {
-                visits: [],
-                rows: []
-            },
+            replacements: { visits: [], rows: [] },
             cleared: $ctx.advance.cleared,
             restored: null,
             digest: null,

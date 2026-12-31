@@ -17,19 +17,10 @@ export type Output = StepOutput
 export default function (in: Input): Output {
     return {
         state: in.state,
-        local: {
-            ...in.local,
-            step: in.next_step
-        },
+        local: { ...in.local, step: in.next_step },
         next: StepNext.Visit({
-            node: {
-                kind: in.kind,
-                id: in.id
-            },
-            context: {
-                depth: in.depth,
-                flags: in.flags
-            }
+            node: { kind: in.kind, id: in.id },
+            context: { depth: in.depth, flags: in.flags }
         })
     }
 }

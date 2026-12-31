@@ -24,43 +24,29 @@ export type Output = string
 export default function (in: Input): Output {
     const { name, path, header, dependencies, bundle_files, includes, alias } = in
 
-    const name_field = textField({
-        key: name_key,
-        value: name
-    })
+    const name_field = textField({ key: name_key, value: name })
 
     const base: string[] = [name_field]
 
     const with_path = match {
         path.is_null => base,
-        _ => base.push(textField({
-            key: path_key,
-            value: path
-        })).value
+        _ => base.push(textField({ key: path_key, value: path })).value
     }
 
     const with_header = match {
         header.is_null => with_path,
-        _ => with_path.push(textField({
-            key: header_key,
-            value: header
-        })).value
+        _ => with_path.push(textField({ key: header_key, value: header })).value
     }
 
-    const with_lists = with_header.push(stringsField({
-        key: dependencies_key,
-        values: dependencies
-    })).value.push(stringsField({
-        key: bundle_files_key,
-        values: bundle_files
-    })).value
+    const with_lists = with_header.push(
+        stringsField({ key: dependencies_key, values: dependencies })
+    ).value.push(stringsField({ key: bundle_files_key, values: bundle_files })).value
 
     const with_includes = match {
         includes.is_null => with_lists,
-        _ => with_lists.push(stringsField({
-            key: include_paths_key,
-            values: includes
-        })).value
+        _ => with_lists.push(
+            stringsField({ key: include_paths_key, values: includes })
+        ).value
     }
 
     const fields = alias.is_null ? with_includes : with_includes.push(alias).value

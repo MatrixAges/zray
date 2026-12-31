@@ -5,23 +5,21 @@ import { normalize_flag, renew_flag } from "../plan"
 
 import type { Input as Source } from "../plan"
 
-export type Input = {
-    source: Source,
-    flags: u64[]
-}
+export type Input = { source: Source, flags: u64[] }
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
+    const targets = in.source.context.body.facts.mut_targets
+
     const selected = in.flags.map(
-        flag =>
-            integers.andBits(flag, normalize_flag + renew_flag).is_not_zero
+        (flag, index) => match {
+            targets.is_not_empty && targets[index] => true,
+            _ => integers.andBits(flag, normalize_flag + renew_flag).is_not_zero
+        }
     ).value
 
-    const operations = loop({
-        selected,
-        index: 0
-    }, {
+    const operations = loop({ selected, index: 0 }, {
         while: state => state.index < in.source.operations.length,
         next: state => {
             const source = in.source
@@ -36,9 +34,11 @@ export default function (in: Input): Output {
                 _ => expressions.extra[lhs + 1]
             }
 
-            const is_fixed_update =
-                expressions.kinds[node] == ExpressionKind.ListUpdate &&
-                source.context.body.counts[expressions.types[target]].is_zero
+            const is_fixed_update = match expressions.kinds[node] {
+                ExpressionKind.ListUpdate =>
+                    source.context.body.counts[expressions.types[target]].is_zero,
+                _ => false
+            }
 
             if (!is_fixed_update) {
                 state.selected[target] = true
@@ -49,10 +49,7 @@ export default function (in: Input): Output {
         return: state => state.selected
     })
 
-    const repeated_initial = {
-        selected: operations,
-        index: 0
-    }
+    const repeated_initial = { selected: operations, index: 0 }
 
     const readonly_source = in.source
 
@@ -74,10 +71,7 @@ export default function (in: Input): Output {
         return: state => state.selected
     })
 
-    const loop_initial = {
-        selected: repeated,
-        index: 0
-    }
+    const loop_initial = { selected: repeated, index: 0 }
 
     const readonly_source_2 = in.source
 

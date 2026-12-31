@@ -1,0 +1,359 @@
+import integers from "std:integer"
+import { max_nesting_depth } from "core/const"
+
+import { Keyword, Kind, Symbol } from "../../lexer"
+import { PatternKind } from "../body"
+import flushExtra from "../extra_flush"
+
+import type { Diagnostic, Span, Token } from "../../lexer"
+import type { Name, Tree } from "../body"
+
+export type Input = { tokens: Token[], body: Tree, start: u64 }
+
+export type Output = {
+    tree: Tree,
+    index: u64,
+    last_end: u64,
+    root: u64,
+    diagnostic: Diagnostic
+}
+
+export enum PatternPhase {
+    Key,
+    AfterKey,
+    Value,
+    Separator
+}
+
+export type Frame = {
+    start: u64,
+    key: Span,
+    head: u64,
+    count: u64
+}
+
+export type Work = {
+    tree: Tree,
+    frames: Frame[],
+    scratch: u32[],
+    index: u64,
+    last_end: u64,
+    root: u64,
+    phase: PatternPhase,
+    cur_key: Span,
+    cur_keyword: bool,
+    done: bool,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const open = in.tokens[in.start]
+
+    const initial: Work = {
+        tree: in.body,
+        frames: [{
+            start: open.span.start,
+            key: { start: 0, end: 0 },
+            head: 0,
+            count: 0
+        }],
+        scratch: [],
+        index: in.start + 1,
+        last_end: open.span.end,
+        root: 0,
+        phase: PatternPhase.Key,
+        cur_key: { start: 0, end: 0 },
+        cur_keyword: false,
+        done: false,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+
+    return loop(initial, {
+        while: st => !st.done && st.diagnostic.message.is_empty,
+        next: st => {
+            if (st.index >= in.tokens.length) {
+                const err_span = { start: st.last_end, end: st.last_end }
+
+                setDiagnostic(
+                    mut st,
+                    "syntax",
+                    err_span,
+                    "expected '}' in context pattern"
+                )
+            } else {
+                const tok = in.tokens[st.index]
+
+                if (tok.kind == Kind.Eof) {
+                    setDiagnostic(
+                        mut st,
+                        "syntax",
+                        tok.span,
+                        "expected '}' in context pattern"
+                    )
+                } else if (st.phase == PatternPhase.Separator) {
+                    if (tok.symbol == Symbol.CloseBrace) {
+                        closeFrame(mut st, tok)
+                    } else if (tok.symbol == Symbol.Comma) {
+                        st.index += 1
+                        st.phase = PatternPhase.Key
+                    } else {
+                        setDiagnostic(
+                            mut st,
+                            "syntax",
+                            tok.span,
+                            "expected a comma in binding pattern"
+                        )
+                    }
+                } else if (st.phase == PatternPhase.AfterKey) {
+                    stepAfterKey(mut st, tok)
+                } else if (st.phase == PatternPhase.Key) {
+                    stepKey(mut st, tok)
+                } else {
+                    stepValue(mut st, tok)
+                }
+            }
+        },
+        return: st => ({
+            tree: st.tree,
+            index: st.index,
+            last_end: st.last_end,
+            root: st.root,
+            diagnostic: st.diagnostic
+        })
+    })
+}
+
+function stepAfterKey(mut st: Work, tok: Token): void {
+    if (tok.symbol == Symbol.Colon) {
+        st.index += 1
+        st.phase = PatternPhase.Value
+
+        return
+    }
+
+    if (st.cur_keyword) {
+        const key_span = { start: st.cur_key.start, end: st.cur_key.end }
+
+        setDiagnostic(
+            st,
+            "syntax",
+            key_span,
+            "keyword properties require a binding alias"
+        )
+
+        return
+    }
+
+    const key_span = { start: st.cur_key.start, end: st.cur_key.end }
+    const cur_idx = st.index
+
+    appendBinding(st, key_span, cur_idx)
+}
+
+function stepKey(mut st: Work, tok: Token): void {
+    if (tok.symbol == Symbol.CloseBrace) {
+        closeFrame(st, tok)
+
+        return
+    }
+
+    if (tok.word == Keyword.Mut) {
+        setDiagnostic(
+            st,
+            "contract",
+            tok.span,
+            "Context parameter is read-only and cannot be 'mut'"
+        )
+
+        return
+    }
+
+    if (tok.symbol == Symbol.OpenBracket) {
+        setDiagnostic(
+            st,
+            "syntax",
+            tok.span,
+            "Context destructuring only supports object patterns"
+        )
+
+        return
+    }
+
+    if (tok.kind == Kind.Identifier || tok.kind == Kind.Keyword) {
+        st.cur_key = tok.span
+        st.cur_keyword = tok.kind == Kind.Keyword
+        st.index += 1
+        st.phase = PatternPhase.AfterKey
+
+        return
+    }
+
+    setDiagnostic(
+        st,
+        "syntax",
+        tok.span,
+        "expected a binding name"
+    )
+}
+
+function stepValue(mut st: Work, tok: Token): void {
+    if (tok.word == Keyword.Mut) {
+        setDiagnostic(
+            st,
+            "contract",
+            tok.span,
+            "Context parameter is read-only and cannot be 'mut'"
+        )
+
+        return
+    }
+
+    if (tok.symbol == Symbol.OpenBracket) {
+        setDiagnostic(
+            st,
+            "syntax",
+            tok.span,
+            "Context destructuring only supports object patterns"
+        )
+
+        return
+    }
+
+    if (tok.symbol == Symbol.OpenBrace) {
+        if (st.frames.length >= max_nesting_depth) {
+            setDiagnostic(
+                st,
+                "unsupported",
+                tok.span,
+                "syntax nesting exceeds 256 levels"
+            )
+
+            return
+        }
+
+        const next_frame: Frame = {
+            start: tok.span.start,
+            key: st.cur_key,
+            head: st.scratch.length,
+            count: 0
+        }
+
+        st.frames = st.frames.push(next_frame).value
+        st.index += 1
+        st.phase = PatternPhase.Key
+
+        return
+    }
+
+    if (tok.symbol == Symbol.CloseBrace) {
+        setDiagnostic(
+            st,
+            "syntax",
+            tok.span,
+            "expected a binding target"
+        )
+
+        return
+    }
+
+    if (tok.kind == Kind.Identifier) {
+        const next_index = st.index + 1
+
+        appendBinding(st, tok.span, next_index)
+
+        return
+    }
+
+    setDiagnostic(
+        st,
+        "syntax",
+        tok.span,
+        "expected a binding name"
+    )
+}
+
+function appendBinding(mut st: Work, span: Span, next_index: u64): void {
+    const entry: Name = {
+        span: { start: span.start, end: span.end },
+        kind: PatternKind.Name,
+        key: { start: st.cur_key.start, end: st.cur_key.end },
+        head: 0,
+        count: 0
+    }
+
+    const [names, row] = st.tree.names.append(entry)
+
+    const top = st.frames.length - 1
+    const frame = st.frames[top]
+
+    st.tree.names = names
+    st.frames = st.frames.with(top, { ...frame, count: frame.count + 1 })
+    st.scratch = st.scratch.push(row).value
+    st.index = next_index
+    st.phase = PatternPhase.Separator
+}
+
+function closeFrame(mut st: Work, tok: Token): void {
+    const top = st.frames.length - 1
+    const frame = st.frames[top]
+
+    const flushed = flushExtra({
+        extra_data: st.tree.extra_data,
+        scratch: st.scratch,
+        base: frame.head,
+        count: frame.count
+    })
+
+    const row = st.tree.names.length
+
+    const entry: Name = {
+        span: { start: frame.start, end: tok.span.end },
+        kind: PatternKind.Object,
+        key: { start: frame.key.start, end: frame.key.end },
+        head: flushed.head,
+        count: frame.count
+    }
+
+    const names = st.tree.names.push(entry).value
+    const popped = st.frames.pop().value
+
+    st.tree.names = names
+    st.tree.extra_data = flushed.extra_data
+    st.scratch = flushed.scratch
+    st.index += 1
+    st.last_end = tok.span.end
+
+    if (popped.is_empty) {
+        st.frames = popped
+        st.root = row
+        st.done = true
+
+        return
+    }
+
+    const parent_idx = popped.length - 1
+    const parent = popped[parent_idx]
+
+    st.frames = popped.with(parent_idx, { ...parent, count: parent.count + 1 })
+    st.scratch = st.scratch.push(integers.narrow(row)).value
+    st.phase = PatternPhase.Separator
+}
+
+function setDiagnostic(
+    mut st: Work,
+    code: string,
+    span: Span,
+    message: string
+): void {
+    st.diagnostic = {
+        code,
+        start: span.start,
+        end: span.end,
+        message
+    }
+}

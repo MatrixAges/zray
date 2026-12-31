@@ -1,0 +1,348 @@
+import integers from "std:integer"
+import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
+import { scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { checkCapability } from "../../analysis/analyzer"
+import {
+    checkUnusedParams,
+    validateParams
+} from "../../analysis/analyzer/expressions/generics"
+import { mut_limit_message } from "../../analysis/analyzer/module/privates"
+import { update } from "../../analysis/semantic/constructing"
+import { initial, run } from "../../analysis/semantic/resolving"
+import { empty, prepare } from "../../analysis/semantic/types/hash_index"
+
+import type { Types } from "../../analysis/analyzer/types/state/model"
+import type { Diagnostic } from "../../analysis/semantic/resolving"
+import type { TypeHashIndex } from "../../analysis/semantic/types/hash_index"
+import type { Span } from "../../frontend/lexer"
+import type { Program } from "../../frontend/parser/syntax/model"
+
+export type Input = { syntax: Program, types: Types }
+
+export type Output = {
+    types: Types,
+    span: Span,
+    input_type: u32,
+    output_type: u32,
+    mut_mask: u32,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { syntax } = in
+
+    const body = syntax.body
+
+    const span: Span = match {
+        body.is_not_null => syntax.blocks.blocks[body].span,
+        _ => { start: 0, end: 0 }
+    }
+
+    const empty_types: u32[] = []
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const zero_mask: u32 = 0
+
+    const empty_names: string[] = []
+
+    const validated_params = match {
+        syntax.default_type_param_count.is_not_zero => validateParams({
+            types: in.types,
+            bytes: in.types.context.source.indexed.bytes,
+            spans: syntax.type_params,
+            first: syntax.default_type_param_first,
+            count: syntax.default_type_param_count,
+            fallback_span: span
+        }),
+        _ => { names: empty_names, diagnostic: empty_diag }
+    }
+
+    if (validated_params.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(in.types),
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            diagnostic: validated_params.diagnostic
+        }
+    }
+
+    const param_names = validated_params.names
+
+    const scoped_types: Types = match {
+        param_names.is_not_empty => { ...in.types, context.type_params: param_names },
+        _ => in.types
+    }
+
+    const resolved_params = loop({
+        types: scoped_types,
+        index: 0,
+        ids: empty_types,
+        mut_mask: zero_mask,
+        diagnostic: empty_diag
+    }, {
+        while: cur =>
+            (
+                - cur.diagnostic.message.is_empty
+                - and cur.index < syntax.default_parameters.length
+            ),
+        next: cur => {
+            const param = syntax.default_parameters[cur.index]
+            const res = resolveRef(cur.types, param.value)
+
+            cur.types = res.types
+            cur.diagnostic = res.diagnostic
+
+            if (res.diagnostic.message.is_empty) {
+                cur.ids = cur.ids.push(res.id).value
+
+                const has_mut = param.is_mut || cur.mut_mask.is_not_zero
+
+                if (has_mut && cur.index >= mut_max_params) {
+                    cur.diagnostic = {
+                        code: "type_mismatch",
+                        message: mut_limit_message,
+                        start: param.name.start,
+                        end: param.name.end
+                    }
+                } else if (param.is_mut && cur.index < mut_max_params) {
+                    const bit: u32 = 1
+
+                    cur.mut_mask =
+                        cur.mut_mask | (bit << integers.narrow(cur.index))
+                }
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (resolved_params.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(resolved_params.types),
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            diagnostic: resolved_params.diagnostic
+        }
+    }
+
+    const has_multi_mut = (
+        - resolved_params.ids.length > 1
+        - and resolved_params.mut_mask.is_not_zero
+    )
+
+    const mut_mask = match {
+        has_multi_mut => resolved_params.mut_mask | mut_multi_param_bit,
+        _ => resolved_params.mut_mask
+    }
+
+    const input_res = buildInputType(resolved_params.types, resolved_params.ids, span)
+
+    if (input_res.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(input_res.types),
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            diagnostic: input_res.diagnostic
+        }
+    }
+
+    const output_res = resolveOutput(syntax, input_res.types)
+
+    if (output_res.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(output_res.types),
+            span,
+            input_type: input_res.id,
+            output_type: 0,
+            mut_mask,
+            diagnostic: output_res.diagnostic
+        }
+    }
+
+    const unused_diag = checkUnusedParams({
+        tables: { base: output_res.types.context.base, delta: output_res.types.delta },
+        ids: [input_res.id, output_res.id],
+        param_names,
+        spans: syntax.type_params,
+        first: syntax.default_type_param_first
+    })
+
+    const clean_types = clearTypeParams(output_res.types)
+
+    if (unused_diag.message.is_not_empty) {
+        return {
+            types: clean_types,
+            span,
+            input_type: input_res.id,
+            output_type: output_res.id,
+            mut_mask,
+            diagnostic: unused_diag
+        }
+    }
+
+    const cap_diag = checkCapability({
+        types: clean_types,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        span,
+        allow_capability_output: false
+    })
+
+    return {
+        types: clean_types,
+        span,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        mut_mask,
+        diagnostic: cap_diag
+    }
+}
+
+function clearTypeParams(types: Types): Types {
+    return { ...types, context.type_params: [] }
+}
+
+function resolveOutput(
+    syntax: Program,
+    types: Types
+): { types: Types, id: u32, diagnostic: Diagnostic } {
+    const gen_ret = syntax.generator_return_type
+    const is_gen = syntax.generator || gen_ret.is_not_null
+
+    if (is_gen && gen_ret.is_not_null) {
+        const ret_node = syntax.types.nodes[gen_ret]
+
+        const child: u64 = match {
+            syntax.generator || ret_node.count.is_zero => ret_node.child,
+            _ => syntax.types.extra_data[ret_node.head]
+        }
+
+        return resolveRef(types, child)
+    }
+
+    if (syntax.default_return_type.is_zero) {
+        return {
+            types,
+            id: scalar_void,
+            diagnostic: {
+                code: "",
+                message: "",
+                start: 0,
+                end: 0
+            }
+        }
+    }
+
+    return resolveRef(types, syntax.default_return_type - 1)
+}
+
+function resolveRef(
+    types: Types,
+    index: u64
+): { types: Types, id: u32, diagnostic: Diagnostic } {
+    const prepared = initial({
+        context: types.context,
+        delta: types.delta,
+        delta_index: types.delta_index,
+        cache: types.cache,
+        initialize: false,
+        named: false,
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index }
+    })
+
+    const result = run(prepared)
+
+    return {
+        types: {
+            ...types,
+            delta: result.delta,
+            delta_index: result.delta_index,
+            cache: result.cache
+        },
+        id: result.result,
+        diagnostic: result.diagnostic
+    }
+}
+
+function buildInputType(
+    types: Types,
+    ids: u32[],
+    span: Span
+): { types: Types, id: u32, diagnostic: Diagnostic } {
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    if (ids.is_empty) {
+        return { types, id: scalar_void, diagnostic: empty_diag }
+    }
+
+    if (ids.is_single) {
+        return {
+            types,
+            id: ids[0],
+            diagnostic: empty_diag
+        }
+    }
+
+    const tables = { base: types.context.base, delta: types.delta }
+
+    const needs_index = (
+        - types.delta_index.is_not_null
+        - or types.delta.kinds.length >= 64
+    )
+
+    const delta_index: TypeHashIndex? = match {
+        needs_index => prepare([types.delta, types.delta_index ?? empty({})]),
+        _ => null
+    }
+
+    const result = update({
+        base_index: types.context.base_index,
+        delta_index,
+        tables,
+        candidate: {
+            kind: Kind.Tuple,
+            first: 0,
+            second: 0,
+            label: "",
+            children: ids,
+            fields: { names: [], types: [] },
+            names: []
+        }
+    })
+
+    const diagnostic: Diagnostic = match {
+        result.diagnostic.message.is_empty => empty_diag,
+        _ => {
+            code: result.diagnostic.code,
+            message: result.diagnostic.message,
+            start: span.start,
+            end: span.end
+        }
+    }
+
+    return {
+        types: { ...types, delta: result.delta, delta_index: result.delta_index },
+        id: result.id,
+        diagnostic
+    }
+}

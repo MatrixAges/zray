@@ -10,23 +10,13 @@ export default function (in: Input): Output {
         (memory.readTextColumn(stores.names, owner - stores.first, false).or_empty)
 
     if (alias.is_null) {
-        return {
-            index,
-            explicit: null,
-            fallback
-        }
+        return { index, explicit: null, fallback }
     }
 
     return {
         index,
         explicit:
-            (
-                columns.readBorrowedRowText(
-                    alias,
-                    layout.attribute_value,
-                    false
-                ).or_empty
-            ),
+            (columns.readBorrowedRowText(alias, layout.attribute_value, false).or_empty),
         fallback
     }
 }

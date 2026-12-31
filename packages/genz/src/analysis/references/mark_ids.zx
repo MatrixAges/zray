@@ -1,17 +1,11 @@
 import type { State as Output } from "./model"
 
-export type Input = Output & {
-    ids: u32[]
-}
+export type Input = Output & { ids: u32[] }
 
 export default function (in: Input): Output {
     const { ids } = in
 
-    return loop({
-        row: 0,
-        needed: in.needed,
-        count: in.count
-    }, {
+    return loop({ row: 0, needed: in.needed, count: in.count }, {
         while: state => state.row < ids.length,
         next: state => {
             const id: u64 = ids[state.row]
@@ -23,9 +17,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            needed: state.needed,
-            count: state.count
-        })
+        return: state => ({ needed: state.needed, count: state.count })
     })
 }

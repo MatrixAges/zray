@@ -87,6 +87,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .optimize = optimize,
     });
 
+    bench_memory.addAnonymousImport("column_transfer_impl", .{
+        .root_source_file = b.path("../core/src/memory/column_transfer.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
     const bench_generated = b.createModule(.{
         .root_source_file = output.path(b, "root.zig"),
         .target = target,

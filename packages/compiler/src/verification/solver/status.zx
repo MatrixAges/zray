@@ -24,10 +24,23 @@ export default function (in: Input): Output {
 
     const length = end - start
 
+    const matches_sat = bytes.startsWithText(in, start, sat)
+    const matches_unsat = bytes.startsWithText(in, start, unsat)
+    const matches_unknown = bytes.startsWithText(in, start, unknown)
+
     return match {
-        length == sat.length && bytes.startsWithText(in, start, sat) => sat,
-        length == unsat.length && bytes.startsWithText(in, start, unsat) => unsat,
-        length == unknown.length && bytes.startsWithText(in, start, unknown) => unknown,
+        (
+            - length == sat.length
+            - and matches_sat
+        ) => sat,
+        (
+            - length == unsat.length
+            - and matches_unsat
+        ) => unsat,
+        (
+            - length == unknown.length
+            - and matches_unknown
+        ) => unknown,
         _ => ""
     }
 }

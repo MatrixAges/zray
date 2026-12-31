@@ -1,7 +1,6 @@
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { Query } from "../../state/queries"
 
@@ -18,6 +17,7 @@ export type Input = {
     selected: bool[],
     queries: Query[],
     element_storage: bool[],
+    state_elements: bool[],
     active: bool,
     root: u32,
     symbol: u32
@@ -31,31 +31,20 @@ export type Output = {
 }
 
 export type Request = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     conversion: Conversion,
     source: Input,
     state: u32
 }
 
-export type Prepare = Request.Pick(
-    "frame",
-    "writer",
-    "conversion",
-    "state"
-) & {
+export type Prepare = Request.Pick("emit", "conversion", "state") & {
     table: Expressions,
     members: Table.Pick("first", "field_names"),
     active: bool,
     plan: Output
 }
 
-export type Cursor = Request.Pick(
-    "frame",
-    "writer",
-    "conversion",
-    "state"
-) & {
+export type Cursor = Request.Pick("emit", "conversion", "state") & {
     table: Expressions,
     members: Table.Pick("first", "field_names"),
     active: bool,
@@ -70,6 +59,7 @@ export type Cursor = Request.Pick(
 }
 
 export type Step = {
+    emit: EmitState,
     index: u64,
     type_id: u32,
     list_type?: u32,
@@ -80,6 +70,7 @@ export type Step = {
 }
 
 export type Result = {
+    emit: EmitState,
     root?: u32,
     cursor?: Cursor,
     child?: u32

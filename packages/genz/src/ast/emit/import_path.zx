@@ -1,0 +1,11 @@
+import { ExpressionsBuiltinName, ExpressionsKind } from "../../printer/model"
+import builtin from "./builtin"
+import text from "./text"
+
+import type { Context } from "./model"
+
+export default function importPath(mut ctx: Context, path: u8[]): u32 {
+    const name = text(ctx, ExpressionsKind.String, path)
+
+    return builtin(ctx, ExpressionsBuiltinName.Import, [name])
+}

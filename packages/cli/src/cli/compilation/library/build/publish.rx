@@ -7,87 +7,78 @@
     <Call module="@/publication/library/verify_inputs" in={$in.publication} />
 
     <If
-        on={$ctx.verify_inputs.scan.is_not_null &&
-            $ctx.verify_inputs.scan.failure.is_not_null}
+        on={(
+            - $ctx.verify_inputs.scan.is_not_null
+            - and $ctx.verify_inputs.scan.failure.is_not_null
+        )}
     >
         <Return
-            value={{
-                observation_error: $ctx.verify_inputs.scan.failure
-            }}
+            value={{ observation_error: $ctx.verify_inputs.scan.failure }}
         />
     </If>
 
     <If on={$ctx.verify_inputs.status == Publication.StatusCode.Overlap}>
         <Return
-            value={{
-                failure: Plan.Failure.OutputOverlapsInput
-            }}
+            value={{ failure: Plan.Failure.OutputOverlapsInput }}
         />
     </If>
 
-    <If
-        on={$ctx.verify_inputs.status == Publication.StatusCode.Retirement &&
-            $ctx.verify_inputs.scan.is_not_null}
-    >
-        <Call
-            fn="@/library/retirement/inventory_source"
-            in={$in.publication.destination}
-        />
-
-        <Call
-            fn="@/sources/read_file"
-            in={[
-                $ctx.inventory_source,
-                16 * 1024 * 1024
-            ]}
-        />
-
-        <If
-            on={$ctx.read_file.error_name.is_not_empty &&
-                $ctx.read_file.error_name != "FileNotFound"}
-        >
+    <If on={$ctx.verify_inputs.status == Publication.StatusCode.Retirement}>
+        <If on={$ctx.verify_inputs.scan.is_not_null}>
             <Call
-                fn="inventory_error"
+                fn="@/library/retirement/inventory_source"
+                in={$in.publication.destination}
+            />
+
+            <Call
+                fn="@/sources/read_file"
+                in={[$ctx.inventory_source, 16 * 1024 * 1024]}
+            />
+
+            <If
+                on={(
+                    - $ctx.read_file.error_name.is_not_empty
+                    - and $ctx.read_file.error_name != "FileNotFound"
+                )}
+            >
+                <Call
+                    fn="inventory_error"
+                    in={{ path: $in.input_path, reason: $ctx.read_file.error_name }}
+                />
+
+                <Return value={$ctx.inventory_error} />
+            </If>
+
+            <Call
+                module="@/library/retirement/read"
                 in={{
-                    path: $in.input_path,
-                    reason: $ctx.read_file.error_name
+                    bytes: $ctx.read_file.bytes,
+                    managed: $in.managed,
+                    directory: $in.publication.destination,
+                    observed: {
+                        cwd: $in.publication.inputs.cwd,
+                        logical: $in.publication.inputs.logical_inputs,
+                        physical: $in.publication.inputs.physical_inputs
+                    },
+                    separator: $in.publication.separator
                 }}
             />
 
-            <Return value={$ctx.inventory_error} />
-        </If>
+            <If on={$ctx.read.failure.is_not_null}>
+                <Return
+                    value={{ failure: $ctx.read.failure }}
+                />
+            </If>
 
-        <Call
-            module="@/library/retirement/read"
-            in={{
-                bytes: $ctx.read_file.bytes,
-                managed: $in.managed,
-                directory: $in.publication.destination,
-                observed: {
-                    cwd: $in.publication.inputs.cwd,
-                    logical: $in.publication.inputs.logical_inputs,
-                    physical: $in.publication.inputs.physical_inputs
-                },
-                separator: $in.publication.separator
-            }}
-        />
-
-        <If on={$ctx.read.failure.is_not_null}>
             <Return
                 value={{
-                    failure: $ctx.read.failure
+                    prepared: {
+                        retired: $ctx.read.paths,
+                        updates: $ctx.verify_inputs.scan.updates
+                    }
                 }}
             />
         </If>
-
-        <Return
-            value={{
-                prepared: {
-                    retired: $ctx.read.paths,
-                    updates: $ctx.verify_inputs.scan.updates
-                }
-            }}
-        />
     </If>
 
     <Return value={{}} />

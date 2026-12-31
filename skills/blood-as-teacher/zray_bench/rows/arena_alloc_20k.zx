@@ -1,0 +1,48 @@
+import fold from "../fold"
+import mix from "../mix"
+
+export type ArenaNode = {
+    a: u64,
+    b: u64,
+    c: u64,
+    d: u64
+}
+
+export type Input = u64
+
+export type Output = u64
+
+export default function arenaAlloc20k(in: Input): Output {
+    const nodes0: ArenaNode[] = Array.withCapacity(in)
+
+    const nodes = loop({ i: 0, out: nodes0 }, {
+        while: s => s.i < in,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity({
+                a: s.i,
+                b: mix(s.i),
+                c: s.i + 1,
+                d: mix(s.i + 1)
+            })
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const last = in > 0 ? in - 1 : 0
+    const h0 = fold({ acc: last, x: nodes.length })
+
+    return loop({ j: 0, h: h0 }, {
+        while: s => s.j < nodes.length,
+        next: s => {
+            const nd = nodes[s.j]
+            const h1 = mix(fold({ acc: s.h, x: nd.a }))
+            const h2 = mix(fold({ acc: h1, x: nd.b }))
+            const h3 = mix(fold({ acc: h2, x: nd.c }))
+
+            s.h = mix(fold({ acc: h3, x: nd.d }))
+            s.j += 1
+        },
+        return: s => s.h
+    })
+}

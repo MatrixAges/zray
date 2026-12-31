@@ -9,10 +9,7 @@ import {
 } from "core/const"
 import { align_label_prefix, align_label_separator } from "core/type_table/const"
 
-export type Input = {
-    label: u8[],
-    count: u64
-}
+export type Input = { label: u8[], count: u64 }
 
 export type Output = u32[]
 
@@ -60,10 +57,7 @@ export default function (in: Input): Output {
             } else if (cur.label[eq_pos] != ascii_equals) {
                 cur.valid = false
             } else {
-                const [align_val, after_pos, has_val] = scanDigits(
-                    cur.label,
-                    eq_pos + 1
-                )
+                const [align_val, after_pos, has_val] = scanDigits(cur.label, eq_pos + 1)
 
                 const power_of_two = match {
                     align_val >= 1 =>
@@ -86,8 +80,8 @@ export default function (in: Input): Output {
                         cur.pos = after_pos
                         cur.done = true
                     } else if (
-                        cur.label[after_pos] == ascii_comma &&
-                            after_pos + 1 < cur.label.length
+                        - cur.label[after_pos] == ascii_comma
+                        - and after_pos + 1 < cur.label.length
                     ) {
                         cur.pos = after_pos + 1
                     } else {
@@ -111,9 +105,11 @@ function scanDigits(raw: u8[], start: u64): [u64, u64, bool] {
         overflow: false
     }, {
         while: cur =>
-            cur.pos < cur.raw.length &&
-            cur.raw[cur.pos] >= ascii_digit_first &&
-            cur.raw[cur.pos] <= ascii_digit_last,
+            (
+                - cur.pos < cur.raw.length
+                - and cur.raw[cur.pos] >= ascii_digit_first
+                - and cur.raw[cur.pos] <= ascii_digit_last
+            ),
         next: cur => {
             const digit: u64 = cur.raw[cur.pos] - ascii_digit_first
             const limit = (max_val - digit) / decimal_radix
@@ -127,10 +123,6 @@ function scanDigits(raw: u8[], start: u64): [u64, u64, bool] {
             cur.has_digits = true
             cur.pos += 1
         },
-        return: cur => [
-            cur.value,
-            cur.pos,
-            cur.has_digits && !cur.overflow
-        ]
+        return: cur => [cur.value, cur.pos, cur.has_digits && !cur.overflow]
     })
 }

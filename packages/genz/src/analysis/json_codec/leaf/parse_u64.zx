@@ -1,0 +1,315 @@
+import {
+    assignment,
+    binary,
+    breakLoop,
+    dereference,
+    discard,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K
+} from "@/printer/model"
+import {
+    addFn,
+    binChain,
+    bindConst,
+    bindVar,
+    callId,
+    errBlock,
+    ifStmt,
+    inRange,
+    stmtPos,
+    textLit,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+
+import type { Context } from "@runtime_ast/mut"
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols): void {
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const start_id = identifier(s.rt.context, "j_start".bytes)
+    const p_id = syms.p_id
+    const acc_id = identifier(s.rt.context, "j_acc".bytes)
+    const d_id = identifier(s.rt.context, "j_d".bytes)
+    const digit_id = identifier(s.rt.context, "j_digit".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_lt_len = binary(
+        s.rt.context,
+        O.Less,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const p1 = binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    )
+
+    const ten = integer(s.rt.context, 10)
+    const max_u64 = integer(s.rt.context, 18446744073709551615)
+    const neg_start = stmtPos(s.rt.context)
+
+    discard(
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            callId(s.rt.context, "skipNumberAt", [syms.bytes_id, p_id])
+        )
+    )
+
+    result(s.rt.context, textLit(s.rt.context, K.ErrorValue, "IntegerOverflow"))
+
+    const is_frac_or_exp = binChain(s.rt.context, O.LogicalOr, [
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 46)
+        ),
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 101)
+        ),
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 69)
+        )
+    ])
+
+    const frac_err_start = stmtPos(s.rt.context)
+
+    discard(
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            callId(s.rt.context, "skipNumberAt", [syms.bytes_id, start_id])
+        )
+    )
+
+    result(s.rt.context, textLit(s.rt.context, K.ErrorValue, "IncorrectType"))
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const type_err_start = errBlock(s.rt.context, "IncorrectType")
+    const inv_start = errBlock(s.rt.context, "InvalidJson")
+    const ovf_start = errBlock(s.rt.context, "IntegerOverflow")
+    const zero_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, p1)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            inRange(
+                s.rt.context,
+                p_byte,
+                48,
+                57
+            )
+        ),
+        yes_start: inv_start,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            is_frac_or_exp
+        ),
+        yes_start: frac_err_start,
+        yes_count: 2
+    })
+
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, syms.zero)
+
+    const zero_count = stmtPos(s.rt.context) - zero_start
+    const brk_start = stmtPos(s.rt.context)
+
+    breakLoop(s.rt.context)
+
+    const ovf_lim = binary(
+        s.rt.context,
+        O.Divide,
+        binary(
+            s.rt.context,
+            O.Subtract,
+            max_u64,
+            digit_id
+        ),
+        ten
+    )
+
+    const lp_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_d", value: p_byte })
+
+    ifStmt(
+        s.rt.context,
+        { condition: notDigit(s.rt.context, d_id), yes_start: brk_start, yes_count: 1 }
+    )
+
+    bindConst(s.rt.context, {
+        name: "j_digit",
+        type_expr: syms.u64_prim,
+        value: binary(
+            s.rt.context,
+            O.Subtract,
+            d_id,
+            integer(s.rt.context, 48)
+        )
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Greater,
+            acc_id,
+            ovf_lim
+        ),
+        yes_start: ovf_start,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, acc_id, binary(
+        s.rt.context,
+        O.Add,
+        binary(
+            s.rt.context,
+            O.Multiply,
+            acc_id,
+            ten
+        ),
+        digit_id
+    ))
+
+    assignment(s.rt.context, p_id, p1)
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_start",
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    bindVar(s.rt.context, { name: "j_p", type_expr: syms.usize_prim, value: start_id })
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 45)
+        ),
+        yes_start: neg_start,
+        yes_count: 2
+    })
+
+    ifStmt(
+        s.rt.context,
+        {
+            condition: notDigit(s.rt.context, p_byte),
+            yes_start: type_err_start,
+            yes_count: 1
+        }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 48)
+        ),
+        yes_start: zero_start,
+        yes_count: zero_count
+    })
+
+    bindVar(s.rt.context, { name: "j_acc", type_expr: syms.u64_prim, value: syms.zero })
+
+    whileStmt(
+        s.rt.context,
+        { condition: p_lt_len, body_start: lp_start, body_count: lp_count }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            is_frac_or_exp
+        ),
+        yes_start: frac_err_start,
+        yes_count: 2
+    })
+
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, acc_id)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "parseU64",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr }
+        ],
+        return_type: codecErrUnion(s, syms.u64_prim, true),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}
+
+function notDigit(mut ctx: Context, ch: u32): u32 {
+    return binary(
+        ctx,
+        O.LogicalOr,
+        binary(
+            ctx,
+            O.Less,
+            ch,
+            integer(ctx, 48)
+        ),
+        binary(
+            ctx,
+            O.Greater,
+            ch,
+            integer(ctx, 57)
+        )
+    )
+}

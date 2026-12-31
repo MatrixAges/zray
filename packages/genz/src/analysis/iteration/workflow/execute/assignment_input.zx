@@ -1,24 +1,45 @@
+import { reuseLoopAssignment } from "@uniqueness/owned"
+
 import { Assignment } from "../../step/model"
 
-import type { AstOrigin } from "ast_rows"
+import type { LogOrigin } from "@/ast/log"
 import type { Input as Output } from "../../assignment/model"
 import type { Assignment as Request } from "./emission_model"
 
-export type Input = [Request, u32, AstOrigin]
+export type Input = [Request, u32, LogOrigin]
 
 export default function (in: Input): Output {
     const [request, value, origin] = in
 
-    return {
-        frame: request.frame,
-        writer: request.writer,
+    const active = request.schedule.assignment == Assignment.State && request.state_active
+
+    const reuse = reuseLoopAssignment({
+        active,
+        borrow_input: request.emit.lower.flags.borrow_input,
+        type_id: request.type_id,
         facts: request.assignment_facts,
-        active: request.schedule.assignment == Assignment.State && request.state_active,
+        expressions: request.expressions,
+        loop_ir: {
+            cond_expr: request.schedule.condition,
+            cond_param: request.parameters.condition,
+            body_expr: request.body,
+            body_param: request.parameters.step
+        },
+        fields_borrowed: request.fields.is_null ? null : request.fields.borrowed,
+        loop_fields: request.emit.lower.loop_fields
+    })
+
+    return {
+        emit: request.emit,
+        facts: request.assignment_facts,
+        active,
         type_id: request.type_id,
         target: request.state,
         value,
         mark: request.update.mark,
         base: origin.expression_base,
-        serial: origin.serial
+        serial: origin.serial,
+        reset_direct: reuse.reset_direct,
+        reset_fields: reuse.reset_fields
     }
 }

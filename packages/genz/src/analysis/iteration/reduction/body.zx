@@ -1,0 +1,336 @@
+import { type_id_u64 } from "core/const"
+import binary from "core/expression_table/decode/binary_operator"
+import unary from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator as Op,
+    ExpressionKind as E,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import source from "../../bounds/source"
+import matchOperation from "./operation"
+import { Kind } from "./operation"
+import path from "./path"
+import scope from "./scope"
+import stateMember from "./state_member"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Bound } from "./condition"
+import type { Check, Match } from "./operation"
+
+export { Kind } from "./operation"
+
+export type { Match } from "./operation"
+
+export type Input = {
+    expressions: Expressions,
+    types: Table,
+    proven_bounds: bool[],
+    body: u32,
+    parameter: u32,
+    bound: Bound
+}
+
+export type Output = Match?
+
+export default function (in: Input): Output {
+    const { expressions, types, proven_bounds, body, parameter, bound } = in
+
+    const step = scope({ expressions, id: body, predicate: false })
+
+    if (step.is_null) {
+        return null
+    }
+
+    const aliases = step.aliases
+
+    const check: Check = {
+        expressions,
+        types,
+        proven_bounds,
+        parameter,
+        bound,
+        aliases
+    }
+
+    const result = source({ expressions, aliases, id: step.value }).value
+
+    if (expressions.kinds[result] != E.Object) {
+        return null
+    }
+
+    const start: u64 = expressions.lhs[result]
+    const count: u64 = expressions.rhs[result]
+
+    if (!pureEvaluation(expressions, start, count) || count < 2) {
+        return null
+    }
+
+    if (step.value != result && expressions.kinds[step.value] != E.Reference) {
+        return null
+    }
+
+    const member_scope = { expressions, aliases, parameter }
+    const missing: Match? = null
+
+    const fields = loop({
+        i: 0,
+        matched: missing,
+        valid: true,
+        index: false
+    }, {
+        while: s => s.valid && s.i < count,
+        next: s => {
+            const slot = start + 1 + s.i
+            const field = expressions.extra[slot]
+            const value = expressions.extra[slot + count]
+            const resolved = source({ expressions, aliases, id: value }).value
+            const direct = value == resolved || path([expressions, value])
+
+            if (field == bound.index) {
+                s.index = direct && increment(check, resolved)
+                s.valid = s.index
+            } else if (stateMember({ scope: member_scope, value, field })) {
+                s.valid = true
+            } else if (direct && s.matched.is_null) {
+                s.matched = matchOperation({ check, id: resolved, field })
+                s.valid = s.matched.is_not_null
+            } else {
+                s.valid = false
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (!fields.valid || !fields.index) {
+        return null
+    }
+
+    const matched = fields.matched
+
+    if (matched.is_null) {
+        return null
+    }
+
+    const clean = aliases.every(a => allowed(check, a.value, { result, matched }))
+
+    return clean ? matched : null
+}
+
+function increment(check: Check, id: u32): bool {
+    const { expressions, aliases, bound, parameter } = check
+
+    const member_scope = { expressions, aliases, parameter }
+
+    if (expressions.kinds[id] != E.Binary || expressions.types[id] != type_id_u64) {
+        return false
+    }
+
+    const op = binary(expressions.rhs[id])
+
+    if (op != Op.Add && op != Op.WrapAdd) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const value = expressions.extra[first + 1]
+
+    if (!stateMember({
+        scope: member_scope,
+        value: expressions.extra[first],
+        field: bound.index
+    })) {
+        return false
+    }
+
+    if (
+        - expressions.kinds[value] != E.Integer
+        - and expressions.kinds[value] != E.Reference
+    ) {
+        return false
+    }
+
+    const one = source({ expressions, aliases, id: value }).value
+
+    return (
+        - expressions.kinds[one] == E.Integer
+        - and expressions.lhs[one] == 1
+        - and expressions.rhs[one].is_zero
+    )
+}
+
+function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): bool {
+    const { expressions } = check
+    const { result, matched } = spec
+
+    const kind = expressions.kinds[id]
+
+    const is_literal = match kind {
+        E.Integer => true,
+        E.NegativeInteger => true,
+        E.Float => true,
+        _ => false
+    }
+
+    if (kind == E.Object) {
+        if (id == result) {
+            return true
+        }
+
+        const lhs: u64 = expressions.lhs[id]
+        const count: u64 = expressions.rhs[id]
+
+        if (!pureEvaluation(expressions, lhs, count)) {
+            return false
+        }
+
+        return loop({ i: 0, ok: true }, {
+            while: s => s.ok && s.i < count,
+            next: s => {
+                const val = expressions.extra[lhs + 1 + count + s.i]
+                const vk = expressions.kinds[val]
+                const is_leaf = (
+                    - vk == E.Integer
+                    - or vk == E.NegativeInteger
+                    - or vk == E.Float
+                    - or path([expressions, val])
+                )
+                const is_elementwise = (
+                    - vk == E.ListUpdate
+                    - and matched.kind == Kind.Elementwise
+                    - and val == matched.op_expr
+                )
+                const is_filter_cmp = (
+                    - matched.cmp_expr.is_not_null
+                    - and val == matched.cmp_expr
+                )
+                const is_filter_val = (
+                    - vk == E.Unary
+                    - and matched.kind == Kind.FilterCount
+                    - and val == matched.val_expr
+                )
+                const is_bin_op = (
+                    - increment(check, val)
+                    - or val == matched.op_expr
+                    - or val == matched.val_expr
+                    - or is_filter_cmp
+                )
+                const is_binary = vk == E.Binary && is_bin_op
+
+                s.ok = (
+                    - is_leaf
+                    - or is_elementwise
+                    - or is_binary
+                    - or is_filter_val
+                )
+                s.i += 1
+            },
+            return: s => s.ok
+        })
+    }
+
+    if (kind == E.Binary) {
+        return (
+            - increment(check, id)
+            - or id == matched.op_expr
+            - or id == matched.val_expr
+            - or (matched.cmp_expr.is_not_null && id == matched.cmp_expr)
+        )
+    }
+
+    if (kind == E.ListUpdate) {
+        return matched.kind == Kind.Elementwise && id == matched.op_expr
+    }
+
+    if (kind == E.Index) {
+        return (
+            - id == matched.read_a
+            - or (matched.read_b.is_not_null && id == matched.read_b)
+        )
+    }
+
+    if (kind == E.Unary) {
+        const peeled = loop({ cur: id }, {
+            while: s =>
+                (
+                    - expressions.kinds[s.cur] == E.Unary
+                    - and unary(expressions.rhs[s.cur]) == UnaryOperator.Widen
+                ),
+            next: s => {
+                s.cur = expressions.lhs[s.cur]
+            },
+            return: s => s.cur
+        })
+
+        if (matched.kind == Kind.PopCount) {
+            const popped = (
+                - expressions.kinds[peeled] == E.Unary
+                - and unary(expressions.rhs[peeled]) == UnaryOperator.IntPopCount
+            )
+
+            if (!popped) {
+                return false
+            }
+
+            const elem = source({
+                expressions,
+                aliases: check.aliases,
+                id: expressions.lhs[peeled]
+            }).value
+
+            return elem == matched.read_a
+        }
+
+        if (matched.kind == Kind.FilterCount) {
+            const flag_ok = (
+                - expressions.kinds[peeled] == E.Unary
+                - and unary(expressions.rhs[peeled]) == UnaryOperator.BoolToInt
+            )
+
+            if (!flag_ok || matched.cmp_expr.is_null) {
+                return false
+            }
+
+            const cmp_val = source({
+                expressions,
+                aliases: check.aliases,
+                id: expressions.lhs[peeled]
+            }).value
+
+            return cmp_val == matched.cmp_expr
+        }
+
+        if (matched.kind != Kind.Sum) {
+            return false
+        }
+
+        const elem = source({ expressions, aliases: check.aliases, id: peeled }).value
+
+        return elem == matched.read_a
+    }
+
+    return is_literal || path([expressions, id])
+}
+
+function pureEvaluation(expressions: Expressions, start: u64, count: u64): bool {
+    const eval_count: u64 = expressions.extra[start]
+
+    if (eval_count.is_zero) {
+        return true
+    }
+
+    const vals_start = start + 1 + count
+    const vals = expressions.extra.slice(vals_start, vals_start + count)
+    const eval_start = vals_start + count
+
+    return loop({ j: 0, ok: true }, {
+        while: s => s.ok && s.j < eval_count,
+        next: s => {
+            s.ok = vals.includes(expressions.extra[eval_start + s.j])
+            s.j += 1
+        },
+        return: s => s.ok
+    })
+}

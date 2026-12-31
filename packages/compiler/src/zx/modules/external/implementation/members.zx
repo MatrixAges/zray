@@ -1,17 +1,11 @@
-import validate from "@/zx/frontend/lexer/utf8/validate"
+import validate from "@frontend/lexer/utf8/validate"
 
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "@zx_analysis/semantic/resolving"
 
-export type Input = {
-    member: u8[],
-    span: Span
-}
+export type Input = { member: u8[], span: Span }
 
-export type Output = {
-    members: Span[],
-    diagnostic: Diagnostic
-}
+export type Output = { members: Span[], diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const bytes = in.member
@@ -27,8 +21,8 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index <= current.bytes.length,
         next: current => {
             if (
-                current.index == current.bytes.length ||
-                    current.bytes[current.index] == '.'
+                - current.index == current.bytes.length
+                - or current.bytes[current.index] == '.'
             ) {
                 current.valid = current.index != current.first
 

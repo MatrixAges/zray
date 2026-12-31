@@ -1,0 +1,107 @@
+export default function damerauDistance(a: string, b: string, max_dist: u32): u32 {
+    const raw_a = a.bytes
+    const raw_b = b.bytes
+    const swap = raw_a.length < raw_b.length
+    const s_a = swap ? raw_b : raw_a
+    const s_b = swap ? raw_a : raw_b
+    const la = s_a.length
+    const lb = s_b.length
+    const max_d: u64 = max_dist
+    const too_far: u32 = max_dist == u32.max ? u32.max : max_dist + 1
+
+    if (la - lb > max_d) {
+        return too_far
+    }
+
+    if (lb.is_zero) {
+        return la <= max_d ? la.trunc_u32 : too_far
+    }
+
+    const stride = lb + 1
+    const init_buf: u32[] = Array.filled(stride * 3, 0)
+
+    const base_buf = loop({ j: 0, buf: init_buf }, {
+        while: s => s.j < stride,
+        next: s => {
+            s.buf[stride + s.j] = s.j <= max_d ? s.j.trunc_u32 : too_far
+            s.j += 1
+        },
+        return: s => s.buf
+    })
+
+    return loop({
+        i: 1,
+        o2: 0,
+        o1: stride,
+        o0: stride * 2,
+        buf: base_buf,
+        exceeded: false
+    }, {
+        while: s => s.i <= la && !s.exceeded,
+        next: s => {
+            const first_cost = addOne(s.buf[s.o1], too_far)
+            const ch_a = s_a[s.i - 1]
+
+            s.buf[s.o0] = first_cost
+
+            const filled = loop({ j: 1, row_min: first_cost, buf: s.buf }, {
+                while: p => p.j <= lb,
+                next: p => {
+                    const ch_b = s_b[p.j - 1]
+                    const del_cost = addOne(p.buf[s.o1 + p.j], too_far)
+                    const ins_cost = addOne(p.buf[s.o0 + p.j - 1], too_far)
+                    const diag = p.buf[s.o1 + p.j - 1]
+                    const rep_cost = ch_a == ch_b ? diag : addOne(diag, too_far)
+                    const base_best = min3(del_cost, ins_cost, rep_cost)
+                    const is_trans = (
+                        - s.i > 1
+                        - and p.j > 1
+                        - and ch_a == s_b[p.j - 2]
+                        - and s_a[s.i - 2] == ch_b
+                    )
+                    const best = match is_trans {
+                        true => min2(base_best, addOne(p.buf[s.o2 + p.j - 2], too_far)),
+                        _ => base_best
+                    }
+
+                    p.buf[s.o0 + p.j] = best
+
+                    if (best < p.row_min) {
+                        p.row_min = best
+                    }
+
+                    p.j += 1
+                },
+                return: p => ({ buf: p.buf, row_min: p.row_min })
+            })
+
+            s.buf = filled.buf
+
+            if (filled.row_min > max_dist) {
+                s.exceeded = true
+            } else {
+                const old_o2 = s.o2
+
+                s.o2 = s.o1
+                s.o1 = s.o0
+                s.o0 = old_o2
+                s.i += 1
+            }
+        },
+        return: s => s.exceeded ? too_far : s.buf[s.o1 + lb]
+    })
+}
+
+function addOne(val: u32, cap: u32): u32 {
+    return val >= cap ? cap : val + 1
+}
+
+function min2(a: u32, b: u32): u32 {
+    return a < b ? a : b
+}
+
+function min3(a: u32, b: u32, c: u32): u32 {
+    const ab = a < b ? a : b
+
+    return ab < c ? ab : c
+}

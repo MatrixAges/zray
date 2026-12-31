@@ -18,8 +18,10 @@ export type Input = {
     records: bool[],
     visible: bool[],
     element_storage: bool[],
+    state_elements: bool[],
     expressions: Expressions,
-    roots: u32[]
+    roots: u32[],
+    fresh_functions?: bool[]
 }
 
 export type Output = u32[]
@@ -53,25 +55,34 @@ export default function (in: Input): Output {
 
                 const not_pop = operation != CollectionKind.Pop
 
+                const inline_rows =
+                    inlineRows(in.element_storage, in.state_elements, list)
+
                 const list_object = (
                     - is_list
                     - and not_pop
-                    - and in.element_storage[list]
+                    - and inline_rows
                     - and current.records[index]
                 )
 
                 if (
-                    list_object && kind(current.types.kinds[index]) == Kind.Object
+                    - list_object
+                    - and kind(current.types.kinds[index]) == Kind.Object
                 ) {
-                    const is_push =
-                        operation == CollectionKind.Push ||
-                        operation == CollectionKind.AppendAssumeCapacity ||
-                        operation == CollectionKind.Append
+                    const is_push = (
+                        - operation == CollectionKind.Push
+                        - or operation == CollectionKind.AppendAssumeCapacity
+                        - or operation == CollectionKind.Append
+                    )
 
-                    const reused = !is_push || !fresh({
-                        expressions,
-                        id: expressions.extra[first + 2]
-                    })
+                    const reused = match is_push {
+                        false => true,
+                        _ => !fresh({
+                            expressions,
+                            id: expressions.extra[first + 2],
+                            fresh_functions: in.fresh_functions
+                        })
+                    }
 
                     if (reused) {
                         current.roots = current.roots.push(child).value
@@ -105,8 +116,10 @@ export default function (in: Input): Output {
                 const index: u64 = child
 
                 const object_type = match {
-                    in.element_storage[list] && current.records[index] =>
-                        kind(current.types.kinds[index]) == Kind.Object,
+                    (
+                        - inlineRows(in.element_storage, in.state_elements, list)
+                        - and current.records[index]
+                    ) => kind(current.types.kinds[index]) == Kind.Object,
                     _ => false
                 }
 
@@ -115,7 +128,8 @@ export default function (in: Input): Output {
 
                     if (!fresh({
                         expressions: current.expressions,
-                        id: current.expressions.extra[lhs_base + 1]
+                        id: current.expressions.extra[lhs_base + 1],
+                        fresh_functions: in.fresh_functions
                     })) {
                         current.roots = current.roots.push(child).value
                     }
@@ -158,22 +172,29 @@ export default function (in: Input): Output {
                 }
                 const index: u64 = child
 
-                const target_record =
-                    in.element_storage[output_list] &&
-                    current.records[index] &&
-                    kind(current.types.kinds[index]) == Kind.Object
+                const has_inline_rows =
+                    inlineRows(in.element_storage, in.state_elements, output_list)
+
+                const target_record = (
+                    - has_inline_rows
+                    - and current.records[index]
+                    - and kind(current.types.kinds[index]) == Kind.Object
+                )
 
                 if (target_record) {
                     const is_filter = operation == TransformKind.Filter
 
-                    const valid_operation =
-                        operation == TransformKind.Sort && in.visible[index]
+                    const valid_operation = (
+                        - operation == TransformKind.Sort
+                        - and in.visible[index]
+                    )
 
                     const reused = match {
                         is_filter || valid_operation => true,
                         operation == TransformKind.Map => !fresh({
                             expressions,
-                            id: body
+                            id: body,
+                            fresh_functions: in.fresh_functions
                         }),
                         _ => false
                     }
@@ -189,10 +210,7 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    return loop({
-        roots: transforms,
-        index: 0
-    }, {
+    return loop({ roots: transforms, index: 0 }, {
         while: current => current.index < in.expressions.kinds.length,
         next: current => {
             const expressions = in.expressions
@@ -201,24 +219,23 @@ export default function (in: Input): Output {
                 const list: u64 = expressions.types[current.index]
                 const child = in.types.first[list]
                 const index: u64 = child
-                const record =
-                    in.element_storage[list] &&
-                    in.records[index] &&
-                    kind(in.types.kinds[index]) == Kind.Object
+                const record = (
+                    - inlineRows(in.element_storage, in.state_elements, list)
+                    - and in.records[index]
+                    - and kind(in.types.kinds[index]) == Kind.Object
+                )
 
                 if (record) {
                     const first: u64 = expressions.lhs[current.index]
                     const end =
                         first + expressions.rhs[current.index]
-                    const reused = loop({
-                        index: first,
-                        found: false
-                    }, {
+                    const reused = loop({ index: first, found: false }, {
                         while: item => !item.found && item.index < end,
                         next: item => {
                             item.found = !fresh({
                                 expressions,
-                                id: expressions.extra[item.index]
+                                id: expressions.extra[item.index],
+                                fresh_functions: in.fresh_functions
                             })
                             item.index += 1
                         },
@@ -235,4 +252,11 @@ export default function (in: Input): Output {
         },
         return: current => current.roots
     })
+}
+
+function inlineRows(element_storage: bool[], state_elements: bool[], list: u64): bool {
+    return (
+        - element_storage[list]
+        - and !(list < state_elements.length && state_elements[list])
+    )
 }

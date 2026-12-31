@@ -24,8 +24,10 @@ export default function (in: Input): Output {
         while: state => state.scanning || state.index < state.types.kinds.length,
         next: state => {
             if (state.scanning) {
-                const more_fields = state.pos < state.end &&
-                    (!state.found || !state.forward)
+                const more_fields = (
+                    - state.pos < state.end
+                    - and (!state.found || !state.forward)
+                )
 
                 if (more_fields) {
                     const id = match {
@@ -124,8 +126,10 @@ export default function (in: Input): Output {
                 if (!cur.values[cur.index]) {
                     const target = kind(cur.types.kinds[cur.index])
                     const first: u64 = cur.types.first[cur.index]
-                    const product =
-                        target == Kind.Object || target == Kind.Tuple
+                    const product = (
+                        - target == Kind.Object
+                        - or target == Kind.Tuple
+                    )
 
                     if (product) {
                         cur.scanning = true

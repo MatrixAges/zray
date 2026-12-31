@@ -8,21 +8,14 @@
     <Loop on={$in.index < $in.graph.surfaces.length}>
         <Call
             module="prepare"
-            in={{
-                ...$in,
-                index: 0
-            }}
+            in={{ ...$in, index: 0 }}
         />
     </Loop>
 
     <Loop on={$in.diagnostic.is_null && $in.index < $in.graph.surfaces.length}>
         <Call
             module="publish"
-            in={{
-                ...$ctx.prepare,
-                index: 0,
-                plans: []
-            }}
+            in={{ ...$ctx.prepare, index: 0, plans: [] }}
         />
     </Loop>
 

@@ -1,0 +1,152 @@
+import copyLeaf from "./copy_leaf"
+import { none_node } from "./model"
+import rebuildPath from "./rebuild_path"
+import releaseLeaf from "./release_leaf"
+import releaseNode from "./release_node"
+
+import type { VecBatch, VecTriePool } from "./model"
+
+export default function popMut<T>(mut pool: VecTriePool<T>, mut batch: VecBatch): T? {
+    if (batch.len.is_zero) {
+        return null
+    }
+
+    if (batch.len == 1) {
+        const t64: u64 = batch.tail
+        const val = pool.leaf_vals[t64 << 5]
+
+        releaseLeaf(pool, batch.tail)
+
+        batch.root = none_node
+        batch.tail = none_node
+        batch.len = 0
+        batch.shift = 5
+
+        return val
+    }
+
+    const last_idx = batch.len - 1
+    const tail_slot: u64 = last_idx & 31
+
+    if (tail_slot.is_zero) {
+        const t64: u64 = batch.tail
+        const val = pool.leaf_vals[t64 << 5]
+
+        releaseLeaf(pool, batch.tail)
+
+        const prev_idx = batch.len - 2
+        const next_tail = extractRightmostTail(pool, batch, prev_idx)
+
+        batch.tail = next_tail
+        batch.len = last_idx
+
+        return val
+    }
+
+    const t64: u64 = batch.tail
+    const val = pool.leaf_vals[(t64 << 5) + tail_slot]
+    const owned = pool.leaf_rc[batch.tail] == 1 && pool.leaf_tx[batch.tail] == batch.tx
+
+    if (owned) {
+        pool.leaf_vals[(t64 << 5) + tail_slot] = null
+    } else {
+        const new_tail = copyLeaf(pool, batch.tail, batch.tx)
+        const nt64: u64 = new_tail
+
+        pool.leaf_vals[(nt64 << 5) + tail_slot] = null
+
+        releaseLeaf(pool, batch.tail)
+
+        batch.tail = new_tail
+    }
+
+    batch.len = last_idx
+
+    return val
+}
+
+function extractRightmostTail<T>(
+    mut pool: VecTriePool<T>,
+    mut batch: VecBatch,
+    idx: u32
+): u32 {
+    const nodes: u32[] = Array.withCapacity(8)
+    const levels: u32[] = Array.withCapacity(8)
+    const slots: u32[] = Array.withCapacity(8)
+
+    const res = loop({
+        cur: batch.root,
+        level: batch.shift,
+        extracted: none_node,
+        done: false,
+        nodes,
+        levels,
+        slots
+    }, {
+        while: st => !st.done,
+        next: st => {
+            const c64: u64 = st.cur
+            const slot: u32 = (idx >> st.level) & 31
+
+            st.nodes = st.nodes.appendAssumeCapacity(st.cur)
+            st.levels = st.levels.appendAssumeCapacity(st.level)
+            st.slots = st.slots.appendAssumeCapacity(slot)
+
+            const ch = pool.branch_children[(c64 << 5) + slot]
+
+            if (st.level == 5) {
+                st.extracted = ch
+                st.done = true
+            } else {
+                st.cur = ch
+                st.level -= 5
+            }
+        },
+        return: st => st
+    })
+
+    pool.leaf_rc[res.extracted] += 1
+
+    rebuildPath(
+        pool,
+        batch,
+        { nodes: res.nodes, levels: res.levels, slots: res.slots },
+        { initial_child: none_node, collapse_empty: true }
+    )
+
+    collapseRoot(pool, batch)
+
+    return res.extracted
+}
+
+function collapseRoot<T>(mut pool: VecTriePool<T>, mut batch: VecBatch): void {
+    loop({ done: false }, {
+        while: st => !st.done,
+        next: st => {
+            const can_collapse = (
+                - batch.shift > 5
+                - and batch.root != none_node
+            )
+
+            if (!can_collapse) {
+                st.done = true
+            } else {
+                const r64: u64 = batch.root
+                const slot1 = pool.branch_children[(r64 << 5) + 1]
+
+                if (slot1 == none_node) {
+                    const child0 = pool.branch_children[r64 << 5]
+                    const old_root = batch.root
+                    const old_shift = batch.shift
+
+                    pool.branch_rc[child0] += 1
+                    batch.root = child0
+                    batch.shift -= 5
+                    releaseNode(pool, old_root, old_shift)
+                } else {
+                    st.done = true
+                }
+            }
+        }
+    })
+}

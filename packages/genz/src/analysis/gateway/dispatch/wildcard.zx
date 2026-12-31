@@ -1,4 +1,4 @@
-import { result } from "@/ast/statements/builder"
+import { result } from "@ast/statements/builder"
 
 import service from "./call_service"
 
@@ -17,10 +17,7 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...called.state,
-            statements: result({
-                state: called.state.statements,
-                value: called.id
-            })
+            statements: result({ state: called.state.statements, value: called.id })
         }
     }
 }

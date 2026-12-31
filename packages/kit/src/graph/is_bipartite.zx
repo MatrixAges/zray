@@ -1,0 +1,169 @@
+import type { BipartiteResult, CsrGraph } from "./model"
+
+export default function isBipartite(csr: CsrGraph): BipartiteResult {
+    if (csr.node_count.is_zero) {
+        return { is_bipartite: true, color: [] }
+    }
+
+    if (csr.directed) {
+        const sym = buildUndirectedView(csr)
+
+        return checkBipartite(sym.offsets, sym.targets)
+    }
+
+    return checkBipartite(csr.offsets, csr.targets)
+}
+
+function buildUndirectedView(csr: CsrGraph): { offsets: u32[], targets: u32[] } {
+    const n: u64 = csr.node_count
+    const counts_init: u32[] = Array.filled(n, 0)
+    const offsets_init: u32[] = Array.filled(n + 1, 0)
+
+    const counts = loop({
+        u: 0,
+        e: csr.offsets[0],
+        counts: counts_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = csr.targets[s.e]
+
+                s.counts[s.u] += 1
+
+                if (v != s.u) {
+                    s.counts[v] += 1
+                }
+
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => s.counts
+    })
+
+    const acc_zero: u32 = 0
+
+    const prefix = loop({
+        i: 0,
+        acc: acc_zero,
+        counts,
+        offsets: offsets_init
+    }, {
+        while: s => s.i <= n,
+        next: s => {
+            if (s.i < n) {
+                const c = s.counts[s.i]
+
+                s.counts[s.i] = s.acc
+                s.offsets[s.i] = s.acc
+                s.acc += c
+            } else {
+                s.offsets[n] = s.acc
+            }
+
+            s.i += 1
+        },
+        return: s => ({ counts: s.counts, offsets: s.offsets, total: s.acc })
+    })
+
+    const targets_init: u32[] = Array.filled(prefix.total, 0)
+
+    return loop({
+        u: 0,
+        e: csr.offsets[0],
+        cursor: prefix.counts,
+        targets: targets_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = csr.targets[s.e]
+                const pos = s.cursor[s.u]
+
+                s.targets[pos] = v
+                s.cursor[s.u] = pos + 1
+
+                if (v != s.u) {
+                    const rpos = s.cursor[v]
+
+                    s.targets[rpos] = s.u.trunc_u32
+                    s.cursor[v] = rpos + 1
+                }
+
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => ({ offsets: prefix.offsets, targets: s.targets })
+    })
+}
+
+function checkBipartite(offsets: u32[], targets: u32[]): BipartiteResult {
+    const n = offsets.length - 1
+    const color_init: u8[] = Array.filled(n, 0)
+    const queue_init: u32[] = Array.withCapacity(n)
+
+    return loop({
+        start: 0,
+        head: 0,
+        edge: 0,
+        edge_end: 0,
+        ok: true,
+        color: color_init,
+        queue: queue_init
+    }, {
+        while: s => {
+            const more_edges = s.edge < s.edge_end || s.head < s.queue.length
+            const more_work = more_edges || s.start < n
+
+            return s.ok && more_work
+        },
+        next: s => {
+            if (s.edge < s.edge_end) {
+                const u = s.queue[s.head - 1]
+                const v = targets[s.edge]
+                const cur_color = s.color[u]
+
+                s.edge += 1
+
+                if (s.color[v].is_zero) {
+                    s.color[v] = cur_color == 1 ? 2 : 1
+                    s.queue = s.queue.appendAssumeCapacity(v)
+                } else if (s.color[v] == cur_color) {
+                    s.ok = false
+                }
+            } else if (s.head < s.queue.length) {
+                const u = s.queue[s.head]
+
+                s.head += 1
+                s.edge = offsets[u]
+                s.edge_end = offsets[u + 1]
+            } else {
+                const node = s.start.trunc_u32
+
+                s.start += 1
+
+                if (s.color[node].is_zero) {
+                    s.color[node] = 1
+                    s.queue = s.queue.appendAssumeCapacity(node)
+                }
+            }
+        },
+        return: s => ({ is_bipartite: s.ok, color: s.color })
+    })
+}

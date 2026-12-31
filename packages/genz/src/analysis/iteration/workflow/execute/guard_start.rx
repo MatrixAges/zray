@@ -6,27 +6,31 @@
 
     <Call
         fn="@/analysis/statements/rows.collectAstSpans"
-        in={[
-            $in[0].body.writer,
-            [],
-            [],
-            $in[1].parts,
-            $in[1].last,
-            false,
-            false
-        ]}
+        in={{
+            emit: $in[0].body.emit,
+            starts: [],
+            counts: [],
+            parts: $in[1].parts,
+            last: $in[1].last,
+            at_tail: false,
+            declarations: false
+        }}
     />
 
     <Call
         fn="continuation/make_guard_finish"
         in={{
-            source: $in[0],
-            span: $ctx.collectAstSpans
+            source: {
+                ...$in[0].omit("body"),
+                body: $in[0].body.omit("emit")
+            },
+            span: $ctx.collectAstSpans.span
         }}
     />
 
     <Return
         value={{
+            emit: $ctx.collectAstSpans.emit,
             next: {
                 guard_name: $in[0].name,
                 child: {

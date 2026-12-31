@@ -1,23 +1,13 @@
 import type { BatchFailure } from "std:child_process"
 
-export type Input = {
-    pending: u32[],
-    failures: BatchFailure?[]
-}
+export type Input = { pending: u32[], failures: BatchFailure?[] }
 
-export type Output = {
-    failed: bool,
-    completed: u32[]
-}
+export type Output = { failed: bool, completed: u32[] }
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        position: 0,
-        failed: false,
-        completed: empty
-    }, {
+    return loop({ position: 0, failed: false, completed: empty }, {
         while: state => state.position < in.pending.length,
         next: state => {
             const position = state.position
@@ -30,9 +20,6 @@ export default function (in: Input): Output {
 
             state.position += 1
         },
-        return: state => ({
-            failed: state.failed,
-            completed: state.completed
-        })
+        return: state => ({ failed: state.failed, completed: state.completed })
     })
 }

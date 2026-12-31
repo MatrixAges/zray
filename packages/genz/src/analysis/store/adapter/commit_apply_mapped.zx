@@ -102,10 +102,7 @@ export default function (in: Input): Output {
         }
     ]
 
-    return loop({
-        pos: 0,
-        cur: in
-    }, {
+    return loop({ pos: 0, cur: in }, {
         while: c => c.pos < specs.length,
         next: c => {
             c.cur = emitForward(c.cur, specs[c.pos])
@@ -115,17 +112,10 @@ export default function (in: Input): Output {
     })
 }
 
-function makeIds(state: State, names: u8[][]): {
-    state: State,
-    ids: u32[]
-} {
+function makeIds(state: State, names: u8[][]): { state: State, ids: u32[] } {
     const empty: u32[] = []
 
-    return loop({
-        pos: 0,
-        st: state,
-        ids: empty
-    }, {
+    return loop({ pos: 0, st: state, ids: empty }, {
         while: cur => cur.pos < names.length,
         next: cur => {
             const node = identifier({
@@ -137,10 +127,7 @@ function makeIds(state: State, names: u8[][]): {
             cur.ids = cur.ids.push(node.id).value
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.st,
-            ids: cur.ids
-        })
+        return: cur => ({ state: cur.st, ids: cur.ids })
     })
 }
 
@@ -150,15 +137,8 @@ function emitForward(input: Output, spec: ForwardSpec): Output {
         mapping: input.state.source.mapping
     })
 
-    const ct_map = comptimeValue({
-        state: mapped.state,
-        value: mapped.id
-    })
-
-    const self_id = identifier({
-        state: ct_map.state,
-        name: self_name.bytes
-    })
+    const ct_map = comptimeValue({ state: mapped.state, value: mapped.id })
+    const self_id = identifier({ state: ct_map.state, name: self_name.bytes })
 
     const parent = field({
         state: self_id.state,
@@ -166,15 +146,8 @@ function emitForward(input: Output, spec: ForwardSpec): Output {
         name: parent_name.bytes
     })
 
-    const any_t = primitive({
-        state: parent.state,
-        value: P.Anytype
-    })
-
-    const bool_t = primitive({
-        state: any_t.state,
-        value: P.Bool
-    })
+    const any_t = primitive({ state: parent.state, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
     const names = makeIds(bool_t.state, spec.extra_names)
     const args_init: u32[] = [ct_map.id]
@@ -208,10 +181,7 @@ function emitForward(input: Output, spec: ForwardSpec): Output {
     })
 
     return appendMethod({
-        input: {
-            ...input,
-            state.context: names.state
-        },
+        input: { ...input, state.context: names.state },
         name: spec.method_key.bytes,
         target: parent.id,
         path: [spec.method_key],

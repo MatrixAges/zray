@@ -1,9 +1,6 @@
 import bytes from "std:bytes"
 
-export type Input = {
-    earlier: string[],
-    current: string[]
-}
+export type Input = { earlier: string[], current: string[] }
 
 export type Output = bool
 
@@ -12,10 +9,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        position: 0,
-        equal: true
-    }, {
+    return loop({ position: 0, equal: true }, {
         while: state => state.equal && state.position < in.earlier.length,
         next: state => {
             const position = state.position

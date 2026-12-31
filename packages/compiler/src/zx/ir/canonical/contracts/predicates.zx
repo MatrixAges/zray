@@ -16,18 +16,18 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.program.contracts.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.program.contracts.kinds.length
+            ),
         next: current => {
             const kind = current.program.contracts.kinds[current.index]
+            const bad_order = kind == ContractKind.Requires && current.has_ensures
 
-            current.valid =
-                !(
-                    kind == ContractKind.Requires && current.has_ensures
-                ) &&
-                predicate({
-                    program: current.program,
-                    index: current.index
-                })
+            current.valid = match {
+                bad_order => false,
+                _ => predicate({ program: current.program, index: current.index })
+            }
             current.has_ensures = current.has_ensures || kind == ContractKind.Ensures
             current.index += 1
         },

@@ -2,40 +2,22 @@ import { get } from "core/bytes/index"
 
 import type { Index } from "core/bytes/index"
 
-export type Input = {
-    index: Index,
-    member?: u8[]
-}
+export type Input = { index: Index, member?: u8[] }
 
-export type Output = {
-    whole: bool,
-    target?: u64
-}
+export type Output = { whole: bool, target?: u64 }
 
 export default function (in: Input): Output {
     const { index, member } = in
 
     if (member.is_null) {
-        return {
-            whole: true,
-            target: null
-        }
+        return { whole: true, target: null }
     }
 
-    const found = get({
-        index,
-        key: member
-    })
+    const found = get({ index, key: member })
 
     if (found.is_null) {
-        return {
-            whole: false,
-            target: null
-        }
+        return { whole: false, target: null }
     }
 
-    return {
-        whole: false,
-        target: found
-    }
+    return { whole: false, target: found }
 }

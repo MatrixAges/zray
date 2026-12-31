@@ -10,7 +10,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             .root_source_file = b.path("tests/standard/bytes_scan/compile.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
         }),
     });
@@ -59,6 +59,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     const memory = b.createModule(.{
         .root_source_file = b.path("../core/src/memory/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    memory.addAnonymousImport("column_transfer_impl", .{
+        .root_source_file = b.path("../core/src/memory/column_transfer.zig"),
         .target = target,
         .optimize = optimize,
     });

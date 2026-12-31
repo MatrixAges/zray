@@ -1,6 +1,6 @@
 import locationOf from "./location"
 
-import type { Layout } from "@/rx/syntax/tree/layout"
+import type { Layout } from "@rx_syntax/tree/layout"
 import type { Gateway as Output } from "./model"
 
 export type Input = [
@@ -24,13 +24,6 @@ export default function (in: Input): Output {
         owner,
         routes: [],
         service_routes: [],
-        failure: {
-            location: locationOf([
-                node,
-                key,
-                layout
-            ]),
-            message
-        }
+        failure: { location: locationOf([node, key, layout]), message }
     }
 }

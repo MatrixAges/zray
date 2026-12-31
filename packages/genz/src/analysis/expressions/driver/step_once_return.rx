@@ -1,0 +1,67 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="model" as="D" />
+
+    <Args
+        in={{
+            state: D.DriverState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody
+        }}
+        out={D.DriverState}
+    />
+
+    <Call
+        fn="handle_return_fast"
+        in={{
+            lower: $in.state.emit.lower,
+            frames: $in.state.frames,
+            next: $in.state.next
+        }}
+    />
+
+    <If on={$ctx.handle_return_fast.handled}>
+        <Return
+            value={{
+                emit: {
+                    log: $in.state.emit.log,
+                    cache: $in.state.emit.cache,
+                    lower: $ctx.handle_return_fast.lower
+                },
+                frames: $ctx.handle_return_fast.frames,
+                next: $ctx.handle_return_fast.next,
+                running: $ctx.handle_return_fast.running,
+                result_value: $ctx.handle_return_fast.result_value,
+                result_receipt: $ctx.handle_return_fast.result_receipt
+            }}
+        />
+
+        <Else>
+            <Call
+                fn="handle_return"
+                in={{
+                    lower: $ctx.handle_return_fast.lower,
+                    frames: $ctx.handle_return_fast.frames,
+                    next: $ctx.handle_return_fast.next,
+                    program: $in.program,
+                    body: $in.body
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: {
+                        log: $in.state.emit.log,
+                        cache: $in.state.emit.cache,
+                        lower: $ctx.handle_return.lower
+                    },
+                    frames: $ctx.handle_return.frames,
+                    next: $ctx.handle_return.next,
+                    running: $ctx.handle_return.running,
+                    result_value: $ctx.handle_return.result_value,
+                    result_receipt: $ctx.handle_return.result_receipt
+                }}
+            />
+        </Else>
+    </If>
+</Module>

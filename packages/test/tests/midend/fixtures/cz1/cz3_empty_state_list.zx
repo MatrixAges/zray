@@ -1,0 +1,22 @@
+export type Input = u64
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    return build(in)
+}
+
+function build(n: u64): u64[] {
+    if (n.is_zero) {
+        return []
+    }
+
+    return loop({ i: 0, items: [] }, {
+        while: s => s.i < n,
+        next: s => {
+            s.items = s.items.push(s.i).value
+            s.i += 1
+        },
+        return: s => s.items
+    })
+}

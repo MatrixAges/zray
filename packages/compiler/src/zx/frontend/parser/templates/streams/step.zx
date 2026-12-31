@@ -3,31 +3,19 @@ import feed from "./feed"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    byte: u8
-}
+export type Input = { state: State, byte: u8 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const routed = event(event({
-        ...in.state,
-        skip: false
-    }))
+    const routed = event(event({ ...in.state, skip: false }))
 
     const next = match {
-        routed.active.present && !routed.skip => feed({
-            state: routed,
-            byte: in.byte
-        }),
+        routed.active.present && !routed.skip => feed({ state: routed, byte: in.byte }),
         _ => routed
     }
 
     const offset = next.offset + 1
 
-    return {
-        ...next,
-        offset: offset
-    }
+    return { ...next, offset: offset }
 }

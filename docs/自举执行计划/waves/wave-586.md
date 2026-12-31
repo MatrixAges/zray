@@ -1,0 +1,8 @@
+# Wave 586: 完成 `BT-7` 纯 ZX `Tape` 属性测试、SIMD 标量差分对拍与有限状态机探索套件
+
+**结论**：完成 `BT-7`（`--wave-gate`，零编译器/语言改动、零 prod Zig 增量、免重编 `stage0`）：在 `packages/test/src/verify/` 以 100% 纯 ZX/RX 落地字节带 `Tape`、四阶段 ShortLex 缩减器、`bt1_<base32>` 回放令牌与 `--replay` 重放、BFS 有限状态机探索器 `Explore`/`ReachTracker`/`breaks` 变异门禁，并在 5 个标准库测试目录落地独立标量参考实现与 SIMD 热路径差分对拍套件，接入 `zig build test-verify`。
+
+- **指标**：`PROD_ZIG=+0/-0`、`SEED_NET=+0`、新增 72 个纯 ZX/RX 模块与测试文件、`AUDIT=PASS PLAN=OK GATE=wave`、`REPO_RULES=PASS`。
+- **纯 ZX 验证库（`packages/test/src/verify/`）**：落地 `tape/`（`fromBytes`/`fromSeed`/`drawU8`/`drawU64`/`uintRange`/`drawBool`/`drawBytes`/`drawAscii`/`drawUtf8`/`boundaryLength`、`bt1_<base32>` 编解码与 `parseReplayArg`、分块删减/归零/二分/邻交换四阶段 ShortLex 缩减器）、`fsm/`（BFS `Explore`、`ReachTracker`、`breaks` 变异报告）、`compare/` 及两大自测套件（`tape_suite` 验证缩减至精确最小值 `[3, 1]` 与 CLI `--replay` 原样复现；`fsm_suite` 穷举检验多 slice `*.state.zx` 原子提交模型与 HTTP/1.1 网关 CL+TE 走私防护状态机，且两个故意注入 bug 的变异体均被 `Explore` 抓获）。
+- **5 套 SIMD vs 标量参考差分套件**：在 `packages/test/tests/standard/{bytes_scan,json,csv,compress,regex}/diff/` 配对独立纯 ZX 标量参考实现（逐字节扫描、RFC 3629 UTF-8/JSON 压缩、RFC 4180 CSV 状态机、逐比特 CRC32/Adler32 + Raw/Zlib/Gzip 往返、Thompson NFA 位图匹配器），强制覆盖 `0/1/15/16/31/32/63/64/65/128/129` 矢量边界与随机 `Tape`，全部附带 `ReachTracker` 与 `breaks` 故障注入+缩减+`bt1_` 令牌检验。
+- **验证**：`cd packages/test && zig build test-verify -Dstage0=...` 8/8 全部编为原生二进制实跑通过（41.6s，含 `tape_suite` 与 `diff_bytes_scan` CLI `--replay bt1_...` 重放）、`pnpm run format:check`、`pnpm run test:rules` (53/53)、`check_repo_rules.py` 与 `audit_wave.py` 全绿；计划 [plan-586.md](../plans/plan-586.md)，pinned `stage0` 见 [HANDOFF.md](../HANDOFF.md)。

@@ -14,16 +14,8 @@ export default function (in: Input): Output {
     return bytes.join(
         "",
         [
-            names({
-                values: in.types.field_names,
-                first,
-                count
-            }),
-            ids({
-                values: in.types.field_types,
-                first,
-                count
-            }),
+            names({ values: in.types.field_names, first, count }),
+            ids({ values: in.types.field_types, first, count }),
             bytes.encodeU64Le(count)
         ]
     )

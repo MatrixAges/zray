@@ -12,10 +12,7 @@ export type Input = Request
 
 export type Output = Response
 
-export type Range = {
-    first: u64,
-    end: u64
-}
+export type Range = { first: u64, end: u64 }
 
 export default function (in: Input): Output {
     return match in {
@@ -82,10 +79,7 @@ function checkInit(req: CheckInitRequest): bool {
         "output_kind"
     )
 
-    return !impure(calls, {
-        first: 0,
-        end: req.expr_kinds.length
-    }, null)
+    return !impure(calls, { first: 0, end: req.expr_kinds.length }, null)
 }
 
 function checkMemo(req: CheckMemoRequest): bool {
@@ -102,10 +96,10 @@ function checkMemo(req: CheckMemoRequest): bool {
         next: st => {
             const kind = req.stmt_kinds[st.pos]
             const pl = req.stmt_payloads[st.pos]
-            const value: u32? = match {
-                kind == req.destructure_tag => req.destructure_values[pl],
-                kind == req.evaluate_tag => req.evaluations[pl],
-                kind == req.constant_tag => req.constant_values[pl],
+            const value: u32? = match kind {
+                req.destructure_tag => req.destructure_values[pl],
+                req.evaluate_tag => req.evaluations[pl],
+                req.constant_tag => req.constant_values[pl],
                 _ => null
             }
 
@@ -150,20 +144,13 @@ function checkMemo(req: CheckMemoRequest): bool {
         "ext_proc"
     )
 
-    return impure(calls, {
-        first: range.first,
-        end: range.end
-    }, req)
+    return impure(calls, { first: range.first, end: range.end }, req)
 }
 
 function impure(calls: Calls, range: Range, memo: CheckMemoRequest?): bool {
     const empty: u32[] = []
 
-    const roots = loop({
-        pos: range.first,
-        ids: empty,
-        dirty: false
-    }, {
+    const roots = loop({ pos: range.first, ids: empty, dirty: false }, {
         while: st => !st.dirty && st.pos < range.end,
         next: st => {
             const kind = calls.expr_kinds[st.pos]
@@ -221,10 +208,7 @@ function hasIoOrProc(calls: Calls, roots: u32[]): bool {
                     const first: u64 = calls.fn_callee_starts[fid]
                     const end = first + calls.fn_callee_counts[fid]
 
-                    st.queue = loop({
-                        pos: first,
-                        ids: st.queue
-                    }, {
+                    st.queue = loop({ pos: first, ids: st.queue }, {
                         while: q => q.pos < end,
                         next: q => {
                             const child = calls.fn_callee_ids[q.pos]

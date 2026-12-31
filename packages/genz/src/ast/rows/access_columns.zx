@@ -4,10 +4,7 @@ import emptyForms from "../expressions/forms/empty"
 import type { AstAccessRows } from "ast_rows"
 import type { Columns } from "./expression_columns"
 
-export type Input = {
-    rows: AstAccessRows,
-    arguments: u32[][]
-}
+export type Input = { rows: AstAccessRows, arguments: u32[][] }
 
 export type Output = Columns
 
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
         },
         forms: match {
             rows.optional_unwrap.is_empty => null,
-            _ => {
-                ...emptyForms({}),
-                optional_unwrap: rows.optional_unwrap
-            }
+            _ => { ...emptyForms({}), optional_unwrap: rows.optional_unwrap }
         }
     }
 }

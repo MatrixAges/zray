@@ -1,7 +1,7 @@
 import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../../model"
 import type { Interval } from "./interval_model"
 
@@ -13,10 +13,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    intervals: Interval[]
-}
+export type Output = { state: Prepared, intervals: Interval[] }
 
 export default function (in: Input): Output {
     const exprs = in.state.local.expressions
@@ -25,13 +22,15 @@ export default function (in: Input): Output {
     const lo_kind = exprs.kinds[lo_idx]
     const hi_kind = exprs.kinds[hi_idx]
 
-    const lo_int =
-        lo_kind == ExpressionKind.Integer ||
-        lo_kind == ExpressionKind.NegativeInteger
+    const lo_int = (
+        - lo_kind == ExpressionKind.Integer
+        - or lo_kind == ExpressionKind.NegativeInteger
+    )
 
-    const hi_int =
-        hi_kind == ExpressionKind.Integer ||
-        hi_kind == ExpressionKind.NegativeInteger
+    const hi_int = (
+        - hi_kind == ExpressionKind.Integer
+        - or hi_kind == ExpressionKind.NegativeInteger
+    )
 
     if (!lo_int || !hi_int) {
         return {
@@ -143,8 +142,5 @@ export default function (in: Input): Output {
         hi_mag
     }
 
-    return {
-        state: in.state,
-        intervals: in.intervals.push(entry).value
-    }
+    return { state: in.state, intervals: in.intervals.push(entry).value }
 }

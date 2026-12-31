@@ -1,0 +1,16 @@
+import type { LowerState } from "@/analysis/lower_state"
+import type { SpliceSource } from "^expressions/read"
+
+export type Input = LowerState
+
+export type Output = SpliceSource
+
+export default function (in: Input): Output {
+    if (in.iteration_stack.is_empty) {
+        return { regular: in.cache, iteration: null }
+    }
+
+    const top = in.iteration_stack[in.iteration_stack.length - 1]
+
+    return { regular: in.cache, iteration: top.cache }
+}

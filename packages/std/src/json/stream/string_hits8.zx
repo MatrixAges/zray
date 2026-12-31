@@ -1,0 +1,13 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function stringHits8(in: Input): Output {
+    const q = in ^ 0x2222222222222222
+    const s = in ^ 0x5c5c5c5c5c5c5c5c
+    const quotes = (q -% 0x0101010101010101) & ~q
+    const slashes = (s -% 0x0101010101010101) & ~s
+    const controls = (in -% 0x2020202020202020) & ~in
+
+    return (quotes | slashes | controls | in) & 0x8080808080808080
+}

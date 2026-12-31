@@ -32,18 +32,12 @@ export default function (in: Input): Output {
     })
 
     return {
-        expressions: {
-            ...in.expressions,
-            ...module_type.table
-        },
+        expressions: { ...in.expressions, ...module_type.table },
         functions: in.functions,
         aliases: in.aliases,
         roots: root.table,
         fields: in.source.fields,
-        statements: {
-            tags: [StatementsKind.UnreachableStmt],
-            offsets: [0]
-        },
+        statements: { tags: [StatementsKind.UnreachableStmt], offsets: [0] },
         valid: in.valid && module_type.valid && root.valid
     }
 }

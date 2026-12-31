@@ -14,11 +14,7 @@ import {
 } from "./const"
 import { forbidden_character, invalid_utf8 } from "./diagnostic/const"
 
-export type State = {
-    valid: bool,
-    first: u8,
-    second: u8
-}
+export type State = { valid: bool, first: u8, second: u8 }
 
 export type Input = u8[]
 
@@ -29,11 +25,7 @@ export default function (in: Input): Output {
         return invalid_utf8
     }
 
-    const initial: State = {
-        valid: true,
-        second: 0,
-        first: 0
-    }
+    const initial: State = { valid: true, second: 0, first: 0 }
 
     const checked = in.reduce((state, byte) => {
         const allowed_byte = match byte {
@@ -59,11 +51,7 @@ export default function (in: Input): Output {
             - and !noncharacter
         )
 
-        return {
-            valid,
-            second: state.first,
-            first: byte
-        }
+        return { valid, second: state.first, first: byte }
     }, initial).part
 
     return checked.valid ? no_diagnostic : forbidden_character

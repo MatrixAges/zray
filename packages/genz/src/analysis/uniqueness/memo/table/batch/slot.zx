@@ -7,11 +7,7 @@ import memory from "memory"
 import type { Probe } from "../model"
 import type { Placement } from "./model"
 
-export type Input = Probe & {
-    count: u64,
-    digest: u8[],
-    added: u8[][]
-}
+export type Input = Probe & { count: u64, digest: u8[], added: u8[][] }
 
 export type Output = Placement
 
@@ -20,11 +16,7 @@ export default function (in: Input): Output {
 
     const mask = buckets.length - 1
 
-    const start = readU64({
-        source: digest,
-        offset: 0,
-        little_endian: true
-    })
+    const start = readU64({ source: digest, offset: 0, little_endian: true })
 
     const missing: u32? = null
 
@@ -60,13 +52,8 @@ export default function (in: Input): Output {
     })
 
     if (result.row.is_not_null) {
-        return {
-            row: result.row
-        }
+        return { row: result.row }
     }
 
-    return {
-        row: integers.narrow(count + added.length),
-        bucket: result.slot
-    }
+    return { row: integers.narrow(count + added.length), bucket: result.slot }
 }

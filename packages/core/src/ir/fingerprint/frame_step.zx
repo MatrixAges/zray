@@ -4,9 +4,7 @@ import statementTag from "./statement_tag"
 
 import type { Block, Frame, Step as Output } from "./model"
 
-export type Input = Block.Pick("control", "symbolic") & {
-    frame: Frame
-}
+export type Input = Block.Pick("control", "symbolic") & { frame: Frame }
 
 export default function (in: Input): Output {
     const { control, symbolic, frame } = in
@@ -14,26 +12,17 @@ export default function (in: Input): Output {
 
     switch (frame.kind) {
         case FrameKind.Word:
-            return {
-                word: index
-            }
+            return { word: index }
         case FrameKind.Block:
             const first: u64 = control.block_first[index]
             const count: u64 = control.block_count[index]
 
             const child: Frame? = match {
                 count.is_zero => null,
-                _ => {
-                    kind: FrameKind.Statements,
-                    index: first,
-                    end: first + count
-                }
+                _ => { kind: FrameKind.Statements, index: first, end: first + count }
             }
 
-            return {
-                word: count,
-                child
-            }
+            return { word: count, child }
         case FrameKind.Exhaustive:
             return {
                 marker: control.selection_exhaustive[index] ? 1 : 0
@@ -41,10 +30,7 @@ export default function (in: Input): Output {
         default:
             const resume: Frame? = match {
                 index + 1 == end => null,
-                _ => {
-                    ...frame,
-                    index: index + 1
-                }
+                _ => { ...frame, index: index + 1 }
             }
 
             switch (frame.kind) {
@@ -83,17 +69,10 @@ export default function (in: Input): Output {
                     const kind = control.statement_kinds[index]
                     const payload: u64 = control.statement_payloads[index]
 
-                    const tag = statementTag([
-                        kind,
-                        symbolic
-                    ])
+                    const tag = statementTag([kind, symbolic])
 
                     return {
-                        ...statement({
-                            control,
-                            kind,
-                            payload
-                        }),
+                        ...statement({ control, kind, payload }),
                         tag: tag.word,
                         text: tag.text,
                         resume

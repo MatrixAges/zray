@@ -33,28 +33,22 @@
                     source: $in.source + 1,
                     status: $ctx.check,
                     running:
-                        $ctx.check == Link.Status.Ready &&
-                        $in.row + 1 < $in.walk.imports.edges.count
+                        (
+                            - $ctx.check == Link.Status.Ready
+                            - and $in.row + 1 < $in.walk.imports.edges.count
+                        )
                 }}
             />
         </If>
 
         <Return
-            value={{
-                ...$in,
-                status: Link.Status.Invalid,
-                running: false
-            }}
+            value={{ ...$in, status: Link.Status.Invalid, running: false }}
         />
     </If>
 
     <Call
         fn="columns.readTextColumn"
-        in={[
-            $in.walk.imports.specifiers,
-            $in.row,
-            false
-        ]}
+        in={[$in.walk.imports.specifiers, $in.row, false]}
     />
 
     <Call

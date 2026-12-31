@@ -1,0 +1,37 @@
+import skipWsPos from "./skip_ws_pos"
+
+import type { StreamCursor } from "./model"
+
+export default function streamEnterObject(raw: u8[], mut cur: StreamCursor): bool {
+    const pos = cur.pos
+    const ready = pos < raw.length && raw[pos] > ' '
+    const open = ready ? pos : skipWsPos(raw, pos)
+
+    cur.pos = open
+
+    if (open >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (raw[open] != '{') {
+        throw error.IncorrectType
+    }
+
+    const next = open + 1
+    const compact = next < raw.length && raw[next] > ' '
+    const inner = compact ? next : skipWsPos(raw, next)
+
+    cur.pos = inner
+
+    if (inner >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (raw[inner] == '}') {
+        cur.pos = inner + 1
+
+        return false
+    }
+
+    return true
+}

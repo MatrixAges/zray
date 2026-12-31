@@ -147,8 +147,8 @@ pub const Header = struct {
         span: Span,
     };
 
+    pub const Prefix = ast.Prefix;
     pub const Declaration = struct { name: ast.Name, span: Span };
-
     pub const Native = struct {
         program: ast.Program,
         pub fn importCount(self: Native) usize {
@@ -176,6 +176,12 @@ pub const Header = struct {
             const item = self.program.imports[index];
 
             return (if (item.source_names.len == 0) item.names else item.source_names)[name];
+        }
+        pub fn prefixCount(self: Native) usize {
+            return self.program.prefixes.len;
+        }
+        pub fn prefixAt(self: Native, index: usize) Prefix {
+            return self.program.prefixes[index];
         }
         pub fn functionName(self: Native) ?ast.Name {
             return self.program.function_name;

@@ -2,9 +2,9 @@ import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
 
-import { uniform } from "@/zx/ownership/facts"
-import { referenceType, widenOptional as optionalId } from "@/zx/ownership/ir"
-import { Operation, State } from "@/zx/ownership/places"
+import { uniform } from "^ownership/facts"
+import { referenceType, widenOptional as optionalId } from "^ownership/ir"
+import { Operation, State } from "^ownership/places"
 
 import place from "../../place"
 import { save } from "../../snapshots"
@@ -128,17 +128,19 @@ export default function (in: Input): Output {
                         _ => current.values[current.values.length - 1]
                     }
 
-                    const state =
-                        match {
-                            decodeTransformKind(
-                                current.program.expressions
-                                    .extra[current.program.expressions.lhs[transform]]
-                            ) ==
-                                TransformKind.Reduce && frame.index.is_zero => initial,
-                            _ => uniform(
-                                State.Borrowed
-                            )
-                        }
+                    const is_reduce =
+                        decodeTransformKind(
+                            current.program.expressions
+                                .extra[current.program.expressions.lhs[transform]]
+                        ) == TransformKind.Reduce
+
+                    const state = match {
+                        (
+                            - is_reduce
+                            - and frame.index.is_zero
+                        ) => initial,
+                        _ => uniform(State.Borrowed)
+                    }
 
                     current.memory = place({
                         types: current.program.types,

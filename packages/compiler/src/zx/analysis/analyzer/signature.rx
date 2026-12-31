@@ -1,13 +1,18 @@
 <Module>
-    <Type from="signature/initial" as="Initial" />
-    <Type from="signature/model" as="Model" />
+    <Type from="signature" as="Sig" />
 
-    <Args in={Initial.Input} out={Model.Signature} />
+    <Args in={Sig.InitialInput} out={Sig.Signature} />
 
     <If on={$in.syntax.body.is_not_null}>
+        <If on={$in.syntax.default_return_type.is_not_zero}>
+            <Call fn="signature.resolveDefault" in={$in} />
+
+            <Return value={$ctx.resolveDefault} />
+        </If>
+
         <Task name="input" out={$ctx.resolve}>
             <Call
-                fn="signature/request"
+                fn="signature.request"
                 in={{
                     types: $in.types,
                     span: $in.syntax.blocks.blocks[$in.syntax.body].span,
@@ -22,7 +27,7 @@
         <If on={$ctx.task.input.diagnostic.message.is_empty}>
             <Task name="output" out={$ctx.resolve}>
                 <Call
-                    fn="signature/request"
+                    fn="signature.request"
                     in={{
                         types: {
                             ...$in.types,
@@ -40,46 +45,189 @@
             </Task>
 
             <If on={$ctx.task.output.diagnostic.message.is_empty}>
-                <Call
-                    fn="capability/is_hook_module"
-                    in={{
-                        file_name: $in.file_name,
-                        bytes: $in.bytes,
-                        function_name: $in.syntax.function_name
-                    }}
-                />
+                <If
+                    on={(
+                        - $in.syntax.context_name.is_not_null
+                        - or $in.syntax.context_pattern.is_not_null
+                    )}
+                >
+                    <Call fn="signature.contextSpan" in={$in.syntax} />
 
-                <Call
-                    fn="signature/check_capability"
-                    in={{
-                        types: {
-                            ...$in.types,
-                            delta: $ctx.task.output.delta,
-                            delta_index: $ctx.task.output.delta_index,
-                            cache: $ctx.task.output.cache
-                        },
-                        input_type: $ctx.task.input.id,
-                        output_type: $ctx.task.output.id,
-                        span: $in.syntax.blocks.blocks[$in.syntax.body].span,
-                        allow_capability_output:
-                            !$in.syntax.generator && $ctx.is_hook_module
-                    }}
-                />
+                    <Task name="context" out={$ctx.resolve}>
+                        <Call
+                            fn="signature.request"
+                            in={{
+                                types: {
+                                    ...$in.types,
+                                    delta: $ctx.task.output.delta,
+                                    delta_index: $ctx.task.output.delta_index,
+                                    cache: $ctx.task.output.cache
+                                },
+                                span: $ctx.contextSpan,
+                                name: "Context",
+                                syntax: null
+                            }}
+                        />
 
-                <Return
-                    value={{
-                        types: {
-                            ...$in.types,
-                            delta: $ctx.task.output.delta,
-                            delta_index: $ctx.task.output.delta_index,
-                            cache: $ctx.task.output.cache
-                        },
-                        span: $in.syntax.blocks.blocks[$in.syntax.body].span,
-                        input_type: $ctx.task.input.id,
-                        output_type: $ctx.task.output.id,
-                        diagnostic: $ctx.check_capability
-                    }}
-                />
+                        <Call module="../semantic/resolve" />
+                    </Task>
+
+                    <If on={$ctx.task.context.diagnostic.message.is_empty}>
+                        <Call
+                            fn="signature.checkContext"
+                            in={{
+                                types: {
+                                    ...$in.types,
+                                    delta: $ctx.task.context.delta,
+                                    delta_index: $ctx.task.context.delta_index,
+                                    cache: $ctx.task.context.cache
+                                },
+                                context_type: $ctx.task.context.id,
+                                span: $ctx.contextSpan
+                            }}
+                        />
+
+                        <If on={$ctx.checkContext.message.is_empty}>
+                            <Call
+                                fn="capability.isHookModule"
+                                in={{
+                                    file_name: $in.file_name,
+                                    bytes: $in.bytes,
+                                    function_name: $in.syntax.function_name
+                                }}
+                            />
+
+                            <Call
+                                fn="signature.checkCapability"
+                                in={{
+                                    types: {
+                                        ...$in.types,
+                                        delta: $ctx.task.context.delta,
+                                        delta_index: $ctx.task.context.delta_index,
+                                        cache: $ctx.task.context.cache
+                                    },
+                                    input_type: $ctx.task.input.id,
+                                    output_type: $ctx.task.output.id,
+                                    span: $in.syntax.blocks.blocks[$in.syntax.body].span,
+                                    allow_capability_output:
+                                        (
+                                            - !$in.syntax.generator
+                                            - and $ctx.isHookModule
+                                        )
+                                }}
+                            />
+
+                            <Return
+                                value={{
+                                    types: {
+                                        ...$in.types,
+                                        delta: $ctx.task.context.delta,
+                                        delta_index: $ctx.task.context.delta_index,
+                                        cache: $ctx.task.context.cache
+                                    },
+                                    span: $in.syntax.blocks.blocks[$in.syntax.body].span,
+                                    input_type: $ctx.task.input.id,
+                                    output_type: $ctx.task.output.id,
+                                    context_type: $ctx.task.context.id,
+                                    mut_mask: 0,
+                                    params: [],
+                                    diagnostic: $ctx.checkCapability
+                                }}
+                            />
+
+                            <Else>
+                                <Return
+                                    value={{
+                                        types: {
+                                            ...$in.types,
+                                            delta: $ctx.task.context.delta,
+                                            delta_index: $ctx.task.context.delta_index,
+                                            cache: $ctx.task.context.cache
+                                        },
+                                        span:
+                                            $in.syntax.blocks.blocks[$in.syntax.body]
+                                            .span,
+                                        input_type: $ctx.task.input.id,
+                                        output_type: $ctx.task.output.id,
+                                        context_type: null,
+                                        mut_mask: 0,
+                                        params: [],
+                                        diagnostic: $ctx.checkContext
+                                    }}
+                                />
+                            </Else>
+                        </If>
+
+                        <Else>
+                            <Return
+                                value={{
+                                    types: {
+                                        ...$in.types,
+                                        delta: $ctx.task.context.delta,
+                                        delta_index: $ctx.task.context.delta_index,
+                                        cache: $ctx.task.context.cache
+                                    },
+                                    span: $in.syntax.blocks.blocks[$in.syntax.body].span,
+                                    input_type: $ctx.task.input.id,
+                                    output_type: $ctx.task.output.id,
+                                    context_type: null,
+                                    mut_mask: 0,
+                                    params: [],
+                                    diagnostic: $ctx.task.context.diagnostic
+                                }}
+                            />
+                        </Else>
+                    </If>
+
+                    <Else>
+                        <Call
+                            fn="capability.isHookModule"
+                            in={{
+                                file_name: $in.file_name,
+                                bytes: $in.bytes,
+                                function_name: $in.syntax.function_name
+                            }}
+                        />
+
+                        <Call
+                            fn="signature.checkCapability"
+                            in={{
+                                types: {
+                                    ...$in.types,
+                                    delta: $ctx.task.output.delta,
+                                    delta_index: $ctx.task.output.delta_index,
+                                    cache: $ctx.task.output.cache
+                                },
+                                input_type: $ctx.task.input.id,
+                                output_type: $ctx.task.output.id,
+                                span: $in.syntax.blocks.blocks[$in.syntax.body].span,
+                                allow_capability_output:
+                                    (
+                                        - !$in.syntax.generator
+                                        - and $ctx.isHookModule
+                                    )
+                            }}
+                        />
+
+                        <Return
+                            value={{
+                                types: {
+                                    ...$in.types,
+                                    delta: $ctx.task.output.delta,
+                                    delta_index: $ctx.task.output.delta_index,
+                                    cache: $ctx.task.output.cache
+                                },
+                                span: $in.syntax.blocks.blocks[$in.syntax.body].span,
+                                input_type: $ctx.task.input.id,
+                                output_type: $ctx.task.output.id,
+                                context_type: null,
+                                mut_mask: 0,
+                                params: [],
+                                diagnostic: $ctx.checkCapability
+                            }}
+                        />
+                    </Else>
+                </If>
             </If>
 
             <Return
@@ -93,6 +241,9 @@
                     span: $in.syntax.blocks.blocks[$in.syntax.body].span,
                     input_type: $ctx.task.input.id,
                     output_type: $ctx.task.output.id,
+                    context_type: null,
+                    mut_mask: 0,
+                    params: [],
                     diagnostic: $ctx.task.output.diagnostic
                 }}
             />
@@ -109,6 +260,9 @@
                         span: $in.syntax.blocks.blocks[$in.syntax.body].span,
                         input_type: 0,
                         output_type: 0,
+                        context_type: null,
+                        mut_mask: 0,
+                        params: [],
                         diagnostic: $ctx.task.input.diagnostic
                     }}
                 />
@@ -116,7 +270,7 @@
         </If>
 
         <Else>
-            <Call fn="signature/initial" in={$in} />
+            <Call fn="signature.initial" in={$in} />
 
             <Return value={$ctx.initial} />
         </Else>

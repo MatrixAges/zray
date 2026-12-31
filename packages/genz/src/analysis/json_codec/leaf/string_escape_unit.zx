@@ -1,0 +1,350 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    dereference,
+    identifier,
+    integer,
+    result,
+    slice,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    binChain,
+    bindConst,
+    bindVar,
+    callId,
+    errBlock,
+    ifElseStmt,
+    ifStmt,
+    inRange,
+    stdCall,
+    stmtPos,
+    textLit
+} from "@runtime_ast/mut"
+
+import { catchScope, codecErrUnion, selection } from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitEscapeUnit(mut s: State, syms: Symbols): void {
+    const pos_id = identifier(s.rt.context, "j_pos".bytes)
+    const stop_id = identifier(s.rt.context, "j_stop".bytes)
+    const out_id = identifier(s.rt.context, "j_out".bytes)
+    const out_at_id = identifier(s.rt.context, "j_out_at".bytes)
+    const out_at_deref = dereference(s.rt.context, out_at_id)
+    const pos_deref = dereference(s.rt.context, pos_id)
+
+    const esc_idx = binary(
+        s.rt.context,
+        O.Add,
+        pos_deref,
+        syms.one
+    )
+
+    const esc_oob = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        esc_idx,
+        stop_id
+    )
+
+    const esc_ch = subscript(s.rt.context, syms.bytes_id, esc_idx)
+    const simple_byte = simpleEscapeByte(s)
+    const sb_id = identifier(s.rt.context, "j_sb".bytes)
+
+    const is_simple = binary(
+        s.rt.context,
+        O.NotEqual,
+        sb_id,
+        syms.zero
+    )
+
+    const out_slot = subscript(s.rt.context, out_id, out_at_deref)
+
+    const cp1_idx = binary(
+        s.rt.context,
+        O.Add,
+        pos_deref,
+        syms.two
+    )
+
+    const cp1_call = tryValue(
+        s.rt.context,
+        callId(s.rt.context, "parseHex4", [syms.bytes_id, cp1_idx])
+    )
+
+    const cp1_id = identifier(s.rt.context, "j_cp1".bytes)
+    const cp_id = identifier(s.rt.context, "j_cp".bytes)
+
+    const u21_prim = builtin(
+        s.rt.context,
+        B.Int,
+        [textLit(s.rt.context, K.EnumLiteral, "unsigned"), integer(s.rt.context, 21)]
+    )
+
+    const cp1_hi = inRange(
+        s.rt.context,
+        cp1_id,
+        0xD800,
+        0xDBFF
+    )
+
+    const cp1_lo = inRange(
+        s.rt.context,
+        cp1_id,
+        0xDC00,
+        0xDFFF
+    )
+
+    const p6 = binary(
+        s.rt.context,
+        O.Add,
+        pos_deref,
+        integer(s.rt.context, 6)
+    )
+
+    const p7 = binary(
+        s.rt.context,
+        O.Add,
+        pos_deref,
+        integer(s.rt.context, 7)
+    )
+
+    const p8 = binary(
+        s.rt.context,
+        O.Add,
+        pos_deref,
+        syms.eight
+    )
+
+    const p12 = binary(
+        s.rt.context,
+        O.Add,
+        pos_deref,
+        integer(s.rt.context, 12)
+    )
+
+    const bad_pair_hdr = binChain(s.rt.context, O.LogicalOr, [
+        binary(
+            s.rt.context,
+            O.Greater,
+            p12,
+            stop_id
+        ),
+        binary(
+            s.rt.context,
+            O.NotEqual,
+            subscript(s.rt.context, syms.bytes_id, p6),
+            integer(s.rt.context, 92)
+        ),
+        binary(
+            s.rt.context,
+            O.NotEqual,
+            subscript(s.rt.context, syms.bytes_id, p7),
+            integer(s.rt.context, 117)
+        )
+    ])
+
+    const cp2_call = tryValue(
+        s.rt.context,
+        callId(s.rt.context, "parseHex4", [syms.bytes_id, p8])
+    )
+
+    const cp2_id = identifier(s.rt.context, "j_cp2".bytes)
+
+    const bad_cp2 = binary(
+        s.rt.context,
+        O.LogicalOr,
+        binary(
+            s.rt.context,
+            O.Less,
+            cp2_id,
+            integer(s.rt.context, 0xDC00)
+        ),
+        binary(
+            s.rt.context,
+            O.Greater,
+            cp2_id,
+            integer(s.rt.context, 0xDFFF)
+        )
+    )
+
+    const hi_part = binary(
+        s.rt.context,
+        O.ShiftLeft,
+        asType(s.rt.context, u21_prim, binary(
+            s.rt.context,
+            O.Subtract,
+            cp1_id,
+            integer(s.rt.context, 0xD800)
+        )),
+        integer(s.rt.context, 10)
+    )
+
+    const lo_part = asType(s.rt.context, u21_prim, binary(
+        s.rt.context,
+        O.Subtract,
+        cp2_id,
+        integer(s.rt.context, 0xDC00)
+    ))
+
+    const combined_cp = binary(
+        s.rt.context,
+        O.Add,
+        integer(s.rt.context, 0x10000),
+        binary(
+            s.rt.context,
+            O.Add,
+            hi_part,
+            lo_part
+        )
+    )
+
+    const out_tail = slice(s.rt.context, { target: out_id, start: out_at_deref })
+    const eof_start = errBlock(s.rt.context, "InvalidJson")
+    const simple_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, out_slot, sb_id)
+
+    assignment(s.rt.context, out_at_deref, binary(
+        s.rt.context,
+        O.Add,
+        out_at_deref,
+        syms.one
+    ))
+
+    assignment(s.rt.context, pos_deref, binary(
+        s.rt.context,
+        O.Add,
+        pos_deref,
+        syms.two
+    ))
+
+    result(s.rt.context, null)
+
+    const simple_count = stmtPos(s.rt.context) - simple_start
+    const inv_u_start = errBlock(s.rt.context, "InvalidUnicodeEscape")
+    const hi_start = stmtPos(s.rt.context)
+
+    ifStmt(
+        s.rt.context,
+        { condition: bad_pair_hdr, yes_start: inv_u_start, yes_count: 1 }
+    )
+
+    bindConst(s.rt.context, { name: "j_cp2", value: cp2_call })
+    ifStmt(s.rt.context, { condition: bad_cp2, yes_start: inv_u_start, yes_count: 1 })
+    assignment(s.rt.context, cp_id, combined_cp)
+    assignment(s.rt.context, pos_deref, p12)
+
+    const hi_count = stmtPos(s.rt.context) - hi_start
+    const plain_u_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, { condition: cp1_lo, yes_start: inv_u_start, yes_count: 1 })
+    assignment(s.rt.context, pos_deref, p6)
+
+    const plain_u_count = stmtPos(s.rt.context) - plain_u_start
+    const utf8_enc_err = errBlock(s.rt.context, "InvalidUnicodeEscape")
+
+    const utf8_len = catchScope(
+        s,
+        {
+            value: stdCall(s.rt.context, ["unicode", "utf8Encode"], [cp_id, out_tail]),
+            start: utf8_enc_err,
+            count: 1
+        }
+    )
+
+    const body_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, { condition: esc_oob, yes_start: eof_start, yes_count: 1 })
+    bindConst(s.rt.context, { name: "j_c", value: esc_ch })
+
+    bindConst(s.rt.context, { name: "j_sb", type_expr: syms.u8_prim, value: simple_byte })
+
+    ifStmt(
+        s.rt.context,
+        { condition: is_simple, yes_start: simple_start, yes_count: simple_count }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            identifier(s.rt.context, "j_c".bytes),
+            integer(s.rt.context, 117)
+        ),
+        yes_start: eof_start,
+        yes_count: 1
+    })
+
+    bindConst(s.rt.context, { name: "j_cp1", value: cp1_call })
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_cp",
+            type_expr: u21_prim,
+            value: asType(s.rt.context, u21_prim, cp1_id)
+        }
+    )
+
+    ifElseStmt(s.rt.context, {
+        condition: cp1_hi,
+        yes_start: hi_start,
+        yes_count: hi_count,
+        no_start: plain_u_start,
+        no_count: plain_u_count
+    })
+
+    assignment(
+        s.rt.context,
+        out_at_deref,
+        binary(
+            s.rt.context,
+            O.Add,
+            out_at_deref,
+            utf8_len
+        )
+    )
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "decodeEscapeUnit",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_pos", value: syms.usize_ptr },
+            { name: "j_stop", value: syms.usize_prim },
+            { name: "j_out", value: syms.u8_slice },
+            { name: "j_out_at", value: syms.usize_ptr }
+        ],
+        return_type: codecErrUnion(s, syms.void_prim, true),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: false
+    })
+}
+
+function simpleEscapeByte(mut s: State): u32 {
+    return selection(s, identifier(s.rt.context, "j_c".bytes), [
+        { value: integer(s.rt.context, 34), result: integer(s.rt.context, 34) },
+        { value: integer(s.rt.context, 92), result: integer(s.rt.context, 92) },
+        { value: integer(s.rt.context, 47), result: integer(s.rt.context, 47) },
+        { value: integer(s.rt.context, 98), result: integer(s.rt.context, 8) },
+        { value: integer(s.rt.context, 102), result: integer(s.rt.context, 12) },
+        { value: integer(s.rt.context, 110), result: integer(s.rt.context, 10) },
+        { value: integer(s.rt.context, 114), result: integer(s.rt.context, 13) },
+        { value: integer(s.rt.context, 116), result: integer(s.rt.context, 9) },
+        { result: integer(s.rt.context, 0) }
+    ])
+}

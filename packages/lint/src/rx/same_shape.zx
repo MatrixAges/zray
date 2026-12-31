@@ -10,17 +10,9 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const stack: NodePair[] = [
-        {
-            left: in.left,
-            right: in.right
-        }
-    ]
+    const stack: NodePair[] = [{ left: in.left, right: in.right }]
 
-    return loop({
-        stack,
-        equal: true
-    }, {
+    return loop({ stack, equal: true }, {
         while: state => state.equal && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
@@ -40,10 +32,7 @@ export default function (in: Input): Output {
                 if (!header_same) {
                     state.equal = false
                 } else {
-                    const attrs_same = loop({
-                        index: 0,
-                        valid: true
-                    }, {
+                    const attrs_same = loop({ index: 0, valid: true }, {
                         while: attr => attr.valid && attr.index < left.attr_count,
                         next: attr => {
                             const a = in.attributes[left.attr_start + attr.index].name
@@ -61,10 +50,7 @@ export default function (in: Input): Output {
                     if (!attrs_same) {
                         state.equal = false
                     } else {
-                        state.stack = loop({
-                            items: state.stack,
-                            index: 0
-                        }, {
+                        state.stack = loop({ items: state.stack, index: 0 }, {
                             while: child => child.index < left.child_count,
                             next: child => {
                                 child.items = child.items.push({

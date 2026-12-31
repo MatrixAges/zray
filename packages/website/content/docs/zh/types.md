@@ -29,20 +29,20 @@ ZX 在生成 Zig 之前确定具体类型，不采用 JavaScript 的单一数值
 
 ### 定义结构化数据
 
-```typescript
+```zx
 export type Input = {
-  amount: u64
-  label?: string
-  adjustments: u64[]
+    amount: u64
+    label?: string
+    adjustments: u64[]
 }
 
 export type Output = {
-  amount: u64
-  label: string
+    amount: u64
+    label: string
 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount, label: in.label ?? 'untitled' }
+    return { amount: in.amount, label: in.label ?? "untitled" }
 }
 ```
 
@@ -53,6 +53,10 @@ export default function (in: Input): Output {
 整数除法向零截断，余数的符号跟随被除数。无效算术会导致运行时失败，不会像 JavaScript 那样进行隐式转换，也不会自动恢复成某个值。在可能失败的运算之前，先验证业务前置条件。
 
 `&&`、`||`、`??` 和条件表达式采用短路求值。字符串相等按字节比较，不要假定列表或对象支持结构深度相等。
+
+禁止不加括号混用 `&&` 与 `||`（与 `??`、位运算和算术运算的显式分组规则一致）：请写为 `a || (b && c)` 或 `(a && b) || c`，或拆分为具名 `const` 绑定与竖排 `condition` 列表项。
+
+单行 `&&` / `||` 布尔表达式应保持精简（常规最多 `3` 个逻辑项，`if (...)` 直接条件最多 `2` 个逻辑项）。一旦多逻辑项表达式跨行折行——包括在 `=`、`:`、`=>`、`return` 或 `if (` 之后换行——应改写为竖排 `condition` 列表 `( - a - and/or b )`，且每个列表项须保持单行并在 **60 列** 以内（过长子项拆成独立的具名绑定）。单条件比较或函数调用折行，以及多行数组或调用实参中的单行布尔项仍合法有效。
 
 ### 保持命名可预期
 

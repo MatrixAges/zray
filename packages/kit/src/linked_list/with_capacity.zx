@@ -1,0 +1,17 @@
+import { none_slot } from "./model"
+
+import type { LinkNode, LinkedList } from "./model"
+
+export default function withCapacity<T>(cap: u64): LinkedList<T> {
+    const nodes: LinkNode[] = Array.withCapacity(cap)
+    const values: T?[] = Array.withCapacity(cap)
+
+    return {
+        nodes,
+        values,
+        free: [],
+        head: none_slot,
+        tail: none_slot,
+        count: 0
+    }
+}

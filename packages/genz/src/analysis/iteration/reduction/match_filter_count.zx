@@ -1,0 +1,217 @@
+import {
+    type_id_u8,
+    type_id_u16,
+    type_id_u32,
+    type_id_u64,
+    type_id_i32,
+    type_id_i64,
+    type_id_f32,
+    type_id_f64
+} from "core/const"
+import binary from "core/expression_table/decode/binary_operator"
+import unary from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator as Op,
+    ExpressionKind as E,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import source from "../../bounds/source"
+import path from "./path"
+import readSliceIndex from "./slice_index"
+import { Kind } from "./slice_index"
+
+import type { Expressions } from "core/expression_table/model"
+import type { PathKey } from "./scope"
+import type { Check, Match } from "./slice_index"
+
+export type Input = {
+    check: Check,
+    id: u32,
+    peeled: u32,
+    field: u32,
+    op: Op
+}
+
+export type Output = Match?
+
+export default function matchFilterCount(in: Input): Output {
+    const { check, id, peeled, field, op } = in
+    const { expressions, aliases } = check
+
+    if (op != Op.Add && op != Op.WrapAdd) {
+        return null
+    }
+
+    if (expressions.types[id] != type_id_u64) {
+        return null
+    }
+
+    const cmp_id = source({
+        expressions,
+        aliases,
+        id: expressions.lhs[peeled]
+    }).value
+
+    if (expressions.kinds[cmp_id] != E.Binary) {
+        return null
+    }
+
+    const cmp_op = binary(expressions.rhs[cmp_id])
+
+    const cmp_ok = match cmp_op {
+        Op.Equal => true,
+        Op.NotEqual => true,
+        Op.Less => true,
+        Op.LessEqual => true,
+        Op.Greater => true,
+        Op.GreaterEqual => true,
+        _ => false
+    }
+
+    if (!cmp_ok) {
+        return null
+    }
+
+    const c_base: u64 = expressions.lhs[cmp_id]
+    const c_left = expressions.extra[c_base]
+    const c_right = expressions.extra[c_base + 1]
+    const read_l = readSliceIndex({ check, id: c_left })
+    const read_r = readSliceIndex({ check, id: c_right })
+
+    if (read_l.is_not_null == read_r.is_not_null) {
+        return null
+    }
+
+    const flipped = read_l.is_null
+    const read = read_l ?? read_r
+
+    if (read.is_null) {
+        return null
+    }
+
+    const thresh = flipped ? c_left : c_right
+
+    const elem_ok = match read.element {
+        type_id_u8 => true,
+        type_id_u16 => true,
+        type_id_u32 => true,
+        type_id_u64 => true,
+        type_id_i32 => true,
+        type_id_i64 => true,
+        type_id_f32 => true,
+        type_id_f64 => true,
+        _ => false
+    }
+
+    const slice_ok = elem_ok && isInvariantKey(check, read.slice, field)
+    const bound_ok = check.bound.slice.is_null ? read.proven : read.same_bound
+
+    if (!slice_ok || !bound_ok) {
+        return null
+    }
+
+    if (expressions.types[thresh] != read.element) {
+        return null
+    }
+
+    if (!isInvariantScalar(check, thresh, field)) {
+        return null
+    }
+
+    return {
+        kind: Kind.FilterCount,
+        field,
+        element: read.element,
+        accumulator: type_id_u64,
+        checked: op == Op.Add,
+        element_op: cmp_op,
+        dst_list_type: 0,
+        op_expr: id,
+        val_expr: peeled,
+        cmp_expr: cmp_id,
+        cmp_flipped: flipped,
+        read_a: read.index_id,
+        read_b: null,
+        same_bound_slice: read.same_bound
+    }
+}
+
+function isInvariantKey(check: Check, key: PathKey, target_field: u32): bool {
+    if (!key.valid) {
+        return false
+    }
+
+    if (key.symbol != check.parameter) {
+        return true
+    }
+
+    return (
+        - key.field_depth.is_positive
+        - and key.field0 != check.bound.index
+        - and key.field0 != target_field
+    )
+}
+
+function peelWiden(expressions: Expressions, start: u32): u32 {
+    return loop({ id: start }, {
+        while: s =>
+            (
+                - expressions.kinds[s.id] == E.Unary
+                - and unary(expressions.rhs[s.id]) == UnaryOperator.Widen
+            ),
+        next: s => {
+            s.id = expressions.lhs[s.id]
+        },
+        return: s => s.id
+    })
+}
+
+function isInvariantScalar(check: Check, raw: u32, target_field: u32): bool {
+    const { expressions, aliases } = check
+
+    const widened = peelWiden(expressions, raw)
+    const resolved = source({ expressions, aliases, id: widened })
+    const val_id = peelWiden(expressions, resolved.value)
+
+    const is_literal = match expressions.kinds[val_id] {
+        E.Integer => true,
+        E.NegativeInteger => true,
+        E.Float => true,
+        _ => false
+    }
+
+    if (is_literal) {
+        return true
+    }
+
+    const is_path = path([expressions, widened]) || path([expressions, val_id])
+
+    if (!is_path) {
+        return false
+    }
+
+    if (isInvariantKey(check, resolved.key, target_field)) {
+        return true
+    }
+
+    const base_ref = loop({ cur: widened }, {
+        while: s =>
+            (
+                - expressions.kinds[s.cur] == E.Field
+                - or expressions.kinds[s.cur] == E.TupleField
+            ),
+        next: s => {
+            s.cur = expressions.lhs[s.cur]
+        },
+        return: s => s.cur
+    })
+
+    if (expressions.kinds[base_ref] != E.Reference) {
+        return false
+    }
+
+    const root_res = source({ expressions, aliases, id: base_ref })
+
+    return isInvariantKey(check, root_res.key, target_field)
+}

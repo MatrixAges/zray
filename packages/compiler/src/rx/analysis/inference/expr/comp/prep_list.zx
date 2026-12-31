@@ -4,7 +4,7 @@ import { Kind } from "../../unification"
 import emptyFrame from "../empty_frame"
 import { FrameKind } from "../model"
 
-import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { ExprNode } from "@frontend/parser/expressions/state"
 import type { State, CollectSpans, Span } from "../../graph"
 import type { Frame } from "../model"
 
@@ -37,18 +37,12 @@ export default function (in: Input): Output {
     ] = in
 
     const empty_u32: u32[] = []
+    const node_row = state.buf.core.parents.length
 
     const added = appendNode([
         state,
-        {
-            kind: Kind.Sequence,
-            argument: 0,
-            members: empty_u32
-        },
-        {
-            source: SpanSource.Node,
-            row: 0
-        }
+        { kind: Kind.Sequence, argument: 0, members: empty_u32 },
+        { source: SpanSource.Node, row: node_row }
     ])
 
     const pushed = loop({
@@ -82,10 +76,7 @@ export default function (in: Input): Output {
 
     return {
         state: added.state,
-        spans: {
-            ...spans,
-            nodes: spans.nodes.push(span).value
-        },
+        spans: { ...spans, nodes: spans.nodes.push(span).value },
         seq: added.id,
         stack: pushed
     }

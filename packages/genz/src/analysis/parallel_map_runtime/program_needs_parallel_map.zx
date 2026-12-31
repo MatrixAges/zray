@@ -17,14 +17,22 @@ export default function (in: Input): Output {
         return true
     }
 
-    return in.functions.expressions.some(table => hasParallelMap(table))
+    const reachable = in.reachable_functions
+
+    return in.functions.expressions.some((table, i) => (
+        - reachable.is_null || reachable[i]
+        - and hasParallelMap(table)
+    ))
 }
 
 function hasParallelMap(table: Expressions): bool {
-    return table.kinds.some(
-        (kind, row) =>
-            kind == ExpressionKind.Transform &&
-            decodeTransformKind(table.extra[table.lhs[row]]) ==
-            TransformKind.ParallelMap
-    )
+    return table.kinds.some((kind, row) => {
+        if (kind != ExpressionKind.Transform) {
+            return false
+        } else {
+            const op = decodeTransformKind(table.extra[table.lhs[row]])
+
+            return op == TransformKind.ParallelMap
+        }
+    })
 }

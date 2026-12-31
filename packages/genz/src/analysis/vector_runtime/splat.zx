@@ -1,34 +1,28 @@
-import { builtin } from "@/ast/context"
+import { builtin } from "@/ast/emit"
 import { ExpressionsBuiltinName as Fn } from "@/printer/model"
 
 import lanes from "./lanes"
 
-import type { Symbols as Input, Symbols as Output } from "./model"
+import type { State } from "../runtime_ast"
+import type { Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const native = builtin(
-        { state: in.rows.context, name: Fn.Splat, arguments: [in.value] }
-    )
+export default function (mut s: State, syms: Symbols): void {
+    if (!syms.needs.splat) {
+        return
+    }
 
-    return lanes({
-        source: { ...in, rows.context: native.state },
+    const native = builtin(s.context, Fn.Splat, [syms.value])
+
+    lanes(s, syms, {
         name: "splat",
         params: [
-            {
-                name: "n",
-                value: in.rows.symbols.usize_prim,
-                comptime_parameter: true
-            },
-            {
-                name: "T",
-                value: in.rows.symbols.type_prim,
-                comptime_parameter: true
-            },
-            { name: "value", value: in.t }
+            { name: "n", value: syms.usize_prim, comptime_parameter: true },
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "value", value: syms.t }
         ],
-        return_type: in.vector_type,
-        count: in.n,
-        native: native.id,
-        scalar: in.value
+        return_type: syms.vector_type,
+        count: syms.n,
+        native,
+        scalar: syms.value
     })
 }

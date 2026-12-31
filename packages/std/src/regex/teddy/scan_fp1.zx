@@ -6,10 +6,7 @@ import processHitBlock from "./scan_lane"
 import type { Teddy8 } from "../model"
 import type { ScanCfg, ScanState, VerifyCfg } from "./scan_lane"
 
-export type Input = {
-    cfg: ScanCfg,
-    init: ScanState
-}
+export type Input = { cfg: ScanCfg, init: ScanState }
 
 export type Output = ScanState
 
@@ -45,11 +42,7 @@ function scanFirst(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
     const mask0f: Vec<u8, 16> = Vec.splat(15)
     const zero_vec: Vec<u8, 16> = Vec.splat(0)
 
-    const blk = loop({
-        pos: init.pos,
-        stopped: init.stopped,
-        cand: init.cand
-    }, {
+    const blk = loop({ pos: init.pos, stopped: init.stopped, cand: init.cand }, {
         while: s => haystack.length - s.pos >= 64 && !s.stopped,
         next: s => {
             const v0 = simd.loadVec16(haystack, s.pos)
@@ -138,11 +131,7 @@ function scanGeneral(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState
     const mask0f: Vec<u8, 16> = Vec.splat(15)
     const zero_vec: Vec<u8, 16> = Vec.splat(0)
 
-    const blk = loop({
-        pos: init.pos,
-        count: init.count,
-        matches: init.matches
-    }, {
+    const blk = loop({ pos: init.pos, count: init.count, matches: init.matches }, {
         while: s => haystack.length - s.pos >= 64,
         next: s => {
             const v0 = simd.loadVec16(haystack, s.pos)

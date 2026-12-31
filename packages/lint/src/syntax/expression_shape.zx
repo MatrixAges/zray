@@ -5,9 +5,7 @@ import sameType from "./type_shape"
 
 import type { Body, Pair } from "./model"
 
-export type Input = Pair & {
-    body: Body
-}
+export type Input = Pair & { body: Body }
 
 export type Output = bool
 
@@ -15,17 +13,9 @@ export default function (in: Input): Output {
     const body = in.body
     const nodes = body.expressions.nodes
 
-    const pairs: Pair[] = [
-        {
-            left: in.left,
-            right: in.right
-        }
-    ]
+    const pairs: Pair[] = [{ left: in.left, right: in.right }]
 
-    return loop({
-        stack: pairs,
-        equal: true
-    }, {
+    return loop({ stack: pairs, equal: true }, {
         while: state => state.equal && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
@@ -54,6 +44,7 @@ export default function (in: Input): Output {
                             ExprKind.Throw => 1,
                             ExprKind.Unary => 1,
                             ExprKind.Lambda => 1,
+                            ExprKind.Mut => 1,
                             ExprKind.Call => 1,
                             ExprKind.Index => 2,
                             ExprKind.Range => 2,
@@ -71,11 +62,13 @@ export default function (in: Input): Output {
                         }
 
                         if (list) {
-                            const valid = left.count == right.count && sameType({
+                            const same_count = left.count == right.count
+                            const same_type = sameType({
                                 types: body.types,
                                 left: left.type_argument,
                                 right: right.type_argument
                             })
+                            const valid = same_count && same_type
 
                             if (valid) {
                                 const edge_count = match left.kind {

@@ -18,20 +18,13 @@ export default function (in: Input): Output {
         return {
             nodes: {
                 tags,
-                offsets: [
-                    0,
-                    0,
-                    0
-                ],
+                offsets: [0, 0, 0],
                 array_element_type: [in.element],
                 array_values: [in.values],
                 address_of: [in.base],
                 comptime_value: [],
                 builtin_name: [ExpressionsBuiltinName.As],
-                builtin_arguments: [[
-                    in.target,
-                    in.base + 1
-                ]]
+                builtin_arguments: [[in.target, in.base + 1]]
             },
             root: integers.narrow(end - 1),
             valid: end <= max_u32
@@ -58,10 +51,7 @@ export default function (in: Input): Output {
             address_of: [in.base],
             comptime_value: [in.base + 1],
             builtin_name: [ExpressionsBuiltinName.As],
-            builtin_arguments: [[
-                in.target,
-                in.base + 2
-            ]]
+            builtin_arguments: [[in.target, in.base + 2]]
         },
         root: integers.narrow(end - 1),
         valid: end <= max_u32

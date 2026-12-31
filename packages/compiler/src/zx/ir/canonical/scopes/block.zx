@@ -18,19 +18,11 @@ export default function (in: Input): Output {
 
     if (in.local.step.is_zero) {
         if (in.walk_context.depth > max_nesting_depth) {
-            return {
-                state: in.state,
-                local: in.local,
-                next: StepNext.Done(false)
-            }
+            return { state: in.state, local: in.local, next: StepNext.Done(false) }
         }
 
         if (count.is_zero) {
-            return {
-                state: in.state,
-                local: in.local,
-                next: StepNext.Done(true)
-            }
+            return { state: in.state, local: in.local, next: StepNext.Done(true) }
         }
 
         return {
@@ -42,14 +34,8 @@ export default function (in: Input): Output {
                 captures_mark: in.state.refinement.facts.capture_errors.length
             },
             next: StepNext.Visit({
-                node: {
-                    kind: NodeKind.Statement,
-                    id: first
-                },
-                context: {
-                    depth: in.walk_context.depth,
-                    flags: 0
-                }
+                node: { kind: NodeKind.Statement, id: first },
+                context: { depth: in.walk_context.depth, flags: 0 }
             })
         }
     }
@@ -64,32 +50,16 @@ export default function (in: Input): Output {
         }
     }
 
-    if (returns({
-        context: in.context,
-        statement: first + idx - 1
-    })) {
-        return {
-            state: in.state,
-            local: in.local,
-            next: StepNext.Done(false)
-        }
+    if (returns({ context: in.context, statement: first + idx - 1 })) {
+        return { state: in.state, local: in.local, next: StepNext.Done(false) }
     }
 
     return {
         state: in.state,
-        local: {
-            ...in.local,
-            step: idx + 1
-        },
+        local: { ...in.local, step: idx + 1 },
         next: StepNext.Visit({
-            node: {
-                kind: NodeKind.Statement,
-                id: first + idx
-            },
-            context: {
-                depth: in.walk_context.depth,
-                flags: 0
-            }
+            node: { kind: NodeKind.Statement, id: first + idx },
+            context: { depth: in.walk_context.depth, flags: 0 }
         })
     }
 }

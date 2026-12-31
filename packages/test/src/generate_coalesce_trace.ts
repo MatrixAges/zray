@@ -43,23 +43,34 @@ for (const reverse of [false, true]) {
 
 writeCatalog('tests/runtime/evaluation_order/coalesce.jsonl', rows)
 
-const input = '{ left?: bool\n right?: bool\n fallback: bool }'
-const expressions = {
-    unparenthesized_chain: 'in.left ?? in.right ?? in.fallback',
-    optional_fallback: 'in.left ?? in.right',
-    nonoptional_head: 'in.fallback ?? true'
-}
+const chain_cases = [
+    {
+        name: 'heterogeneous_chain',
+        input: '{ left?: bool\n right?: u64\n fallback: bool }',
+        expression: 'in.left ?? in.right ?? in.fallback'
+    },
+    {
+        name: 'optional_fallback',
+        input: '{ left?: bool\n right?: bool\n fallback: bool }',
+        expression: 'in.left ?? in.right'
+    },
+    {
+        name: 'nonoptional_head',
+        input: '{ left?: bool\n right?: bool\n fallback: bool }',
+        expression: 'in.fallback ?? true'
+    }
+]
 
 writeCatalog(
     'tests/language/types/coalesce_chain/cases.jsonl',
-    Object.entries(expressions).map(([name, expression]) => ({
-        id: `language/types/coalesce_chain/${name}`,
-        source: `export type Input = ${input}
+    chain_cases.map(item => ({
+        id: `language/types/coalesce_chain/${item.name}`,
+        source: `export type Input = ${item.input}
 
 export type Output = bool
 
 export default function (in: Input): Output {
-  return ${expression}
+  return ${item.expression}
 }
 `,
         phase: 'analyze',

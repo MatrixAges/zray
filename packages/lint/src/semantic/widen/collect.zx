@@ -13,17 +13,10 @@ export default function (in: Input): Output {
 
     const empty_tags: u8[] = []
 
-    const pass1 = loop({
-        idx: 0,
-        tags: empty_tags,
-        any_widen: false
-    }, {
+    const pass1 = loop({ idx: 0, tags: empty_tags, any_widen: false }, {
         while: state => state.idx < n,
         next: state => {
-            const tag = classifyCall({
-                input: in,
-                row: state.idx
-            })
+            const tag = classifyCall({ input: in, row: state.idx })
 
             state.tags = state.tags.push(tag).value
 
@@ -41,17 +34,11 @@ export default function (in: Input): Output {
 
     const widen_tags = pass1.tags
 
-    const propagated = propagateExpected({
-        input: in,
-        widen_tags
-    })
+    const propagated = propagateExpected({ input: in, widen_tags })
 
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        idx: 0,
-        issues: empty_issues
-    }, {
+    return loop({ idx: 0, issues: empty_issues }, {
         while: state => state.idx < n,
         next: state => {
             const i = state.idx

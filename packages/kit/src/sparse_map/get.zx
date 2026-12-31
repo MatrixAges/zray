@@ -1,0 +1,11 @@
+import has from "./has"
+
+import type { SparseMap } from "./model"
+
+export default function get<V>(sm: SparseMap<V>, key: u32): V? {
+    if (!has(sm, key)) {
+        return null
+    }
+
+    return sm.values[sm.sparse[key]]
+}

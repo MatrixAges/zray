@@ -1,0 +1,48 @@
+import identifier from "./identifier"
+import pushField from "./push_field"
+
+import type { Context } from "./model"
+
+export default function path(mut ctx: Context, parts: string[]): u32 {
+    if (parts.is_empty) {
+        ctx.valid = false
+
+        return 0
+    }
+
+    const root = identifier(ctx, parts[0].bytes)
+    const base = ctx.source.expression_base
+
+    const res = loop({
+        exprs: ctx.expressions,
+        valid: ctx.valid,
+        id: root,
+        index: 1
+    }, {
+        while: cur => cur.index < parts.length && cur.valid,
+        next: cur => {
+            const target = cur.id
+            const next_id = pushField(
+                mut cur.exprs,
+                base,
+                target,
+                parts[cur.index].bytes
+            )
+
+            if (next_id.is_null) {
+                cur.valid = false
+                cur.id = 0
+            } else {
+                cur.id = next_id
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.pick("exprs", "valid", "id")
+    })
+
+    ctx.expressions = res.exprs
+    ctx.valid = res.valid
+
+    return res.id
+}

@@ -12,10 +12,7 @@ export enum Mode {
     Invalid
 }
 
-export type Extent = {
-    kind: Shape,
-    count: u64
-}
+export type Extent = { kind: Shape, count: u64 }
 
 export type TypeRows = {
     kinds: u8[],
@@ -48,6 +45,7 @@ export type Output = {
     argument: u32,
     type_kind: u8,
     type_argument: u32,
+    second_argument: u32,
     inner_kind: u8,
     children: u32[],
     restricted: bool,
@@ -68,6 +66,7 @@ export default function (in: Input): Output {
     const row: u64 = in.argument
     const type_kind = known ? types.kinds[row] : 0
     const type_argument = known ? types.first[row] : 0
+    const second_argument = known ? types.second[row] : 0
 
     const inner_kind = match {
         known && type_kind == kind_optional =>
@@ -93,8 +92,10 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const revised = previous.is_not_null &&
-        (kind != previous.kind || count != previous.count)
+    const revised = (
+        - previous.is_not_null
+        - and (kind != previous.kind || count != previous.count)
+    )
 
     const inferred_names: string[] = match {
         inferred.is_not_null => inferred.names,
@@ -114,6 +115,7 @@ export default function (in: Input): Output {
         argument: in.argument,
         type_kind,
         type_argument,
+        second_argument,
         inner_kind,
         children,
         restricted,

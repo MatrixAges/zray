@@ -10,10 +10,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    symbols: Symbols
-}
+export type Output = { stream: Stream, symbols: Symbols }
 
 export default function (in: Input): Output {
     const names = readStrs(in)
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
     ).value
 
     return {
-        stream: {
-            ...own_bytes.stream,
-            valid: ok
-        },
+        stream: { ...own_bytes.stream, valid: ok },
         symbols: {
             names: names.values,
             types: types.values,

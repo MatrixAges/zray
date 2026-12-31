@@ -2,10 +2,7 @@ import { integer } from "@/printer/text"
 
 import { type_prefix } from "../../names/const"
 
-export type Input = {
-    names?: string[],
-    index: u64
-}
+export type Input = { names?: string[], index: u64 }
 
 export type Output = u8[]
 
@@ -14,8 +11,5 @@ export default function (in: Input): Output {
         return in.names[in.index].bytes
     }
 
-    return integer({
-        output: copy(type_prefix.bytes),
-        value: in.index
-    })
+    return integer({ output: copy(type_prefix.bytes), value: in.index })
 }

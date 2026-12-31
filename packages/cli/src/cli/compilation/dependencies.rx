@@ -7,26 +7,18 @@
     <If on={$in.dependency_error.is_not_null}>
         <Call
             fn="source_failure"
-            in={{
-                path: $in.dependency_path ?? $in.input,
-                message: $in.dependency_error
-            }}
+            in={{ path: $in.dependency_path ?? $in.input, message: $in.dependency_error }}
         />
 
         <Return
-            value={{
-                status: IO.Status.Failed,
-                diagnostic: $ctx.source_failure
-            }}
+            value={{ status: IO.Status.Failed, diagnostic: $ctx.source_failure }}
         />
     </If>
 
     <If on={$in.dependencies.is_not_null}>
         <If on={$in.dependencies.has_rx}>
             <Return
-                value={{
-                    status: IO.Status.RunRx
-                }}
+                value={{ status: IO.Status.RunRx }}
             />
         </If>
 
@@ -45,8 +37,6 @@
     </If>
 
     <Return
-        value={{
-            status: IO.Status.Failed
-        }}
+        value={{ status: IO.Status.Failed }}
     />
 </Module>

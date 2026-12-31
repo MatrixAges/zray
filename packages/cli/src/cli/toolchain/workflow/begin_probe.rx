@@ -15,10 +15,7 @@
 
     <Call
         fn="probe_target"
-        in={{
-            phase: $in.phase,
-            paths: $in.cache.paths
-        }}
+        in={{ phase: $in.phase, paths: $in.cache.paths }}
     />
 
     <Call
@@ -31,11 +28,7 @@
 
     <If on={$ctx.ready != Toolchain.Status.Ready}>
         <Return
-            value={{
-                ...$in,
-                phase: Toolchain.CachePhase.Done,
-                status: $ctx.ready
-            }}
+            value={{ ...$in, phase: Toolchain.CachePhase.Done, status: $ctx.ready }}
         />
     </If>
 

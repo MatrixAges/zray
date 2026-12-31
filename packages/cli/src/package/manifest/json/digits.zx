@@ -7,7 +7,11 @@ export default function (in: Input): Output {
 
     return loop(in.offset, {
         while: offset =>
-            offset < source.length && source[offset] >= '0' && source[offset] <= '9',
+            (
+                - offset < source.length
+                - and source[offset] >= '0'
+                - and source[offset] <= '9'
+            ),
         next: offset => {
             offset += 1
         }

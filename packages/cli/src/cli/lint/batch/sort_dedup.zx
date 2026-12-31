@@ -1,63 +1,23 @@
-import bytes from "std:bytes"
-
-export type Input = string[]
-
-export type Output = string[]
-
-export default function (in: Input): Output {
-    if (in.length <= 1) {
-        return in
+export default function sortDedup(items: string[]): string[] {
+    if (items.length <= 1) {
+        return items
     }
 
-    const sorted = loop({
-        i: 1,
-        items: in
-    }, {
-        while: s => s.i < s.items.length,
-        next: s => {
-            const key = s.items[s.i]
-            const key_bytes = key.bytes
-
-            const pos = loop({
-                j: s.i,
-                items: s.items
-            }, {
-                while: it =>
-                    it.j.is_positive &&
-                    bytes.lessThan(
-                        key_bytes,
-                        it.items[it.j - 1].bytes
-                    ),
-                next: it => {
-                    it.items = it.items.with(it.j, it.items[it.j - 1])
-                    it.j -= 1
-                }
-            })
-
-            s.items = pos.items.with(pos.j, key)
-            s.i += 1
-        },
-        return: s => s.items
-    })
-
+    const sorted = copy(items).sort().value
     const empty_unique: string[] = []
 
-    return loop({
-        idx: 0,
-        items: empty_unique
-    }, {
+    return loop({ idx: 0, out: empty_unique }, {
         while: s => s.idx < sorted.length,
         next: s => {
             const candidate = sorted[s.idx]
-            const is_dup =
-                s.items.is_not_empty && s.items[s.items.length - 1] == candidate
+            const prev = s.out.last
 
-            if (!is_dup) {
-                s.items = s.items.push(candidate).value
+            if (prev.is_null || prev != candidate) {
+                s.out = s.out.push(candidate).value
             }
 
             s.idx += 1
         },
-        return: s => s.items
+        return: s => s.out
     })
 }

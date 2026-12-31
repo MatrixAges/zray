@@ -10,15 +10,9 @@ import rechain from "./rechain"
 import type { Table } from "core/type_table/model"
 import type { TypeHashIndex } from "./model"
 
-export type Row = {
-    slot: u64,
-    hash: u64
-}
+export type Row = { slot: u64, hash: u64 }
 
-export type Update = {
-    refreshed?: TypeHashIndex,
-    rows: Row[]
-}
+export type Update = { refreshed?: TypeHashIndex, rows: Row[] }
 
 export type Input = [Table, Table, TypeHashIndex?]
 
@@ -48,55 +42,23 @@ export default function (in: Input): Output {
             next: rows => {
                 const index = first + rows.length
                 const key = hash(match {
-                    index < base_count => row({
-                        table: base,
-                        index
-                    }),
-                    _ => row({
-                        table: delta,
-                        index: index - base_count
-                    })
+                    index < base_count => row({ table: base, index }),
+                    _ => row({ table: delta, index: index - base_count })
                 })
-                const placed = link([
-                    previous,
-                    key
-                ])
+                const placed = link([previous, key])
 
-                rows = rows.push({
-                    slot: placed.slot,
-                    hash: key
-                }).value
+                rows = rows.push({ slot: placed.slot, hash: key }).value
             }
         })
 
-        return {
-            refreshed: null,
-            rows
-        }
+        return { refreshed: null, rows }
     }
 
-    const prefix = extend([
-        base,
-        copy(previous.hashes),
-        previous.hashes.length
-    ])
+    const prefix = extend([base, copy(previous.hashes), previous.hashes.length])
 
-    const hashes = extend([
-        delta,
-        prefix,
-        0
-    ])
+    const hashes = extend([delta, prefix, 0])
 
-    const capacity = capacityFor({
-        count: count + 1,
-        limit: max_u64
-    })
+    const capacity = capacityFor({ count: count + 1, limit: max_u64 })
 
-    return {
-        refreshed: rechain([
-            hashes,
-            capacity
-        ]),
-        rows: []
-    }
+    return { refreshed: rechain([hashes, capacity]), rows: [] }
 }

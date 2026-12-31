@@ -1,16 +1,10 @@
-import type { AstWriter } from "ast_rows"
 import type { Rows } from "core/constant/rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
 import type { Columns as Fields } from "@/ast/fields"
+import type { EmitState } from "@lower_state/emit"
 import type { Literal } from "../../literals"
 
-export type Source = {
-    writer: AstWriter,
-    frame: Lowering,
-    rows: Rows,
-    types: Table.Pick("first", "names")
-}
+export type Source = { emit: EmitState, rows: Rows, types: Table.Pick("first", "names") }
 
 export type Cursor = {
     source: Source,

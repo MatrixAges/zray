@@ -110,13 +110,11 @@ export default function (in: Input): Output {
         arguments: [p.ma_alloc_id]
     })
 
-    const txn_t = builtin(
-        {
-            state: map_deinit.state,
-            name: Builtin.TypeOf,
-            arguments: [p.txn_id]
-        }
-    )
+    const txn_t = builtin({
+        state: map_deinit.state,
+        name: Builtin.TypeOf,
+        arguments: [p.txn_id]
+    })
 
     const prom_fn = identifier({ state: txn_t.state, name: "promote" })
     const pmap_addr = address({ state: prom_fn.state, value: p.pmap_id })
@@ -170,9 +168,11 @@ export default function (in: Input): Output {
 
     const dirty_lit = array({ state: pr_d.state, element: p.bool_t, values: zeros })
 
-    const sa_added_lit = array(
-        { state: dirty_lit.state, element: p.usize_t, values: sa_zeros }
-    )
+    const sa_added_lit = array({
+        state: dirty_lit.state,
+        element: p.usize_t,
+        values: sa_zeros
+    })
 
     const dirty_addr = address({ state: sa_added_lit.state, value: p.dirty_id })
     const sa_added_addr = address({ state: dirty_addr.state, value: p.sa_added_id })
@@ -184,9 +184,10 @@ export default function (in: Input): Output {
         arguments: [sa_added_addr.id]
     })
 
-    const ams_fn = identifier(
-        { state: rb_slice_c.state, name: apply_mapped_step_name.bytes }
-    )
+    const ams_fn = identifier({
+        state: rb_slice_c.state,
+        name: apply_mapped_step_name.bytes
+    })
 
     const ams_c = checked(call({
         state: ams_fn.state,
@@ -222,9 +223,10 @@ export default function (in: Input): Output {
         ]
     }))
 
-    const seal_fn = identifier(
-        { state: pds_c.state, name: seal_published_root_name.bytes }
-    )
+    const seal_fn = identifier({
+        state: pds_c.state,
+        name: seal_published_root_name.bytes
+    })
 
     const seal_c = call({
         state: seal_fn.state,

@@ -13,19 +13,12 @@ export type Input = {
     op_expr_id: u32
 }
 
-export type Output = {
-    has_op_expr: bool[],
-    has_op_block: bool[]
-}
+export type Output = { has_op_expr: bool[], has_op_block: bool[] }
 
 export default function (in: Input): Output {
     const reach = collectReachable(in.control, in.root_block)
 
-    const has_op_expr = computeHasOpExpr(
-        in.expressions,
-        reach.exprs,
-        in.op_expr_id
-    )
+    const has_op_expr = computeHasOpExpr(in.expressions, reach.exprs, in.op_expr_id)
 
     const op_i: u64 = in.op_expr_id
 
@@ -115,17 +108,17 @@ function computeHasOpExpr(
                     const kids = children({ table: expressions, id: idx })
 
                     if (is_done.or_false) {
-                        const hit = id_opt == op_expr_id || loop({
-                            pos: 0,
-                            found: false
-                        }, {
-                            while: k => !k.found && k.pos < kids.length,
-                            next: k => {
-                                k.found = exprFlag(s.has_op, kids[k.pos])
-                                k.pos += 1
-                            },
-                            return: k => k.found
-                        })
+                        const hit = match id_opt == op_expr_id {
+                            true => true,
+                            _ => loop({ pos: 0, found: false }, {
+                                while: k => !k.found && k.pos < kids.length,
+                                next: k => {
+                                    k.found = exprFlag(s.has_op, kids[k.pos])
+                                    k.pos += 1
+                                },
+                                return: k => k.found
+                            })
+                        }
 
                         if (hit) {
                             s.has_op[idx] = true
@@ -135,11 +128,7 @@ function computeHasOpExpr(
                         s.ids = s.ids.push(id_opt).value
                         s.done = s.done.push(true).value
 
-                        const pushed = loop({
-                            pos: 0,
-                            ids: s.ids,
-                            done: s.done
-                        }, {
+                        const pushed = loop({ pos: 0, ids: s.ids, done: s.done }, {
                             while: k => k.pos < kids.length,
                             next: k => {
                                 const child = kids[k.pos]
@@ -172,10 +161,7 @@ function computeHasOpBlock(
 ): bool[] {
     const block_count = control.block_first.length
 
-    return loop({
-        blk: 0,
-        has_op: Array.filled(block_count, false)
-    }, {
+    return loop({ blk: 0, has_op: Array.filled(block_count, false) }, {
         while: s => s.blk < block_count,
         next: s => {
             if (reachable[s.blk]) {
@@ -223,6 +209,7 @@ function stmtHasOp(req: {
     const direct: u32? = match sk {
         StatementKind.Evaluate => control.evaluations[pl],
         StatementKind.Constant => control.constant_values[pl],
+        StatementKind.MutBind => control.mut_bind_values[pl],
         StatementKind.Destructure => control.destructure_values[pl],
         StatementKind.StoreSet => control.setter_values[pl],
         StatementKind.Result => control.results[pl],
@@ -248,9 +235,11 @@ function stmtHasOp(req: {
     }
 
     if (sk == StatementKind.Branch) {
-        return exprFlag(has_op_expr, control.branch_conditions[pl]) ||
-            blockFlag(has_op_block, blk, control.branch_yes[pl]) ||
-            blockFlag(has_op_block, blk, control.branch_no[pl])
+        return (
+            - exprFlag(has_op_expr, control.branch_conditions[pl])
+            - or blockFlag(has_op_block, blk, control.branch_yes[pl])
+            - or blockFlag(has_op_block, blk, control.branch_no[pl])
+        )
     }
 
     if (sk == StatementKind.Switch) {
@@ -266,8 +255,13 @@ function stmtHasOp(req: {
             next: s => {
                 const cv = control.case_values[s.c]
 
-                s.found = (cv.is_not_null && exprFlag(has_op_expr, cv)) ||
-                    blockFlag(has_op_block, blk, control.case_bodies[s.c])
+                s.found = match {
+                    (
+                        - cv.is_not_null
+                        - and exprFlag(has_op_expr, cv)
+                    ) => true,
+                    _ => blockFlag(has_op_block, blk, control.case_bodies[s.c])
+                }
                 s.c += 1
             },
             return: s => s.found

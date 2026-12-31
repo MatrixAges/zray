@@ -1,9 +1,9 @@
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { text } from "@zx_analysis/semantic/resolving/source"
 
 import resolveRefItem from "./resolve_ref_item"
 
-import type { State } from "@/zx/analysis/semantic/resolving"
-import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { Output as Parsed } from "@frontend/parser/app_state/model"
+import type { State } from "@zx_analysis/semantic/resolving"
 import type {
     PreparedContext,
     PreparedRef,
@@ -23,23 +23,19 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    refs: PreparedRef[]
-}
+export type Output = { state: State, refs: PreparedRef[] }
 
 export default function (in: Input): Output {
     const { owner, source, parsed, slices, raw_selectors, raw_actions, contexts } = in
 
     const empty_refs: PreparedRef[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        refs: empty_refs
-    }, {
+    return loop({ state: copy(in.state), pos: 0, refs: empty_refs }, {
         while: cur =>
-            cur.pos < parsed.refs.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < parsed.refs.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const r = parsed.refs[cur.pos]
             const no_name: string? = null
@@ -146,16 +142,20 @@ function hasCollision(req: {
         return true
     }
 
-    const root_hit = parsed.roots.some(rt =>
-        rt.export_name.is_not_null &&
-        text({ source, span: rt.export_name }).text == name
+    const root_hit = parsed.roots.some(
+        rt =>
+            (
+                - rt.export_name.is_not_null
+                - and text({ source, span: rt.export_name }).text == name
+            )
     )
 
     if (root_hit) {
         return true
     }
 
-    return parsed.adapter_selectors.some(asel =>
-        text({ source, span: asel.export_name }).text == name
+    return parsed.adapter_selectors.some(
+        asel =>
+            text({ source, span: asel.export_name }).text == name
     )
 }

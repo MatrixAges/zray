@@ -36,17 +36,11 @@ export default function decodeValue(in: Input): Output {
     }
 
     if (category == Kind.Enumeration) {
-        return decodeEnum({
-            state: in.state,
-            type_expr: in.type_expr
-        })
+        return decodeEnum({ state: in.state, type_expr: in.type_expr })
     }
 
     if (category == Kind.Optional) {
-        const opened = openOptional({
-            state: in.state,
-            type_expr: in.type_expr
-        })
+        const opened = openOptional({ state: in.state, type_expr: in.type_expr })
 
         const inner = decodeValue({
             state: opened.state,
@@ -54,18 +48,11 @@ export default function decodeValue(in: Input): Output {
             type_expr: opened.inner_type_expr
         })
 
-        return closeOptional({
-            opened,
-            state: inner.state,
-            value: inner.value
-        })
+        return closeOptional({ opened, state: inner.state, value: inner.value })
     }
 
     if (category == Kind.List) {
-        const opened = openList({
-            state: in.state,
-            type_expr: in.type_expr
-        })
+        const opened = openList({ state: in.state, type_expr: in.type_expr })
 
         const elem = decodeValue({
             state: opened.state,
@@ -73,11 +60,7 @@ export default function decodeValue(in: Input): Output {
             type_expr: opened.elem_type_expr
         })
 
-        return closeList({
-            opened,
-            state: elem.state,
-            value: elem.value
-        })
+        return closeList({ opened, state: elem.state, value: elem.value })
     }
 
     if (category == Kind.Tuple) {
@@ -85,18 +68,12 @@ export default function decodeValue(in: Input): Output {
         const count: u64 = types.second[row]
         const started = openTuple(in.state)
 
-        const val_t = unwrapPointerType({
-            state: started.context,
-            target: in.type_expr
-        })
+        const val_t = unwrapPointerType({ state: started.context, target: in.type_expr })
 
         const empty_ids: u32[] = []
 
         const built = loop({
-            state: {
-                ...started,
-                context: val_t.state
-            },
+            state: { ...started, context: val_t.state },
             index: 0,
             values: empty_ids
         }, {
@@ -109,10 +86,7 @@ export default function decodeValue(in: Input): Output {
                     }),
                     _ => cur.state
                 }
-                const fname = integerText({
-                    output: [],
-                    value: cur.index
-                })
+                const fname = integerText({ output: [], value: cur.index })
                 const ft = fieldType({
                     state: st_sep.context,
                     target: val_t.id,
@@ -120,10 +94,7 @@ export default function decodeValue(in: Input): Output {
                 })
 
                 const elem = decodeValue({
-                    state: {
-                        ...st_sep,
-                        context: ft.state
-                    },
+                    state: { ...st_sep, context: ft.state },
                     type_id: types.children[first + cur.index],
                     type_expr: ft.id
                 })
@@ -154,10 +125,7 @@ export default function decodeValue(in: Input): Output {
             count
         })
 
-        const filled = loop({
-            state: opened.state,
-            index: 0
-        }, {
+        const filled = loop({ state: opened.state, index: 0 }, {
             while: cur => cur.index < count,
             next: cur => {
                 const fld = openObjectField({
@@ -182,14 +150,8 @@ export default function decodeValue(in: Input): Output {
             return: cur => cur.state
         })
 
-        return closeObject({
-            opened,
-            state: filled
-        })
+        return closeObject({ opened, state: filled })
     }
 
-    return decodeFallback({
-        state: in.state,
-        type_expr: in.type_expr
-    })
+    return decodeFallback({ state: in.state, type_expr: in.type_expr })
 }

@@ -1,0 +1,23 @@
+import { StatementsKind } from "@/printer/model"
+
+import finish from "./finish"
+import header from "./header"
+
+import type { GrowthState } from "../model"
+import type { Saved } from "./open"
+
+export default function whileLoop(
+    mut s: GrowthState,
+    saved: Saved,
+    condition: u32
+): void {
+    const body = finish(s, saved)
+    const offset = s.scopes.while_loop_condition.length
+
+    header(s, StatementsKind.WhileLoop, offset)
+
+    s.scopes.while_loop_condition = s.scopes.while_loop_condition.push(condition).value
+    s.scopes.while_loop_body_start = s.scopes.while_loop_body_start.push(body.first).value
+    s.scopes.while_loop_body_len = s.scopes.while_loop_body_len.push(body.count).value
+    s.scopes.while_loop_capture = s.scopes.while_loop_capture.push(null).value
+}

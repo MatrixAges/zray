@@ -2,11 +2,7 @@ import { comma, subtract } from "./const"
 
 import type { TableInfo, Token } from "./model"
 
-export type Input = {
-    tokens: Token[],
-    open: u64,
-    close: u64
-}
+export type Input = { tokens: Token[], open: u64, close: u64 }
 
 export type Output = TableInfo
 
@@ -83,15 +79,13 @@ export default function (in: Input): Output {
     }
 }
 
-function nextItem(spec: {
-    tokens: Token[],
-    index: u64,
-    close: u64
-}): {
-    valid: bool,
-    width: u64,
-    advance: u64
-} {
+function nextItem(
+    spec: {
+        tokens: Token[],
+        index: u64,
+        close: u64
+    }
+): { valid: bool, width: u64, advance: u64 } {
     const tok = spec.tokens[spec.index]
 
     if (tok.text == subtract && spec.index + 1 < spec.close) {
@@ -102,27 +96,15 @@ function nextItem(spec: {
         const valid_neg = same_span && next_num
 
         if (valid_neg) {
-            return {
-                valid: true,
-                width: 1 + next_tok.text.length,
-                advance: 2
-            }
+            return { valid: true, width: 1 + next_tok.text.length, advance: 2 }
         }
     }
 
     if (isNumericLiteral(tok.text)) {
-        return {
-            valid: true,
-            width: tok.text.length,
-            advance: 1
-        }
+        return { valid: true, width: tok.text.length, advance: 1 }
     }
 
-    return {
-        valid: false,
-        width: 0,
-        advance: 0
-    }
+    return { valid: false, width: 0, advance: 0 }
 }
 
 function isNumericLiteral(text: string): bool {

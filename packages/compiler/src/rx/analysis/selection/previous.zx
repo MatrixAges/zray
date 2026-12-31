@@ -2,18 +2,10 @@ import equal from "./equal"
 
 import type { Label } from "./model"
 
-export type Input = {
-    labels: Label[],
-    value: Label
-}
+export type Input = { labels: Label[], value: Label }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return in.labels.some(
-        item => equal({
-            left: item,
-            right: in.value
-        })
-    )
+    return in.labels.some(item => equal({ left: item, right: in.value }))
 }

@@ -3,10 +3,7 @@ import { StatementKind } from "core/control_table/model"
 import type { Control } from "core/control_table/model"
 import type { Frame } from "./model"
 
-export type Input = {
-    control: Control,
-    root_block: u32
-}
+export type Input = { control: Control, root_block: u32 }
 
 export type Output = Frame[]
 
@@ -14,10 +11,7 @@ export default function (in: Input): Output {
     const empty_frames: Frame[] = []
     const none_body: u32? = null
 
-    return loop({
-        block_stack: [in.root_block],
-        frames: empty_frames
-    }, {
+    return loop({ block_stack: [in.root_block], frames: empty_frames }, {
         while: b => b.block_stack.is_not_empty,
         next: b => {
             const popped = b.block_stack.pop()
@@ -53,16 +47,17 @@ export default function (in: Input): Output {
                                 loop_expr: none_body,
                                 loop_body: none_body
                             }).value
+                        } else if (sk == StatementKind.MutBind) {
+                            s.frames = s.frames.push({
+                                expr: in.control.mut_bind_values[pl],
+                                loop_expr: none_body,
+                                loop_body: none_body
+                            }).value
                         } else if (sk == StatementKind.Parallel) {
                             const p_first: u64 = in.control.parallel_first[pl]
-                            const p_end =
-                                p_first +
-                                in.control.parallel_count[pl]
+                            const p_end = p_first + in.control.parallel_count[pl]
 
-                            s.frames = loop({
-                                p: p_first,
-                                frames: s.frames
-                            }, {
+                            s.frames = loop({ p: p_first, frames: s.frames }, {
                                 while: ps => ps.p < p_end,
                                 next: ps => {
                                     ps.frames = ps.frames.push({
@@ -97,9 +92,7 @@ export default function (in: Input): Output {
                                 loop_body: none_body
                             }).value
                             const c_first: u64 = in.control.selection_first[pl]
-                            const c_end =
-                                c_first +
-                                in.control.selection_count[pl]
+                            const c_end = c_first + in.control.selection_count[pl]
 
                             const sw_out = loop({
                                 c: c_first,
@@ -152,10 +145,7 @@ export default function (in: Input): Output {
 
                         s.pos += 1
                     },
-                    return: s => ({
-                        block_stack: s.block_stack,
-                        frames: s.frames
-                    })
+                    return: s => ({ block_stack: s.block_stack, frames: s.frames })
                 })
             }
         },

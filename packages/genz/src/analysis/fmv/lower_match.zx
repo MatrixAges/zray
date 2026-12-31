@@ -1,17 +1,28 @@
 import { Stage } from "../functions/body/execute/phase"
 
-import type { Outcome, Resume } from "../functions/body/execute/phase"
+import type {
+    Body,
+    Outcome,
+    Reply,
+    State,
+    StatementsSync
+} from "../functions/body/execute/phase"
 
-export type Input = Resume
+export type Input = {
+    source: Body.Omit("emit"),
+    state: State,
+    reply: Reply,
+    sync: StatementsSync
+}
 
-export type Output = Outcome
+export type Output = Outcome.Omit("emit")
 
 export default function (in: Input): Output {
     const fmv = in.state.fmv
     const receipt = in.reply.stmt_receipt
-    const sync = in.reply.stmt_sync
+    const sync = in.sync
 
-    if (fmv.is_null || sync.is_null) {
+    if (fmv.is_null) {
         return {}
     }
 
@@ -32,21 +43,9 @@ export default function (in: Input): Output {
 
         if (expr.is_not_null) {
             return {
-                state: {
-                    ...in.state,
-                    fmv: {
-                        ...fmv,
-                        current_arm,
-                        expr_results
-                    }
-                },
+                state: { ...in.state, fmv: { ...fmv, current_arm, expr_results } },
                 stmt_work: {
-                    work: {
-                        expression: {
-                            id: expr,
-                            layout: in.source.value
-                        }
-                    },
+                    work: { expression: { id: expr, layout: in.source.value } },
                     symbols: sync.symbols
                 }
             }
@@ -57,11 +56,7 @@ export default function (in: Input): Output {
         state: {
             ...in.state,
             stage: Stage.Prelude,
-            fmv: {
-                ...fmv,
-                current_arm,
-                expr_results
-            },
+            fmv: { ...fmv, current_arm, expr_results },
             contract_spans: [],
             guards: 0
         },

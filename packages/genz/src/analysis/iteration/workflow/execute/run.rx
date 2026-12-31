@@ -25,22 +25,20 @@
     <If on={$in.dereferenced.is_not_null}>
         <Call
             fn="@/analysis/expressions/read/emit_dereference"
-            in={{
-                writer: $in.writer,
-                value: $in.dereferenced
-            }}
+            in={{ emit: $in.emit, value: $in.dereferenced }}
         />
 
         <Return
             value={{
-                expression: $ctx.emit_dereference
+                emit: $ctx.emit_dereference.emit,
+                expression: $ctx.emit_dereference.value
             }}
         />
     </If>
 
     <Call
         fn="layout_request"
-        in={$in.omit("continuation", "reply")}
+        in={$in.omit("emit", "continuation", "reply")}
     />
 
     <Call module="../../layout/execute" />
@@ -52,25 +50,18 @@
 
     <Call
         fn="create_identifier"
-        in={{
-            writer: $in.writer,
-            prefix: "state_"
-        }}
+        in={{ emit: $in.emit, prefix: "state_" }}
     />
 
     <If on={$ctx.execute.admission == Loop.Admission.Reject}>
         <Return
-            value={{
-                expression: null
-            }}
+            value={{ emit: $ctx.create_identifier.emit, expression: null }}
         />
     </If>
 
     <If on={$ctx.execute.admission == Loop.Admission.Dereference}>
         <Return
-            value={{
-                dereference: true
-            }}
+            value={{ emit: $ctx.create_identifier.emit, dereference: true }}
         />
     </If>
 
@@ -80,6 +71,7 @@
             phase: Flow.InitPhase.Initial,
             body: {
                 ...$in.omit(
+                    "emit",
                     "layout_source",
                     "dereferenced",
                     "continuation",
@@ -96,6 +88,7 @@
 
     <Return
         value={{
+            emit: $ctx.create_identifier.emit,
             next: {
                 begin: $ctx.execute.omit("admission", "forwarded"),
                 continuation: $ctx.make_init

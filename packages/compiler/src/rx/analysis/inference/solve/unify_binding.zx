@@ -10,11 +10,7 @@ export default function (in: Input): Output {
     const [cursor, maybe_unify, lookup_values] = in
 
     if (maybe_unify.is_null) {
-        return {
-            running: true,
-            action: Action.Step,
-            cursor
-        }
+        return { running: true, action: Action.Step, cursor }
     }
 
     const unify = maybe_unify
@@ -24,20 +20,15 @@ export default function (in: Input): Output {
         action: Action.Unify,
         cursor,
         unify: {
-            items: [
-                {
-                    left: lookup_values[unify.row],
-                    right: unify.right,
-                    left_wrap: WrapLeft.None,
-                    right_wrap: WrapRight.None,
-                    layers: 0,
-                    site: {
-                        source: SpanSource.BindingLookup,
-                        row: unify.row
-                    },
-                    unify: true
-                }
-            ]
+            items: [{
+                left: lookup_values[unify.row],
+                right: unify.right,
+                left_wrap: WrapLeft.None,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site: { source: SpanSource.BindingLookup, row: unify.row },
+                unify: true
+            }]
         }
     }
 }

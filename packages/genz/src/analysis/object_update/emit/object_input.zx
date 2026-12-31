@@ -1,12 +1,14 @@
 import { borrowStringRange, borrowU32Range } from "memory"
 
 import type {
-    Input as Output,
+    Input as ObjectInput,
     ModelSource as Source
 } from "../../expressions/aggregate/execute/object"
 import type { Input as Match } from "../match/model"
 
-export type Input = [Source, Match]
+export type Output = ObjectInput.Omit("emit")
+
+export type Input = [Source.Omit("emit"), Match]
 
 export default function (in: Input): Output {
     const [source, context] = in
@@ -18,8 +20,10 @@ export default function (in: Input): Output {
     const start: u64 = expressions.lhs[id] + 1
     const count: u64 = expressions.rhs[id]
 
-    const pruned =
-        index < context.element_storage.length && context.element_storage[index]
+    const pruned = (
+        - index < context.element_storage.length
+        - and context.element_storage[index]
+    )
 
     return {
         ...source,

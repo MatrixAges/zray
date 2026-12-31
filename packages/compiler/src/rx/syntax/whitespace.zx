@@ -1,9 +1,6 @@
 import bytes from "std:bytes"
 
-export type Input = {
-    source: u8[],
-    offset: u64
-}
+export type Input = { source: u8[], offset: u64 }
 
 export type Output = u64
 
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
 
     const span = in.source.slice(in.offset, end)
 
-    const excluded: u8[] = [
-        11,
-        12
-    ]
+    const excluded: u8[] = [11, 12]
 
     const bad = bytes.indexOfAny(span, 0, excluded)
 

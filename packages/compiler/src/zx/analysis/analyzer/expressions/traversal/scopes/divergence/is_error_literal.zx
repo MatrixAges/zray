@@ -1,13 +1,10 @@
-import { name as readName } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
-import type { Source } from "@/zx/analysis/analyzer/expressions/request"
+import type { Source } from "^expressions/request"
 
-export type Input = {
-    source: Source,
-    index: u64
-}
+export type Input = { source: Source, index: u64 }
 
 export type Output = bool
 
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
     return match {
         node.kind != ExprKind.Field => false,
         source.tree.nodes[node.first].kind != ExprKind.Identifier => false,
-        _ => readName({
-            source,
-            kind: NameKind.Expression,
-            index: node.first
-        }).text == "error"
+        _ => readName({ source, kind: NameKind.Expression, index: node.first }).text ==
+            "error"
     }
 }

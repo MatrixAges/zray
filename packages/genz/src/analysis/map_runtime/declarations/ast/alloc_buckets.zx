@@ -1,0 +1,97 @@
+import {
+    binary,
+    binding,
+    builtin,
+    call,
+    field,
+    identifier,
+    integer,
+    text,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import { asType, methodCall, wrapper } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Input = {
+    alloc_target: u32,
+    bcount: u32,
+    raw_name: string,
+    slots_name: string,
+    ctrl_name: string
+}
+
+export default function allocBuckets(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): void {
+    const bcount_usize = asType(s.context, symbols.usize_prim, spec.bcount)
+    const five = integer(s.context, 5)
+    const four = integer(s.context, 4)
+    const align64 = integer(s.context, 64)
+
+    const total_bytes = binary(
+        s.context,
+        O.Multiply,
+        bcount_usize,
+        five
+    )
+
+    const from_units = text(s.context, K.EnumLiteral, "fromByteUnits")
+
+    const align_arg = call(
+        s.context,
+        from_units,
+        [align64],
+        false
+    )
+
+    const alloc_call = methodCall(
+        s.context,
+        spec.alloc_target,
+        "alignedAlloc",
+        [symbols.u8_prim, align_arg, total_bytes]
+    )
+
+    const try_raw = tryValue(s.context, alloc_call)
+    const raw_id = identifier(s.context, spec.raw_name.bytes)
+    const raw_ptr = field(s.context, raw_id, "ptr")
+    const align_cast = builtin(s.context, B.AlignCast, [raw_ptr])
+    const ptr_cast = builtin(s.context, B.PtrCast, [align_cast])
+
+    const ctrl_off = binary(
+        s.context,
+        O.Multiply,
+        bcount_usize,
+        four
+    )
+
+    const ctrl_expr = binary(
+        s.context,
+        O.Add,
+        raw_ptr,
+        ctrl_off
+    )
+
+    const s_slots_ty = wrapper(s, K.ManyPointer, symbols.u32_prim)
+    const s_ctrl_ty = wrapper(s, K.ManyPointer, symbols.u8_prim)
+
+    binding(s.context, { name: spec.raw_name.bytes, value: try_raw })
+
+    binding(
+        s.context,
+        { name: spec.slots_name.bytes, type_expr: s_slots_ty, value: ptr_cast }
+    )
+
+    binding(
+        s.context,
+        { name: spec.ctrl_name.bytes, type_expr: s_ctrl_ty, value: ctrl_expr }
+    )
+}

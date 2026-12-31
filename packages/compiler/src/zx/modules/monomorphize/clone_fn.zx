@@ -1,0 +1,226 @@
+import integers from "std:integer"
+
+import {
+    max_mono_type_depth,
+    typeDepth
+} from "@zx_analysis/analyzer/expressions/generics"
+import { typeLabel } from "@zx_analysis/semantic/resolving"
+
+import emptyDiagnostic from "./empty_diagnostic"
+import substTypes from "./subst_types"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Stores } from "core/store_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Tables } from "core/type_table/model"
+import type { Span } from "@frontend/lexer"
+import type { Types } from "@zx_analysis/analyzer/types/state/model"
+import type { Diagnostic } from "@zx_analysis/semantic/resolving"
+import type { SubstState } from "./subst_types"
+
+export type Input = {
+    types: Types,
+    functions: Complete,
+    template_id: u32,
+    subst: u32[],
+    param_names: string[],
+    span: Span
+}
+
+export type Output = {
+    types: Types,
+    functions: Complete,
+    new_id: u32,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tables: Tables = { base: in.types.context.base, delta: in.types.delta }
+    const depth_diag = checkDepths(tables, in.subst, in.span)
+
+    if (depth_diag.message.is_not_empty) {
+        return fail(in.types, in.functions, depth_diag)
+    }
+
+    const tid: u64 = in.template_id
+    const init_total = in.types.context.base.kinds.length + in.types.delta.kinds.length
+
+    const init_st: SubstState = {
+        types: in.types,
+        seen: Array.filled(init_total, false),
+        remap: Array.filled(init_total, 0),
+        diagnostic: emptyDiagnostic({})
+    }
+
+    const t_in = in.functions.input_types[tid]
+    const t_out = in.functions.output_types[tid]
+    const t_syms = in.functions.symbols[tid]
+    const t_exprs = in.functions.expressions[tid]
+    const t_contracts = in.functions.contracts[tid]
+    const t_stores = in.functions.stores[tid]
+
+    const s_ports = substTypes({
+        state: init_st,
+        ids: [t_in, t_out],
+        subst: in.subst,
+        param_names: in.param_names,
+        span: in.span,
+        contracts: null
+    })
+
+    if (s_ports.state.diagnostic.message.is_not_empty) {
+        return fail(s_ports.state.types, in.functions, s_ports.state.diagnostic)
+    }
+
+    const s_syms = substTypes({
+        state: s_ports.state,
+        ids: t_syms.types,
+        subst: in.subst,
+        param_names: in.param_names,
+        span: in.span,
+        contracts: null
+    })
+
+    if (s_syms.state.diagnostic.message.is_not_empty) {
+        return fail(s_syms.state.types, in.functions, s_syms.state.diagnostic)
+    }
+
+    const s_exprs = substTypes({
+        state: s_syms.state,
+        ids: t_exprs.types,
+        subst: in.subst,
+        param_names: in.param_names,
+        span: in.span,
+        contracts: null
+    })
+
+    if (s_exprs.state.diagnostic.message.is_not_empty) {
+        return fail(s_exprs.state.types, in.functions, s_exprs.state.diagnostic)
+    }
+
+    const s_stores = substTypes({
+        state: s_exprs.state,
+        ids: t_stores.types,
+        subst: in.subst,
+        param_names: in.param_names,
+        span: in.span,
+        contracts: null
+    })
+
+    if (s_stores.state.diagnostic.message.is_not_empty) {
+        return fail(s_stores.state.types, in.functions, s_stores.state.diagnostic)
+    }
+
+    const s_contracts = substTypes({
+        state: s_stores.state,
+        ids: [],
+        subst: in.subst,
+        param_names: in.param_names,
+        span: in.span,
+        contracts: t_contracts
+    })
+
+    if (s_contracts.state.diagnostic.message.is_not_empty) {
+        return fail(s_contracts.state.types, in.functions, s_contracts.state.diagnostic)
+    }
+
+    const final_contracts = s_contracts.contracts ?? t_contracts
+
+    const final_tables: Tables = {
+        base: s_contracts.state.types.context.base,
+        delta: s_contracts.state.types.delta
+    }
+
+    const arg_labels = joinArgLabels(final_tables, in.subst)
+    const cloned_name = `${in.functions.files[tid]}<${arg_labels}>`
+    const new_id = integers.narrow(in.functions.files.length)
+    const none_u32: u32? = null
+
+    const new_syms: Symbols = { ...t_syms, types: s_syms.values }
+
+    const new_exprs: Expressions = {
+        ...t_exprs,
+        types: s_exprs.values,
+        extra: copy(t_exprs.extra)
+    }
+
+    const new_stores: Stores = { ...t_stores, types: s_stores.values }
+
+    const next_fns: Complete = {
+        ...in.functions,
+        files: in.functions.files.push(cloned_name).value,
+        input_types: in.functions.input_types.push(s_ports.values[0]).value,
+        output_types: in.functions.output_types.push(s_ports.values[1]).value,
+        ownership: in.functions.ownership.push(in.functions.ownership[tid]).value,
+        mut_masks: in.functions.mut_masks.push(in.functions.mut_masks[tid]).value,
+        store_modes: in.functions.store_modes.push(in.functions.store_modes[tid]).value,
+        contracts: in.functions.contracts.push(final_contracts).value,
+        symbols: in.functions.symbols.push(new_syms).value,
+        expressions: in.functions.expressions.push(new_exprs).value,
+        control: in.functions.control.push(in.functions.control[tid]).value,
+        roots: in.functions.roots.push(in.functions.roots[tid]).value,
+        stores: in.functions.stores.push(new_stores).value,
+        externals: in.functions.externals.push(none_u32).value
+    }
+
+    return {
+        types: s_contracts.state.types,
+        functions: next_fns,
+        new_id,
+        diagnostic: emptyDiagnostic({})
+    }
+}
+
+function fail(types: Types, functions: Complete, diagnostic: Diagnostic): Output {
+    return {
+        types,
+        functions,
+        new_id: 0,
+        diagnostic
+    }
+}
+
+function checkDepths(tables: Tables, subst: u32[], span: Span): Diagnostic {
+    return loop({ pos: 0, diagnostic: emptyDiagnostic({}) }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < subst.length,
+        next: st => {
+            if (typeDepth({
+                tables,
+                id: subst[st.pos]
+            }) > max_mono_type_depth) {
+                st.diagnostic = {
+                    code: "type_mismatch",
+                    message:
+                        "generic instantiation nesting exceeds 16 levels (infinite type recursion)",
+                    start: span.start,
+                    end: span.end
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diagnostic
+    })
+}
+
+function joinArgLabels(tables: Tables, subst: u32[]): string {
+    return loop({ pos: 0, out: "" }, {
+        while: st => st.pos < subst.length,
+        next: st => {
+            const lbl = typeLabel({
+                tables,
+                id: subst[st.pos]
+            })
+
+            const next_out = match {
+                st.pos.is_zero => lbl,
+                _ => `${st.out},${lbl}`
+            }
+
+            st.out = next_out
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

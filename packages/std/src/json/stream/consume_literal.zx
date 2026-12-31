@@ -1,0 +1,24 @@
+import { literal } from "../value"
+import checkEnd from "./check_end"
+
+import type { StreamCursor } from "./model"
+
+export default function consumeLiteral(
+    raw: u8[],
+    mut cur: StreamCursor,
+    word: string
+): void {
+    const end = cur.pos + word.length
+    const next_off = end < raw.length ? end : raw.length
+
+    literal({
+        raw,
+        start: cur.pos,
+        next_off,
+        word
+    })
+
+    checkEnd(raw, end)
+
+    cur.pos = end
+}

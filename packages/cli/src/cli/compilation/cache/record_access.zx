@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const native = in.event.native
 
     set_counts(match access {
-        CacheAccess.Discarded => ({
-            ...in.counts,
-            discarded: in.counts.discarded + 1
-        }),
+        CacheAccess.Discarded => ({ ...in.counts, discarded: in.counts.discarded + 1 }),
         CacheAccess.Loaded => ({
             ...in.counts,
             loaded: in.counts.loaded + (native ? 0 : 1),

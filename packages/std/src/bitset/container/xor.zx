@@ -31,10 +31,9 @@ export default function containerXor(in: Input): Output {
         Container.Bitmap(ab) => match in.b {
             Container.Array(ba) => bitmapXorArray(ab, ba),
             Container.Bitmap(bb) =>
-                normalizeContainer(Container.Bitmap(bitmapXor({
-                    a: ab.words,
-                    b: bb.words
-                }))),
+                normalizeContainer(
+                    Container.Bitmap(bitmapXor({ a: ab.words, b: bb.words }))
+                ),
             Container.Run(br) => bitmapXorRun(ab, br)
         },
         Container.Run(ar) => match in.b {
@@ -68,12 +67,7 @@ function bitmapXorArray(bmp: BitmapData, arr: u16[]): Container? {
         }
     })
 
-    return normalizeContainer(Container.Bitmap(
-        {
-            words: res.words,
-            card: res.card
-        }
-    ))
+    return normalizeContainer(Container.Bitmap({ words: res.words, card: res.card }))
 }
 
 function bitmapXorRun(bmp: BitmapData, runs: Run[]): Container? {
@@ -90,10 +84,7 @@ function bitmapXorRun(bmp: BitmapData, runs: Run[]): Container? {
         return: s => s.words
     })
 
-    return normalizeContainer(Container.Bitmap({
-        words,
-        card: bitmapPopCount(words)
-    }))
+    return normalizeContainer(Container.Bitmap({ words, card: bitmapPopCount(words) }))
 }
 
 function toggleRunWords(words: u64[], s32: u32, e32: u32): u64[] {
@@ -148,11 +139,7 @@ function runXorArray(runs: Run[], arr: u16[]): Container? {
             if (pos == inf_pos) {
                 s.done = true
             } else {
-                const step_r = loop({
-                    ri: s.ri,
-                    start_r: s.start_r,
-                    sr: s.sr
-                }, {
+                const step_r = loop({ ri: s.ri, start_r: s.start_r, sr: s.sr }, {
                     while: w => peekRun(runs, w.ri, w.start_r) == pos,
                     next: w => {
                         w.sr = w.sr ^ 1
@@ -170,11 +157,7 @@ function runXorArray(runs: Run[], arr: u16[]): Container? {
                 s.start_r = step_r.start_r
                 s.sr = step_r.sr
 
-                const step_a = loop({
-                    ai: s.ai,
-                    start_a: s.start_a,
-                    sa: s.sa
-                }, {
+                const step_a = loop({ ai: s.ai, start_a: s.start_a, sa: s.sa }, {
                     while: w => peekArray(arr, w.ai, w.start_a) == pos,
                     next: w => {
                         w.sa = w.sa ^ 1

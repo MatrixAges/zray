@@ -1,4 +1,4 @@
-import { hasAttribute, nameMatches as matches } from "@/rx/syntax/document"
+import { hasAttribute, nameMatches as matches } from "@rx_syntax/document"
 
 import {
     argument_attribute,
@@ -7,19 +7,11 @@ import {
 } from "../../attribute"
 import { call_tag, loop_tag, parallel_tag, task_tag } from "../../execution"
 
-import type { Attribute, Node } from "@/rx/syntax/document"
+import type { Attribute, Node } from "@rx_syntax/document"
 
-export type Document = {
-    source: u8[],
-    nodes: Node[],
-    attributes: Attribute[]
-}
+export type Document = { source: u8[], nodes: Node[], attributes: Attribute[] }
 
-export type Input = Document & {
-    parent: Node,
-    call: Node,
-    previous: u64
-}
+export type Input = Document & { parent: Node, call: Node, previous: u64 }
 
 export type Output = bool
 
@@ -35,42 +27,33 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (in.previous.is_not_zero && !matches({
-        source,
-        ...in.parent.name,
-        name: parallel_tag
-    })) {
+    if (
+        - in.previous.is_not_zero
+        - and !matches({ source, ...in.parent.name, name: parallel_tag })
+    ) {
         const previous = in.nodes[in.previous - 1]
 
-        if (matches({
-            source,
-            ...previous.name,
-            name: call_tag
-        })) {
+        if (matches({ source, ...previous.name, name: call_tag })) {
             return false
         }
 
-        if (matches({
-            source,
-            ...previous.name,
-            name: loop_tag
-        })) {
+        if (matches({ source, ...previous.name, name: loop_tag })) {
             return false
         }
 
-        const task = matches({
-            source,
-            ...previous.name,
-            name: task_tag
-        })
+        const task = matches({ source, ...previous.name, name: task_tag })
 
-        if (task && hasAttribute({
-            source,
-            attributes,
-            node: previous,
-            name: output_attribute
-        })) {
-            return false
+        if (task) {
+            const has_out = hasAttribute({
+                source,
+                attributes,
+                node: previous,
+                name: output_attribute
+            })
+
+            if (has_out) {
+                return false
+            }
         }
     }
 

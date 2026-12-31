@@ -1,11 +1,12 @@
-import standardImport from "@/analysis/module/standard"
-import abiImport from "@/analysis/types/definitions/abi_import"
+import { importDeclaration } from "@/analysis/module"
+import { abi_binding, abi_module } from "@/analysis/types/abi"
 import {
     commitModuleDeclarations,
     commitModuleImportExpressions
-} from "@/ast/builder/commit"
-import { astOrigin, emptyState } from "@/ast/builder/state"
-import { initTypeCache } from "@/ast/builder/types"
+} from "@ast/builder/commit"
+import { astOrigin, emptyState } from "@ast/builder/state"
+import { initTypeCache } from "@ast/builder/types"
+import standardImport from "^module/standard"
 
 import type { NativeSignatures } from "@/analysis/external"
 import type { Signature } from "@/analysis/functions/signature/execute/run"
@@ -18,6 +19,8 @@ export type Input = {
     type_names?: string[],
     state_selected: bool[],
     state_borrowed: bool[],
+    val_aliases_abi: bool[],
+    view_aliases_abi: bool[],
     state_keys: u8[]
 }
 
@@ -29,6 +32,8 @@ export default function (in: Input): Output {
         names: in.type_names,
         selected: in.state_selected,
         borrowed: in.state_borrowed,
+        val_aliases_abi: in.val_aliases_abi,
+        view_aliases_abi: in.view_aliases_abi,
         keys: in.state_keys
     })
 
@@ -59,7 +64,11 @@ export default function (in: Input): Output {
         constants: std_rows.declarations
     })
 
-    const abi_rows = abiImport(astOrigin(ast1))
+    const abi_rows = importDeclaration({
+        origin: astOrigin(ast1),
+        name: abi_binding.bytes,
+        source: abi_module.bytes
+    })
 
     if (!abi_rows.valid) {
         return {
@@ -76,8 +85,8 @@ export default function (in: Input): Output {
 
     const ast1_expr = commitModuleImportExpressions({
         state: ast1,
-        expressions: abi_rows.expressions.omit("string", "boolean"),
-        forms: abi_rows.expressions.pick("string", "boolean")
+        expressions: abi_rows.expressions,
+        forms: abi_rows.forms
     })
 
     const ast2 = commitModuleDeclarations({

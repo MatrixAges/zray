@@ -11,7 +11,15 @@ const zx = @import("zx");
 const memory = zx.memory;
 const Self = @This();
 const Owner = enum(u8) { cache, shared, slab };
-const Entry = struct { key: [32]u8, source: []u8, pending: ?usize = null, owner: Owner = .cache };
+
+const Entry = struct {
+    key: [32]u8,
+    data: []u8,
+    source: []const u8,
+    pending: ?usize = null,
+    owner: Owner = .cache,
+};
+
 const Memo = @import("genz").zx.function_analysis.Uniqueness.Memo;
 const Index = @import("frontend").SourceIndex(Entry);
 
@@ -31,6 +39,7 @@ keeps_memo: bool = false,
 record_memo_trace: bool = true,
 pack_sources: bool = false,
 slab_arena: ?std.heap.ArenaAllocator = null,
+adopted_arenas: std.ArrayList(zx.Arena) = .empty,
 manifest_key: [32]u8 = memo_key,
 memo: ?Memo = null,
 /// Sources put since storage was last written. `put` only collects them, and `startWriting` stores them on another
@@ -52,6 +61,8 @@ const Writing = struct {
 pub fn init(allocator: std.mem.Allocator) Self {
     return .{ .allocator = allocator };
 }
+
+pub const identify = @import("modules.zig").Backend.identifyUnit;
 
 pub fn initPersistent(allocator: std.mem.Allocator, io: std.Io, directory: []const u8, compiler_digest: [32]u8) std.mem.Allocator.Error!Self {
     const owned_directory = try allocator.dupe(u8, directory);
@@ -81,10 +92,14 @@ pub fn deinit(self: *Self) void {
 
     for (self.entries.keys.items, self.entries.values.items) |name, entry| {
         self.allocator.free(name);
-        self.freeSource(entry.owner, entry.source);
+        self.freeSource(entry.owner, entry.data);
     }
 
     self.entries.deinit(self.allocator);
+
+    for (self.adopted_arenas.items) |*arena| arena.deinit();
+
+    self.adopted_arenas.deinit(self.allocator);
 
     if (self.slab_arena) |*arena| arena.deinit();
     if (self.memo) |*memo| memo.deinit();
@@ -108,6 +123,7 @@ pub fn get(self: *Self, name: []const u8, key: [32]u8) HostError!?[]const u8 {
 /// What `fetch` found for one unit, before `record` accounts for it.
 pub const Fetched = struct {
     source: ?[]u8 = null,
+    source_start: usize = 0,
     failure: ?anyerror = null,
     kind: Kind = .absent,
     owner: Owner = .cache,
@@ -122,7 +138,7 @@ pub fn fetch(self: *const Self, name: []const u8, key: [32]u8, owner: Owner) std
 pub fn fetchWithScratch(self: *const Self, name: []const u8, key: [32]u8, owner: Owner, scratch: ?std.mem.Allocator) std.mem.Allocator.Error!Fetched {
     if (self.entries.getPtr(name)) |entry| {
         if (fetchRoute(&entry.key, &key, self.storage != null) == .Held)
-            return .{ .source = entry.source, .kind = .held };
+            return .{ .source = entry.data, .kind = .held };
     }
 
     const storage = self.storage orelse return .{};
@@ -167,7 +183,7 @@ pub fn record(self: *Self, name: []const u8, key: [32]u8, fetched: *Fetched) Hos
         .stored => {
             const source = fetched.source.?;
 
-            try self.storeAt(self.entries.position(name), name, .{ .key = key, .source = source, .owner = fetched.owner }, false);
+            try self.storeAt(self.entries.position(name), name, .{ .key = key, .data = source, .source = source[fetched.source_start..], .owner = fetched.owner }, false);
 
             fetched.* = .{};
             self.loaded += 1;
@@ -195,7 +211,7 @@ pub fn put(self: *Self, name: []const u8, key: [32]u8, source: []const u8) HostE
 
     errdefer self.allocator.free(owned);
 
-    try self.storeAt(self.entries.position(name), name, .{ .key = key, .source = owned, .owner = .cache }, true);
+    try self.storeAt(self.entries.position(name), name, .{ .key = key, .data = owned, .source = owned }, true);
 }
 
 /// Allocates contiguous storage inside the cache-owned page arena for packed source slabs.
@@ -205,13 +221,61 @@ pub fn allocSlab(self: *Self, size: usize) std.mem.Allocator.Error![]u8 {
     return self.slab_arena.?.allocator().alloc(u8, size);
 }
 
-/// Reuses an index position inspected before publication and valid until the next mutation.
-pub fn putSharedAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) HostError!void {
-    try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .shared }, true);
+/// Take the packed output before publishing any slices or resetting worker arenas.
+pub fn adoptArenas(self: *Self, arenas: []zx.Arena) std.mem.Allocator.Error!void {
+    try self.adopted_arenas.ensureUnusedCapacity(self.allocator, arenas.len);
+
+    for (arenas) |*arena| {
+        if (arena.queryCapacity() == 0) continue;
+
+        arena.trim();
+        self.adopted_arenas.appendAssumeCapacity(arena.*);
+
+        arena.* = zx.Arena.init(std.heap.page_allocator);
+    }
 }
 
-pub fn putSlabAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) HostError!void {
-    try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .slab }, true);
+/// Keep the full allocation for persistence and retirement, and expose only Zig to source readers.
+pub fn putRendered(self: *Self, name: []const u8, key: [32]u8, data: []u8, owner: Owner) HostError!void {
+    const start = sourceStart(data, null) orelse unreachable;
+
+    try self.storeAt(self.entries.position(name), name, .{ .key = key, .data = data, .source = data[start..], .owner = owner }, true);
+}
+
+pub fn fetchRendered(self: *const Self, name: []const u8, key: [32]u8, scratch: std.mem.Allocator) std.mem.Allocator.Error!Fetched {
+    var fetched = try self.fetchWithScratch(name, key, .shared, scratch);
+    const data = fetched.source orelse return fetched;
+
+    fetched.source_start = sourceStart(data, null) orelse {
+        self.releaseFetched(fetched);
+
+        return .{ .kind = .invalid };
+    };
+
+    return fetched;
+}
+
+/// Validate lengths before allocating a call list from a disk record.
+pub fn sourceStart(data: []const u8, calls: ?[][]const u8) ?usize {
+    if (data.len < 5 or data[0] > 1) return null;
+
+    const count = std.mem.readInt(u32, data[1..5], .little);
+    var cursor: usize = 5;
+
+    for (0..count) |i| {
+        if (data.len - cursor < 4) return null;
+
+        const len = std.mem.readInt(u32, data[cursor..][0..4], .little);
+
+        cursor += 4;
+
+        if (len > data.len - cursor) return null;
+        if (calls) |list| list[i] = data[cursor..][0..len];
+
+        cursor += len;
+    }
+
+    return cursor;
 }
 
 /// Writes the sources put so far to storage on another thread, or here when no thread starts.
@@ -400,7 +464,7 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
     const plan = rule.executeCanonical(scratch.allocator(), .{
         .active = self.writing.queue.records.items.len != 0,
         .threaded = self.writer != null,
-        .previous = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else null,
+        .previous = if (previous) |entry| .{ .pending = entry.pending, .source = entry.data } else null,
         .queue = zx.columns.pointer(@FieldType(Input, "queue"), &sources),
         .count = self.unwritten.records.items.len,
         .persistent = self.storage != null,
@@ -431,9 +495,9 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
         self.unwritten.records.items[@intCast(row)].retired = true;
 
         self.unwritten.has_retired = true;
-    } else if (previous) |entry| self.freeSource(entry.owner, entry.source);
+    } else if (previous) |entry| self.freeSource(entry.owner, entry.data);
 
-    if (plan.append != null) self.unwritten.records.appendAssumeCapacity(.{ .key = value.key, .source = value.source, .owner = value.owner });
+    if (plan.append != null) self.unwritten.records.appendAssumeCapacity(.{ .key = value.key, .source = value.data, .owner = value.owner });
 }
 
 pub fn residentPlan(existing: ?[]const u8, path: []const u8, keep_trace: bool) Resident {
@@ -489,11 +553,7 @@ pub fn saveMemoFor(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Mem
 
     if (!memo.stale()) return;
 
-    const bytes = try memo.save(allocator);
-
-    defer allocator.free(bytes);
-
-    _ = storage.write(allocator, key, bytes) catch |err| switch (@as(anyerror, err)) {
+    _ = storage.writeMemo(allocator, key, memo) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => {},
     };
@@ -576,30 +636,33 @@ const Storage = struct {
 
         return source;
     }
+
+    const Frame = struct { path: []const u8, chunks: []const []const u8 };
+    const envelope = zx.facade.OperationWith(@import("generated_compiler_facade"), "GenerationCacheEnvelope", "generation_cache_envelope", .{ .wrap_out = true });
+
+    fn encodeFrame(allocator: std.mem.Allocator, input: envelope.ValueInput) !?Frame {
+        const encoded = (envelope.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
+            else => unreachable,
+        }) orelse return null;
+
+        return zx.columns.view(Frame, encoded);
+    }
     pub fn write(self: Storage, allocator: std.mem.Allocator, key: [32]u8, source: []const u8) !bool {
-        const Frame = struct { path: []const u8, chunks: []const []const u8 };
         var frame_buffer: [2048 + path_capacity]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(allocator);
         var scratch = std.heap.BufferFirstAllocator.init(&frame_buffer, arena.allocator());
 
         defer arena.deinit();
 
-        const frame: Frame = generated: {
-            const encode = zx.facade.OperationWith(@import("generated_compiler_facade"), "GenerationCacheEnvelope", "generation_cache_envelope", .{ .wrap_out = true });
-
-            const encoded = (encode.executeCanonical(scratch.allocator(), .{
-                .directory = self.directory,
-                .compiler = &self.compiler_hex,
-                .key = &key,
-                .source = source,
-            }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-                else => unreachable,
-            }) orelse return false;
-
-            break :generated zx.columns.view(Frame, encoded);
-        };
+        const frame = try encodeFrame(scratch.allocator(), .{
+            .directory = self.directory,
+            .compiler = &self.compiler_hex,
+            .key = &key,
+            .source = source,
+            .payload_size = null,
+        }) orelse return false;
 
         var file = try std.Io.Dir.cwd().createFileAtomic(self.io, frame.path, .{ .make_path = true, .replace = true });
 
@@ -616,6 +679,44 @@ const Storage = struct {
 
         return true;
     }
+    fn writeMemo(self: Storage, allocator: std.mem.Allocator, key: [32]u8, memo: *const Memo) !bool {
+        const measured = try memo.measure();
+        var frame_buffer: [2048 + path_capacity]u8 = undefined;
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        var scratch = std.heap.BufferFirstAllocator.init(&frame_buffer, arena.allocator());
+
+        defer arena.deinit();
+
+        const frame = try encodeFrame(scratch.allocator(), .{
+            .directory = self.directory,
+            .compiler = &self.compiler_hex,
+            .key = &key,
+            .source = &.{},
+            .payload_size = measured.total_bytes,
+        }) orelse return false;
+
+        var file = try std.Io.Dir.cwd().createFileAtomic(self.io, frame.path, .{ .make_path = true, .replace = true });
+
+        defer file.deinit(self.io);
+
+        var write_buf: [64 << 10]u8 = undefined;
+        var writer = file.file.writerStreaming(self.io, &write_buf);
+
+        writer.interface.writeAll(frame.chunks[0]) catch return writer.err.?;
+
+        memo.writePayload(&writer.interface, measured) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.WriteFailed => return writer.err.?,
+        };
+
+        writer.interface.flush() catch return writer.err.?;
+
+        try file.replace(self.io);
+
+        self.empty_disk.store(false, .release);
+
+        return true;
+    }
 };
 
 pub const Fingerprint = struct {
@@ -624,13 +725,19 @@ pub const Fingerprint = struct {
     const Uniqueness = @import("genz").zx.function_analysis.Uniqueness;
     const Facts = @import("genz").zx.modules.Analysis;
     pub const Unit = @import("genz").zx.modules.Unit;
-    const Identity = struct { name: ?[]const u8 = null, digest: [32]u8 };
 
-    pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool) std.mem.Allocator.Error!Identity {
-        return Source.identify(scratch, null, &program, names, unit, &facts, public_members, thread_needed);
+    pub const Identity = struct {
+        name: ?[]const u8 = null,
+        digest: [32]u8,
+        interface_digest: [32]u8 = @splat(0),
+        body_digest: [32]u8 = @splat(0),
+    };
+
+    pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool, prune_types: bool) std.mem.Allocator.Error!Identity {
+        return Source.identify(scratch, null, &program, names, unit, &facts, public_members, thread_needed, reachable_functions, prune_types);
     }
-    pub fn identifyWithScratch(allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool) std.mem.Allocator.Error!Identity {
-        return Source.identify(allocator, scratch, &program, names, unit, &facts, public_members, thread_needed);
+    pub fn identifyWithScratch(allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool, prune_types: bool) std.mem.Allocator.Error!Identity {
+        return Source.identify(allocator, scratch, &program, names, unit, &facts, public_members, thread_needed, reachable_functions, prune_types);
     }
     pub const Source = struct {
         fn plan(comptime Target: type, value: Uniqueness.Plan) Target {
@@ -654,7 +761,7 @@ pub const Fingerprint = struct {
 
             return result;
         }
-        fn identify(allocator: std.mem.Allocator, scratch_backing: ?std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool) std.mem.Allocator.Error!Identity {
+        fn identify(allocator: std.mem.Allocator, scratch_backing: ?std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool, prune_types: bool) std.mem.Allocator.Error!Identity {
             var arena = if (scratch_backing == null) std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator) else undefined;
 
             defer if (scratch_backing == null) arena.deinit();
@@ -666,6 +773,7 @@ pub const Fingerprint = struct {
             const function_rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationKeyFunction", "generation_key_function");
             const Input = rule.ValueInput;
             const EntryData = @typeInfo(@FieldType(Input, "entry")).optional.child;
+            const TypesState = @typeInfo(@FieldType(Input, "types_state")).optional.child;
             const Prefix = @FieldType(Input, "prefix");
             const Members = @FieldType(EntryData, "members");
             const keys = facts.value.state.keys;
@@ -714,8 +822,35 @@ pub const Fingerprint = struct {
                 .stores = zx.columns.pointer(@FieldType(EntryData, "stores"), &program.stores),
                 .mode = @fromBackingInt(@backingInt(program.store_mode)),
                 .type_only = program.type_only,
+                .mut_mask = program.mut_mask,
                 .entry_flags = &flags,
                 .members = members_val,
+            } else undefined;
+
+            const types_state_val: TypesState = if (unit == .types) blk: {
+                const runtime_needs = @import("genz").zx.modules.TypeBundle.runtimeNeeds(
+                    scratch,
+                    scratch_backing orelse arena.allocator(),
+                    program.*,
+                    names.types,
+                    facts.value.state,
+                    reachable_functions,
+                    prune_types,
+                ) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => std.debug.panic("type bundle runtime analysis failed: {s}", .{@errorName(err)}),
+                };
+
+                break :blk .{
+                    .selected = facts.value.state.selected,
+                    .element_storage = facts.value.state.element_storage,
+                    .state_elements = facts.value.state.state_elements,
+                    .borrowed = facts.value.state.borrowed,
+                    .unboxed = facts.value.state.unboxed,
+                    .reachable_functions = reachable_functions,
+                    .runtime_needs = runtime_needs.bits,
+                    .reachable_types = runtime_needs.reachable_types,
+                };
             } else undefined;
 
             const input: Input = .{
@@ -731,10 +866,14 @@ pub const Fingerprint = struct {
                 .functions = functions,
                 .table = table,
                 .names = names.functions,
+                .shard_functions = names.shard_functions,
                 .effects = effects_val,
                 .value = value_val,
                 .plan = selected_plan,
                 .entry = if (unit == .entry) entry_val else null,
+                .entry_expressions = if (unit == .function or unit == .regular) zx.columns.pointer(@typeInfo(@FieldType(Input, "entry_expressions")).optional.child, &program.expressions) else null,
+                .entry_control = if (unit == .function or unit == .regular) zx.columns.pointer(@typeInfo(@FieldType(Input, "entry_control")).optional.child, program.body.control) else null,
+                .types_state = if (unit == .types) types_state_val else null,
                 .thread_needed = thread_needed,
             };
 
@@ -746,10 +885,15 @@ pub const Fingerprint = struct {
                 else => std.debug.panic("generation fingerprint failed: {s}", .{@errorName(err)}),
             };
 
-            // Ordinary function names borrow names.functions; formatted names borrow the temporary arena.
-            const name = if (unit == .function) identity.name else try allocator.dupe(u8, identity.name);
+            // Only unsharded function names borrow names.functions.
+            const name = if (unit == .function and !names.shard_functions) identity.name else try allocator.dupe(u8, identity.name);
 
-            return .{ .name = name, .digest = identity.digest[0..32].* };
+            return .{
+                .name = name,
+                .digest = identity.digest[0..32].*,
+                .interface_digest = identity.interface_digest[0..32].*,
+                .body_digest = identity.body_digest[0..32].*,
+            };
         }
     };
 };

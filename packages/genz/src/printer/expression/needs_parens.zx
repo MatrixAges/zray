@@ -1,0 +1,30 @@
+import { ExpressionsKind } from "../model"
+import exprPrec from "./precedence"
+
+import type { Expressions, Frame } from "../model"
+
+export type Input = [Expressions, Frame]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [tree, frame] = in
+
+    const kind = tree.tags[frame.id]
+
+    if (kind == ExpressionsKind.CatchValue) {
+        return true
+    }
+
+    if (frame.prec == 90) {
+        if (kind == ExpressionsKind.Array) {
+            return true
+        }
+
+        if (kind == ExpressionsKind.Object) {
+            return tree.object_type_expr[tree.offsets[frame.id]].is_not_null
+        }
+    }
+
+    return exprPrec(tree, frame.id) < frame.prec
+}

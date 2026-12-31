@@ -2,11 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    id: u32,
-    field: u32
-}
+export type Input = { expressions: Expressions, id: u32, field: u32 }
 
 export type Output = u32?
 
@@ -24,9 +20,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const pos = loop({
-        i: 0
-    }, {
+    const pos = loop({ i: 0 }, {
         while: s => s.i < count && expressions.extra[first + 1 + s.i] != field,
         next: s => {
             s.i += 1

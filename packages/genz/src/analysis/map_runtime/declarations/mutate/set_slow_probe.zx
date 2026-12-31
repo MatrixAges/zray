@@ -1,0 +1,225 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    breakLoop,
+    identifier,
+    integer,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import { ctzU32, probeBit, probeNext } from "../ast"
+import getOrPutHit from "./get_or_put_hit"
+import setSlowHit from "./set_slow_hit"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+import type { Output as Hit } from "./set_slow_hit"
+
+export type Output = { start: u32, count: u32 }
+
+export type Input = {
+    env: Env,
+    val_id?: u32,
+    tag_id: u32,
+    gmask_id: u32,
+    g_id: u32,
+    step_id: u32,
+    first_tomb_id: u32,
+    empty_bucket_id: u32
+}
+
+export default function setSlowProbe(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
+
+    const ms_id = identifier(s.context, "ms")
+    const b_id = identifier(s.context, "b")
+    const tm_id = identifier(s.context, "tm")
+    const em_id = identifier(s.context, "em")
+    const n128 = integer(s.context, 128)
+    const n254 = integer(s.context, 254)
+    const tomb_sent = integer(s.context, 4294967295)
+
+    const hit = probeHit(
+        s,
+        symbols,
+        env,
+        b_id,
+        spec.val_id
+    )
+
+    const match_tag = callId(
+        s.context,
+        "matchByte",
+        [env.self_ctrl, spec.g_id, spec.tag_id]
+    )
+
+    const deleted = callId(s.context, "matchByte", [env.self_ctrl, spec.g_id, n254])
+    const match_tm = tombMask(s.context, spec, deleted)
+    const match_em = callId(s.context, "matchByte", [env.self_ctrl, spec.g_id, n128])
+    const pbit = probeBit(s.context, symbols, { g: spec.g_id, ms: ms_id })
+    const ctz_tm = ctzU32(s.context, symbols, tm_id)
+    const ctz_em = ctzU32(s.context, symbols, em_id)
+
+    const tomb_unset = binary(
+        s.context,
+        O.Equal,
+        spec.first_tomb_id,
+        tomb_sent
+    )
+
+    const tm_nz = binary(
+        s.context,
+        O.NotEqual,
+        tm_id,
+        symbols.zero
+    )
+
+    const tm_b_expr = binary(
+        s.context,
+        O.Add,
+        spec.g_id,
+        ctz_tm
+    )
+
+    const em_nz = binary(
+        s.context,
+        O.NotEqual,
+        em_id,
+        symbols.zero
+    )
+
+    const em_b_expr = binary(
+        s.context,
+        O.Add,
+        spec.g_id,
+        ctz_em
+    )
+
+    const ms_nz = binary(
+        s.context,
+        O.NotEqual,
+        ms_id,
+        symbols.zero
+    )
+
+    const next_probe = probeNext(
+        s,
+        { step: spec.step_id, g: spec.g_id, gmask: spec.gmask_id }
+    )
+
+    const ms_body_start = stmtPos(s)
+
+    binding(s.context, { name: "b", value: pbit.b_expr })
+    binding(s.context, { name: "slot_idx", value: hit.self_slot })
+
+    branch(s.context, {
+        condition: hit.eql_call,
+        yes_start: hit.hit_start,
+        yes_count: hit.hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, ms_id, pbit.ms_next)
+
+    const ms_body_count = stmtPos(s) - ms_body_start
+
+    const tm_set_start = stmtPos(s)
+
+    assignment(s.context, spec.first_tomb_id, tm_b_expr)
+
+    const tm_set_count = stmtPos(s) - tm_set_start
+
+    const tm_chk_start = stmtPos(s)
+
+    binding(s.context, { name: "tm", value: match_tm })
+
+    branch(s.context, {
+        condition: tm_nz,
+        yes_start: tm_set_start,
+        yes_count: tm_set_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const tm_chk_count = stmtPos(s) - tm_chk_start
+
+    const em_hit_start = stmtPos(s)
+
+    assignment(s.context, spec.empty_bucket_id, em_b_expr)
+
+    breakLoop(s.context)
+
+    const em_hit_count = stmtPos(s) - em_hit_start
+
+    const loop_start = stmtPos(s)
+
+    variable(s.context, { name: "ms", type_expr: symbols.u64_prim, value: match_tag })
+
+    whileLoop(
+        s.context,
+        { condition: ms_nz, body_start: ms_body_start, body_count: ms_body_count }
+    )
+
+    branch(s.context, {
+        condition: tomb_unset,
+        yes_start: tm_chk_start,
+        yes_count: tm_chk_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "em", value: match_em })
+
+    branch(s.context, {
+        condition: em_nz,
+        yes_start: em_hit_start,
+        yes_count: em_hit_count,
+        no_start: next_probe.start,
+        no_count: next_probe.count
+    })
+
+    return { start: loop_start, count: stmtPos(s) - loop_start }
+}
+
+function probeHit(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env,
+    b_id: u32,
+    val_id: u32?
+): Hit {
+    if (val_id.is_not_null) {
+        return setSlowHit(s, symbols, { env, b_id, val_id })
+    }
+
+    return getOrPutHit(s, { env, b_id })
+}
+
+function tombMask(mut ctx: Context, input: Input, deleted: u32): u32 {
+    if (input.val_id.is_not_null) {
+        return deleted
+    }
+
+    const tomb = integer(ctx, 129)
+    const other = callId(ctx, "matchByte", [input.env.self_ctrl, input.g_id, tomb])
+
+    return binary(
+        ctx,
+        O.BitOr,
+        deleted,
+        other
+    )
+}

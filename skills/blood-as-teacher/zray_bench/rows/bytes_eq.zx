@@ -1,0 +1,21 @@
+import bytes from "std:bytes"
+
+import fold from "../fold"
+
+export type Input = {
+    a: u8[],
+    b: u8[],
+    trim: u64
+}
+
+export type Output = u64
+
+export default function bytesEq(in: Input): Output {
+    const right = in.b.slice(0, in.b.length - in.trim)
+
+    if (bytes.equals([in.a, right])) {
+        return fold({ acc: 1, x: in.a.length })
+    }
+
+    return 0
+}

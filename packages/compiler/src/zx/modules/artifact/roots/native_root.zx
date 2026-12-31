@@ -5,10 +5,7 @@ import mark from "./mark"
 
 import type { Request } from "./model"
 
-export type Input = {
-    request: Request,
-    roots?: bool[]
-}
+export type Input = { request: Request, roots?: bool[] }
 
 export type Output = bool[]?
 
@@ -22,33 +19,16 @@ export default function (in: Input): Output {
 
     const edges = record.dependencies
 
-    return loop({
-        index: 0,
-        valid: true,
-        roots
-    }, {
+    return loop({ index: 0, valid: true, roots }, {
         while: state => state.valid && state.index < edges.count,
         next: state => {
-            const kind = readByte({
-                column: edges.target_kind,
-                row: state.index
-            })
+            const kind = readByte({ column: edges.target_kind, row: state.index })
 
             if (kind == edges.native_kind) {
                 const specifier =
-                    (
-                        memory.readTextColumn(
-                            edges.specifier,
-                            state.index,
-                            false
-                        ).or_empty
-                    )
+                    (memory.readTextColumn(edges.specifier, state.index, false).or_empty)
 
-                const matched = loop({
-                    index: 0,
-                    valid: true,
-                    roots: state.roots
-                }, {
+                const matched = loop({ index: 0, valid: true, roots: state.roots }, {
                     while: row => row.valid && row.index < modules.specifiers.length,
                     next: row => {
                         if (specifier == modules.specifiers[row.index]) {
@@ -67,10 +47,7 @@ export default function (in: Input): Output {
 
                         row.index += 1
                     },
-                    return: row => ({
-                        valid: row.valid,
-                        roots: row.roots
-                    })
+                    return: row => ({ valid: row.valid, roots: row.roots })
                 })
 
                 state.valid = matched.valid

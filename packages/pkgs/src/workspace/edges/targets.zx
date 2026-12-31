@@ -7,10 +7,7 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const initial: u64[] = []
 
-    return loop({
-        index: 0,
-        items: initial
-    }, {
+    return loop({ index: 0, items: initial }, {
         while: s => s.index < in.length,
         next: s => {
             s.items = s.items.push(in[s.index].target).value

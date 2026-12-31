@@ -1,11 +1,11 @@
 import { binary, builtin, integer, primitive, standard, text } from "@/ast/context"
-import { guard } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsKind,
     ExpressionsPrimitive
 } from "@/printer/model"
+import { guard } from "@ast/statements/builder"
 
 import { bounds_error } from "../../intrinsics/index"
 import { sparseBind as bind } from "../../store/transaction"
@@ -17,10 +17,7 @@ export type Input = Operands & Change
 export type Output = Operands & Evaluated
 
 export default function (in: Input): Output {
-    const word = primitive({
-        state: in.context,
-        value: ExpressionsPrimitive.Usize
-    })
+    const word = primitive({ state: in.context, value: ExpressionsPrimitive.Usize })
 
     const list_type = builtin({
         state: word.state,
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
 
     const element = standard({
         state: list_type.state,
-        path: [
-            "meta",
-            "Elem"
-        ],
+        path: ["meta", "Elem"],
         arguments: [list_type.id],
         fallible: false
     })
@@ -42,7 +36,7 @@ export default function (in: Input): Output {
 
     if (index.is_null) {
         const replacement = bind({
-            writer: in.writer,
+            emit: in.emit,
             context: element.state,
             statements: in.statements,
             name: "zx_sparse_value",
@@ -50,27 +44,17 @@ export default function (in: Input): Output {
             type_expr: element.id
         })
 
-        const one = integer({
-            state: replacement.context,
-            value: 1
-        })
+        const one = integer({ state: replacement.context, value: 1 })
 
         const addition = standard({
             state: one.state,
-            path: [
-                "math",
-                "add"
-            ],
-            arguments: [
-                word.id,
-                in.count,
-                one.id
-            ],
+            path: ["math", "add"],
+            arguments: [word.id, in.count, one.id],
             fallible: true
         })
 
         const count = bind({
-            writer: in.writer,
+            emit: replacement.emit,
             context: addition.state,
             statements: replacement.statements,
             name: "zx_sparse_count",
@@ -79,6 +63,7 @@ export default function (in: Input): Output {
 
         return {
             ...in.omit("index"),
+            emit: count.emit,
             context: count.context,
             statements: count.statements,
             replacement: replacement.id,
@@ -88,7 +73,7 @@ export default function (in: Input): Output {
     }
 
     const bound = bind({
-        writer: in.writer,
+        emit: in.emit,
         context: element.state,
         statements: in.statements,
         name: "zx_sparse_index",
@@ -121,7 +106,7 @@ export default function (in: Input): Output {
     })
 
     const position = bind({
-        writer: in.writer,
+        emit: bound.emit,
         context: cast.state,
         statements: checked,
         name: "zx_sparse_position",
@@ -130,7 +115,7 @@ export default function (in: Input): Output {
     })
 
     const replacement = bind({
-        writer: in.writer,
+        emit: position.emit,
         context: position.context,
         statements: position.statements,
         name: "zx_sparse_value",
@@ -140,6 +125,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.omit("index"),
+        emit: replacement.emit,
         context: replacement.context,
         statements: replacement.statements,
         position: position.id,

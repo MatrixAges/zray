@@ -15,17 +15,8 @@ export default function (in: Input): Output {
     const { body, source } = request
     const { functions, record } = source
 
-    const body_expressions = selectExpressions({
-        body,
-        functions,
-        entry: source.entry
-    })
-
-    const body_contracts = selectContracts({
-        body,
-        functions,
-        entry: source.entry
-    })
+    const body_expressions = selectExpressions({ body, functions, entry: source.entry })
+    const body_contracts = selectContracts({ body, functions, entry: source.entry })
 
     return {
         dependencies: record.dependencies,
@@ -80,11 +71,9 @@ function selectFunctionIndex(body: Body): u64? {
     return null
 }
 
-function selectExpressions(req: {
-    body: Body,
-    functions: Complete,
-    entry: Entry
-}): Expressions? {
+function selectExpressions(
+    req: { body: Body, functions: Complete, entry: Entry }
+): Expressions? {
     const fn_id = selectFunctionIndex(req.body)
 
     if (fn_id.is_not_null && fn_id < req.functions.expressions.length) {
@@ -98,11 +87,9 @@ function selectExpressions(req: {
     return null
 }
 
-function selectContracts(req: {
-    body: Body,
-    functions: Complete,
-    entry: Entry
-}): Contracts? {
+function selectContracts(
+    req: { body: Body, functions: Complete, entry: Entry }
+): Contracts? {
     const fn_id = selectFunctionIndex(req.body)
 
     if (fn_id.is_not_null && fn_id < req.functions.contracts.length) {

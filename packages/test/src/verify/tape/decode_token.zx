@@ -1,0 +1,67 @@
+export type Input = string
+
+export type Output = u8[]?
+
+export default function decodeToken(in: Input): Output {
+    const src = in.bytes
+
+    if (src.length < 4 || src.slice(0, 4) != "bt1_".bytes) {
+        return null
+    }
+
+    const bits = (src.length - 4) * 5
+
+    if (bits % 8 >= 5) {
+        return null
+    }
+
+    const out: u8[] = Array.filled(bits / 8, 0)
+
+    const decoded = loop({
+        i: 4,
+        n: 0,
+        pending: 0,
+        valid: true,
+        out
+    }, {
+        while: s => s.i < src.length && s.valid,
+        next: s => {
+            const v = digit(src[s.i])
+
+            if (v >= 32) {
+                s.valid = false
+            } else {
+                s.pending = (s.pending << 5) | v
+                s.n += 5
+
+                if (s.n >= 8) {
+                    s.n -= 8
+                    const index = ((s.i - 4) * 5) / 8
+
+                    s.out[index] = (s.pending >> s.n).trunc_u8
+                    s.pending = s.pending & ((1 << s.n) - 1)
+                }
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (!decoded.valid || decoded.pending.is_not_zero) {
+        return null
+    }
+
+    return decoded.out
+}
+
+function digit(b: u8): u64 {
+    if (b >= 'a' && b <= 'z') {
+        return b - 'a'
+    }
+
+    if (b >= '2' && b <= '7') {
+        return (b - '2') + 26
+    }
+
+    return 32
+}

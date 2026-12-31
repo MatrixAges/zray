@@ -25,13 +25,17 @@ zxc check-rx --entry main.rx --project pkg.yaml
 zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 ```
 
-| Command                   | Purpose                                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------------------ |
-| `zxc format`              | Format `.zx`, `.rx`, or configuration files (`--check`, `--write`, `--kind`)               |
-| `zxc lint`                | Lint sources, manifests, semantic graphs (`--semantic`), or workspaces (`--workspace`)     |
-| `zxc check`               | Check `.zx`/`.rx` files or directories for ownership, copy warnings, and unreferenced code |
-| `zxc check-rx`            | Validate RX modules or an `--entry` RX/Gateway/State project                               |
-| `zxc report-unreferenced` | Merge unreferenced-code JSON reports across packages                                       |
+| Command                   | Purpose                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `zxc format`              | Format `.zx`, `.rx`, or configuration files (`--check`, `--write`, `--kind`)                                                               |
+| `zxc lint`                | Lint sources, manifests, semantic graphs (`--semantic`), or workspaces (`--workspace`)                                                     |
+| `zxc check`               | Check `.zx`/`.rx` files or directories for ownership, copy warnings, and unreferenced code                                                 |
+| `zxc check-rx`            | Validate RX modules or an `--entry` RX/Gateway/State project                                                                               |
+| `zxc map`                 | List module paths, exported signatures (`--sig`), dependencies and effects (`--deps`). Use `--json` for JSON output                        |
+| `zxc show`                | Inspect a module and locate callers (`--callers`). Use `--json` for JSON output                                                            |
+| `zxc profile`             | Count copies, allocations and bounds checks in generated Zig (`--static`). Compare with a baseline (`--compare`) or output JSON (`--json`) |
+| `zxc test`                | Classify, cache, and run affected tests (`--changed`, `--since`, `--classify-only`, `--json`)                                              |
+| `zxc report-unreferenced` | Merge unreferenced-code JSON reports across packages                                                                                       |
 
 ### Verification and Hardware
 
@@ -52,10 +56,12 @@ Use `zxc pkg` to manage manifests, lockfiles, workspaces, and registry lookups:
 - `zxc pkg index` — inspect packages in a registry index
 - `zxc pkg resolve` — resolve a package version range against an index
 
+Scoped packages use `~scope/pkg` names in `pkg.yaml` (`name`, `dependencies`, and `workspace:` references such as `workspace:~scope/pkg@^1.0.0`); `@` is reserved exclusively for path prefixes. You can also define package-level path aliases in `pkg.yaml` under `prefixes` (for example `"@ops": shared/ops`) so modules can import `@ops/<subpath>`.
+
 ### Built-in Help and Paths
 
 Pass `--help` or `-h` at any level (`zxc --help`, `zxc build --help`, `zxc pkg --help`, `zxc pkg init --help`) for exact options and rules.
 
-Relative imports resolve from their importing file. `@/` imports resolve from the CLI working directory. Run commands from a deliberate project root so the same import has the same meaning locally and in automation.
+Relative imports (`./`, `../`, `../../`) and numeric parent steps (`..N/`) resolve from their importing file within the owning package root. Ancestor anchors (`^<dir>/`), `@/` package-root imports, and `@<prefix>/` aliases resolve against the owning package root (or the CLI working directory when no project configuration is present), while scoped external packages use `~scope/pkg`. Run commands from a deliberate project root so the same import has the same meaning locally and in automation.
 
 Continue with [diagnostics](/docs/troubleshooting) or [Zig host integration](/docs/host-integration).

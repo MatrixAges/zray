@@ -63,12 +63,21 @@ pub fn main(init: std.process.Init) !void {
 
     if (try compiler.validateIr(allocator, program) != null) return error.InvalidIr;
 
+    var saw_sys_io = false;
+
     for (0..program.native_modules.count()) |native_row| {
         const native = program.native_modules.at(native_row);
 
         try std.testing.expectEqualStrings("zxc_standard", native.import_name);
-        try std.testing.expectEqualStrings("std:fs", native.specifier);
+
+        if (std.mem.eql(u8, native.specifier, "std:sys/io")) {
+            saw_sys_io = true;
+        } else {
+            try std.testing.expectEqualStrings("std:simd", native.specifier);
+        }
     }
+
+    try std.testing.expect(saw_sys_io);
 
     if (std.mem.startsWith(u8, args[3], "archive_")) {
         const bytes = try @import("parallel/library/archive.zig").encode(allocator, inferred.value.contract, std.mem.endsWith(u8, args[3], "reverse"));

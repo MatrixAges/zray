@@ -1,0 +1,83 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "@/printer/model"
+
+import { drop_fields_name, drop_name } from "../const"
+import complete from "./complete"
+import { idx_name, value_name } from "./const"
+import { Method } from "./model"
+import { branch, evaluate, open } from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export default function dropFields(mut s: GrowthState, syms: Symbols): void {
+    const t_id = syms.element
+    const idx = identifier(s.context, idx_name.bytes)
+    const val = identifier(s.context, value_name.bytes)
+
+    const ti = builtin(s.context, F.TypeInfo, [t_id])
+    const ti_struct = field(s.context, ti, "struct")
+    const field_names = field(s.context, ti_struct, "field_names")
+    const len = field(s.context, field_names, "len")
+
+    const less = binary(
+        s.context,
+        B.Less,
+        idx,
+        len
+    )
+
+    const cond = comptimeExpr(s.context, less)
+    const fname = subscript(s.context, field_names, idx)
+
+    const src_field = builtin(s.context, F.Field, [val, fname])
+    const field_ty = builtin(s.context, F.FieldType, [t_id, fname])
+
+    const drop_fn = identifier(s.context, drop_name.bytes)
+
+    const call_drop = call(
+        s.context,
+        drop_fn,
+        [field_ty, syms.allocator, src_field],
+        false
+    )
+
+    const next_idx = binary(
+        s.context,
+        B.Add,
+        idx,
+        syms.one
+    )
+
+    const fields_fn = identifier(s.context, drop_fields_name.bytes)
+
+    const step_call = call(
+        s.context,
+        fields_fn,
+        [
+            t_id,
+            next_idx,
+            syms.allocator,
+            val
+        ],
+        false
+    )
+
+    const yes_scope = open(s)
+
+    evaluate(s, call_drop, false)
+    evaluate(s, step_call, false)
+    branch(s, yes_scope, { condition: cond })
+
+    complete(s, syms, Method.DropFields)
+}

@@ -11,18 +11,11 @@ export default function (in: Input): Output {
 
     const rows: Type[] = []
 
-    return loop({
-        index: 0,
-        rows
-    }, {
+    return loop({ index: 0, rows }, {
         while: state => state.index < in.count,
         next: state => {
             const index = state.index
-            const id = readListU32({
-                column: ids,
-                row,
-                member: index
-            })
+            const id = readListU32({ column: ids, row, member: index })
 
             state.rows = state.rows.push({
                 name: memory.readListText(names, row, index),

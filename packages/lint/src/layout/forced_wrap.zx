@@ -6,7 +6,7 @@ export type Input = {
     token: Token,
     item_count: u64,
     direct_comment: bool,
-    children: bool
+    multiline_child: bool
 }
 
 export type Output = bool
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (in.children) {
+    if (in.multiline_child) {
         return is_object || (is_list && in.item_count >= 2)
     }
 

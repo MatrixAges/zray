@@ -11,6 +11,8 @@ const revision = project.resident;
 const Self = @This();
 
 gpa: std.mem.Allocator,
+/// The cache allocators must keep a stable address when this state is returned by value.
+one_shot_frontend: ?*std.heap.ArenaAllocator = null,
 /// The generator's executable digest, which names its outputs and cache records.
 digest: [32]u8,
 parse_cache: compiler.project.ParseCache,
@@ -61,9 +63,19 @@ pub fn init(io: std.Io, gpa: std.mem.Allocator) !Self {
 }
 
 pub fn initOneShot(io: std.Io, gpa: std.mem.Allocator) !Self {
+    const front = try gpa.create(std.heap.ArenaAllocator);
+
+    errdefer gpa.destroy(front);
+
     var self = try init(io, gpa);
 
+    front.* = .init(std.heap.page_allocator);
+    self.one_shot_frontend = front;
+    self.parse_cache.allocator = front.allocator();
+    self.modules.gpa = front.allocator();
+    self.files.gpa = front.allocator();
     self.files.text_arena = .init(std.heap.page_allocator);
+    self.emission = .init(std.heap.page_allocator);
 
     return self;
 }
@@ -71,28 +83,36 @@ pub fn initOneShot(io: std.Io, gpa: std.mem.Allocator) !Self {
 pub fn releaseOneShotFrontend(self: *Self) void {
     std.debug.assert(self.request == null);
     self.parse_cache.deinit();
-
-    self.parse_cache = .{ .allocator = self.gpa };
-
     self.modules.deinit();
-
-    self.modules = .{ .gpa = self.gpa };
-
     self.files.deinit();
 
+    self.parse_cache = .{ .allocator = self.gpa };
+    self.modules = .{ .gpa = self.gpa };
     self.files = .{ .gpa = self.gpa };
+
+    self.destroyOneShotArena();
+}
+
+fn destroyOneShotArena(self: *Self) void {
+    if (self.one_shot_frontend) |front| {
+        front.deinit();
+        self.gpa.destroy(front);
+
+        self.one_shot_frontend = null;
+    }
 }
 
 pub fn deinit(self: *Self) void {
     if (self.generation) |*cache| cache.deinit();
 
-    self.endRequest();
+    self.clearRequest();
     self.release();
     self.epochs.deinit(self.gpa);
     self.emission.deinit();
     self.modules.deinit();
     self.parse_cache.deinit();
     self.files.deinit();
+    self.destroyOneShotArena();
 }
 
 /// The generation cache persisted under `path`, kept across requests that name the same directory.
@@ -202,6 +222,13 @@ pub fn discard(self: *Self, arena: std.heap.ArenaAllocator) void {
 
 /// Ends the current request; its arena allocator must no longer be used.
 pub fn endRequest(self: *Self) void {
+    self.clearRequest();
+
+    // An up-to-date output skips analysis and its normal frontend release.
+    if (self.one_shot_frontend != null) self.releaseOneShotFrontend();
+}
+
+fn clearRequest(self: *Self) void {
     self.modules.discard();
     self.files.endRequest();
     self.parse_cache.endRequest();

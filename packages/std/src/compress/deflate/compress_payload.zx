@@ -3,14 +3,12 @@ import compressLevel1 from "./level1"
 import compressLevelChain from "./level_chain"
 import levelConfig from "./level_config"
 import compressSmall from "./level_small"
+import compressTwoTable from "./level_two_table"
+import compressTwoTableWide from "./level_two_table_wide"
 
 import type { BitWriter } from "./model"
 
-export type Input = {
-    data: u8[],
-    out: u8[],
-    level: u64
-}
+export type Input = { data: u8[], out: u8[], level: u64 }
 
 export type Output = u8[]
 
@@ -29,9 +27,13 @@ export default function compressPayload(in: Input): Output {
         return compressLevel1({ bw, src: in.data }).out
     }
 
-    return compressLevelChain({
-        bw,
-        src: in.data,
-        cfg: levelConfig(in.level)
-    }).out
+    if (in.level >= 3 && in.level <= 4) {
+        return compressTwoTable({ bw, src: in.data }).out
+    }
+
+    if (in.level == 5 || in.level == 6) {
+        return compressTwoTableWide({ bw, src: in.data }).out
+    }
+
+    return compressLevelChain({ bw, src: in.data, cfg: levelConfig(in.level) }).out
 }

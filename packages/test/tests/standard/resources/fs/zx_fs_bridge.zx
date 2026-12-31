@@ -7,23 +7,31 @@ export type Input = {
     text: string
 }
 
-export type Output = {
-    text: string
-}
+export type Output = { data: u8[] }
 
 export default function (in: Input): Output {
     switch (in.op) {
         case 0:
-            return {
-                text: fs.readText({ path: in.path, max_bytes: in.max_bytes })
-            }
+            return { data: fs.readText({ path: in.path, max_bytes: in.max_bytes }).bytes }
         case 1:
             fs.writeText({ path: in.path, text: in.text })
 
-            return { text: "" }
+            return { data: [] }
+        case 3:
+            return { data: fs.mapFile(in.path).bytes }
+        case 4:
+            return { data: fs.mapFileBytes(in.path) }
+        case 5:
+            const size = fs.stat(in.path).size
+
+            return { data: [] }
+        case 6:
+            const count = fs.readdirMetadata(in.path).length
+
+            return { data: [] }
         default:
             fs.unlinkIfExists(in.path)
 
-            return { text: "" }
+            return { data: [] }
     }
 }

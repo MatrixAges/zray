@@ -17,10 +17,7 @@
     <If on={$ctx.open.layout.is_not_null}>
         <Call
             fn="decode_module"
-            in={{
-                source: $in.bytes,
-                layout: $ctx.open.layout
-            }}
+            in={{ source: $in.bytes, layout: $ctx.open.layout }}
         />
 
         <If on={$ctx.decode_module.valid && $ctx.decode_module.artifact.is_not_null}>
@@ -41,6 +38,8 @@
                         decoded: {
                             context_digest: $ctx.open.layout.context_digest,
                             source_digest: $ctx.decode_module.source_digest,
+                            interface_digest: $ctx.decode_module.interface_digest,
+                            body_digest: $ctx.decode_module.body_digest,
                             compiled_context_digest:
                                 $ctx.decode_module.compiled_context_digest,
                             artifact: $ctx.decode_module.artifact
@@ -52,8 +51,6 @@
     </If>
 
     <Return
-        value={{
-            decoded: null
-        }}
+        value={{ decoded: null }}
     />
 </Module>

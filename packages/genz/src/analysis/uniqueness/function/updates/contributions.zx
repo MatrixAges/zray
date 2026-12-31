@@ -4,33 +4,20 @@ import type { AtomicRows } from "memory"
 import type { Contributions } from "../summary/model"
 import type { Batch as Output, Pending } from "./state/model"
 
-export type Input = {
-    inputs: AtomicRows,
-    contributions: Contributions
-}
+export type Input = { inputs: AtomicRows, contributions: Contributions }
 
 export default function (in: Input): Output {
     const { inputs, contributions } = in
 
     if (contributions.callees.is_empty) {
-        return {
-            changed: [],
-            updates: []
-        }
+        return { changed: [], updates: [] }
     }
 
     const changed: u64[] = []
 
-    const pending: Pending = {
-        updates: [],
-        buckets: []
-    }
+    const pending: Pending = { updates: [], buckets: [] }
 
-    return loop({
-        changed,
-        pending,
-        index: 0
-    }, {
+    return loop({ changed, pending, index: 0 }, {
         while: state => state.index < contributions.callees.length,
         next: state => {
             const callee = contributions.callees[state.index]
@@ -51,9 +38,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            changed: state.changed,
-            updates: state.pending.updates
-        })
+        return: state => ({ changed: state.changed, updates: state.pending.updates })
     })
 }

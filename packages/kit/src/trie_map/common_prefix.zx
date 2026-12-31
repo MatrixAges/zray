@@ -1,0 +1,24 @@
+export default function commonPrefix(
+    edge_bytes: u8[],
+    edge_start: u32,
+    edge_len: u32,
+    query: u8[],
+    pos: u64
+): u64 {
+    const rem = query.length - pos
+    const edge_len_wide: u64 = edge_len
+    const limit = edge_len_wide < rem ? edge_len_wide : rem
+    const start_wide: u64 = edge_start
+
+    return loop({ i: 0, done: false }, {
+        while: s => !s.done && s.i < limit,
+        next: s => {
+            if (edge_bytes[start_wide + s.i] != query[pos + s.i]) {
+                s.done = true
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.i
+    })
+}

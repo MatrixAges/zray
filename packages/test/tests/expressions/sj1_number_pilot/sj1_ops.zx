@@ -126,10 +126,7 @@ export default function (in: Input): Output {
     const nested: Map<string, Map<string, u64>> = Map.empty()
     const product = integer.mulWide64(in.x_u64, in.y_u64)
 
-    const updates = loop({
-        x: in.x_u64,
-        count: 0
-    }, {
+    const updates = loop({ x: in.x_u64, count: 0 }, {
         while: s => s.count < 2,
         next: s => {
             s.x &= 65535
@@ -147,11 +144,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        byte_edges: [
-            underflow,
-            square,
-            floor_byte
-        ],
+        byte_edges: [underflow, square, floor_byte],
         square_max,
         arithmetic,
         ceiling,

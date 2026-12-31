@@ -1,0 +1,25 @@
+import { binary, builtin, comptime, field, text } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+
+export default function isAarch64(mut ctx: Context): u32 {
+    const builtin_str = text(ctx, K.String, "builtin")
+    const builtin_mod = builtin(ctx, B.Import, [builtin_str])
+    const cpu_fld = field(ctx, builtin_mod, "cpu")
+    const arch_fld = field(ctx, cpu_fld, "arch")
+    const aarch64_tag = text(ctx, K.EnumLiteral, "aarch64")
+
+    const eq_arch = binary(
+        ctx,
+        O.Equal,
+        arch_fld,
+        aarch64_tag
+    )
+
+    return comptime(ctx, eq_arch)
+}

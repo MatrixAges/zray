@@ -21,9 +21,7 @@ export default function (in: Input): Output {
             } else {
                 state.nodes = state.nodes.push(state.id).value
 
-                if (
-                    kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
-                ) {
+                if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
                     state.id = in.table.lhs[id]
                 } else if (kind == ExpressionKind.Index) {
                     state.id = in.table.lhs[id]
@@ -35,9 +33,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            nodes: state.nodes,
-            valid: state.valid
-        })
+        return: state => ({ nodes: state.nodes, valid: state.valid })
     })
 }

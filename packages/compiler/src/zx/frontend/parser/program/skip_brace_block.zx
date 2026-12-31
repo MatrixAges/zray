@@ -1,0 +1,41 @@
+import { Kind, Symbol } from "../../lexer"
+
+import type { PreparedInput } from "../expressions/prepare"
+
+export type Input = { prepared: PreparedInput, start: u64 }
+
+export type Output = { matched: bool, close_index: u64, end: u64 }
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const unmatched: Output = { matched: false, close_index: in.start, end: 0 }
+
+    if (tokens[in.start].symbol != Symbol.OpenBrace) {
+        return unmatched
+    }
+
+    const scan = loop({ index: in.start + 1, depth: 1 }, {
+        while: cur => cur.depth.is_not_zero && tokens[cur.index].kind != Kind.Eof,
+        next: cur => {
+            cur.depth = match tokens[cur.index].symbol {
+                Symbol.OpenBrace => cur.depth + 1,
+                Symbol.CloseBrace => cur.depth - 1,
+                _ => cur.depth
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (scan.depth.is_not_zero) {
+        return unmatched
+    }
+
+    const close_index = scan.index - 1
+
+    return {
+        matched: true,
+        close_index,
+        end: tokens[close_index].span.end
+    }
+}

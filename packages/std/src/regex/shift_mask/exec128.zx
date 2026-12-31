@@ -119,12 +119,12 @@ function runIsMatch(args: Input): Output {
             s.lo = nxt.lo
             s.hi = nxt.hi
 
-            if (
-                (
-                    (s.lo & args.limex.accept_lo) |
-                        (s.hi & args.limex.accept_hi)
-                ).is_not_zero
-            ) {
+            const accepted = (
+                - (s.lo & args.limex.accept_lo)
+                - bit_or (s.hi & args.limex.accept_hi)
+            )
+
+            if (accepted.is_not_zero) {
                 s.matched = true
             }
 
@@ -179,12 +179,12 @@ function runAnchoredEnd(args: Input): Output {
             s.lo = nxt.lo
             s.hi = nxt.hi
 
-            if (
-                (
-                    (s.lo & args.limex.accept_lo) |
-                        (s.hi & args.limex.accept_hi)
-                ).is_not_zero
-            ) {
+            const accepted = (
+                - (s.lo & args.limex.accept_lo)
+                - bit_or (s.hi & args.limex.accept_hi)
+            )
+
+            if (accepted.is_not_zero) {
                 s.last_accept = s.i + 1
             }
 
@@ -273,15 +273,14 @@ function runScan(args: Input): Output {
     }
 }
 
-function emitInitMatches(
-    pats: u32[],
-    offset: u64,
-    matches: SetMatch[]
-): SetMatch[] {
+function emitInitMatches(pats: u32[], offset: u64, matches: SetMatch[]): SetMatch[] {
     return loop({ k: 0, out: matches }, {
         while: s => s.k < pats.length,
         next: s => {
-            s.out = s.out.push({ pattern_id: pats[s.k], end: offset }).value
+            s.out = s.out.push({
+                pattern_id: pats[s.k],
+                end: offset
+            }).value
             s.k += 1
         },
         return: s => s.out
@@ -300,12 +299,10 @@ function drainHits(args: {
         next: s => {
             const bit = args.base_bit + s.h.trailing_zeros
 
-            s.out = s.out.push(
-                {
-                    pattern_id: args.accept_patterns[bit],
-                    end: args.end
-                }
-            ).value
+            s.out = s.out.push({
+                pattern_id: args.accept_patterns[bit],
+                end: args.end
+            }).value
             s.h = s.h & (s.h - 1)
         },
         return: s => s.out

@@ -1,0 +1,18 @@
+import branch from "./branch"
+
+import type { Context } from "./model"
+
+export default function branchIf(
+    mut ctx: Context,
+    condition: u32,
+    start: u32,
+    count: u32
+): void {
+    branch(ctx, {
+        condition,
+        yes_start: start,
+        yes_count: count,
+        no_start: 0,
+        no_count: 0
+    })
+}

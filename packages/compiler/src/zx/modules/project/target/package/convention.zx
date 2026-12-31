@@ -1,8 +1,7 @@
 import strings from "std:string"
 
-import { module_extension, resolve as resolvePath } from "@/zx/modules/path"
-import { select as selectAlias } from "@/zx/modules/path/alias"
-
+import { module_extension, resolve as resolvePath } from "..3/path"
+import { select as selectAlias } from "..3/path/alias"
 import hasPrefix from "./prefix"
 
 import type { Table } from "core/bytes/index"
@@ -24,16 +23,10 @@ export default function (in: Input): Output {
 
     const base = resolvePath({
         root: in.root,
-        path: strings.join("", [
-            in.name,
-            module_extension
-        ])
+        path: strings.join("", [in.name, module_extension])
     })
 
-    const selected = selectAlias({
-        path: base,
-        index: in.index
-    })
+    const selected = selectAlias({ path: base, index: in.index })
 
     if (selected.row.is_null) {
         return null

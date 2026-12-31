@@ -12,6 +12,7 @@ import {
     subscript
 } from "@/ast/context"
 import { appendValues as appendFields } from "@/ast/fields"
+import { constant_temp, StatementsKind } from "@/printer/model"
 import {
     assignment,
     binding,
@@ -19,14 +20,13 @@ import {
     evaluate,
     header as stmtHeader,
     open
-} from "@/ast/statements/builder"
-import { StatementsKind } from "@/printer/model"
+} from "@ast/statements/builder"
 
 import { active_name, output_name, regions_name } from "../storage/const"
 
 import type { State as Context } from "@/ast/context"
 import type { Columns as Fields } from "@/ast/fields"
-import type { State as Statements } from "@/ast/statements/builder"
+import type { State as Statements } from "@ast/statements/builder"
 
 export type Input = {
     ctx: Context,
@@ -70,9 +70,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const out_t = field(
-        { state: in.ctx, target: in.init_id, name: output_name.bytes }
-    )
+    const out_t = field({ state: in.ctx, target: in.init_id, name: output_name.bytes })
 
     const map_clr = invoke({
         state: out_t.state,
@@ -81,21 +79,25 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const sa_at = subscript(
-        { state: map_clr.state, target: in.sa_arr, index: in.idx_l }
-    )
+    const sa_at = subscript({ state: map_clr.state, target: in.sa_arr, index: in.idx_l })
 
-    const sa_regs = field(
-        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: sa_at.state,
+        target: sa_at.id,
+        name: regions_name.bytes
+    })
 
-    const sa_act = field(
-        { state: sa_regs.state, target: sa_at.id, name: active_name.bytes }
-    )
+    const sa_act = field({
+        state: sa_regs.state,
+        target: sa_at.id,
+        name: active_name.bytes
+    })
 
-    const reg_at = subscript(
-        { state: sa_act.state, target: sa_regs.id, index: sa_act.id }
-    )
+    const reg_at = subscript({
+        state: sa_act.state,
+        target: sa_regs.id,
+        index: sa_act.id
+    })
 
     const reg_al = invoke({
         state: reg_at.state,
@@ -111,9 +113,11 @@ export default function (in: Input): Output {
 
     const f_start = in.field_base + integers.narrow(in.fields.name.length)
 
-    const ca_fields = appendFields(
-        { table: in.fields, names: ["child"], values: [reg_al.id] }
-    )
+    const ca_fields = appendFields({
+        table: in.fields,
+        names: ["child"],
+        values: [reg_al.id]
+    })
 
     const ca_obj = object({
         state: dst_id.state,
@@ -176,17 +180,17 @@ export default function (in: Input): Output {
     const box_deref = dereference({ state: box_id.state, value: box_id.id })
     const nr_s = field({ state: box_deref.state, target: in.next_id, name: in.sn })
 
-    const dirty_at = subscript(
-        { state: nr_s.state, target: in.dirty_id, index: in.idx_l }
-    )
+    const dirty_at = subscript({
+        state: nr_s.state,
+        target: in.dirty_id,
+        index: in.idx_l
+    })
 
-    const add_at = subscript(
-        {
-            state: dirty_at.state,
-            target: in.slot_added_id,
-            index: in.idx_l
-        }
-    )
+    const add_at = subscript({
+        state: dirty_at.state,
+        target: in.slot_added_id,
+        index: in.idx_l
+    })
 
     const sc = open(in.stmts)
     const s0 = assignment({ state: sc.state, target: in.ps_at, value: in.req_ptr })
@@ -201,6 +205,7 @@ export default function (in: Input): Output {
     })
 
     const s3 = binding({
+        synthetic: constant_temp,
         state: s2,
         name: "dst_i",
         type_expr: null,
@@ -217,6 +222,7 @@ export default function (in: Input): Output {
     const errdefs = in.errdefs.push(adb_c.id).value
 
     const s4 = binding({
+        synthetic: constant_temp,
         state: ed_s,
         name: "slice_src",
         type_expr: null,
@@ -225,6 +231,7 @@ export default function (in: Input): Output {
     })
 
     const s5 = binding({
+        synthetic: constant_temp,
         state: s4,
         name: "promoted",
         type_expr: null,
@@ -233,6 +240,7 @@ export default function (in: Input): Output {
     })
 
     const s6 = binding({
+        synthetic: constant_temp,
         state: s5,
         name: "created",
         type_expr: null,
@@ -249,12 +257,10 @@ export default function (in: Input): Output {
         ctx: add_at.state,
         fields: ca_fields,
         errdefs,
-        stmts: branch(
-            {
-                scope: { ...sc, state: s10 },
-                condition: in.ch_f,
-                capture: in.cand_n
-            }
-        )
+        stmts: branch({
+            scope: { ...sc, state: s10 },
+            condition: in.ch_f,
+            capture: in.cand_n
+        })
     }
 }

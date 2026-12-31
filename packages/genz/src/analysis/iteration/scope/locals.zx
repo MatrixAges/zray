@@ -23,26 +23,22 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const symbols: u32[] = []
 
-    return loop({
-        symbols,
-        position: 0
-    }, {
+    return loop({ symbols, position: 0 }, {
         while: state => state.position < in.symbols.length,
         next: state => {
             const symbol = decodeOptional(in.symbols[state.position])
 
-            if (symbol.is_not_null && get({
-                index: in.index,
-                key: symbol
-            }).is_null) {
+            if (symbol.is_not_null && get({ index: in.index, key: symbol }).is_null) {
                 const type_id: u64 = in.symbol_types[symbol]
                 const represented = query({
                     value: in.layouts[type_id],
                     property: Property.Represented
                 })
 
-                const buffered = in.inline_lists &&
-                    kind(in.type_kinds[type_id]) == Kind.List
+                const buffered = (
+                    - in.inline_lists
+                    - and kind(in.type_kinds[type_id]) == Kind.List
+                )
 
                 if (represented || buffered) {
                     state.symbols = state.symbols.push(symbol).value

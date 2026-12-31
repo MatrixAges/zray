@@ -1,0 +1,312 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import expandAction from "./preserves_expand"
+import { ExpandAction } from "./preserves_expand"
+import seedFnGoals from "./preserves_seed"
+import stepExpr from "./preserves_step"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Alias, PathKey } from "./model"
+import type { CallPair } from "./preserves_expand"
+import type { Goal, StepCur } from "./preserves_step"
+
+export enum PreserveTarget {
+    FnArg({ fn_pos: u64, param_field?: u32 }),
+    Expr({
+        exprs: Expressions,
+        aliases: Alias[],
+        root: u32,
+        target_key: PathKey
+    })
+}
+
+export enum EvalStage {
+    Goals,
+    Arg,
+    Callee
+}
+
+export type EvalFrame = {
+    exprs: Expressions,
+    fn_depth: u8,
+    goals: Goal[],
+    pairs: CallPair[],
+    pair_aliases: Alias[],
+    pair_target: PathKey,
+    callee: u64,
+    pair_idx: u64,
+    stage: EvalStage
+}
+
+export type Input = { functions: Functions, fn_depth: u8, target: PreserveTarget }
+
+export type Output = bool
+
+export default function preservesKey(in: Input): Output {
+    const first = makeFrame(in.functions, in.fn_depth, in.target)
+
+    if (first.is_null) {
+        return false
+    }
+
+    const empty_frames: EvalFrame[] = []
+    const stack0 = empty_frames.push(first).value
+
+    return loop({
+        stack: stack0,
+        steps: 0,
+        unwinding: false,
+        unwind_ok: false,
+        finished: false,
+        result: false
+    }, {
+        while: s => !s.finished && (s.unwinding || s.steps < 512),
+        next: s => {
+            if (s.unwinding) {
+                if (s.stack.is_empty) {
+                    s.finished = true
+                    s.result = s.unwind_ok
+                    s.unwinding = false
+                } else {
+                    const top = s.stack[s.stack.length - 1]
+
+                    if (top.stage == EvalStage.Arg && s.unwind_ok) {
+                        const pair = top.pairs[top.pair_idx]
+                        const child = makeFrame(
+                            in.functions,
+                            top.fn_depth - 1,
+                            PreserveTarget.FnArg({
+                                fn_pos: top.callee,
+                                param_field: pair.param_field
+                            })
+                        )
+
+                        if (child.is_not_null) {
+                            s.stack[s.stack.length - 1].stage = EvalStage.Callee
+                            s.stack = s.stack.push(child).value
+                            s.unwinding = false
+                        } else {
+                            s.unwind_ok = false
+                        }
+                    } else if (top.stage == EvalStage.Callee && s.unwind_ok) {
+                        s.stack[s.stack.length - 1].stage = EvalStage.Goals
+                        s.unwinding = false
+                    } else {
+                        const next_idx = top.pair_idx + 1
+
+                        if (next_idx < top.pairs.length) {
+                            const pair = top.pairs[next_idx]
+                            const child = makeFrame(
+                                in.functions,
+                                top.fn_depth - 1,
+                                PreserveTarget.Expr({
+                                    exprs: top.exprs,
+                                    aliases: top.pair_aliases,
+                                    root: pair.expr,
+                                    target_key: top.pair_target
+                                })
+                            )
+
+                            if (child.is_not_null) {
+                                s.stack[s.stack.length - 1].pair_idx = next_idx
+                                s.stack[s.stack.length - 1].stage = EvalStage.Arg
+                                s.stack = s.stack.push(child).value
+                                s.unwinding = false
+                            } else {
+                                s.stack = s.stack.pop().value
+                                s.unwind_ok = false
+                            }
+                        } else {
+                            s.stack = s.stack.pop().value
+                            s.unwind_ok = false
+                        }
+                    }
+                }
+            } else if (s.stack.is_empty) {
+                s.finished = true
+            } else {
+                s.steps += 1
+                const top = s.stack[s.stack.length - 1]
+
+                if (top.goals.is_empty) {
+                    s.stack = s.stack.pop().value
+                    s.unwinding = true
+                    s.unwind_ok = true
+                } else {
+                    const g = top.goals[top.goals.length - 1]
+                    const rest = top.goals.pop().value
+                    const step = stepExpr({ exprs: top.exprs, goal: g })
+
+                    if (!step.ok) {
+                        s.stack = s.stack.pop().value
+                        s.unwinding = true
+                        s.unwind_ok = false
+                    } else if (step.matched) {
+                        s.stack[s.stack.length - 1].goals = rest
+                    } else {
+                        const kind = top.exprs.kinds[step.id]
+                        const at_call = step.done && kind == ExpressionKind.Call
+                        const is_call = at_call && step.path.field_depth.is_zero
+
+                        if (is_call) {
+                            const call_info = expandAction(ExpandAction.Call({
+                                exprs: top.exprs,
+                                fn_depth: top.fn_depth,
+                                goal: g,
+                                step
+                            }))
+
+                            if (call_info.pairs.is_empty) {
+                                s.stack = s.stack.pop().value
+                                s.unwinding = true
+                                s.unwind_ok = false
+                            } else {
+                                const paused: EvalFrame = {
+                                    ...top,
+                                    goals: rest,
+                                    pairs: call_info.pairs,
+                                    pair_aliases: call_info.aliases,
+                                    pair_target: g.target_key,
+                                    callee: call_info.callee,
+                                    pair_idx: 0,
+                                    stage: EvalStage.Arg
+                                }
+
+                                s.stack[s.stack.length - 1] = paused
+
+                                const child = makeFrame(
+                                    in.functions,
+                                    top.fn_depth - 1,
+                                    PreserveTarget.Expr({
+                                        exprs: top.exprs,
+                                        aliases: call_info.aliases,
+                                        root: call_info.pairs[0].expr,
+                                        target_key: g.target_key
+                                    })
+                                )
+
+                                if (child.is_null) {
+                                    s.stack = s.stack.pop().value
+                                    s.unwinding = true
+                                    s.unwind_ok = false
+                                } else {
+                                    s.stack = s.stack.push(child).value
+                                }
+                            }
+                        } else {
+                            const expanded = expandLocal(top.exprs, { goal: g, step })
+
+                            if (!expanded.ok) {
+                                s.stack = s.stack.pop().value
+                                s.unwinding = true
+                                s.unwind_ok = false
+                            } else {
+                                s.stack[s.stack.length - 1].goals =
+                                    rest.concat(expanded.spawned).value
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.finished && s.result
+    })
+}
+
+function makeFrame(
+    functions: Functions,
+    fn_depth: u8,
+    target: PreserveTarget
+): EvalFrame? {
+    const empty_pairs: CallPair[] = []
+    const empty_aliases: Alias[] = []
+
+    const zero_key: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    const seed = match target {
+        PreserveTarget.FnArg(fn_arg) => seedFnGoals({
+            functions,
+            fn_pos: fn_arg.fn_pos,
+            param_field: fn_arg.param_field,
+            fn_depth
+        }),
+        PreserveTarget.Expr(ex) => {
+            ok: true,
+            exprs: ex.exprs,
+            goals: [{
+                expr_id: ex.root,
+                target_key: ex.target_key,
+                aliases: ex.aliases,
+                loop_depth: 8
+            }]
+        }
+    }
+
+    if (!seed.ok || seed.exprs.is_null) {
+        return null
+    }
+
+    return {
+        exprs: seed.exprs,
+        fn_depth,
+        goals: seed.goals,
+        pairs: empty_pairs,
+        pair_aliases: empty_aliases,
+        pair_target: zero_key,
+        callee: 0,
+        pair_idx: 0,
+        stage: EvalStage.Goals
+    }
+}
+
+function expandLocal(
+    exprs: Expressions,
+    ctx: { goal: Goal, step: StepCur }
+): { ok: bool, spawned: Goal[] } {
+    const empty: Goal[] = []
+
+    const { goal, step } = ctx
+
+    const kind = exprs.kinds[step.id]
+
+    if (!step.done) {
+        return { ok: false, spawned: empty }
+    }
+
+    if (kind == ExpressionKind.Iteration && step.path.field_depth == 1) {
+        const res = expandAction(ExpandAction.Iteration({ exprs, goal, step }))
+
+        return { ok: res.ok, spawned: res.spawned }
+    }
+
+    if (kind == ExpressionKind.Conditional && step.path.field_depth.is_zero) {
+        const first: u64 = exprs.lhs[step.id]
+
+        return {
+            ok: true,
+            spawned: [
+                {
+                    expr_id: exprs.extra[first],
+                    target_key: goal.target_key,
+                    aliases: copy(step.aliases),
+                    loop_depth: goal.loop_depth
+                },
+                {
+                    expr_id: exprs.extra[first + 1],
+                    target_key: goal.target_key,
+                    aliases: copy(step.aliases),
+                    loop_depth: goal.loop_depth
+                }
+            ]
+        }
+    }
+
+    return { ok: false, spawned: empty }
+}

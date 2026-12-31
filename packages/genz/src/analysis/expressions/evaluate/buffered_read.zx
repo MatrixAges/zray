@@ -3,18 +3,14 @@ import type { Output } from "./buffered_model"
 
 export default function (in: Input): Output {
     if (in.expression.is_not_null) {
-        return {
-            ready: {
-                expression: in.expression,
-                reused: false
-            }
-        }
+        return { emit: in.emit, ready: { expression: in.expression, reused: false } }
     }
 
     const work = in.work
 
     if (work.is_not_null) {
         return {
+            emit: in.emit,
             work: {
                 child: work.operand.id,
                 layout: work.operand.layout,
@@ -24,5 +20,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {}
+    return { emit: in.emit }
 }

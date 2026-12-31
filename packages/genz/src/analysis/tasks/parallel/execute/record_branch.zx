@@ -12,11 +12,7 @@ export default function (in: Input): Output {
     return {
         ...branch,
         futures: copy(branch.futures).push(name).value,
-        sequence: record([
-            copy(branch.sequence.parts),
-            branch.sequence.last,
-            span
-        ]),
+        sequence: record([copy(branch.sequence.parts), branch.sequence.last, span]),
         row: branch.row + 1,
         running: branch.row + 1 < branch.tasks.length
     }

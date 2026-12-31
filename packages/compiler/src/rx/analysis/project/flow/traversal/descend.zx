@@ -26,17 +26,11 @@ export default function (in: Input): Output {
     }
 
     const destination = match {
-        request.returns.is_null => loweredRow([
-            parent,
-            step.position
-        ]),
+        request.returns.is_null => loweredRow([parent, step.position]),
         _ => 0
     }
 
-    const frames = move([
-        walk,
-        step
-    ]).frames
+    const frames = move([walk, step]).frames
 
     return {
         frames: copy(frames).push(emptyFrame([

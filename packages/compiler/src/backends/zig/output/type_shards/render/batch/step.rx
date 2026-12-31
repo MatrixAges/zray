@@ -5,22 +5,16 @@
 
     <Call
         fn="../aliases"
-        in={{
-            aliases: $in.aliases,
-            offset: $in.offset
-        }}
+        in={{ aliases: $in.aliases, offset: $in.offset }}
     />
 
-    <Call fn="@/backends/zig/partition/print" />
+    <Call fn="^zig/partition/print" />
 
-    <Call module="../../../../../../genz/printer/render_checked" />
+    <Call module="genz/printer/render_checked" />
 
     <Call
         fn="record"
-        in={[
-            $in,
-            $ctx.render_checked
-        ]}
+        in={[$in, $ctx.render_checked]}
     />
 
     <Return value={$ctx.record} />

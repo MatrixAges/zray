@@ -1,0 +1,162 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+
+export type Input = {
+    functions: Functions,
+    entry_expressions?: Expressions,
+    internal: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { functions, entry_expressions, internal } = in
+
+    const fn_count = functions.expressions.length
+    const externals_len = functions.externals.length
+    const contracts_len = functions.contracts.length
+
+    if (fn_count.is_zero) {
+        return []
+    }
+
+    const init_live: bool[] = Array.filled(fn_count, false)
+    const init_q: u32[] = []
+
+    const roots = loop({
+        f: 0,
+        has_non_internal: false,
+        live: init_live,
+        queue: init_q
+    }, {
+        while: s => s.f < fn_count,
+        next: s => {
+            const has_body = s.f < externals_len && functions.externals[s.f].is_null
+            const is_non_internal = s.f >= internal.length || !internal[s.f]
+
+            if (has_body && is_non_internal) {
+                s.has_non_internal = true
+                s.live[s.f] = true
+                s.queue = s.queue.push(integers.narrow(s.f)).value
+            }
+
+            s.f += 1
+        },
+        return: s => ({
+            has_non_internal: s.has_non_internal,
+            live: s.live,
+            queue: s.queue
+        })
+    })
+
+    const has_entry = (
+        - entry_expressions.is_not_null
+        - and entry_expressions.kinds.is_not_empty
+    )
+
+    if (!has_entry && !roots.has_non_internal) {
+        return Array.filled(fn_count, true)
+    }
+
+    const seeded = match {
+        entry_expressions.is_not_null => loop({
+            row: 0,
+            live: roots.live,
+            queue: roots.queue
+        }, {
+            while: r => r.row < entry_expressions.kinds.length,
+            next: r => {
+                const target = callTarget(functions, entry_expressions, r.row)
+
+                if (target.is_not_null) {
+                    if (!r.live[target]) {
+                        r.live[target] = true
+                        r.queue = r.queue.push(target).value
+                    }
+                }
+
+                r.row += 1
+            },
+            return: r => ({ live: r.live, queue: r.queue })
+        }),
+        _ => ({ live: roots.live, queue: roots.queue })
+    }
+
+    return loop({ head: 0, live: seeded.live, queue: seeded.queue }, {
+        while: s => s.head < s.queue.length,
+        next: s => {
+            const fn_idx: u64 = s.queue[s.head]
+            const cexprs_len = match {
+                fn_idx < contracts_len => functions.contracts[fn_idx].expressions.length,
+                _ => 0
+            }
+            const table_count = 1 + cexprs_len
+
+            s.head += 1
+
+            const stepped = loop({ ti: 0, live: s.live, queue: s.queue }, {
+                while: t => t.ti < table_count,
+                next: t => {
+                    const table = match {
+                        t.ti.is_zero => functions.expressions[fn_idx],
+                        _ => functions.contracts[fn_idx].expressions[t.ti - 1]
+                    }
+
+                    const scanned = loop({ row: 0, live: t.live, queue: t.queue }, {
+                        while: r => r.row < table.kinds.length,
+                        next: r => {
+                            const target = callTarget(functions, table, r.row)
+
+                            if (target.is_not_null) {
+                                if (!r.live[target]) {
+                                    r.live[target] = true
+                                    r.queue = r.queue.push(target).value
+                                }
+                            }
+
+                            r.row += 1
+                        },
+                        return: r => ({ live: r.live, queue: r.queue })
+                    })
+
+                    t.live = scanned.live
+                    t.queue = scanned.queue
+                    t.ti += 1
+                },
+                return: t => ({ live: t.live, queue: t.queue })
+            })
+
+            s.live = stepped.live
+            s.queue = stepped.queue
+        },
+        return: s => s.live
+    })
+}
+
+function callTarget(functions: Functions, table: Expressions, row: u64): u32? {
+    if (table.kinds[row] != ExpressionKind.Call) {
+        return null
+    }
+
+    const lhs: u64 = table.lhs[row]
+
+    if (lhs >= table.extra.length) {
+        return null
+    }
+
+    const callee: u64 = table.extra[lhs]
+
+    const in_bounds = (
+        - callee < functions.expressions.length
+        - and callee < functions.externals.length
+    )
+
+    if (!in_bounds || functions.externals[callee].is_not_null) {
+        return null
+    }
+
+    return integers.narrow(callee)
+}

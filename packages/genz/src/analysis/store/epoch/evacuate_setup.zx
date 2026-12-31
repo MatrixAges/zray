@@ -77,28 +77,23 @@ export type SetupIds = {
 
 export type Input = State
 
-export type Output = {
-    state: State,
-    ids: SetupIds
-}
+export type Output = { state: State, ids: SetupIds }
 
 export default function (in: Input): Output {
     const bool_t = primitive({ state: in.context, value: P.Bool })
     const usize_t = primitive({ state: bool_t.state, value: P.Usize })
 
-    const s_ret = fallibleType(
-        { state: { ...in, context: usize_t.state }, payload: in.unit }
-    )
+    const s_ret = fallibleType({
+        state: { ...in, context: usize_t.state },
+        payload: in.unit
+    })
 
     const zero = integer({ state: s_ret.state.context, value: 0 })
     const one = integer({ state: zero.state, value: 1 })
     const nil = nullValue(one.state)
     const empty_obj = emptyObject(nil.state)
 
-    const mono = text(
-        { state: empty_obj.state, kind: K.EnumLiteral, value: "monotonic" }
-    )
-
+    const mono = text({ state: empty_obj.state, kind: K.EnumLiteral, value: "monotonic" })
     const rel = text({ state: mono.state, kind: K.EnumLiteral, value: "release" })
     const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
 
@@ -116,55 +111,61 @@ export default function (in: Input): Output {
     const cur_root_id = identifier({ state: box_size_id.state, name: "cur_root" })
     const next_root_id = identifier({ state: cur_root_id.state, name: "next_root" })
 
-    const sa_arr = field(
-        {
-            state: next_root_id.state,
-            target: in.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: next_root_id.state,
+        target: in.self,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at = subscript(
-        { state: sa_arr.state, target: sa_arr.id, index: slot_idx_id.id }
-    )
+    const sa_at = subscript({
+        state: sa_arr.state,
+        target: sa_arr.id,
+        index: slot_idx_id.id
+    })
 
     const sa_addr = address({ state: sa_at.state, value: sa_at.id })
 
-    const sa_init = field(
-        {
-            state: sa_addr.state,
-            target: sa_id.id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const sa_init = field({
+        state: sa_addr.state,
+        target: sa_id.id,
+        name: regions_initialized_name.bytes
+    })
 
-    const not_sa_init = unary(
-        { state: sa_init.state, operator: UOp.Not, operand: sa_init.id }
-    )
+    const not_sa_init = unary({
+        state: sa_init.state,
+        operator: UOp.Not,
+        operand: sa_init.id
+    })
 
-    const sa_act = field(
-        { state: not_sa_init.state, target: sa_id.id, name: active_name.bytes }
-    )
+    const sa_act = field({
+        state: not_sa_init.state,
+        target: sa_id.id,
+        name: active_name.bytes
+    })
 
-    const sa_live = field(
-        { state: sa_act.state, target: sa_id.id, name: live_bytes_name.bytes }
-    )
+    const sa_live = field({
+        state: sa_act.state,
+        target: sa_id.id,
+        name: live_bytes_name.bytes
+    })
 
-    const sa_dead = field(
-        { state: sa_live.state, target: sa_id.id, name: dead_bytes_name.bytes }
-    )
+    const sa_dead = field({
+        state: sa_live.state,
+        target: sa_id.id,
+        name: dead_bytes_name.bytes
+    })
 
-    const sa_pend = field(
-        {
-            state: sa_dead.state,
-            target: sa_id.id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const sa_pend = field({
+        state: sa_dead.state,
+        target: sa_id.id,
+        name: pending_reset_epoch_name.bytes
+    })
 
-    const sa_evac = field(
-        { state: sa_pend.state, target: sa_id.id, name: evac_count_name.bytes }
-    )
+    const sa_evac = field({
+        state: sa_pend.state,
+        target: sa_id.id,
+        name: evac_count_name.bytes
+    })
 
     const standby_expr = binary({
         state: sa_evac.state,
@@ -173,25 +174,23 @@ export default function (in: Input): Output {
         right: old_idx_id.id
     })
 
-    const sa_regs = field(
-        {
-            state: standby_expr.state,
-            target: sa_id.id,
-            name: regions_name.bytes
-        }
-    )
+    const sa_regs = field({
+        state: standby_expr.state,
+        target: sa_id.id,
+        name: regions_name.bytes
+    })
 
-    const reg_standby = subscript(
-        { state: sa_regs.state, target: sa_regs.id, index: standby_id.id }
-    )
+    const reg_standby = subscript({
+        state: sa_regs.state,
+        target: sa_regs.id,
+        index: standby_id.id
+    })
 
-    const reg_old = subscript(
-        {
-            state: reg_standby.state,
-            target: sa_regs.id,
-            index: old_idx_id.id
-        }
-    )
+    const reg_old = subscript({
+        state: reg_standby.state,
+        target: sa_regs.id,
+        index: old_idx_id.id
+    })
 
     const errdefer_reset = invoke({
         state: reg_old.state,
@@ -200,25 +199,22 @@ export default function (in: Input): Output {
         arguments: [slot_idx_id.id, standby_id.id]
     })
 
-    const arena_f = field(
-        {
-            state: errdefer_reset.state,
-            target: in.self,
-            name: arena_name.bytes
-        }
-    )
+    const arena_f = field({
+        state: errdefer_reset.state,
+        target: in.self,
+        name: arena_name.bytes
+    })
 
-    const backing_expr = field(
-        {
-            state: arena_f.state,
-            target: arena_f.id,
-            name: child_allocator_name.bytes
-        }
-    )
+    const backing_expr = field({
+        state: arena_f.state,
+        target: arena_f.id,
+        name: child_allocator_name.bytes
+    })
 
-    const map_t = identifier(
-        { state: backing_expr.state, name: ptr_forward_map_name.bytes }
-    )
+    const map_t = identifier({
+        state: backing_expr.state,
+        name: ptr_forward_map_name.bytes
+    })
 
     const map_addr = address({ state: map_t.state, value: map_id.id })
 
@@ -229,15 +225,18 @@ export default function (in: Input): Output {
         arguments: [backing_id.id]
     })
 
-    const stats_t = identifier(
-        { state: map_deinit.state, name: promote_stats_name.bytes }
-    )
+    const stats_t = identifier({
+        state: map_deinit.state,
+        name: promote_stats_name.bytes
+    })
 
     const stats_addr = address({ state: stats_t.state, value: stats_id.id })
 
-    const stats_bytes = field(
-        { state: stats_addr.state, target: stats_id.id, name: "bytes" }
-    )
+    const stats_bytes = field({
+        state: stats_addr.state,
+        target: stats_id.id,
+        name: "bytes"
+    })
 
     const dst_expr = invoke({
         state: stats_bytes.state,
@@ -249,29 +248,34 @@ export default function (in: Input): Output {
     const src_expr = address({ state: dst_expr.state, value: reg_old.id })
     const promote_fn = identifier({ state: src_expr.state, name: "promote" })
 
-    const root_t = identifier(
-        { state: promote_fn.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: promote_fn.state,
+        name: published_root_type_name.bytes
+    })
 
-    const root_size = builtin(
-        { state: root_t.state, name: Builtin.SizeOf, arguments: [root_t.id] }
-    )
+    const root_size = builtin({
+        state: root_t.state,
+        name: Builtin.SizeOf,
+        arguments: [root_t.id]
+    })
 
-    const root_act = field(
-        { state: root_size.state, target: in.self, name: active_name.bytes }
-    )
+    const root_act = field({
+        state: root_size.state,
+        target: in.self,
+        name: active_name.bytes
+    })
 
-    const root_regs = field(
-        { state: root_act.state, target: in.self, name: regions_name.bytes }
-    )
+    const root_regs = field({
+        state: root_act.state,
+        target: in.self,
+        name: regions_name.bytes
+    })
 
-    const root_reg = subscript(
-        {
-            state: root_regs.state,
-            target: root_regs.id,
-            index: root_act.id
-        }
-    )
+    const root_reg = subscript({
+        state: root_regs.state,
+        target: root_regs.id,
+        index: root_act.id
+    })
 
     const root_dst = invoke({
         state: root_reg.state,

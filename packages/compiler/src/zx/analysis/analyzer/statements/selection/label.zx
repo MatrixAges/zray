@@ -1,11 +1,11 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import same from "@/zx/ir/canonical/scopes/same"
+import same from "@zx_ir/canonical/scopes/same"
 
 import checkInterval from "./check_interval"
 import foldConstant from "./fold_constant"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../../model"
 import type { Interval } from "./interval_model"
 
@@ -17,18 +17,10 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32,
-    intervals: Interval[]
-}
+export type Output = { state: Prepared, value: u32, intervals: Interval[] }
 
 export default function (in: Input): Output {
-    const folded = foldConstant({
-        state: in.state,
-        value: in.value,
-        span: in.span
-    })
+    const folded = foldConstant({ state: in.state, value: in.value, span: in.span })
 
     if (!folded.folded) {
         return {
@@ -80,9 +72,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_int =
-        kind == ExpressionKind.Integer ||
-        kind == ExpressionKind.NegativeInteger
+    const is_int = (
+        - kind == ExpressionKind.Integer
+        - or kind == ExpressionKind.NegativeInteger
+    )
 
     if (is_int) {
         const checked = checkInterval({
@@ -93,11 +86,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        return {
-            state: checked.state,
-            value: folded.value,
-            intervals: checked.intervals
-        }
+        return { state: checked.state, value: folded.value, intervals: checked.intervals }
     }
 
     const value: u64 = folded.value
@@ -137,9 +126,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: folded.state,
-        value: folded.value,
-        intervals: in.intervals
-    }
+    return { state: folded.state, value: folded.value, intervals: in.intervals }
 }

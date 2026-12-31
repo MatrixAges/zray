@@ -9,10 +9,7 @@ export default function (in: Input): Output {
         return in
     }
 
-    const ordered = loop({
-        index: 1,
-        sorted: true
-    }, {
+    const ordered = loop({ index: 1, sorted: true }, {
         while: current => current.sorted && current.index < in.length,
         next: current => {
             current.sorted = bytes.lessThan(
@@ -31,23 +28,13 @@ export default function (in: Input): Output {
     const names = in.sort().value
     const values: string[] = []
 
-    return loop({
-        names,
-        values,
-        index: 0
-    }, {
+    return loop({ names, values, index: 0 }, {
         while: current => current.index < current.names.length,
         next: current => {
-            if (
-                current.index.is_zero ||
-                    current.names[current.index] != current
-                    .names[current.index -
-                        1]
-            ) {
-                current.values =
-                    current.values.push(
-                        current.names[current.index]
-                    ).value
+            const name = current.names[current.index]
+
+            if (current.index.is_zero || name != current.names[current.index - 1]) {
+                current.values = current.values.push(name).value
             }
 
             current.index += 1

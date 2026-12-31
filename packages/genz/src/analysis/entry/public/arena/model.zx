@@ -1,29 +1,39 @@
-import type { AstWriter, FieldRows } from "ast_rows"
-import type { Input as Bases, State as Context } from "@/ast/context"
+import type { FieldRows } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type { Input as Bases, State as Context, Variables } from "@/ast/context"
 import type { FunctionColumns as Functions } from "@/ast/declarations"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
-import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as Statements } from "@/ast/statements"
+import type { Columns as Forms } from "@ast/expressions/forms/model"
+import type { EmitState } from "@lower_state/emit"
 
 export type Input = {
     name: u8[],
     parameters: FieldRows,
     return_type: u32,
+    uses_allocator: bool,
     bases: Bases,
-    declaration_base: u32
+    declaration_base: u32,
+    reclaim: bool,
+    shared_types: bool
 }
 
 export type Arena = {
-    writer: AstWriter,
-    inner: Input.Pick("name", "parameters", "return_type")
+    state: EmitState,
+    inner: Input.Pick(
+        "name",
+        "parameters",
+        "return_type",
+        "uses_allocator"
+    ),
+    output_type: u32,
+    types: Table
 }
 
-export type Extra = {
-    mutable_slice: u32[],
-    many_pointer: u32[],
-    optional_type: u32[]
-}
+export type ArenaResult = { state: EmitState, span: u64 }
+
+export type Extra = { mutable_slice: u32[], many_pointer: u32[], optional_type: u32[] }
 
 export type State = {
     source: Input,
@@ -34,29 +44,13 @@ export type State = {
     arena_ptr: u32
 }
 
-export type Prepared = {
-    state: State,
-    declarations: Functions,
-    valid: bool
-}
-
-export type Forwarder = {
-    prepared: Prepared,
-    cast_ctx: u32,
-    fn_name: u8[],
-    param_names: u8[][],
-    param_types: u32[],
-    return_type: u32,
-    value: u32,
-    is_void: bool
-}
-
 export type Output = {
     expressions: Expressions,
     forms: Forms,
     extra: Extra,
     parameters: Fields,
     statements: Statements,
+    variables: Variables,
     declarations: Functions,
     valid: bool
 }

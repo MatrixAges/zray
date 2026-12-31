@@ -14,11 +14,7 @@ import { inRange } from "./util"
 
 import type { State as Context } from "@/ast/context"
 
-export type Input = {
-    state: Context,
-    ch0: u32,
-    c: u32
-}
+export type Input = { state: Context, ch0: u32, c: u32 }
 
 export type Output = {
     state: Context,
@@ -28,40 +24,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const mn = integer({
-        state: in.state,
-        value: byte_minus
-    })
-
-    const pl = integer({
-        state: mn.state,
-        value: byte_plus
-    })
-
-    const dt = integer({
-        state: pl.state,
-        value: byte_dot
-    })
-
-    const le = integer({
-        state: dt.state,
-        value: byte_lower_e
-    })
-
-    const ue = integer({
-        state: le.state,
-        value: byte_upper_e
-    })
-
-    const d0 = integer({
-        state: ue.state,
-        value: byte_zero
-    })
-
-    const d9 = integer({
-        state: d0.state,
-        value: byte_nine
-    })
+    const mn = integer({ state: in.state, value: byte_minus })
+    const pl = integer({ state: mn.state, value: byte_plus })
+    const dt = integer({ state: pl.state, value: byte_dot })
+    const le = integer({ state: dt.state, value: byte_lower_e })
+    const ue = integer({ state: le.state, value: byte_upper_e })
+    const d0 = integer({ state: ue.state, value: byte_zero })
+    const d9 = integer({ state: d0.state, value: byte_nine })
 
     const is_mn = binary({
         state: d9.state,

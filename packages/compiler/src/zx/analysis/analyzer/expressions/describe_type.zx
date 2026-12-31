@@ -14,16 +14,12 @@ import {
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { unscope } from "@/zx/modules/compiled/identity"
+import { unscope } from "@zx_modules/compiled/identity"
 
 import type { Tables, TypeRow } from "core/type_table/model"
 import type { Origins } from "core/type_table/nominal"
 
-export type Input = {
-    tables: Tables,
-    origins?: Origins,
-    id: u32
-}
+export type Input = { tables: Tables, origins?: Origins, id: u32 }
 
 export type Output = string
 
@@ -179,8 +175,10 @@ function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
 
     const in_bounds = match {
         is_obj =>
-            first + shown <= table.field_names.length &&
-            first + shown <= table.field_types.length,
+            (
+                - first + shown <= table.field_names.length
+                - and first + shown <= table.field_types.length
+            ),
         _ => first + shown <= table.children.length
     }
 
@@ -306,6 +304,8 @@ function formatLeaf(req: {
         Kind.Enumeration => target.label.is_not_empty ? target.label : "Enum",
         Kind.TaggedUnion => target.label.is_not_empty ? target.label : "Union",
         Kind.NativeReference => target.label.is_not_empty ? target.label : "Ref",
+        Kind.TypeParam => target.label,
+        Kind.TypeTemplate => target.label,
         _ => "unknown"
     }
 

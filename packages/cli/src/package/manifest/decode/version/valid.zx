@@ -5,10 +5,7 @@ import { version_fields } from "../const"
 import identifiers from "./identifiers"
 import number from "./number"
 
-export type Input = {
-    text: string,
-    limit: u64
-}
+export type Input = { text: string, limit: u64 }
 
 export type Output = bool
 
@@ -20,23 +17,22 @@ export default function (in: Input): Output {
     const dash = bytes.indexOfScalar(source, 0, ascii_minus) ?? text.length
     const pre = dash < build ? dash : build
 
-    const core = loop({
-        start: 0,
-        parts: 0,
-        valid: true
-    }, {
+    const core = loop({ start: 0, parts: 0, valid: true }, {
         while: state => state.valid && state.start <= pre,
         next: state => {
             const dot = bytes.indexOfScalar(source, state.start, ascii_dot) ?? pre
             const end = dot < pre ? dot : pre
             const has_room = state.parts < version_fields
 
-            state.valid = has_room && number({
-                text,
-                start: state.start,
-                end,
-                limit
-            })
+            state.valid = match has_room {
+                true => number({
+                    text,
+                    start: state.start,
+                    end,
+                    limit
+                }),
+                _ => false
+            }
             state.parts += 1
             state.start = end + 1
         },

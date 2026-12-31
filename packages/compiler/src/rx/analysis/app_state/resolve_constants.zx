@@ -1,32 +1,24 @@
-import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
-import { frame, Operation, run } from "@/zx/analysis/semantic/resolving"
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { contains as containsCapability } from "@zx_analysis/analyzer/capability"
+import { frame, Operation, run } from "@zx_analysis/semantic/resolving"
+import { text } from "@zx_analysis/semantic/resolving/source"
 
-import type { State } from "@/zx/analysis/semantic/resolving"
-import type { Constant } from "@/zx/frontend/parser/app_state/model"
+import type { Constant } from "@frontend/parser/app_state/model"
+import type { State } from "@zx_analysis/semantic/resolving"
 import type { PreparedConstant } from "./model"
 
-export type Input = {
-    source: u8[],
-    constants: Constant[],
-    state: State
-}
+export type Input = { source: u8[], constants: Constant[], state: State }
 
-export type Output = {
-    state: State,
-    constants: PreparedConstant[]
-}
+export type Output = { state: State, constants: PreparedConstant[] }
 
 export default function (in: Input): Output {
     const empty_consts: PreparedConstant[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        constants: empty_consts
-    }, {
+    return loop({ state: copy(in.state), pos: 0, constants: empty_consts }, {
         while: cur =>
-            cur.pos < in.constants.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < in.constants.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const item = in.constants[cur.pos]
             const resolved = resolveNode(cur.state, item.annotation)
@@ -34,13 +26,12 @@ export default function (in: Input): Output {
             cur.state = resolved
 
             if (resolved.diagnostic.message.is_empty) {
-                if (containsCapability({
-                    tables: {
-                        base: resolved.context.base,
-                        delta: resolved.delta
-                    },
-                    id: resolved.result
-                }).has_capability) {
+                if (
+                    containsCapability({
+                        tables: { base: resolved.context.base, delta: resolved.delta },
+                        id: resolved.result
+                    }).has_capability
+                ) {
                     cur.state = {
                         ...resolved,
                         diagnostic: {
@@ -52,10 +43,7 @@ export default function (in: Input): Output {
                     }
                 } else {
                     cur.constants = cur.constants.push({
-                        name: text({
-                            source: in.source,
-                            span: item.name
-                        }).text,
+                        name: text({ source: in.source, span: item.name }).text,
                         exported: item.exported,
                         type_id: resolved.result,
                         value_span: item.value_span
@@ -65,29 +53,16 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.state,
-            constants: cur.constants
-        })
+        return: cur => ({ state: cur.state, constants: cur.constants })
     })
 }
 
 function resolveNode(state: State, node_index: u64): State {
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: node_index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }

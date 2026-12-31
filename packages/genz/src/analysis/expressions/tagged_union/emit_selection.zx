@@ -2,31 +2,30 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 
 import { empty as emptyExpressions } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
-import { arms as astArmCount } from "@/ast/rows/count"
 import { ExpressionsKind } from "@/printer/model"
+import emptyForms from "@ast/expressions/forms/empty"
+import { emitPublish } from "@lower_state/emit"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     subject: u32,
     values: u32?[],
     captures: u8[]?[],
     results: u32[]
 }
 
-export type Output = u32
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
-    const arm_base = integers.narrow(astArmCount(in.writer))
-    const expr_base = astExpressionCount(in.writer)
+    const arm_base = in.emit.log.arm_count
+    const expr_base = in.emit.log.expr_count
     const count = integers.narrow(in.results.length)
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -51,7 +50,7 @@ export default function (in: Input): Output {
                 }
             }
         }
-    ])
+    })
 
-    return expr_base
+    return { emit: published.state, value: expr_base }
 }

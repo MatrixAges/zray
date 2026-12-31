@@ -1,0 +1,48 @@
+import type { CsrGraph } from "./model"
+
+export default function bfs(csr: CsrGraph, start: u32): u32[] {
+    if (start >= csr.node_count) {
+        return []
+    }
+
+    const n: u64 = csr.node_count
+    const visited_init: bool[] = Array.filled(n, false)
+    const queue_raw: u32[] = Array.withCapacity(n)
+    const queue_init = queue_raw.appendAssumeCapacity(start)
+    const start_edge = csr.offsets[start]
+    const start_end = csr.offsets[start + 1]
+
+    mut visited = visited_init
+
+    visited[start] = true
+
+    return loop({
+        head: 0,
+        edge: start_edge,
+        edge_end: start_end,
+        queue: queue_init,
+        visited
+    }, {
+        while: s => s.edge < s.edge_end || s.head + 1 < s.queue.length,
+        next: s => {
+            if (s.edge < s.edge_end) {
+                const v = csr.targets[s.edge]
+
+                s.edge += 1
+
+                if (!s.visited[v]) {
+                    s.visited[v] = true
+                    s.queue = s.queue.appendAssumeCapacity(v)
+                }
+            } else {
+                s.head += 1
+
+                const u = s.queue[s.head]
+
+                s.edge = csr.offsets[u]
+                s.edge_end = csr.offsets[u + 1]
+            }
+        },
+        return: s => s.queue
+    })
+}

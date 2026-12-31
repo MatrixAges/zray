@@ -1,0 +1,110 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    branch,
+    expressionStatement,
+    field,
+    result,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { addFn, callId } from "@runtime_ast/mut"
+
+import { memcpyStmt } from "./ast"
+import { pairWindow, tripleInit, tripleWindow } from "./finish_window_parts"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function finishWindow(mut s: RuntimeState, syms: Symbols): void {
+    const items_len = field(s.context, syms.items, "len".bytes)
+
+    const max_le_1 = binary(
+        s.context,
+        Op.LessEqual,
+        syms.max_b,
+        syms.one
+    )
+
+    const len_lt_3 = binary(
+        s.context,
+        Op.Less,
+        items_len,
+        syms.three
+    )
+
+    const max_eq_2 = binary(
+        s.context,
+        Op.Equal,
+        syms.max_b,
+        syms.two
+    )
+
+    const call_ins = callId(s.context, "insertionSort", [syms.t, syms.items])
+
+    const single_start = stmtPos(s)
+
+    memcpyStmt(s, { dst: syms.items, src: syms.tmp })
+    result(s.context, null)
+
+    const single_count = stmtPos(s) - single_start
+
+    const short_start = stmtPos(s)
+
+    memcpyStmt(s, { dst: syms.items, src: syms.tmp })
+    expressionStatement(s.context, call_ins)
+    result(s.context, null)
+
+    const short_count = stmtPos(s) - short_start
+
+    const pair = pairWindow(
+        s,
+        syms,
+        items_len,
+        max_eq_2
+    )
+
+    const triple = tripleWindow(s, syms, items_len)
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: max_le_1,
+        yes_start: single_start,
+        yes_count: single_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: len_lt_3,
+        yes_start: short_start,
+        yes_count: short_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, pair)
+
+    tripleInit(s, syms, triple.prev3_id)
+    whileLoop(s.context, triple.scan)
+    assignment(s.context, triple.items_lm2, syms.b)
+    assignment(s.context, triple.items_lm1, syms.a)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "finishWindow",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "tmp", value: syms.t_const_slice },
+            { name: "items", value: syms.t_slice },
+            { name: "max_b", value: syms.u16_prim }
+        ],
+        return_type: syms.void_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

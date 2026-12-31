@@ -1,0 +1,46 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { aliases } from "../types/state"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    boxed: bool[],
+    unboxed: bool[],
+    borrowed: bool[],
+    element_storage: bool[],
+    state_elements: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const selected = in.types.kinds.map((tag, i) => {
+        const target = kind(tag)
+        const aggregate = target == Kind.Object || target == Kind.Tuple
+
+        return target == Kind.List || (!in.boxed[i] && aggregate)
+    }).value
+
+    const { val_aliases_abi } = aliases({ ...in.omit("boxed"), selected })
+
+    return loop({ result: in.state_elements.slice(), i: 0 }, {
+        while: s => s.i < in.types.kinds.length,
+        next: s => {
+            const i = s.i
+
+            if (in.state_elements[i] && kind(in.types.kinds[i]) == Kind.List) {
+                const child: u64 = in.types.first[i]
+
+                if (child < val_aliases_abi.length && val_aliases_abi[child]) {
+                    s.result[i] = false
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.result
+    })
+}

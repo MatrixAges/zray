@@ -5,27 +5,11 @@ import { optional } from "../tree"
 
 import type { AstState as Input, AstState as State } from "../tree"
 
-export type Output = {
-    state: State,
-    id: u32
-}
+export type Output = { state: State, id: u32 }
 
 export default function (in: Input): Output {
-    const opaque = primitive({
-        state: in.context,
-        value: P.Anyopaque
-    })
+    const opaque = primitive({ state: in.context, value: P.Anyopaque })
+    const pointed = pointer({ state: opaque.state, value: opaque.id })
 
-    const pointed = pointer({
-        state: opaque.state,
-        value: opaque.id
-    })
-
-    return optional({
-        state: {
-            ...in,
-            context: pointed.state
-        },
-        value: pointed.id
-    })
+    return optional({ state: { ...in, context: pointed.state }, value: pointed.id })
 }

@@ -7,10 +7,7 @@ export default function (in: Input): Output {
     const total = in.expr_kinds.length
     const empty_bools: bool[] = []
 
-    const seed_claimed = loop({
-        index: 0,
-        flags: empty_bools
-    }, {
+    const seed_claimed = loop({ index: 0, flags: empty_bools }, {
         while: state => state.index < total,
         next: state => {
             state.flags = state.flags.push(false).value
@@ -19,16 +16,10 @@ export default function (in: Input): Output {
         return: state => state.flags
     })
 
-    const claimed = loop({
-        row: 0,
-        flags: seed_claimed
-    }, {
+    const claimed = loop({ row: 0, flags: seed_claimed }, {
         while: state => state.row < total,
         next: state => {
-            const info = nestedStep({
-                req: in,
-                row: state.row
-            }).step
+            const info = nestedStep({ req: in, row: state.row }).step
 
             if (info.is_not_null && info.inner_call < state.flags.length) {
                 state.flags = state.flags.with(info.inner_call, true)
@@ -41,17 +32,11 @@ export default function (in: Input): Output {
 
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        row: 0,
-        issues: empty_issues
-    }, {
+    return loop({ row: 0, issues: empty_issues }, {
         while: state => state.row < total,
         next: state => {
             if (!claimed[state.row]) {
-                const issue = inspectChain({
-                    req: in,
-                    root_row: state.row
-                })
+                const issue = inspectChain({ req: in, root_row: state.row })
 
                 if (issue.is_not_null) {
                     state.issues = state.issues.push(issue).value

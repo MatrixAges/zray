@@ -1,0 +1,61 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, binding, field, subscript } from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import orderDigit from "./order_digit"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type CountBytesSpec = { shift?: u32, mask?: u32 }
+
+export default function countBytes(
+    mut s: RuntimeState,
+    syms: Symbols,
+    spec: CountBytesSpec
+): WhileSpec {
+    const items_len = field(s.context, syms.items, "len".bytes)
+
+    const loop_cond = binary(
+        s.context,
+        Op.Less,
+        syms.idx,
+        items_len
+    )
+
+    const item_at = subscript(s.context, syms.items, syms.idx)
+
+    const digit = orderDigit(
+        s,
+        syms,
+        { item: item_at, shift: spec.shift, mask: spec.mask }
+    )
+
+    const cnt_d = subscript(s.context, syms.counts, syms.d)
+
+    const cnt_plus_1 = binary(
+        s.context,
+        Op.Add,
+        cnt_d,
+        syms.one
+    )
+
+    const idx_plus_1 = binary(
+        s.context,
+        Op.Add,
+        syms.idx,
+        syms.one
+    )
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "d", type_expr: syms.usize_prim, value: digit })
+
+    assignment(s.context, cnt_d, cnt_plus_1)
+    assignment(s.context, syms.idx, idx_plus_1)
+
+    const body_count = stmtPos(s) - body_start
+
+    return { condition: loop_cond, body_start, body_count }
+}

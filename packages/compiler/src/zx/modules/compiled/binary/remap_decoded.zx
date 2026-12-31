@@ -1,0 +1,207 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import remapCalls from "core/expression_table/remap_calls"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Owned as FunctionOwned } from "../../artifact/materializing"
+import type { Initializer } from "../model"
+import type { DecodedExport } from "./model"
+
+export type Input = {
+    exports: DecodedExport[],
+    initializers: Initializer[],
+    functions: FunctionOwned[],
+    type_map: u32[],
+    fn_map: u32[]
+}
+
+export type Output = {
+    ok: bool,
+    exports: DecodedExport[],
+    initializers: Initializer[],
+    functions: FunctionOwned[]
+}
+
+export default function (in: Input): Output {
+    const { type_map, fn_map } = in
+
+    if (!callsInBounds(in.functions, fn_map.length)) {
+        return {
+            ok: false,
+            exports: [],
+            initializers: [],
+            functions: []
+        }
+    }
+
+    const empty_u32: u32? = null
+
+    const exports = in.exports.map(
+        exp => {
+            const remapped_fn: u32? = match {
+                exp.function.is_not_null => fn_map[exp.function],
+                _ => empty_u32
+            }
+
+            const remapped_types = exp.types.map(t => ({
+                ...t,
+                type_id: type_map[t.type_id]
+            })).value
+
+            const remapped_consts = exp.constants.map(
+                c => ({
+                    ...c,
+                    value.type_id: type_map[c.value.type_id]
+                })
+            ).value
+
+            const remapped_members = exp.members.map(
+                m => {
+                    const m_id: u32? = m.id.is_not_null ? fn_map[m.id] : empty_u32
+
+                    const m_in: u32? = match {
+                        m.input_type.is_not_null => type_map[m.input_type],
+                        _ => empty_u32
+                    }
+
+                    const m_out: u32? = match {
+                        m.output_type.is_not_null => type_map[m.output_type],
+                        _ => empty_u32
+                    }
+
+                    return {
+                        ...m,
+                        id: m_id,
+                        input_type: m_in,
+                        output_type: m_out
+                    }
+                }
+            ).value
+
+            return {
+                ...exp,
+                function: remapped_fn,
+                types: remapped_types,
+                constants: remapped_consts,
+                members: remapped_members
+            }
+        }
+    ).value
+
+    const initializers = in.initializers.map(
+        init => ({
+            ...init,
+            function: fn_map[init.function]
+        })
+    ).value
+
+    const functions = in.functions.map(
+        f => {
+            const st = f.store_table
+            const empty_st: Stores? = null
+
+            const store_table: Stores? = match {
+                st.is_not_null => {
+                    ...st,
+                    types: st.types.map(id => type_map[id]).value
+                },
+                _ => empty_st
+            }
+
+            const remapped_syms = f.contracts.symbols.map(
+                sym => remapSymbolTypes(sym, type_map)
+            ).value
+
+            const remapped_exprs = f.contracts.expressions.map(
+                expr => remapExpr(expr, type_map, fn_map)
+            ).value
+
+            return {
+                ...f,
+                ports.input: type_map[f.ports.input],
+                ports.output: type_map[f.ports.output],
+                symbols: remapSymbolTypes(f.symbols, type_map),
+                expressions: remapExpr(f.expressions, type_map, fn_map),
+                contracts.symbols: remapped_syms,
+                contracts.expressions: remapped_exprs,
+                store_table
+            }
+        }
+    ).value
+
+    return {
+        ok: true,
+        exports,
+        initializers,
+        functions
+    }
+}
+
+function callsInBounds(functions: FunctionOwned[], limit: u64): bool {
+    return loop({ i: 0, ok: true }, {
+        while: state => state.ok && state.i < functions.length,
+        next: state => {
+            const f = functions[state.i]
+
+            if (!exprCallsOk(f.expressions, limit)) {
+                state.ok = false
+            } else {
+                const ce = f.contracts.expressions
+
+                state.ok = loop({ c: 0, ok: true }, {
+                    while: cs => cs.ok && cs.c < ce.length,
+                    next: cs => {
+                        if (!exprCallsOk(ce[cs.c], limit)) {
+                            cs.ok = false
+                        }
+
+                        cs.c += 1
+                    },
+                    return: cs => cs.ok
+                })
+            }
+
+            state.i += 1
+        },
+        return: state => state.ok
+    })
+}
+
+function exprCallsOk(expr: Expressions, limit: u64): bool {
+    return loop({ r: 0, ok: true }, {
+        while: state => state.ok && state.r < expr.kinds.length,
+        next: state => {
+            if (expr.kinds[state.r] == ExpressionKind.Call) {
+                const slot: u64 = expr.lhs[state.r]
+
+                if (slot >= expr.extra.length || expr.extra[slot] >= limit) {
+                    state.ok = false
+                }
+            }
+
+            state.r += 1
+        },
+        return: state => state.ok
+    })
+}
+
+function remapSymbolTypes(sym: Symbols, type_map: u32[]): Symbols {
+    return {
+        ...sym,
+        types: sym.types.map(id => type_map[id]).value
+    }
+}
+
+function remapExpr(expr: Expressions, type_map: u32[], fn_map: u32[]): Expressions {
+    const extra = remapCalls({
+        expressions: { kinds: expr.kinds, lhs: expr.lhs, extra: copy(expr.extra) },
+        mapping: fn_map
+    })
+
+    return {
+        ...expr,
+        types: expr.types.map(id => type_map[id]).value,
+        extra
+    }
+}

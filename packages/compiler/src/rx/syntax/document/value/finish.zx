@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const state = changed ? flush(in) : in
 
     const value = {
-        span: {
-            start: state.control.value_start,
-            end: state.control.location.offset
-        },
+        span: { start: state.control.value_start, end: state.control.location.offset },
         decoded_start: state.control.decoded_start,
         decoded_end: state.control.decoded_length
     }
@@ -29,12 +26,5 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    return publish({
-        state: advance({
-            state,
-            count: count
-        }),
-        value,
-        expression: false
-    })
+    return publish({ state: advance({ state, count: count }), value, expression: false })
 }

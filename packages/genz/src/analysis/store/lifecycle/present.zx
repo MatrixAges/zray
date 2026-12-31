@@ -6,11 +6,7 @@ import name from "./name"
 
 import type { State, Node } from "@/ast/context"
 
-export type Input = {
-    context: State,
-    changes: u32,
-    index: u64
-}
+export type Input = { context: State, changes: u32, index: u64 }
 
 export type Output = Node
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
     const source = field({
         state: in.context,
         target: in.changes,
-        name: name({
-            prefix: store_prefix.bytes,
-            index: in.index
-        })
+        name: name({ prefix: store_prefix.bytes, index: in.index })
     })
 
     const absent = nullValue(source.state)

@@ -481,7 +481,7 @@ test "FS-2d runtime 1: std:sys/io fs and clock operations in temp dir" {
     ;
 
     const bundle = try compileProjectBundle(allocator, "std/src/fs_pilot/main.zx", &.{
-        .{ .path = "std/src/fs_pilot/main.zx", .source = src },
+        .{ .path = "std/src/fs_pilot/main.zx", .trust = .system, .source = src },
     });
 
     defer bundle.deinit(allocator);
@@ -572,7 +572,7 @@ test "FS-2d runtime 2: std:sys/crypto randomBytes, blake3, blake3File, and strea
     ;
 
     const bundle = try compileProjectBundle(allocator, "std/src/crypto_pilot/main.zx", &.{
-        .{ .path = "std/src/crypto_pilot/main.zx", .source = src },
+        .{ .path = "std/src/crypto_pilot/main.zx", .trust = .system, .source = src },
     });
 
     defer bundle.deinit(allocator);
@@ -668,7 +668,7 @@ test "M1 runtime 3: std:sys/io exact max_bytes boundary, metadata, range, trunca
     ;
 
     const bundle = try compileProjectBundle(allocator, "std/src/io_m1_pilot/main.zx", &.{
-        .{ .path = "std/src/io_m1_pilot/main.zx", .source = src },
+        .{ .path = "std/src/io_m1_pilot/main.zx", .trust = .system, .source = src },
     });
 
     defer bundle.deinit(allocator);
@@ -743,7 +743,7 @@ test "M1 runtime 3b: std:sys/os reports target info and cpuFeatureBits" {
     ;
 
     const bundle = try compileProjectBundle(allocator, "std/src/os_m1_pilot/main.zx", &.{
-        .{ .path = "std/src/os_m1_pilot/main.zx", .source = src },
+        .{ .path = "std/src/os_m1_pilot/main.zx", .trust = .system, .source = src },
     });
 
     defer bundle.deinit(allocator);
@@ -808,7 +808,7 @@ test "M1 runtime 3c: std:sys/process spawnSync and spawnBatchSync" {
     ;
 
     const bundle = try compileProjectBundle(allocator, "cli/src/spawn_m1_pilot/main.zx", &.{
-        .{ .path = "cli/src/spawn_m1_pilot/main.zx", .source = src },
+        .{ .path = "cli/src/spawn_m1_pilot/main.zx", .trust = .system, .source = src },
     });
 
     defer bundle.deinit(allocator);
@@ -890,7 +890,7 @@ test "M1 runtime 3d: std:sys/http one-shot request returns status, headers, and 
     ;
 
     const bundle = try compileProjectBundle(allocator, "std/src/http_m1_pilot/main.zx", &.{
-        .{ .path = "std/src/http_m1_pilot/main.zx", .source = src },
+        .{ .path = "std/src/http_m1_pilot/main.zx", .trust = .system, .source = src },
     });
 
     defer bundle.deinit(allocator);
@@ -996,7 +996,7 @@ test "FS-2d runtime 4: std:sys/process cwd, cpuCount, execStatus, and execStdout
     ;
 
     const bundle = try compileProjectBundle(allocator, "cli/src/build_pilot/main.zx", &.{
-        .{ .path = "cli/src/build_pilot/main.zx", .source = src },
+        .{ .path = "cli/src/build_pilot/main.zx", .trust = .system, .source = src },
     });
 
     defer bundle.deinit(allocator);
@@ -1077,7 +1077,7 @@ test "FS-2d compile and effect 5: std:sys/http fetch and fetchStatus emit valid 
     ;
 
     try expectInferredEffects(allocator, "std/src/http_pilot/main.zx", &.{
-        .{ .path = "std/src/http_pilot/main.zx", .source = src },
+        .{ .path = "std/src/http_pilot/main.zx", .trust = .system, .source = src },
     }, &.{"sys_http"});
 }
 
@@ -1087,6 +1087,7 @@ test "FS-2d effect inference 6: all 5 privileged std:sys/* modules report exact 
     try expectInferredEffects(allocator, "std/src/eff_io/main.zx", &.{
         .{
             .path = "std/src/eff_io/main.zx",
+            .trust = .system,
             .source =
             \\import sys_io from "std:sys/io"
             \\
@@ -1104,6 +1105,7 @@ test "FS-2d effect inference 6: all 5 privileged std:sys/* modules report exact 
     try expectInferredEffects(allocator, "std/src/eff_http/main.zx", &.{
         .{
             .path = "std/src/eff_http/main.zx",
+            .trust = .system,
             .source =
             \\import sys_http from "std:sys/http"
             \\
@@ -1131,6 +1133,7 @@ test "FS-2d effect inference 6: all 5 privileged std:sys/* modules report exact 
     try expectInferredEffects(allocator, "std/src/eff_crypto/main.zx", &.{
         .{
             .path = "std/src/eff_crypto/main.zx",
+            .trust = .system,
             .source =
             \\import sys_crypto from "std:sys/crypto"
             \\
@@ -1148,6 +1151,7 @@ test "FS-2d effect inference 6: all 5 privileged std:sys/* modules report exact 
     try expectInferredEffects(allocator, "std/src/eff_context/main.zx", &.{
         .{
             .path = "std/src/eff_context/main.zx",
+            .trust = .system,
             .source =
             \\import { useRequest, useSignal, useDeadline } from "std:sys/context"
             \\
@@ -1177,6 +1181,7 @@ test "FS-2d effect inference 6: all 5 privileged std:sys/* modules report exact 
     try expectInferredEffects(allocator, "cli/src/eff_process/main.zx", &.{
         .{
             .path = "cli/src/eff_process/main.zx",
+            .trust = .system,
             .source =
             \\import sys_process from "std:sys/process"
             \\
@@ -1212,7 +1217,7 @@ test "FS-2d pure isolation 7: private pure function inside system module cannot 
     ;
 
     try expectProjectDiagnostic(allocator, "std/src/fs_pilot/main.zx", &.{
-        .{ .path = "std/src/fs_pilot/main.zx", .source = src },
+        .{ .path = "std/src/fs_pilot/main.zx", .trust = .system, .source = src },
     }, null, &.{"private pure functions cannot perform capability effects"});
 }
 
@@ -1271,7 +1276,7 @@ test "FS-2d provider 8: RX Provider statically substitutes sys_io and recognizes
         &.{
             .{ .path = "std/src/mock_pilot/mock_mono.zx", .source = mock_mono_zx },
             .{ .path = "std/src/mock_pilot/mock_io.zx", .source = mock_io_zx },
-            .{ .path = "std/src/mock_pilot/readTick.zx", .source = read_tick_zx },
+            .{ .path = "std/src/mock_pilot/readTick.zx", .trust = .system, .source = read_tick_zx },
             .{ .path = "std/src/mock_pilot/pureAdd.zx", .source = pure_add_zx },
         },
     );
@@ -1316,6 +1321,8 @@ test "FS-2d privilege boundary 9: non-system paths and traversal are rejected" {
 
     const blocked_paths = [_][]const u8{
         "main.zx",
+        "std/src/fake.zx",
+        "cli/src/fake.zx",
         "src/app.zx",
         "packages/compiler/src/foo.zx",
         "packages/genz/src/bar.zx",

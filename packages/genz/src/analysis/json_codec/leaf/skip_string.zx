@@ -1,0 +1,264 @@
+import {
+    assignment,
+    binary,
+    breakLoop,
+    field,
+    identifier,
+    integer,
+    result,
+    slice,
+    subscript,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    errBlock,
+    ifStmt,
+    stdCall,
+    stmtPos,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+import buildSkipStringEsc from "./skip_string_esc"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols): void {
+    const start_id = identifier(s.rt.context, "j_start".bytes)
+    const from_id = identifier(s.rt.context, "j_from".bytes)
+    const p_id = syms.p_id
+    const na_id = identifier(s.rt.context, "j_na".bytes)
+    const b_id = identifier(s.rt.context, "j_b".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_lt_len = binary(
+        s.rt.context,
+        O.Less,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const p1 = binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    )
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const inv_start = errBlock(s.rt.context, "InvalidJson")
+    const fast_hit_start = stmtPos(s.rt.context)
+
+    result(s.rt.context, p1)
+
+    const bs = buildSkipStringEsc(s, syms)
+    const brk_start = stmtPos(s.rt.context)
+
+    breakLoop(s.rt.context)
+
+    const set_na_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, na_id, syms.yes)
+
+    const lp_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_b", value: p_byte })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            b_id,
+            integer(s.rt.context, 34)
+        ),
+        yes_start: brk_start,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            b_id,
+            integer(s.rt.context, 92)
+        ),
+        yes_start: bs.start,
+        yes_count: bs.count
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Less,
+            b_id,
+            integer(s.rt.context, 32)
+        ),
+        yes_start: inv_start,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            b_id,
+            integer(s.rt.context, 128)
+        ),
+        yes_start: set_na_start,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, p1)
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+
+    const raw_slice = slice(
+        s.rt.context,
+        { target: syms.bytes_id, start: from_id, end: p_id }
+    )
+
+    const utf8_ok = stdCall(s.rt.context, ["unicode", "utf8ValidateSlice"], [raw_slice])
+    const na_chk_start = stmtPos(s.rt.context)
+
+    ifStmt(
+        s.rt.context,
+        {
+            condition: unary(s.rt.context, U.Not, utf8_ok),
+            yes_start: inv_start,
+            yes_count: 1
+        }
+    )
+
+    const slow_body_start = stmtPos(s.rt.context)
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: identifier(s.rt.context, "j_start_p".bytes)
+        }
+    )
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Less,
+            p_byte,
+            integer(s.rt.context, 32)
+        ),
+        yes_start: inv_start,
+        yes_count: 1
+    })
+
+    bindVar(s.rt.context, {
+        name: "j_na",
+        type_expr: syms.bool_prim,
+        value: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            p_byte,
+            integer(s.rt.context, 128)
+        )
+    })
+
+    whileStmt(
+        s.rt.context,
+        { condition: p_lt_len, body_start: lp_start, body_count: lp_count }
+    )
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s.rt.context, { condition: na_id, yes_start: na_chk_start, yes_count: 1 })
+    result(s.rt.context, p1)
+
+    const slow_body_count = stmtPos(s.rt.context) - slow_body_start
+
+    addFn(s.rt, {
+        name: "skipStringSlow",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_from", value: syms.usize_prim },
+            { name: "j_start_p", value: syms.usize_prim }
+        ],
+        return_type: codecErrUnion(s, syms.usize_prim, true),
+        body_start: slow_body_start,
+        body_count: slow_body_count,
+        inlined: false,
+        exported: false
+    })
+
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, {
+        name: "j_from",
+        value: binary(
+            s.rt.context,
+            O.Add,
+            start_id,
+            syms.one
+        )
+    })
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_p",
+            value: callId(s.rt.context, "scanStringFast", [syms.bytes_id, from_id])
+        }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            binary(
+                s.rt.context,
+                O.Equal,
+                p_byte,
+                integer(s.rt.context, 34)
+            )
+        ),
+        yes_start: fast_hit_start,
+        yes_count: 1
+    })
+
+    result(
+        s.rt.context,
+        callId(s.rt.context, "skipStringSlow", [syms.bytes_id, from_id, p_id])
+    )
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "skipStringAt",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_start", value: syms.usize_prim }
+        ],
+        return_type: codecErrUnion(s, syms.usize_prim, true),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

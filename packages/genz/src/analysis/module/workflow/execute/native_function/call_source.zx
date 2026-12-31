@@ -1,7 +1,7 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import requireRow from "@/analysis/expressions/require_row"
+import requireRow from "@expr_analysis/require_row"
 
 import type { Table as Types } from "core/type_table/model"
 import type { NativeSignatures } from "@/analysis/external"
@@ -34,7 +34,10 @@ export default function (in: Input): Output {
         input_kind: types.kinds[input],
         input_scalar: types.first[input],
         input_count: types.second[input],
-        opaque_output: kind(types.kinds[output]) == Kind.NativeReference &&
-            types.first[output].is_zero
+        opaque_output: (
+            - kind(types.kinds[output]) == Kind.NativeReference
+            - and types.first[output].is_zero
+            - and (types.second[output] & 1).is_zero
+        )
     }
 }

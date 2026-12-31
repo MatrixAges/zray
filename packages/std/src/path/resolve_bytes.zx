@@ -5,11 +5,7 @@ import { root } from "./syntax"
 
 import type { RootInfo, SourceSpan } from "./model"
 
-export type Input = {
-    windows: bool,
-    cwd: u8[],
-    paths: string[]
-}
+export type Input = { windows: bool, cwd: u8[], paths: string[] }
 
 export type Output = u8[]
 
@@ -58,9 +54,11 @@ export default function (in: Input): Output {
                     _ => empty_u8
                 }
 
-                const conflict =
-                    info.device_end.is_not_zero && has_device &&
-                    !sameDevice(windows, s.device, candidate)
+                const conflict = (
+                    - info.device_end.is_not_zero
+                    - and has_device
+                    - and !sameDevice(windows, s.device, candidate)
+                )
 
                 if (!conflict) {
                     if (info.device_end.is_not_zero) {
@@ -109,9 +107,13 @@ export default function (in: Input): Output {
     const is_unc = scanned.device_root.server.is_not_empty
 
     const prefix_len = match {
-        is_unc =>
-            2 + scanned.device_root.server.length + 1 + scanned.device_root.share.length +
-            1,
+        is_unc => (
+            - 2
+            - add scanned.device_root.server.length
+            - add 1
+            - add scanned.device_root.share.length
+            - add 1
+        ),
         _ => scanned.device.length + 1
     }
 

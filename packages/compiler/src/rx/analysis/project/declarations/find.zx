@@ -23,21 +23,14 @@ export default function (in: Input): Output {
     const empty: u8[]? = null
     const accept_state = kind == Kind.Store
 
-    const found = loop({
-        next: in.next,
-        node: empty,
-        is_state: false
-    }, {
+    const found = loop({ next: in.next, node: empty, is_state: false }, {
         while: state => state.node.is_null && state.next < names.count,
         next: state => {
             const name = memory.readTextColumn(names, state.next, false).or_empty
             const matched_state = accept_state && name == state_tag
 
             if (name == tag || matched_state) {
-                state.node = readNode([
-                    tree,
-                    state.next
-                ])
+                state.node = readNode([tree, state.next])
                 state.is_state = matched_state
             }
 
@@ -48,16 +41,10 @@ export default function (in: Input): Output {
     const node = found.node
 
     if (node.is_null) {
-        return {
-            next: found.next
-        }
+        return { next: found.next }
     }
 
-    const attributes = fields({
-        node,
-        layout,
-        kind
-    })
+    const attributes = fields({ node, layout, kind })
 
     const first = attributes.first
     const missing: u8[] = []

@@ -5,24 +5,19 @@
 
     <If on={!$in.root && $in.dependency.is_not_null}>
         <Return
-            value={{
-                context: $in.dependency
-            }}
+            value={{ context: $in.dependency }}
         />
     </If>
 
     <Call
-        module="@/zx/modules/semantic_cache/fingerprint/context/encode"
+        module="^modules/semantic_cache/fingerprint/context/encode"
         in={$in.context}
     />
 
     <Return
         value={{
             context: $ctx.encode,
-            fingerprint: {
-                root: $in.root,
-                bytes: $ctx.encode
-            }
+            fingerprint: { root: $in.root, bytes: $ctx.encode }
         }}
     />
 </Module>

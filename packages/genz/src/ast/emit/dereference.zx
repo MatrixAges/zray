@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function dereference(mut ctx: Context, value: u32): u32 {
+    const offset = ctx.expressions.dereference.length
+    const id = exprHeader(ctx, ExpressionsKind.Dereference, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.dereference = ctx.expressions.dereference.push(value).value
+
+    return id
+}

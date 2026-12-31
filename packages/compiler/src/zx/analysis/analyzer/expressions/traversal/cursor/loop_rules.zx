@@ -1,16 +1,13 @@
-import { rules } from "@/zx/analysis/analyzer/iteration"
-import { name } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
-import { StatementKind } from "@/zx/frontend/parser/body"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { StatementKind } from "@frontend/parser/body"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { rules } from "^analyzer/iteration"
+import { name } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
-import type { Source } from "@/zx/analysis/analyzer/expressions"
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+import type { Source } from "^analyzer/expressions"
 
-export type Input = {
-    source: Source,
-    id: u64
-}
+export type Input = { source: Source, id: u64 }
 
 export type Output = {
     matched: bool,
@@ -36,15 +33,13 @@ export default function (in: Input): Output {
     const node = tree.nodes[id]
 
     if (
-        node.kind != ExprKind.Call ||
-            tree.nodes[node.first].kind != ExprKind.Identifier
+        - node.kind != ExprKind.Call
+        - or tree.nodes[node.first].kind != ExprKind.Identifier
     ) {
         return unmatched(no_diagnostic)
     }
 
-    if (
-        name({source, kind: NameKind.Expression, index: node.first}).text != "loop"
-    ) {
+    if (name({ source, kind: NameKind.Expression, index: node.first }).text != "loop") {
         return unmatched(no_diagnostic)
     }
 
@@ -68,10 +63,14 @@ export default function (in: Input): Output {
     }
 
     const suspends = blocks.statements.some(stmt => {
-        const inside =
-            stmt.span.start >= body.span.start && stmt.span.end <= body.span.end
-        const tail =
-            stmt.kind == StatementKind.Yield || stmt.kind == StatementKind.YieldAll
+        const inside = (
+            - stmt.span.start >= body.span.start
+            - and stmt.span.end <= body.span.end
+        )
+        const tail = (
+            - stmt.kind == StatementKind.Yield
+            - or stmt.kind == StatementKind.YieldAll
+        )
         const exits = stmt.kind == StatementKind.Result && stmt.first.is_zero
 
         const expression = match {
@@ -85,11 +84,11 @@ export default function (in: Input): Output {
     })
 
     const nested = tree.nodes.some(expr => {
-        const inside =
-            expr.span.start >= body.span.start && expr.span.end <= body.span.end
-        return inside && (
-            expr.kind == ExprKind.Yield || expr.kind == ExprKind.YieldAll
+        const inside = (
+            - expr.span.start >= body.span.start
+            - and expr.span.end <= body.span.end
         )
+        return inside && (expr.kind == ExprKind.Yield || expr.kind == ExprKind.YieldAll)
     })
 
     if (!suspends && !nested) {
@@ -97,11 +96,11 @@ export default function (in: Input): Output {
     }
 
     const forbidden = tree.nodes.some(expr => {
-        const inside =
-            expr.span.start >= cond.span.start && expr.span.end <= cond.span.end
-        return inside && (
-            expr.kind == ExprKind.Yield || expr.kind == ExprKind.YieldAll
+        const inside = (
+            - expr.span.start >= cond.span.start
+            - and expr.span.end <= cond.span.end
         )
+        return inside && (expr.kind == ExprKind.Yield || expr.kind == ExprKind.YieldAll)
     })
 
     if (forbidden) {
@@ -117,35 +116,29 @@ export default function (in: Input): Output {
     const unsupported = parsed.postcondition || parsed.result_node.is_not_null
 
     if (invalid || unsupported) {
-        return unmatched(
-            {
-                code: "unsupported",
-                message:
-                    "yielding loops require while and next with one state parameter and no return callback",
-                start: node.span.start,
-                end: node.span.end
-            }
-        )
+        return unmatched({
+            code: "unsupported",
+            message:
+                "yielding loops require while and next with one state parameter and no return callback",
+            start: node.span.start,
+            end: node.span.end
+        })
     }
 
     return {
         matched: true,
         diagnostic: no_diagnostic,
         node: parsed.initial,
-        name: name(
-            {
-                source,
-                kind: NameKind.Parameter,
-                index: tree.extra_data[step.head]
-            }
-        ).text,
-        alias: name(
-            {
-                source,
-                kind: NameKind.Parameter,
-                index: tree.extra_data[cond.head]
-            }
-        ).text,
+        name: name({
+            source,
+            kind: NameKind.Parameter,
+            index: tree.extra_data[step.head]
+        }).text,
+        alias: name({
+            source,
+            kind: NameKind.Parameter,
+            index: tree.extra_data[cond.head]
+        }).text,
         test: cond.first,
         body: body.first
     }

@@ -3,10 +3,7 @@ import memory from "memory"
 
 import type { Columns, Dependency as Output } from "./model"
 
-export type Input = {
-    columns: Columns,
-    row: u64
-}
+export type Input = { columns: Columns, row: u64 }
 
 export default function (in: Input): Output {
     const { columns, row } = in
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
     const source_names =
         (memory.readTextListColumn(columns.source_names, row, false).or_empty)
 
-    const target = readByte({
-        column: header.target_kind,
-        row
-    })
+    const target = readByte({ column: header.target_kind, row })
 
     const compiled = target == header.compiled_kind
 
@@ -31,18 +25,9 @@ export default function (in: Input): Output {
         identity: identity ?? specifier,
         names,
         source_names: source_names.is_empty ? names : source_names,
-        kind: readByte({
-            column: columns.kind,
-            row
-        }),
-        exported: readByte({
-            column: columns.exported,
-            row
-        }).is_not_zero,
-        wildcard: readByte({
-            column: columns.wildcard,
-            row
-        }).is_not_zero,
+        kind: readByte({ column: columns.kind, row }),
+        exported: readByte({ column: columns.exported, row }).is_not_zero,
+        wildcard: readByte({ column: columns.wildcard, row }).is_not_zero,
         target,
         path: match {
             compiled || target == header.source_kind =>

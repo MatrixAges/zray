@@ -5,17 +5,15 @@ export type Output = string[]
 export default function (in: Input): Output {
     const empty: string[] = []
 
-    return loop({
-        names: in.sort().value,
-        values: empty,
-        index: 0
-    }, {
+    return loop({ names: in.sort().value, values: empty, index: 0 }, {
         while: current => current.index < current.names.length,
         next: current => {
-            if (
-                current.index.is_zero ||
-                    current.names[current.index] != current.names[current.index - 1]
-            ) {
+            const keep = match {
+                current.index.is_zero => true,
+                _ => current.names[current.index] != current.names[current.index - 1]
+            }
+
+            if (keep) {
                 current.values =
                     current.values.push(current.names[current.index]).value
             }

@@ -5,10 +5,7 @@ import { ExpressionsPrimitive } from "@/printer/model"
 import type { State as Input, Node as Output } from "./model"
 
 export default function (in: Input): Output {
-    const payload = primitive({
-        state: in.context,
-        value: ExpressionsPrimitive.Void
-    })
+    const payload = primitive({ state: in.context, value: ExpressionsPrimitive.Void })
 
     const result = errorUnion({
         table: {
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
                 },
                 valid: payload.state.valid && result.valid
             },
-            extra: {
-                ...in.extra,
-                ...result.table.omit("tags", "offsets")
-            }
+            extra: { ...in.extra, ...result.table.omit("tags", "offsets") }
         }
     }
 }

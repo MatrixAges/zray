@@ -5,9 +5,7 @@
 
     <If on={$in.status != Toolchain.Status.Ready}>
         <Return
-            value={{
-                status: $in.status
-            }}
+            value={{ status: $in.status }}
         />
     </If>
 
@@ -16,20 +14,14 @@
 
         <If on={$ctx.library.is_null}>
             <Return
-                value={{
-                    status: Toolchain.Status.ZxcZigLibraryNotFound
-                }}
+                value={{ status: Toolchain.Status.ZxcZigLibraryNotFound }}
             />
         </If>
 
         <Task name="override" out={$ctx.installed_paths}>
             <Call
                 fn="installed_paths"
-                in={{
-                    root: $in.root,
-                    executable: $in.executable,
-                    library: $ctx.library
-                }}
+                in={{ root: $in.root, executable: $in.executable, library: $ctx.library }}
             />
         </Task>
 
@@ -38,9 +30,7 @@
 
     <Call
         fn="installed_paths"
-        in={{
-            root: $in.root
-        }}
+        in={{ root: $in.root }}
     />
 
     <Return value={$ctx.installed_paths} />

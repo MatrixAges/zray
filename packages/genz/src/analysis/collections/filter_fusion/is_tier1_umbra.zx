@@ -1,0 +1,65 @@
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    ExpressionKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import countRefs from "./count_refs"
+
+import type { ExprRows } from "./model"
+
+export type Input = { rows: ExprRows, unary_id: u32 }
+
+export type Output = bool
+
+export default function isTier1UmbraView(in: Input): Output {
+    const { rows, unary_id } = in
+
+    const uidx: u64 = unary_id
+
+    if (uidx >= rows.kinds.length || rows.kinds[uidx] != ExpressionKind.Unary) {
+        return false
+    }
+
+    const op = decodeUnaryOperator(rows.rhs[uidx])
+
+    if (op != UnaryOperator.MapKeys && op != UnaryOperator.SetValues) {
+        return false
+    }
+
+    if (countRefs({ rows, target: unary_id }) != 1) {
+        return false
+    }
+
+    const total = rows.kinds.length
+
+    return loop({ idx: 0, ok: false }, {
+        while: s => !s.ok && s.idx < total,
+        next: s => {
+            const k = rows.kinds[s.idx]
+
+            if (k == ExpressionKind.Length || k == ExpressionKind.Index) {
+                if (rows.lhs[s.idx] == unary_id) {
+                    s.ok = true
+                }
+            } else if (k == ExpressionKind.Transform) {
+                const base: u64 = rows.lhs[s.idx]
+                const tk = decodeTransformKind(rows.extra[base])
+
+                const direct_tk = (
+                    - tk != TransformKind.Sort
+                    - and tk != TransformKind.ParallelMap
+                )
+
+                if (direct_tk && rows.extra[base + 1] == unary_id) {
+                    s.ok = true
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+}

@@ -8,10 +8,7 @@
 
     <If on={$in.owner >= $in.count}>
         <Return
-            value={{
-                ...$in,
-                running: false
-            }}
+            value={{ ...$in, running: false }}
         />
     </If>
 
@@ -39,11 +36,7 @@
     <If on={$ctx.edges.restart == true}>
         <Call
             fn="reset_closure"
-            in={{
-                build: $state.lock,
-                members: $in.members,
-                paths: $ctx.edges.paths
-            }}
+            in={{ build: $state.lock, members: $in.members, paths: $ctx.edges.paths }}
         />
 
         <Call

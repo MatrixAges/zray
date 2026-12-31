@@ -1,27 +1,26 @@
 <Module>
     <Type from="model" as="Collection" />
 
-    <Args in={Collection.BoundOperand & Collection.Spans} out={u32} />
+    <Args in={Collection.BoundOperand & Collection.Spans} out={Collection.ValueOutput} />
 
     <Call
-        fn="../../statements/rows.collectAstSpans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $in.spans.parts,
-            $in.spans.last,
-            true,
-            false
-        ]}
+        fn="@/analysis/lower_state/emit.collectSpans"
+        in={{
+            emit: $in.emit,
+            starts: [],
+            counts: [],
+            parts: $in.spans.parts,
+            last: $in.spans.last,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
     <Call
         fn="../../aggregate/execute/finish_stored"
         in={[
-            $in.frame,
-            $in.writer,
-            $ctx.collectAstSpans,
+            $ctx.collectSpans.emit,
+            $ctx.collectSpans.span,
             $in.value,
             null
         ]}

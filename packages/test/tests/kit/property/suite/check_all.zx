@@ -1,0 +1,45 @@
+import checkBits from "./check_bits"
+import checkCompact from "./check_compact"
+import checkContainersA from "./check_containers_a"
+import checkContainersB from "./check_containers_b"
+import checkContainersLl from "./check_containers_ll"
+import checkContainersLru from "./check_containers_lru"
+import checkContainersMulti from "./check_containers_multi"
+import checkGraph from "./check_graph"
+import checkMetric from "./check_metric"
+import checkOrdered from "./check_ordered"
+import checkPersistentKv from "./check_persistent_kv"
+import checkPersistentSeq from "./check_persistent_seq"
+import checkPersistentSet from "./check_persistent_set"
+import checkPersistentStack from "./check_persistent_stack"
+import checkRangeMat from "./check_range_mat"
+import checkSpatial from "./check_spatial"
+import checkText from "./check_text"
+import checkTextSearch from "./check_text_search"
+
+import type { Tape } from "../src/verify"
+
+export default function checkAll(tape: Tape, compact: bool): u64 {
+    const steps: u64 = compact ? 4 : 18
+    const m0 = checkContainersLl(tape, steps) | checkContainersA(tape, steps)
+    const m1 = checkContainersLru(tape, steps) | checkContainersB(tape, steps)
+    const m2 = checkContainersMulti(tape, steps) | checkOrdered(tape, steps)
+    const m3 = checkRangeMat(tape, steps) | checkCompact(tape, steps)
+    const m4 = checkBits(tape, steps) | checkText(tape, steps)
+    const m5 = checkTextSearch(tape) | checkSpatial(tape, steps)
+    const m6 = checkMetric(tape, steps) | checkGraph(tape, compact)
+    const m7 = checkPersistentKv(tape, compact) | checkPersistentSet(tape, compact)
+    const m8 = checkPersistentSeq(tape, compact) | checkPersistentStack(tape, compact)
+
+    return (
+        - m0
+        - bit_or m1
+        - bit_or m2
+        - bit_or m3
+        - bit_or m4
+        - bit_or m5
+        - bit_or m6
+        - bit_or m7
+        - bit_or m8
+    )
+}

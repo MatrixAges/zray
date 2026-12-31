@@ -1,6 +1,7 @@
 const std = @import("std");
 const scan = @import("scan.zig");
 const resolve = @import("resolve.zig");
+const manifest = @import("../generation_manifest.zig");
 pub const Input = struct { relative: []const u8, path: std.Build.LazyPath, absolute: []const u8 };
 const Files = std.StringHashMapUnmanaged(File);
 const File = struct { input: Input, source: ?[]const u8 = null };
@@ -9,8 +10,12 @@ pub const Graph = struct {
     files: Files = .empty,
     aliases: std.StringHashMapUnmanaged([]const u8) = .empty,
     prefixes: []const []const u8 = &.{},
-    pub fn index(b: *std.Build, roots: []const @import("../generation_manifest.zig").Root, tracked: []const []const Input) !Graph {
-        var graph: Graph = .{};
+    path_prefixes: []const manifest.Prefix = &.{},
+    pub fn index(b: *std.Build, roots: []const manifest.Root, tracked: []const []const Input) !Graph {
+        return indexWithPrefixes(b, roots, tracked, &.{});
+    }
+    pub fn indexWithPrefixes(b: *std.Build, roots: []const manifest.Root, tracked: []const []const Input, path_prefixes: []const manifest.Prefix) !Graph {
+        var graph: Graph = .{ .path_prefixes = path_prefixes };
         var prefixes: std.ArrayList([]const u8) = .empty;
 
         for (roots, tracked) |root, inputs| {
@@ -53,10 +58,12 @@ pub const Graph = struct {
             run.addFileInput(file.input.path);
 
             const source = file.source orelse try scan.read(b, file.input.absolute, file.input.path);
+
             file.source = source;
+            const local_prefixes = try scan.scanLocalPrefixes(b.allocator, source);
             var scanner = scan.Scanner{ .remaining = source };
 
-            while (scanner.next()) |ref| if (try resolve.find(b.allocator, graph, path, ref)) |key| try queue.put(b.allocator, key, {});
+            while (scanner.next()) |ref| if (try resolve.findWithLocalPrefixes(b.allocator, graph, path, ref, local_prefixes)) |key| try queue.put(b.allocator, key, {});
         }
     }
 };

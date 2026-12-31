@@ -225,7 +225,7 @@ test "style: E5 wraps 4+ items, overlong 2-3 items, nested multiline, comments, 
     try expectFormatted(commented, "commented.zx", expected_commented);
 }
 
-test "style: E5 hugs single multiline arg and preserves existing multiline short objects" {
+test "style: E5 hugs single multiline arg and collapses existing multiline short objects" {
     const hugged =
         "export type Input = { a: u64, b: u64, c: u64, d: u64 }\n\n" ++
         "export type Output = u64\n\n" ++
@@ -241,7 +241,7 @@ test "style: E5 hugs single multiline arg and preserves existing multiline short
         "export type Input = {\n    a: u64,\n    b: u64,\n    c: u64,\n    d: u64\n}\n\n" ++
         "export type Output = u64\n\n" ++
         "export default function (in: Input): Output {\n" ++
-        "    const manual = {\n        value: in.a,\n        flag: true\n    }\n\n" ++
+        "    const manual = { value: in.a, flag: true }\n" ++
         "    const items = [in.a, 2]\n\n" ++
         "    const mapped = items.map(x => {\n        const widened_intermediate_sum = x + 1000000\n\n        return widened_intermediate_sum + 1\n    })[0]\n\n" ++
         "    const total = in.consume({\n        a: in.a,\n        b: 2,\n        c: 3,\n        d: 4\n    })\n\n" ++
@@ -516,4 +516,155 @@ test "style: CT-2 formats pure numeric arrays into compact aligned multi-column 
         "}\n";
 
     try expectFormatted(preserve_edge_cases, "edge_cases.zx", expected_edge_cases);
+}
+
+test "style: expression list bullets align without separating unary minus from its operand" {
+    const source =
+        \\export type Input = i64
+        \\export type Output = i64
+        \\export default function (in: Input): Output {
+        \\ const x = in
+        \\ const value = (
+        \\ - -x
+        \\      - add 3
+        \\  - sub 2
+        \\ )
+        \\ return value
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "arithmetic.zx",
+        \\export type Input = i64
+        \\
+        \\export type Output = i64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x = in
+        \\
+        \\    const value = (
+        \\        - -x
+        \\        - add 3
+        \\        - sub 2
+        \\    )
+        \\
+        \\    return value
+        \\}
+        \\
+    );
+}
+
+test "style: bit_or and coalesce bullets allow member paths beyond the condition width" {
+    const header =
+        \\export type Settings = {
+        \\    optional_mask: u64?,
+        \\    default_permissions_mask_for_unrecognized_workspace_members: u64,
+        \\    required_mask: u64
+        \\}
+        \\
+        \\export type Input = { settings: Settings }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\
+    ;
+
+    const source = header ++
+        \\ const mask = (
+        \\ - in.settings.optional_mask
+        \\   - coalesce in.settings.default_permissions_mask_for_unrecognized_workspace_members
+        \\ )
+        \\ const combined = (
+        \\  - mask
+        \\ - bit_or in.settings.required_mask
+        \\ )
+        \\ return combined
+        \\}
+        \\
+    ;
+
+    const expected = header ++
+        \\    const mask = (
+        \\        - in.settings.optional_mask
+        \\        - coalesce in.settings.default_permissions_mask_for_unrecognized_workspace_members
+        \\    )
+        \\
+        \\    const combined = (
+        \\        - mask
+        \\        - bit_or in.settings.required_mask
+        \\    )
+        \\
+        \\    return combined
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "masks.zx", expected);
+}
+
+test "style: DX-91 strips redundant inner parentheses around if and else-if condition lists while preserving call args" {
+    const source =
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const r = check((
+        \\        - in.a
+        \\        - and in.b
+        \\    ))
+        \\
+        \\    if ((
+        \\        - in.a
+        \\        - and in.b
+        \\    )) {
+        \\        return 1
+        \\    } else if ((
+        \\        - !in.a
+        \\        - and in.c
+        \\    )) {
+        \\        return 2
+        \\    }
+        \\
+        \\    return r
+        \\}
+        \\
+        \\function check(flag: bool): u64 {
+        \\    return flag ? 1 : 0
+        \\}
+        \\
+    ;
+
+    const expected =
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r = check((
+        \\        - in.a
+        \\        - and in.b
+        \\    ))
+        \\
+        \\    if (
+        \\        - in.a
+        \\        - and in.b
+        \\    ) {
+        \\        return 1
+        \\    } else if (
+        \\        - !in.a
+        \\        - and in.c
+        \\    ) {
+        \\        return 2
+        \\    }
+        \\
+        \\    return r
+        \\}
+        \\
+        \\function check(flag: bool): u64 {
+        \\    return flag ? 1 : 0
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "if_condition_list.zx", expected);
 }

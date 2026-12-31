@@ -5,27 +5,24 @@
 
     <Call
         module="render_attributes"
-        in={{
-            source: $in.source,
-            plan: $in.plan.edits
-        }}
+        in={{ source: $in.source, plan: $in.plan.edits }}
     />
 
     <If on={$ctx.render_attributes.is_not_null}>
         <Call module="parse_layout" in={$ctx.render_attributes} />
 
         <If on={$ctx.parse_layout.is_not_null}>
-            <Call module="layout" in={$ctx.parse_layout} />
+            <Call module="rewrite_and_layout" in={$ctx.parse_layout} />
 
-            <Return value={$ctx.layout} />
+            <Return value={$ctx.rewrite_and_layout} />
         </If>
 
         <Return value={null} />
 
         <Else>
-            <Call module="layout" in={$in.plan.omit("edits")} />
+            <Call module="rewrite_and_layout" in={$in.plan.omit("edits")} />
 
-            <Return value={$ctx.layout} />
+            <Return value={$ctx.rewrite_and_layout} />
         </Else>
     </If>
 </Module>

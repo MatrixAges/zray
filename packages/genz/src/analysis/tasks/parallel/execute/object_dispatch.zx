@@ -8,18 +8,14 @@ export type Input = UpdateOutput
 export type Output = Dispatch
 
 export default function (in: Input): Output {
+    const { emit } = in
+
     if (in.operands.is_not_null) {
         if (in.operands.prepared.is_not_null) {
             return {
-                pending: PendingState.Object({
-                    operands: in.operands
-                }),
-                work: {
-                    expression: {
-                        id: in.operands.prepared.key,
-                        layout: false
-                    }
-                },
+                emit,
+                pending: PendingState.Object({ operands: in.operands }),
+                work: { expression: { id: in.operands.prepared.key, layout: false } },
                 uses_context: false,
                 uses_io: false
             }
@@ -27,9 +23,8 @@ export default function (in: Input): Output {
 
         if (in.operands.operand.is_not_null) {
             return {
-                pending: PendingState.Object({
-                    operands: in.operands
-                }),
+                emit,
+                pending: PendingState.Object({ operands: in.operands }),
                 work: {
                     observe: {
                         key: in.operands.operand.key,
@@ -44,21 +39,16 @@ export default function (in: Input): Output {
 
     if (in.work.is_not_null) {
         return {
-            pending: PendingState.Object({
-                work: in.work
-            }),
-            work: {
-                expression: {
-                    id: in.work.child,
-                    layout: false
-                }
-            },
+            emit,
+            pending: PendingState.Object({ work: in.work }),
+            work: { expression: { id: in.work.child, layout: false } },
             uses_context: false,
             uses_io: false
         }
     }
 
     return {
+        emit,
         expression: in.expression,
         uses_context: false,
         uses_io: false

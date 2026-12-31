@@ -10,7 +10,10 @@
             in={{
                 phase: Flow.StepPhase.Condition,
                 step: {
-                    prepared: $in[0],
+                    prepared: {
+                        ...$in[0].omit("body"),
+                        body: $in[0].body.omit("emit")
+                    },
                     mark: $in[1]
                 }
             }}
@@ -18,6 +21,7 @@
 
         <Return
             value={{
+                emit: $in[0].body.emit,
                 next: {
                     rename: $in[0].source.seed_name,
                     restore_name: $in[0].source.name,

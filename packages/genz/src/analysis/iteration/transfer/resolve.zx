@@ -1,18 +1,25 @@
-import { materializeType, StoredType } from "lowering_host"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize } from "@lower_state/emit"
 
+import type { EmitState } from "@lower_state/emit"
 import type { Execute as Input } from "./execute_model"
 
-export type Output = {
-    kind: u32,
-    element: u32
-}
+export type Output = { emit: EmitState, kind: u32, element: u32 }
 
 export default function (in: Input): Output {
-    const kind = materializeType(in.frame, in.type_id, StoredType.Type)
+    const kind = emitMaterialize({
+        state: in.emit,
+        type_id: in.type_id,
+        representation: Representation.Type
+    })
+
     const item = in.types.first[in.type_id]
 
-    return {
-        kind,
-        element: materializeType(in.frame, item, StoredType.Type)
-    }
+    const element = emitMaterialize({
+        state: kind.state,
+        type_id: item,
+        representation: Representation.Type
+    })
+
+    return { emit: element.state, kind: kind.id, element: element.id }
 }

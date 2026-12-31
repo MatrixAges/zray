@@ -1,9 +1,6 @@
 import type { Span } from "@/source"
 
-export type Input = {
-    source: u8[],
-    call_start: u64
-}
+export type Input = { source: u8[], call_start: u64 }
 
 export type Output = Span?
 
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const colon = loop({
-        pos: before_eq,
-        stop: false
-    }, {
+    const colon = loop({ pos: before_eq, stop: false }, {
         while: s => !s.stop && s.pos.is_positive,
         next: s => {
             const ch = source[s.pos - 1]
@@ -69,10 +63,7 @@ export default function (in: Input): Output {
         _ => before_eq
     }
 
-    const ident_start = loop({
-        pos: ident_end,
-        stop: false
-    }, {
+    const ident_start = loop({ pos: ident_end, stop: false }, {
         while: s => !s.stop && s.pos.is_positive,
         next: s => {
             const b = source[s.pos - 1]
@@ -106,8 +97,11 @@ export default function (in: Input): Output {
 
     const kw = kw_end - 5
 
-    const kw_a =
-        source[kw] == 'c' && source[kw + 1] == 'o' && source[kw + 2] == 'n'
+    const kw_a = (
+        - source[kw] == 'c'
+        - and source[kw + 1] == 'o'
+        - and source[kw + 2] == 'n'
+    )
 
     const kw_b = source[kw + 3] == 's' && source[kw + 4] == 't'
 
@@ -128,8 +122,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        start: ident_start,
-        end: ident_end
-    }
+    return { start: ident_start, end: ident_end }
 }

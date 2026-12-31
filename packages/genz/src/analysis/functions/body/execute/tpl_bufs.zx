@@ -1,0 +1,199 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import {
+    binding,
+    branch,
+    dereference,
+    fixedArray,
+    identifier,
+    initialize,
+    integer,
+    primitive,
+    undefined as undefinedValue,
+    variable
+} from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import { constant_temp_aux, ExpressionsPrimitive, variable_aux } from "@/printer/model"
+import { integer as formatInteger } from "@/printer/text"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
+
+import emitCowBodies from "./cow_prelude"
+
+import type { HoistedCowGuard } from "@/analysis/lower_state"
+import type { State as AstContext } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+import type { CowBranch } from "./cow_prelude"
+
+export type Input = EmitState
+
+export type Output = { emit: EmitState, span: u64 }
+
+export default function (in: Input): Output {
+    const bufs = in.lower.placement.used_tpl_bufs
+    const mc = in.lower.placement.mut_cache
+    const empty_guards: HoistedCowGuard[] = []
+    const guards = mc.is_not_empty ? mc[0].cows : empty_guards
+    const origins = in.lower.symbols.mut_val_origins
+    const has_origins = origins.some(o => o.is_not_empty)
+
+    const no_work = (
+        - bufs.is_empty
+        - and guards.is_empty
+        - and !has_origins
+    )
+
+    if (no_work) {
+        return { emit: in, span: 0 }
+    }
+
+    const init_ctx = initialize(emitOrigin(in))
+    const empty_cows: CowBranch[] = []
+
+    const cow_bodies = match guards.is_empty {
+        true => ({ context: init_ctx, items: empty_cows }),
+        _ => emitCowBodies({
+            context: init_ctx,
+            guards,
+            names: in.lower.names,
+            val_origins: origins,
+            shared_types: in.lower.flags.shared_types
+        })
+    }
+
+    const prefix_len = cow_bodies.context.statements.tags.length
+    const start = in.log.stmt_count + integers.narrow(prefix_len)
+
+    const after_bufs = loop({ state: cow_bodies.context, pos: 0 }, {
+        while: s => s.pos < bufs.length && s.state.valid,
+        next: s => {
+            const item = bufs[s.pos]
+            const row_u64: u64 = item.row
+            const cap_u64: u64 = item.cap
+            const is_arr = item.element.is_not_null
+
+            const prefix = is_arr ? "zx_arr_buf_".bytes : "zx_tpl_buf_".bytes
+            const name = formatInteger({ output: copy(prefix), value: row_u64 })
+            const cap_expr = integer({ state: s.state, value: cap_u64 })
+
+            const elem_pair = match {
+                item.element.is_not_null => ({ state: cap_expr.state, id: item.element }),
+                _ => primitive({
+                    state: cap_expr.state,
+                    value: ExpressionsPrimitive.U8
+                })
+            }
+
+            const arr_ty = fixedArray({
+                state: elem_pair.state,
+                length: cap_expr.id,
+                element: elem_pair.id
+            })
+
+            const undef = undefinedValue(arr_ty.state)
+
+            s.state = variable({
+                synthetic: variable_aux,
+                state: undef.state,
+                name,
+                type_expr: arr_ty.id,
+                value: undef.id
+            })
+
+            s.pos += 1
+        },
+        return: s => s.state
+    })
+
+    const with_cows = match cow_bodies.items.is_empty {
+        true => after_bufs,
+        _ => emitCowBranches(after_bufs, cow_bodies.items)
+    }
+
+    const final_ctx = match has_origins {
+        true => emitValOrigins({
+            context: with_cows,
+            origins,
+            names: in.lower.names,
+            used: in.lower.used
+        }),
+        _ => with_cows
+    }
+
+    requireAllocation(final_ctx.valid)
+
+    const count: u32 = integers.narrow(final_ctx.statements.tags.length - prefix_len)
+
+    const published = emitPublish({
+        state: in,
+        publication: {
+            expression: {
+                source: final_ctx.expressions,
+                forms: final_ctx.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: final_ctx.statements,
+                variables: final_ctx.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return { emit: published.state, span: packSpan({ start, len: count }) }
+}
+
+function emitCowBranches(context: AstContext, items: CowBranch[]): AstContext {
+    return loop({ state: context, pos: 0 }, {
+        while: s => s.pos < items.length && s.state.valid,
+        next: s => {
+            const item = items[s.pos]
+
+            s.state = branch({
+                state: s.state,
+                condition: item.condition,
+                yes_start: item.yes_start,
+                yes_count: item.yes_count,
+                no_start: 0,
+                no_count: 0
+            })
+            s.pos += 1
+        },
+        return: s => s.state
+    })
+}
+
+function emitValOrigins(req: {
+    context: AstContext,
+    origins: u8[][],
+    names: u8[][],
+    used: bool[]
+}): AstContext {
+    return loop({ state: req.context, pos: 0 }, {
+        while: s => s.pos < req.origins.length && s.state.valid,
+        next: s => {
+            const origin = req.origins[s.pos]
+            const is_used = s.pos < req.used.length && req.used[s.pos]
+
+            if (origin.is_not_empty && is_used) {
+                const orig_id = identifier({ state: s.state, name: copy(origin) })
+                const deref_node = dereference({
+                    state: orig_id.state,
+                    value: orig_id.id
+                })
+
+                s.state = binding({
+                    synthetic: constant_temp_aux,
+                    state: deref_node.state,
+                    name: copy(req.names[s.pos]),
+                    type_expr: null,
+                    value: deref_node.id
+                })
+            }
+
+            s.pos += 1
+        },
+        return: s => s.state
+    })
+}

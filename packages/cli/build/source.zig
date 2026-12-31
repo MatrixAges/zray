@@ -28,6 +28,9 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         .{ "src/cli/rx/checking", "rx/checking" },
         .{ "src/cli/rx/execution", "rx/execution" },
         .{ "src/cli/compilation", "compilation" },
+        .{ "src/cli/inspect", "inspect" },
+        .{ "src/cli/test_runner", "test_runner" },
+        .{ "src/cli/profile", "profile" },
         .{ "src/cli/lint", "lint" },
         .{ "src/cli/configuration", "configuration" },
         .{ "src/cli/build/lru", "build_lru" },
@@ -92,15 +95,15 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     }
 
     _ = files.addCopyDirectory(core.path("src/column_view/list"), "core/column_view/list", .{ .include_extensions = &.{".zx"} });
+    _ = files.addCopyDirectory(b.path("../kit/src/deque"), "kit/src/deque", .{ .include_extensions = &.{".zx"} });
+    _ = files.addCopyDirectory(b.path("../kit/src/lru"), "kit/src/lru", .{ .include_extensions = &.{".zx"} });
+    _ = files.add("kit/pkg.yaml", "name: kit\nversion: 0.1.0\nprivate: true\n\nexports:\n    \"./deque\": \"src/deque/index.zx\"\n    \"./lru\": \"src/lru/index.zx\"\n");
 
     for ([_][]const u8{ "compiled/identity", "project/target", "specifier" }) |directory| {
         _ = files.addCopyDirectory(compiler.path(b.fmt("src/zx/modules/{s}", .{directory})), b.fmt("compiler_rules/{s}", .{directory}), .{ .include_extensions = &.{".zx"} });
     }
 
-    for ([_][]const u8{
-        "compiled/constants/const.zx",
-        "compiled/loading/selection/locate.zx",
-    }) |file| {
+    for ([_][]const u8{ "compiled/constants/const.zx", "compiled/loading/selection/locate.zx" }) |file| {
         _ = files.addCopyFile(compiler.path(b.fmt("src/zx/modules/{s}", .{file})), b.fmt("compiler_rules/{s}", .{file}));
     }
 
@@ -113,6 +116,8 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     for ([_][]const u8{ "comments", "configuration/yaml", "spacing/boundary", "source" }) |directory| {
         _ = files.addCopyDirectory(lint.path(b, directory), b.fmt("lint_rules/{s}", .{directory}), .{ .include_extensions = &.{".zx"} });
     }
+
+    _ = files.addCopyFile(lint.path(b, "policy/const.zx"), "lint_rules/policy/const.zx");
 
     const generated = generate(b, compiler, files, "build/pkg.yaml", "cli");
     const abi = b.createModule(.{ .root_source_file = generated.path(b, "types.zig"), .target = target, .optimize = optimize });

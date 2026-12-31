@@ -1,45 +1,16 @@
-export type Input = {
-    out: u8[],
-    value: u64
-}
+export type Input = { out: u8[], value: u64 }
 
 export type Output = u8[]
 
 export default function appendU64Le(in: Input): Output {
     const v = in.value
 
-    return in.out.appendAssumeCapacity((
-        v & 255
-    ).try_u8.or_zero)
-        .appendAssumeCapacity(
-            (
-                (v >> 8) & 255
-            ).try_u8.or_zero
-        )
-        .appendAssumeCapacity(
-            (
-                (v >> 16) & 255
-            ).try_u8.or_zero
-        )
-        .appendAssumeCapacity(
-            (
-                (v >> 24) & 255
-            ).try_u8.or_zero
-        )
-        .appendAssumeCapacity(
-            (
-                (v >> 32) & 255
-            ).try_u8.or_zero
-        )
-        .appendAssumeCapacity(
-            (
-                (v >> 40) & 255
-            ).try_u8.or_zero
-        )
-        .appendAssumeCapacity(
-            (
-                (v >> 48) & 255
-            ).try_u8.or_zero
-        )
+    return in.out.appendAssumeCapacity((v & 255).try_u8.or_zero)
+        .appendAssumeCapacity(((v >> 8) & 255).try_u8.or_zero)
+        .appendAssumeCapacity(((v >> 16) & 255).try_u8.or_zero)
+        .appendAssumeCapacity(((v >> 24) & 255).try_u8.or_zero)
+        .appendAssumeCapacity(((v >> 32) & 255).try_u8.or_zero)
+        .appendAssumeCapacity(((v >> 40) & 255).try_u8.or_zero)
+        .appendAssumeCapacity(((v >> 48) & 255).try_u8.or_zero)
         .appendAssumeCapacity(((v >> 56) & 255).try_u8.or_zero)
 }

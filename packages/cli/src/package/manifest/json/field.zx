@@ -7,10 +7,7 @@ import token from "./token"
 
 import type { Cursor } from "./model"
 
-export type Input = Cursor & {
-    names: string[],
-    seen: u64
-}
+export type Input = Cursor & { names: string[], seen: u64 }
 
 export type Output = {
     offset: u64,
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
     })
 
     if (next.done) {
-        return {
-            ...next,
-            seen
-        }
+        return { ...next, seen }
     }
 
     if (source[next.offset] != '\"') {
@@ -46,10 +40,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const key = token({
-        source,
-        offset: next.offset
-    })
+    const key = token({ source, offset: next.offset })
 
     if (key.kind != Kind.Text) {
         return {
@@ -87,10 +78,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const colon = space({
-        source,
-        offset: key.after
-    })
+    const colon = space({ source, offset: key.after })
 
     const error_name: string? = match {
         colon == source.length => "UnexpectedEndOfInput",

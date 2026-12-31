@@ -1,0 +1,66 @@
+import bytes from "std:bytes"
+import { ascii_carriage_return, ascii_line_feed } from "core/ascii/const"
+import { borrowU8Range } from "memory"
+
+import { ExprKind, Operator } from "@/syntax/model"
+
+import { msg_multiline_binary } from "./const"
+
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    const list = node.condition_list || node.expression_list
+
+    if (node.kind != ExprKind.Binary || list) {
+        return null
+    }
+
+    const supported = match node.operator {
+        Operator.Add => true,
+        Operator.Subtract => true,
+        Operator.Multiply => true,
+        Operator.Divide => true,
+        Operator.Remainder => true,
+        Operator.WrapAdd => true,
+        Operator.WrapSub => true,
+        Operator.WrapMul => true,
+        Operator.SatSub => true,
+        Operator.BitAnd => true,
+        Operator.BitOr => true,
+        Operator.BitXor => true,
+        Operator.ShiftLeft => true,
+        Operator.ShiftRight => true,
+        Operator.Coalesce => true,
+        _ => false
+    }
+
+    if (!supported) {
+        return null
+    }
+
+    const left = nodes[node.first]
+    const right = nodes[node.second]
+    const start = left.parenthesized ? left.outer_span.end : left.span.end
+    const end = right.parenthesized ? right.outer_span.start : right.span.start
+
+    if (start >= end || end > in.source.length) {
+        return null
+    }
+
+    const gap = borrowU8Range(in.source, start, end - start)
+    const has_lf = bytes.indexOfScalar(gap, 0, ascii_line_feed).is_not_null
+    const has_cr = bytes.indexOfScalar(gap, 0, ascii_carriage_return).is_not_null
+
+    if (has_lf || has_cr) {
+        return { span: node.span, message: msg_multiline_binary }
+    }
+
+    return null
+}

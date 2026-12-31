@@ -11,9 +11,7 @@
 
     <Call
         module="../workspace/collection/run"
-        in={{
-            path: $in.path
-        }}
+        in={{ path: $in.path }}
     />
 
     <If on={$ctx.run.snapshot.is_not_null}>
@@ -22,10 +20,7 @@
         <If on={$in.graph}>
             <Call
                 fn="../project/ops.projectMemberColumns"
-                in={[
-                    $ctx.members.paths,
-                    $ctx.members.manifests
-                ]}
+                in={[$ctx.members.paths, $ctx.members.manifests]}
             />
 
             <Call
@@ -41,10 +36,7 @@
 
             <Call
                 fn="../project/graph_diagnostic"
-                in={{
-                    path: $in.path,
-                    result: $ctx.load.result
-                }}
+                in={{ path: $in.path, result: $ctx.load.result }}
             />
 
             <Call
@@ -76,10 +68,6 @@
     </If>
 
     <Return
-        value={{
-            row_count: 0,
-            body: "[]\n",
-            diagnostic: $ctx.run.diagnostic
-        }}
+        value={{ row_count: 0, body: "[]\n", diagnostic: $ctx.run.diagnostic }}
     />
 </Module>

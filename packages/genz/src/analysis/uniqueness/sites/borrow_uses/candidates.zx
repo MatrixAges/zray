@@ -9,16 +9,10 @@ export type Output = Candidate[]
 export default function (in: Input): Output {
     const candidates: Candidate[] = []
 
-    return loop({
-        candidates,
-        index: 0
-    }, {
+    return loop({ candidates, index: 0 }, {
         while: state => state.index < in.trace.sites.length,
         next: state => {
-            if (eligible({
-                source: in,
-                site: state.index
-            })) {
+            if (eligible({ source: in, site: state.index })) {
                 const node = in.trace.sites[state.index].parent
                 const index: u64 = node
 

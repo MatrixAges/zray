@@ -18,20 +18,11 @@ export default function (in: Input): Output {
     const { pairs, problem } = mapping(in)
 
     if (problem.is_not_null) {
-        return [
-            [],
-            problem
-        ]
+        return [[], problem]
     }
 
     if (pairs.is_empty) {
-        return [
-            [],
-            issue([
-                node,
-                missing_workspace_packages
-            ])
-        ]
+        return [[], issue([node, missing_workspace_packages])]
     }
 
     const key = nodeAt({
@@ -39,17 +30,11 @@ export default function (in: Input): Output {
         id: pairs[0]
     })
 
-    if (field({
-        mapping: Mapping.Workspace,
-        key: (key.scalar ?? empty_text)
-    }) != Field.Packages) {
-        return [
-            [],
-            issue([
-                key,
-                unknown_workspace_field
-            ])
-        ]
+    if (
+        field({ mapping: Mapping.Workspace, key: (key.scalar ?? empty_text) }) !=
+            Field.Packages
+    ) {
+        return [[], issue([key, unknown_workspace_field])]
     }
 
     const parsed = strings({
@@ -69,10 +54,7 @@ export default function (in: Input): Output {
 
         return [
             parsed[0],
-            issue([
-                extra,
-                unknown_workspace_field
-            ])
+            issue([extra, unknown_workspace_field])
         ]
     }
 

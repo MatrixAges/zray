@@ -5,11 +5,7 @@ import type { SpanSite } from "../solve"
 import type { Reject, State } from "./model"
 import type { Result } from "./restrict_req"
 
-export type Input = {
-    state: State,
-    outcome: Outcome,
-    site: SpanSite
-}
+export type Input = { state: State, outcome: Outcome, site: SpanSite }
 
 export type Output = Result
 
@@ -27,10 +23,7 @@ export default function (in: Input): Output {
 
     const updated: State = {
         ...state,
-        buf.meta: {
-            ...meta,
-            allowed: next_allowed
-        },
+        buf.meta: { ...meta, allowed: next_allowed },
         meta.rev: {
             ...prev_rev,
             revision: prev_rev.revision + (outcome.changed ? 1 : 0)
@@ -38,10 +31,7 @@ export default function (in: Input): Output {
     }
 
     if (outcome.message.is_not_null) {
-        const origin = resolveSite([
-            updated.meta.sites,
-            site
-        ])
+        const origin = resolveSite([updated.meta.sites, site])
 
         const reject: Reject = {
             type_construction: false,
@@ -50,13 +40,8 @@ export default function (in: Input): Output {
             site: origin
         }
 
-        return {
-            state: updated,
-            reject
-        }
+        return { state: updated, reject }
     }
 
-    return {
-        state: updated
-    }
+    return { state: updated }
 }

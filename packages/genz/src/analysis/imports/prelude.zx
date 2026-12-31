@@ -10,16 +10,10 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const index = loop({
-        index: in.index,
-        position: 0
-    }, {
+    const index = loop({ index: in.index, position: 0 }, {
         while: current => current.position < in.source.count,
         next: current => {
-            const name = key({
-                source: in.source,
-                position: current.position
-            })
+            const name = key({ source: in.source, position: current.position })
 
             if (name.is_not_null) {
                 current.index = put({
@@ -34,8 +28,5 @@ export default function (in: Input): Output {
         return: current => current.index
     })
 
-    return {
-        ...in,
-        index
-    }
+    return { ...in, index }
 }

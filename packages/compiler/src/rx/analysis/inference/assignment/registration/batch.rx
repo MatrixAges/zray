@@ -6,9 +6,11 @@
     <Call fn="open" in={$in} />
 
     <Loop
-        on={!$in.work.status.overflow &&
-            $in.work.status.failure.is_null &&
-            $in.work.next < $in.params.values.length}
+        on={(
+            - !$in.work.status.overflow
+            - and $in.work.status.failure.is_null
+            - and $in.work.next < $in.params.values.length
+        )}
     >
         <Call module="step" />
     </Loop>

@@ -1,0 +1,40 @@
+import {
+    field,
+    identifier,
+    primitive,
+    call
+} from "../../ast/context"
+import { ExpressionsPrimitive } from "../../printer/model"
+import { resultOwner } from "../allocator"
+import { alloc_method } from "./const"
+
+import type { Node, State as Context } from "../../ast/context"
+
+export type Input = { state: Context, scratch?: bool, len_id: u32 }
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const alloc_ident = identifier({
+        state: in.state,
+        name: resultOwner(in.scratch).bytes
+    })
+
+    const u8_prim = primitive({
+        state: alloc_ident.state,
+        value: ExpressionsPrimitive.U8
+    })
+
+    const method_field = field({
+        state: u8_prim.state,
+        target: alloc_ident.id,
+        name: alloc_method.bytes
+    })
+
+    return call({
+        state: method_field.state,
+        callee: method_field.id,
+        arguments: [u8_prim.id, in.len_id],
+        fallible: true
+    })
+}

@@ -1,5 +1,5 @@
-import { enter } from "@/zx/analysis/analyzer/statements/scopes"
-import { mark } from "@/zx/ir/canonical/refinement/facts"
+import { mark } from "@zx_ir/canonical/refinement/facts"
+import { enter } from "^analyzer/statements/scopes"
 
 import { Phase } from "../model"
 
@@ -51,9 +51,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in,
-        scopes: base_scopes,
-        phase: Phase.ScopeNext
-    }
+    return { ...in, scopes: base_scopes, phase: Phase.ScopeNext }
 }

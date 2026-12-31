@@ -17,10 +17,12 @@ export type State = {
     branch_capture_reference: bool[],
     branch_error_capture: u8[]?[],
     constant_name: u8[][],
+    constant_synthetic: u8[],
     constant_type_expr: u32?[],
     constant_value: u32[],
     constant_exported: bool[],
     variable_name: u8[][],
+    variable_synthetic: u8[],
     variable_type_expr: u32?[],
     variable_value: u32[],
     variable_exported: bool[],
@@ -30,8 +32,4 @@ export type State = {
     valid: bool
 }
 
-export type Scope = {
-    state: State,
-    parent_tags: StatementsKind[],
-    parent_offsets: u32[]
-}
+export type Scope = { state: State, parent_tags: StatementsKind[], parent_offsets: u32[] }

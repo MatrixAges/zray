@@ -2,21 +2,13 @@ import strings from "std:string"
 
 import type { Export } from "../interface"
 
-export type Output = {
-    names: string[],
-    ids: u32[]
-}
+export type Output = { names: string[], ids: u32[] }
 
-export type Input = {
-    source: Export[]
-}
+export type Input = { source: Export[] }
 
 export default function (in: Input): Output {
     const names = in.source.map(item => strings.copy(item.name)).value
     const ids = in.source.map(item => item.type_id).value
 
-    return {
-        names,
-        ids
-    }
+    return { names, ids }
 }

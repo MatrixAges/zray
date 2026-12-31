@@ -1,0 +1,12 @@
+import { builtin } from "@/ast/emit"
+import { ExpressionsBuiltinName } from "@/printer/model"
+import { asType } from "@runtime_ast/mut"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export default function truncU32(mut ctx: Context, symbols: Symbols, value: u32): u32 {
+    const trunc_val = builtin(ctx, ExpressionsBuiltinName.Truncate, [value])
+
+    return asType(ctx, symbols.u32_prim, trunc_val)
+}

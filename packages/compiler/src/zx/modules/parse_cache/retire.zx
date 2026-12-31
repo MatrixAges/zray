@@ -3,31 +3,17 @@ import { readColumnIndex } from "memory"
 
 import type { ReadColumn } from "memory"
 
-export type Input = {
-    marks: ReadColumn,
-    capacities: ReadColumn,
-    first: u64
-}
+export type Input = { marks: ReadColumn, capacities: ReadColumn, first: u64 }
 
-export type Output = {
-    retained: bool[],
-    capacity: u64
-}
+export type Output = { retained: bool[], capacity: u64 }
 
 export default function (in: Input): Output {
     const empty: bool[] = []
 
-    return loop({
-        row: in.first,
-        retained: empty,
-        capacity: 0
-    }, {
+    return loop({ row: in.first, retained: empty, capacity: 0 }, {
         while: state => state.row < in.marks.count,
         next: state => {
-            const keep = readByte({
-                column: in.marks,
-                row: state.row
-            }).is_not_zero
+            const keep = readByte({ column: in.marks, row: state.row }).is_not_zero
 
             state.retained = state.retained.push(keep).value
 
@@ -37,9 +23,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            retained: state.retained,
-            capacity: state.capacity
-        })
+        return: state => ({ retained: state.retained, capacity: state.capacity })
     })
 }

@@ -12,18 +12,13 @@
 
         <If on={$in.reuse_workspace}>
             <Return
-                value={{
-                    imports: $ctx.abi_import,
-                    uses_allocator: false
-                }}
+                value={{ imports: $ctx.abi_import, uses_allocator: false }}
             />
         </If>
 
         <Call
             fn="../workspace/shared"
-            in={{
-                count: $in.types.kinds.length
-            }}
+            in={{ count: $in.types.kinds.length }}
         />
 
         <Return
@@ -36,9 +31,23 @@
     </If>
 
     <Call
+        fn="growth_scan"
+        in={$in.pick("growth_scan", "names", "reachable_functions")}
+    />
+
+    <Call
+        fn="reachable_types"
+        in={{
+            ...$in.pick("types", "extra_root_types", "native_namespaces"),
+            growth_scan: $ctx.growth_scan
+        }}
+    />
+
+    <Call
         fn="keys"
         in={{
             ...$in.pick("types", "names", "exported"),
+            reachable_types: $ctx.reachable_types,
             base: $in.origin.expression_base,
             field_base: $in.origin.field_base
         }}
@@ -48,10 +57,7 @@
 
     <Call
         fn="fields"
-        in={{
-            source: $ctx.keys.source,
-            types: $ctx.construct_definitions
-        }}
+        in={{ source: $ctx.keys.source, types: $ctx.construct_definitions }}
     />
 
     <If on={!$ctx.fields.types.valid}>
@@ -60,10 +66,7 @@
 
     <Call
         fn="state_layout"
-        in={{
-            source: $in,
-            abi: $ctx.fields
-        }}
+        in={{ source: $in, abi: $ctx.fields, reachable_types: $ctx.reachable_types }}
     />
 
     <Call module="../state/build" />
@@ -80,8 +83,13 @@
                 "declaration_base",
                 "exported",
                 "force_growth",
-                "growth_scan"
+                "selected",
+                "element_storage",
+                "state_elements",
+                "has_stores"
             ),
+            growth_scan: $ctx.growth_scan,
+            reachable_types: $ctx.reachable_types,
             abi: $ctx.fields,
             state: $ctx.build
         }}
@@ -92,13 +100,18 @@
     </If>
 
     <Call
+        fn="reachable_kinds"
+        in={{ kinds: $in.types.kinds, reachable_types: $ctx.reachable_types }}
+    />
+
+    <Call
         module="map"
         in={{
             ...$in.pick("origin", "declaration_base", "exported"),
             abi: $ctx.fields,
             state: $ctx.build,
             growth: $ctx.growth,
-            kinds: $in.types.kinds
+            kinds: $ctx.reachable_kinds
         }}
     />
 
@@ -108,7 +121,7 @@
 
     <Call
         fn="../../parallel_map_runtime/program_needs_parallel_map"
-        in={$in.growth_scan}
+        in={$ctx.growth_scan}
     />
 
     <Call
@@ -118,9 +131,9 @@
                 "origin",
                 "declaration_base",
                 "exported",
-                "growth_scan",
                 "has_stores"
             ),
+            growth_scan: $ctx.growth_scan,
             abi: $ctx.fields,
             state: $ctx.build,
             growth: $ctx.growth,
@@ -136,21 +149,22 @@
     <Call
         module="vector"
         in={{
+            native_namespaces: $in.native_namespaces,
             layout: {
                 ...$in.pick(
                     "origin",
                     "declaration_base",
                     "exported",
-                    "growth_scan",
                     "has_stores"
                 ),
+                growth_scan: $ctx.growth_scan,
                 abi: $ctx.fields,
                 state: $ctx.build,
                 growth: $ctx.growth,
                 maps: $ctx.map
             },
             arena: $ctx.arena,
-            kinds: $in.types.kinds
+            kinds: $ctx.reachable_kinds
         }}
     />
 
@@ -166,9 +180,9 @@
                     "origin",
                     "declaration_base",
                     "exported",
-                    "growth_scan",
                     "has_stores"
                 ),
+                growth_scan: $ctx.growth_scan,
                 abi: $ctx.fields,
                 state: $ctx.build,
                 growth: $ctx.growth,
@@ -177,7 +191,8 @@
             arena: $ctx.arena,
             vectors: $ctx.vector,
             kinds: $in.types.kinds,
-            first: $in.types.first
+            first: $in.types.first,
+            reachable_types: $ctx.reachable_types
         }}
     />
 
@@ -193,9 +208,9 @@
                     "origin",
                     "declaration_base",
                     "exported",
-                    "growth_scan",
                     "has_stores"
                 ),
+                growth_scan: $ctx.growth_scan,
                 abi: $ctx.fields,
                 state: $ctx.build,
                 growth: $ctx.growth,
@@ -204,7 +219,7 @@
             arena: $ctx.arena,
             vectors: $ctx.vector,
             mem: $ctx.mem,
-            kinds: $in.types.kinds,
+            kinds: $ctx.reachable_kinds,
             first: $in.types.first
         }}
     />
@@ -221,9 +236,9 @@
                     "origin",
                     "declaration_base",
                     "exported",
-                    "growth_scan",
                     "has_stores"
                 ),
+                growth_scan: $ctx.growth_scan,
                 abi: $ctx.fields,
                 state: $ctx.build,
                 growth: $ctx.growth,
@@ -240,6 +255,27 @@
     />
 
     <If on={$ctx.parallel_map.is_not_null && !$ctx.parallel_map.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="json_codec"
+        in={{
+            source: $in,
+            growth_scan: $ctx.growth_scan,
+            abi: $ctx.fields,
+            state: $ctx.build,
+            growth: $ctx.growth,
+            maps: $ctx.map,
+            arena: $ctx.arena,
+            vectors: $ctx.vector,
+            mem: $ctx.mem,
+            page_region: $ctx.page_region,
+            parallel_map: $ctx.parallel_map
+        }}
+    />
+
+    <If on={$ctx.json_codec.is_not_null && !$ctx.json_codec.valid}>
         <Return value={null} />
     </If>
 
@@ -263,7 +299,10 @@
             mem: $ctx.mem,
             page_region: $ctx.page_region,
             parallel_map: $ctx.parallel_map,
+            json_codec: $ctx.json_codec,
             expression_base: $in.origin.expression_base,
+            statement_base: $in.origin.statement_base,
+            field_base: $in.origin.field_base,
             declaration_base: $in.declaration_base,
             exported: $in.exported
         }}
@@ -274,6 +313,8 @@
             module="native"
             in={{
                 native_namespaces: $in.native_namespaces,
+                growth_scan: $ctx.growth_scan,
+                reachable_types: $ctx.reachable_types,
                 types: $ctx.fields.types.values,
                 layouts: $ctx.fields.types.layouts,
                 expression_base: $in.origin.expression_base,

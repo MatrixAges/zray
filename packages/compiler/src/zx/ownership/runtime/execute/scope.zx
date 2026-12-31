@@ -61,6 +61,11 @@ export default function (in: Input): Output {
                             index: frame.index
                         }
                     })
+                    const symbol_raw = current.program.expressions.extra[binding]
+                    const has_symbol = optionalId(decodeOptional(symbol_raw)).is_not_null
+                    const not_frozen =
+                        current.program.expressions.extra[binding + 2 * rhs] != 1
+
                     current.work = push({
                         work: current.work,
                         frame: {
@@ -68,16 +73,7 @@ export default function (in: Input): Output {
                             subject:
                                 current.program.expressions
                                 .extra[binding + rhs],
-                            moving:
-                                optionalId(
-                                    decodeOptional(
-                                        current.program.expressions.extra[binding]
-                                    )
-                                ).is_not_null &&
-                                !(
-                                    current.program.expressions
-                                        .extra[binding + 2 * rhs] == 1
-                                ),
+                            moving: has_symbol && not_frozen,
                             index: 0
                         }
                     })
@@ -101,18 +97,15 @@ export default function (in: Input): Output {
                     current.program.expressions.rhs[frame.subject]
                 const binding = lhs + 1 + frame.index
 
-                if (
-                    (
-                        current.program.expressions
-                            .extra[binding + 2 * rhs] == 1
-                    ) &&
-                        referenceType({
-                            types: current.program.types,
-                            id: current.program.expressions
-                                .types[current.program.expressions
-                                    .extra[binding + rhs]]
-                        })
-                ) {
+                const is_frozen =
+                    current.program.expressions.extra[binding + 2 * rhs] == 1
+                const is_ref = referenceType({
+                    types: current.program.types,
+                    id: current.program.expressions
+                        .types[current.program.expressions.extra[binding + rhs]]
+                })
+
+                if (is_frozen && is_ref) {
                     current.memory = borrow({
                         types: current.program.types,
                         expressions: current.program.expressions,
@@ -130,10 +123,7 @@ export default function (in: Input): Output {
                         action: RewriteAction.Freeze
                     })
 
-                    current.memory = {
-                        ...current.memory,
-                        forest: frozen.forest
-                    }
+                    current.memory = { ...current.memory, forest: frozen.forest }
                     current.value = frozen.fact
                 }
 
@@ -173,10 +163,7 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.ScopeFinish) {
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: frame.index
-                })
+                current.snapshots = drop({ stack: current.snapshots, frame: frame.index })
             }
         }
     })

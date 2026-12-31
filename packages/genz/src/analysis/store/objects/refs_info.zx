@@ -29,10 +29,7 @@ export default function (in: Input): Output {
         return empty
     }
 
-    return loop({
-        info: empty,
-        index: 0
-    }, {
+    return loop({ info: empty, index: 0 }, {
         while: cur => cur.index < in.count && cur.index < in.ref_kinds.length,
         next: cur => {
             cur.info = stepInfo(cur.info, in, cur.index)
@@ -50,24 +47,27 @@ function stepInfo(info: RefsInfo, objs: Objects, index: u64): RefsInfo {
     }
 
     if (k == 3) {
-        return {
-            ...info,
-            has_atomic: true
-        }
+        return { ...info, has_atomic: true }
     }
 
     const is_owned = k == 1
 
-    const is_unsync =
-        index < objs.ref_sync.length && !objs.ref_sync[index]
+    const is_unsync = (
+        - index < objs.ref_sync.length
+        - and !objs.ref_sync[index]
+    )
 
-    const add_io =
-        is_owned && index < objs.ref_init_io.length && objs.ref_init_io[index]
+    const add_io = (
+        - is_owned
+        - and index < objs.ref_init_io.length
+        - and objs.ref_init_io[index]
+    )
 
-    const add_proc =
-        is_owned &&
-        index < objs.ref_init_process.length &&
-        objs.ref_init_process[index]
+    const add_proc = (
+        - is_owned
+        - and index < objs.ref_init_process.length
+        - and objs.ref_init_process[index]
+    )
 
     return {
         has_refs: true,

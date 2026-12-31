@@ -41,10 +41,7 @@
 
     <Call
         fn="native_root"
-        in={{
-            request: $in.request,
-            roots: $ctx.function_root
-        }}
+        in={{ request: $in.request, roots: $ctx.function_root }}
     />
 
     <If on={$ctx.native_root.is_null}>
@@ -53,11 +50,7 @@
 
     <Call
         fn="body_root"
-        in={{
-            request: $in.request,
-            body: $in.body,
-            roots: $ctx.native_root
-        }}
+        in={{ request: $in.request, body: $in.body, roots: $ctx.native_root }}
     />
 
     <If on={$ctx.body_root.is_null}>
@@ -66,10 +59,7 @@
 
     <Call
         fn="closure"
-        in={{
-            table: $in.request.table,
-            needed: $ctx.body_root
-        }}
+        in={{ table: $in.request.table, needed: $ctx.body_root }}
     />
 
     <Return value={$ctx.closure} />

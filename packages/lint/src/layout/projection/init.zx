@@ -26,7 +26,10 @@ export default function (in: Input): Output {
         previous: 0
     }, {
         while: state =>
-            state.token_index < token_count || state.comment_index < comment_count,
+            (
+                - state.token_index < token_count
+                - or state.comment_index < comment_count
+            ),
         next: state => {
             const comment = match {
                 state.comment_index >= comment_count => false,

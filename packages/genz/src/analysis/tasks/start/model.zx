@@ -1,7 +1,7 @@
 import type { Index } from "core/integer/index/model"
 import type { Input as Bases, State as Context } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
-import type { Columns as Forms } from "@/ast/expressions/forms/model"
+import type { Columns as Forms } from "@ast/expressions/forms/model"
 import type { Statements } from "../future"
 
 export type Input = {
@@ -17,11 +17,9 @@ export type Input = {
     bases: Bases
 }
 
-export type Prepared = {
-    source: Input,
-    context: Context,
-    arguments: u32[]
-}
+export type Prepared = { source: Input, context: Context, arguments: u32[] }
+
+export type Binding = { statements: Statements, first: u32, count: u32 }
 
 export type Output = {
     expressions: Expressions,
@@ -31,14 +29,4 @@ export type Output = {
     valid: bool
 }
 
-export type Invoked = {
-    name?: u8[],
-    context: Context,
-    root: u32
-}
-
-export type Binding = {
-    statements: Statements,
-    first: u32,
-    count: u32
-}
+export type Invoked = { name?: u8[], context: Context, root: u32 }

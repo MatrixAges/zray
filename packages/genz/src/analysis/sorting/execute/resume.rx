@@ -6,37 +6,29 @@
     <If on={$in.progress.bound.is_not_null}>
         <Call
             fn="bind_environment"
-            in={{
-                ...$in.progress.emission.source.pick("lower", "writer"),
-                value: $in.value
-            }}
+            in={{ emit: $in.emit, value: $in.value }}
         />
 
         <Call
             module="finish"
             in={{
+                emit: $ctx.bind_environment.emit,
                 emission: $in.progress.emission,
                 bound: $in.progress.bound,
-                environment: $ctx.bind_environment
+                environment: $ctx.bind_environment.value
             }}
         />
 
         <Return
-            value={{
-                root: $ctx.finish
-            }}
+            value={{ emit: $ctx.finish.emit, root: $ctx.finish.value }}
         />
     </If>
 
     <Call
         fn="bind_target"
         in={{
-            ...$in.progress.emission.source.pick(
-                "lower",
-                "writer",
-                "target",
-                "selected"
-            ),
+            emit: $in.emit,
+            ...$in.progress.emission.source.pick("target", "selected"),
             raw: $in.value
         }}
     />
@@ -44,7 +36,7 @@
     <Call
         fn="../../state/list/emit/bound_items"
         in={{
-            writer: $in.progress.emission.source.writer,
+            state: $ctx.bind_target.emit,
             value: $ctx.bind_target.root,
             represented: $in.progress.emission.source.selected
         }}
@@ -53,24 +45,21 @@
     <Call
         fn="bind_reuse"
         in={{
-            ...$in.progress.emission.source.pick(
-                "lower",
-                "writer",
-                "selected",
-                "reusable"
-            ),
+            ...$in.progress.emission.source.pick("selected", "reusable"),
+            emit: $ctx.bound_items.state,
             target: $ctx.bind_target.root
         }}
     />
 
     <Return
         value={{
+            emit: $ctx.bind_reuse.emit,
             progress: {
                 emission: $in.progress.emission,
                 bound: {
-                    target: $ctx.bind_target,
-                    items: $ctx.bound_items,
-                    reuse: $ctx.bind_reuse
+                    target: $ctx.bind_target.omit("emit"),
+                    items: $ctx.bound_items.root,
+                    reuse: $ctx.bind_reuse.value
                 }
             },
             child: $in.progress.emission.source.environment

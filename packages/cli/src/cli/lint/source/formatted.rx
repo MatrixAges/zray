@@ -29,19 +29,13 @@
         <If on={$in.stage == Lint.SourceStage.FormatRx}>
             <Call
                 fn="same_text"
-                in={[
-                    $in.source,
-                    $in.formatted
-                ]}
+                in={[$in.source, $in.formatted]}
             />
 
             <If on={!$ctx.same_text}>
                 <Call
                     fn="formatting_text"
-                    in={[
-                        $in.input_path,
-                        $in.formatting_notice
-                    ]}
+                    in={[$in.input_path, $in.formatting_notice]}
                 />
 
                 <Return
@@ -58,28 +52,20 @@
             <Return
                 value={{
                     stage: Lint.SourceStage.Done,
-                    result: {
-                        status: Lint.SourceOutcome.Valid
-                    }
+                    result: { status: Lint.SourceOutcome.Valid }
                 }}
             />
         </If>
 
         <Call
             fn="same_text"
-            in={[
-                $in.source,
-                $in.formatted
-            ]}
+            in={[$in.source, $in.formatted]}
         />
 
         <If on={!$ctx.same_text}>
             <Call
                 fn="formatting_text"
-                in={[
-                    $in.input_path,
-                    $in.formatting_notice
-                ]}
+                in={[$in.input_path, $in.formatting_notice]}
             />
 
             <Return
@@ -95,11 +81,7 @@
 
         <Call
             fn="length_diagnostic"
-            in={{
-                source: $in.source,
-                maximum: $in.maximum_lines,
-                path: $in.input_path
-            }}
+            in={{ source: $in.source, maximum: $in.maximum_lines, path: $in.input_path }}
         />
 
         <If on={$ctx.length_diagnostic.is_not_null}>
@@ -118,9 +100,7 @@
     <Return
         value={{
             stage: Lint.SourceStage.Done,
-            result: {
-                status: Lint.SourceOutcome.Valid
-            }
+            result: { status: Lint.SourceOutcome.Valid }
         }}
     />
 </Module>

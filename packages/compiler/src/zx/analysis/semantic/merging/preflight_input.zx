@@ -10,10 +10,7 @@ export type Output = Request.Pick(
     "origins",
     "source"
 ) &
-    Preparation.Pick("names", "complete") & {
-        target: Table,
-        validation?: Validation
-    }
+    Preparation.Pick("names", "complete") & { target: Table, validation?: Validation }
 
 export default function (in: Input): Output {
     const { request, validation } = in
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
 
     const limits: Validation? = match {
         !checked || validation.is_null => null,
-        _ => {
-            ...validation,
-            table: request.source,
-            trusted: false
-        }
+        _ => { ...validation, table: request.source, trusted: false }
     }
 
     return {

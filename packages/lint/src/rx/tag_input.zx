@@ -6,11 +6,7 @@ import { opening, tagEnd } from "./bounds"
 import type { Token } from "../layout/model"
 import type { EntryInput, PreparedTag, TagFrame } from "./model"
 
-export type Input = {
-    input: EntryInput,
-    frame: TagFrame,
-    crlf: bool
-}
+export type Input = { input: EntryInput, frame: TagFrame, crlf: bool }
 
 export type Output = PreparedTag
 
@@ -63,15 +59,8 @@ export default function (in: Input): Output {
 
     const last_end = scanned.previous_end
 
-    const open_tag_end = tagEnd({
-        source: in.input.source,
-        start: last_end
-    })
-
-    const open = opening({
-        source: in.input.source,
-        end: open_tag_end
-    })
+    const open_tag_end = tagEnd({ source: in.input.source, start: last_end })
+    const open = opening({ source: in.input.source, end: open_tag_end })
 
     const head_text = borrowText({
         source: in.input.source_text,
@@ -79,28 +68,23 @@ export default function (in: Input): Output {
         count: head_end - start
     })
 
-    const initial: Token[] = [
-        {
-            text: head_text,
-            start,
-            end: head_end,
-            gap: 0,
-            object: false,
-            multiline: scanned.force,
-            opening: true,
-            closing: false,
-            separator: false,
-            block: false,
-            comment: false,
-            boundary: false,
-            newline: false
-        }
-    ]
+    const initial: Token[] = [{
+        text: head_text,
+        start,
+        end: head_end,
+        gap: 0,
+        object: false,
+        multiline: scanned.force,
+        opening: true,
+        closing: false,
+        separator: false,
+        block: false,
+        comment: false,
+        boundary: false,
+        newline: false
+    }]
 
-    const with_attrs = loop({
-        tokens: initial,
-        index: 0
-    }, {
+    const with_attrs = loop({ tokens: initial, index: 0 }, {
         while: state => state.index < scanned.tokens.length,
         next: state => {
             state.tokens = state.tokens.push(scanned.tokens[state.index]).value

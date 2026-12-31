@@ -1,6 +1,6 @@
 import memory from "memory"
 
-import { Status } from "@/zx/analysis/semantic/extracting/planning"
+import { Status } from "@zx_analysis/semantic/extracting/planning"
 
 import dependencies from "./dependencies"
 import matches from "./matches"
@@ -14,13 +14,12 @@ export type Output = Plan
 export default function (in: Input): Output {
     const { request, modules, signatures, imports, override } = in
 
-    return loop({
-        plan: in.plan,
-        row: 0
-    }, {
+    return loop({ plan: in.plan, row: 0 }, {
         while: state =>
-            state.plan.state.status == Status.Ready &&
-            state.row < imports.count,
+            (
+                - state.plan.state.status == Status.Ready
+                - and state.row < imports.count
+            ),
         next: state => {
             const row = state.row
             const function_id = match {

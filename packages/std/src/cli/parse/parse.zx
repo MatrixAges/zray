@@ -23,17 +23,11 @@ import type {
 } from "../model"
 import type { OptionSlot } from "./model"
 
-export type Input = {
-    spec: CliSpec,
-    argv: string[]
-}
+export type Input = { spec: CliSpec, argv: string[] }
 
 export type Output = ParseResult
 
-export type BindOutcome = {
-    slots: OptionSlot[],
-    issue?: ParseError
-}
+export type BindOutcome = { slots: OptionSlot[], issue?: ParseError }
 
 export default function (in: Input): Output {
     const { spec, argv } = in
@@ -44,10 +38,7 @@ export default function (in: Input): Output {
         return ParseResult.Error(schema_err)
     }
 
-    const routed = routeCommand({
-        spec,
-        argv
-    })
+    const routed = routeCommand({ spec, argv })
 
     if (routed.action == RouteAction.Help) {
         return ParseResult.Help(routed.command_id)
@@ -104,11 +95,7 @@ export default function (in: Input): Output {
         return ParseResult.Error(def_err)
     }
 
-    const rule_err = validateRules({
-        cmd_id,
-        cmd,
-        slots: def_out.slots
-    })
+    const rule_err = validateRules({ cmd_id, cmd, slots: def_out.slots })
 
     if (rule_err.is_not_null) {
         return ParseResult.Error(rule_err)
@@ -116,10 +103,7 @@ export default function (in: Input): Output {
 
     return ParseResult.Matched({
         command_id: cmd_id,
-        command_path: commandPath({
-            spec,
-            command_id: cmd_id
-        }),
+        command_path: commandPath({ spec, command_id: cmd_id }),
         options: collectBoundOptions(opts, def_out.slots),
         positionals: token_out.positionals,
         tail: token_out.tail
@@ -130,10 +114,7 @@ function initSlots(opts: OptionSpec[]): OptionSlot[] {
     const empty_slots: OptionSlot[] = []
     const empty_list: string[] = []
 
-    return loop({
-        index: 0,
-        slots: empty_slots
-    }, {
+    return loop({ index: 0, slots: empty_slots }, {
         while: s => s.index < opts.length,
         next: s => {
             s.slots = s.slots.push({
@@ -152,10 +133,7 @@ function initSlots(opts: OptionSpec[]): OptionSlot[] {
 function positionalIndices(opts: OptionSpec[]): u64[] {
     const empty_idx: u64[] = []
 
-    return loop({
-        index: 0,
-        items: empty_idx
-    }, {
+    return loop({ index: 0, items: empty_idx }, {
         while: s => s.index < opts.length,
         next: s => {
             if (opts[s.index].kind == OptionKind.Positional) {
@@ -194,11 +172,7 @@ function bindPositionals(req: {
         }
     }
 
-    return loop({
-        index: 0,
-        cur_slots: slots,
-        issue: none_err
-    }, {
+    return loop({ index: 0, cur_slots: slots, issue: none_err }, {
         while: s => s.issue.is_null && s.index < positionals.length,
         next: s => {
             const opt_idx = pos_indices[s.index]
@@ -226,67 +200,57 @@ function bindPositionals(req: {
 
             s.index += 1
         },
-        return: s => ({
-            slots: s.cur_slots,
-            issue: s.issue
-        })
+        return: s => ({ slots: s.cur_slots, issue: s.issue })
     })
 }
 
-function applyDefaults(cmd_id: u64, opts: OptionSpec[], slots: OptionSlot[]):
-    BindOutcome {
-        const none_err: ParseError? = null
+function applyDefaults(
+    cmd_id: u64,
+    opts: OptionSpec[],
+    slots: OptionSlot[]
+): BindOutcome {
+    const none_err: ParseError? = null
 
-        return loop({
-            index: 0,
-            cur_slots: slots,
-            issue: none_err
-        }, {
-            while: s => s.issue.is_null && s.index < opts.length,
-            next: s => {
-                const opt = opts[s.index]
-                if (!s.cur_slots[s.index].present) {
-                    const def_val = opt.default_value
+    return loop({ index: 0, cur_slots: slots, issue: none_err }, {
+        while: s => s.issue.is_null && s.index < opts.length,
+        next: s => {
+            const opt = opts[s.index]
+            if (!s.cur_slots[s.index].present) {
+                const def_val = opt.default_value
 
-                    if (def_val.is_not_null) {
-                        const parsed = parseTypedValue({
-                            cmd_id,
-                            opt,
+                if (def_val.is_not_null) {
+                    const parsed = parseTypedValue({
+                        cmd_id,
+                        opt,
+                        raw: def_val,
+                        argument: def_val
+                    })
+
+                    if (parsed.issue.is_not_null) {
+                        s.issue = parsed.issue
+                    } else {
+                        s.cur_slots = setSlotValue({
+                            slots: s.cur_slots,
+                            opts,
+                            opt_idx: s.index,
+                            value: parsed.value,
                             raw: def_val,
-                            argument: def_val
+                            source: ValueSource.Default
                         })
-
-                        if (parsed.issue.is_not_null) {
-                            s.issue = parsed.issue
-                        } else {
-                            s.cur_slots = setSlotValue({
-                                slots: s.cur_slots,
-                                opts,
-                                opt_idx: s.index,
-                                value: parsed.value,
-                                raw: def_val,
-                                source: ValueSource.Default
-                            })
-                        }
                     }
                 }
+            }
 
-                s.index += 1
-            },
-            return: s => ({
-                slots: s.cur_slots,
-                issue: s.issue
-            })
-        })
-    }
+            s.index += 1
+        },
+        return: s => ({ slots: s.cur_slots, issue: s.issue })
+    })
+}
 
 function collectBoundOptions(opts: OptionSpec[], slots: OptionSlot[]): BoundOption[] {
     const empty_bound: BoundOption[] = []
 
-    return loop({
-        index: 0,
-        items: empty_bound
-    }, {
+    return loop({ index: 0, items: empty_bound }, {
         while: s => s.index < opts.length,
         next: s => {
             const slot = slots[s.index]

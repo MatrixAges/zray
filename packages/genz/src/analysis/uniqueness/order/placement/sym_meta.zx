@@ -1,0 +1,231 @@
+import { StatementKind } from "core/control_table/model"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type SymMeta = { count: u64, types: u32?[] }
+
+export type Input = { ctrl: Control, exprs: Expressions, input_type?: u32 }
+
+export type Output = SymMeta
+
+export default function (in: Input): Output {
+    const { ctrl, exprs, input_type } = in
+
+    const has_init = input_type.is_not_null
+
+    const max_from_exprs = scanExprMaxSym(exprs, has_init, 0)
+    const max_all = scanCtrlMaxSym(ctrl, max_from_exprs)
+
+    if (!max_all.has_any) {
+        return { count: 0, types: [] }
+    }
+
+    const count = max_all.max_sym + 1
+    const none_u32: u32? = null
+    const base_types: u32?[] = Array.filled(count, none_u32)
+
+    const types_init: u32?[] = match {
+        input_type.is_not_null => base_types.with(0, input_type),
+        _ => base_types
+    }
+
+    const types = loop({ e: 0, types: types_init }, {
+        while: s => s.e < exprs.kinds.length,
+        next: s => {
+            if (exprs.kinds[s.e] == ExpressionKind.Reference) {
+                const sym: u64 = exprs.lhs[s.e]
+
+                if (sym < count && s.types[sym].is_null) {
+                    s.types[sym] = exprs.types[s.e]
+                }
+            }
+
+            s.e += 1
+        },
+        return: s => s.types
+    })
+
+    return { count, types }
+}
+
+function bumpMax(has_any: bool, max_sym: u64, sym: u64): { has_any: bool, max_sym: u64 } {
+    if (!has_any || sym > max_sym) {
+        return { has_any: true, max_sym: sym }
+    }
+
+    return { has_any, max_sym }
+}
+
+function scanExprMaxSym(
+    exprs: Expressions,
+    init_any: bool,
+    init_max: u64
+): { has_any: bool, max_sym: u64 } {
+    return loop({ e: 0, has_any: init_any, max_sym: init_max }, {
+        while: s => s.e < exprs.kinds.length,
+        next: s => {
+            const ek = exprs.kinds[s.e]
+            const first: u64 = exprs.lhs[s.e]
+            const count: u64 = exprs.rhs[s.e]
+
+            if (ek == ExpressionKind.Reference) {
+                const next = bumpMax(s.has_any, s.max_sym, first)
+                s.has_any = next.has_any
+                s.max_sym = next.max_sym
+            } else if (ek == ExpressionKind.Scope) {
+                const next = scanOptSyms(
+                    exprs.extra,
+                    first + 1,
+                    count,
+                    { has_any: s.has_any, max_sym: s.max_sym }
+                )
+                s.has_any = next.has_any
+                s.max_sym = next.max_sym
+            } else if (ek == ExpressionKind.Iteration) {
+                const c_sym: u64 = exprs.extra[first + 1]
+                const p_sym: u64 = exprs.extra[first + 2]
+                const n1 = bumpMax(s.has_any, s.max_sym, c_sym)
+                const n2 = bumpMax(n1.has_any, n1.max_sym, p_sym)
+                s.has_any = n2.has_any
+                s.max_sym = n2.max_sym
+            } else if (ek == ExpressionKind.UnionMatch) {
+                const next = scanOptSyms(
+                    exprs.extra,
+                    first + 2 + count,
+                    count,
+                    { has_any: s.has_any, max_sym: s.max_sym }
+                )
+                s.has_any = next.has_any
+                s.max_sym = next.max_sym
+            } else if (ek == ExpressionKind.Transform) {
+                const next = scanRawSyms(
+                    exprs.extra,
+                    first + 4,
+                    count,
+                    { has_any: s.has_any, max_sym: s.max_sym }
+                )
+                s.has_any = next.has_any
+                s.max_sym = next.max_sym
+            }
+
+            s.e += 1
+        },
+        return: s => ({ has_any: s.has_any, max_sym: s.max_sym })
+    })
+}
+
+function scanOptSyms(
+    extra: u32[],
+    base: u64,
+    count: u64,
+    cur: { has_any: bool, max_sym: u64 }
+): { has_any: bool, max_sym: u64 } {
+    return loop({ i: 0, has_any: cur.has_any, max_sym: cur.max_sym }, {
+        while: d => d.i < count,
+        next: d => {
+            const sym_opt = decodeOptional(extra[base + d.i])
+
+            if (sym_opt.is_not_null) {
+                const next = bumpMax(d.has_any, d.max_sym, sym_opt)
+                d.has_any = next.has_any
+                d.max_sym = next.max_sym
+            }
+
+            d.i += 1
+        },
+        return: d => ({ has_any: d.has_any, max_sym: d.max_sym })
+    })
+}
+
+function scanRawSyms(
+    extra: u32[],
+    base: u64,
+    count: u64,
+    cur: { has_any: bool, max_sym: u64 }
+): { has_any: bool, max_sym: u64 } {
+    return loop({ i: 0, has_any: cur.has_any, max_sym: cur.max_sym }, {
+        while: d => d.i < count,
+        next: d => {
+            const sym: u64 = extra[base + d.i]
+            const next = bumpMax(d.has_any, d.max_sym, sym)
+            d.has_any = next.has_any
+            d.max_sym = next.max_sym
+            d.i += 1
+        },
+        return: d => ({ has_any: d.has_any, max_sym: d.max_sym })
+    })
+}
+
+function scanCtrlMaxSym(
+    ctrl: Control,
+    cur: { has_any: bool, max_sym: u64 }
+): { has_any: bool, max_sym: u64 } {
+    return loop({ pos: 0, has_any: cur.has_any, max_sym: cur.max_sym }, {
+        while: s => s.pos < ctrl.statement_kinds.length,
+        next: s => {
+            const sk = ctrl.statement_kinds[s.pos]
+            const p: u64 = ctrl.statement_payloads[s.pos]
+
+            if (sk == StatementKind.Constant) {
+                const next = bumpMax(s.has_any, s.max_sym, ctrl.constant_symbols[p])
+                s.has_any = next.has_any
+                s.max_sym = next.max_sym
+            } else if (sk == StatementKind.MutBind) {
+                const next = bumpMax(s.has_any, s.max_sym, ctrl.mut_bind_symbols[p])
+                s.has_any = next.has_any
+                s.max_sym = next.max_sym
+            } else if (sk == StatementKind.Destructure) {
+                const first: u64 = ctrl.destructure_first[p]
+                const count: u64 = ctrl.destructure_count[p]
+                const next = scanCtrlOptSyms(
+                    ctrl.destructure_symbols,
+                    first,
+                    count,
+                    { has_any: s.has_any, max_sym: s.max_sym }
+                )
+                s.has_any = next.has_any
+                s.max_sym = next.max_sym
+            } else if (sk == StatementKind.Parallel) {
+                const first: u64 = ctrl.parallel_first[p]
+                const count: u64 = ctrl.parallel_count[p]
+                const next = scanCtrlOptSyms(
+                    ctrl.parallel_symbols,
+                    first,
+                    count,
+                    { has_any: s.has_any, max_sym: s.max_sym }
+                )
+                s.has_any = next.has_any
+                s.max_sym = next.max_sym
+            }
+
+            s.pos += 1
+        },
+        return: s => ({ has_any: s.has_any, max_sym: s.max_sym })
+    })
+}
+
+function scanCtrlOptSyms(
+    syms: u32?[],
+    base: u64,
+    count: u64,
+    cur: { has_any: bool, max_sym: u64 }
+): { has_any: bool, max_sym: u64 } {
+    return loop({ i: 0, has_any: cur.has_any, max_sym: cur.max_sym }, {
+        while: d => d.i < count,
+        next: d => {
+            const sym_opt = syms[base + d.i]
+
+            if (sym_opt.is_not_null) {
+                const next = bumpMax(d.has_any, d.max_sym, sym_opt)
+                d.has_any = next.has_any
+                d.max_sym = next.max_sym
+            }
+
+            d.i += 1
+        },
+        return: d => ({ has_any: d.has_any, max_sym: d.max_sym })
+    })
+}

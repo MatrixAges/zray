@@ -8,15 +8,13 @@ import type { Row as Export } from "../../analysis/publication/exports"
 import type { Diagnostic } from "../../analysis/semantic/resolving"
 import type { Update } from "../../analysis/semantic/types/hash_index"
 
-export type Request = {
-    declarations: DeclarationInput,
-    constant_rows: ConstantRows
-}
+export type Request = { declarations: DeclarationInput, constant_rows: ConstantRows }
 
 export type CursorMember = {
     name: string,
     input_type: u32,
-    output_type: u32
+    output_type: u32,
+    mut_mask: u32
 }
 
 export type Analysis = {
@@ -24,6 +22,7 @@ export type Analysis = {
     nominal_delta: Bindings
     input_type: u32
     output_type: u32
+    mut_mask: u32
     members: CursorMember[]
     surface: Surface
     type_only: bool
@@ -38,18 +37,8 @@ export type Surface = {
     constant_first: u64
 }
 
-export type Input = {
-    request?: Request,
-    surface?: Surface
-}
+export type Input = { request?: Request, surface?: Surface }
 
-export type Result = {
-    analysis?: Analysis,
-    surface?: Publication,
-    index_update?: Update
-}
+export type Result = { analysis?: Analysis, surface?: Publication, index_update?: Update }
 
-export type Publication = {
-    exports: Export[],
-    constants: Constants
-}
+export type Publication = { exports: Export[], constants: Constants }

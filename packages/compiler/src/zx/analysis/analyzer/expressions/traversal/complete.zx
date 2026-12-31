@@ -22,7 +22,12 @@ import object from "./objects/resume"
 import parallel from "./parallel/resume"
 import { resume as pipeline } from "./pipeline"
 import projection from "./projection"
-import { binding, branch, update } from "./scopes"
+import {
+    binding,
+    branch,
+    resumeScopeMutBind,
+    update
+} from "./scopes"
 import selection from "./scopes/selection/resume"
 import sequence from "./sequence/resume"
 import template from "./templates/resume"
@@ -37,18 +42,12 @@ export type Output = Work
 
 export default function (in: Input): Output {
     if (in.frames.actions.is_empty) {
-        return {
-            ...in,
-            phase: Phase.Done
-        }
+        return { ...in, phase: Phase.Done }
     }
 
     const action = in.frames.actions[in.frames.actions.length - 1]
 
-    const work = {
-        ...in,
-        frames.actions: in.frames.actions.pop().value
-    }
+    const work = { ...in, frames.actions: in.frames.actions.pop().value }
 
     if (action == Action.CursorReply) {
         return cursorReply(work)
@@ -60,10 +59,10 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            scopes.frames: work.scopes.frames.with(position, {
-                ...frame,
-                result: work.value
-            }),
+            scopes.frames: work.scopes.frames.with(
+                position,
+                { ...frame, result: work.value }
+            ),
             phase: Phase.ScopeNext
         }
     }
@@ -206,6 +205,20 @@ export default function (in: Input): Output {
 
     if (condition_4) {
         return binding({ work, action })
+    }
+
+    const is_mut_bind = (
+        match action {
+            Action.StateMutBindTarget => true,
+            Action.StateMutBindKey => true,
+            Action.StateMutBindDefault => true,
+            Action.StateMutBindPlace => true,
+            _ => false
+        }
+    )
+
+    if (is_mut_bind) {
+        return resumeScopeMutBind({ work, action })
     }
 
     const is_state = action == Action.StateTarget || action == Action.StateValue

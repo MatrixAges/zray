@@ -5,17 +5,12 @@ import includes from "./includes"
 
 import type { Plan, Selection } from "./model"
 
-export type Input = {
-    depths: u32[],
-    starts: u64[],
-    selection: Selection
-}
+export type Input = { depths: u32[], starts: u64[], selection: Selection }
 
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const zero: u32 = 0
-    const order: u32[] = in.depths.map(depth => zero).value
+    const order: u32[] = Array.filled(in.depths.length, 0)
     const selection = in.selection
 
     const result = loop({
@@ -26,10 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.depths.length,
         next: current => {
-            if (includes({
-                ...selection,
-                index: current.index
-            })) {
+            if (includes({ ...selection, index: current.index })) {
                 const depth: u64 = current.depths[current.index]
                 const position = current.ends[depth]
 

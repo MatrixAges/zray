@@ -5,11 +5,7 @@ import writeStrings from "./write_strings"
 import type { Bindings } from "core/type_table/nominal"
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    bindings: Bindings,
-    names: string[]
-}
+export type Input = { into: Chunk, bindings: Bindings, names: string[] }
 
 export type Output = Chunk
 
@@ -18,26 +14,14 @@ export default function (in: Input): Output {
 
     const cols = in.into.cols
         .push(bytes.encodeU32sLe(bindings.ids)).value
-        .push(
-            bindings.kinds
-        ).value
+        .push(bindings.kinds).value
 
     const chunk1 = writeStrings({
-        into: {
-            meta: in.into.meta,
-            strings: in.into.strings,
-            cols
-        },
+        into: { meta: in.into.meta, strings: in.into.strings, cols },
         values: bindings.owners
     })
 
-    const chunk2 = writeStrings({
-        into: chunk1,
-        values: bindings.members
-    })
+    const chunk2 = writeStrings({ into: chunk1, values: bindings.members })
 
-    return writeStrings({
-        into: chunk2,
-        values: names
-    })
+    return writeStrings({ into: chunk2, values: names })
 }

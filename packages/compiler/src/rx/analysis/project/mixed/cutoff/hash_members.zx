@@ -1,75 +1,50 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import hashType from "./hash_type"
 import { no_intrinsic } from "./model"
 
 import type { Table as TypeTable } from "core/type_table/model"
-import type { BindingColumns } from "@/zx/modules/binding"
+import type { BindingColumns } from "@zx_modules/binding"
 
-export type Input = {
-    members: BindingColumns,
-    types: TypeTable
-}
+export type Input = { members: BindingColumns, types: TypeTable }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
     const { members, types } = in
 
-    const parts = loop({
-        row: 0,
-        parts: [bytes.encodeU64Le(members.count)]
-    }, {
+    const parts = loop({ row: 0, parts: [bytes.encodeU64Le(members.count)] }, {
         while: state => state.row < members.count,
         next: state => {
             const row = state.row
-            const ns = memory.readTextColumn(
-                members.namespace,
-                row,
-                true
-            ).or_empty.bytes
-            const name = memory.readTextColumn(
-                members.name,
-                row,
-                false
-            ).or_empty.bytes
-            const intrinsic = memory.readColumnOptionalU8(
-                members.intrinsic,
-                row
-            )
+            const ns = memory.readTextColumn(members.namespace, row, true).or_empty.bytes
+            const name = memory.readTextColumn(members.name, row, false).or_empty.bytes
+            const intrinsic = memory.readColumnOptionalU8(members.intrinsic, row)
             const op: u64 = match {
                 intrinsic.is_not_null => intrinsic,
                 _ => no_intrinsic
             }
             const in_t = memory.readColumnOptionalU32(members.input_type, row)
             const out_t = memory.readColumnOptionalU32(members.output_type, row)
+            const mut_m = readU32({ ...members.mut_mask, row })
 
             state.parts = state.parts.push(bytes.encodeU64Le(ns.length)).value
             state.parts = state.parts.push(ns).value
             state.parts = state.parts.push(bytes.encodeU64Le(name.length)).value
             state.parts = state.parts.push(name).value
             state.parts = state.parts.push(bytes.encodeU64Le(op)).value
+            state.parts = state.parts.push(bytes.encodeU32Le(mut_m)).value
 
             if (in_t.is_not_null) {
-                state.parts = state.parts.push(
-                    hashType({
-                        types,
-                        tid: in_t,
-                        depth: 0
-                    })
-                ).value
+                state.parts = state.parts.push(hashType({ types, tid: in_t })).value
             }
 
             if (out_t.is_not_null) {
-                state.parts = state.parts.push(
-                    hashType({
-                        types,
-                        tid: out_t,
-                        depth: 0
-                    })
-                ).value
+                state.parts = state.parts.push(hashType({ types, tid: out_t })).value
             }
 
             state.row += 1
@@ -77,7 +52,5 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(
-        parts
-    )))
+    return encoding.encodeHex(crypto.blake3(bytes.concatAll(parts))).bytes
 }

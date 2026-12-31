@@ -16,24 +16,15 @@ export default function (in: Input): Output {
             graph: {
                 kinds: nodes.kinds,
                 arguments: nodes.arguments,
-                types: {
-                    kinds: tables.base.kinds,
-                    children: tables.base.first
-                }
+                types: { kinds: tables.base.kinds, children: tables.base.first }
             },
             allowed: nodes.allowed,
             parents: nodes.parents,
             known: graph.known
         },
-        nodes: {
-            kinds: nodes.kinds,
-            allowed: nodes.allowed
-        },
+        nodes: { kinds: nodes.kinds, allowed: nodes.allowed },
         rows: {
-            edges: {
-                left: pending.assignments.left,
-                right: pending.assignments.right
-            },
+            edges: { left: pending.assignments.left, right: pending.assignments.right },
             spans: SpanSource.Assignment
         },
         sequences: {
@@ -44,10 +35,7 @@ export default function (in: Input): Output {
             members: nodes.members,
             spans: SpanSource.Sequence
         },
-        indexes: {
-            values: pending.indexes.values,
-            resolved: pending.indexes.resolved
-        },
+        indexes: { values: pending.indexes.values, resolved: pending.indexes.resolved },
         node_spans: SpanSource.Node
     }
 }

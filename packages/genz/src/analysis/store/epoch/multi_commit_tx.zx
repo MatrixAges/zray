@@ -1,3 +1,4 @@
+import { constant_temp } from "@/printer/model"
 import {
     assignment,
     binding,
@@ -6,7 +7,7 @@ import {
     open,
     result,
     whileLoop
-} from "@/ast/statements/builder"
+} from "@ast/statements/builder"
 
 import { self_name } from "../lifecycle"
 import { commit_tx_log_name } from "../storage/const"
@@ -30,17 +31,16 @@ export default function (in: Input): Output {
 
     const sc0 = open(b0)
 
-    const b1 = branch(
-        {
-            scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
-            condition: p.not_col
-        }
-    )
+    const b1 = branch({
+        scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
+        condition: p.not_col
+    })
 
     const b2 = evaluate({ state: b1, value: p.lock_c, discard: false })
     const d0 = deferExpr({ state: { ...st, statements: b2 }, value: p.unlk_c })
 
     const b3 = binding({
+        synthetic: constant_temp,
         state: d0.statements,
         name: "prev_roots",
         type_expr: null,
@@ -49,6 +49,7 @@ export default function (in: Input): Output {
     })
 
     const b4 = binding({
+        synthetic: constant_temp,
         state: b3,
         name: "prev_merged",
         type_expr: null,
@@ -56,13 +57,11 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const b_rv = buildTxVersions(
-        {
-            state: { ...d0, statements: b4 },
-            req_id: p.req_id,
-            vs_t: p.vs_t
-        }
-    )
+    const b_rv = buildTxVersions({
+        state: { ...d0, statements: b4 },
+        req_id: p.req_id,
+        vs_t: p.vs_t
+    })
 
     const b5 = binding({
         state: b_rv.statements,
@@ -75,6 +74,7 @@ export default function (in: Input): Output {
     const d1 = deferExpr({ state: { ...b_rv, statements: b5 }, value: p.sa_deinit })
 
     const b6 = binding({
+        synthetic: constant_temp,
         state: d1.statements,
         name: "stage_alloc",
         type_expr: null,
@@ -140,9 +140,7 @@ export default function (in: Input): Output {
         state: {
             ...d2,
             loops: lp.columns,
-            statements: evaluate(
-                { state: lp.state, value: p.pub_c, discard: false }
-            )
+            statements: evaluate({ state: lp.state, value: p.pub_c, discard: false })
         },
         name: commit_tx_log_name.bytes,
         names: [

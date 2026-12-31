@@ -3,10 +3,7 @@ import integer from "std:integer"
 
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    values: u32?[]
-}
+export type Input = { into: Chunk, values: u32?[] }
 
 export type Output = Chunk
 
@@ -19,9 +16,5 @@ export default function (in: Input): Output {
 
     const cols = in.into.cols.push(flags).value.push(bytes.encodeU32sLe(vals)).value
 
-    return {
-        meta: in.into.meta,
-        strings: in.into.strings,
-        cols
-    }
+    return { meta: in.into.meta, strings: in.into.strings, cols }
 }

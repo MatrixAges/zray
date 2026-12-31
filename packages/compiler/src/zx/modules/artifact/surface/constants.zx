@@ -24,10 +24,7 @@ import type { Rows } from "core/constant/rows"
 import type { ReadColumn } from "memory"
 import type { Mapping } from "../remapping"
 
-export type Row = {
-    name: string,
-    value: Literal
-}
+export type Row = { name: string, value: Literal }
 
 export type Input = {
     source: Rows,
@@ -43,10 +40,7 @@ export default function (in: Input): Output {
 
     const rows: Row[] = []
 
-    return loop({
-        row: 0,
-        rows
-    }, {
+    return loop({ row: 0, rows }, {
         while: state => state.row < source.count,
         next: state => {
             const row = state.row
@@ -54,10 +48,7 @@ export default function (in: Input): Output {
             const type_id = remap({
                 id: match {
                     override.is_not_null => override[row],
-                    _ => readU32({
-                        ...source.types,
-                        row
-                    })
+                    _ => readU32({ ...source.types, row })
                 },
                 mapping: types
             })
@@ -90,23 +81,13 @@ function decodeLiteral(spec: {
     const empty_items: ScalarLiteral[] = []
 
     if (kind == scalar_list) {
-        const item_col = borrowScalarList({
-            source: values,
-            row
-        })
+        const item_col = borrowScalarList({ source: values, row })
 
-        const items = loop({
-            index: 0,
-            list: empty_items
-        }, {
+        const items = loop({ index: 0, list: empty_items }, {
             while: state => state.index < item_col.count,
             next: state => {
                 state.list = state.list.push(
-                    decodeScalar(
-                        item_col,
-                        state.index,
-                        own_text
-                    )
+                    decodeScalar(item_col, state.index, own_text)
                 ).value
                 state.index += 1
             },
@@ -141,11 +122,7 @@ function decodeLiteral(spec: {
     }
 }
 
-function decodeScalar(
-    values: ReadColumn,
-    row: u64,
-    own_text: bool
-): ScalarLiteral {
+function decodeScalar(values: ReadColumn, row: u64, own_text: bool): ScalarLiteral {
     const kind = memory.readScalarKind(values, row)
     const integer = kind == scalar_integer || kind == scalar_negative_integer
     const enumerated = kind == scalar_enumeration
@@ -163,10 +140,7 @@ function decodeScalar(
         kind == scalar_string =>
             (
                 readBorrowedRowText(
-                    memory.borrowScalarPayload(
-                        values,
-                        row
-                    ),
+                    memory.borrowScalarPayload(values, row),
                     0,
                     false
                 ).or_empty

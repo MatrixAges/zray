@@ -18,8 +18,7 @@ import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
     const start = integers.narrow(
-        in.source.bases.statement_base +
-            in.context.statements.tags.length
+        in.source.bases.statement_base + in.context.statements.tags.length
     )
 
     const guard = branch({
@@ -41,19 +40,14 @@ export default function (in: Input): Output {
         value: in.comparison_id
     })
 
-    const context_type = identifier({
-        state: body,
-        name: context_type_name.bytes
-    })
+    const context_type = identifier({ state: body, name: context_type_name.bytes })
 
     const returns = primitive({
         state: context_type.state,
         value: ExpressionsPrimitive.Bool
     })
 
-    const first = integers.narrow(
-        in.source.bases.field_base + in.fields.name.length
-    )
+    const first = integers.narrow(in.source.bases.field_base + in.fields.name.length)
 
     const context = appendField({
         table: in.fields,
@@ -98,10 +92,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: {
-            ...returns.state,
-            valid: returns.state.valid && declaration.valid
-        },
+        context: { ...returns.state, valid: returns.state.valid && declaration.valid },
         fields,
         declarations: declaration.table
     }

@@ -1,0 +1,86 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    expressionStatement,
+    field,
+    result,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { addFn, callId } from "@runtime_ast/mut"
+
+import { msdDispatch, variesScan } from "./small_buf_parts"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function radixSortSmallBuf(mut s: RuntimeState, syms: Symbols): void {
+    const items_len = field(s.context, syms.items, "len".bytes)
+
+    const le_32 = binary(
+        s.context,
+        Op.LessEqual,
+        items_len,
+        syms.thirty_two
+    )
+
+    const call_ins = callId(s.context, "insertionSort", [syms.t, syms.items])
+
+    const small_start = stmtPos(s)
+
+    expressionStatement(s.context, call_ins)
+    result(s.context, null)
+
+    const small_count = stmtPos(s) - small_start
+
+    const scan = variesScan(s, syms, items_len)
+    const dispatch = msdDispatch(s, syms, items_len)
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: le_32,
+        yes_start: small_start,
+        yes_count: small_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    variable(s.context, { name: "v0", type_expr: syms.u64_prim, value: syms.zero })
+    variable(s.context, { name: "v1", type_expr: syms.u64_prim, value: syms.zero })
+    variable(s.context, { name: "v2", type_expr: syms.u64_prim, value: syms.zero })
+    variable(s.context, { name: "v3", type_expr: syms.u64_prim, value: syms.zero })
+    binding(s.context, { name: "k0", type_expr: syms.u64_prim, value: scan.k0 })
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.one })
+    whileLoop(s.context, scan.unrolled)
+
+    variable(
+        s.context,
+        { name: "varies", type_expr: syms.u64_prim, value: scan.combined }
+    )
+
+    whileLoop(s.context, scan.tail)
+
+    branch(s.context, dispatch.equal)
+    branch(s.context, dispatch.stack)
+    binding(s.context, { name: "top_rb", type_expr: syms.u8_prim, value: dispatch.top })
+    expressionStatement(s.context, dispatch.fallback)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "radixSortSmallBuf",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "tmp_buf", value: syms.t_4k_ptr }
+        ],
+        return_type: syms.void_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

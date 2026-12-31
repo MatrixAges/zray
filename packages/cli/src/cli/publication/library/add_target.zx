@@ -14,10 +14,7 @@ export default function (in: Input): Output {
     const { step, target, relative, status } = in
 
     if (status != Status.Ready) {
-        return {
-            ...step,
-            status
-        }
+        return { ...step, status }
     }
 
     if (relative == inventory_name) {
@@ -28,8 +25,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...step,
-        targets: step.targets.push(target).value
-    }
+    return { ...step, targets: step.targets.push(target).value }
 }

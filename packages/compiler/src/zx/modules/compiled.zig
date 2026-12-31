@@ -79,6 +79,8 @@ pub const Library = struct {
     exports: []const Export,
     nominal_types: Origins.Table,
     store_initializers: []const StoreInitializer = &.{},
+    prevalidated: bool = false,
+    content_digest: ?[32]u8 = null,
 };
 
 pub const Loaded = struct { types: ir.TypeTable, nominal_types: Origins.Table, exports: []const Export, store_initializers: []const StoreInitializer = &.{} };
@@ -163,6 +165,7 @@ pub const CallWorkspace = struct {
 };
 
 pub const loadInto = Loading.loadInto;
+pub const host_input = @import("compiled/host/input.zig");
 pub const validateHeader = @import("compiled/host/input.zig").Validation.validateHeader;
 pub const validate = @import("compiled/host/input.zig").Validation.validate;
 pub const validateIndexed = @import("compiled/host/input.zig").Validation.validateIndexed;

@@ -1,9 +1,6 @@
 import type { Table as Output } from "./model"
 
-export type Input = {
-    table: Output,
-    buckets: u64[]
-}
+export type Input = { table: Output, buckets: u64[] }
 
 export default function (in: Input): Output {
     const { table, buckets } = in
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
         buckets
     }
 
-    return loop({
-        index: 0,
-        padded
-    }, {
+    return loop({ index: 0, padded }, {
         while: state => state.index < table.count,
         next: state => {
             const row = state.index

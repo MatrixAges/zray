@@ -6,19 +6,13 @@
 
     <Call
         fn="../lint/ops.readInput"
-        in={[
-            $in.input,
-            16 * 1024 * 1024
-        ]}
+        in={[$in.input, 16 * 1024 * 1024]}
     />
 
     <If on={$ctx.readInput.bytes.is_null}>
         <Call
             fn="stage_diagnostic"
-            in={{
-                path: $in.input,
-                message: $ctx.readInput.error_name
-            }}
+            in={{ path: $in.input, message: $ctx.readInput.error_name }}
         />
 
         <Return

@@ -113,8 +113,6 @@ node src/inventory_upstream.ts /path/to/upstream.tar.gz --check
 
 `test-build-modes` 使用 compiler 包的正式安装步骤，在临时目录验证 app 执行与搬迁后的纯 ZX 库双端消费。该集成链路不计入 JSONL 数量，外部 native 依赖的搬迁能力另行验证。
 
-历史动态插件测试保存在 `tests/plugins/`。当前静态链接改造已移除默认插件步骤及 `test-plugins` 入口；旧执行记录仅代表改造前结果，不计作当前支持能力。
-
 硬件图与分配失败专项入口：`zig build test-hardware-resources`。该步骤不替代 RTL 仿真、综合或器件时序验证。
 
 独立 RTL 行为入口：设置 `ZXC_TEST_YOSYS` 后运行 `zig build test-hardware-evaluation`；该外部工具专项不在默认根测试内，不会静默跳过。当前检查 144 个真实生成 RTL 的输入/输出与 fault 组合，以及 14 个时刻的时钟握手序列，不计入 JSONL 数量。

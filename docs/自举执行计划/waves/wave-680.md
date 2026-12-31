@@ -1,0 +1,10 @@
+# Wave 680 — `CL-1..2` 无括号 `&&`/`||` 混用禁用、60 列 `condition` 列表、内联 `match` 条件列表、全仓清理与文档同步
+
+- **结论**：解析器与 `zxc lint` 已全面禁止无括号混用 `&&`/`||`、放宽 `condition` 单项至 60 列、落地 `multiline-logical-expression` 与允许内联 `( - a - and/or b ) => ...` 的 `match-arm-complex-condition`，修复 RX 条件列表排版截断，清零全仓 17,795 份 `.zx`/`.rx` 文件存量、补清 DIFF 覆盖的 80 个存量 barrel 引用违规并同步规范/CLI/4 语种官网文档（同时合入巡检项 `DX-91` 至任务清单，清理 `46.74 GiB` 过期缓存）。
+- **Metrics**：`w680-stage2==w680-stage3==w680-stage4=15,968,128 B (15.23 MiB, -Doptimize=ReleaseSmall -Dgenerated-partitions=0, SHA-256 9cc12cb126e5de1c4a369f4c039e3b81a1f00abfe70ef8febfb5ffbb136ca0d7)` | `zxc(ReleaseFast)=32,279,008 B (30.78 MiB)` | `smoke_stage1(3x)=11.20s/263MB, 11.16s/262MB, 11.30s/263MB (ast_check=PASS, STAGE1_SMOKE=PASS)` | `packages/compiler zig build test=PASS` | `test-shortcut-lint test-expression-list test-logical-binary test-semantic-lint test-standard-json=PASS` | `doc_examples_drift_test=5/5 PASS (checked=104, lint_checked=106, website 4x14)`
+- **核心改动**：
+    - `packages/compiler/src/zx/frontend/parser/expressions/{prepare/model,prepare/operator,grammar/binary}.zx`：将 `Family.Logical` 细分为 `LogicalAnd` / `LogicalOr`，对无括号混用直接报 `"&& cannot be mixed with || without parentheses"`；修复 `syntax/xml/attributes.zx` 使 `.rx` 属性中 `( - ... )` 条件列表不再被 `zxc format` 误压扁。
+    - `packages/lint/src/{condition,syntax/style}/`：放宽 `expression_width` 至 `60` 列，落地 `mixed_logical.zx`、`multiline_logical.zx` 与 `match_arm_condition.zx`（放行 `match` 内联 `condition` 列表、区分多条件列表/单条件外提提示），并在 `Visit`/`CheckInput` 透传分支/逻辑上下文标志。
+    - 全仓存量与 barrel 收口：分批清理 `packages/{pkgs,core,std,cli,lint,genz,compiler,test}` 全部无括号混用、跨行逻辑与超宽 `match` 条件及近 360L 文件拆分，同时补齐被 diff 触达的 80 个存量 barrel 引用违规（`unref == 0`、`17,795` 文件零剩余 `CL-2` 告警、零新 `<=15L` 微碎片、无文件 `>360L`）。
+    - 规范、CLI 与 4 语种官网同步：更新 `SKILL.md`、`rules/代码规范.md`、`docs/zx_design_doc.md`、`packages/website/content/docs/{en,zh,ja,ko}/`（含补充 `packages/cli/README.md` 与 `cli.md` 的 `zxc test` 说明使 `cli_help_test` 全绿），并把 `DX-91` 合入 `docs/todos_self_hosted.md`。
+- **Diff 摘要**：三阶段引导器达成逐字节不动点（体积与 `w679-stage3` 持平 `15.23 MiB`），全仓 `2,140+` 文件清理、barrel 收口与文档防漂移测试全部通过，下一步转入 `DX-91(1)-(2)` / `DX-87` / `DX-86(1)` 与 `CM-1..4`。

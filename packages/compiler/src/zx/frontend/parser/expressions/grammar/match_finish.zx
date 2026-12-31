@@ -3,10 +3,7 @@ import { consume, emit, Phase, ExprKind, FrameKind, node } from "../state"
 
 import type { ExprState, ExprFrame } from "../state"
 
-export type Input = {
-    state: ExprState,
-    frame: ExprFrame
-}
+export type Input = { state: ExprState, frame: ExprFrame }
 
 export type Output = ExprState
 
@@ -26,9 +23,7 @@ export default function (in: Input): Output {
             start: in.frame.start,
             end: in.state.control.token.span.end,
             depth:
-                (
-                    child_depth > in.frame.maximum ? child_depth : in.frame.maximum
-                ) + 1
+                (child_depth > in.frame.maximum ? child_depth : in.frame.maximum) + 1
         }),
         first: in.frame.first,
         second: in.state.control.result,
@@ -51,10 +46,7 @@ export default function (in: Input): Output {
         state: consume({
             state: {
                 prepared: in.state.prepared,
-                tree: {
-                    ...in.state.tree,
-                    extra_data: flushed.extra_data
-                },
+                tree: { ...in.state.tree, extra_data: flushed.extra_data },
                 types: in.state.types,
                 frames: in.state.frames,
                 control: control

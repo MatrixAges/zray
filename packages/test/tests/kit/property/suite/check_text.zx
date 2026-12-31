@@ -1,0 +1,209 @@
+import {
+    add as trAdd,
+    deleteWord,
+    empty as trEmpty,
+    has as trHas,
+    longestPrefix as trLongest,
+    wordsWithPrefix
+} from "kit/trie"
+import {
+    deleteKey as tmDelete,
+    empty as tmEmpty,
+    entriesWithPrefix,
+    get as tmGet,
+    longestPrefix as tmLongest,
+    put as tmPut
+} from "kit/trie_map"
+
+import { drawU8 } from "../src/verify"
+
+import type { Trie } from "kit/trie"
+import type { TrieMap } from "kit/trie_map"
+import type { Tape } from "../src/verify"
+
+export default function checkText(tape: Tape, steps: u64): u64 {
+    const b21 = checkTrie(tape, steps) ? 2097152 : 0
+    const b22 = checkTrieMap(tape, steps) ? 4194304 : 0
+
+    return b21 | b22
+}
+
+function checkTrie(tape: Tape, steps: u64): bool {
+    const vocab: string[] = [
+        "a",
+        "ab",
+        "abc",
+        "abd",
+        "b",
+        "ba",
+        "bat",
+        "cat",
+        "car",
+        "cart"
+    ]
+
+    const tr0: Trie = trEmpty()
+    const set0: Set<string> = Set.empty()
+
+    return loop({
+        t: tape,
+        tr: tr0,
+        ref: set0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const word = vocab[d2.value % vocab.length]
+
+            s.t = d2.next
+
+            if ((d1.value % 3).is_not_zero) {
+                const added = trAdd(mut s.tr, word)
+                const [next_ref, inserted] = s.ref.add(word)
+
+                s.ref = next_ref
+                s.ok = added == inserted
+            } else {
+                const del = deleteWord(mut s.tr, word)
+                const [next_ref, removed] = s.ref.delete(word)
+
+                s.ref = next_ref
+                s.ok = del == removed
+            }
+
+            if (s.ok) {
+                const probe = "carts"
+                const got_lp = trLongest(s.tr, probe)
+                const exp_lp = bestPrefixInKeys(s.ref.values, probe)
+                const pref_got = wordsWithPrefix(s.tr, "ab").collect()
+                const pref_exp = countPrefix(s.ref.values, "ab")
+
+                s.ok = (
+                    - s.tr.size == s.ref.size
+                    - and trHas(s.tr, word) == s.ref.has(word)
+                    - and got_lp == exp_lp
+                    - and pref_got.length == pref_exp
+                )
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkTrieMap(tape: Tape, steps: u64): bool {
+    const vocab: string[] = [
+        "a",
+        "ab",
+        "abc",
+        "b",
+        "ba",
+        "bat",
+        "car",
+        "cart"
+    ]
+
+    const tm0: TrieMap<u64> = tmEmpty()
+    const map0: Map<string, u64> = Map.empty()
+
+    return loop({
+        t: tape,
+        tm: tm0,
+        ref: map0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const key = vocab[d2.value % vocab.length]
+            const val: u64 = d3.value
+
+            s.t = d3.next
+
+            if ((d1.value % 3).is_not_zero) {
+                const inserted = tmPut(mut s.tm, key, val)
+                const [next_ref, prev] = s.ref.set(key, val)
+
+                s.ref = next_ref
+                s.ok = inserted == prev.is_not_null
+            } else {
+                const got = tmDelete(mut s.tm, key)
+                const [next_ref, prev] = s.ref.delete(key)
+
+                s.ref = next_ref
+                s.ok = got == prev
+            }
+
+            if (s.ok) {
+                const lp = tmLongest(s.tm, "carts")
+                const exp_k = bestPrefixInKeys(s.ref.keys, "carts")
+                const exp_v = s.ref.get(exp_k)
+                const lp_val_ok = lp.is_not_null && lp.value == exp_k
+                const lp_part_ok = (
+                    - lp.is_not_null
+                    - and exp_v.is_not_null
+                    - and lp.part == exp_v
+                )
+                const lp_ok = match exp_k.is_empty {
+                    true => lp.is_null,
+                    _ => lp_val_ok && lp_part_ok
+                }
+                const pref = entriesWithPrefix(s.tm, "a").collect()
+                const got_v = tmGet(s.tm, key)
+
+                s.ok = (
+                    - s.tm.size == s.ref.size
+                    - and got_v == s.ref.get(key)
+                    - and lp_ok
+                    - and pref.length == countPrefix(s.ref.keys, "a")
+                )
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function bestPrefixInKeys(keys: string[], text: string): string {
+    return loop({ i: 0, best: "" }, {
+        while: s => s.i < keys.length,
+        next: s => {
+            const k = keys[s.i]
+            const fits = k.bytes.length <= text.bytes.length
+            const ok = fits && text.bytes.slice(0, k.bytes.length) == k.bytes
+
+            if (ok && k.bytes.length > s.best.bytes.length) {
+                s.best = k
+            }
+
+            s.i += 1
+        },
+        return: s => s.best
+    })
+}
+
+function countPrefix(keys: string[], prefix: string): u64 {
+    return loop({ i: 0, c: 0 }, {
+        while: s => s.i < keys.length,
+        next: s => {
+            const k = keys[s.i]
+            const fits = k.bytes.length >= prefix.bytes.length
+            const ok = fits && k.bytes.slice(0, prefix.bytes.length) == prefix.bytes
+
+            if (ok) {
+                s.c += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.c
+    })
+}

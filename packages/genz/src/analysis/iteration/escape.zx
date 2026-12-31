@@ -56,11 +56,9 @@ export default function (in: Input): Output {
                     output: current.types.first[index]
                 })
             } else {
-                current.pending = current.pending.concat(children({
-                    types: current.types,
-                    id,
-                    deep: false
-                })).value
+                current.pending = current.pending.concat(
+                    children({ types: current.types, id, deep: false })
+                ).value
             }
         },
         return: state => state.found

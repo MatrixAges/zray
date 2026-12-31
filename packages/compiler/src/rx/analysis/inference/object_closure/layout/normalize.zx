@@ -43,11 +43,7 @@ export default function (in: Input): Output {
                 } else {
                     if (columns.part_names[state.part].is_null) {
                         const node = columns.part_values[state.part]
-                        const key = readinessKey([
-                            parents,
-                            readiness_keys,
-                            node
-                        ])
+                        const key = readinessKey([parents, readiness_keys, node])
                         const source = intern({
                             keys: state.keys,
                             buckets: state.buckets,
@@ -67,11 +63,7 @@ export default function (in: Input): Output {
                     construction => columns.construction_results[state.rule],
                     _ => columns.selection_results[state.rule - constructions]
                 }
-                const key = readinessKey([
-                    parents,
-                    readiness_keys,
-                    node
-                ])
+                const key = readinessKey([parents, readiness_keys, node])
 
                 if (key.is_null) {
                     state.rule += 1
@@ -95,11 +87,7 @@ export default function (in: Input): Output {
                     } else {
                         const node =
                             columns.selection_sources[state.rule - constructions]
-                        const key = readinessKey([
-                            parents,
-                            readiness_keys,
-                            node
-                        ])
+                        const key = readinessKey([parents, readiness_keys, node])
                         const source = intern({
                             keys: state.keys,
                             buckets: state.buckets,

@@ -4,22 +4,12 @@ import identifier from "./identifier"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    values: u32[],
-    name: u8[]
-}
+export type Input = { state: State, values: u32[], name: u8[] }
 
-export type Output = {
-    state: State,
-    values: u32[]
-}
+export type Output = { state: State, values: u32[] }
 
 export default function (in: Input): Output {
-    const value = identifier({
-        state: in.state,
-        name: in.name
-    })
+    const value = identifier({ state: in.state, name: in.name })
 
     const context = value.state
 

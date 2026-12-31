@@ -1,6 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { lookup, projection } from "@/zx/ownership/layout"
+import { lookup, projection } from "^ownership/layout"
 
 import edge from "../edge"
 import { Phase } from "./model"
@@ -56,7 +56,8 @@ export default function (in: Input): Output {
                     current.position = position
                     current.phase = Phase.Descend
                 } else if (
-                    kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+                    - kind == ExpressionKind.Field
+                    - or kind == ExpressionKind.TupleField
                 ) {
                     const field = projection({
                         expressions: current.expressions,
@@ -64,9 +65,7 @@ export default function (in: Input): Output {
                     })
 
                     current.trail =
-                        current.trail.push(
-                            field.index
-                        ).value
+                        current.trail.push(field.index).value
                     current.query = field.target
                 } else {
                     current.phase = Phase.Expand
@@ -85,10 +84,7 @@ export default function (in: Input): Output {
                             fields: current.layout.fields,
                             values: current.layout.values
                         },
-                        key: {
-                            parent: current.position,
-                            field: field
-                        }
+                        key: { parent: current.position, field: field }
                     })
 
                     current.trail = current.trail.pop().value

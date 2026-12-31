@@ -1,16 +1,13 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
 
 import hashType from "./hash_type"
 
 import type { Table as TypeTable } from "core/type_table/model"
 import type { FunctionSignatures } from "./model"
 
-export type Input = {
-    types: TypeTable,
-    functions: FunctionSignatures,
-    fid: u32
-}
+export type Input = { types: TypeTable, functions: FunctionSignatures, fid: u32 }
 
 export type Output = u8[]
 
@@ -20,21 +17,19 @@ export default function (in: Input): Output {
     const index: u64 = fid
 
     if (index >= functions.files.length) {
-        return bytes.encodeU64Le(index)
+        throw error.InvalidCutoffType
     }
 
     const name = functions.files[index].bytes
 
     const in_h = hashType({
         types,
-        tid: functions.input_types[index],
-        depth: 0
+        tid: functions.input_types[index]
     })
 
     const out_h = hashType({
         types,
-        tid: functions.output_types[index],
-        depth: 0
+        tid: functions.output_types[index]
     })
 
     const own = bytes.encodeU64Le(functions.ownership[index])
@@ -46,12 +41,10 @@ export default function (in: Input): Output {
     const ext_id = functions.externals[index]
 
     if (ext_id.is_null) {
-        return crypto.blake3FinalHex(
-            crypto.blake3Init(
+        return encoding.encodeHex(
+            crypto.blake3(
                 bytes.concatAll([
-                    bytes.encodeU64Le(
-                        name.length
-                    ),
+                    bytes.encodeU64Le(name.length),
                     name,
                     in_h,
                     out_h,
@@ -59,19 +52,25 @@ export default function (in: Input): Output {
                     mode
                 ])
             )
-        )
+        ).bytes
     }
 
     const ext: u64 = ext_id
+
+    if (
+        - ext >= functions.external_modules.length
+        - or ext >= functions.external_exports.length
+    ) {
+        throw error.InvalidCutoffType
+    }
+
     const module_id = functions.external_modules[ext]
     const exp = functions.external_exports[ext].or_empty.bytes
 
-    return crypto.blake3FinalHex(
-        crypto.blake3Init(
+    return encoding.encodeHex(
+        crypto.blake3(
             bytes.concatAll([
-                bytes.encodeU64Le(
-                    name.length
-                ),
+                bytes.encodeU64Le(name.length),
                 name,
                 in_h,
                 out_h,
@@ -82,5 +81,5 @@ export default function (in: Input): Output {
                 bytes.encodeU64Le(module_id)
             ])
         )
-    )
+    ).bytes
 }

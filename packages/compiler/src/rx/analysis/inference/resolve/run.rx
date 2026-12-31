@@ -7,10 +7,7 @@
         <If on={$in.prepared}>
             <Call
                 module="construct"
-                in={{
-                    resolver: $in.resolver,
-                    ...$in.state
-                }}
+                in={{ resolver: $in.resolver, ...$in.state }}
             />
 
             <Return value={$ctx.construct} />
@@ -18,10 +15,7 @@
 
         <Call
             module="advance"
-            in={{
-                resolver: $in.resolver,
-                ...$in.state
-            }}
+            in={{ resolver: $in.resolver, ...$in.state }}
         />
 
         <Return value={$ctx.advance} />
@@ -29,10 +23,7 @@
 
     <Call
         fn="start"
-        in={{
-            resolver: $in.resolver,
-            node: $in.node.or_zero
-        }}
+        in={{ resolver: $in.resolver, node: $in.node.or_zero }}
     />
 
     <If on={$ctx.start.route == Resolve.Route.Complete}>

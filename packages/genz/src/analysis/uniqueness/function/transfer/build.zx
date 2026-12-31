@@ -2,8 +2,11 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { bits_per_word, visited as empty } from "../../flow/body"
-import { Usage } from "../../sites/model"
+import { Alias } from "../levels"
+import { return_alias_plane } from "../plan"
 import guardIterations from "./guard_iterations"
+import loopWrites from "./loop_writes"
+import outputAliased from "./output_aliased"
 import precomputeBodies from "./precompute_bodies"
 import qualify from "./qualify"
 
@@ -11,6 +14,8 @@ import type { Finish } from "../plan"
 
 export type Input = Finish.Pick(
     "body",
+    "flags",
+    "type_kinds",
     "needed",
     "operations",
     "repeated"
@@ -24,25 +29,24 @@ export default function (in: Input): Output {
     const first = body.facts.usage.slot_first
     const symbols = body.symbols
     const slots = first[first.length - 1] - first[symbols]
+
+    const stride = (slots + bits_per_word - 1) / bits_per_word
+
     const transfers = empty(slots)
 
-    const rep_body_ok = precomputeBodies({
+    const prepared = precomputeBodies({
         body,
         needed,
         repeated: in.repeated,
-        slots: slots
+        slots
     })
 
-    const loop_initial = {
-        transfers,
-        node: 0,
-        slot: 0
-    }
+    const loop_initial = { transfers, node: 0, slot: 0 }
 
     const loop_scope = {
         body,
         needed,
-        rep_body_ok,
+        rep_body_ok: prepared.rep_body_ok,
         first,
         symbols
     }
@@ -54,8 +58,8 @@ export default function (in: Input): Output {
             const end = loop_scope.first[loop_scope.symbols + state.node + 1]
 
             if (
-                !loop_scope.needed[state.node] ||
-                    state.slot >= end - base
+                - !loop_scope.needed[state.node]
+                - or state.slot >= end - base
             ) {
                 state.node += 1
                 state.slot = 0
@@ -68,6 +72,7 @@ export default function (in: Input): Output {
                     rep_body_ok: loop_scope.rep_body_ok,
                     node: integers.narrow(state.node),
                     slot: integers.narrow(state.slot),
+                    self_owner: null,
                     check_body: true
                 })) {
                     const bit = (base - loop_scope.first[loop_scope.symbols]) + state.slot
@@ -93,10 +98,7 @@ export default function (in: Input): Output {
         base_first: first[symbols]
     }
 
-    const op_transfers = loop({
-        transfers: qualified,
-        index: 0
-    }, {
+    const op_transfers = loop({ transfers: qualified, index: 0 }, {
         while: state => state.index < op_scope.operations.length,
         next: state => {
             const expressions = op_scope.body.expressions
@@ -107,9 +109,10 @@ export default function (in: Input): Output {
                 const callee: u64 = expressions.extra[lhs]
                 const argument: u64 = expressions.extra[lhs + 1]
 
-                const return_only =
-                    callee < op_scope.body.return_only.length &&
-                    op_scope.body.return_only[callee]
+                const return_only = (
+                    - callee < op_scope.body.return_only.length
+                    - and op_scope.body.return_only[callee]
+                )
                 const has_held = callee < op_scope.body.held.length
                 const has_written = callee < op_scope.body.written.length
 
@@ -133,28 +136,9 @@ export default function (in: Input): Output {
                     )
 
                     if (matching_slots) {
-                        const call_start: u64 =
-                            op_scope.first[op_scope.symbols + call_node]
-                        const call_end: u64 =
-                            op_scope.first[op_scope.symbols + call_node + 1]
-
-                        const call_scope = {
-                            states: op_scope.body.facts.usage.states,
-                            end: call_end
-                        }
-
-                        const call_observed = loop({
-                            idx: call_start,
-                            observed: true
-                        }, {
-                            while: st => st.observed && st.idx < call_scope.end,
-                            next: st => {
-                                st.observed =
-                                    call_scope.states[st.idx] == Usage.Observed
-                                st.idx += 1
-                            },
-                            return: st => st.observed
-                        })
+                        const call_root = op_scope.symbols + call_node
+                        const call_observed =
+                            op_scope.body.facts.usage.state_ref[call_root].is_zero
 
                         const arg_base: u64 = base - op_scope.base_first
 
@@ -166,28 +150,24 @@ export default function (in: Input): Output {
                             arg_base
                         }
 
-                        state.transfers = loop({
-                            transfers: state.transfers,
-                            slot: 0
-                        }, {
+                        state.transfers = loop({ transfers: state.transfers, slot: 0 }, {
                             while: s => s.slot < slot_scope.count,
                             next: s => {
-                                const unheld_or_observed =
-                                    !slot_scope.held[s.slot] ||
-                                    slot_scope.call_observed
+                                const unheld_or_observed = (
+                                    - !slot_scope.held[s.slot]
+                                    - or slot_scope.call_observed
+                                )
 
                                 if (
-                                    !slot_scope.written[s.slot] &&
-                                        unheld_or_observed
+                                    - !slot_scope.written[s.slot]
+                                    - and unheld_or_observed
                                 ) {
                                     const bit = slot_scope.arg_base + s.slot
                                     const word = bit / bits_per_word
 
                                     s.transfers[word] = integers.orBits(
                                         s.transfers[word],
-                                        integers.bitMask(
-                                            bit % bits_per_word
-                                        )
+                                        integers.bitMask(bit % bits_per_word)
                                     )
                                 }
 
@@ -204,9 +184,99 @@ export default function (in: Input): Output {
         return: state => state.transfers
     })
 
-    return guardIterations({
+    const transfers_with_guards = guardIterations({
         body,
         repeated: in.repeated,
         transfers: op_transfers
+    })
+
+    const planned = match {
+        in.repeated.is_empty => transfers_with_guards,
+        _ => loopWrites({
+            ...in.pick(
+                "body",
+                "operations",
+                "flags",
+                "type_kinds"
+            ),
+            stride,
+            transfers: transfers_with_guards,
+            body_local: prepared.body_local
+        })
+    }
+
+    const { results } = body.facts
+
+    const index = body.index
+
+    if (index.is_null || results.is_empty) {
+        return planned
+    }
+
+    const callee: u64 = index
+    const start = symbols + results[0]
+    const count = first[start + 1] - first[start]
+
+    if (count <= 1) {
+        return planned
+    }
+
+    return loop({ slot: 0, transfers: planned }, {
+        while: s => s.slot < count,
+        next: s => {
+            const slot = s.slot
+
+            const alias = outputAliased({
+                rows: body.output,
+                lengths: body.output_lengths,
+                callee,
+                slot: integers.narrow(slot)
+            })
+
+            if (alias != Alias.None) {
+                const snapshot = alias == Alias.Snapshot
+                const offset = return_alias_plane * stride
+
+                if (snapshot && s.transfers.length <= offset) {
+                    const size = offset + stride
+                    const padding: u64[] = Array.filled(size - s.transfers.length, 0)
+
+                    s.transfers = s.transfers.concat(padding).value
+                }
+
+                s.transfers = loop({ i: 0, transfers: s.transfers }, {
+                    while: r => r.i < results.length,
+                    next: r => {
+                        const node = symbols + results[r.i]
+                        const base = first[node]
+
+                        if (slot < first[node + 1] - base) {
+                            const bit = base - first[symbols] + slot
+                            const word = bit / bits_per_word
+                            const mask = integers.bitMask(bit % bits_per_word)
+                            const flags = r.transfers[word]
+
+                            r.transfers[word] = integers.xorBits(
+                                flags,
+                                integers.andBits(flags, mask)
+                            )
+
+                            if (snapshot) {
+                                r.transfers[offset + word] = integers.orBits(
+                                    r.transfers[offset + word],
+                                    mask
+                                )
+                            }
+                        }
+
+                        r.i += 1
+                    },
+                    return: r => r.transfers
+                })
+            }
+
+            s.slot += 1
+        },
+        return: s => s.transfers
     })
 }

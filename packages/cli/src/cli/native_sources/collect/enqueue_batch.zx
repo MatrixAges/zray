@@ -2,34 +2,26 @@ import { useState } from "std:state"
 
 import { queue } from "./state.state"
 
-import type { EnqueueBatchInput as Input } from "./model"
+import type { EnqueueInput as Input } from "./model"
 
 export type Output = void
 
 export default function (in: Input): Output {
-    const [_, set_queue] = useState(queue)
+    const [snap, set_queue] = useState(queue)
 
-    const next = loop({
-        index: 0,
-        paths: in.queue.paths,
-        sources: in.queue.sources,
-        from_present: in.queue.from_present,
-        from_paths: in.queue.from_paths
-    }, {
+    const entries = loop({ index: 0, entries: copy(snap.entries) }, {
         while: row => row.index < in.paths.length,
         next: row => {
-            row.paths = row.paths.push(in.paths[row.index]).value
-            row.sources = row.sources.push(in.source).value
-            row.from_present = row.from_present.push(false).value
-            row.from_paths = row.from_paths.push("").value
+            row.entries = row.entries.push({
+                path: in.paths[row.index],
+                source: in.source,
+                from_present: in.from_present,
+                from_path: in.from_path
+            }).value
             row.index += 1
-        }
+        },
+        return: row => row.entries
     })
 
-    set_queue({
-        paths: next.paths,
-        sources: next.sources,
-        from_present: next.from_present,
-        from_paths: next.from_paths
-    })
+    set_queue({ entries, head: snap.head })
 }

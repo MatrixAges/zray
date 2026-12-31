@@ -1,0 +1,54 @@
+import { ExprKind, Operator } from "@/syntax/model"
+
+import { msg_mixed_logical } from "./const"
+
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    if (node.kind != ExprKind.Binary || node.condition_list) {
+        return null
+    }
+
+    const logical = node.operator == Operator.And || node.operator == Operator.Or
+
+    if (!logical) {
+        return null
+    }
+
+    const opposite = match node.operator {
+        Operator.And => Operator.Or,
+        _ => Operator.And
+    }
+
+    const left = nodes[node.first]
+    const right = nodes[node.second]
+
+    const left_mixed = (
+        - left.kind == ExprKind.Binary
+        - and !left.condition_list
+        - and left.operator == opposite
+    )
+
+    const right_mixed = (
+        - right.kind == ExprKind.Binary
+        - and !right.condition_list
+        - and right.operator == opposite
+    )
+
+    if (left_mixed && !left.parenthesized) {
+        return { span: node.span, message: msg_mixed_logical }
+    }
+
+    if (right_mixed && !right.parenthesized) {
+        return { span: node.span, message: msg_mixed_logical }
+    }
+
+    return null
+}

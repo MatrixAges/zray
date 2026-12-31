@@ -49,8 +49,8 @@ export default function (in: Input): Output {
                     state.carriers = state.carriers.push(carrier).value
 
                     if (
-                        kind(in.types.kinds[state.index]) == Kind.Object &&
-                            carrier
+                        - kind(in.types.kinds[state.index]) == Kind.Object
+                        - and carrier
                     ) {
                         state.built[state.index] = true
                     }
@@ -75,13 +75,17 @@ export default function (in: Input): Output {
                         Kind.List => kind(in.types.kinds[first]),
                         _ => Kind.Scalar
                     }
-                    const first_aggregate =
-                        first_kind == Kind.Object || first_kind == Kind.Tuple
+                    const first_aggregate = (
+                        - first_kind == Kind.Object
+                        - or first_kind == Kind.Tuple
+                    )
                     const row = match target {
                         Kind.List =>
-                            in.element_storage[state.index] &&
-                            first_aggregate &&
-                            !in.boxed[first],
+                            (
+                                - in.element_storage[state.index]
+                                - and first_aggregate
+                                - and !in.boxed[first]
+                            ),
                         _ => false
                     }
 
@@ -136,8 +140,8 @@ export default function (in: Input): Output {
                     }
 
                     if (
-                        kind(in.types.kinds[cur.index]) == Kind.Object &&
-                            cur.carriers[cur.index]
+                        - kind(in.types.kinds[cur.index]) == Kind.Object
+                        - and cur.carriers[cur.index]
                     ) {
                         cur.built[cur.index] = true
                     }
@@ -161,10 +165,15 @@ export default function (in: Input): Output {
                     cur.end = first + in.types.second[cur.index]
                     cur.found = false
                 } else {
-                    const wrapped =
-                        target == Kind.List || target == Kind.Optional
-                    const inherited =
-                        !cur.carriers[cur.index] && wrapped && cur.carriers[first]
+                    const wrapped = (
+                        - target == Kind.List
+                        - or target == Kind.Optional
+                    )
+                    const inherited = (
+                        - !cur.carriers[cur.index]
+                        - and wrapped
+                        - and cur.carriers[first]
+                    )
 
                     if (inherited) {
                         cur.carriers[cur.index] = true
@@ -172,7 +181,8 @@ export default function (in: Input): Output {
                     }
 
                     if (
-                        target == Kind.Object && cur.carriers[cur.index]
+                        - target == Kind.Object
+                        - and cur.carriers[cur.index]
                     ) {
                         cur.built[cur.index] = true
                     }

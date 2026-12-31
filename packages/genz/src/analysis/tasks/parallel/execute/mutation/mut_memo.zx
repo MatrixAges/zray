@@ -1,0 +1,180 @@
+import { max_u32 } from "core/const"
+
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
+
+import type { Expressions } from "core/expression_table/model"
+import type { BodyMemo } from "@/analysis/lower_state"
+import type { BodySummary } from "./hoistable_cow_call"
+
+export type { BodyEntry, BodyMemo, CowOutcome } from "@/analysis/lower_state"
+
+export enum MemoQuery {
+    SamePath({ a: u32[], b: u32[] }),
+    GetSummary({ owner?: u32, table: Expressions }),
+    GetMutSyms({ owner?: u32, table: Expressions }),
+    LookupOutcome({
+        owner?: u32,
+        sym: u32,
+        path: u32[],
+        flags: u8
+    }),
+    StoreOutcome({
+        owner?: u32,
+        sym: u32,
+        path: u32[],
+        flags: u8,
+        ok: bool
+    })
+}
+
+export type Output = {
+    same: bool,
+    summary: BodySummary,
+    mut_syms: u32[],
+    hit?: bool
+}
+
+export default function mutMemo(mut memo: BodyMemo, q: MemoQuery): Output {
+    const base: Output = {
+        same: false,
+        summary: { skipped: [], call_rows: [] },
+        mut_syms: [],
+        hit: null
+    }
+
+    return match q {
+        MemoQuery.SamePath(p) => {
+            ...base,
+            same: cowCall(CowQuery.SamePath({ a: p.a, b: p.b })).same
+        },
+        MemoQuery.GetSummary(p) =>
+            { ...base, summary: getSummary(mut memo, p.owner ?? max_u32, p.table) },
+        MemoQuery.GetMutSyms(p) =>
+            { ...base, mut_syms: getMutSyms(mut memo, p.owner ?? max_u32, p.table) },
+        MemoQuery.LookupOutcome(p) => {
+            ...base,
+            hit: lookupOutcome(
+                memo,
+                p.owner ?? max_u32,
+                p.pick("sym", "path", "flags")
+            )
+        },
+        MemoQuery.StoreOutcome(p) => storeOutcome(mut memo, p, base)
+    }
+}
+
+function getSummary(mut memo: BodyMemo, owner_key: u32, table: Expressions): BodySummary {
+    const hit = memo.bodies.findIndex(b => b.owner == owner_key)
+
+    if (hit.is_not_null) {
+        return memo.bodies[hit].summary
+    }
+
+    const built = cowCall(CowQuery.BuildSummary({ table })).summary
+    const empty_sum: BodySummary = { skipped: [], call_rows: [] }
+
+    const sum: BodySummary = match {
+        built.is_not_null => built,
+        _ => empty_sum
+    }
+
+    if (memo.bodies.length < 64) {
+        memo.bodies = memo.bodies.push({
+            owner: owner_key,
+            summary: sum,
+            has_mut_syms: false,
+            mut_syms: []
+        }).value
+    }
+
+    return sum
+}
+
+function getMutSyms(mut memo: BodyMemo, owner_key: u32, table: Expressions): u32[] {
+    const hit = memo.bodies.findIndex(b => b.owner == owner_key)
+
+    if (hit.is_not_null) {
+        const prev = memo.bodies[hit]
+
+        if (prev.has_mut_syms) {
+            return prev.mut_syms
+        }
+
+        const ms = cowCall(
+            CowQuery.CollectMutSyms({ table, skipped: prev.summary.skipped })
+        ).mut_syms
+
+        memo.bodies = memo.bodies.with(hit, {
+            owner: prev.owner,
+            summary: prev.summary,
+            has_mut_syms: true,
+            mut_syms: ms
+        })
+
+        return ms
+    }
+
+    const built = cowCall(CowQuery.BuildSummary({ table })).summary
+    const empty_sum: BodySummary = { skipped: [], call_rows: [] }
+
+    const sum: BodySummary = match {
+        built.is_not_null => built,
+        _ => empty_sum
+    }
+
+    const ms = cowCall(CowQuery.CollectMutSyms({ table, skipped: sum.skipped })).mut_syms
+
+    if (memo.bodies.length < 64) {
+        memo.bodies = memo.bodies.push({
+            owner: owner_key,
+            summary: sum,
+            has_mut_syms: true,
+            mut_syms: ms
+        }).value
+    }
+
+    return ms
+}
+
+function lookupOutcome(
+    memo: BodyMemo,
+    owner_key: u32,
+    q: { sym: u32, path: u32[], flags: u8 }
+): bool? {
+    const hit = memo.outcomes.find(o => {
+        const same_p = cowCall(CowQuery.SamePath({ a: o.path, b: q.path })).same
+        const match_key = o.owner == owner_key && o.sym == q.sym
+
+        return match_key && o.flags == q.flags && same_p
+    })
+
+    return match {
+        hit.is_not_null => hit.ok,
+        _ => null
+    }
+}
+
+function storeOutcome(
+    mut memo: BodyMemo,
+    p: {
+        owner?: u32,
+        sym: u32,
+        path: u32[],
+        flags: u8,
+        ok: bool
+    },
+    base: Output
+): Output {
+    if (memo.outcomes.length < 128) {
+        memo.outcomes = memo.outcomes.push({
+            owner: p.owner ?? max_u32,
+            sym: p.sym,
+            path: copy(p.path),
+            flags: p.flags,
+            ok: p.ok
+        }).value
+    }
+
+    return { ...base, same: p.ok }
+}

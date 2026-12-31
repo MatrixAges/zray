@@ -34,7 +34,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.contracts.expressions.length,
+            (
+                - current.valid
+                - and current.index < current.contracts.expressions.length
+            ),
         next: current => {
             current.valid = expressions({
                 expressions: current.contracts.expressions[current.index],

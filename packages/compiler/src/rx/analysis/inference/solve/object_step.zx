@@ -21,11 +21,7 @@ export default function (in: Input): Output {
     const { request, cursor, outcome } = in
 
     if (outcome.is_null) {
-        return {
-            running: true,
-            action: Action.Step,
-            cursor
-        }
+        return { running: true, action: Action.Step, cursor }
     }
 
     const in_construction = cursor.construction.is_not_null
@@ -75,18 +71,12 @@ export default function (in: Input): Output {
 
     const extent_node: u32? = changes_shape ? object_result : null
 
-    const part_site: SpanSite = {
-        source: SpanSource.ConstructionPart,
-        row: part_row
-    }
+    const part_site: SpanSite = { source: SpanSource.ConstructionPart, row: part_row }
 
     const diag = outcome.diagnostic
 
     const reject_site = match {
-        diag.is_not_null => spanSite([
-            diag.spans,
-            diag.row
-        ]),
+        diag.is_not_null => spanSite([diag.spans, diag.row]),
         _ => default_site
     }
 
@@ -98,9 +88,7 @@ export default function (in: Input): Output {
             expectations,
             register: {
                 mode: RegisterMode.Source,
-                types: [
-                    outcome.type_id
-                ],
+                types: [outcome.type_id],
                 site: part_site
             }
         },
@@ -142,17 +130,15 @@ export default function (in: Input): Output {
             extent_node,
             expectations,
             unify: {
-                items: [
-                    {
-                        left: outcome.target,
-                        right: outcome.source,
-                        left_wrap: WrapLeft.None,
-                        right_wrap: WrapRight.None,
-                        layers: 0,
-                        site: default_site,
-                        unify: true
-                    }
-                ]
+                items: [{
+                    left: outcome.target,
+                    right: outcome.source,
+                    left_wrap: WrapLeft.None,
+                    right_wrap: WrapRight.None,
+                    layers: 0,
+                    site: default_site,
+                    unify: true
+                }]
             }
         },
         ObjectAction.ApplyFieldAccess => {
@@ -206,10 +192,6 @@ export default function (in: Input): Output {
                 site: reject_site
             }
         },
-        _ => {
-            running: true,
-            action: Action.Step,
-            cursor
-        }
+        _ => { running: true, action: Action.Step, cursor }
     }
 }

@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import children from "../ir/children"
 import aliasWitness from "./alias_witness"
 import aliasesRelated from "./aliases_related"
 import boundInLoop from "./bound_in_loop"
@@ -9,6 +10,7 @@ import exprMask from "./expr_mask"
 import findSubsequentRef from "./find_subsequent_ref"
 import localBindings from "./local_bindings"
 import { ConflictReason } from "./model"
+import seedFrames from "./seed_frames"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -17,6 +19,8 @@ import type { Symbols } from "core/symbol_table/model"
 export type Input = {
     symbols: Symbols,
     expressions: Expressions,
+    mut_symbols: u32[],
+    captured?: u32,
     control: Control,
     root_block: u32,
     loop_expr?: u32,
@@ -44,12 +48,16 @@ export default function (in: Input): Output {
     const root_name = root_raw.is_not_empty ? root_raw : "value"
 
     if (in.loop_expr.is_not_null && in.loop_body.is_not_null) {
-        if (!boundInLoop({
+        const is_outer_mut = in.mut_symbols.includes(in.root_symbol)
+
+        const in_loop = boundInLoop({
             expressions: in.expressions,
             loop_expr: in.loop_expr,
             loop_body: in.loop_body,
             sym: in.root_symbol
-        })) {
+        })
+
+        if (!is_outer_mut && !in_loop) {
             const le_i: u64 = in.loop_expr
             const l_span_ok = le_i * 2 + 1 < in.expressions.spans.length
             const l_start = l_span_ok ? in.expressions.spans[le_i * 2] : op_start
@@ -70,18 +78,15 @@ export default function (in: Input): Output {
         symbol_count: in.symbols.names.length
     })
 
-    const related = loop({
-        related: [in.root_symbol],
-        pass: 0,
-        changed: true
-    }, {
-        while: p => p.changed && p.pass < 4,
+    const seeds: u32[] = match {
+        in.captured.is_not_null => [in.root_symbol, in.captured],
+        _ => [in.root_symbol]
+    }
+
+    const related = loop({ related: seeds, pass: 0, changed: true }, {
+        while: p => p.changed && p.pass <= bindings.is_local.length,
         next: p => {
-            const inner = loop({
-                sym: 0,
-                related: p.related,
-                changed: false
-            }, {
+            const inner = loop({ sym: 0, related: p.related, changed: false }, {
                 while: s => s.sym < bindings.is_local.length,
                 next: s => {
                     if (bindings.has_rhs[s.sym]) {
@@ -91,17 +96,16 @@ export default function (in: Input): Output {
 
                         const fresh_rhs = !already && rhs_id != in.op_expr_id
 
-                        if (
-                            fresh_rhs &&
-                                aliasesRelated({
-                                    expressions: in.expressions,
-                                    expr_id: rhs_id,
-                                    related: s.related,
-                                    root_field: in.root_field
-                                })
-                        ) {
-                            s.related = s.related.push(sym_u32).value
-                            s.changed = true
+                        if (fresh_rhs) {
+                            if (aliasesRelated({
+                                expressions: in.expressions,
+                                expr_id: rhs_id,
+                                related: s.related,
+                                root_field: in.root_field
+                            })) {
+                                s.related = s.related.push(sym_u32).value
+                                s.changed = true
+                            }
                         }
                     }
 
@@ -117,10 +121,7 @@ export default function (in: Input): Output {
         return: p => p.related
     })
 
-    const op_mask = exprMask({
-        expressions: in.expressions,
-        root: in.op_expr_id
-    })
+    const op_mask = exprMask({ expressions: in.expressions, root: in.op_expr_id })
 
     if (op_end.is_not_zero) {
         const excluded_branch = exclusiveMask({
@@ -130,11 +131,14 @@ export default function (in: Input): Output {
             op_expr_id: in.op_expr_id
         })
 
+        const reachable = reachableExprs(in.control, in.expressions, in.root_block)
+
         const sub = findSubsequentRef({
             symbols: in.symbols,
             expressions: in.expressions,
             in_op_subtree: op_mask,
             excluded_branch,
+            reachable,
             op_span_end: op_end,
             related,
             root_field: in.root_field
@@ -171,15 +175,18 @@ export default function (in: Input): Output {
     }
 
     const origin_reason: ConflictReason? = match {
+        in.mut_symbols.includes(in.root_symbol) => null,
         rsi >= bindings.is_local.length || !bindings.is_local[rsi] =>
             ConflictReason.BorrowedInput,
         bindings.has_rhs[rsi] => classifyReadonly({
+            mut_symbols: in.mut_symbols,
             expressions: in.expressions,
             bindings,
             expr_id: bindings.rhs[rsi],
             field: in.root_field
         }),
         bindings.is_part[rsi] => classifyReadonly({
+            mut_symbols: in.mut_symbols,
             expressions: in.expressions,
             bindings,
             expr_id: bindings.part_rhs[rsi],
@@ -203,4 +210,44 @@ export default function (in: Input): Output {
         name: "",
         span_start: zero_u64
     }
+}
+
+function reachableExprs(
+    control: Control,
+    expressions: Expressions,
+    root_block: u32
+): bool[] {
+    const count = expressions.kinds.length
+    const seed = seedFrames({ control, root_block })
+    const initial_stack: u32[] = Array.withCapacity(seed.length)
+
+    const stack = loop({ pos: 0, items: initial_stack }, {
+        while: s => s.pos < seed.length,
+        next: s => {
+            s.items = s.items.appendAssumeCapacity(seed[s.pos].expr)
+            s.pos += 1
+        },
+        return: s => s.items
+    })
+
+    return loop({ stack, mask: Array.filled(count, false) }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [rest, id_opt] = s.stack.pop()
+
+            s.stack = rest
+
+            if (id_opt.is_not_null) {
+                const idx: u64 = id_opt
+
+                if (idx < count && !s.mask[idx]) {
+                    s.mask[idx] = true
+                    const kids = children({ table: expressions, id: idx })
+
+                    s.stack = s.stack.concat(kids).value
+                }
+            }
+        },
+        return: s => s.mask
+    })
 }

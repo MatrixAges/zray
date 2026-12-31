@@ -2,19 +2,12 @@ import integers from "std:integer"
 
 import { max_u32 } from "../../const"
 
-export type Input = {
-    keys: u32[],
-    buckets: u32[],
-    key: u32
-}
+export type Input = { keys: u32[], buckets: u32[], key: u32 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return loop({
-        slot: integers.hash(in.key) % in.buckets.length,
-        found: false
-    }, {
+    return loop({ slot: integers.hash(in.key) % in.buckets.length, found: false }, {
         while: state => !state.found,
         next: state => {
             const entry = in.buckets[state.slot]

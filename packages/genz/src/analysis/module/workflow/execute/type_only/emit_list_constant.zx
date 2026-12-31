@@ -1,15 +1,15 @@
 import emitStaticList from "@/analysis/static_list/emit"
-import { commitExpressionRows } from "@/ast/builder/commit"
-import { astCounts } from "@/ast/builder/state"
-import { materializeType, Representation } from "@/ast/builder/types"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
+import { commitExpressionRows } from "@ast/builder/commit"
+import { astCounts } from "@ast/builder/state"
+import { materializeType, Representation } from "@ast/builder/types"
+import emptyForms from "@ast/expressions/forms/empty"
 
 import emitLiteral from "./emit_literal"
 
 import type { Literal } from "@/analysis/literals"
-import type { AstState } from "@/ast/builder/state"
-import type { TypeCache } from "@/ast/builder/types"
+import type { AstState } from "@ast/builder/state"
+import type { TypeCache } from "@ast/builder/types"
 
 export type Input = {
     ast: AstState,
@@ -51,11 +51,7 @@ export default function (in: Input): Output {
                 s.index += 1
             }
         },
-        return: s => ({
-            ast: s.ast,
-            values: s.values,
-            valid: s.valid
-        })
+        return: s => ({ ast: s.ast, values: s.values, valid: s.valid })
     })
 
     if (!collected.valid) {
@@ -120,19 +116,11 @@ export default function (in: Input): Output {
         state: target.ast,
         source: {
             ...emptyExpressions({}),
-            ...list.nodes.omit(
-                "array_element_type",
-                "array_values",
-                "address_of"
-            )
+            ...list.nodes.omit("array_element_type", "array_values", "address_of")
         },
         forms: {
             ...emptyForms({}),
-            ...list.nodes.pick(
-                "array_element_type",
-                "array_values",
-                "address_of"
-            )
+            ...list.nodes.pick("array_element_type", "array_values", "address_of")
         }
     })
 

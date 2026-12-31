@@ -1,4 +1,6 @@
 const std = @import("std");
+pub const max_header_count: usize = 128;
+pub const max_trailer_bytes: usize = 8192;
 
 pub const Method = enum {
     GET,
@@ -64,7 +66,23 @@ fn isTchar(b: u8) bool {
     };
 }
 
-fn isValidHeaderValue(val: []const u8) bool {
+pub fn isValidTarget(target: []const u8) bool {
+    for (target) |b| {
+        if (b < 0x21 or b >= 0x7f) return false;
+    }
+
+    return target.len != 0;
+}
+
+pub fn isValidHeaderName(name: []const u8) bool {
+    for (name) |b| {
+        if (!isTchar(b)) return false;
+    }
+
+    return name.len != 0;
+}
+
+pub fn isValidHeaderValue(val: []const u8) bool {
     for (val) |b| {
         if (b == 0 or b == '\r' or b == '\n') return false;
         if (b < 0x20 and b != '\t') return false;
@@ -109,11 +127,10 @@ pub fn parseHead(buf: []const u8, max_header_bytes: usize) HeaderError!ParsedHea
     const method = Method.parse(req_line[0..sp1]) orelse return error.BadRequest;
     const after_m = req_line[sp1 + 1 ..];
     const sp2 = std.mem.indexOfScalar(u8, after_m, ' ') orelse return error.BadRequest;
-
-    if (sp2 == 0) return error.BadRequest;
-
     const target = after_m[0..sp2];
     const version = after_m[sp2 + 1 ..];
+
+    if (!isValidTarget(target)) return error.BadRequest;
 
     var keep_alive = if (std.mem.eql(u8, version, "HTTP/1.1"))
         true
@@ -128,10 +145,16 @@ pub fn parseHead(buf: []const u8, max_header_bytes: usize) HeaderError!ParsedHea
     const query = if (q_idx) |q| target[q + 1 ..] else target[target.len..target.len];
     var content_length: ?usize = null;
     var chunked = false;
+    var seen_host = false;
+    var seen_te = false;
+    var header_count: usize = 0;
     var expect_continue = false;
     var pos = if (req_line_end < boundary) req_line_end + 2 else boundary;
 
     while (pos < boundary) {
+        if (header_count >= max_header_count) return error.HeaderTooLarge;
+
+        header_count += 1;
         const line_end = std.mem.indexOfPos(u8, buf[0..boundary], pos, "\r\n") orelse boundary;
         const line = buf[pos..line_end];
         pos = if (line_end < boundary) line_end + 2 else boundary;
@@ -139,17 +162,17 @@ pub fn parseHead(buf: []const u8, max_header_bytes: usize) HeaderError!ParsedHea
         const colon = std.mem.indexOfScalar(u8, line, ':') orelse return error.BadRequest;
         const hname = line[0..colon];
 
-        if (hname.len == 0) return error.BadRequest;
-
-        for (hname) |ch| {
-            if (!isTchar(ch)) return error.BadRequest;
-        }
+        if (!isValidHeaderName(hname)) return error.BadRequest;
 
         const hval = trimOws(line[colon + 1 ..]);
 
         if (!isValidHeaderValue(hval)) return error.BadRequest;
 
-        if (std.ascii.eqlIgnoreCase(hname, "connection")) {
+        if (std.ascii.eqlIgnoreCase(hname, "host")) {
+            if (seen_host or hval.len == 0) return error.BadRequest;
+
+            seen_host = true;
+        } else if (std.ascii.eqlIgnoreCase(hname, "connection")) {
             var tok_it = std.mem.splitScalar(u8, hval, ',');
 
             while (tok_it.next()) |raw_tok| {
@@ -176,8 +199,9 @@ pub fn parseHead(buf: []const u8, max_header_bytes: usize) HeaderError!ParsedHea
                 content_length = parsed_cl;
             }
         } else if (std.ascii.eqlIgnoreCase(hname, "transfer-encoding")) {
-            if (!std.ascii.eqlIgnoreCase(hval, "chunked")) return error.BadRequest;
+            if (seen_te or !std.ascii.eqlIgnoreCase(hval, "chunked")) return error.BadRequest;
 
+            seen_te = true;
             chunked = true;
         } else if (std.ascii.eqlIgnoreCase(hname, "content-encoding")) {
             if (hval.len > 0 and !std.ascii.eqlIgnoreCase(hval, "identity")) {
@@ -228,12 +252,14 @@ pub const ChunkedDecoder = struct {
 
     stage: Stage = .size_line,
     chunk_rem: usize = 0,
+    trailer_bytes: usize = 0,
     line_len: usize = 0,
     line_buf: [256]u8 = undefined,
     saw_cr: bool = false,
     pub fn reset(self: *ChunkedDecoder) void {
         self.stage = .size_line;
         self.chunk_rem = 0;
+        self.trailer_bytes = 0;
         self.line_len = 0;
         self.saw_cr = false;
     }
@@ -249,6 +275,12 @@ pub const ChunkedDecoder = struct {
 
         while (pos < input.len and self.stage != .done) {
             if (self.stage == .size_line or self.stage == .trailer_line) {
+                if (self.stage == .trailer_line) {
+                    self.trailer_bytes += 1;
+
+                    if (self.trailer_bytes > max_trailer_bytes) return error.InvalidChunk;
+                }
+
                 const b = input[pos];
 
                 pos += 1;

@@ -2,20 +2,14 @@ import bytes from "std:bytes"
 
 import type { Observation } from "./model"
 
-export type Input = {
-    rows: Observation[],
-    path: string
-}
+export type Input = { rows: Observation[], path: string }
 
 export type Output = Observation?
 
 export default function (in: Input): Output {
     const target = in.path.bytes
 
-    const pos = loop({
-        start: 0,
-        end: in.rows.length
-    }, {
+    const pos = loop({ start: 0, end: in.rows.length }, {
         while: span => span.start < span.end,
         next: span => {
             const row = span.start + (span.end - span.start) / 2

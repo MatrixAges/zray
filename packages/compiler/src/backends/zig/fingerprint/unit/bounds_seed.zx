@@ -1,0 +1,122 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import buildCallerIndex from "genz/analysis/bounds/caller_index"
+import collectEntryFacts from "genz/analysis/bounds/entry_facts"
+import { FactKind } from "genz/analysis/bounds/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Table as Functions } from "core/function_table/model"
+import type { Fact, PathKey } from "genz/analysis/bounds/model"
+
+export type Input = {
+    functions: Complete,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    internal_functions: bool[],
+    index: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const idx = in.index
+
+    if (idx >= in.internal_functions.length || !in.internal_functions[idx]) {
+        return []
+    }
+
+    if (idx >= in.functions.externals.length || in.functions.externals[idx].is_not_null) {
+        return []
+    }
+
+    if (idx >= in.functions.roots.length || in.functions.roots[idx].is_null) {
+        return []
+    }
+
+    const functions: Functions = in.functions.omit("files", "store_modes", "symbols")
+    const target: u32 = integers.narrow(idx)
+
+    const caller_index = buildCallerIndex({
+        functions,
+        entry_expressions: in.entry_expressions,
+        internal_functions: in.internal_functions,
+        target
+    })
+
+    if (caller_index.is_null) {
+        return []
+    }
+
+    const facts = collectEntryFacts({
+        functions,
+        entry_expressions: in.entry_expressions,
+        entry_control: in.entry_control,
+        function_index: target,
+        internal_functions: in.internal_functions,
+        caller_index
+    })
+
+    if (facts.is_empty) {
+        return []
+    }
+
+    const count: u8[][] = [bytes.encodeU64Le(facts.length)]
+
+    const parts = loop({ pos: 0, out: count }, {
+        while: s => s.pos < facts.length,
+        next: s => {
+            s.out = s.out.push(encodeFact(facts[s.pos])).value
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    return bytes.join("", parts)
+}
+
+function encodeFact(fact: Fact): u8[] {
+    const kind_tag: u8[] = [kindCode(fact.kind)]
+
+    return bytes.join(
+        "",
+        [
+            kind_tag,
+            encodeKey(fact.idx),
+            encodeKey(fact.rhs),
+            encodeKey(fact.arr),
+            bytes.encodeU64Le(fact.len)
+        ]
+    )
+}
+
+function encodeKey(key: PathKey): u8[] {
+    const header: u8[] = [key.valid ? 1 : 0, key.field_depth]
+
+    return bytes.join(
+        "",
+        [
+            header,
+            bytes.encodeU32Le(key.symbol),
+            bytes.encodeU32Le(key.field0),
+            bytes.encodeU32Le(key.field1)
+        ]
+    )
+}
+
+function kindCode(kind: FactKind): u8 {
+    return match kind {
+        FactKind.UpperBound => 1,
+        FactKind.NonEmpty => 2,
+        FactKind.Positive => 3,
+        FactKind.StaticLength => 4,
+        FactKind.LessVar => 5,
+        FactKind.LessEqLen => 6,
+        FactKind.LessConst => 7,
+        FactKind.SameLength => 8,
+        FactKind.LengthEqVar => 9,
+        FactKind.SumBound => 10,
+        FactKind.Invalidated => 11
+    }
+}

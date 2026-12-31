@@ -1,179 +1,192 @@
-import { binary, binding, constSlice, field, variable } from "@/ast/context"
-import { ExpressionsBinaryOperator, ExpressionsKind } from "@/printer/model"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    breakLoop,
+    integer,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+import { addFn, asType, callId, idents, wrapper } from "@runtime_ast/mut"
 
-import { addFn, stmtPos, whileLoop, wrapper } from "../ast"
-import makeIdents from "./make_idents"
-import rehashLoops from "./rehash_loops"
+import { ctzU32, memsetEmpty, probeInit, probeNext, truncU32 } from "../ast"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function rehash(mut s: RuntimeState, symbols: Symbols): void {
+    const ctrl_ty = wrapper(s, K.ManyPointer, symbols.u8_prim)
+    const slots_ty = wrapper(s, K.ManyPointer, symbols.u32_prim)
 
-export type Output = State
+    const ids = idents(s.context, [
+        "keys",
+        "col_cap",
+        "count",
+        "ctrl",
+        "slots",
+        "bucket_mask",
+        "gmask",
+        "i",
+        "h",
+        "tag",
+        "g",
+        "step",
+        "em",
+        "b"
+    ])
 
-export default function (in: Input): Output {
-    const entries_ty = constSlice({
-        state: in.context,
-        value: in.symbols.entry
+    const keys_id = ids[0]
+    const col_cap_id = ids[1]
+    const count_id = ids[2]
+    const ctrl_id = ids[3]
+    const slots_id = ids[4]
+    const mask_id = ids[5]
+    const gmask_id = ids[6]
+    const i_id = ids[7]
+    const h_id = ids[8]
+    const tag_id = ids[9]
+    const g_id = ids[10]
+    const step_id = ids[11]
+    const em_id = ids[12]
+    const b_id = ids[13]
+
+    const n15 = integer(s.context, 15)
+    const n128 = integer(s.context, 128)
+
+    const bcount_expr = binary(
+        s.context,
+        O.Add,
+        mask_id,
+        symbols.one
+    )
+
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        mask_id,
+        n15
+    )
+
+    const count_usize = asType(s.context, symbols.usize_prim, count_id)
+
+    const i_cond = binary(
+        s.context,
+        O.Less,
+        i_id,
+        count_usize
+    )
+
+    const i_next = binary(
+        s.context,
+        O.Add,
+        i_id,
+        symbols.one
+    )
+
+    const hash_call = callId(s.context, "slotHash", [keys_id, col_cap_id, i_id])
+    const h2_call = callId(s.context, "h2", [h_id])
+    const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
+    const match_em = callId(s.context, "matchByte", [ctrl_id, g_id, n128])
+    const ctz_em = ctzU32(s.context, symbols, em_id)
+
+    const b_expr = binary(
+        s.context,
+        O.Add,
+        g_id,
+        ctz_em
+    )
+
+    const em_nz = binary(
+        s.context,
+        O.NotEqual,
+        em_id,
+        symbols.zero
+    )
+
+    const ctrl_b = subscript(s.context, ctrl_id, b_id)
+    const slots_b = subscript(s.context, slots_id, b_id)
+    const i_trunc = truncU32(s.context, symbols, i_id)
+
+    const next_probe = probeNext(s, { step: step_id, g: g_id, gmask: gmask_id })
+
+    const hit_start = stmtPos(s)
+
+    binding(s.context, { name: "b", value: b_expr })
+    assignment(s.context, ctrl_b, tag_id)
+    assignment(s.context, slots_b, i_trunc)
+
+    breakLoop(s.context)
+
+    const hit_count = stmtPos(s) - hit_start
+
+    const probe_body_start = stmtPos(s)
+
+    binding(s.context, { name: "em", value: match_em })
+
+    branch(s.context, {
+        condition: em_nz,
+        yes_start: hit_start,
+        yes_count: hit_count,
+        no_start: next_probe.start,
+        no_count: next_probe.count
     })
 
-    const s0 = {
-        ...in,
-        context: entries_ty.state,
-        valid: in.valid && entries_ty.state.valid
-    }
+    const probe_body_count = stmtPos(s) - probe_body_start
 
-    const ctrl_ty = wrapper({
-        state: s0,
-        kind: ExpressionsKind.ManyPointer,
-        value: in.symbols.u8_prim
-    })
+    const outer_body_start = stmtPos(s)
 
-    const slots_ty = wrapper({
-        state: ctrl_ty.state,
-        kind: ExpressionsKind.ManyPointer,
-        value: in.symbols.u32_prim
-    })
+    binding(s.context, { name: "h", value: hash_call })
+    binding(s.context, { name: "tag", value: h2_call })
+    variable(s.context, { name: "g", type_expr: symbols.u32_prim, value: init_g })
 
-    const ids = makeIdents({
-        state: slots_ty.state,
-        names: [
-            "entries",
-            "ctrl",
-            "slots",
-            "bucket_mask",
-            "bcount",
-            "z",
-            "i",
-            "idx",
-            "h"
-        ]
-    })
+    variable(
+        s.context,
+        { name: "step", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
 
-    const entries_id = ids.ids[0]
-    const ctrl_id = ids.ids[1]
-    const slots_id = ids.ids[2]
-    const mask_id = ids.ids[3]
-    const bcount_id = ids.ids[4]
-    const z_id = ids.ids[5]
-    const i_id = ids.ids[6]
-    const idx_id = ids.ids[7]
-    const h_id = ids.ids[8]
+    whileLoop(
+        s.context,
+        {
+            condition: symbols.yes,
+            body_start: probe_body_start,
+            body_count: probe_body_count
+        }
+    )
 
-    const loops = rehashLoops({
-        state: ids.state,
-        entries: entries_id,
-        ctrl: ctrl_id,
-        slots: slots_id,
-        mask: mask_id,
-        bcount: bcount_id,
-        z: z_id,
-        i: i_id,
-        idx: idx_id,
-        h: h_id
-    })
+    assignment(s.context, i_id, i_next)
 
-    const bcount_val = binary({
-        state: loops.state.context,
-        operator: ExpressionsBinaryOperator.Add,
-        left: mask_id,
-        right: in.symbols.one
-    })
+    const outer_body_count = stmtPos(s) - outer_body_start
 
-    const z_cond = binary({
-        state: bcount_val.state,
-        operator: ExpressionsBinaryOperator.Less,
-        left: z_id,
-        right: bcount_id
-    })
+    const body_start = stmtPos(s)
 
-    const entries_len = field({
-        state: z_cond.state,
-        target: entries_id,
-        name: "len"
-    })
+    memsetEmpty(s.context, symbols, { ctrl: ctrl_id, bcount: bcount_expr })
+    binding(s.context, { name: "gmask", type_expr: symbols.u32_prim, value: gmask_expr })
+    variable(s.context, { name: "i", type_expr: symbols.usize_prim, value: symbols.zero })
 
-    const i_cond = binary({
-        state: entries_len.state,
-        operator: ExpressionsBinaryOperator.Less,
-        left: i_id,
-        right: entries_len.id
-    })
+    whileLoop(
+        s.context,
+        { condition: i_cond, body_start: outer_body_start, body_count: outer_body_count }
+    )
 
-    const s2 = {
-        ...loops.state,
-        context: i_cond.state,
-        valid: loops.state.valid && i_cond.state.valid
-    }
+    const body_count = stmtPos(s) - body_start
 
-    const body_start = stmtPos(s2)
-
-    const bcount_bind = binding({
-        state: s2.context,
-        name: "bcount",
-        value: bcount_val.id
-    })
-
-    const z_var = variable({
-        state: bcount_bind,
-        name: "z",
-        type_expr: in.symbols.u32_prim,
-        value: in.symbols.zero
-    })
-
-    const s3 = whileLoop({
-        state: {
-            ...s2,
-            context: z_var,
-            valid: s2.valid && z_var.valid
-        },
-        condition: z_cond.id,
-        body_start: loops.zero_start,
-        body_count: loops.zero_count
-    })
-
-    const i_var = variable({
-        state: s3.context,
-        name: "i",
-        type_expr: in.symbols.usize_prim,
-        value: in.symbols.zero
-    })
-
-    const s4 = whileLoop({
-        state: {
-            ...s3,
-            context: i_var,
-            valid: s3.valid && i_var.valid
-        },
-        condition: i_cond.id,
-        body_start: loops.fill_start,
-        body_count: loops.fill_count
-    })
-
-    return addFn({
-        state: s4,
+    addFn(s, {
         name: "rehashBuckets",
         params: [
-            {
-                name: "entries",
-                value: entries_ty.id
-            },
-            {
-                name: "ctrl",
-                value: ctrl_ty.id
-            },
-            {
-                name: "slots",
-                value: slots_ty.id
-            },
-            {
-                name: "bucket_mask",
-                value: in.symbols.u32_prim
-            }
+            { name: "keys", value: symbols.keys_ptr_ty },
+            { name: "col_cap", value: symbols.u32_prim },
+            { name: "count", value: symbols.u32_prim },
+            { name: "ctrl", value: ctrl_ty },
+            { name: "slots", value: slots_ty },
+            { name: "bucket_mask", value: symbols.u32_prim }
         ],
-        return_type: in.symbols.void_prim,
+        return_type: symbols.void_prim,
         body_start,
-        body_count: stmtPos(s4) - body_start,
+        body_count,
         exported: false
     })
 }

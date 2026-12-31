@@ -1,0 +1,13 @@
+import { none_node } from "./model"
+
+import type { VecSnap, VecTriePool } from "./model"
+
+export default function retainSnap<T>(mut pool: VecTriePool<T>, snap: VecSnap): void {
+    if (snap.root != none_node) {
+        pool.branch_rc[snap.root] += 1
+    }
+
+    if (snap.tail != none_node) {
+        pool.leaf_rc[snap.tail] += 1
+    }
+}

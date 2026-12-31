@@ -30,28 +30,30 @@ export default function (in: Input): Output {
         ExpressionKind.Length => lhs,
         ExpressionKind.Call => extra[first + 1],
         ExpressionKind.Unary => lhs,
+        ExpressionKind.MutRef => lhs,
         ExpressionKind.UnionValue => decodeOptional(rhs),
         _ => null
     }
 
     if (single.is_not_null) {
-        return {
-            found: in.index.is_zero,
-            expression: single
-        }
+        return { found: in.index.is_zero, expression: single }
     }
 
-    if (kind == ExpressionKind.Index || kind == ExpressionKind.Binary) {
+    const binary_like = match kind {
+        ExpressionKind.Index => true,
+        ExpressionKind.Binary => true,
+        ExpressionKind.MutWrite => true,
+        _ => false
+    }
+
+    if (binary_like) {
         const value = match {
             kind == ExpressionKind.Binary => extra[first + index % 2],
             index.is_zero => lhs,
             _ => rhs
         }
 
-        return {
-            found: index < 2,
-            expression: value
-        }
+        return { found: index < 2, expression: value }
     }
 
     const choice = match kind {
@@ -75,10 +77,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            found: index < 3,
-            expression: value
-        }
+        return { found: index < 3, expression: value }
     }
 
     if (kind == ExpressionKind.Transform) {

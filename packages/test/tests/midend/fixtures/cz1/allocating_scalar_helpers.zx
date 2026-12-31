@@ -1,0 +1,42 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ i: 0, total: 0 }, {
+        while: s => s.i < in,
+        next: s => {
+            const next = s.i + 1
+            const a =
+                copiedByte(s.i) + reservedLength(s.i) + filledLength(s.i) + wrapper(s.i)
+            const b = copiedByte(next) + reservedLength(next) + wrapper(next)
+
+            s.total += a + b
+            s.i = next
+        },
+        return: s => s.total
+    })
+}
+
+function copiedByte(n: u64): u64 {
+    const xs: u8[] = "abcd"
+    const snapshot = copy(xs)
+
+    return snapshot[n % snapshot.length]
+}
+
+function reservedLength(n: u64): u64 {
+    const xs: u8[] = Array.withCapacity(n)
+
+    return xs.length
+}
+
+function filledLength(n: u64): u64 {
+    const xs: u8[] = Array.filled(n, 0)
+
+    return xs.length
+}
+
+function wrapper(n: u64): u64 {
+    return filledLength(n) + 1
+}

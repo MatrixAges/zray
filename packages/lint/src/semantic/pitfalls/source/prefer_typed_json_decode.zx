@@ -1,0 +1,285 @@
+import bytes from "std:bytes"
+
+import {
+    ExprKind,
+    ImportKind,
+    Operator,
+    PatternKind,
+    StatementKind
+} from "@/syntax"
+
+import { sameText } from "../../generator/source"
+import jsonDecodeKeys from "./json_decode_keys"
+
+import type { Span } from "@/source"
+import type { ExprNode, Statement } from "@/syntax"
+import type { Output } from "@syntax/style/shortcut/model"
+import type { Context as Input } from "./model"
+
+export type Aliases = { mods: Span[], fns: Span[] }
+
+export type Binding = { var_span: Span, call_span: Span }
+
+export default function (in: Input): Output {
+    const al = jsonAliases(in)
+
+    if (al.mods.is_empty && al.fns.is_empty) {
+        return []
+    }
+
+    const empty: Output = []
+
+    return loop({ i: 0, issues: empty }, {
+        while: s => s.i < in.header.blocks.blocks.length,
+        next: s => {
+            s.issues = s.issues.concat(checkBlk(in, al, s.i)).value
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function checkBlk(ctx: Input, al: Aliases, bi: u64): Output {
+    const bl = ctx.header.blocks
+    const blk = bl.blocks[bi]
+    const empty: Output = []
+
+    if (blk.head + blk.count > bl.extra_data.length) {
+        return empty
+    }
+
+    return loop({ p: 0, out: empty }, {
+        while: t => t.p < blk.count,
+        next: t => {
+            const sr = bl.extra_data[blk.head + t.p]
+            t.p += 1
+
+            if (sr < bl.statements.length) {
+                const decl = bl.statements[sr]
+                const hit = parseBinding(ctx, decl, al)
+
+                if (hit.is_not_null) {
+                    const rest = bl.extra_data.slice(blk.head + t.p, blk.head + blk.count)
+                    const si = rest.findIndex(r => isShadowStmt(ctx, r, hit.var_span))
+
+                    const e = match {
+                        si.is_not_null => bl.statements[rest[si]].span.start,
+                        _ => blk.span.end
+                    }
+
+                    const rg: Span = { start: decl.span.end, end: e }
+                    const esc = ctx.header.expressions.nodes.some(
+                        n => isEscapeNode(
+                            ctx,
+                            n,
+                            rg,
+                            hit.var_span
+                        )
+                    )
+
+                    if (!esc && jsonDecodeKeys({ ctx, scope: rg, doc: hit.var_span })) {
+                        t.out = t.out.push({
+                            span: hit.call_span,
+                            message:
+                                "prefer-typed-json-decode: parsed JsonValue does not escape and is unpacked by static field names; use typed 'json.decode' or 'json.tryDecode' for zero-DOM single-pass decoding"
+                        }).value
+                    }
+                }
+            }
+        },
+        return: t => t.out
+    })
+}
+
+function isShadowStmt(ctx: Input, row: u64, var_span: Span): bool {
+    const s2 = ctx.header.blocks.statements[row]
+    const rb = s2.kind == StatementKind.Constant || s2.kind == StatementKind.MutBind
+
+    return rb && sameText({ source: ctx.source, a: s2.name, b: var_span })
+}
+
+function isEscapeNode(
+    ctx: Input,
+    n: ExprNode,
+    rg: Span,
+    doc: Span
+): bool {
+    const in_rg = n.span.start >= rg.start && n.span.end <= rg.end
+    const same_doc = sameText({ source: ctx.source, a: doc, b: n.span })
+    const h = in_rg && n.kind == ExprKind.Identifier && same_doc
+
+    if (!h) {
+        return false
+    }
+
+    return !ctx.header.expressions.nodes.some(p => isSafeParent(
+        ctx,
+        p,
+        n.span,
+        rg
+    ))
+}
+
+function jsonAliases(ctx: Input): Aliases {
+    const empty: Span[] = []
+    const src = ctx.source
+    const hdr = ctx.header
+
+    const found = loop({ i: 0, mods: empty, fns: empty }, {
+        while: s => s.i < hdr.imports.length,
+        next: s => {
+            const imp = hdr.imports[s.i]
+            s.i += 1
+            const p = imp.path
+            const ok_j = (
+                - imp.kind != ImportKind.TypeOnly
+                - and p.end > p.start + 2
+                - and bytes.equals(src.slice(p.start + 1, p.end - 1), "std:json")
+            )
+
+            if (ok_j && imp.first + imp.count <= hdr.import_names.length) {
+                if (imp.kind == ImportKind.Function && imp.count.is_positive) {
+                    s.mods = s.mods.push(hdr.import_names[imp.first]).value
+                } else if (imp.kind == ImportKind.Enumeration) {
+                    s.fns = loop({ k: 0, fns: s.fns }, {
+                        while: t => t.k < imp.count,
+                        next: t => {
+                            const sn = hdr.import_sources[imp.first + t.k]
+                            const nm = src.slice(sn.start, sn.end)
+
+                            if (
+                                - bytes.equals(nm, "parse")
+                                - or bytes.equals(nm, "tryParse")
+                            ) {
+                                t.fns =
+                                    t.fns.push(hdr.import_names[imp.first + t.k]).value
+                            }
+
+                            t.k += 1
+                        },
+                        return: t => t.fns
+                    })
+                }
+            }
+        }
+    })
+
+    return { mods: found.mods, fns: found.fns }
+}
+
+function parseBinding(ctx: Input, st: Statement, al: Aliases): Binding? {
+    const src = ctx.source
+    const ns = ctx.header.expressions.nodes
+    const tr = ctx.header.blocks
+    const is_c = st.kind == StatementKind.Constant
+    const is_cd = is_c || st.kind == StatementKind.Destructure
+
+    if (!is_cd || st.first >= ns.length) {
+        return null
+    }
+
+    const top = ns[st.first]
+    const wrap = top.kind == ExprKind.Capture || top.kind == ExprKind.Propagate
+    const row = wrap ? top.first : st.first
+    const ok_r = (is_c || top.kind == ExprKind.Capture) && row < ns.length
+
+    if (!ok_r || ns[row].kind != ExprKind.Call) {
+        return null
+    }
+
+    const call = ns[row]
+    const ce = ns[call.first]
+    const ft = src.slice(ce.name.start, ce.name.end)
+    const p_fn = bytes.equals(ft, "parse") || bytes.equals(ft, "tryParse")
+
+    const ok_id = match {
+        ce.kind == ExprKind.Identifier => al.fns.some(
+            a => sameText({ source: src, a, b: ce.span })
+        ),
+        _ => false
+    }
+
+    const recv_ok = (
+        - ce.kind == ExprKind.Field
+        - and ns[ce.first].kind == ExprKind.Identifier
+    )
+
+    const ok_recv = match {
+        recv_ok => al.mods.some(a => sameText({
+            source: src,
+            a,
+            b: ns[ce.first].span
+        })),
+        _ => false
+    }
+
+    const mod_hit = p_fn && ok_recv
+
+    if (!ok_id && !mod_hit) {
+        return null
+    }
+
+    if (is_c) {
+        return { var_span: st.name, call_span: call.span }
+    }
+
+    if (st.second.is_zero) {
+        return null
+    }
+
+    const pat = tr.names[st.second - 1]
+
+    if (pat.kind != PatternKind.Sequence || pat.count < 2) {
+        return null
+    }
+
+    const val = tr.names[tr.extra_data[pat.head + 1]]
+
+    if (val.kind != PatternKind.Name || src[val.span.start] == '_') {
+        return null
+    }
+
+    return { var_span: val.span, call_span: call.span }
+}
+
+function isSafeParent(
+    ctx: Input,
+    p: ExprNode,
+    sp: Span,
+    rg: Span
+): bool {
+    const ns = ctx.header.expressions.nodes
+
+    if (p.span.start < rg.start || p.span.end > rg.end) {
+        return false
+    }
+
+    if (p.kind == ExprKind.Match && p.first.is_positive) {
+        const sub = ns[p.first - 1]
+        const co = sub.kind == ExprKind.Binary && sub.operator == Operator.Coalesce
+        const targ = co ? ns[sub.first].span : sub.span
+
+        return targ.start == sp.start && targ.end == sp.end
+    }
+
+    if (p.kind == ExprKind.Field) {
+        const base = ns[p.first].span
+        const fn = ctx.source.slice(p.name.start, p.name.end)
+        const ok_fn = bytes.equals(fn, "is_null") || bytes.equals(fn, "is_not_null")
+
+        return ok_fn && base.start == sp.start && base.end == sp.end
+    }
+
+    const eq_op = p.operator == Operator.Equal || p.operator == Operator.NotEqual
+
+    if (p.kind != ExprKind.Binary || !eq_op) {
+        return false
+    }
+
+    const l = ns[p.first]
+    const r = ns[p.second]
+    const nl = l.span.start == sp.start && l.span.end == sp.end && r.kind == ExprKind.Null
+    const nr = r.span.start == sp.start && r.span.end == sp.end && l.kind == ExprKind.Null
+
+    return nl || nr
+}

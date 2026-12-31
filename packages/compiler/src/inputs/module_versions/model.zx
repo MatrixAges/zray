@@ -1,27 +1,13 @@
 import type { TextColumn } from "memory"
 import type { IndirectTextColumn } from "memory/columns"
 
-export type Prior = {
-    paths: IndirectTextColumn,
-    texts: IndirectTextColumn,
-    count: u64
-}
+export type Prior = { paths: IndirectTextColumn, texts: IndirectTextColumn, count: u64 }
 
-export type Slot = {
-    prior: Prior,
-    packages: u8[]
-}
+export type Slot = { prior: Prior, packages: u8[] }
 
-export type Current = {
-    paths: TextColumn,
-    texts: TextColumn,
-    count: u64
-}
+export type Current = { paths: TextColumn, texts: TextColumn, count: u64 }
 
-export type Snapshot = {
-    prior: Prior,
-    current: Current
-}
+export type Snapshot = { prior: Prior, current: Current }
 
 export type Probe = {
     prior?: Prior,
@@ -30,43 +16,18 @@ export type Probe = {
     packages: u8[]
 }
 
-export type Input = {
-    slots: Slot[],
-    current: Current,
-    packages: u8[]
-}
+export type Input = { slots: Slot[], current: Current, packages: u8[] }
 
-export type Selection = {
-    matched?: u64,
-    prior?: Prior,
-    before?: u8[]
-}
+export type Selection = { matched?: u64, prior?: Prior, before?: u8[] }
 
-export type Prefix = {
-    whole: bool,
-    prefix: u64
-}
+export type Prefix = { whole: bool, prefix: u64 }
 
-export type Classification = {
-    is_store: bool[],
-    store_rows: u64[],
-    regular_rows: u64[]
-}
+export type Classification = { is_store: bool[], store_rows: u64[], regular_rows: u64[] }
 
 export type Output = Prefix &
     Classification &
-    {
-        matched?: u64,
-        tail: u64[]
-    }
+    { matched?: u64, tail: u64[] }
 
-export type Cursor = {
-    prior: Prior,
-    first: u64,
-    path: string
-}
+export type Cursor = { prior: Prior, first: u64, path: string }
 
-export type Comparison = Snapshot & {
-    index: u64,
-    row: u64
-}
+export type Comparison = Snapshot & { index: u64, row: u64 }

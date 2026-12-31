@@ -1,12 +1,13 @@
 import type { Input as Bases, State as Context, Variables } from "@/ast/context"
-import type { Table as Declarations } from "@/ast/declarations/table"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
+import type { Table as Declarations } from "@ast/declarations/table"
 import type {
     State as Statements,
     ScopeColumns as Scopes,
     WhileLoopColumns as Whiles
-} from "@/ast/statements/builder"
+} from "@ast/statements/builder"
+import type { GrowthNeeds } from "./program_needs_growth"
 
 export type Loops = Scopes & Whiles
 
@@ -14,15 +15,21 @@ export enum Method {
     Reserve,
     ReserveExclusiveRaw,
     ReserveExclusive,
+    PushExclusive,
     Duplicate,
     Allocate,
     SliceType,
+    RecordCopy,
+    CopyStats,
     Renew,
     ConvertFields,
     ConvertValue,
     Convert,
     IsPlainFields,
     IsPlainData,
+    DropFields,
+    DropUnion,
+    Drop,
     CopySlice,
     CopySliceShallow,
     CopyFields,
@@ -32,11 +39,9 @@ export enum Method {
     CopyShallow
 }
 
-export type Input = {
-    bases: Bases,
-    exported: bool,
-    declaration_base: u32
-}
+export type Source = { bases: Bases, exported: bool, declaration_base: u32 }
+
+export type Input = Source & { needs: GrowthNeeds }
 
 export type Symbols = {
     element: u32,
@@ -75,21 +80,15 @@ export type Extra = {
     catch_scope_body_len: u32[]
 }
 
-export type State = {
-    source: Input,
+export type GrowthState = {
+    source: Source,
     context: Context,
     statements: Statements,
     scopes: Loops,
     fields: Fields,
     declarations: Declarations,
     extra: Extra,
-    symbols: Symbols,
     valid: bool
-}
-
-export type Node = {
-    state: State,
-    id: u32
 }
 
 export type Output = {
@@ -102,16 +101,13 @@ export type Output = {
     extra: Extra,
     valid: bool,
     uses_allocator: bool,
+    needs_mem_copy: bool,
     declaration_start: u32
 }
 
-export type Range = {
-    first: u32,
-    count: u32
-}
+export type Range = { first: u32, count: u32 }
 
 export type Renewal = {
-    state: State,
     value: u32,
     info: u32,
     path: u32,

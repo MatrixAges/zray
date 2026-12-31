@@ -17,38 +17,54 @@ export type Output = State
 export default function (in: Input): Output {
     const head = current(in.frames)
 
+    const elem_kind = row({
+        tables: { base: in.context.base, delta: in.delta },
+        id: in.result
+    }).kind
+
+    const is_type_param = (
+        - in.context.type_params.is_not_empty
+        - and elem_kind == Kind.TypeParam
+    )
+
     const scalar = in.result >= scalar_bool && in.result <= scalar_f64
 
-    if (head.vector_lanes.is_not_zero && !scalar) {
-        return fail({
-            state: in,
-            code: "type_mismatch",
-            message: "Vec element type must be a numeric or bool scalar",
-            name: head.name
-        })
+    if (!is_type_param && head.vector_lanes.is_not_zero) {
+        if (!scalar) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message: "Vec element type must be a numeric or bool scalar",
+                name: head.name
+            })
+        }
     }
 
     const atomic_elem = in.result >= scalar_bool && in.result <= scalar_i64
 
-    if (head.atomic && !atomic_elem) {
-        return fail({
-            state: in,
-            code: "type_mismatch",
-            message: "Atomic element type must be bool or an integer scalar",
-            name: head.name
-        })
+    if (!is_type_param && head.atomic) {
+        if (!atomic_elem) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message: "Atomic element type must be bool or an integer scalar",
+                name: head.name
+            })
+        }
     }
 
-    if (head.aligned_slice_align.is_not_zero && in.result == scalar_void) {
-        return fail({
-            state: in,
-            code: "type_mismatch",
-            message: "AlignedSlice element type cannot be void",
-            name: head.name
-        })
+    if (!is_type_param && head.aligned_slice_align.is_not_zero) {
+        if (in.result == scalar_void) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message: "AlignedSlice element type cannot be void",
+                name: head.name
+            })
+        }
     }
 
-    if (head.fixed_array_len.is_not_zero) {
+    if (!is_type_param && head.fixed_array_len.is_not_zero) {
         if (in.result == scalar_void) {
             return fail({
                 state: in,
@@ -57,14 +73,6 @@ export default function (in: Input): Output {
                 name: head.name
             })
         }
-
-        const elem_kind = row({
-            tables: {
-                base: in.context.base,
-                delta: in.delta
-            },
-            id: in.result
-        }).kind
 
         if (elem_kind == Kind.Task || elem_kind == Kind.PageRegion) {
             return fail({
@@ -76,14 +84,12 @@ export default function (in: Input): Output {
         }
     }
 
-    if (head.set) {
+    if (!is_type_param && head.set) {
         const valid_key = hashableKey({
-            tables: {
-                base: in.context.base,
-                delta: in.delta
-            },
+            tables: { base: in.context.base, delta: in.delta },
             id: in.result,
-            shells: in.shells.ids
+            shells: in.shells.ids,
+            allow_type_param: in.context.type_params.is_not_empty
         })
 
         if (!valid_key) {
@@ -121,10 +127,7 @@ export default function (in: Input): Output {
             second: wrapped_second,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         }
     })

@@ -1,0 +1,19 @@
+import { useState } from "std:state"
+
+import state from "./fs.state"
+import inspect from "./inspect"
+import resolve from "./resolve"
+
+import type { Stat } from "std:fs"
+
+export type Input = string
+
+export type Output = Stat
+
+export default function stat(in: Input): Output {
+    const [fs, _] = useState(state)
+
+    const path = resolve(fs, in, true)
+
+    return inspect(fs, path)
+}

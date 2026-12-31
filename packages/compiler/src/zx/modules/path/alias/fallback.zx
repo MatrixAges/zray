@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const path = in.path.bytes
     const width = module_extension.length
 
-    const missing: Output = {
-        row: null,
-        fallback: null
-    }
+    const missing: Output = { row: null, fallback: null }
 
     if (path.length < width) {
         return missing
@@ -30,25 +27,13 @@ export default function (in: Input): Output {
         return missing
     }
 
-    const fallback = index({
-        directory: encoding.sliceBytes(in.path, 0, end),
-        rx: false
-    })
+    const fallback = index({ directory: encoding.sliceBytes(in.path, 0, end), rx: false })
 
-    const row = find({
-        path: fallback,
-        index: in.index
-    })
+    const row = find({ path: fallback, index: in.index })
 
     if (row.is_null) {
-        return {
-            ...missing,
-            discarded: fallback
-        }
+        return { ...missing, discarded: fallback }
     }
 
-    return {
-        row,
-        fallback
-    }
+    return { row, fallback }
 }

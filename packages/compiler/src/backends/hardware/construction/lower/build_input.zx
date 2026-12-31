@@ -34,26 +34,20 @@ export default function (in: Input): Output {
 
     const empty_elems: u32[] = []
 
-    const init_stack: Frame[] = [
-        {
-            type_id: in.type_id,
-            path: in.path,
-            entered: false,
-            is_obj: false,
-            first: 0,
-            count: 0,
-            next: 0,
-            elems: empty_elems
-        }
-    ]
+    const init_stack: Frame[] = [{
+        type_id: in.type_id,
+        path: in.path,
+        entered: false,
+        is_obj: false,
+        first: 0,
+        count: 0,
+        next: 0,
+        elems: empty_elems
+    }]
 
     const init_results: u32[] = []
 
-    const walk = loop({
-        st: in.state,
-        stack: init_stack,
-        results: init_results
-    }, {
+    const walk = loop({ st: in.state, stack: init_stack, results: init_results }, {
         while: s => s.st.valid && s.stack.is_not_empty,
         next: s => {
             const top_idx = s.stack.length - 1
@@ -95,10 +89,7 @@ export default function (in: Input): Output {
                             count: 0
                         })
 
-                        s.st = {
-                            ...s.st,
-                            values
-                        }
+                        s.st = { ...s.st, values }
                         s.results = s.results.push(vid).value
                     } else {
                         const name = `input_${s.st.builder.inputs.length}`
@@ -118,11 +109,7 @@ export default function (in: Input): Output {
                             count: 0
                         })
 
-                        s.st = {
-                            ...s.st,
-                            builder: emitted.builder,
-                            values
-                        }
+                        s.st = { ...s.st, builder: emitted.builder, values }
                         s.results = s.results.push(vid).value
                     }
                 }
@@ -147,11 +134,7 @@ export default function (in: Input): Output {
                         _ => `${frame.path}[${frame.next}]`
                     }
 
-                    s.stack[top_idx] = {
-                        ...frame,
-                        next: frame.next + 1,
-                        elems
-                    }
+                    s.stack[top_idx] = { ...frame, next: frame.next + 1, elems }
                     s.stack = s.stack.push({
                         type_id: c_type,
                         path: c_path,
@@ -165,10 +148,7 @@ export default function (in: Input): Output {
                 } else {
                     s.stack = s.stack.pop().value
                     const first = integers.narrow(s.st.children.length)
-                    const children = loop({
-                        i: 0,
-                        arr: s.st.children
-                    }, {
+                    const children = loop({ i: 0, arr: s.st.children }, {
                         while: p => p.i < elems.length,
                         next: p => {
                             p.arr = p.arr.push(elems[p.i]).value
@@ -183,11 +163,7 @@ export default function (in: Input): Output {
                         count: integers.narrow(elems.length)
                     })
 
-                    s.st = {
-                        ...s.st,
-                        children,
-                        values
-                    }
+                    s.st = { ...s.st, children, values }
                     s.results = s.results.push(vid).value
                 }
             }
@@ -196,10 +172,7 @@ export default function (in: Input): Output {
     })
 
     if (!walk.st.valid || walk.results.is_empty) {
-        return {
-            state: walk.st,
-            value: 0
-        }
+        return { state: walk.st, value: 0 }
     }
 
     return {

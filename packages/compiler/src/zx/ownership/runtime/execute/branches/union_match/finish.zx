@@ -1,11 +1,11 @@
 import decodeOptional from "core/expression_table/decode/optional"
 
-import { rewrite } from "@/zx/ownership/facts"
-import { RewriteAction } from "@/zx/ownership/facts/rewrite"
-import { apply, drop } from "@/zx/ownership/runtime/snapshots"
-import { Action } from "@/zx/ownership/runtime/snapshots/state/model"
+import { rewrite } from "^ownership/facts"
+import { RewriteAction } from "^ownership/facts/rewrite"
+import { apply, drop } from "^runtime/snapshots"
+import { Action } from "^runtime/snapshots/state/model"
 
-import type { Frame } from "@/zx/ownership/runtime/work"
+import type { Frame } from "^runtime/work"
 import type { Machine } from "../../model"
 
 export type Input = [Machine, Frame]
@@ -35,10 +35,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const snapshots = drop({
-        stack: current.snapshots,
-        frame: frame.index
-    })
+    const snapshots = drop({ stack: current.snapshots, frame: frame.index })
 
     const combined = match {
         fallback.is_null => {
@@ -57,10 +54,7 @@ export default function (in: Input): Output {
     return {
         ...current,
         snapshots,
-        memory: {
-            ...memory,
-            forest: combined.forest
-        },
+        memory: { ...memory, forest: combined.forest },
         value: combined.fact,
         values: current.values.pop().value.pop().value
     }

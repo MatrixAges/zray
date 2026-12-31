@@ -1,0 +1,155 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import checkSame from "./check_same"
+import sameKey from "./same_key"
+import source from "./source"
+import unwrapScopes from "./unwrap_scopes"
+import { no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type ArgSlot = {
+    key: PathKey,
+    param_key: PathKey,
+    val: u32,
+    is_len: bool
+}
+
+export enum SlotAction {
+    Collect({ exprs: Expressions, aliases: Alias[], arg: u32 }),
+    Find({
+        facts: Fact[],
+        index?: FactIndex,
+        slots: ArgSlot[],
+        key: PathKey,
+        allow_same: bool
+    })
+}
+
+export type Input = SlotAction
+
+export type Output = { slots: ArgSlot[], found?: ArgSlot }
+
+export default function (in: Input): Output {
+    const empty: ArgSlot[] = []
+    const none: ArgSlot? = null
+
+    return match in {
+        SlotAction.Collect(req) => {
+            slots: collectSlots(req.exprs, req.aliases, req.arg),
+            found: none
+        },
+        SlotAction.Find(req) => { slots: empty, found: findSlot(req) }
+    }
+}
+
+function collectSlots(exprs: Expressions, aliases: Alias[], arg: u32): ArgSlot[] {
+    const u = unwrapScopes({ expressions: exprs, aliases, start: arg })
+    const ak = exprs.kinds[u.id]
+    const empty: ArgSlot[] = []
+
+    if (ak == ExpressionKind.Object || ak == ExpressionKind.Tuple) {
+        const tuple = ak == ExpressionKind.Tuple
+        const first: u64 = exprs.lhs[u.id]
+        const count: u64 = exprs.rhs[u.id]
+        const limit: u64 = count < 16 ? count : 16
+
+        return loop({ pos: 0, out: empty }, {
+            while: s => s.pos < limit,
+            next: s => {
+                const row = first + s.pos
+                const fid: u32 = tuple ? s.pos.trunc_u32 : exprs.extra[row + 1]
+                const fval = exprs.extra[tuple ? row : row + 1 + count]
+                const src = source({ expressions: exprs, aliases: u.aliases, id: fval })
+
+                s.out = s.out.push({
+                    key: src.key,
+                    param_key: {
+                        valid: true,
+                        symbol: 0,
+                        field_depth: 1,
+                        field0: fid,
+                        field1: 0
+                    },
+                    val: src.value,
+                    is_len: exprs.kinds[src.value] == ExpressionKind.Length
+                }).value
+                s.pos += 1
+            },
+            return: s => s.out
+        })
+    }
+
+    const src = source({ expressions: exprs, aliases: u.aliases, id: u.id })
+
+    return [{
+        key: src.key,
+        param_key: {
+            valid: true,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        },
+        val: src.value,
+        is_len: exprs.kinds[src.value] == ExpressionKind.Length
+    }]
+}
+
+function findSlot(req: {
+    facts: Fact[],
+    index?: FactIndex,
+    slots: ArgSlot[],
+    key: PathKey,
+    allow_same: bool
+}): ArgSlot? {
+    const none: ArgSlot? = null
+
+    if (!req.key.valid) {
+        return none
+    }
+
+    const direct = loop({ pos: 0, found: none }, {
+        while: s => s.found.is_null && s.pos < req.slots.length,
+        next: s => {
+            if (sameKey({
+                a: req.slots[s.pos].key,
+                b: req.key
+            })) {
+                s.found = req.slots[s.pos]
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+
+    if (direct.is_not_null || !req.allow_same) {
+        return direct
+    }
+
+    return loop({ pos: 0, found: none }, {
+        while: s => s.found.is_null && s.pos < req.slots.length,
+        next: s => {
+            const cand = req.slots[s.pos]
+
+            if (cand.key.valid) {
+                const same_pos = checkSame({
+                    facts: req.facts,
+                    index: req.index,
+                    a: req.key,
+                    b: cand.key
+                })
+
+                if (same_pos != no_fact) {
+                    s.found = cand
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}

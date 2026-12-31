@@ -5,10 +5,7 @@ import value from "./value"
 
 import type { Input as Layout } from "./model"
 
-export type Input = {
-    input: Layout,
-    allowed: bool[]
-}
+export type Input = { input: Layout, allowed: bool[] }
 
 export type Output = bool[]
 
@@ -24,26 +21,38 @@ export default function (in: Input): Output {
         while: current => current.index < current.input.expressions.kinds.length,
         next: current => {
             const index = current.index
-            const allowed = !current.input.deep || (supported({
-                types: current.input.types,
-                id: current.input.expressions.types[index]
-            }) && operation({
-                input: current.input,
-                index
-            }))
-            const observed = current.input.boundary.is_not_null && observes({
-                types: current.input.types,
-                table: current.input.expressions,
-                index,
-                root: current.input.boundary.type_id
-            })
+            const allowed = match current.input.deep {
+                false => true,
+                _ => match supported({
+                    types: current.input.types,
+                    id: current.input.expressions.types[index]
+                }) {
+                    true => operation({ input: current.input, index }),
+                    _ => false
+                }
+            }
 
-            current.safe = current.safe.push(allowed && !observed && value({
-                table: current.input.expressions,
-                allowed: current.allowed,
-                safe: current.safe,
-                index
-            })).value
+            const observed = match {
+                current.input.boundary.is_not_null => observes({
+                    types: current.input.types,
+                    table: current.input.expressions,
+                    index,
+                    root: current.input.boundary.type_id
+                }),
+                _ => false
+            }
+
+            const safe = match allowed && !observed {
+                true => value({
+                    table: current.input.expressions,
+                    allowed: current.allowed,
+                    safe: current.safe,
+                    index
+                }),
+                _ => false
+            }
+
+            current.safe = current.safe.push(safe).value
             current.index += 1
         },
         return: state => state.safe

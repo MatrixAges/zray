@@ -3,14 +3,7 @@
 
     <Args in={Shards.Input} out={Shards.Output} />
 
-    <Call
-        fn="root_files"
-        in={{
-            head: $in.head,
-            functions: $in.functions,
-            partitions: $in.partitions
-        }}
-    />
+    <Call fn="root_files" in={$in.pick("head", "functions")} />
 
     <Call
         module="prepare"
@@ -53,10 +46,7 @@
             <If on={$ctx.finish.is_not_null}>
                 <Call
                     fn="combine"
-                    in={[
-                        $ctx.finish,
-                        $ctx.batch.files
-                    ]}
+                    in={[$ctx.finish, $ctx.batch.files]}
                 />
 
                 <Return value={$ctx.combine} />

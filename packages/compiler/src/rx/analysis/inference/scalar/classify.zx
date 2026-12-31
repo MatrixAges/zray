@@ -1,6 +1,6 @@
 import { BinaryOperator } from "core/expression_table/kinds"
 
-import { classify } from "@/zx/analysis/analyzer/expressions/operators"
+import { classify } from "@zx_analysis/analyzer/expressions/operators"
 
 import { Form } from "../operators/model"
 import domain from "./domain"
@@ -8,11 +8,7 @@ import { Domain } from "./model"
 
 export type Input = BinaryOperator
 
-export type Output = {
-    form: Form,
-    allowed?: u64,
-    use_hint: bool
-}
+export type Output = { form: Form, allowed?: u64, use_hint: bool }
 
 export default function (in: Input): Output {
     const facts = classify(in)
@@ -29,9 +25,5 @@ export default function (in: Input): Output {
     const allowed: u64? = numeric && !facts.equality ? domain(Domain.Numeric) : null
     const use_hint = form == Form.Arithmetic || form == Form.Coalesce
 
-    return {
-        form,
-        allowed,
-        use_hint
-    }
+    return { form, allowed, use_hint }
 }

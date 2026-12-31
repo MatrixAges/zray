@@ -23,69 +23,35 @@ export default function (in: Input): Output {
     const offset = in.control.location.offset
 
     if (offset == in.source.length) {
-        return fail({
-            state: in,
-            message: missing_closing_tag
-        })
+        return fail({ state: in, message: missing_closing_tag })
     }
 
-    if (starts({
-        source: in.source,
-        offset,
-        text: xml_close_start
-    })) {
+    if (starts({ source: in.source, offset, text: xml_close_start })) {
         return close(in)
     }
 
-    if (starts({
-        source: in.source,
-        offset,
-        text: xml_comment_start
-    })) {
-        const parsed = comment({
-            source: in.source,
-            offset
-        })
+    if (starts({ source: in.source, offset, text: xml_comment_start })) {
+        const parsed = comment({ source: in.source, offset })
 
-        const state = advance({
-            state: in,
-            count: parsed.end - offset
-        })
+        const state = advance({ state: in, count: parsed.end - offset })
 
         return match {
             parsed.message == no_diagnostic => state,
-            _ => fail({
-                state,
-                message: parsed.message
-            })
+            _ => fail({ state, message: parsed.message })
         }
     }
 
-    if (starts({
-        source: in.source,
-        offset,
-        text: xml_cdata_start
-    })) {
+    if (starts({ source: in.source, offset, text: xml_cdata_start })) {
         return start({
-            state: advance({
-                state: in,
-                count: xml_cdata_start.length
-            }),
+            state: advance({ state: in, count: xml_cdata_start.length }),
             kind: ValueKind.Cdata,
             terminator: 0
         })
     }
 
     if (in.source[offset] == ascii_less_than) {
-        return transition({
-            state: in,
-            phase: Phase.Open
-        })
+        return transition({ state: in, phase: Phase.Open })
     }
 
-    return start({
-        state: in,
-        kind: ValueKind.Text,
-        terminator: ascii_less_than
-    })
+    return start({ state: in, kind: ValueKind.Text, terminator: ascii_less_than })
 }

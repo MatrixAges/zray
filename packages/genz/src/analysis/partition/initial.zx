@@ -6,17 +6,18 @@ export default function (in: Input): Output {
     const bytes: u64[] = []
     const empty: u32[] = []
     const count: u64 = in.partitions
+    const zero: u64 = 0
 
     return loop({
         used,
         members,
         bytes,
-        owners: in.roots.map(root => 0).value,
+        owners: Array.filled(in.roots.length, zero),
         index: 0
     }, {
         while: state => state.index < count,
         next: state => {
-            const seen = in.sizes.map(size => false).value
+            const seen: bool[] = Array.filled(in.sizes.length, false)
 
             state.used = state.used.push(seen).value
             state.members = state.members.push(empty).value

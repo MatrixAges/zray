@@ -26,11 +26,7 @@ export default function (in: Input): Output {
         declared: false
     }
 
-    return loop({
-        row,
-        root: 0,
-        plan: pending
-    }, {
+    return loop({ row, root: 0, plan: pending }, {
         while: state => state.row < end && state.plan.route == SequenceRoute.Wait,
         next: state => {
             const row = state.row
@@ -41,16 +37,9 @@ export default function (in: Input): Output {
             const root: u64 = parent
 
             if (request.graph.kinds[root] != Kind.Sequence) {
-                const shape = describe({
-                    graph: request.graph,
-                    root
-                })
+                const shape = describe({ graph: request.graph, root })
                 const count = request.elements[row].length
-                const route = sequence({
-                    kind: shape.kind,
-                    length: shape.length,
-                    count
-                })
+                const route = sequence({ kind: shape.kind, length: shape.length, count })
 
                 const registered = assigned({
                     request,
@@ -86,11 +75,7 @@ export default function (in: Input): Output {
                 _ => request.graph.members[state.root].map(item => item).value
             }
 
-            return {
-                row,
-                plan,
-                targets
-            }
+            return { row, plan, targets }
         }
     })
 }

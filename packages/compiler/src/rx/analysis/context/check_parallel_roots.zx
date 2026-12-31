@@ -1,12 +1,8 @@
 import strings from "std:string"
 
-import { Kind } from "@/rx/analysis/project/flow/traversal"
+import { Kind } from "^analysis/project/flow/traversal"
 
-export type BranchStores = {
-    paths: string[],
-    readable: bool[],
-    writable: bool[]
-}
+export type BranchStores = { paths: string[], readable: bool[], writable: bool[] }
 
 export type Input = {
     in_transaction: bool,
@@ -49,22 +45,19 @@ export default function (in: Input): Output {
     }
 
     if (over_limit && has_stores) {
-        return fail(in, {
-            index: 128,
-            is_contract: true,
-            message: "Parallel branch count exceeds MAX_READER_SLOTS (128)"
-        })
+        return fail(
+            in,
+            {
+                index: 128,
+                is_contract: true,
+                message: "Parallel branch count exceeds MAX_READER_SLOTS (128)"
+            }
+        )
     }
 
-    const empty: {
-        reads: string[],
-        writes: string[]
-    }[] = []
+    const empty: { reads: string[], writes: string[] }[] = []
 
-    const branch_roots = loop({
-        pos: 0,
-        items: empty
-    }, {
+    const branch_roots = loop({ pos: 0, items: empty }, {
         while: st => st.pos < in.branches.length,
         next: st => {
             st.items = st.items.push(collectRoots(in.branches[st.pos])).value
@@ -76,10 +69,7 @@ export default function (in: Input): Output {
     if (in.in_transaction) {
         const empty_tx: u64? = null
 
-        const tx_fail = loop({
-            pos: 0,
-            found: empty_tx
-        }, {
+        const tx_fail = loop({ pos: 0, found: empty_tx }, {
             while: st => st.found.is_null && st.pos < branch_roots.length,
             next: st => {
                 if (branch_roots[st.pos].writes.is_not_empty) {
@@ -92,19 +82,18 @@ export default function (in: Input): Output {
         })
 
         if (tx_fail.is_not_null) {
-            return fail(in, {
-                index: tx_fail,
-                is_contract: false,
-                message: "Parallel branches cannot write State inside <Transaction>"
-            })
+            return fail(
+                in,
+                {
+                    index: tx_fail,
+                    is_contract: false,
+                    message: "Parallel branches cannot write State inside <Transaction>"
+                }
+            )
         }
     }
 
-    return loop({
-        i: 0,
-        j: 1,
-        result: ok_result
-    }, {
+    return loop({ i: 0, j: 1, result: ok_result }, {
         while: st => st.result.ok && st.i + 1 < branch_roots.length,
         next: st => {
             if (st.j >= branch_roots.length) {
@@ -115,22 +104,28 @@ export default function (in: Input): Output {
                 const right = branch_roots[st.j]
 
                 if (hasOverlap(left.writes, right.writes)) {
-                    st.result = fail(in, {
-                        index: st.j,
-                        is_contract: true,
-                        message:
-                            "Parallel branches cannot concurrently write the same State root slice"
-                    })
+                    st.result = fail(
+                        in,
+                        {
+                            index: st.j,
+                            is_contract: true,
+                            message:
+                                "Parallel branches cannot concurrently write the same State root slice"
+                        }
+                    )
                 } else if (
-                    hasOverlap(left.writes, right.reads) ||
-                        hasOverlap(right.writes, left.reads)
+                    - hasOverlap(left.writes, right.reads)
+                    - or hasOverlap(right.writes, left.reads)
                 ) {
-                    st.result = fail(in, {
-                        index: st.j,
-                        is_contract: true,
-                        message:
-                            "Parallel branches cannot concurrently read and write the same State root slice"
-                    })
+                    st.result = fail(
+                        in,
+                        {
+                            index: st.j,
+                            is_contract: true,
+                            message:
+                                "Parallel branches cannot concurrently read and write the same State root slice"
+                        }
+                    )
                 } else {
                     st.j += 1
                 }
@@ -140,69 +135,29 @@ export default function (in: Input): Output {
     })
 }
 
-function collectRoots(branch: BranchStores): {
-    reads: string[],
-    writes: string[]
-} {
+function collectRoots(branch: BranchStores): { reads: string[], writes: string[] } {
     const empty_reads: string[] = []
     const empty_writes: string[] = []
 
-    return loop({
-        pos: 0,
-        reads: empty_reads,
-        writes: empty_writes
-    }, {
+    return loop({ pos: 0, reads: empty_reads, writes: empty_writes }, {
         while: st => st.pos < branch.paths.length,
         next: st => {
-            const next_acc = collectSlot({
-                path: branch.paths[st.pos],
-                readable: branch.readable[st.pos],
-                writable: branch.writable[st.pos],
-                reads: st.reads,
-                writes: st.writes
-            })
+            const path = branch.paths[st.pos]
 
-            st.reads = next_acc.reads
-            st.writes = next_acc.writes
+            if (!strings.startsWith(path, "$lref.")) {
+                if (branch.readable[st.pos] && !st.reads.includes(path)) {
+                    st.reads = st.reads.push(path).value
+                }
+
+                if (branch.writable[st.pos] && !st.writes.includes(path)) {
+                    st.writes = st.writes.push(path).value
+                }
+            }
+
             st.pos += 1
         },
         return: st => ({ reads: st.reads, writes: st.writes })
     })
-}
-
-function collectSlot(req: {
-    path: string,
-    readable: bool,
-    writable: bool,
-    reads: string[],
-    writes: string[]
-}): {
-    reads: string[],
-    writes: string[]
-} {
-    if (strings.startsWith(req.path, "$lref.")) {
-        return {
-            reads: req.reads,
-            writes: req.writes
-        }
-    }
-
-    const key = req.path
-
-    const next_reads = match {
-        req.readable && !req.reads.includes(key) => copy(req.reads).push(key).value,
-        _ => req.reads
-    }
-
-    const next_writes = match {
-        req.writable && !req.writes.includes(key) => copy(req.writes).push(key).value,
-        _ => req.writes
-    }
-
-    return {
-        reads: next_reads,
-        writes: next_writes
-    }
 }
 
 function hasOverlap(left: string[], right: string[]): bool {

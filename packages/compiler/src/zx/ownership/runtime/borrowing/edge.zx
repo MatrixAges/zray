@@ -11,10 +11,7 @@ export type Input = {
     permanent: bool
 }
 
-export type Output = {
-    found: bool,
-    expression: u64
-}
+export type Output = { found: bool, expression: u64 }
 
 export default function (in: Input): Output {
     const { expressions, index, permanent } = in
@@ -114,9 +111,11 @@ export default function (in: Input): Output {
         const operation = decodeTransformKind(extra[first])
         const initial = decodeOptional(extra[first + 3])
 
-        const valid_operation = operation == TransformKind.Map ||
-            operation == TransformKind.Reduce ||
-            operation == TransformKind.ParallelMap
+        const valid_operation = (
+            - operation == TransformKind.Map
+            - or operation == TransformKind.Reduce
+            - or operation == TransformKind.ParallelMap
+        )
 
         const found = (
             - index == 1
@@ -124,17 +123,11 @@ export default function (in: Input): Output {
             - and (valid_operation)
         )
 
-        return {
-            found,
-            expression: initial.is_not_null ? initial : 0
-        }
+        return { found, expression: initial.is_not_null ? initial : 0 }
     }
 
     if (index.is_not_zero) {
-        return {
-            found: false,
-            expression: 0
-        }
+        return { found: false, expression: 0 }
     }
 
     const operand: u32? = match kind {
@@ -146,6 +139,8 @@ export default function (in: Input): Output {
         ExpressionKind.Some => lhs,
         ExpressionKind.Capture => lhs,
         ExpressionKind.OptionalValue => lhs,
+        ExpressionKind.MutRef => lhs,
+        ExpressionKind.MutProject => extra[first],
         ExpressionKind.UnionValue => decodeOptional(rhs),
         ExpressionKind.Call => match {
             permanent => extra[first + 1],
@@ -154,8 +149,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        found: operand.is_not_null,
-        expression: operand.is_not_null ? operand : 0
-    }
+    return { found: operand.is_not_null, expression: operand.is_not_null ? operand : 0 }
 }

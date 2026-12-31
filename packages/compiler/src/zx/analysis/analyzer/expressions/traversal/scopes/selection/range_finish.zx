@@ -1,9 +1,9 @@
 import appendScope from "core/expression_table/append/scope"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { reference } from "@/zx/analysis/analyzer/collections/building"
-import { reusable } from "@/zx/analysis/analyzer/expressions/selection"
-import { bindSubject, rangeCondition } from "@/zx/analysis/analyzer/statements/selection"
+import { reference } from "^analyzer/collections/building"
+import { bindSubject, rangeCondition } from "^analyzer/statements/selection"
+import { reusable } from "^expressions/selection"
 
 import conditional from "../../matching/conditional"
 import { Phase } from "../../model"
@@ -11,10 +11,7 @@ import joinState from "../join_state"
 
 import type { Work } from "../../model"
 
-export type Input = {
-    work: Work,
-    fallback: u32
-}
+export type Input = { work: Work, fallback: u32 }
 
 export type Output = Work
 
@@ -26,14 +23,18 @@ export default function (in: Input): Output {
     const subj_type = work.state.local.expressions.types[subj_idx]
     const subj_kind = work.state.local.expressions.kinds[subj_idx]
 
-    const literal_int =
-        subj_kind == ExpressionKind.Integer ||
-        subj_kind == ExpressionKind.NegativeInteger
+    const literal_int = (
+        - subj_kind == ExpressionKind.Integer
+        - or subj_kind == ExpressionKind.NegativeInteger
+    )
 
-    const can_reuse = literal_int || reusable({
-        expressions: work.state.local.expressions,
-        value: frame.subject
-    })
+    const can_reuse = match {
+        literal_int => true,
+        _ => reusable({
+            expressions: work.state.local.expressions,
+            value: frame.subject
+        })
+    }
 
     const bound = bindSubject({
         state: work.state,
@@ -60,15 +61,8 @@ export default function (in: Input): Output {
         while: s => s.index < s.conditions.length,
         next: s => {
             const subj_ref = match {
-                s.can_reuse => {
-                    state: s.state,
-                    value: s.subject
-                },
-                _ => reference({
-                    state: s.state,
-                    symbol: s.sym,
-                    span: s.span
-                })
+                s.can_reuse => { state: s.state, value: s.subject },
+                _ => reference({ state: s.state, symbol: s.sym, span: s.span })
             }
 
             const cond = rangeCondition({
@@ -80,10 +74,7 @@ export default function (in: Input): Output {
                 span: s.span
             })
 
-            s.state = {
-                ...subj_ref.state,
-                local.expressions: cond.table
-            }
+            s.state = { ...subj_ref.state, local.expressions: cond.table }
             s.built = s.built.push(cond.id).value
             s.index += 1
         }
@@ -102,17 +93,10 @@ export default function (in: Input): Output {
     })
 
     const final_expr = match {
-        can_reuse => {
-            table: chained.table,
-            id: chained.id
-        },
+        can_reuse => { table: chained.table, id: chained.id },
         _ => appendScope({
             table: chained.table,
-            metadata: {
-                type_id: scope_type,
-                span_start: span.start,
-                span_end: span.end
-            },
+            metadata: { type_id: scope_type, span_start: span.start, span_end: span.end },
             result: chained.id,
             symbols: [bound.symbol],
             values: [frame.subject],
@@ -122,10 +106,7 @@ export default function (in: Input): Output {
 
     const advanced = joinState({
         scopes: work.scopes,
-        local: {
-            ...conds.state.local,
-            expressions: final_expr.table
-        },
+        local: { ...conds.state.local, expressions: final_expr.table },
         value: final_expr.id,
         span
     })

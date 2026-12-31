@@ -1,0 +1,248 @@
+import { binaryOperator, unaryOperator } from "core/expression_table/decode"
+import {
+    BinaryOperator,
+    ExpressionKind as Kind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { irPeel, matchResultArms, PeelQuery } from "@/analysis/ir"
+
+import birthHelper from "./exclusive_mut_birth_match"
+import { BirthHelperQuery as BH } from "./exclusive_mut_birth_match"
+import hoistableCow from "./hoistable_cow"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Frame } from "./exclusive_mut_birth_match"
+import type { BodyMemo } from "./mut_memo"
+
+export type { Frame } from "./exclusive_mut_birth_match"
+
+export type Graph = [Functions, [Expressions?, Control?]]
+
+export type Input = { graph: Graph, frame: Frame }
+
+export type Output = Frame[]?
+
+export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
+    const [fns, entry] = req.graph
+
+    const c = req.frame
+
+    const [owner, d] = c.site
+    const { expr, path, same_sym: ssym, same_path: spath } = c
+
+    const t: Expressions? = owner.is_not_null ? fns.expressions[owner] : entry.value
+    const ctrl: Control? = owner.is_not_null ? fns.control[owner] : entry.part
+    const bad: Frame[]? = null
+
+    if (t.is_null) {
+        return bad
+    }
+
+    const n = t.kinds.length
+    const bad_arg = d > 12 || expr >= n || path.length > 3
+
+    if (bad_arg) {
+        return bad
+    }
+
+    const u0 = irPeel(PeelQuery.ScopeResult({ table: t, raw_id: expr })).node
+    const u = irPeel(PeelQuery.CaptureRef({ table: t, ctrl, raw_id: u0 })).node
+
+    if (u >= n) {
+        return bad
+    }
+
+    const k = t.kinds[u]
+    const lhs = t.lhs[u]
+    const empty: Frame[] = []
+    const none: u32? = null
+    const ep: u32[] = []
+    const ns: [u32?, u32] = c.site
+    const step_site: [u32?, u32] = [owner, d + 1]
+    const keep_info: [u32[], u32?, u32[]] = [path, ssym, spath]
+    const reset_info: [u32[], u32?, u32[]] = [path, none, ep]
+
+    const hc_ctx = {
+        table: t,
+        control: ctrl,
+        functions: fns,
+        owner,
+        allow_zero_writes: true,
+        ignore_capture: true
+    }
+
+    if (k == Kind.TupleField && t.rhs[u].is_zero) {
+        return [mkFrame(c.site, lhs, keep_info)]
+    }
+
+    if (ssym.is_not_null) {
+        const sq = BH.MatchesSame({ table: t, u, spec: [ssym, path, spath] })
+
+        if (birthHelper(sq).matched) {
+            return empty
+        }
+    }
+
+    if (k == Kind.Reference) {
+        if (!hoistableCow(mut memo, { ...hc_ctx, sym: lhs, field_path: path })) {
+            return bad
+        }
+
+        const lb = cowCall(CowQuery.LookupBinding({ table: t, ctrl, sym: lhs }))
+        const fexpr = lb.found_expr
+        const dpos = lb.destructure_pos
+
+        if (fexpr.is_not_null) {
+            if (dpos.is_null) {
+                return [mkFrame(ns, fexpr, keep_info)]
+            }
+
+            const dv_u = irPeel(PeelQuery.ScopeResult({ table: t, raw_id: fexpr })).node
+
+            if (dv_u >= n) {
+                return bad
+            }
+
+            const dk = t.kinds[dv_u]
+            const t_idx: u64 = t.lhs[dv_u] + dpos
+            const ok_lo = dk == Kind.ListOperation && dpos.is_zero
+            const in_t = dpos < t.rhs[dv_u] && t_idx < t.extra.length
+            const ok_t = dk == Kind.Tuple && in_t
+            const other_ok = dk != Kind.ListOperation && dk != Kind.Tuple
+
+            return match {
+                ok_lo => [mkFrame(ns, dv_u, keep_info)],
+                ok_t => [mkFrame(ns, t.extra[t_idx], keep_info)],
+                other_ok && path.length < 3 =>
+                    [mkFrame(ns, dv_u, [[dpos].concat(path).value, ssym, spath])],
+                _ => bad
+            }
+        }
+
+        const iq = BH.IterPair({ table: t, who: [step_site, lhs], path })
+        const pair = birthHelper(iq).frames
+
+        return pair.is_not_empty ? pair : bad
+    }
+
+    if (k == Kind.Iteration) {
+        const ib: u64 = lhs
+
+        if (ib + 5 >= t.extra.length) {
+            return bad
+        }
+
+        const ip = t.extra[ib + 2]
+
+        if (!hoistableCow(mut memo, { ...hc_ctx, sym: ip, field_path: path })) {
+            return bad
+        }
+
+        return [
+            mkFrame(step_site, t.extra[ib], reset_info),
+            mkFrame(step_site, t.extra[ib + 5], [path, ip, path])
+        ]
+    }
+
+    if (k == Kind.Call) {
+        const cid = t.extra[lhs]
+        const ok_ec = cid < fns.expressions.length && cid < fns.control.length
+        const bad_c = !ok_ec || cid >= fns.externals.length
+
+        if (bad_c || fns.externals[cid].is_not_null) {
+            return bad
+        }
+
+        const rs = fns.control[cid].results
+        const co: u32? = cid
+
+        return loop({ j: 0, ok: rs.is_not_empty, out: empty }, {
+            while: r => r.ok && r.j < rs.length,
+            next: r => {
+                const rv = rs[r.j]
+
+                if (rv.is_null) {
+                    r.ok = false
+                } else {
+                    r.out = r.out.push(mkFrame([co, d + 1], rv, reset_info)).value
+                }
+
+                r.j += 1
+            },
+            return: r => r.ok ? r.out : bad
+        })
+    }
+
+    const arms = matchResultArms({ table: t, row: u })
+
+    if (arms.is_not_null) {
+        return arms.map(arm => mkFrame(ns, arm, keep_info)).value
+    }
+
+    if (k == Kind.Field) {
+        if (path.length >= 3) {
+            return bad
+        }
+
+        const nf = [t.rhs[u]].concat(path).value
+
+        return [mkFrame(ns, lhs, [nf, ssym, spath])]
+    }
+
+    if (path.is_not_empty) {
+        if (k != Kind.Object) {
+            return bad
+        }
+
+        const field = path[0]
+        const fv = irPeel(PeelQuery.ObjField({ table: t, row: u, field })).opt_u32
+
+        if (fv.is_not_null) {
+            return [mkFrame(ns, fv, [path.tail, ssym, spath])]
+        }
+
+        const sid = irPeel(PeelQuery.SingleSpread({ table: t, row: u })).opt_u32
+
+        if (sid.is_not_null) {
+            return [mkFrame(ns, sid, keep_info)]
+        }
+
+        return bad
+    }
+
+    const ok_empty: Frame[]? = empty
+    const lf: u64 = lhs
+    const r = t.rhs[u]
+    const uop = k == Kind.Unary ? unaryOperator(r) : UnaryOperator.Not
+    const ok_u = uop == UnaryOperator.ArrayWithCapacity || uop == UnaryOperator.Copy
+    const is_lo = k == Kind.ListOperation && lf < t.extra.length
+    const raw_op: u32 = is_lo ? t.extra[lf] : 0
+    const ok_op = is_lo && irPeel(PeelQuery.PreservingListOp({ raw: raw_op })).flag
+
+    return match k {
+        Kind.List => r.is_zero ? ok_empty : bad,
+        Kind.Binary => binaryOperator(r) == BinaryOperator.ArrayFilled ? ok_empty : bad,
+        Kind.Unary => ok_u ? ok_empty : bad,
+        Kind.ListUpdate => [mkFrame(c.site, r, keep_info)],
+        Kind.ListOperation => match ok_op {
+            true => [mkFrame(c.site, t.extra[lf + 1], keep_info)],
+            _ => bad
+        },
+        _ => bad
+    }
+}
+
+function mkFrame(site: [u32?, u32], expr: u32, info: [u32[], u32?, u32[]]): Frame {
+    return {
+        site,
+        expr,
+        path: copy(info.first),
+        same_sym: info.second,
+        same_path: copy(info.third)
+    }
+}

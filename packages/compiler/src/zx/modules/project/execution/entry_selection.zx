@@ -4,25 +4,14 @@ import { recursive } from "../../forward_entry"
 import type { FunctionBodyRow } from "memory/columns"
 import type { LinkedFunctions } from "./model"
 
-export type Input = {
-    file: string,
-    row: u32,
-    functions: LinkedFunctions
-}
+export type Input = { file: string, row: u32, functions: LinkedFunctions }
 
-export type Output = {
-    body: FunctionBodyRow,
-    native: bool,
-    forward?: u32
-}
+export type Output = { body: FunctionBodyRow, native: bool, forward?: u32 }
 
 export default function (in: Input): Output {
     const { file, row, functions } = in
 
-    const body = read({
-        functions: functions.omit("externals"),
-        id: row
-    })
+    const body = read({ functions: functions.omit("externals"), id: row })
 
     const native = functions.externals[row].is_not_null
 
@@ -40,6 +29,7 @@ export default function (in: Input): Output {
             input_types: body.input_type,
             output_types: body.output_type,
             ownership: body.ownership,
+            mut_masks: body.mut_mask,
             store_modes: body.store_mode,
             contracts: body.contracts,
             symbols: body.symbols,

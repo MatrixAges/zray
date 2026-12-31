@@ -8,10 +8,7 @@ export type Input = {
     expression: bool
 }
 
-export type Output = {
-    typed: bool,
-    value?: u64
-}
+export type Output = { typed: bool, value?: u64 }
 
 export default function (in: Input): Output {
     const { element, field, value, expression } = in
@@ -28,13 +25,7 @@ export default function (in: Input): Output {
     }
 
     if (is_int) {
-        return {
-            typed: true,
-            value: parseU32({
-                raw: value,
-                expression
-            })
-        }
+        return { typed: true, value: parseU32({ raw: value, expression }) }
     }
 
     const is_enum = match element {
@@ -44,17 +35,8 @@ export default function (in: Input): Output {
     }
 
     if (is_enum) {
-        return {
-            typed: true,
-            value: parseEnum({
-                field,
-                value
-            })
-        }
+        return { typed: true, value: parseEnum({ field, value }) }
     }
 
-    return {
-        typed: false,
-        value: null
-    }
+    return { typed: false, value: null }
 }

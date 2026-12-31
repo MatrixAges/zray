@@ -2,10 +2,7 @@ import integers from "std:integer"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    table: Table,
-    scalar_count: u64
-}
+export type Input = { table: Table, scalar_count: u64 }
 
 export type Output = Table
 
@@ -41,9 +38,7 @@ export default function (in: Input): Output {
                 ...current.table,
                 kinds: current.table.kinds.push(current.scalar).value,
                 first:
-                    current.table.first.push(integers.narrow(
-                        current.index
-                    )).value,
+                    current.table.first.push(integers.narrow(current.index)).value,
                 second: current.table.second.push(current.zero).value,
                 labels: current.table.labels.push("").value
             }

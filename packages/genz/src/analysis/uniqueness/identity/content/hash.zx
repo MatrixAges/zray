@@ -21,33 +21,20 @@ export default function (in: Input): Output {
     }
 
     if (known.is_not_null && shared.is_not_null) {
-        return combine([
-            shared,
-            known
-        ])
+        return combine([shared, known])
     }
 
-    const body = source({
-        program: in.program,
-        index: in.index
-    })
+    const body = source({ program: in.program, index: in.index })
 
     const digest = assemble([
         symbols(body),
         expressions(body),
-        block({
-            control: body.control,
-            first: body.first,
-            count: body.count
-        }),
+        block({ control: body.control, first: body.first, count: body.count }),
         signature(body)
     ])
 
     if (shared.is_not_null) {
-        return combine([
-            shared,
-            digest
-        ])
+        return combine([shared, digest])
     }
 
     return digest

@@ -1,48 +1,25 @@
-import { call, identifier } from "@/ast/context"
-import { result } from "@/ast/statements/builder"
+import { call, identifier } from "@/ast/emit"
 
 import { convert_value_name } from "../const"
 import complete from "./complete"
 import { dst_name, src_name } from "./const"
 import { Method } from "./model"
+import { result } from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const dst = identifier({
-        state: in.context,
-        name: dst_name.bytes
-    })
+export default function convert(mut s: GrowthState, syms: Symbols): void {
+    const dst = identifier(s.context, dst_name.bytes)
+    const src = identifier(s.context, src_name.bytes)
+    const helper = identifier(s.context, convert_value_name.bytes)
 
-    const src = identifier({
-        state: dst.state,
-        name: src_name.bytes
-    })
+    const converted = call(
+        s.context,
+        helper,
+        [dst, src],
+        false
+    )
 
-    const helper = identifier({
-        state: src.state,
-        name: convert_value_name.bytes
-    })
-
-    const converted = call({
-        state: helper.state,
-        callee: helper.id,
-        arguments: [
-            dst.id,
-            src.id
-        ],
-        fallible: false
-    })
-
-    return complete({
-        state: {
-            ...in,
-            context: converted.state,
-            statements: result({
-                state: in.statements,
-                value: converted.id
-            })
-        },
-        method: Method.Convert
-    })
+    result(s, converted)
+    complete(s, syms, Method.Convert)
 }

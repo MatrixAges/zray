@@ -1,8 +1,8 @@
 import remapOffset from "./remap_offset"
 import remapSpans from "./remap_spans"
 
-import type { BoundaryItem, Edit, ImportItem } from "../../../../../lint/source/model"
-import type { Input as HeaderInput } from "../../../../../lint/spacing/header"
+import type { BoundaryItem, Edit, ImportItem } from "lint/source/model"
+import type { Input as HeaderInput } from "lint/spacing/header"
 
 export type Input = {
     source: u8[],
@@ -11,20 +11,11 @@ export type Input = {
     boundaries: BoundaryItem[]
 }
 
-export type Output = {
-    header: HeaderInput,
-    boundaries: BoundaryItem[]
-}
+export type Output = { header: HeaderInput, boundaries: BoundaryItem[] }
 
 export default function (in: Input): Output {
     if (in.edits.is_empty) {
-        return {
-            header: {
-                ...in.header,
-                source: in.source
-            },
-            boundaries: in.boundaries
-        }
+        return { header: { ...in.header, source: in.source }, boundaries: in.boundaries }
     }
 
     const prefix = loop({
@@ -92,16 +83,27 @@ export default function (in: Input): Output {
 
     const empty_imports: ImportItem[] = []
 
-    const imports = loop({
-        index: 0,
-        out: empty_imports
-    }, {
+    const imports = loop({ index: 0, out: empty_imports }, {
         while: state => state.index < in.header.imports.length,
         next: state => {
             const item = in.header.imports[state.index]
 
             state.out = state.out.push({
                 ...item,
+                path_start: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: item.path_start,
+                    is_end: false
+                }),
+                path_end: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: item.path_end,
+                    is_end: true
+                }),
                 start: remapOffset({
                     edits,
                     added,
@@ -132,10 +134,7 @@ export default function (in: Input): Output {
 
     const empty_boundaries: BoundaryItem[] = []
 
-    const boundaries = loop({
-        index: 0,
-        out: empty_boundaries
-    }, {
+    const boundaries = loop({ index: 0, out: empty_boundaries }, {
         while: state => state.index < in.boundaries.length,
         next: state => {
             const b = in.boundaries[state.index]

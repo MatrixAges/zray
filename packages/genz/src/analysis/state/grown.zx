@@ -1,10 +1,14 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { isParamMut } from "@/analysis/lower_state"
+
+import { contains } from "../types"
 import shared from "../value/shares_aggregate"
 import collectGrownCalls from "./grown_calls"
 import scanTable from "./grown_table"
 
+import type { Table } from "core/type_table/model"
 import type { Boundaries, Program } from "../model"
 
 export type Input = {
@@ -17,7 +21,9 @@ export type Input = {
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const initial: bool[] = in.program.types.kinds.map(value => false).value
+    const types = in.program.types
+    const type_kinds = types.kinds
+    const initial: bool[] = Array.filled(type_kinds.length, false)
 
     const cap_calls = collectGrownCalls({
         functions: in.program.functions,
@@ -34,17 +40,15 @@ export default function (in: Input): Output {
     const root_tables =
         [in.program.expressions].concat(in.program.contracts.expressions).value
 
-    const from_root = loop({
-        tables: root_tables,
-        grown: initial,
-        index: 0
-    }, {
+    const from_root = loop({ tables: root_tables, grown: initial, index: 0 }, {
         while: state => state.index < state.tables.length,
         next: state => {
             state.grown = scanTable({
                 expressions: state.tables[state.index],
                 grown: state.grown,
-                include_iterations: true
+                include_iterations: true,
+                built: in.built,
+                type_kinds
             })
             state.index += 1
         },
@@ -72,37 +76,60 @@ export default function (in: Input): Output {
             }
             const in_row: u64 = input_id
             const out_row: u64 = output_id
-            const uses_cap = match state.index {
+            const i = state.index
+            const uses_cap = match i {
                 0 => cap_calls.root,
-                _ => match {
-                    state.exported[state.index - 1] < cap_calls.fn_flags.length =>
-                        cap_calls.fn_flags[state.exported[state.index - 1]],
-                    _ => false
-                }
+                _ => hasExportedFlag(cap_calls.fn_flags, state.exported[i - 1])
             }
-            const mutates = match state.index {
+            const mutates = match i {
                 0 => mut_calls.root,
-                _ => match {
-                    state.exported[state.index - 1] <
-                        mut_calls.fn_flags.length =>
-                        mut_calls.fn_flags[state.exported[state.index - 1]],
-                    _ => false
-                }
+                _ => hasExportedFlag(mut_calls.fn_flags, state.exported[i - 1])
             }
-            const in_object = kind(in.program.types.kinds[in_row]) == Kind.Object
-            const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
+            const in_kind = kind(type_kinds[in_row])
+            const out_kind = kind(type_kinds[out_row])
 
             const in_need = uses_cap || (mutates && state.has_list[out_row])
             const out_need = uses_cap || mutates
             const has_cap_list = in_need && state.has_list[in_row]
             const out_cap_list = out_need && state.has_list[out_row]
 
-            if (has_cap_list && in_object) {
+            const mark_in_obj = has_cap_list && in_kind == Kind.Object
+            const mark_out_obj = out_cap_list && out_kind == Kind.Object
+
+            if (mark_in_obj && !state.grown[in_row]) {
                 state.grown[in_row] = true
             }
 
-            if (out_cap_list && out_object) {
+            if (mark_out_obj && !state.grown[out_row]) {
                 state.grown[out_row] = true
+            }
+
+            const mark_in_tuple = has_cap_list && in_kind == Kind.Tuple
+            const mark_out_tuple = out_cap_list && out_kind == Kind.Tuple
+
+            if (mark_in_tuple) {
+                const mask: u32 = match state.index {
+                    0 => 0,
+                    _ => in.program.functions.mut_masks[state.exported[state.index - 1]]
+                }
+
+                state.grown = markTupleObjects(types, {
+                    has_list: state.has_list,
+                    grown: state.grown,
+                    row: in_row,
+                    output_id,
+                    mut_mask: mask
+                })
+            }
+
+            if (mark_out_tuple) {
+                state.grown = markTupleObjects(types, {
+                    has_list: state.has_list,
+                    grown: state.grown,
+                    row: out_row,
+                    output_id: null,
+                    mut_mask: 0
+                })
             }
 
             if (state.built[in_row]) {
@@ -113,36 +140,24 @@ export default function (in: Input): Output {
                 state.grown[out_row] = true
             }
 
-            if (
-                kind(in.program.types.kinds[in_row]) == Kind.Object &&
-                    kind(in.program.types.kinds[out_row]) == Kind.Object
-            ) {
-                const in_first: u64 = in.program.types.first[in_row]
-                const in_end =
-                    in_first + in.program.types.second[in_row]
-                const out_first: u64 = in.program.types.first[out_row]
-                const out_end =
-                    out_first + in.program.types.second[out_row]
+            if (in_kind == Kind.Object && out_kind == Kind.Object) {
+                const in_first: u64 = types.first[in_row]
+                const in_end = in_first + types.second[in_row]
+                const out_first: u64 = types.first[out_row]
+                const out_end = out_first + types.second[out_row]
 
-                state.grown = loop({
-                    grown: state.grown,
-                    pos: in_first
-                }, {
+                state.grown = loop({ grown: state.grown, pos: in_first }, {
                     while: left => left.pos < in_end,
                     next: left => {
-                        const field_id = in.program.types.field_types[left.pos]
+                        const field_id = types.field_types[left.pos]
                         const field_row: u64 = field_id
 
                         if (state.built[field_row]) {
-                            const matched = loop({
-                                pos: out_first,
-                                found: false
-                            }, {
+                            const matched = loop({ pos: out_first, found: false }, {
                                 while: right => !right.found && right.pos < out_end,
                                 next: right => {
                                     right.found =
-                                        in.program.types.field_types[right.pos] ==
-                                        field_id
+                                        types.field_types[right.pos] == field_id
                                     right.pos += 1
                                 },
                                 return: right => right.found
@@ -164,11 +179,7 @@ export default function (in: Input): Output {
         return: state => state.grown
     })
 
-    return loop({
-        functions: in.program.functions,
-        grown: from_boundaries,
-        fn_index: 0
-    }, {
+    return loop({ functions: in.program.functions, grown: from_boundaries, fn_index: 0 }, {
         while: state => state.fn_index < state.functions.expressions.length,
         next: state => {
             const pos = state.fn_index
@@ -178,12 +189,17 @@ export default function (in: Input): Output {
             const out_row: u64 = output_id
 
             const local = state.functions.externals[pos].is_null
-            const is_object = kind(in.program.types.kinds[row]) == Kind.Object
-            const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
-            const fn_cap =
-                pos < cap_calls.fn_flags.length && cap_calls.fn_flags[pos]
-            const fn_mut =
-                pos < mut_calls.fn_flags.length && mut_calls.fn_flags[pos]
+            const in_kind = kind(type_kinds[row])
+            const out_kind = kind(type_kinds[out_row])
+            const in_agg = in_kind == Kind.Object || in_kind == Kind.Tuple
+            const fn_cap = (
+                - pos < cap_calls.fn_flags.length
+                - and cap_calls.fn_flags[pos]
+            )
+            const fn_mut = (
+                - pos < mut_calls.fn_flags.length
+                - and mut_calls.fn_flags[pos]
+            )
             const mut_threaded = fn_mut && in.has_list[out_row]
             const in_active = fn_cap || mut_threaded
             const out_active = fn_cap || fn_mut
@@ -191,45 +207,70 @@ export default function (in: Input): Output {
             const threaded = (
                 - local
                 - and in.has_list[row]
-                - and is_object
+                - and in_agg
             )
 
-            const needs_state =
-                in_active ||
-                shared({
-                    types: in.program.types,
-                    input: input_id,
-                    output: output_id
-                })
+            const needs_state = match {
+                !threaded => false,
+                in_active => true,
+                _ => tupleSharesOutput(types, input_id, output_id)
+            }
 
-            if (threaded && needs_state) {
+            const mark_in_obj = needs_state && in_kind == Kind.Object
+
+            if (mark_in_obj && !state.grown[row]) {
                 state.grown[row] = true
             }
 
             const out_needs_state = local && out_active && in.has_list[out_row]
+            const mark_out_obj = out_needs_state && out_kind == Kind.Object
 
-            if (out_needs_state && out_object) {
+            if (mark_out_obj && !state.grown[out_row]) {
                 state.grown[out_row] = true
+            }
+
+            const mark_in_tuple = needs_state && in_kind == Kind.Tuple
+            const mark_out_tuple = out_needs_state && out_kind == Kind.Tuple
+
+            if (mark_in_tuple) {
+                state.grown = markTupleObjects(types, {
+                    has_list: in.has_list,
+                    grown: state.grown,
+                    row,
+                    output_id,
+                    mut_mask: state.functions.mut_masks[pos]
+                })
+            }
+
+            if (mark_out_tuple) {
+                state.grown = markTupleObjects(types, {
+                    has_list: in.has_list,
+                    grown: state.grown,
+                    row: out_row,
+                    output_id: null,
+                    mut_mask: 0
+                })
             }
 
             state.grown = scanTable({
                 expressions: state.functions.expressions[pos],
                 grown: state.grown,
-                include_iterations: true
+                include_iterations: true,
+                built: in.built,
+                type_kinds
             })
 
             const contracts = state.functions.contracts[pos].expressions
 
-            state.grown = loop({
-                grown: state.grown,
-                index: 0
-            }, {
+            state.grown = loop({ grown: state.grown, index: 0 }, {
                 while: inner => inner.index < contracts.length,
                 next: inner => {
                     inner.grown = scanTable({
                         expressions: contracts[inner.index],
                         grown: inner.grown,
-                        include_iterations: true
+                        include_iterations: true,
+                        built: in.built,
+                        type_kinds
                     })
                     inner.index += 1
                 },
@@ -240,4 +281,80 @@ export default function (in: Input): Output {
         },
         return: state => state.grown
     })
+}
+
+function hasExportedFlag(flags: bool[], fn_id: u32): bool {
+    const idx: u64 = fn_id
+
+    return idx < flags.length && flags[idx]
+}
+
+function childMatchesOutput(types: Table, child: u32, output_id: u32): bool {
+    return child == output_id || contains({ types, parent: output_id, root: child })
+}
+
+function markTupleObjects(
+    types: Table,
+    req: {
+        has_list: bool[],
+        grown: bool[],
+        row: u64,
+        output_id?: u32,
+        mut_mask: u32
+    }
+): bool[] {
+    const start: u64 = types.first[req.row]
+    const count: u64 = types.second[req.row]
+
+    return loop({ grown: req.grown, k: 0 }, {
+        while: s => s.k < count,
+        next: s => {
+            const cid = types.children[start + s.k]
+            const crow: u64 = cid
+
+            const ok = (
+                - crow < types.kinds.length
+                - and kind(types.kinds[crow]) == Kind.Object
+                - and crow < req.has_list.length
+                - and req.has_list[crow]
+                - and !s.grown[crow]
+            )
+            if (ok) {
+                const tracked = (
+                    - req.output_id.is_null
+                    - or isParamMut([req.mut_mask, s.k])
+                    - or childMatchesOutput(types, cid, req.output_id)
+                )
+
+                if (tracked) {
+                    s.grown[crow] = true
+                }
+            }
+
+            s.k += 1
+        },
+        return: s => s.grown
+    })
+}
+
+function tupleSharesOutput(types: Table, input_id: u32, output_id: u32): bool {
+    const row: u64 = input_id
+
+    if (kind(types.kinds[row]) == Kind.Tuple) {
+        const first: u64 = types.first[row]
+        const end = first + types.second[row]
+
+        return loop({ pos: first, found: false }, {
+            while: s => !s.found && s.pos < end,
+            next: s => {
+                const cid = types.children[s.pos]
+
+                s.found = childMatchesOutput(types, cid, output_id)
+                s.pos += 1
+            },
+            return: s => s.found
+        })
+    }
+
+    return shared({ types, input: input_id, output: output_id })
 }

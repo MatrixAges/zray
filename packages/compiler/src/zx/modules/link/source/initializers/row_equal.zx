@@ -4,10 +4,7 @@ import memory from "memory"
 
 import type { Prefix } from "./resolve_model"
 
-export type Input = {
-    pair: Prefix,
-    row: u64
-}
+export type Input = { pair: Prefix, row: u64 }
 
 export type Output = bool
 
@@ -15,10 +12,7 @@ export default function (in: Input): Output {
     const { pair, row } = in
     const { source, previous, function_prefix } = pair
 
-    const left_function = readU32({
-        ...source.function,
-        row
-    })
+    const left_function = readU32({ ...source.function, row })
 
     if (function_prefix.is_not_null && left_function >= function_prefix) {
         return false
@@ -28,24 +22,14 @@ export default function (in: Input): Output {
         return true
     }
 
-    const right_function = readU32({
-        ...previous.function,
-        row
-    })
+    const right_function = readU32({ ...previous.function, row })
 
     if (left_function != right_function) {
         return false
     }
 
-    const left_version = readU32({
-        ...source.schema_version,
-        row
-    })
-
-    const right_version = readU32({
-        ...previous.schema_version,
-        row
-    })
+    const left_version = readU32({ ...source.schema_version, row })
+    const right_version = readU32({ ...previous.schema_version, row })
 
     if (left_version != right_version) {
         return false

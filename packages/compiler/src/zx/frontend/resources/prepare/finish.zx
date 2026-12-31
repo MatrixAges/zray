@@ -8,27 +8,18 @@ export default function (in: Input): Output {
     const [source, expansion, diagnostic] = in
 
     if (expansion.is_null) {
-        return {
-            source,
-            origins: [],
-            diagnostic
-        }
+        return { source, origins: [], diagnostic }
     }
 
     const { failure } = expansion
 
     if (failure.is_null) {
-        return {
-            ...expansion.pick("source", "origins")
-        }
+        return { ...expansion.pick("source", "origins") }
     }
 
     return {
         source: expansion.source,
         origins: expansion.origins,
-        diagnostic: {
-            ...failure.diagnostic,
-            ...failure.reference
-        }
+        diagnostic: { ...failure.diagnostic, ...failure.reference }
     }
 }

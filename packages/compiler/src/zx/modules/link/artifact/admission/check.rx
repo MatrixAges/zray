@@ -20,11 +20,13 @@
     </If>
 
     <If
-        on={$in.constants.exports.count.is_not_zero ||
-            $in.constants.imports.count.is_not_zero}
+        on={(
+            - $in.constants.exports.count.is_not_zero
+            - or $in.constants.imports.count.is_not_zero
+        )}
     >
         <Call
-            module="@/zx/analysis/constants/validation/pair"
+            module="@zx_analysis/constants/validation/pair"
             in={$in.constants}
         />
 

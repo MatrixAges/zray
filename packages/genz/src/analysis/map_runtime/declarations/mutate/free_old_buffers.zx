@@ -1,0 +1,155 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    alignedConstSlice,
+    binary,
+    binding,
+    branch,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    expressionStatement,
+    identifier,
+    integer,
+    slice
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import { addFn, asType, callId, wrapper } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export default function freeOldBuffers(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): void {
+    const old_bcount_id = identifier(s.context, "old_bcount")
+    const old_raw_id = identifier(s.context, "old_raw")
+    const five = integer(s.context, 5)
+
+    const cap_nz = binary(
+        s.context,
+        O.NotEqual,
+        env.self_cap,
+        symbols.zero
+    )
+
+    const mask_nz = binary(
+        s.context,
+        O.NotEqual,
+        env.self_mask,
+        symbols.zero
+    )
+
+    const old_cols_slc = callId(s.context, "colRawSlice", [env.self_keys, env.self_cap])
+
+    const free_cols = call(
+        s.context,
+        env.free_fn,
+        [old_cols_slc],
+        false
+    )
+
+    const mask_usize = asType(s.context, symbols.usize_prim, env.self_mask)
+
+    const old_bcount_expr = binary(
+        s.context,
+        O.Add,
+        mask_usize,
+        symbols.one
+    )
+
+    const align_slots = builtin(s.context, B.AlignCast, [env.self_slots])
+    const raw_ptr = builtin(s.context, B.PtrCast, [align_slots])
+
+    const raw_bytes = binary(
+        s.context,
+        O.Multiply,
+        old_bcount_id,
+        five
+    )
+
+    const raw_slc = slice(
+        s.context,
+        { target: old_raw_id, start: symbols.zero, end: raw_bytes }
+    )
+
+    const align_slc = builtin(s.context, B.AlignCast, [raw_slc])
+    const aligned_u8_slc = alignedConstSlice(s.context, 64, symbols.u8_prim)
+    const cast_buckets = builtin(s.context, B.As, [aligned_u8_slc, align_slc])
+
+    const free_buckets_call = call(
+        s.context,
+        env.free_fn,
+        [cast_buckets],
+        false
+    )
+
+    const raw_ptr_ty = wrapper(s, K.ManyPointer, symbols.u8_prim)
+    const c_excl = comptimeExpr(s.context, env.excl_id)
+
+    const mask_yes_start = stmtPos(s)
+
+    binding(s.context, { name: "old_bcount", value: old_bcount_expr })
+    binding(s.context, { name: "old_raw", type_expr: raw_ptr_ty, value: raw_ptr })
+    expressionStatement(s.context, free_buckets_call)
+
+    const mask_yes_count = stmtPos(s) - mask_yes_start
+
+    const cap_yes_start = stmtPos(s)
+
+    expressionStatement(s.context, free_cols)
+
+    branch(s.context, {
+        condition: mask_nz,
+        yes_start: mask_yes_start,
+        yes_count: mask_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const cap_yes_count = stmtPos(s) - cap_yes_start
+
+    const excl_yes_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: cap_nz,
+        yes_start: cap_yes_start,
+        yes_count: cap_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const excl_yes_count = stmtPos(s) - excl_yes_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: c_excl,
+        yes_start: excl_yes_start,
+        yes_count: excl_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "freeOldBuffers",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: symbols.void_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

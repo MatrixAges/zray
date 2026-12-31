@@ -24,28 +24,18 @@ export default function (in: Input): Output {
         in.state_field_names.findIndex(n => n == "entities").or_zero
     )
 
-    const resolved: ResolvedInput = {
-        ...in,
-        ids_field_idx,
-        entities_field_idx
-    }
+    const resolved: ResolvedInput = { ...in, ids_field_idx, entities_field_idx }
 
     if (resolved.reducer_op.is_not_null) {
-        return {
-            program: buildReducer({ input: resolved, op: resolved.reducer_op })
-        }
+        return { program: buildReducer({ input: resolved, op: resolved.reducer_op }) }
     }
 
     if (resolved.selector_op.is_not_null) {
-        return {
-            program: buildSelector({ input: resolved, op: resolved.selector_op })
-        }
+        return { program: buildSelector({ input: resolved, op: resolved.selector_op }) }
     }
 
     if (in.extra.is_null && in.state_field_names.length != 2) {
-        return {
-            message: "getInitialState missing extra fields for custom state type"
-        }
+        return { message: "getInitialState missing extra fields for custom state type" }
     }
 
     return { program: buildInitial(resolved) }
@@ -88,9 +78,7 @@ function planFields(data: Input, mode: FieldPlan): Output {
     })
 
     if (fields.conflict) {
-        return {
-            message: "getInitialState extra fields cannot redefine ids or entities"
-        }
+        return { message: "getInitialState extra fields cannot redefine ids or entities" }
     }
 
     return { fields: { names: fields.names, types: fields.types } }

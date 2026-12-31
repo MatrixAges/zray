@@ -7,10 +7,7 @@
         <Case value={Preparation.Phase.Start}>
             <Call
                 module="../collection/files/project_paths"
-                in={{
-                    root: $in.root,
-                    entry: $in.entry
-                }}
+                in={{ root: $in.root, entry: $in.entry }}
             />
 
             <Call
@@ -43,10 +40,7 @@
             <If on={$in.paths.is_not_null}>
                 <Call
                     fn="ops.physicalRoot"
-                    in={[
-                        $in.root,
-                        false
-                    ]}
+                    in={[$in.root, false]}
                 />
 
                 <Return
@@ -118,10 +112,7 @@
             <If on={$in.valid && $in.paths.is_not_null}>
                 <Call
                     fn="evidence"
-                    in={{
-                        root: $in.root,
-                        paths: $in.paths
-                    }}
+                    in={{ root: $in.root, paths: $in.paths }}
                 />
 
                 <Return
@@ -136,9 +127,6 @@
     </Switch>
 
     <Return
-        value={{
-            ...$in,
-            phase: Preparation.Phase.Done
-        }}
+        value={{ ...$in, phase: Preparation.Phase.Done }}
     />
 </Module>

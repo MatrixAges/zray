@@ -1,3 +1,4 @@
+import strings from "std:string"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -8,16 +9,13 @@ export type Input = {
     expressions: Expressions,
     in_op_subtree: bool[],
     excluded_branch: bool[],
+    reachable: bool[],
     op_span_end: u64,
     related: u32[],
     root_field?: u32
 }
 
-export type Output = {
-    found: bool,
-    name: string,
-    span_start: u64
-}
+export type Output = { found: bool, name: string, span_start: u64 }
 
 export default function (in: Input): Output {
     const count = in.expressions.kinds.length
@@ -31,14 +29,72 @@ export default function (in: Input): Output {
         }, {
             while: s => s.idx < count,
             next: s => {
-                if (
-                    in.expressions.kinds[s.idx] == ExpressionKind.Field &&
-                        in.expressions.rhs[s.idx] != s.target_field
-                ) {
+                const is_field = (
+                    - in.reachable[s.idx]
+                    - and in.expressions.kinds[s.idx] == ExpressionKind.Field
+                )
+
+                if (is_field && in.expressions.rhs[s.idx] != s.target_field) {
                     const base: u64 = in.expressions.lhs[s.idx]
 
                     if (base < count) {
                         s.mask[base] = true
+                    }
+                }
+
+                const is_object = (
+                    - in.reachable[s.idx]
+                    - and in.expressions.kinds[s.idx] == ExpressionKind.Object
+                )
+
+                if (is_object) {
+                    const offset: u64 = in.expressions.lhs[s.idx]
+                    const field_count: u64 = in.expressions.rhs[s.idx]
+                    const extra_len = in.expressions.extra.length
+
+                    if (offset < extra_len) {
+                        const eval_count: u64 = in.expressions.extra[offset]
+
+                        if (eval_count.is_not_zero) {
+                            const val_start = offset + 1 + field_count
+                            const eval_start = offset + 1 + 2 * field_count
+                            const val_end = match {
+                                val_start + field_count < extra_len =>
+                                    val_start + field_count,
+                                _ => extra_len
+                            }
+                            const val_slots = match {
+                                val_start < extra_len =>
+                                    in.expressions.extra.slice(val_start, val_end),
+                                _ => in.expressions.extra.slice(0, 0)
+                            }
+
+                            s.mask = loop({ j: 0, mask: s.mask }, {
+                                while: inner =>
+                                    (
+                                        - inner.j < eval_count
+                                        - and eval_start + inner.j < extra_len
+                                    ),
+                                next: inner => {
+                                    const eval_raw =
+                                        in.expressions.extra[eval_start + inner.j]
+                                    const eval_node: u64 = eval_raw
+                                    const is_ref = match eval_node < count {
+                                        true =>
+                                            in.expressions.kinds[eval_node] ==
+                                            ExpressionKind.Reference,
+                                        _ => false
+                                    }
+
+                                    if (is_ref && !val_slots.includes(eval_raw)) {
+                                        inner.mask[eval_node] = true
+                                    }
+
+                                    inner.j += 1
+                                },
+                                return: inner => inner.mask
+                            })
+                        }
                     }
                 }
 
@@ -54,42 +110,37 @@ export default function (in: Input): Output {
     return loop({
         idx: 0,
         found: false,
+        synthetic: true,
         name: "",
         span_start: zero_u64
     }, {
         while: s => s.idx < count,
         next: s => {
-            const is_excluded =
-                excluded[s.idx] ||
-                (
-                    s.idx < in.excluded_branch.length &&
-                        in.excluded_branch[s.idx]
-                )
+            const in_excluded_branch = match s.idx < in.excluded_branch.length {
+                true => in.excluded_branch[s.idx],
+                _ => false
+            }
 
-            if (!in.in_op_subtree[s.idx] && !is_excluded) {
+            const is_excluded = excluded[s.idx] || in_excluded_branch
+
+            const is_live = in.reachable[s.idx] && !in.in_op_subtree[s.idx]
+
+            if (is_live && !is_excluded) {
                 const span_ok = s.idx * 2 + 1 < in.expressions.spans.length
                 const e_start = span_ok ? in.expressions.spans[s.idx * 2] : zero_u64
 
                 const later = e_start.is_not_zero && e_start >= in.op_span_end
-                const earlier_hit = !s.found || e_start < s.span_start
+                const may_improve = !s.found || s.synthetic || e_start < s.span_start
 
-                if (later && earlier_hit) {
+                if (later && may_improve) {
                     const kind = in.expressions.kinds[s.idx]
                     const sym_opt: u32? = match kind {
-                        ExpressionKind.Reference => match {
-                            in.root_field.is_null ||
-                                in.expressions.lhs[s.idx] != in.related[0] =>
-                                in.expressions.lhs[s.idx],
-                            _ => null
-                        },
+                        ExpressionKind.Reference => in.expressions.lhs[s.idx],
                         ExpressionKind.Field => match {
-                            in.root_field.is_not_null &&
-                                in.expressions.rhs[s.idx] == in.root_field &&
-                                in.expressions
-                                .kinds[in.expressions.lhs[s.idx]] ==
-                                ExpressionKind.Reference =>
-                                in.expressions
-                                .lhs[in.expressions.lhs[s.idx]],
+                            (
+                                - in.root_field.is_not_null
+                                - and in.expressions.rhs[s.idx] == in.root_field
+                            ) => fieldBaseRef(in.expressions, s.idx, count),
                             _ => null
                         },
                         _ => null
@@ -105,10 +156,20 @@ export default function (in: Input): Output {
                                     in.symbols.names[si],
                                 _ => ""
                             }
+                            const is_synthetic = strings.startsWith(raw, "$")
+                            const better_tier = s.synthetic && !is_synthetic
+                            const same_tier = (
+                                - s.synthetic == is_synthetic
+                                - and e_start < s.span_start
+                            )
+                            const beats = !s.found || better_tier || same_tier
 
-                            s.found = true
-                            s.name = raw.is_not_empty ? raw : "value"
-                            s.span_start = e_start
+                            if (beats) {
+                                s.found = true
+                                s.synthetic = is_synthetic
+                                s.name = raw.is_not_empty ? raw : "value"
+                                s.span_start = e_start
+                            }
                         }
                     }
                 }
@@ -116,10 +177,16 @@ export default function (in: Input): Output {
 
             s.idx += 1
         },
-        return: s => ({
-            found: s.found,
-            name: s.name,
-            span_start: s.span_start
-        })
+        return: s => ({ found: s.found, name: s.name, span_start: s.span_start })
     })
+}
+
+function fieldBaseRef(expressions: Expressions, idx: u64, count: u64): u32? {
+    const fbase: u64 = expressions.lhs[idx]
+
+    if (fbase < count && expressions.kinds[fbase] == ExpressionKind.Reference) {
+        return expressions.lhs[fbase]
+    }
+
+    return null
 }

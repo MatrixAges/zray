@@ -1,0 +1,90 @@
+import copyLeaf from "./copy_leaf"
+import rebuildPath from "./rebuild_path"
+import releaseLeaf from "./release_leaf"
+
+import type { VecBatch, VecTriePool } from "./model"
+
+export default function setMut<T>(
+    mut pool: VecTriePool<T>,
+    mut batch: VecBatch,
+    idx: u32,
+    value: T
+): void {
+    if (idx >= batch.len) {
+        return
+    }
+
+    const tail_off: u32 = batch.len.is_zero ? 0 : ((batch.len - 1) >> 5) << 5
+    const leaf_slot: u64 = idx & 31
+
+    if (idx >= tail_off) {
+        const owned = (
+            - pool.leaf_rc[batch.tail] == 1
+            - and pool.leaf_tx[batch.tail] == batch.tx
+        )
+
+        if (owned) {
+            const t64: u64 = batch.tail
+
+            pool.leaf_vals[(t64 << 5) + leaf_slot] = value
+        } else {
+            const new_tail = copyLeaf(pool, batch.tail, batch.tx)
+            const t64: u64 = new_tail
+
+            pool.leaf_vals[(t64 << 5) + leaf_slot] = value
+
+            releaseLeaf(pool, batch.tail)
+
+            batch.tail = new_tail
+        }
+
+        return
+    }
+
+    const nodes: u32[] = Array.withCapacity(8)
+    const levels: u32[] = Array.withCapacity(8)
+    const slots: u32[] = Array.withCapacity(8)
+
+    const res = loop({
+        cur: batch.root,
+        level: batch.shift,
+        nodes,
+        levels,
+        slots
+    }, {
+        while: st => st.level.is_positive,
+        next: st => {
+            const c64: u64 = st.cur
+            const slot: u32 = (idx >> st.level) & 31
+
+            st.nodes = st.nodes.appendAssumeCapacity(st.cur)
+            st.levels = st.levels.appendAssumeCapacity(st.level)
+            st.slots = st.slots.appendAssumeCapacity(slot)
+            st.cur = pool.branch_children[(c64 << 5) + slot]
+            st.level -= 5
+        },
+        return: st => st
+    })
+
+    const owned = pool.leaf_rc[res.cur] == 1 && pool.leaf_tx[res.cur] == batch.tx
+
+    if (owned) {
+        const l64: u64 = res.cur
+
+        pool.leaf_vals[(l64 << 5) + leaf_slot] = value
+
+        return
+    }
+
+    const new_leaf = copyLeaf(pool, res.cur, batch.tx)
+    const l64: u64 = new_leaf
+
+    pool.leaf_vals[(l64 << 5) + leaf_slot] = value
+
+    rebuildPath(
+        pool,
+        batch,
+        { nodes: res.nodes, levels: res.levels, slots: res.slots },
+        { initial_child: new_leaf, collapse_empty: false }
+    )
+}

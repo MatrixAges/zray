@@ -11,36 +11,21 @@ import type { Status } from "./status"
 
 export type Input = u8[]
 
-export type Output = {
-    legacy: bool,
-    status: Status
-}
+export type Output = { legacy: bool, status: Status }
 
-export type File = {
-    bytes: u8[],
-    output: Output
-}
+export type File = { bytes: u8[], output: Output }
 
 export default function (in: Input): Output {
-    const result = decode({
-        bytes: in,
-        form: Form.Legacy
-    })
+    const result = decode({ bytes: in, form: Form.Legacy })
 
     if (result.inventory.is_null) {
-        return {
-            legacy: false,
-            status: status(result.error_name)
-        }
+        return { legacy: false, status: status(result.error_name) }
     }
 
     const modules: Entry[] = result.inventory.public_modules.or_empty
 
     if (modules.length != 1) {
-        return {
-            legacy: false,
-            status: status(null)
-        }
+        return { legacy: false, status: status(null) }
     }
 
     return {

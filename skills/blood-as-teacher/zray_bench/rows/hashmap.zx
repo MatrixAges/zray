@@ -1,0 +1,92 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function hashmap(in: Input): Output {
+    const inputs: u64[] = Array.filled(in, 0)
+
+    const populated = loop({ i: 0, rng: 3, inputs }, {
+        while: s => s.i < in,
+        next: s => {
+            const next_rng = s.rng *% 6364136223846793005 +% 1442695040888963407
+
+            s.inputs[s.i] = next_rng | 1
+            s.rng = next_rng
+            s.i += 1
+        },
+        return: s => s.inputs
+    })
+
+    const keys: u64[] = Array.filled(1048576, 0)
+    const vals: u64[] = Array.filled(1048576, 0)
+    const mask: u64 = 1048575
+
+    const table = loop({
+        i: 0,
+        probing: false,
+        slot: 0,
+        cur_key: 0,
+        keys,
+        vals
+    }, {
+        while: s => s.i < in,
+        next: s => {
+            if (!s.probing) {
+                const k = populated[s.i]
+
+                s.cur_key = k
+                s.slot = ((k *% 11400714819323198485) >> 44) & mask
+                s.probing = true
+            } else {
+                const ki = s.keys[s.slot]
+
+                if (ki.is_zero) {
+                    s.keys[s.slot] = s.cur_key
+                    s.vals[s.slot] = s.i
+                    s.probing = false
+                    s.i += 1
+                } else if (ki == s.cur_key) {
+                    s.vals[s.slot] = s.i
+                    s.probing = false
+                    s.i += 1
+                } else {
+                    s.slot = (s.slot + 1) & mask
+                }
+            }
+        },
+        return: s => ({ keys: s.keys, vals: s.vals })
+    })
+
+    const total = 2 * in
+
+    return loop({ j: 0, h: 14695981039346656037 }, {
+        while: s => s.j < total,
+        next: s => {
+            const xor_bit: u64 = (s.j % 2 == 1) ? 2 : 0
+            const k = populated[(s.j *% 7) % in] ^ xor_bit
+            const start_slot = ((k *% 11400714819323198485) >> 44) & mask
+
+            const res = loop({ slot: start_slot, done: false, found: 0 }, {
+                while: p => !p.done,
+                next: p => {
+                    const ki = table.keys[p.slot]
+
+                    if (ki.is_zero) {
+                        p.found = 0
+                        p.done = true
+                    } else if (ki == k) {
+                        p.found = table.vals[p.slot] +% 1
+                        p.done = true
+                    } else {
+                        p.slot = (p.slot + 1) & mask
+                    }
+                },
+                return: p => p.found
+            })
+
+            s.h = (s.h ^ res) *% 1099511628211
+            s.j += 1
+        },
+        return: s => s.h
+    })
+}

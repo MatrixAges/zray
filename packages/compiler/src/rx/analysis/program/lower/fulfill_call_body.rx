@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
     <Type from="../capture/model" as="Capture" />
-    <Type from="../statements/traversal/workflow" as="Traversal" />
+    <Type from="../statements/traversal" as="Traversal" />
 
     <Args
         in={{
@@ -23,10 +23,7 @@
     <If on={$in.link.unit.is_not_null}>
         <Call
             fn="append_unit"
-            in={{
-                builder: $in.builder,
-                unit: $in.link.unit
-            }}
+            in={{ builder: $in.builder, unit: $in.link.unit }}
         />
 
         <Call
@@ -75,20 +72,18 @@
             />
 
             <If
-                on={$ctx.run.rejected.is_not_null ||
-                    $ctx.run.initial.is_null ||
-                    $ctx.run.linked.is_null}
+                on={(
+                    - $ctx.run.rejected.is_not_null
+                    - or $ctx.run.initial.is_null
+                    - or $ctx.run.linked.is_null
+                )}
             >
                 <Return
                     value={{
                         builder: $in.builder,
                         bindings: $in.bindings,
                         check_initializers: $in.check_initializers,
-                        ctrl: {
-                            reject: true,
-                            paused: false,
-                            mapping: []
-                        }
+                        ctrl: { reject: true, paused: false, mapping: [] }
                     }}
                 />
 

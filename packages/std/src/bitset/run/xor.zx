@@ -44,11 +44,7 @@ export default function runXor(in: Input): Output {
             if (pos == inf_pos) {
                 s.done = true
             } else {
-                const step_a = loop({
-                    ia: s.ia,
-                    start_a: s.start_a,
-                    sa: s.sa
-                }, {
+                const step_a = loop({ ia: s.ia, start_a: s.start_a, sa: s.sa }, {
                     while: w => peekRun(a, w.ia, w.start_a) == pos,
                     next: w => {
                         w.sa = w.sa ^ 1
@@ -66,11 +62,7 @@ export default function runXor(in: Input): Output {
                 s.start_a = step_a.start_a
                 s.sa = step_a.sa
 
-                const step_b = loop({
-                    ib: s.ib,
-                    start_b: s.start_b,
-                    sb: s.sb
-                }, {
+                const step_b = loop({ ib: s.ib, start_b: s.start_b, sb: s.sb }, {
                     while: w => peekRun(b, w.ib, w.start_b) == pos,
                     next: w => {
                         w.sb = w.sb ^ 1

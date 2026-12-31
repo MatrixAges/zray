@@ -1,16 +1,13 @@
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { isCapability } from "@/zx/analysis/analyzer/capability"
+import { isCapability } from "^analyzer/capability"
 
 import prepare from "./prepare"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    type_id: u32
-}
+export type Input = { work: Work, type_id: u32 }
 
 export type Output = Work
 
@@ -21,20 +18,19 @@ export default function (in: Input): Output {
     const node = work.source.tree.nodes[frame.node]
 
     const target = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: in.type_id
     })
 
-    if (isCapability({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
-        id: in.type_id
-    })) {
+    if (
+        isCapability({
+            tables: {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            },
+            id: in.type_id
+        })
+    ) {
         return {
             ...work,
             state.diagnostic: {
@@ -75,7 +71,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!is_union && !node.flag) {
+    const exhaustive_enum = is_enum && !node.flag
+
+    const variant_match = is_union || exhaustive_enum
+
+    if (!variant_match && !node.flag) {
         return {
             ...work,
             state.diagnostic: {
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
             ...frame,
             subject: work.value,
             subject_type: in.type_id,
-            is_union
+            is_union: variant_match
         })
     })
 }

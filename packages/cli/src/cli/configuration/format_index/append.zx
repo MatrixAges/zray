@@ -5,18 +5,14 @@ import beforeValue from "./prefix"
 import type { JsonToken } from "../../lint"
 import type { Render } from "./model"
 
-export type Input = [Render, JsonToken]
-
-export type Output = Render
-
-export default function (in: Input): Output {
-    const [render, token] = in
-
+export default function appendToken(render: Render, token: JsonToken): Render {
     const depth = render.frames.length
     const opening = token.kind == JsonKind.OpenObject || token.kind == JsonKind.OpenArray
 
-    const closing =
-        token.kind == JsonKind.CloseObject || token.kind == JsonKind.CloseArray
+    const closing = (
+        - token.kind == JsonKind.CloseObject
+        - or token.kind == JsonKind.CloseArray
+    )
 
     if (closing) {
         const { parts, frames } = render
@@ -33,10 +29,7 @@ export default function (in: Input): Output {
             _ => parts.push("\n").value.push(parent_indent).value
         }
 
-        return {
-            parts: suffix.push(close).value,
-            frames: remaining
-        }
+        return { parts: suffix.push(close).value, frames: remaining }
     }
 
     const advanced = beforeValue(render)
@@ -65,8 +58,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        parts: with_value,
-        frames: advanced.frames
-    }
+    return { parts: with_value, frames: advanced.frames }
 }

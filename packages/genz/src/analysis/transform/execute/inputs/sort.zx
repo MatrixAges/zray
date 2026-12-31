@@ -1,4 +1,4 @@
-import type { Input as Sort } from "@/analysis/sorting/execute/model"
+import type { PrepareInput as Sort } from "@/analysis/sorting/execute/model"
 import type { Input as Request, SortSource } from "../model"
 
 export type Input = [
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     return {
         ...options.pick("auxiliary_base", "environment", "reusable"),
-        ...source.ast.pick("writer", "lower", "elements"),
+        ...source.ast.pick("emit", "elements"),
         id: source.id,
         target: source.target,
         list_type,

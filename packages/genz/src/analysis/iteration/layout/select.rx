@@ -44,9 +44,11 @@
     </If>
 
     <If
-        on={$in.consumer &&
-            $ctx.representation != Layout.Action.Deep &&
-            $ctx.representation != Layout.Action.Buffered}
+        on={(
+            - $in.consumer
+            - and $ctx.representation != Layout.Action.Deep
+            - and $ctx.representation != Layout.Action.Buffered
+        )}
     >
         <If on={!$in.projection}>
             <Return value={Layout.Action.Reject} />

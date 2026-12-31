@@ -1,0 +1,209 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    breakLoop,
+    expressionStatement,
+    identifier,
+    integer,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId, methodCall } from "@runtime_ast/mut"
+
+import { probeBit, probeInit, probeNext } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { DeleteIds } from "./delete_prep"
+
+export type Output = { swap_start: u32, swap_count: u32 }
+
+export default function deleteSwapRemove(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    ids: DeleteIds
+): Output {
+    const { env } = ids
+
+    const mh_id = identifier(s.context, "mh")
+    const mtag_id = identifier(s.context, "mtag")
+    const gmask_id = identifier(s.context, "gmask")
+    const mg_id = identifier(s.context, "mg")
+    const mstep_id = identifier(s.context, "mstep")
+    const mms_id = identifier(s.context, "mms")
+    const found_moved_id = identifier(s.context, "found_moved")
+    const n15 = integer(s.context, 15)
+
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        ids.res_mask,
+        n15
+    )
+
+    const moved_hash = callId(
+        s.context,
+        "slotHash",
+        [ids.res_keys, ids.res_cap, ids.last_slot_id]
+    )
+
+    const moved_key = methodCall(
+        s.context,
+        env.res_id,
+        "keyAt",
+        [ids.last_slot_id]
+    )
+
+    const moved_val = methodCall(
+        s.context,
+        env.res_id,
+        "valAt",
+        [ids.last_slot_id]
+    )
+
+    const moved_cap = callId(
+        s.context,
+        "valCapAt",
+        [ids.res_keys, ids.res_cap, ids.last_slot_id]
+    )
+
+    const set_key = callId(
+        s.context,
+        "setKeyAt",
+        [ids.res_keys, ids.del_slot_id, moved_key]
+    )
+
+    const set_val = callId(
+        s.context,
+        "setValAt",
+        [ids.res_vals, ids.del_slot_id, moved_val]
+    )
+
+    const set_hash = callId(
+        s.context,
+        "setHashAt",
+        [
+            ids.res_keys,
+            ids.res_cap,
+            ids.del_slot_id,
+            mh_id
+        ]
+    )
+
+    const set_cap = callId(
+        s.context,
+        "setValCapAt",
+        [
+            ids.res_keys,
+            ids.res_cap,
+            ids.del_slot_id,
+            moved_cap
+        ]
+    )
+
+    const mtag_call = callId(s.context, "h2", [mh_id])
+    const init_mg = probeInit(s.context, symbols, { h: mh_id, mask: gmask_id })
+    const match_mtag = callId(s.context, "matchByte", [ids.res_ctrl, mg_id, mtag_id])
+    const pbit = probeBit(s.context, symbols, { g: mg_id, ms: mms_id })
+
+    const mms_nz = binary(
+        s.context,
+        O.NotEqual,
+        mms_id,
+        symbols.zero
+    )
+
+    const slots_mb = subscript(s.context, ids.res_slots, ids.mb_id)
+
+    const slot_eq = binary(
+        s.context,
+        O.Equal,
+        slots_mb,
+        ids.last_slot_id
+    )
+
+    const next_probe = probeNext(s, { step: mstep_id, g: mg_id, gmask: gmask_id })
+
+    const hit_start = stmtPos(s)
+
+    assignment(s.context, slots_mb, ids.del_slot_id)
+    assignment(s.context, found_moved_id, symbols.yes)
+
+    breakLoop(s.context)
+
+    const hit_count = stmtPos(s) - hit_start
+
+    const inner_start = stmtPos(s)
+
+    binding(s.context, { name: "mb", value: pbit.b_expr })
+
+    branch(s.context, {
+        condition: slot_eq,
+        yes_start: hit_start,
+        yes_count: hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, mms_id, pbit.ms_next)
+
+    const inner_count = stmtPos(s) - inner_start
+
+    const brk_start = stmtPos(s)
+
+    breakLoop(s.context)
+
+    const brk_count = stmtPos(s) - brk_start
+
+    const outer_start = stmtPos(s)
+
+    variable(s.context, { name: "mms", type_expr: symbols.u64_prim, value: match_mtag })
+
+    variable(
+        s.context,
+        { name: "found_moved", type_expr: symbols.bool_prim, value: symbols.no }
+    )
+
+    whileLoop(
+        s.context,
+        { condition: mms_nz, body_start: inner_start, body_count: inner_count }
+    )
+
+    branch(s.context, {
+        condition: found_moved_id,
+        yes_start: brk_start,
+        yes_count: brk_count,
+        no_start: next_probe.start,
+        no_count: next_probe.count
+    })
+
+    const outer_count = stmtPos(s) - outer_start
+
+    const swap_start = stmtPos(s)
+
+    binding(s.context, { name: "mh", value: moved_hash })
+    expressionStatement(s.context, set_key)
+    expressionStatement(s.context, set_val)
+    expressionStatement(s.context, set_hash)
+    expressionStatement(s.context, set_cap)
+    binding(s.context, { name: "mtag", value: mtag_call })
+    binding(s.context, { name: "gmask", type_expr: symbols.u32_prim, value: gmask_expr })
+    variable(s.context, { name: "mg", type_expr: symbols.u32_prim, value: init_mg })
+
+    variable(
+        s.context,
+        { name: "mstep", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
+
+    whileLoop(
+        s.context,
+        { condition: symbols.yes, body_start: outer_start, body_count: outer_count }
+    )
+
+    return { swap_start, swap_count: stmtPos(s) - swap_start }
+}

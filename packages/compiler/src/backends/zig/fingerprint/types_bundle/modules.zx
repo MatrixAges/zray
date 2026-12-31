@@ -15,12 +15,7 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: [
-                bytes.encodeU64Le(modules.specifiers.length)
-            ]
-        },
+        { index: start_index, parts: [bytes.encodeU64Le(modules.specifiers.length)] },
         {
             while: state => state.index < modules.specifiers.length,
             next: state => {
@@ -50,11 +45,7 @@ export default function (in: Input): Output {
                                     modules.type_namespaces[state.index]
                                 )
                             ).value
-                            .push(
-                                bytes.encodeU64Le(
-                                    names.length
-                                )
-                            ).value
+                            .push(bytes.encodeU64Le(names.length)).value
                     },
                     {
                         while: inner => inner.slot < names.length,

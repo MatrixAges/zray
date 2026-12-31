@@ -1,10 +1,7 @@
 import { Keyword } from "./keyword_model"
 import matchKeywordWord from "./match_keyword_word"
 
-export type Input = {
-    lo: u64,
-    hi: u64
-}
+export type Input = { lo: u64, hi: u64 }
 
 export type Output = Keyword
 
@@ -16,16 +13,8 @@ export default function (in: Input): Output {
     }
 
     if (len <= 8) {
-        return matchKeywordWord({
-            word: in.lo,
-            tail: 0,
-            len
-        })
+        return matchKeywordWord({ word: in.lo, tail: 0, len })
     }
 
-    return matchKeywordWord({
-        word: in.lo,
-        tail: in.hi & 16777215,
-        len
-    })
+    return matchKeywordWord({ word: in.lo, tail: in.hi & 16777215, len })
 }

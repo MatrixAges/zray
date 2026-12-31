@@ -1,0 +1,173 @@
+import {
+    address,
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    slice,
+    subscript,
+    text,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "./model"
+
+export type Input = {
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    ptr_info_id: u32
+}
+
+export type Output = {
+    len_nz: u32,
+    elem_expr: u32,
+    c_elem_nonplain: u32,
+    idx_id: u32,
+    idx_lt: u32,
+    drop_elem: u32,
+    next_idx: u32,
+    c_elem_nonzero: u32,
+    c_has_arena: u32,
+    vt_eq: u32,
+    c_is_const: u32,
+    free_const: u32,
+    free_mut: u32
+}
+
+export default function dropPtrSliceExprs(
+    mut ctx: Context,
+    syms: Symbols,
+    spec: Input
+): Output {
+    const val_len = field(ctx, spec.val_id, "len")
+    const val_ptr = field(ctx, spec.val_id, "ptr")
+
+    const len_nz = binary(
+        ctx,
+        B.NotEqual,
+        val_len,
+        syms.zero
+    )
+
+    const elem_expr = field(ctx, spec.ptr_info_id, "child")
+
+    const elem_id = identifier(ctx, "Elem")
+
+    const elem_plain = call(
+        ctx,
+        spec.plain_fn,
+        [elem_id],
+        false
+    )
+
+    const elem_nonplain = unary(ctx, U.Not, elem_plain)
+
+    const c_elem_nonplain = comptimeExpr(ctx, elem_nonplain)
+    const idx_id = identifier(ctx, "ptr_slice_idx")
+
+    const idx_lt = binary(
+        ctx,
+        B.Less,
+        idx_id,
+        val_len
+    )
+
+    const elem_at = subscript(ctx, spec.val_id, idx_id)
+
+    const drop_elem = call(
+        ctx,
+        spec.drop_fn,
+        [elem_id, syms.allocator, elem_at],
+        false
+    )
+
+    const next_idx = binary(
+        ctx,
+        B.Add,
+        idx_id,
+        syms.one
+    )
+
+    const elem_size = builtin(ctx, F.SizeOf, [elem_id])
+
+    const elem_nonzero = binary(
+        ctx,
+        B.NotEqual,
+        elem_size,
+        syms.zero
+    )
+
+    const c_elem_nonzero = comptimeExpr(ctx, elem_nonzero)
+
+    const this_ty = builtin(ctx, F.This, [])
+    const arena_txt = text(ctx, K.String, "Arena")
+
+    const has_arena = builtin(ctx, F.HasDecl, [this_ty, arena_txt])
+
+    const c_has_arena = comptimeExpr(ctx, has_arena)
+
+    const alloc_vt = field(ctx, syms.allocator, "vtable")
+
+    const arena_id = identifier(ctx, "Arena")
+    const arena_vt = field(ctx, arena_id, "vtable")
+    const arena_vt_ptr = address(ctx, arena_vt)
+
+    const vt_eq = binary(
+        ctx,
+        B.Equal,
+        alloc_vt,
+        arena_vt_ptr
+    )
+
+    const attrs_fld = field(ctx, spec.ptr_info_id, "attrs")
+    const is_const_fld = field(ctx, attrs_fld, "const")
+
+    const c_is_const = comptimeExpr(ctx, is_const_fld)
+
+    const mut_ptr = builtin(ctx, F.ConstCast, [val_ptr])
+
+    const const_slc = slice(ctx, { target: mut_ptr, start: syms.zero, end: val_len })
+    const mut_slc = slice(ctx, { target: val_ptr, start: syms.zero, end: val_len })
+
+    const free_fn = field(ctx, syms.allocator, "free")
+
+    const free_const = call(
+        ctx,
+        free_fn,
+        [const_slc],
+        false
+    )
+
+    const free_mut = call(
+        ctx,
+        free_fn,
+        [mut_slc],
+        false
+    )
+
+    return {
+        len_nz,
+        elem_expr,
+        c_elem_nonplain,
+        idx_id,
+        idx_lt,
+        drop_elem,
+        next_idx,
+        c_elem_nonzero,
+        c_has_arena,
+        vt_eq,
+        c_is_const,
+        free_const,
+        free_mut
+    }
+}

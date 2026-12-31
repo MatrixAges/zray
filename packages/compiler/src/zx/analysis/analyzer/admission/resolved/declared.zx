@@ -1,9 +1,9 @@
-import { ImportKind } from "@/zx/frontend/parser/imports"
+import { ImportKind } from "@frontend/parser/imports"
 
 import { importName } from "../../source"
 import { DeclarationKind } from "./model"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { NativeModule } from "../../source/state/model"
 
 export type Input = {
@@ -17,13 +17,12 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        input: in,
-        index: 0,
-        found: false
-    }, {
+    return loop({ input: in, index: 0, found: false }, {
         while: current =>
-            !current.found && current.index < current.input.syntax.imports.length,
+            (
+                - !current.found
+                - and current.index < current.input.syntax.imports.length
+            ),
         next: current => {
             const item = current.input.syntax.imports[current.index]
 
@@ -41,7 +40,10 @@ export default function (in: Input): Output {
                     found: false
                 }, {
                     while: names =>
-                        !names.found && names.index < names.item.count,
+                        (
+                            - !names.found
+                            - and names.index < names.item.count
+                        ),
                     next: names => {
                         const name = importName({
                             source_text: names.input.source_text,

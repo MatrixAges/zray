@@ -18,9 +18,7 @@
 
     <If on={$ctx.matches.is_null}>
         <Return
-            value={{
-                status: Index.Status.InvalidRange
-            }}
+            value={{ status: Index.Status.InvalidRange }}
         />
     </If>
 
@@ -31,41 +29,27 @@
 
     <If on={$ctx.find.is_null}>
         <Return
-            value={{
-                status: Index.Status.Valid
-            }}
+            value={{ status: Index.Status.Valid }}
         />
     </If>
 
     <Call
         fn="highest"
-        in={{
-            ...$in.pick("rows", "range"),
-            row: $ctx.find.or_zero
-        }}
+        in={{ ...$in.pick("rows", "range"), row: $ctx.find.or_zero }}
     />
 
     <If on={$ctx.highest.status == Index.Status.Valid && $ctx.highest.found}>
         <Call
             fn="validation/release"
-            in={[
-                $in.rows,
-                $ctx.highest.package,
-                $ctx.highest.release
-            ]}
+            in={[$in.rows, $ctx.highest.package, $ctx.highest.release]}
         />
 
         <Return
-            value={{
-                status: Index.Status.Valid,
-                value: $ctx.release
-            }}
+            value={{ status: Index.Status.Valid, value: $ctx.release }}
         />
     </If>
 
     <Return
-        value={{
-            status: $ctx.highest.status
-        }}
+        value={{ status: $ctx.highest.status }}
     />
 </Module>

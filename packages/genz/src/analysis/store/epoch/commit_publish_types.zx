@@ -49,53 +49,19 @@ export type Output = {
 export default function (in: Input): Output {
     const count = in.source.objects.count
 
-    const usize_t = primitive({
-        state: in.context,
-        value: P.Usize
-    })
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const any_t = primitive({ state: bool_t.state, value: P.Anytype })
 
-    const bool_t = primitive({
-        state: usize_t.state,
-        value: P.Bool
-    })
-
-    const any_t = primitive({
-        state: bool_t.state,
-        value: P.Anytype
-    })
-
-    const zero = integer({
-        state: any_t.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const two = integer({
-        state: one.state,
-        value: 2
-    })
-
-    const evac_min = integer({
-        state: two.state,
-        value: 16384
-    })
-
-    const no = boolean({
-        state: evac_min.state,
-        value: false
-    })
+    const zero = integer({ state: any_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const two = integer({ state: one.state, value: 2 })
+    const evac_min = integer({ state: two.state, value: 16384 })
+    const no = boolean({ state: evac_min.state, value: false })
 
     const nil = nullValue(no.state)
 
-    const rel_lit = text({
-        state: nil.state,
-        kind: K.EnumLiteral,
-        value: "release"
-    })
+    const rel_lit = text({ state: nil.state, kind: K.EnumLiteral, value: "release" })
 
     const mono_lit = text({
         state: rel_lit.state,
@@ -108,15 +74,9 @@ export default function (in: Input): Output {
         name: published_root_type_name.bytes
     })
 
-    const root_ptr = pointer({
-        state: root_t.state,
-        value: root_t.id
-    })
+    const root_ptr = pointer({ state: root_t.state, value: root_t.id })
 
-    const cnt_lit = integer({
-        state: root_ptr.state,
-        value: count
-    })
+    const cnt_lit = integer({ state: root_ptr.state, value: count })
 
     const dirty_arr = fixedArray({
         state: cnt_lit.state,
@@ -131,17 +91,11 @@ export default function (in: Input): Output {
     })
 
     const s_croot = constPointer({
-        state: {
-            ...in,
-            context: slot_added_arr.state
-        },
+        state: { ...in, context: slot_added_arr.state },
         value: root_t.id
     })
 
-    const s_cdirty = constPointer({
-        state: s_croot.state,
-        value: dirty_arr.id
-    })
+    const s_cdirty = constPointer({ state: s_croot.state, value: dirty_arr.id })
 
     const s_cslot_added = constPointer({
         state: s_cdirty.state,
@@ -150,51 +104,18 @@ export default function (in: Input): Output {
 
     const st0 = s_cslot_added.state
 
-    const req_id = identifier({
-        state: st0.context,
-        name: "zx_request"
-    })
+    const req_id = identifier({ state: st0.context, name: "zx_request" })
+    const prev_id = identifier({ state: req_id.state, name: "prev_root" })
+    const next_id = identifier({ state: prev_id.state, name: "next_root" })
+    const dirty_id = identifier({ state: next_id.state, name: "dirty" })
+    const added_id = identifier({ state: dirty_id.state, name: "added" })
+    const slot_added_id = identifier({ state: added_id.state, name: "slot_added" })
+    const post_id = identifier({ state: slot_added_id.state, name: "post_root" })
 
-    const prev_id = identifier({
-        state: req_id.state,
-        name: "prev_root"
-    })
-
-    const next_id = identifier({
-        state: prev_id.state,
-        name: "next_root"
-    })
-
-    const dirty_id = identifier({
-        state: next_id.state,
-        name: "dirty"
-    })
-
-    const added_id = identifier({
-        state: dirty_id.state,
-        name: "added"
-    })
-
-    const slot_added_id = identifier({
-        state: added_id.state,
-        name: "slot_added"
-    })
-
-    const post_id = identifier({
-        state: slot_added_id.state,
-        name: "post_root"
-    })
-
-    const seal_fn = identifier({
-        state: post_id.state,
-        name: seal_published_name.bytes
-    })
+    const seal_fn = identifier({ state: post_id.state, name: seal_published_name.bytes })
 
     return {
-        state: {
-            ...st0,
-            context: seal_fn.state
-        },
+        state: { ...st0, context: seal_fn.state },
         usize_t: usize_t.id,
         any_t: any_t.id,
         zero: zero.id,

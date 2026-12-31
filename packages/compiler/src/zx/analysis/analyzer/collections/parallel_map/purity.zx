@@ -20,8 +20,8 @@ import shareable from "./shareable"
 import type { Expressions } from "core/expression_table/model"
 import type { Complete } from "core/function_table/complete"
 import type { Tables } from "core/type_table/model"
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "^analysis/semantic/resolving"
 import type { Functions } from "../../functions"
 import type { Prepared } from "../../model"
 
@@ -58,24 +58,15 @@ export default function (in: Input): Output {
 
     const target_type = expressions.types[in.target]
 
-    const element_type = row({
-        tables,
-        id: target_type
-    }).first
+    const element_type = row({ tables, id: target_type }).first
 
     const check_types = collectCaptureTypes(
-        [
-            element_type,
-            body_type
-        ],
+        [element_type, body_type],
         expressions.types,
         in.captures
     )
 
-    if (!shareable({
-        tables,
-        ids: check_types
-    })) {
+    if (!shareable({ tables, ids: check_types })) {
         return {
             code: purity_error_code,
             message: shareable_error_message,
@@ -142,15 +133,8 @@ export default function (in: Input): Output {
     }
 }
 
-function collectCaptureTypes(
-    initial: u32[],
-    expr_types: u32[],
-    captures: u32[]
-): u32[] {
-    return loop({
-        types: initial,
-        pos: 0
-    }, {
+function collectCaptureTypes(initial: u32[], expr_types: u32[], captures: u32[]): u32[] {
+    return loop({ types: initial, pos: 0 }, {
         while: cur => cur.pos < captures.length,
         next: cur => {
             cur.types = cur.types.push(expr_types[captures[cur.pos]]).value
@@ -224,13 +208,19 @@ function isImpureCall(req: {
     const extra = ctx.extra_functions
 
     const has_stores = match {
-        is_self => ctx.state.local.stores.paths.is_not_empty ||
-            ctx.state.local.stores.types.is_not_empty,
-        callee < base_len => ctx.functions.stores[callee].paths.is_not_empty ||
-            ctx.functions.stores[callee].types.is_not_empty,
+        is_self => (
+            - ctx.state.local.stores.paths.is_not_empty
+            - or ctx.state.local.stores.types.is_not_empty
+        ),
+        callee < base_len => (
+            - ctx.functions.stores[callee].paths.is_not_empty
+            - or ctx.functions.stores[callee].types.is_not_empty
+        ),
         extra.is_not_null && callee - base_len < extra.stores.length =>
-            extra.stores[callee - base_len].paths.is_not_empty ||
-            extra.stores[callee - base_len].types.is_not_empty,
+            (
+                - extra.stores[callee - base_len].paths.is_not_empty
+                - or extra.stores[callee - base_len].types.is_not_empty
+            ),
         _ => false
     }
 
@@ -265,23 +255,11 @@ function isImpureCall(req: {
     })
 }
 
-function pushChildren(
-    stack: u32[],
-    expressions: Expressions,
-    expr_id: u64
-): u32[] {
-    return loop({
-        stack,
-        index: 0,
-        done: false
-    }, {
+function pushChildren(stack: u32[], expressions: Expressions, expr_id: u64): u32[] {
+    return loop({ stack, index: 0, done: false }, {
         while: cur => !cur.done,
         next: cur => {
-            const item = child({
-                table: expressions,
-                id: expr_id,
-                index: cur.index
-            })
+            const item = child({ table: expressions, id: expr_id, index: cur.index })
 
             if (item.is_null) {
                 cur.done = true

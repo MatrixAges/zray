@@ -10,10 +10,7 @@ export type Input = {
     out: u8[]
 }
 
-export type Output = {
-    out: u8[],
-    next: u64
-}
+export type Output = { out: u8[], next: u64 }
 
 export default function appendEscaped(in: Input): Output {
     const raw = in.raw
@@ -62,11 +59,7 @@ export default function appendEscaped(in: Input): Output {
                         checkEscapePos(esc, limit, raw.length)
 
                         if (raw[esc] == 'u') {
-                            const scalar = parseEscape({
-                                raw,
-                                start: esc + 1,
-                                limit
-                            })
+                            const scalar = parseEscape({ raw, start: esc + 1, limit })
 
                             s.out = s.out.appendAssumeCapacity(scalar.b0)
 
@@ -89,8 +82,11 @@ export default function appendEscaped(in: Input): Output {
                             const next1 = esc + 1
 
                             const in_bounds = next1 + 1 < limit && next1 + 1 < raw.length
-                            const has_next_escape = in_bounds &&
-                                raw[next1] == 92 && raw[next1 + 1] != 'u'
+                            const has_next_escape = (
+                                - in_bounds
+                                - and raw[next1] == 92
+                                - and raw[next1 + 1] != 'u'
+                            )
 
                             if (has_next_escape) {
                                 s.out =
@@ -130,11 +126,7 @@ export default function appendEscaped(in: Input): Output {
                         checkEscapePos(esc, limit, raw.length)
 
                         if (raw[esc] == 'u') {
-                            const scalar = parseEscape({
-                                raw,
-                                start: esc + 1,
-                                limit
-                            })
+                            const scalar = parseEscape({ raw, start: esc + 1, limit })
 
                             s.out = s.out.appendAssumeCapacity(scalar.b0)
 
@@ -171,11 +163,7 @@ export default function appendEscaped(in: Input): Output {
                         checkEscapePos(esc, limit, raw.length)
 
                         if (raw[esc] == 'u') {
-                            const scalar = parseEscape({
-                                raw,
-                                start: esc + 1,
-                                limit
-                            })
+                            const scalar = parseEscape({ raw, start: esc + 1, limit })
 
                             s.out = s.out.appendAssumeCapacity(scalar.b0)
 

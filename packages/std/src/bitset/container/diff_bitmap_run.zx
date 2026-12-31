@@ -6,11 +6,7 @@ import normalizeContainer from "./normalize"
 
 import type { BitmapData, Run } from "../model"
 
-export type Input = {
-    bmp: BitmapData,
-    runs: Run[],
-    bmp_first: bool
-}
+export type Input = { bmp: BitmapData, runs: Run[], bmp_first: bool }
 
 export type Output = Container?
 
@@ -21,10 +17,9 @@ export default function diffBitmapRunPair(in: Input): Output {
 
     const run_bmp = runToBitmap(in.runs)
 
-    return normalizeContainer(Container.Bitmap(bitmapDiff({
-        a: run_bmp.words,
-        b: in.bmp.words
-    })))
+    return normalizeContainer(
+        Container.Bitmap(bitmapDiff({ a: run_bmp.words, b: in.bmp.words }))
+    )
 }
 
 function bitmapDiffRun(bmp: BitmapData, runs: Run[]): Container? {
@@ -41,10 +36,7 @@ function bitmapDiffRun(bmp: BitmapData, runs: Run[]): Container? {
         return: s => s.words
     })
 
-    return normalizeContainer(Container.Bitmap({
-        words,
-        card: bitmapPopCount(words)
-    }))
+    return normalizeContainer(Container.Bitmap({ words, card: bitmapPopCount(words) }))
 }
 
 function clearRunWords(words: u64[], s32: u32, e32: u32): u64[] {

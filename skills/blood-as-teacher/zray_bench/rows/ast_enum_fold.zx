@@ -1,0 +1,87 @@
+import fold from "../fold"
+import i64Bits from "../i64_bits"
+import mix from "../mix"
+import { AstNode } from "./ast_types"
+import evalAst from "./eval_ast"
+
+import type { AstForest } from "./ast_types"
+
+export type Input = AstForest
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const acc = loop({ r: 0, acc: 0xcbf29ce484222325 }, {
+        while: s => s.r < 4,
+        next: s => {
+            const env = mix(s.r + 1)
+
+            s.acc = loop({ i: 0, acc: s.acc }, {
+                while: t => t.i < in.roots.length,
+                next: t => {
+                    const v = evalAst({
+                        nodes: in.nodes,
+                        idx: in.roots[t.i],
+                        env
+                    })
+
+                    t.acc = fold({ acc: t.acc, x: v })
+                    t.i += 1
+                },
+                return: t => t.acc
+            })
+            s.r += 1
+        },
+        return: s => s.acc
+    })
+
+    return fold({ acc, x: constFoldCheck(in.nodes) })
+}
+
+function constFoldCheck(nodes: AstNode[]): u64 {
+    return loop({ i: 0, hits: 0 }, {
+        while: s => s.i < nodes.length,
+        next: s => {
+            const delta: u64 = match nodes[s.i] {
+                AstNode.Add(p) => match nodes[p.a] {
+                    AstNode.LitInt(va) => match nodes[p.b] {
+                        AstNode.LitInt(vb) => i64Bits(va +% vb) ^ 1,
+                        _ => 0
+                    },
+                    _ => 0
+                },
+                AstNode.Sub(p) => match nodes[p.a] {
+                    AstNode.LitInt(va) => match nodes[p.b] {
+                        AstNode.LitInt(vb) => i64Bits(va -% vb) ^ 2,
+                        _ => 0
+                    },
+                    _ => 0
+                },
+                AstNode.Mul(p) => match nodes[p.a] {
+                    AstNode.LitInt(va) => match nodes[p.b] {
+                        AstNode.LitInt(vb) => i64Bits(va *% vb) ^ 3,
+                        _ => 0
+                    },
+                    _ => 0
+                },
+                AstNode.Neg(a) => match nodes[a] {
+                    AstNode.LitInt(v) => i64Bits(0 -% v) ^ 4,
+                    _ => 0
+                },
+                AstNode.IfElse(p) => match nodes[p.cond] {
+                    AstNode.LitBool(b) => b ? (p.t + 5) : (p.e + 6),
+                    _ => 0
+                },
+                AstNode.Not(a) => match nodes[a] {
+                    AstNode.LitBool(b) => b ? 7 : 8,
+                    _ => 0
+                },
+                _ => 0
+            }
+
+            s.hits = s.hits +% delta
+            s.i += 1
+        },
+        return: s => s.hits
+    })
+}

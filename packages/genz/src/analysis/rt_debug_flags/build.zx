@@ -1,0 +1,225 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import {
+    binary,
+    call,
+    comptime as atCompileTime,
+    field,
+    identifier,
+    importPath,
+    integer,
+    method,
+    primitive,
+    subscript,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+import { variable } from "@ast/declarations/table"
+import { stdPath } from "@runtime_ast/mut"
+
+import type { Context } from "@/ast/emit"
+import type { Table as Declarations } from "@ast/declarations/table"
+import type { BuildSpec, FlagCheck, FlagSpec, Output } from "./model"
+
+export default function buildDebugFlags(
+    mut ctx: Context,
+    mut decls: Declarations,
+    spec: BuildSpec
+): Output {
+    const u8_prim = primitive(ctx, P.U8)
+    const atomic_target = stdPath(ctx, ["atomic", "Value"])
+
+    const atomic = call(
+        ctx,
+        atomic_target,
+        [u8_prim],
+        false
+    )
+
+    const zero = integer(ctx, 0)
+
+    const init = method(
+        ctx,
+        atomic,
+        ["init"],
+        [zero]
+    )
+
+    const decl_id = spec.declaration_base + decls.tags.length
+
+    const declared = match {
+        decl_id >= max_u32 => false,
+        _ => variable(decls, {
+            name: spec.cache_name,
+            type_expr: atomic,
+            value: init,
+            exported: false
+        })
+    }
+
+    const cache_id = identifier(ctx, spec.cache_name)
+    const acquire = text(ctx, K.EnumLiteral, "acquire")
+
+    const load = method(
+        ctx,
+        cache_id,
+        ["load"],
+        [acquire]
+    )
+
+    const cached = identifier(ctx, "cached")
+
+    const ready = binary(
+        ctx,
+        Op.NotEqual,
+        cached,
+        zero
+    )
+
+    const payload_mask = integer(ctx, 127)
+
+    const decoded = binary(
+        ctx,
+        Op.BitAnd,
+        cached,
+        payload_mask
+    )
+
+    const mask = identifier(ctx, "mask")
+    const marker = integer(ctx, 128)
+
+    const encoded = binary(
+        ctx,
+        Op.BitOr,
+        marker,
+        mask
+    )
+
+    const release = text(ctx, K.EnumLiteral, "release")
+
+    const store = method(
+        ctx,
+        cache_id,
+        ["store"],
+        [encoded, release]
+    )
+
+    const env_supported = buildEnvSupported(ctx)
+    const active = buildValActive(ctx, zero)
+    const checks = buildChecks(ctx, { mask, active }, spec.include_guard)
+
+    return {
+        decl_id: declared ? integers.narrow(decl_id) : 0,
+        u8_prim,
+        zero,
+        load,
+        ready,
+        decoded,
+        mask,
+        env_supported,
+        store,
+        checks,
+        valid: declared && ctx.valid
+    }
+}
+
+function buildEnvSupported(mut ctx: Context): u32 {
+    const builtin_mod = importPath(ctx, "builtin")
+    const os = field(ctx, builtin_mod, "os")
+    const tag = field(ctx, os, "tag")
+    const mac = text(ctx, K.EnumLiteral, "macos")
+
+    const darwin = binary(
+        ctx,
+        Op.Equal,
+        tag,
+        mac
+    )
+
+    const libc = field(ctx, builtin_mod, "link_libc")
+
+    const available = binary(
+        ctx,
+        Op.LogicalOr,
+        darwin,
+        libc
+    )
+
+    return atCompileTime(ctx, available)
+}
+
+function buildValActive(mut ctx: Context, zero: u32): u32 {
+    const zero_char = integer(ctx, 48)
+    const val = identifier(ctx, "val")
+    const first = subscript(ctx, val, zero)
+
+    const nonempty = binary(
+        ctx,
+        Op.NotEqual,
+        first,
+        zero
+    )
+
+    const enabled = binary(
+        ctx,
+        Op.NotEqual,
+        first,
+        zero_char
+    )
+
+    return binary(
+        ctx,
+        Op.LogicalAnd,
+        nonempty,
+        enabled
+    )
+}
+
+function buildChecks(
+    mut ctx: Context,
+    ids: { mask: u32, active: u32 },
+    include_guard: bool
+): FlagCheck[] {
+    const scrub = buildFlagCheck(ctx, ids, { name: "ZXC_RT_SCRUB", bit: 1 })
+    const nocache = buildFlagCheck(ctx, ids, { name: "ZXC_RT_NOCACHE", bit: 2 })
+
+    if (include_guard) {
+        const guard = buildFlagCheck(ctx, ids, { name: "ZXC_RT_GUARD", bit: 4 })
+
+        return [scrub, nocache, guard]
+    }
+
+    return [scrub, nocache]
+}
+
+function buildFlagCheck(
+    mut ctx: Context,
+    ids: { mask: u32, active: u32 },
+    spec: FlagSpec
+): FlagCheck {
+    const key = text(ctx, K.String, spec.name.bytes)
+    const getenv = stdPath(ctx, ["c", "getenv"])
+
+    const env_lookup = call(
+        ctx,
+        getenv,
+        [key],
+        false
+    )
+
+    const bit = integer(ctx, spec.bit)
+
+    const merged = binary(
+        ctx,
+        Op.BitOr,
+        ids.mask,
+        bit
+    )
+
+    return { env_lookup, active: ids.active, merged }
+}

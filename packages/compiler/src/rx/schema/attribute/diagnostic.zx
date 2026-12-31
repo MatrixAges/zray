@@ -18,6 +18,9 @@ export default function (in: Input): Output {
             "Module.fn cannot be combined with child declarations or steps",
         Issue.ModuleFunction => "Module.fn must reference a ZX source file",
         Issue.ImportModule => "Import must reference a relative module file path",
+        Issue.PrefixName => "Prefix alias must match [a-zA-Z0-9_-]+",
+        Issue.PrefixTarget =>
+            "Prefix base must be non-empty without leading '/', '\\', or protocol scheme",
         Issue.TypeSource => "Type must reference a ZX source file",
         Issue.TypeAlias => "Type alias must be one ZX identifier",
         Issue.FieldName => "Field name must be one ZX identifier",
@@ -36,6 +39,8 @@ export default function (in: Input): Output {
         Issue.ModuleChildren => "fn",
         Issue.ModuleFunction => "fn",
         Issue.ImportModule => "from",
+        Issue.PrefixName => "as",
+        Issue.PrefixTarget => "from",
         Issue.TypeSource => "from",
         Issue.TypeAlias => "as",
         Issue.FieldName => "name",

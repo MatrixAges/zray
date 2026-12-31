@@ -38,10 +38,13 @@ export default function (in: Input): Output {
         if (op == UnaryOperator.Widen) {
             const operand_index: u64 = expressions.lhs[in.payload]
 
-            return operand_index < context.index && widens({
-                from: expressions.types[operand_index],
-                to: in.type_id
-            })
+            return match {
+                operand_index < context.index => widens({
+                    from: expressions.types[operand_index],
+                    to: in.type_id
+                }),
+                _ => false
+            }
         }
 
         const standard_unary = match op {
@@ -55,12 +58,15 @@ export default function (in: Input): Output {
         if (!standard_unary) {
             const operand_index: u64 = expressions.lhs[in.payload]
 
-            return operand_index < context.index && unaryBuiltin({
-                operator: op,
-                operand_type: expressions.types[operand_index],
-                result_type: in.type_id,
-                table: context.table
-            })
+            return match {
+                operand_index < context.index => unaryBuiltin({
+                    operator: op,
+                    operand_type: expressions.types[operand_index],
+                    result_type: in.type_id,
+                    table: context.table
+                }),
+                _ => false
+            }
         }
 
         const element = match in.target {
@@ -70,21 +76,25 @@ export default function (in: Input): Output {
 
         const number = numeric(element)
 
-        return typed({
+        const op_typed = typed({
             expressions,
             index: context.index,
             id: expressions.lhs[in.payload],
             type_id: in.type_id
-        }) &&
-            (
-                match op {
-                    UnaryOperator.BitNot =>
-                        number == Numeric.Integer || number == Numeric.Signed,
-                    UnaryOperator.Not => element == scalar_bool,
-                    UnaryOperator.Copy => true,
-                    _ => number == Numeric.Signed || number == Numeric.Float
-                }
-            )
+        })
+
+        const op_kind_ok = match op {
+            UnaryOperator.BitNot =>
+                (
+                    - number == Numeric.Integer
+                    - or number == Numeric.Signed
+                ),
+            UnaryOperator.Not => element == scalar_bool,
+            UnaryOperator.Copy => true,
+            _ => number == Numeric.Signed || number == Numeric.Float
+        }
+
+        return op_typed && op_kind_ok
     }
 
     const lhs: u64 = expressions.lhs[in.payload]
@@ -101,8 +111,11 @@ export default function (in: Input): Output {
     const operator = decodeBinaryOperator(expressions.rhs[in.payload])
 
     if (operator == BinaryOperator.ArrayFilled) {
-        return in.target == Kind.List && left == scalar_u64 &&
-            context.table.first[in.type_id] == right
+        return (
+            - in.target == Kind.List
+            - and left == scalar_u64
+            - and context.table.first[in.type_id] == right
+        )
     }
 
     if (operator == BinaryOperator.SameStorage) {
@@ -113,8 +126,13 @@ export default function (in: Input): Output {
     }
 
     if (operator == BinaryOperator.Coalesce) {
-        return target == Kind.Optional &&
-            context.table.first[left] == right && in.type_id == right
+        const valid_right = right == context.table.first[left] || right == left
+
+        return (
+            - target == Kind.Optional
+            - and valid_right
+            - and in.type_id == right
+        )
     }
 
     const comparison = match operator {
@@ -132,8 +150,10 @@ export default function (in: Input): Output {
     const category = numeric(element)
 
     if (comparison) {
-        const equality =
-            operator == BinaryOperator.VecEq || operator == BinaryOperator.VecNe
+        const equality = (
+            - operator == BinaryOperator.VecEq
+            - or operator == BinaryOperator.VecNe
+        )
 
         const comparable_lane = equality || category != Numeric.Other
         const boolean = context.table.first[in.type_id] == scalar_bool
@@ -174,17 +194,16 @@ export default function (in: Input): Output {
         return false
     }
 
-    const equality =
-        operator == BinaryOperator.Equal || operator == BinaryOperator.NotEqual
+    const equality = (
+        - operator == BinaryOperator.Equal
+        - or operator == BinaryOperator.NotEqual
+    )
 
     const optional_equality = equality && target == Kind.Optional
 
     const condition = match {
         !optional_equality => false,
-        comparable({
-            table: context.table,
-            type_id: left
-        }) => false,
+        comparable({ table: context.table, type_id: left }) => false,
         expressions.kinds[left_index] == ExpressionKind.None => false,
         _ => expressions.kinds[right_index] != ExpressionKind.None
     }
@@ -201,8 +220,10 @@ export default function (in: Input): Output {
     }
 
     if (equality) {
-        const byte_list =
-            target == Kind.List && context.table.first[left] == scalar_u8
+        const byte_list = (
+            - target == Kind.List
+            - and context.table.first[left] == scalar_u8
+        )
 
         const valid_equality = (
             - number

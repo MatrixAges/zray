@@ -1,10 +1,10 @@
 import encoding from "std:encoding"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import fieldPath from "./field_path"
 
-import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { ExprNode } from "@frontend/parser/expressions/state"
 
 export type Input = {
     kind: ExprKind,
@@ -15,11 +15,7 @@ export type Input = {
     node_idx: u64
 }
 
-export type Output = {
-    skip: bool,
-    identifier: bool,
-    name: string
-}
+export type Output = { skip: bool, identifier: bool, name: string }
 
 export default function (in: Input): Output {
     const node = in.nodes[in.node_idx]
@@ -28,42 +24,24 @@ export default function (in: Input): Output {
         return {
             skip: false,
             identifier: true,
-            name: encoding.sliceBytes(
-                in.source,
-                node.name.start,
-                node.name.end
-            )
+            name: encoding.sliceBytes(in.source, node.name.start, node.name.end)
         }
     }
 
-    const skip_field =
-        in.kind != ExprKind.Field || (!in.has_bindings && in.facts_len.is_zero)
+    const skip_field = (
+        - in.kind != ExprKind.Field
+        - or (!in.has_bindings && in.facts_len.is_zero)
+    )
 
     if (skip_field) {
-        return {
-            skip: true,
-            identifier: false,
-            name: ""
-        }
+        return { skip: true, identifier: false, name: "" }
     }
 
-    const path = fieldPath({
-        source: in.source,
-        nodes: in.nodes,
-        node: in.node_idx
-    })
+    const path = fieldPath({ source: in.source, nodes: in.nodes, node: in.node_idx })
 
     if (path.is_null) {
-        return {
-            skip: true,
-            identifier: false,
-            name: ""
-        }
+        return { skip: true, identifier: false, name: "" }
     }
 
-    return {
-        skip: false,
-        identifier: false,
-        name: path
-    }
+    return { skip: false, identifier: false, name: path }
 }

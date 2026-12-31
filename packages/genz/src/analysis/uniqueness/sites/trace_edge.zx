@@ -69,11 +69,7 @@ export default function (in: Input): Output {
 
     const entered = enter({
         regions: in.walk.source.regions,
-        arms: {
-            arm_pool: in.work_arms,
-            first: in.frame.arm_first,
-            count: in.frame.arms
-        },
+        arms: { arm_pool: in.work_arms, first: in.frame.arm_first, count: in.frame.arms },
         region: edges.region[edge],
         base_region: in.frame.region
     })
@@ -113,10 +109,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const cand_site: Site = {
-        ...next.site,
-        region: entered.region
-    }
+    const cand_site: Site = { ...next.site, region: entered.region }
 
     const dup = isDuplicateSite({
         sites: in.sites,

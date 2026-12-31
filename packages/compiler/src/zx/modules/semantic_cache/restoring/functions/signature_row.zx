@@ -1,4 +1,4 @@
-import compatible from "@/zx/modules/link/native/signature/compatible"
+import compatible from "^modules/link/native/signature/compatible"
 
 import type { Row } from "./model"
 
@@ -17,6 +17,10 @@ export default function (in: Input): Output {
     }
 
     if (left.ownership[previous] != right.ownership[current]) {
+        return false
+    }
+
+    if (left.mut_masks[previous] != right.mut_masks[current]) {
         return false
     }
 
@@ -50,8 +54,8 @@ export default function (in: Input): Output {
     const right_ext: u64 = right_slot
 
     if (
-        left_ext >= left.external.modules.length ||
-            right_ext >= right.external.modules.length
+        - left_ext >= left.external.modules.length
+        - or right_ext >= right.external.modules.length
     ) {
         return false
     }

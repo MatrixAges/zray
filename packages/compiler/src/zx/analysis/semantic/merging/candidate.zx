@@ -4,11 +4,7 @@ import { Kind } from "core/type_table/model"
 import type { Table } from "core/type_table/model"
 import type { Candidate } from "../types"
 
-export type Input = {
-    source: Table,
-    index: u64,
-    references: u32[]
-}
+export type Input = { source: Table, index: u64, references: u32[] }
 
 export type Output = Candidate
 
@@ -24,6 +20,7 @@ export default function (in: Input): Output {
         Kind.Atomic => true,
         Kind.AlignedSlice => true,
         Kind.FixedArray => true,
+        Kind.TypeTemplate => true,
         Kind.Map => true,
         _ => false
     }
@@ -33,16 +30,32 @@ export default function (in: Input): Output {
     const first: u64 = in.source.first[in.index]
     const count: u64 = in.source.second[in.index]
 
-    const has_fields =
-        type_kind == Kind.Object || type_kind == Kind.TaggedUnion
+    const owned_native = (
+        - type_kind == Kind.NativeReference
+        - and (count & 1).is_not_zero
+    )
+
+    const base_first = owned_native ? 0 : in.source.first[in.index]
+
+    const has_fields = (
+        - type_kind == Kind.Object
+        - or type_kind == Kind.TaggedUnion
+    )
+
+    const has_names = (
+        - type_kind == Kind.Enumeration
+        - or type_kind == Kind.ErrorSet
+    )
 
     return {
         kind: type_kind,
-        first: single ? in.references[0] : in.source.first[in.index],
+        first: single ? in.references[0] : base_first,
         second: match {
             type_kind == Kind.Vector => in.source.second[in.index],
             type_kind == Kind.AlignedSlice => in.source.second[in.index],
             type_kind == Kind.FixedArray => in.source.second[in.index],
+            type_kind == Kind.TypeTemplate => in.source.second[in.index],
+            type_kind == Kind.NativeReference => in.source.second[in.index],
             two_children => in.references[1],
             _ => 0
         },
@@ -54,10 +67,7 @@ export default function (in: Input): Output {
         fields: {
             names:
                 match {
-                    has_fields => in.source.field_names.slice(
-                        first,
-                        first + count
-                    ),
+                    has_fields => in.source.field_names.slice(first, first + count),
                     _ => []
                 },
             types: match {
@@ -67,12 +77,8 @@ export default function (in: Input): Output {
         },
         names:
             match {
-                type_kind == Kind.Enumeration ||
-                    type_kind ==
-                    Kind.ErrorSet => in.source.names.slice(
-                        first,
-                        first + count
-                    ),
+                owned_native => in.source.names.slice(first, first + 1),
+                has_names => in.source.names.slice(first, first + count),
                 _ => []
             }
     }

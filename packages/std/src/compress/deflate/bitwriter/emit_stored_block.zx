@@ -5,11 +5,7 @@ import putBits from "./put_bits"
 
 import type { BitWriter } from "../model"
 
-export type Input = {
-    bw: BitWriter,
-    data: u8[],
-    is_final: bool
-}
+export type Input = { bw: BitWriter, data: u8[], is_final: bool }
 
 export type Output = BitWriter
 
@@ -29,9 +25,5 @@ export default function emitStoredBlock(in: Input): Output {
         _ => with_hdr
     }
 
-    return {
-        out,
-        bitbuf: 0,
-        bitcount: 0
-    }
+    return { out, bitbuf: 0, bitcount: 0 }
 }

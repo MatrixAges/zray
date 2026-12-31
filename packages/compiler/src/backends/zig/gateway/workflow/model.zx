@@ -1,24 +1,23 @@
+import type { Route } from "genz/analysis/gateway/dispatch"
 import type { ReadColumn, TextColumn } from "memory"
-import type { Route } from "../../../../genz/analysis/gateway/dispatch"
 import type { Input as Bindings, Status } from "../bindings/model"
 
 export type PublishedColumns = {
     names: TextColumn,
     sources: TextColumn,
     imports: ReadColumn,
+    regular_calls: ReadColumn,
     count: u64
 }
 
 export type PublishedFile = {
     name: string,
     source: u8[],
-    imports: string[]
+    imports: string[],
+    regular_calls: string[]
 }
 
-export type PublishedOutput = {
-    entry: PublishedFile,
-    modules: PublishedFile[]
-}
+export type PublishedOutput = { entry: PublishedFile, modules: PublishedFile[] }
 
 export type Input = {
     library?: Bindings,
@@ -34,23 +33,11 @@ export type Input = {
     facades?: PublishedColumns
 }
 
-export type Columns = {
-    modules: string[],
-    writable: bool[],
-    independent: bool
-}
+export type Columns = { modules: string[], writable: bool[], independent: bool }
 
-export type File = {
-    name: string,
-    chunks: u8[][],
-    imports: string[]
-}
+export type File = { name: string, chunks: u8[][], imports: string[] }
 
-export type Files = {
-    contract: File,
-    state: File,
-    application: File
-}
+export type Files = { contract: File, state: File, application: File }
 
 export type Output = {
     status: Status,

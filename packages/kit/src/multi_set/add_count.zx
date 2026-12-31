@@ -1,0 +1,16 @@
+import type { MultiSet } from "./model"
+
+export default function addCount<K>(mut ms: MultiSet<K>, key: K, delta: u64): u64 {
+    const cur = ms.counts.get(key).or_zero
+
+    if (delta.is_zero) {
+        return cur
+    }
+
+    const next = cur + delta
+
+    ms.counts = ms.counts.set(key, next).value
+    ms.total += delta
+
+    return next
+}

@@ -1,38 +1,39 @@
-import collect from "@/imports/barrel/collect"
+import bytes from "std:bytes"
+import encoding from "std:encoding"
 
+import collect from "@imports/barrel/collect"
+
+import {
+    prefix_decl,
+    prefix_invalid,
+    unused_prefix,
+    zx_deep,
+    zx_import,
+    zx_syntax
+} from "./const"
 import finding from "./finding"
+import prefixMatch from "./prefix_match"
 
-import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { Header } from "@syntax/style/model"
+import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 import type { Finding, Parsed } from "./model"
 
-export type Input = Parsed & {
-    is_index: bool
-}
+export type Input = Parsed & { is_index: bool }
 
 export type Output = Finding[]
 
 export default function (in: Input): Output {
     const { source, header } = in
 
-    const deep = collect({
-        source,
-        header,
-        mode: 0
-    })
+    const deep = collect({ source, header, mode: 0 })
 
-    const syntax = collect({
-        source,
-        header,
-        mode: in.is_index ? 3 : 1
-    })
+    const syntax = collect({ source, header, mode: in.is_index ? 3 : 1 })
 
-    const first = issues(source, deep, 6)
-    const second = issues(source, syntax, 7)
+    const first = issues(source, deep, zx_deep)
+    const second = issues(source, syntax, zx_syntax)
+    const with_prefixes = collectPrefixes(source, header, first.concat(second).value)
 
-    return loop({
-        row: 0,
-        items: first.concat(second).value
-    }, {
+    return loop({ row: 0, items: with_prefixes }, {
         while: state => state.row < header.imports.length,
         next: state => {
             const span = header.imports[state.row].path
@@ -40,7 +41,7 @@ export default function (in: Input): Output {
             if (span.end > span.start + 2) {
                 state.items = state.items.push(finding({
                     source,
-                    kind: 8,
+                    kind: zx_import,
                     span,
                     text: "",
                     extra: ""
@@ -51,6 +52,77 @@ export default function (in: Input): Output {
         },
         return: state => state.items
     })
+}
+
+function collectPrefixes(source: u8[], header: Header, initial: Finding[]): Finding[] {
+    const seen: u8[][] = []
+    const empty_bytes: u8[] = ""
+
+    return loop({ row: 0, seen, items: initial }, {
+        while: state => state.row < header.prefixes.length,
+        next: state => {
+            const pref = header.prefixes[state.row]
+            const name_bytes = source.slice(pref.name.start, pref.name.end)
+            const base_bytes = match pref.path.end > pref.path.start + 2 {
+                true => source.slice(pref.path.start + 1, pref.path.end - 1),
+                _ => empty_bytes
+            }
+            const name_str = safeDecode(name_bytes)
+            const base_str = safeDecode(base_bytes)
+
+            state.items = state.items.push(finding({
+                source,
+                kind: prefix_decl,
+                span: pref.span,
+                text: name_str,
+                extra: base_str
+            })).value
+
+            const is_dup = state.seen.some(prev => bytes.equals(prev, name_bytes))
+
+            if (is_dup) {
+                state.items = state.items.push(finding({
+                    source,
+                    kind: prefix_invalid,
+                    span: pref.name,
+                    text: `duplicate local path prefix "@${name_str}"`,
+                    extra: ""
+                })).value
+            } else {
+                state.seen = state.seen.push(name_bytes).value
+
+                if (!isPrefixUsed(source, header, name_bytes)) {
+                    state.items = state.items.push(finding({
+                        source,
+                        kind: unused_prefix,
+                        span: pref.name,
+                        text: name_str,
+                        extra: ""
+                    })).value
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.items
+    })
+}
+
+function isPrefixUsed(source: u8[], header: Header, name: u8[]): bool {
+    return header.imports.some(imp => {
+        const span = imp.path
+
+        return match {
+            span.end <= span.start + 2 => false,
+            _ => prefixMatch({ path: source.slice(span.start + 1, span.end - 1), name })
+        }
+    })
+}
+
+function safeDecode(raw: u8[]): string {
+    const [err, text] = try encoding.decodeUtf8(raw)
+
+    return err.is_null ? text : ""
 }
 
 function issues(source: u8[], rows: ShortcutIssue[], kind: u8): Finding[] {

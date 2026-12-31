@@ -1,10 +1,10 @@
-import { StatementKind } from "@/zx/frontend/parser/body"
+import { StatementKind } from "@frontend/parser/body"
 
 import { WorkKind } from "./model"
 import pushBlock from "./push_block"
 
-import type { Statement } from "@/zx/frontend/parser/body"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Statement } from "@frontend/parser/body"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { WorkItem } from "./model"
 
 export type Input = {
@@ -48,10 +48,7 @@ export default function (in: Input): Output {
         return copy(work)
     }
 
-    const with_cases = loop({
-        rem: stmt.count,
-        items: copy(work)
-    }, {
+    const with_cases = loop({ rem: stmt.count, items: copy(work) }, {
         while: c => c.rem.is_positive,
         next: c => {
             const pos = c.rem - 1

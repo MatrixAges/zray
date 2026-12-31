@@ -35,16 +35,9 @@ export default function (in: Input): Output {
         return reused
     }
 
-    const cap = field({
-        state: reused.state,
-        target: raw,
-        name: cap_field.bytes
-    })
+    const cap = field({ state: reused.state, target: raw, name: cap_field.bytes })
 
-    const zero = integer({
-        state: cap.state,
-        value: 0
-    })
+    const zero = integer({ state: cap.state, value: 0 })
 
     const has_cap = binary({
         state: zero.state,
@@ -87,10 +80,7 @@ export default function (in: Input): Output {
     const allocated = call({
         state: can_reuse.state,
         callee: member.id,
-        arguments: [
-            source.element,
-            length.id
-        ],
+        arguments: [source.element, length.id],
         fallible: true
     })
 

@@ -2,11 +2,7 @@ import simd from "std:simd"
 
 import type { BitWriter } from "../model"
 
-export type Input = {
-    bw: BitWriter,
-    val: u64,
-    nbits: u32
-}
+export type Input = { bw: BitWriter, val: u64, nbits: u32 }
 
 export type Output = BitWriter
 
@@ -16,11 +12,7 @@ export default function putBits(in: Input): Output {
 
     const pre_out = match {
         in.bw.bitcount >= 32 => in.bw.out.appendSliceAssumeCapacity(
-            simd.u32ToBytesLe(
-                (
-                    in.bw.bitbuf & 0xffffffff
-                ).try_u32.or_zero
-            )
+            simd.u32ToBytesLe((in.bw.bitbuf & 0xffffffff).try_u32.or_zero)
         ),
         _ => in.bw.out
     }
@@ -38,9 +30,5 @@ export default function putBits(in: Input): Output {
         }
     }
 
-    return {
-        out: pre_out,
-        bitbuf: next_buf,
-        bitcount: next_cnt
-    }
+    return { out: pre_out, bitbuf: next_buf, bitcount: next_cnt }
 }

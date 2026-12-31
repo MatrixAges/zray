@@ -1,0 +1,190 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    blockScope,
+    boolean,
+    branch,
+    builtin,
+    conditional,
+    discard,
+    emptyObject,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    result,
+    text,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import { addFn, objectValues } from "@runtime_ast/mut"
+
+import mapping from "./mapping"
+import stdCall from "./std_call"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function guard(mut s: RuntimeState, env: Env): void {
+    const start = stmtPos(s)
+    const sym = env.symbols
+    const debug = env.debug
+
+    const size = identifier(s.context, "size")
+
+    const m = mapping(s.context, {
+        size,
+        header: debug.header,
+        page_size: debug.page,
+        guard: debug.guard,
+        usize_prim: sym.usize_prim
+    })
+
+    const three = integer(s.context, 3)
+
+    const padding = binary(
+        s.context,
+        O.Multiply,
+        m.page,
+        three
+    )
+
+    const overhead = binary(
+        s.context,
+        O.Add,
+        debug.header,
+        padding
+    )
+
+    const max = stdCall(s.context, ["math", "maxInt"], [sym.usize_prim])
+
+    const limit = binary(
+        s.context,
+        O.Subtract,
+        max,
+        overhead
+    )
+
+    const overflow = binary(
+        s.context,
+        O.Greater,
+        size,
+        limit
+    )
+
+    const none = emptyObject(s.context)
+    const private_mode = text(s.context, K.EnumLiteral, "PRIVATE")
+    const yes = boolean(s.context, true)
+
+    const options = objectValues(
+        s,
+        { names: ["TYPE", "ANONYMOUS"], values: [private_mode, yes] }
+    )
+
+    const rw = objectValues(s, { names: ["READ", "WRITE"], values: [yes, yes] })
+
+    const one = integer(s.context, 1)
+    const fd = unary(s.context, U.Negate, one)
+
+    const mmap = stdCall(s.context, ["posix", "mmap"], [
+        sym.null_val,
+        m.total,
+        none,
+        options,
+        fd,
+        sym.zero
+    ])
+
+    const err_id = identifier(s.context, "err")
+    const err_name = builtin(s.context, B.ErrorName, [err_id])
+
+    discard(s.context, err_name)
+    result(s.context, sym.null_val)
+
+    const failure = blockScope(s.context, { label: "", start, count: 2 })
+
+    const memory = identifier(s.context, "memory")
+
+    const mapped = conditional(s.context, {
+        condition: mmap,
+        capture: "memory",
+        yes: memory,
+        error_capture: "err",
+        no: failure
+    })
+
+    const region = identifier(s.context, "mapped")
+    const ptr = field(s.context, region, "ptr")
+
+    const middle = binary(
+        s.context,
+        O.Add,
+        ptr,
+        m.page
+    )
+
+    const aligned = builtin(s.context, B.AlignCast, [middle])
+    const pointer = builtin(s.context, B.PtrCast, [aligned])
+
+    const protect = stdCall(
+        s.context,
+        ["posix", "system", "mprotect"],
+        [pointer, m.usable, rw]
+    )
+
+    const failed = binary(
+        s.context,
+        O.NotEqual,
+        protect,
+        sym.zero
+    )
+
+    const unmap = stdCall(s.context, ["posix", "munmap"], [region])
+
+    expressionStatement(s.context, unmap)
+    result(s.context, sym.null_val)
+    binding(s.context, { name: "page", value: debug.page })
+
+    branch(s.context, {
+        condition: overflow,
+        yes_start: start + 1,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "usable", value: m.aligned })
+    binding(s.context, { name: "total_map", value: m.length })
+    binding(s.context, { name: "mapped", value: mapped })
+
+    branch(s.context, {
+        condition: failed,
+        yes_start: start + 2,
+        yes_count: 2,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, middle)
+
+    const body_start = start + 4
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "rtAllocGuarded",
+        params: [
+            { name: "header", value: sym.usize_prim },
+            { name: "size", value: sym.usize_prim }
+        ],
+        return_type: sym.opt_u8_many_ptr,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

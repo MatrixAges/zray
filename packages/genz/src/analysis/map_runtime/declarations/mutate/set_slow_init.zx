@@ -1,0 +1,152 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    builtin,
+    call,
+    errdefer,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    tryValue,
+    tuple
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { asType, callId } from "@runtime_ast/mut"
+
+import { allocBuckets, memsetEmpty } from "../ast"
+import mapObject from "./map_object"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type Output = { start: u32, count: u32 }
+
+export type Input = { env: Env, val_id: u32 }
+
+export default function setSlowInit(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
+
+    const new_cols_id = identifier(s.context, "new_cols")
+    const new_cols_keys = field(s.context, new_cols_id, "keys")
+    const new_cols_vals = field(s.context, new_cols_id, "vals")
+    const new_slots_id = identifier(s.context, "new_slots")
+    const new_ctrl_id = identifier(s.context, "new_ctrl")
+    const h_id = identifier(s.context, "h")
+    const idx_id = identifier(s.context, "idx")
+    const n11 = integer(s.context, 11)
+    const n12 = integer(s.context, 12)
+    const n15 = integer(s.context, 15)
+    const n16 = integer(s.context, 16)
+
+    const alloc_cols = callId(s.context, "allocCols", [symbols.allocator, n12])
+    const try_cols = tryValue(s.context, alloc_cols)
+    const raw_slc = callId(s.context, "colRawSlice", [new_cols_keys, n12])
+
+    const free_cols = call(
+        s.context,
+        env.free_fn,
+        [raw_slc],
+        false
+    )
+
+    const hash_call = callId(s.context, "hashKey", [env.key_id])
+    const h2_call = callId(s.context, "h2", [h_id])
+    const trunc_h = builtin(s.context, B.Truncate, [h_id])
+    const h_u32 = asType(s.context, symbols.u32_prim, trunc_h)
+
+    const idx_expr = binary(
+        s.context,
+        O.BitAnd,
+        h_u32,
+        n15
+    )
+
+    const set_key_call = callId(
+        s.context,
+        "setKeyAt",
+        [new_cols_keys, symbols.zero, env.sk_id]
+    )
+
+    const set_val_call = callId(
+        s.context,
+        "setValAt",
+        [new_cols_vals, symbols.zero, spec.val_id]
+    )
+
+    const set_hash_call = callId(
+        s.context,
+        "setHashAt",
+        [
+            new_cols_keys,
+            n12,
+            symbols.zero,
+            h_id
+        ]
+    )
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            new_cols_keys,
+            n12,
+            symbols.zero,
+            env.val_cap_id
+        ]
+    )
+
+    const ctrl_sub = subscript(s.context, new_ctrl_id, idx_id)
+    const slots_sub = subscript(s.context, new_slots_id, idx_id)
+
+    const ret_obj = mapObject(s, {
+        keys_ptr: new_cols_keys,
+        vals_ptr: new_cols_vals,
+        len: symbols.one,
+        cap: n12,
+        ctrl_ptr: new_ctrl_id,
+        slots_ptr: new_slots_id,
+        bucket_mask: n15,
+        growth_left: n11
+    })
+
+    const ret_tuple = tuple(s.context, [ret_obj, symbols.null_val])
+
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "new_cols", value: try_cols })
+    errdefer(s.context, free_cols)
+
+    allocBuckets(s, symbols, {
+        alloc_target: symbols.allocator,
+        bcount: n16,
+        raw_name: "raw",
+        slots_name: "new_slots",
+        ctrl_name: "new_ctrl"
+    })
+
+    memsetEmpty(s.context, symbols, { ctrl: new_ctrl_id, bcount: n16 })
+    binding(s.context, { name: "h", value: hash_call })
+    expressionStatement(s.context, set_key_call)
+    expressionStatement(s.context, set_val_call)
+    expressionStatement(s.context, set_hash_call)
+    expressionStatement(s.context, set_cap_call)
+    binding(s.context, { name: "idx", type_expr: symbols.u32_prim, value: idx_expr })
+    assignment(s.context, ctrl_sub, h2_call)
+    assignment(s.context, slots_sub, symbols.zero)
+    result(s.context, ret_tuple)
+
+    return { start, count: stmtPos(s) - start }
+}

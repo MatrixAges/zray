@@ -8,25 +8,16 @@
 
     <If on={$ctx.plan.status != Linkage.Status.Selected}>
         <Return
-            value={{
-                status: $ctx.plan.status,
-                modules: $in.configured
-            }}
+            value={{ status: $ctx.plan.status, modules: $in.configured }}
         />
     </If>
 
     <Call
         fn="standard_modules"
-        in={{
-            configured: $in.configured,
-            additions: $ctx.plan.additions
-        }}
+        in={{ configured: $in.configured, additions: $ctx.plan.additions }}
     />
 
     <Return
-        value={{
-            status: $ctx.plan.status,
-            modules: $ctx.standard_modules
-        }}
+        value={{ status: $ctx.plan.status, modules: $ctx.standard_modules }}
     />
 </Module>

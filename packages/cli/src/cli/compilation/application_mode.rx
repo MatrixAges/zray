@@ -6,9 +6,7 @@
 
     <If on={$in.settings.verifying || $in.settings.fpga}>
         <Return
-            value={{
-                status: IO.Status.Analyze
-            }}
+            value={{ status: IO.Status.Analyze }}
         />
     </If>
 
@@ -16,10 +14,7 @@
         <If on={$in.settings.cache && !$in.dependencies.has_rx}>
             <Call
                 fn="cache/generation_path"
-                in={{
-                    root: $in.dependencies.project_root,
-                    digest: $in.cache_digest
-                }}
+                in={{ root: $in.dependencies.project_root, digest: $in.cache_digest }}
             />
 
             <Return
@@ -31,15 +26,11 @@
         </If>
 
         <Return
-            value={{
-                status: IO.Status.EmitModules
-            }}
+            value={{ status: IO.Status.EmitModules }}
         />
     </If>
 
     <Return
-        value={{
-            status: IO.Status.EmitText
-        }}
+        value={{ status: IO.Status.EmitText }}
     />
 </Module>

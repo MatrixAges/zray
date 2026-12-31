@@ -1,0 +1,20 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = u8[]
+
+export default function genBytes(in: Input): Output {
+    const out: u8[] = Array.withCapacity(in)
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < in,
+        next: s => {
+            const b = (mix(s.i) & 255).trunc_u8
+
+            s.out = s.out.appendAssumeCapacity(b)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

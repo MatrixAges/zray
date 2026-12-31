@@ -44,8 +44,10 @@
             ...$ctx.shape,
             ...$ctx.binding,
             guard: $ctx.guard,
-            state_scope: $ctx.storage == Initial.Storage.State ||
-                $ctx.storage == Initial.Storage.StateValue,
+            state_scope: (
+                - $ctx.storage == Initial.Storage.State
+                - or $ctx.storage == Initial.Storage.StateValue
+            ),
             storage: $ctx.storage
         }}
     />

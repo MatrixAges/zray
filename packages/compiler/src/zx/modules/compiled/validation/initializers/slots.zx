@@ -1,10 +1,6 @@
 import type { Stores } from "core/store_table/model"
 
-export type Input = {
-    stores: Stores[],
-    identity: string,
-    type_id: u32
-}
+export type Input = { stores: Stores[], identity: string, type_id: u32 }
 
 export type Output = bool
 
@@ -28,7 +24,10 @@ export default function (in: Input): Output {
                 valid: true
             }, {
                 while: slot =>
-                    slot.valid && slot.index < slot.stores.paths.length,
+                    (
+                        - slot.valid
+                        - and slot.index < slot.stores.paths.length
+                    ),
                 next: slot => {
                     if (slot.stores.paths[slot.index] == slot.identity) {
                         slot.valid =

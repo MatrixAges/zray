@@ -66,10 +66,7 @@ export default function (in: Input): Output {
         arguments: [in.conf_id]
     })
 
-    const thunk_fn = identifier({
-        state: conf_t.state,
-        name: tx_apply_thunk_name.bytes
-    })
+    const thunk_fn = identifier({ state: conf_t.state, name: tx_apply_thunk_name.bytes })
 
     const thunk_call = call({
         state: thunk_fn.state,
@@ -83,16 +80,9 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const thunk_id = identifier({
-        state: thunk_call.state,
-        name: "Thunk"
-    })
+    const thunk_id = identifier({ state: thunk_call.state, name: "Thunk" })
 
-    const bundle_t = field({
-        state: thunk_id.state,
-        target: thunk_id.id,
-        name: "Bundle"
-    })
+    const bundle_t = field({ state: thunk_id.state, target: thunk_id.id, name: "Bundle" })
 
     const box_bundle = checked(invoke({
         state: bundle_t.state,
@@ -101,15 +91,9 @@ export default function (in: Input): Output {
         arguments: [bundle_t.id]
     }))
 
-    const bndl_id = identifier({
-        state: box_bundle.state,
-        name: "bundle"
-    })
+    const bndl_id = identifier({ state: box_bundle.state, name: "bundle" })
 
-    const bndl_deref = dereference({
-        state: bndl_id.state,
-        value: bndl_id.id
-    })
+    const bndl_deref = dereference({ state: bndl_id.state, value: bndl_id.id })
 
     const root_t = identifier({
         state: bndl_deref.state,
@@ -120,14 +104,8 @@ export default function (in: Input): Output {
 
     const f_bndl = appendValues({
         table: in.fields,
-        names: [
-            "txn",
-            "conflicts"
-        ],
-        values: [
-            in.txn_id,
-            in.conf_id
-        ]
+        names: ["txn", "conflicts"],
+        values: [in.txn_id, in.conf_id]
     })
 
     const bndl_obj = object({
@@ -139,42 +117,18 @@ export default function (in: Input): Output {
 
     const lr_start = in.field_base + integers.narrow(f_bndl.name.length)
 
-    const lr_loop = loop({
-        ctx: bndl_obj.state,
-        fields: f_bndl,
-        i: 0
-    }, {
+    const lr_loop = loop({ ctx: bndl_obj.state, fields: f_bndl, i: 0 }, {
         while: c => c.i < in.count,
         next: c => {
-            const sn = name({
-                prefix: store_prefix.bytes,
-                index: c.i
-            })
-            const vn = name({
-                prefix: version_prefix.bytes,
-                index: c.i
-            })
-            const sf = field({
-                state: c.ctx,
-                target: in.self_id,
-                name: sn
-            })
-            const vf = field({
-                state: sf.state,
-                target: in.self_id,
-                name: vn
-            })
+            const sn = name({ prefix: store_prefix.bytes, index: c.i })
+            const vn = name({ prefix: version_prefix.bytes, index: c.i })
+            const sf = field({ state: c.ctx, target: in.self_id, name: sn })
+            const vf = field({ state: sf.state, target: in.self_id, name: vn })
             c.ctx = vf.state
             c.fields = appendValues({
                 table: c.fields,
-                names: [
-                    sn,
-                    vn
-                ],
-                values: [
-                    sf.id,
-                    vf.id
-                ]
+                names: [sn, vn],
+                values: [sf.id, vf.id]
             })
             c.i += 1
         }
@@ -189,10 +143,7 @@ export default function (in: Input): Output {
 
     const empty_zeros: u32[] = []
 
-    const zeros = loop({
-        arr: empty_zeros,
-        i: 0
-    }, {
+    const zeros = loop({ arr: empty_zeros, i: 0 }, {
         while: c => c.i < in.count,
         next: c => {
             c.arr = c.arr.push(in.no_id).value
@@ -201,11 +152,7 @@ export default function (in: Input): Output {
         return: c => c.arr
     })
 
-    const ldirty_lit = array({
-        state: lr_obj.state,
-        element: in.bool_t,
-        values: zeros
-    })
+    const ldirty_lit = array({ state: lr_obj.state, element: in.bool_t, values: zeros })
 
     return {
         context: ldirty_lit.state,

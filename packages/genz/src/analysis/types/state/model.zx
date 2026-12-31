@@ -7,8 +7,10 @@ import type { Definitions } from "../definitions/model"
 
 export type Input = {
     types: Table,
+    reachable_types?: bool[],
     selected: bool[],
     element_storage: bool[],
+    state_elements: bool[],
     borrowed: bool[],
     unboxed: bool[],
     keys: u8[],
@@ -25,14 +27,12 @@ export type Plan = {
     names: string[],
     ordered: string[],
     changed: bool[],
+    val_aliases_abi: bool[],
+    view_aliases_abi: bool[],
     origins: u8[][]
 }
 
-export type Record = {
-    owner: u64,
-    view: bool,
-    start: u32
-}
+export type Record = { owner: u64, view: bool, start: u32 }
 
 export type Types = {
     expressions: Expressions,
@@ -49,10 +49,7 @@ export type Published = Types.Omit("expressions", "definitions", "records") & {
     expressions: Expressions & Definitions
 }
 
-export type Output = {
-    types: Published,
-    fields: FieldColumns
-}
+export type Output = { types: Published, fields: FieldColumns }
 
 export type Build = {
     source: Plan,
@@ -71,6 +68,7 @@ export type Build = {
     const_pointer: u32[],
     const_slice: u32[],
     call_callee: u32[],
+    call_kind: u8[],
     call_arguments: u32[][],
     tuple_type: u32[][],
     enum_type_members: u8[][][],
@@ -84,17 +82,9 @@ export type Build = {
     views: u32[]
 }
 
-export type BuildState = {
-    build: Build,
-    state_claimed: bool[],
-    view_claimed: bool[]
-}
+export type BuildState = { build: Build, state_claimed: bool[], view_claimed: bool[] }
 
-export type StepInput = {
-    state: Build,
-    fresh: bool,
-    fresh_view: bool
-}
+export type StepInput = { state: Build, fresh: bool, fresh_view: bool }
 
 export type Selection = {
     state: Build,
@@ -105,8 +95,4 @@ export type Selection = {
     fresh_view: bool
 }
 
-export type Aggregate = {
-    state: Build,
-    start: u32,
-    view: bool
-}
+export type Aggregate = { state: Build, start: u32, view: bool }

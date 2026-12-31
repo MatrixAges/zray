@@ -7,17 +7,11 @@
     <If on={$in.project_error.is_not_null}>
         <Call
             fn="stage_diagnostic"
-            in={{
-                path: $in.project_path,
-                message: $in.project_error
-            }}
+            in={{ path: $in.project_path, message: $in.project_error }}
         />
 
         <Return
-            value={{
-                status: IO.Status.Failed,
-                diagnostic: $ctx.stage_diagnostic
-            }}
+            value={{ status: IO.Status.Failed, diagnostic: $ctx.stage_diagnostic }}
         />
     </If>
 
@@ -36,18 +30,13 @@
 
     <If on={$in.settings.verifying && $ctx.is_manifest}>
         <Return
-            value={{
-                status: IO.Status.LibraryProof
-            }}
+            value={{ status: IO.Status.LibraryProof }}
         />
     </If>
 
     <If on={$in.settings.native && $in.settings.library}>
         <Return
-            value={{
-                status: IO.Status.LibraryBuild,
-                library_manifest: $ctx.is_manifest
-            }}
+            value={{ status: IO.Status.LibraryBuild, library_manifest: $ctx.is_manifest }}
         />
     </If>
 
@@ -55,9 +44,7 @@
 
     <If on={$ctx.is_rx}>
         <Return
-            value={{
-                status: IO.Status.RunRx
-            }}
+            value={{ status: IO.Status.RunRx }}
         />
     </If>
 

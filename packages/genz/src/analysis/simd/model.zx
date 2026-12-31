@@ -1,10 +1,7 @@
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 
-export type Consumer = {
-    symbol: u32,
-    result: u32
-}
+export type Consumer = { symbol: u32, result: u32 }
 
 export type Input = {
     types: Table,
@@ -19,11 +16,7 @@ export type Context = {
     count: u64,
     element?: u32,
     accumulator?: u32,
-    iteration?: {
-        symbol: u32,
-        source: u32,
-        index: u32
-    }
+    iteration?: { symbol: u32, source: u32, index: u32 }
 }
 
 export enum ReduceOperation {
@@ -31,11 +24,7 @@ export enum ReduceOperation {
     Multiply
 }
 
-export type Reduce = {
-    operation: ReduceOperation,
-    initial: u32,
-    floating: bool
-}
+export type Reduce = { operation: ReduceOperation, initial: u32, floating: bool }
 
 export type Validation = {
     initial: u32,
@@ -77,14 +66,6 @@ export type Node = {
     right: u64
 }
 
-export type Expression = {
-    valid: bool,
-    nodes: Node[],
-    uses_element: bool
-}
+export type Expression = { valid: bool, nodes: Node[], uses_element: bool }
 
-export type Output = {
-    accepted: bool,
-    candidate: Candidate,
-    expression: Expression
-}
+export type Output = { accepted: bool, candidate: Candidate, expression: Expression }

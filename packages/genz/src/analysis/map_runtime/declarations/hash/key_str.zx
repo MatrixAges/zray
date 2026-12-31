@@ -1,0 +1,134 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    comptime,
+    constSlice,
+    field,
+    identifier,
+    integer,
+    result
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { asType, methodCall, stdPath } from "@runtime_ast/mut"
+
+import keyStrWords from "./key_str_words"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
+
+export default function keyStr(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    key_id: u32
+): HashCase {
+    const str_ty = constSlice(s.context, symbols.u8_prim)
+
+    const str_eq = binary(
+        s.context,
+        O.Equal,
+        symbols.k,
+        str_ty
+    )
+
+    const is_str = comptime(s.context, str_eq)
+    const key_len_fld = field(s.context, key_id, "len")
+    const key_ptr_fld = field(s.context, key_id, "ptr")
+    const len_id = identifier(s.context, "len")
+    const three = integer(s.context, 3)
+    const seven = integer(s.context, 7)
+    const sixteen = integer(s.context, 16)
+
+    const len_zero = binary(
+        s.context,
+        O.Equal,
+        len_id,
+        symbols.zero
+    )
+
+    const len_le3 = binary(
+        s.context,
+        O.LessEqual,
+        len_id,
+        three
+    )
+
+    const len_le7 = binary(
+        s.context,
+        O.LessEqual,
+        len_id,
+        seven
+    )
+
+    const len_le16 = binary(
+        s.context,
+        O.LessEqual,
+        len_id,
+        sixteen
+    )
+
+    const ulen = asType(s.context, symbols.u64_prim, len_id)
+
+    const branches = keyStrWords(s, symbols, {
+        key_id,
+        key_len: len_id,
+        key_ptr: key_ptr_fld,
+        ulen
+    })
+
+    const wyhash_ty = stdPath(s.context, ["hash", "Wyhash"])
+
+    const wyhash_call = methodCall(
+        s.context,
+        wyhash_ty,
+        "hash",
+        [symbols.zero, key_id]
+    )
+
+    const empty_start = stmtPos(s)
+
+    result(s.context, symbols.zero)
+
+    const empty_count = stmtPos(s) - empty_start
+
+    const yes_start = stmtPos(s)
+
+    binding(s.context, { name: "len", value: key_len_fld })
+
+    branch(s.context, {
+        condition: len_zero,
+        yes_start: empty_start,
+        yes_count: empty_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: len_le3,
+        yes_start: branches.le3_start,
+        yes_count: branches.le3_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: len_le7,
+        yes_start: branches.le7_start,
+        yes_count: branches.le7_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: len_le16,
+        yes_start: branches.le16_start,
+        yes_count: branches.le16_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, wyhash_call)
+
+    return { cond: is_str, yes_start, yes_count: stmtPos(s) - yes_start }
+}

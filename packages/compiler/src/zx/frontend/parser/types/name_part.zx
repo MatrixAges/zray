@@ -28,20 +28,13 @@ export default function (in: Input): Output {
         })
     }
 
-    const name = {
-        start: in.control.name.start,
-        end: in.control.token.span.end
-    }
+    const name = { start: in.control.name.start, end: in.control.token.span.end }
 
     return consume({
         state: {
             tree: in.tree,
             frames: in.frames,
-            control: {
-                ...in.control,
-                name,
-                member: in.control.token.span
-            }
+            control: { ...in.control, name, member: in.control.token.span }
         },
         phase: Phase.Name
     })

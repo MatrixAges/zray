@@ -29,20 +29,20 @@ ZX は Zig を生成する前に具体的な型を決定します。JavaScript �
 
 ### データの形を定める
 
-```typescript
+```zx
 export type Input = {
-  amount: u64
-  label?: string
-  adjustments: u64[]
+    amount: u64
+    label?: string
+    adjustments: u64[]
 }
 
 export type Output = {
-  amount: u64
-  label: string
+    amount: u64
+    label: string
 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount, label: in.label ?? 'untitled' }
+    return { amount: in.amount, label: in.label ?? "untitled" }
 }
 ```
 
@@ -53,6 +53,10 @@ null 許容のオブジェクトフィールドは `name?: T` に統一します
 整数除算はゼロ方向に切り捨て、余りの符号は被除数に従います。無効な算術は実行時の失敗になります。JavaScript のような型変換や、自動的な値の回復は行いません。失敗し得る演算の前に業務上の前提を確認してください。
 
 `&&`、`||`、`??`、条件式は短絡評価します。文字列の等値比較はバイト単位です。リストやオブジェクトに構造的な深い等値比較があるとは考えないでください。
+
+`&&` と `||` を括弧なしで混在させることはできません（`??`、ビット演算、算術演算と同じ規則です）。`a || (b && c)` や `(a && b) || c` のように明示的に括弧を付けるか、名前付き `const` 束縛または `condition` リスト項目に分けてください。
+
+インラインの `&&` / `||` 式は 1 行に収めます（通常は最大 3 項、`if (...)` の直接条件は最大 2 項）。複数の論理項を含む式が改行をまたぐ場合（`=`、`:`、`=>`、`return`、`if (` の直後での折り返しを含む）は、縦並びの `condition` リスト `( - a - and/or b )` を使い、各項目は **60 列以内** の 1 行に保ってください（長い項目は別の名前付き束縛へ展開します）。単一項の比較や関数呼び出しの折り返し、および複数行の配列・呼び出し引数内の 1 行項目は引き続き有効です。
 
 ### 命名を予測しやすくする
 

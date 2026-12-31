@@ -28,13 +28,14 @@ export default function (in: Input): Output {
                 } else {
                     const left = current.root * 2 + 1
                     const right = left + 1
-                    const child = match {
-                        right < current.count && less({
+                    const right_larger = match {
+                        right >= current.count => false,
+                        _ => less({
                             left: current.names[left],
                             right: current.names[right]
-                        }) => right,
-                        _ => left
+                        })
                     }
+                    const child = right_larger ? right : left
 
                     if (less({
                         left: current.names[current.root],
@@ -76,8 +77,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        names: state.names,
-        types: state.types
-    }
+    return { names: state.names, types: state.types }
 }

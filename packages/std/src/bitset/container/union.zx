@@ -207,18 +207,15 @@ function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
 
         if (s32 <= last_e32 + 1) {
             if (end32 > last_e32) {
-                return out.with(last_idx, {
-                    start: last.start,
-                    length: (end32 - last_s32).try_u16.or_zero
-                })
+                return out.with(
+                    last_idx,
+                    { start: last.start, length: (end32 - last_s32).try_u16.or_zero }
+                )
             }
 
             return out
         }
     }
 
-    return out.appendAssumeCapacity({
-        start,
-        length: (end32 - s32).try_u16.or_zero
-    })
+    return out.appendAssumeCapacity({ start, length: (end32 - s32).try_u16.or_zero })
 }

@@ -2,7 +2,7 @@ import strings from "std:string"
 import {
     align_label_prefix,
     c_abi_label_prefix,
-    kind_fixed_array
+    kind_type_template
 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -90,19 +90,32 @@ export default function (in: Input): Output {
             const type_kind = kind(code)
 
             const lbl = current.table.labels[current.index]
-            const c_obj = type_kind == Kind.Object &&
-                (strings.startsWith(lbl, c_abi_label_prefix) ||
-                    strings.startsWith(lbl, align_label_prefix))
+            const is_prefixed_obj = (
+                - strings.startsWith(lbl, c_abi_label_prefix)
+                - or strings.startsWith(lbl, align_label_prefix)
+            )
+            const c_obj = (
+                - type_kind == Kind.Object
+                - and is_prefixed_obj
+            )
 
             const unnamed = match type_kind {
                 Kind.Enumeration => false,
                 Kind.NativeReference => false,
                 Kind.TaggedUnion => false,
+                Kind.TypeParam => false,
+                Kind.TypeTemplate => false,
                 _ => !c_obj
             }
 
+            const is_generic = (
+                - type_kind == Kind.TypeParam
+                - or type_kind == Kind.TypeTemplate
+            )
+
             const condition_2 = match {
-                code > kind_fixed_array => true,
+                code > kind_type_template => true,
+                is_generic => lbl.is_empty,
                 unnamed => lbl.is_not_empty,
                 _ => false
             }
@@ -118,28 +131,31 @@ export default function (in: Input): Output {
             if (condition_2) {
                 current.valid = false
             } else if (type_kind == Kind.Object || type_kind == Kind.TaggedUnion) {
-                current.valid =
-                    first == current.field_end &&
-                    first <= current.table.field_types.length &&
-                    count <= current.table.field_types.length - first
+                current.valid = (
+                    - first == current.field_end
+                    - and first <= current.table.field_types.length
+                    - and count <= current.table.field_types.length - first
+                )
 
                 if (current.valid) {
                     current.field_end += count
                 }
             } else if (type_kind == Kind.Tuple) {
-                current.valid =
-                    first == current.child_end &&
-                    first <= current.table.children.length &&
-                    count <= current.table.children.length - first
+                current.valid = (
+                    - first == current.child_end
+                    - and first <= current.table.children.length
+                    - and count <= current.table.children.length - first
+                )
 
                 if (current.valid) {
                     current.child_end += count
                 }
             } else if (type_kind == Kind.Enumeration || type_kind == Kind.ErrorSet) {
-                current.valid =
-                    first == current.name_end &&
-                    first <= current.table.names.length &&
-                    count <= current.table.names.length - first
+                current.valid = (
+                    - first == current.name_end
+                    - and first <= current.table.names.length
+                    - and count <= current.table.names.length - first
+                )
 
                 if (current.valid) {
                     current.name_end += count
@@ -149,9 +165,32 @@ export default function (in: Input): Output {
             } else if (single_child) {
                 current.valid = count.is_zero
             } else if (type_kind == Kind.NativeReference) {
-                current.valid = first <= 1 && count.is_zero
+                if ((count & 1).is_not_zero) {
+                    current.valid = (
+                        - count <= 7
+                        - and first == current.name_end
+                        - and first < current.table.names.length
+                    )
+
+                    if (current.valid) {
+                        current.name_end += 1
+                    }
+                } else {
+                    const borrowed_ok = first.is_zero && (count.is_zero || count == 2)
+                    const mutable_ok = first == 1 && count.is_zero
+
+                    current.valid = borrowed_ok || mutable_ok
+                }
             } else if (type_kind == Kind.PageRegion) {
                 current.valid = first.is_zero && count.is_zero
+            } else if (type_kind == Kind.TypeParam) {
+                current.valid = first < 4 && count.is_zero
+            } else if (type_kind == Kind.TypeTemplate) {
+                current.valid = (
+                    - first < current.table.kinds.length
+                    - and count >= 1
+                    - and count <= 4
+                )
             }
 
             current.index += 1

@@ -17,9 +17,7 @@ export default function (in: Input): Output {
 
     if (ext_id.is_null) {
         if (in.optional) {
-            return [
-                0
-            ]
+            return [0]
         }
 
         return []
@@ -66,17 +64,13 @@ export default function (in: Input): Output {
                 table.exports[ext]
             )
         ).value
-        .push(
-            flags
-        ).value
+        .push(flags).value
         .push(
             optionalStrings(
                 table.errors[ext]
             )
         ).value
-        .push(
-            concurrent
-        ).value
+        .push(concurrent).value
 
     return bytes.join("", parts)
 }

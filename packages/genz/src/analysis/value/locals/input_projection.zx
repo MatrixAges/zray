@@ -7,25 +7,25 @@ import type { Projection as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        value: in.value,
-        complete: false,
-        found: false
-    }, {
+    return loop({ value: in.value, complete: false, found: false }, {
         while: current => !current.complete,
         next: current => {
             const position: u64 = current.value
             const target = in.expressions.kinds[position]
-            const projection = target == ExpressionKind.Field ||
-                target == ExpressionKind.TupleField
+            const projection = (
+                - target == ExpressionKind.Field
+                - or target == ExpressionKind.TupleField
+            )
 
             if (projection) {
                 current.value = in.expressions.lhs[position]
             } else if (target == ExpressionKind.OptionalValue) {
                 current.value = in.expressions.lhs[position]
             } else {
-                current.found = target == ExpressionKind.Reference &&
-                    in.expressions.lhs[position] == input_symbol
+                current.found = (
+                    - target == ExpressionKind.Reference
+                    - and in.expressions.lhs[position] == input_symbol
+                )
                 current.complete = true
             }
         },

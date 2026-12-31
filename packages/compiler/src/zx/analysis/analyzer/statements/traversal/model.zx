@@ -1,4 +1,4 @@
-import type { Mark } from "@/zx/ir/canonical/refinement/facts"
+import type { Mark } from "@zx_ir/canonical/refinement/facts"
 import type { Work } from "../../expressions/traversal"
 import type { Blocks } from "../blocks"
 import type { Interval } from "../selection"
@@ -18,6 +18,12 @@ export enum Action {
     Result,
     Throw,
     Setter,
+    MutBindTarget,
+    MutBindKey,
+    MutBindDefault,
+    MutBindPlace,
+    MutWriteTarget,
+    MutWriteValue,
     Condition,
     Yes,
     No,
@@ -26,6 +32,13 @@ export enum Action {
     RangeLo,
     RangeHi,
     Case
+}
+
+export type MutBindFrame = {
+    statement: u64,
+    expected?: u32,
+    place: u32,
+    key: u32
 }
 
 export type Branch = {
@@ -57,13 +70,12 @@ export type Body = {
     actions: Action[]
     branches: Branch[]
     selections: Selection[]
+    mut_binds: MutBindFrame[]
+    mut_write_target: u32
     statement: u64
     slot: u32
     value: u32
     phase: Phase
 }
 
-export type Traversal = {
-    body: Body,
-    running: bool
-}
+export type Traversal = { body: Body, running: bool }

@@ -3,7 +3,7 @@ import mark from "../rows/mark"
 
 import type {
     MarkColumns as Output
-} from "@/analysis/uniqueness/function/result/columns"
+} from "^uniqueness/function/result/columns"
 import type { Rows as Input } from "./model"
 
 export default function (in: Input): Output {
@@ -24,10 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < count,
         next: state => {
-            const row = mark({
-                source,
-                start: start + state.index * mark_width
-            })
+            const row = mark({ source, start: start + state.index * mark_width })
 
             state.output = state.output.push(row.output).value
             state.functions = state.functions.push(row.function).value

@@ -1,8 +1,9 @@
 import integers from "std:integer"
 import { max_nesting_depth } from "core/const"
 import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
-import normalize from "@/zx/frontend/type_name/normalize"
+import normalize from "@frontend/type_name/normalize"
 
 import {
     findMemoryOrder,
@@ -44,17 +45,44 @@ export default function (in: Input): Output {
         }
     }
 
-    const resolved = resolveName([
-        in,
-        name
-    ])
+    const param_ord = findTypeParam(in.context.type_params, name)
+
+    if (param_ord.is_not_null) {
+        const built = construct({
+            state: in,
+            candidate: {
+                kind: Kind.TypeParam,
+                first: param_ord,
+                second: 0,
+                label: name,
+                children: [],
+                fields: { names: [], types: [] },
+                names: []
+            }
+        })
+
+        return { ...built, frames: built.frames.pop().value }
+    }
+
+    const resolved = resolveName([in, name])
 
     if (resolved.is_not_null) {
-        return {
-            ...in,
-            result: resolved,
-            frames: in.frames.pop().value
+        const info = row({
+            tables: { base: in.context.base, delta: in.delta },
+            id: resolved
+        })
+
+        if (!head.allow_template && info.kind == Kind.TypeTemplate) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message:
+                    `generic type '${name}' requires ${info.second} type argument(s)`,
+                name: head.name
+            })
         }
+
+        return { ...in, result: resolved, frames: in.frames.pop().value }
     }
 
     const aliases = in.context.aliases
@@ -66,33 +94,34 @@ export default function (in: Input): Output {
     })
 
     if (alias.is_not_null) {
-        return {
-            ...in,
-            result: alias,
-            frames: in.frames.pop().value
+        const info = row({
+            tables: { base: in.context.base, delta: in.delta },
+            id: alias
+        })
+
+        if (!head.allow_template && info.kind == Kind.TypeTemplate) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message:
+                    `generic type '${name}' requires ${info.second} type argument(s)`,
+                name: head.name
+            })
         }
+
+        return { ...in, result: alias, frames: in.frames.pop().value }
     }
 
-    const active_shell = lookupCache({
-        cache: in.shells,
-        name
-    })
+    const active_shell = lookupCache({ cache: in.shells, name })
 
     if (active_shell.is_not_null) {
-        return {
-            ...in,
-            result: active_shell,
-            frames: in.frames.pop().value
-        }
+        return { ...in, result: active_shell, frames: in.frames.pop().value }
     }
 
-    if (contains({
-        names: in.active,
-        name
-    }) || contains({
-        names: in.context.visiting,
-        name
-    })) {
+    if (
+        - contains({ names: in.active, name })
+        - or contains({ names: in.context.visiting, name })
+    ) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -112,33 +141,20 @@ export default function (in: Input): Output {
 
     const declaration_index = in.declaration_index ?? declarations(in.context.source)
 
-    const selected = indexed([
-        declaration_index,
-        name,
-        count(in.context.source)
-    ])
+    const selected = indexed([declaration_index, name, count(in.context.source)])
 
     if (!selected.found) {
         const normalized = normalize(name)
 
         if (normalized != name) {
             return replace({
-                state: {
-                    ...in,
-                    declaration_index
-                },
-                frame: {
-                    ...head,
-                    name.text: normalized
-                }
+                state: { ...in, declaration_index },
+                frame: { ...head, name.text: normalized }
             })
         }
 
         if (name == memory_order_label) {
-            const existing = findMemoryOrder({
-                base: in.context.base,
-                delta: in.delta
-            })
+            const existing = findMemoryOrder({ base: in.context.base, delta: in.delta })
 
             if (existing.is_not_null) {
                 return {
@@ -150,43 +166,28 @@ export default function (in: Input): Output {
             }
 
             const built = construct({
-                state: {
-                    ...in,
-                    declaration_index
-                },
+                state: { ...in, declaration_index },
                 candidate: memoryOrderCandidate({})
             })
 
-            return {
-                ...built,
-                frames: built.frames.pop().value
-            }
+            return { ...built, frames: built.frames.pop().value }
         }
 
         if (name == "PageRegion") {
             const built = construct({
-                state: {
-                    ...in,
-                    declaration_index
-                },
+                state: { ...in, declaration_index },
                 candidate: {
                     kind: Kind.PageRegion,
                     first: 0,
                     second: 0,
                     label: "",
                     children: [],
-                    fields: {
-                        names: [],
-                        types: []
-                    },
+                    fields: { names: [], types: [] },
                     names: []
                 }
             })
 
-            return {
-                ...built,
-                frames: built.frames.pop().value
-            }
+            return { ...built, frames: built.frames.pop().value }
         }
 
         return fail({
@@ -197,10 +198,18 @@ export default function (in: Input): Output {
         })
     }
 
-    const declared = declaration({
-        source: in.context.source,
-        index: selected.index
-    })
+    const declared = declaration({ source: in.context.source, index: selected.index })
+
+    if (!head.allow_template && declared.type_params.is_not_empty) {
+        const param_count = declared.type_params.length
+
+        return fail({
+            state: in,
+            code: "type_mismatch",
+            message: `generic type '${name}' requires ${param_count} type argument(s)`,
+            name: head.name
+        })
+    }
 
     return openDeclaration({
         state: in,
@@ -209,4 +218,10 @@ export default function (in: Input): Output {
         name,
         head
     })
+}
+
+function findTypeParam(params: string[], name: string): u32? {
+    const pos = params.indexOf(name)
+
+    return pos.is_not_null ? integers.narrow(pos) : null
 }

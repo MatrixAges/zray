@@ -38,10 +38,7 @@ function hasCursorField(req: Req, ty: u64, allow_step_names: bool): bool {
         return false
     }
 
-    return loop({
-        idx: 0,
-        found: false
-    }, {
+    return loop({ idx: 0, found: false }, {
         while: state => !state.found && state.idx < count,
         next: state => {
             if (
@@ -67,10 +64,7 @@ function hasTypeField(req: Req, ty: u64, target_ty: u64): bool {
         return false
     }
 
-    return loop({
-        idx: 0,
-        found: false
-    }, {
+    return loop({ idx: 0, found: false }, {
         while: state => !state.found && state.idx < count,
         next: state => {
             if (req.type_field_types[first + state.idx] == target_ty) {
@@ -92,25 +86,23 @@ function hasYieldOptional(req: Req, ty: u64): bool {
     }
 
     if (
-        first + count > req.type_field_names.length ||
-            first + count > req.type_field_types.length
+        - first + count > req.type_field_names.length
+        - or first + count > req.type_field_types.length
     ) {
         return false
     }
 
-    return loop({
-        idx: 0,
-        opt_count: 0
-    }, {
+    return loop({ idx: 0, opt_count: 0 }, {
         while: state => state.idx < count,
         next: state => {
             const name = req.type_field_names[first + state.idx]
             const field_ty: u64 = req.type_field_types[first + state.idx]
 
-            const is_opt =
-                field_ty < req.type_kinds.length &&
-                kindOf(req.type_kinds[field_ty]) == Kind.Optional &&
-                !isIgnoredOptionalName(name)
+            const is_opt = (
+                - field_ty < req.type_kinds.length
+                - and kindOf(req.type_kinds[field_ty]) == Kind.Optional
+                - and !isIgnoredOptionalName(name)
+            )
 
             if (is_opt) {
                 state.opt_count += 1

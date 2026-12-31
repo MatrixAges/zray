@@ -1,16 +1,13 @@
 import strings from "std:string"
 import { check as checkName, NameKind } from "lint/naming"
 
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { text } from "@zx_analysis/semantic/resolving/source"
 
 import slot from "./slot"
 
 import type { Native, Output } from "./model"
 
-export type Input = {
-    native: Native,
-    slots: string?[]
-}
+export type Input = { native: Native, slots: string?[] }
 
 export default function (in: Input): Output {
     const result = loop({
@@ -23,32 +20,26 @@ export default function (in: Input): Output {
         end: 0
     }, {
         while: current =>
-            current.message.is_empty && current.index < current.input.hooks.length,
+            (
+                - current.message.is_empty
+                - and current.index < current.input.hooks.length
+            ),
         next: current => {
             const span = current.input.hooks[current.index].name
-            const name = text({
-                source: current.input.source,
-                span
-            })
+            const name = text({ source: current.input.source, span })
 
             if (!strings.startsWith(name.text, "use")) {
                 current.code = "contract"
                 current.message = "hook names must start with 'use'"
                 current.start = name.start
                 current.end = name.end
-            } else if (!checkName({
-                name: name.text,
-                kind: NameKind.Callable
-            })) {
+            } else if (!checkName({ name: name.text, kind: NameKind.Callable })) {
                 current.code = "naming"
                 current.message = "hook names must use camelCase"
                 current.start = name.start
                 current.end = name.end
             } else {
-                const selected = slot({
-                    slots: current.slots,
-                    name: name.text
-                })
+                const selected = slot({ slots: current.slots, name: name.text })
 
                 if (selected.found) {
                     current.code = "name"

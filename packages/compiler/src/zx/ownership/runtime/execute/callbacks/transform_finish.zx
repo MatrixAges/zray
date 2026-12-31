@@ -4,9 +4,9 @@ import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
 import row from "core/type_table/row"
 
-import { summary, uniform } from "@/zx/ownership/facts"
-import { referenceType, widenOptional as optionalId } from "@/zx/ownership/ir"
-import { State } from "@/zx/ownership/places"
+import { summary, uniform } from "^ownership/facts"
+import { referenceType, widenOptional as optionalId } from "^ownership/ir"
+import { State } from "^ownership/places"
 
 import borrow from "../../borrowing/run_execute"
 import { apply, drop } from "../../snapshots"
@@ -120,18 +120,28 @@ export default function (in: Input): Output {
                         current.program.expressions
                             .extra[current.program.expressions.lhs[transform]]
                     )
-                const predicate =
-                    kind == TransformKind.Every || kind == TransformKind.Some
-                const retained =
-                    kind == TransformKind.Filter || kind == TransformKind.Sort
-                const reduced =
-                    kind == TransformKind.Reduce && initial_state == State.Borrowed
+                const predicate = (
+                    - kind == TransformKind.Every
+                    - or kind == TransformKind.Some
+                )
+                const retained = (
+                    - kind == TransformKind.Filter
+                    - or kind == TransformKind.Sort
+                )
+                const reduced = (
+                    - kind == TransformKind.Reduce
+                    - and initial_state == State.Borrowed
+                )
+                const element_is_ref = referenceType({
+                    types: current.program.types,
+                    id: element
+                })
                 const borrowed = match {
                     predicate => false,
-                    retained && referenceType({
-                        types: current.program.types,
-                        id: element
-                    }) => true,
+                    (
+                        - retained
+                        - and element_is_ref
+                    ) => true,
                     result == State.Borrowed => true,
                     _ => reduced
                 }
@@ -163,14 +173,7 @@ export default function (in: Input): Output {
                         permanent: true
                     })
 
-                    if (
-                        initial.is_not_null &&
-                            decodeTransformKind(
-                                current.program.expressions
-                                    .extra[current.program.expressions.lhs[transform]]
-                            ) !=
-                            TransformKind.Filter
-                    ) {
+                    if (initial.is_not_null && kind != TransformKind.Filter) {
                         current.memory = borrow({
                             types: current.program.types,
                             expressions: current.program.expressions,
@@ -190,10 +193,7 @@ export default function (in: Input): Output {
                     frame: before,
                     action: Action.ReleaseNewLoans
                 })
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: before
-                })
+                current.snapshots = drop({ stack: current.snapshots, frame: before })
                 current.values = current.values.pop().value
                 current.values = current.values.pop().value
                 const output = borrowed ? State.Borrowed : State.Owned

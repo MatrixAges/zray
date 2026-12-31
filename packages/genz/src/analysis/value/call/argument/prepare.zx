@@ -27,18 +27,12 @@ export default function (in: Input): Output {
     }
 
     const cast_arguments = match {
-        layout.is_not_null && valid => [
-            layout,
-            in.expression_base
-        ],
+        layout.is_not_null && valid => [layout, in.expression_base],
         _ => []
     }
 
     return {
-        binding: {
-            expression_base: binding_base,
-            serial: in.serial
-        },
+        binding: { expression_base: binding_base, serial: in.serial },
         value,
         cast_arguments,
         valid

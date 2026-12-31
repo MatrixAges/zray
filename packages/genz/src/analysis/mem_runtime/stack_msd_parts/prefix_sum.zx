@@ -1,0 +1,167 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, builtin, identifier, result, subscript } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import prefixFixup from "./prefix_fixup"
+import prefixScan from "./prefix_scan"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec, WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Prefix = {
+    q_id: u32,
+    q2_id: u32,
+    q3_id: u32,
+    q_val: u32,
+    q2_val: u32,
+    q3_val: u32,
+    scan: WhileSpec,
+    max_all: u32,
+    abort: BranchSpec,
+    o1_val: u32,
+    o2_val: u32,
+    o3_val: u32,
+    fix1: WhileSpec,
+    fix2: WhileSpec,
+    fix3: WhileSpec
+}
+
+export default function prefixSum(
+    mut s: RuntimeState,
+    syms: Symbols,
+    nb_id: u32,
+    exact_id: u32
+): Prefix {
+    const q_id = identifier(s.context, "q".bytes)
+    const q2_id = identifier(s.context, "q2".bytes)
+    const q3_id = identifier(s.context, "q3".bytes)
+    const o1_id = identifier(s.context, "o1".bytes)
+    const o2_id = identifier(s.context, "o2".bytes)
+    const o3_id = identifier(s.context, "o3".bytes)
+
+    const q_val = binary(
+        s.context,
+        Op.ShiftRight,
+        nb_id,
+        syms.two
+    )
+
+    const q2_val = binary(
+        s.context,
+        Op.ShiftLeft,
+        q_id,
+        syms.one
+    )
+
+    const q3_val = binary(
+        s.context,
+        Op.Add,
+        q2_id,
+        q_id
+    )
+
+    const scanned = prefixScan(s, syms, { q_id, q2_id, q3_id })
+
+    const max01 = builtin(s.context, Fn.Max, [
+        scanned.m_ids[0],
+        scanned.m_ids[1]
+    ])
+
+    const max23 = builtin(s.context, Fn.Max, [
+        scanned.m_ids[2],
+        scanned.m_ids[3]
+    ])
+
+    const max_all = builtin(s.context, Fn.Max, [max01, max23])
+
+    const not_exact = binary(
+        s.context,
+        Op.Equal,
+        exact_id,
+        syms.no
+    )
+
+    const max_gt_32 = binary(
+        s.context,
+        Op.Greater,
+        syms.max_b,
+        syms.thirty_two
+    )
+
+    const abort_cond = binary(
+        s.context,
+        Op.LogicalAnd,
+        not_exact,
+        max_gt_32
+    )
+
+    const o2_val = binary(
+        s.context,
+        Op.Add,
+        scanned.s_ids[0],
+        scanned.s_ids[1]
+    )
+
+    const o3_val = binary(
+        s.context,
+        Op.Add,
+        o2_id,
+        scanned.s_ids[2]
+    )
+
+    const abort_ret_start = stmtPos(s)
+
+    result(s.context, syms.no)
+
+    const cnt_d = subscript(s.context, syms.counts, syms.d)
+    const d_p1 = scanned.d_p1
+
+    const fix1 = prefixFixup(s, syms, {
+        cnt_d,
+        end: q2_id,
+        add: o1_id,
+        d_p1
+    })
+
+    const fix2 = prefixFixup(s, syms, {
+        cnt_d,
+        end: q3_id,
+        add: o2_id,
+        d_p1
+    })
+
+    const fix3 = prefixFixup(s, syms, {
+        cnt_d,
+        end: nb_id,
+        add: o3_id,
+        d_p1
+    })
+
+    return {
+        q_id,
+        q2_id,
+        q3_id,
+        q_val,
+        q2_val,
+        q3_val,
+        scan: scanned.scan,
+        max_all,
+        abort: {
+            condition: abort_cond,
+            yes_start: abort_ret_start,
+            yes_count: 1,
+            no_start: 0,
+            no_count: 0
+        },
+        o1_val: scanned.s_ids[0],
+        o2_val,
+        o3_val,
+        fix1,
+        fix2,
+        fix3
+    }
+}

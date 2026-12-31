@@ -1,0 +1,66 @@
+import { none_node } from "./model"
+
+import type { HamtPool } from "./model"
+
+export default function allocLeaf<K, V>(
+    mut pool: HamtPool<K, V>,
+    key_id: u32,
+    value: V,
+    tx: u32
+): u32 {
+    const val_slot = allocVal(pool, value)
+
+    if (pool.free_nodes.is_not_empty) {
+        const [next_free, recycled] = pool.free_nodes.pop()
+
+        pool.free_nodes = next_free
+
+        if (recycled.is_not_null) {
+            pool.bitmap[recycled] = 0
+            pool.child_class[recycled] = 0
+            pool.child_base[recycled] = none_node
+            pool.owner_tx[recycled] = tx
+            pool.rc[recycled] = 1
+            pool.is_leaf[recycled] = true
+            pool.leaf_key_id[recycled] = key_id
+            pool.leaf_val_slot[recycled] = val_slot
+            pool.live_nodes += 1
+
+            return recycled
+        }
+    }
+
+    const [next_bitmap, node] = pool.bitmap.append(0)
+
+    pool.bitmap = next_bitmap
+    pool.child_class = pool.child_class.push(0).value
+    pool.child_base = pool.child_base.push(none_node).value
+    pool.owner_tx = pool.owner_tx.push(tx).value
+    pool.rc = pool.rc.push(1).value
+    pool.is_leaf = pool.is_leaf.push(true).value
+    pool.leaf_key_id = pool.leaf_key_id.push(key_id).value
+    pool.leaf_val_slot = pool.leaf_val_slot.push(val_slot).value
+    pool.live_nodes += 1
+
+    return node
+}
+
+function allocVal<K, V>(mut pool: HamtPool<K, V>, value: V): u32 {
+    if (pool.free_vals.is_not_empty) {
+        const [next_free, recycled] = pool.free_vals.pop()
+
+        pool.free_vals = next_free
+
+        if (recycled.is_not_null) {
+            pool.values[recycled] = value
+
+            return recycled
+        }
+    }
+
+    const [next_vals, slot] = pool.values.append(value)
+
+    pool.values = next_vals
+
+    return slot
+}

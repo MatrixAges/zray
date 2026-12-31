@@ -1,5 +1,5 @@
-import { valid } from "@/zx/analysis/constants"
-import { alias as findAlias } from "@/zx/analysis/semantic/resolving"
+import { valid } from "^analysis/constants"
+import { alias as findAlias } from "^analysis/semantic/resolving"
 
 import declared from "./declared"
 import { DeclarationKind } from "./model"
@@ -59,11 +59,7 @@ export default function (in: Input): Output {
             })
 
             if (current.valid) {
-                current.valid = findAlias({
-                    aliases,
-                    name,
-                    end: alias_count
-                }).is_null
+                current.valid = findAlias({ aliases, name, end: alias_count }).is_null
             }
 
             current.index += 1

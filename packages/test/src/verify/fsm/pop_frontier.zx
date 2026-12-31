@@ -1,0 +1,21 @@
+import type { ExploreState, PopResult, FrontierItem } from "./model"
+
+export type Input = ExploreState
+
+export type Output = PopResult
+
+export default function popFrontier(in: Input): Output {
+    const i = in.head
+
+    if (i >= in.queue_keys.length) {
+        return { current: null, state: in }
+    }
+
+    const current: FrontierItem = {
+        key: in.queue_keys[i],
+        depth: in.queue_depths[i],
+        trace: in.queue_traces[i]
+    }
+
+    return { current, state: { ...in, head: i + 1 } }
+}

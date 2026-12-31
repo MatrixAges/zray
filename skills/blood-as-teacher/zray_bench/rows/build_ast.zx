@@ -1,0 +1,28 @@
+import buildAstNode from "./build_ast_node"
+
+import type { AstForest, AstNode } from "./ast_types"
+
+export type Input = { n_trees: u64, tree_size: u64 }
+
+export type Output = AstForest
+
+export default function (in: Input): Output {
+    const nodes: AstNode[] = Array.withCapacity(in.n_trees * in.tree_size)
+    const roots: u32[] = Array.withCapacity(in.n_trees)
+
+    return loop({
+        t: 0,
+        rng: 0x123456789abcdef0,
+        nodes,
+        roots
+    }, {
+        while: s => s.t < in.n_trees,
+        next: s => {
+            const root = buildAstNode(mut s.nodes, mut s.rng, in.tree_size)
+
+            s.roots = s.roots.appendAssumeCapacity(root)
+            s.t += 1
+        },
+        return: s => ({ nodes: s.nodes, roots: s.roots })
+    })
+}

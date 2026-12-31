@@ -9,10 +9,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const [index, key] = in
 
-    const row = index.buckets[probe({
-        index,
-        key
-    })]
+    const row = index.buckets[probe({ index, key })]
 
     return row.is_null ? null : row
 }

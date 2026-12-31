@@ -85,6 +85,7 @@ fn admitIf(name: []const u8) Tag {
 }
 
 pub const flow = struct {
+    pub const Prefix = schema.element("Prefix", struct { as: []const u8, from: []const u8 }, schema.empty);
     pub const Type = schema.element("Type", struct { from: []const u8, as: []const u8 }, schema.empty);
     pub const Args = schema.element("Args", struct { in: []const u8, out: []const u8 }, schema.empty);
     pub const Import = schema.element("Import", struct { from: []const u8 }, schema.empty);
@@ -104,11 +105,13 @@ pub const flow = struct {
 
     pub const Provider = schema.element("Provider", struct {
         context: ?[]const u8 = null,
+        ref: ?[]const u8 = null,
         value: ?[]const u8 = null,
         capability: ?[]const u8 = null,
         with: ?[]const u8 = null,
+        args: ?[]const u8 = null,
         state: ?[]const u8 = null,
-    }, schema.empty);
+    }, schema.list(child(.Body), .{}));
 
     pub const Task = schema.element("Task", struct { name: []const u8, out: ?[]const u8 = null }, children(.Task));
     pub const Parallel = schema.element("Parallel", struct {}, children(.Parallel));
@@ -126,6 +129,7 @@ pub const flow = struct {
     }), .{ .min = 1 }));
 
     pub const Module = schema.element("Module", struct { @"fn": ?[]const u8 = null }, schema.list(schema.choice(.{
+        .prefix = Prefix,
         .type = Type,
         .args = Args,
         .state = StateReference,

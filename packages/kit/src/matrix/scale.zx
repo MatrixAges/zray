@@ -1,0 +1,17 @@
+import type { Matrix } from "./model"
+
+export default function scale(m: Matrix, factor: f64): Matrix {
+    const total = m.data.length
+    const out: f64[] = Array.withCapacity(total)
+
+    const data = loop({ i: 0, out }, {
+        while: s => s.i < total,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(m.data[s.i] * factor)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return { rows: m.rows, cols: m.cols, data }
+}

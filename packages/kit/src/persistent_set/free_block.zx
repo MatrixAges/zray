@@ -1,0 +1,16 @@
+import type { HamtSetPool } from "./model"
+
+export default function freeBlock<K>(mut pool: HamtSetPool<K>, cls: u8, base: u32): void {
+    switch (cls) {
+        case 0:
+            pool.free_c2 = pool.free_c2.push(base).value
+        case 1:
+            pool.free_c4 = pool.free_c4.push(base).value
+        case 2:
+            pool.free_c8 = pool.free_c8.push(base).value
+        case 3:
+            pool.free_c16 = pool.free_c16.push(base).value
+        default:
+            pool.free_c32 = pool.free_c32.push(base).value
+    }
+}

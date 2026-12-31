@@ -1,7 +1,7 @@
 import { advance } from "@/ast/context"
 import { empty as fields } from "@/ast/fields"
 import { emptyDeclarations, emptyStatements, expressions } from "@/ast/snapshot"
-import { publish as statements } from "@/ast/statements/builder"
+import { publish as statements } from "@ast/statements/builder"
 
 import { Method } from "./const"
 import method from "./method"
@@ -58,23 +58,10 @@ export default function (in: Input): Output {
     const body = statements(in.statements)
 
     return {
-        expressions: {
-            ...expressions(in.context),
-            ...in.extra
-        },
-        statements: {
-            ...emptyStatements({}),
-            ...body.statements,
-            ...body.variables
-        },
-        declarations: {
-            ...emptyDeclarations({}),
-            ...output.functions
-        },
-        fields: {
-            ...output.fields,
-            alignment: []
-        },
+        expressions: { ...expressions(in.context), ...in.extra },
+        statements: { ...emptyStatements({}), ...body.statements, ...body.variables },
+        declarations: { ...emptyDeclarations({}), ...output.functions },
+        fields: { ...output.fields, alignment: [] },
         next: advance({
             context: in.context,
             statement_count: body.statements.tags.length,

@@ -1,10 +1,6 @@
 import type { Run } from "../model"
 
-export type Input = {
-    runs: Run[],
-    start: u16,
-    end: u16
-}
+export type Input = { runs: Run[], start: u16, end: u16 }
 
 export type Output = Run[]
 
@@ -47,10 +43,7 @@ export default function runAddRange(in: Input): Output {
     const with_mid = with_head.appendAssumeCapacity(merged)
 
     if (hi < in.runs.length) {
-        return with_mid.appendSliceAssumeCapacity(in.runs.slice(
-            hi,
-            in.runs.length
-        ))
+        return with_mid.appendSliceAssumeCapacity(in.runs.slice(hi, in.runs.length))
     }
 
     return with_mid

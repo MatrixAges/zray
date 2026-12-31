@@ -5,10 +5,7 @@
 
     <Call
         module="assemble"
-        in={{
-            children: $in.children,
-            layout: $in.layout
-        }}
+        in={{ children: $in.children, layout: $in.layout }}
     />
 
     <If on={$ctx.assemble.owners.is_empty}>
@@ -20,7 +17,7 @@
     <Call fn="parse_program_req" in={$ctx.assemble.text} />
 
     <Call
-        module="@/zx/frontend/parser/program.rx"
+        module="@frontend/parser/program.rx"
     />
 
     <If on={$ctx.program.diagnostic.is_not_null}>
@@ -79,7 +76,7 @@
     />
 
     <Call
-        module="@/zx/analysis/semantic/resolving/batch/resolve.rx"
+        module="@zx_analysis/semantic/resolving/batch/resolve.rx"
     />
 
     <If on={$ctx.resolve.diagnostic.is_not_null}>

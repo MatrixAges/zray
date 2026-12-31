@@ -1,0 +1,205 @@
+import {
+    address,
+    assignment,
+    binary,
+    breakLoop,
+    discard,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    subscript,
+    tryValue,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    bindVar,
+    callId,
+    errBlock,
+    ifElseStmt,
+    ifStmt,
+    stmtPos,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import type { State, Symbols } from "../model"
+import type { Layer2Plan } from "./decode_struct_plan"
+
+export default function (mut s: State, syms: Symbols): Layer2Plan {
+    const p_id = syms.p_id
+    const first_id = identifier(s.rt.context, "j_first".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const p_addr = address(s.rt.context, p_id)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const depth_next = binary(
+        s.rt.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const tok_start = errBlock(s.rt.context, "UnexpectedToken")
+    const brk_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    breakLoop(s.rt.context)
+
+    const not_first_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 125)
+        ),
+        yes_start: brk_start,
+        yes_count: 2
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 44)
+        ),
+        yes_start: tok_start,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    const not_first_count = stmtPos(s.rt.context) - not_first_start
+    const plain_no_start = stmtPos(s.rt.context)
+
+    discard(
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            callId(
+                s.rt.context,
+                "readStringZeroCopy",
+                [syms.alloc_id, syms.bytes_id, p_addr]
+            )
+        )
+    )
+
+    const lp_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(
+        s.rt.context,
+        {
+            condition: unary(s.rt.context, U.Not, first_id),
+            yes_start: not_first_start,
+            yes_count: not_first_count
+        }
+    )
+
+    assignment(s.rt.context, first_id, syms.no)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 34)
+        ),
+        yes_start: tok_start,
+        yes_count: 1
+    })
+
+    const empty_yes = stmtPos(s.rt.context)
+
+    ifElseStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            tryValue(
+                s.rt.context,
+                callId(s.rt.context, "scanKeyPlain", [syms.bytes_id, p_addr])
+            ),
+            syms.null_val
+        ),
+        yes_start: empty_yes,
+        yes_count: 0,
+        no_start: plain_no_start,
+        no_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 58)
+        ),
+        yes_start: tok_start,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    expressionStatement(
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            callId(s.rt.context, "skipValueAt", [syms.bytes_id, p_addr, depth_next])
+        )
+    )
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const fb_start = stmtPos(s.rt.context)
+
+    bindVar(s.rt.context, { name: "j_first", type_expr: syms.bool_prim, value: syms.yes })
+
+    whileStmt(
+        s.rt.context,
+        { condition: syms.yes, body_start: lp_start, body_count: lp_count }
+    )
+
+    return { start: fb_start, count: stmtPos(s.rt.context) - fb_start }
+}

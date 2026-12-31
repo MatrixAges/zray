@@ -1,0 +1,65 @@
+import metricDist from "./metric_dist"
+import { none_node } from "./model"
+
+import type { VpHit, VpTree } from "./model"
+
+export default function withinRadius<T>(
+    tree: VpTree<T>,
+    query: f64[],
+    radius: f64
+): VpHit<T>[] {
+    if (query.length != tree.dims) {
+        throw error.InvalidDimensions
+    }
+
+    if (radius.is_negative || tree.root == none_node) {
+        return []
+    }
+
+    const dims_wide: u64 = tree.dims
+    const init_stack: u32[] = [tree.root]
+    const init_out: VpHit<T>[] = []
+
+    return loop({ stack: init_stack, out: init_out }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, n] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (n.is_not_null) {
+                const n_wide: u64 = n
+                const dist = metricDist({
+                    metric: tree.metric,
+                    a: query,
+                    a_off: 0,
+                    b: tree.coords,
+                    b_off: n_wide * dims_wide,
+                    dims: dims_wide
+                })
+
+                if (dist <= radius) {
+                    s.out = s.out.push({
+                        index: tree.orig_indices[n],
+                        distance: dist,
+                        value: tree.values[n]
+                    }).value
+                }
+
+                const mu = tree.mu[n]
+                const outside = tree.outside[n]
+
+                if (outside != none_node && dist + radius >= mu) {
+                    s.stack = s.stack.push(outside).value
+                }
+
+                const inside = tree.inside[n]
+
+                if (inside != none_node && dist - radius <= mu) {
+                    s.stack = s.stack.push(inside).value
+                }
+            }
+        },
+        return: s => s.out
+    })
+}

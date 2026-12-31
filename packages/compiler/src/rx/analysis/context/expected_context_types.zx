@@ -1,0 +1,59 @@
+import bytes from "std:bytes"
+
+import type { CapProviderDecl } from "./cap_rewrite_model"
+
+export type Input = { decls: CapProviderDecl[] }
+
+export type Output = { expected: u32?[] }
+
+export default function (in: Input): Output {
+    return { expected: in.decls.map(decl => findExpectedContextType(decl)).value }
+}
+
+function findExpectedContextType(decl: CapProviderDecl): u32? {
+    if (!decl.has_args) {
+        return null
+    }
+
+    const dot = bytes.indexOfScalar(decl.capability.bytes, 0, '.')
+
+    if (dot.is_not_null) {
+        const method = decl.capability.slice(dot + 1, decl.capability.length)
+
+        if (method == "default") {
+            return match {
+                decl.default_member.is_not_null => decl.default_member.context_type,
+                _ => null
+            }
+        }
+
+        const member = decl.members.find(m => m.name == method)
+
+        return member.is_not_null ? member.context_type : null
+    }
+
+    const init_found: u32? = match {
+        decl.default_member.is_not_null => decl.default_member.context_type,
+        _ => null
+    }
+
+    const no_ctx: u32? = null
+
+    return loop({ pos: 0, found: init_found, conflict: false }, {
+        while: st => !st.conflict && st.pos < decl.members.length,
+        next: st => {
+            const ct = decl.members[st.pos].context_type
+
+            if (ct.is_not_null) {
+                if (st.found.is_null) {
+                    st.found = ct
+                } else if (st.found != ct) {
+                    st.conflict = true
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.conflict ? no_ctx : st.found
+    })
+}

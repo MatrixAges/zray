@@ -1,0 +1,325 @@
+import integers from "std:integer"
+
+import { none_doc } from "./model"
+
+import type { SuffixArray } from "./model"
+
+export type RawCorpus = {
+    text: u8[],
+    doc_id: u32[],
+    doc_offsets: u32[],
+    doc_count: u32
+}
+
+export default function buildFromBytes(input: RawCorpus): SuffixArray {
+    const n = input.text.length
+
+    if (n.is_zero) {
+        return {
+            text: input.text,
+            sa: [],
+            lcp: [],
+            doc_id: input.doc_id,
+            doc_offsets: input.doc_offsets,
+            doc_count: input.doc_count
+        }
+    }
+
+    const n_u32 = integers.narrow(n)
+    const bucket_len = n > 256 ? n + 1 : 257
+    const init_state = initSort(input.text, n, bucket_len)
+
+    const sorted = doubleSort(input.text, {
+        n,
+        n_u32,
+        sa: init_state.sa,
+        sa_second: init_state.sa_second,
+        rank: init_state.rank,
+        new_rank: init_state.new_rank,
+        cnt: init_state.cnt,
+        classes: init_state.classes
+    })
+
+    const lcp = buildLcp(input.text, input.doc_id, sorted)
+
+    return {
+        text: input.text,
+        sa: sorted,
+        lcp,
+        doc_id: input.doc_id,
+        doc_offsets: input.doc_offsets,
+        doc_count: input.doc_count
+    }
+}
+
+function initSort(text: u8[], n: u64, bucket_len: u64): {
+    sa: u32[],
+    sa_second: u32[],
+    rank: u32[],
+    new_rank: u32[],
+    cnt: u32[],
+    classes: u32
+} {
+    const zero: u32 = 0
+    const init_sa: u32[] = Array.filled(n, zero)
+    const sa_second: u32[] = Array.filled(n, zero)
+    const init_rank: u32[] = Array.filled(n, zero)
+    const new_rank: u32[] = Array.filled(n, zero)
+    const init_cnt: u32[] = Array.filled(bucket_len, zero)
+
+    const counted = loop({ i: 0, cnt: init_cnt }, {
+        while: s => s.i < n,
+        next: s => {
+            s.cnt[text[s.i]] += 1
+            s.i += 1
+        },
+        return: s => s.cnt
+    })
+
+    const summed = loop({ b: 1, cnt: counted }, {
+        while: s => s.b < 256,
+        next: s => {
+            s.cnt[s.b] += s.cnt[s.b - 1]
+            s.b += 1
+        },
+        return: s => s.cnt
+    })
+
+    const placed = loop({ rem: n, sa: init_sa, cnt: summed }, {
+        while: s => s.rem.is_not_zero,
+        next: s => {
+            const pos = s.rem - 1
+            const byte = text[pos]
+
+            s.cnt[byte] -= 1
+            s.sa[s.cnt[byte]] = pos.trunc_u32
+            s.rem = pos
+        },
+        return: s => ({ sa: s.sa, cnt: s.cnt })
+    })
+
+    const ranked = loop({ i: 0, rank: init_rank, classes: zero + 1 }, {
+        while: s => s.i < n,
+        next: s => {
+            const cur = placed.sa[s.i]
+
+            if (s.i.is_not_zero) {
+                const prev = placed.sa[s.i - 1]
+
+                if (text[cur] != text[prev]) {
+                    s.classes += 1
+                }
+            }
+
+            s.rank[cur] = s.classes
+            s.i += 1
+        },
+        return: s => ({ rank: s.rank, classes: s.classes })
+    })
+
+    return {
+        sa: placed.sa,
+        sa_second,
+        rank: ranked.rank,
+        new_rank,
+        cnt: placed.cnt,
+        classes: ranked.classes
+    }
+}
+
+function doubleSort(
+    text: u8[],
+    state: {
+        n: u64,
+        n_u32: u32,
+        sa: u32[],
+        sa_second: u32[],
+        rank: u32[],
+        new_rank: u32[],
+        cnt: u32[],
+        classes: u32
+    }
+): u32[] {
+    const n = state.n
+    const n_u32 = state.n_u32
+    const k_init: u64 = 1
+
+    return loop({
+        k: k_init,
+        sa: state.sa,
+        sa_second: state.sa_second,
+        rank: state.rank,
+        new_rank: state.new_rank,
+        cnt: state.cnt,
+        classes: state.classes
+    }, {
+        while: s => s.k < n && s.classes < n_u32,
+        next: s => {
+            const tail_start = n > s.k ? n - s.k : 0
+            const after_tail = loop({ i: tail_start, write: 0, sa_second: s.sa_second }, {
+                while: b => b.i < n,
+                next: b => {
+                    b.sa_second[b.write] = b.i.trunc_u32
+                    b.write += 1
+                    b.i += 1
+                },
+                return: b => ({ write: b.write, sa_second: b.sa_second })
+            })
+
+            const filled_second = loop({
+                i: 0,
+                write: after_tail.write,
+                sa_second: after_tail.sa_second
+            }, {
+                while: b => b.i < n,
+                next: b => {
+                    const idx: u64 = s.sa[b.i]
+
+                    if (idx >= s.k) {
+                        b.sa_second[b.write] = (idx - s.k).trunc_u32
+                        b.write += 1
+                    }
+
+                    b.i += 1
+                },
+                return: b => b.sa_second
+            })
+
+            const cleared_cnt = loop({ b: 0, cnt: s.cnt }, {
+                while: c => c.b <= s.classes,
+                next: c => {
+                    c.cnt[c.b] = 0
+                    c.b += 1
+                },
+                return: c => c.cnt
+            })
+
+            const counted = loop({ i: 0, cnt: cleared_cnt }, {
+                while: c => c.i < n,
+                next: c => {
+                    c.cnt[s.rank[c.i]] += 1
+                    c.i += 1
+                },
+                return: c => c.cnt
+            })
+
+            const summed = loop({ b: 1, cnt: counted }, {
+                while: c => c.b <= s.classes,
+                next: c => {
+                    c.cnt[c.b] += c.cnt[c.b - 1]
+                    c.b += 1
+                },
+                return: c => c.cnt
+            })
+
+            const next_sa_res = loop({ rem: n, sa: s.sa, cnt: summed }, {
+                while: p => p.rem.is_not_zero,
+                next: p => {
+                    const idx = p.rem - 1
+                    const suffix_pos = filled_second[idx]
+                    const r = s.rank[suffix_pos]
+
+                    p.cnt[r] -= 1
+                    p.sa[p.cnt[r]] = suffix_pos
+                    p.rem = idx
+                },
+                return: p => ({ sa: p.sa, cnt: p.cnt })
+            })
+
+            const zero_u32: u32 = 0
+            const class_res = loop({ i: 0, classes: zero_u32 + 1, new_rank: s.new_rank }, {
+                while: r => r.i < n,
+                next: r => {
+                    const cur: u64 = next_sa_res.sa[r.i]
+
+                    if (r.i.is_not_zero) {
+                        const prev: u64 = next_sa_res.sa[r.i - 1]
+                        const prev_s = prev + s.k < n ? s.rank[prev + s.k] : zero_u32
+                        const cur_s = cur + s.k < n ? s.rank[cur + s.k] : zero_u32
+
+                        if (s.rank[cur] != s.rank[prev] || cur_s != prev_s) {
+                            r.classes += 1
+                        }
+                    }
+
+                    r.new_rank[cur] = r.classes
+                    r.i += 1
+                },
+                return: r => ({ classes: r.classes, new_rank: r.new_rank })
+            })
+
+            const copied_rank = loop({ i: 0, rank: s.rank }, {
+                while: c => c.i < n,
+                next: c => {
+                    c.rank[c.i] = class_res.new_rank[c.i]
+                    c.i += 1
+                },
+                return: c => c.rank
+            })
+
+            s.sa = next_sa_res.sa
+            s.sa_second = filled_second
+            s.cnt = next_sa_res.cnt
+            s.rank = copied_rank
+            s.new_rank = class_res.new_rank
+            s.classes = class_res.classes
+            s.k = s.k << 1
+        },
+        return: s => s.sa
+    })
+}
+
+function buildLcp(text: u8[], doc_id: u32[], sa: u32[]): u32[] {
+    const n = text.length
+    const zero: u32 = 0
+    const init_inv: u32[] = Array.filled(n, zero)
+    const init_lcp: u32[] = Array.filled(n, zero)
+
+    const inv = loop({ i: 0, inv: init_inv }, {
+        while: s => s.i < n,
+        next: s => {
+            s.inv[sa[s.i]] = s.i.trunc_u32
+            s.i += 1
+        },
+        return: s => s.inv
+    })
+
+    return loop({ i: 0, h: zero, lcp: init_lcp }, {
+        while: s => s.i < n,
+        next: s => {
+            const rank_pos = inv[s.i]
+
+            if (rank_pos.is_zero) {
+                s.lcp[0] = 0
+                s.h = 0
+            } else {
+                const prev_pos: u64 = sa[rank_pos - 1]
+                const h_wide: u64 = s.h
+                const next_h = loop({ h: h_wide, done: false }, {
+                    while: m => !m.done,
+                    next: m => {
+                        const p1 = s.i + m.h
+                        const p2 = prev_pos + m.h
+
+                        if (p1 >= n || p2 >= n) {
+                            m.done = true
+                        } else if (doc_id[p1] == none_doc || doc_id[p2] == none_doc) {
+                            m.done = true
+                        } else if (text[p1] != text[p2]) {
+                            m.done = true
+                        } else {
+                            m.h += 1
+                        }
+                    },
+                    return: m => m.h
+                })
+
+                s.lcp[rank_pos] = next_h.trunc_u32
+                s.h = next_h.is_not_zero ? (next_h - 1).trunc_u32 : zero
+            }
+
+            s.i += 1
+        },
+        return: s => s.lcp
+    })
+}

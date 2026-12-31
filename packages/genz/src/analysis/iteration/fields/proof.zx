@@ -4,11 +4,7 @@ import field from "./field"
 
 import type { Graph, Input as Loop, Proof } from "./model"
 
-export type Input = {
-    input: Loop,
-    graph: Graph,
-    bindings: u32[]
-}
+export type Input = { input: Loop, graph: Graph, bindings: u32[] }
 
 export type Output = Proof
 
@@ -20,7 +16,7 @@ export default function (in: Input): Output {
         graph: in.graph,
         bindings: in.bindings,
         mutable: empty,
-        origins: in.input.expressions.kinds.map(kind => max_u32).value,
+        origins: Array.filled(in.input.expressions.kinds.length, max_u32),
         index: 0
     }, {
         while: current => current.index < current.input.field_count,
@@ -44,8 +40,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        mutable: result.mutable,
-        origins: result.origins
-    }
+    return { mutable: result.mutable, origins: result.origins }
 }

@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -54,6 +57,102 @@ class SmokeStage1Tests(unittest.TestCase):
             os.utime(json_manifest, (5000, 5000))
 
             self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), new_manifest)
+
+            os.utime(old_manifest, (2000, 2000))
+            with redirect_stderr(io.StringIO()) as warning:
+                self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), new_manifest)
+            self.assertIn("--manifest", warning.getvalue())
+
+    def test_rss_units(self):
+        with patch.object(sys, "platform", "darwin"):
+            self.assertEqual(smoke_stage1._parse_time_l_rss_mb("2097152 maximum resident set size"), 2)
+        with patch.object(sys, "platform", "linux"):
+            self.assertEqual(smoke_stage1._parse_time_l_rss_mb("2048 maximum resident set size"), 2)
+            self.assertEqual(smoke_stage1._parse_time_l_rss_mb("Maximum resident set size (kbytes): 2048"), 2)
+            self.assertIsNone(smoke_stage1._parse_time_l_rss_mb("no metrics"))
+
+    def test_ceiling_status(self):
+        defaults = smoke_stage1.parse_args([])
+        self.assertEqual((defaults.max_rss_mb, defaults.max_wall_s), (0.0, 12.0))
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "probe"
+            binary.write_text("#!/bin/sh\nexit 0\n")
+            binary.chmod(0o755)
+            manifest = Path(tmp) / "main.pkg.yaml"
+            manifest.write_text("{}")
+            args = ["--bin", str(binary), "--manifest", str(manifest), "--skip-ast-check", "--skip-rss-curve"]
+            allow = "--allow-perf-regression"
+            for flags, status, expected in (
+                ([], "PASS", 0),
+                ([allow], "PASS", 0),
+                (["--max-wall-s", "0.000001"], "FAIL", 1),
+                ([allow, "--max-wall-s", "0.000001"], "WARN", 0),
+                ([allow, "--max-bin-mb", "0.000001"], "WARN", 0),
+                ([allow, "--max-rss-mb", "0.000001"], "WARN", 0),
+            ):
+                with self.subTest(flags=flags), redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+                    self.assertEqual(smoke_stage1.main(args + flags), expected)
+                    markers = [line for line in out.getvalue().splitlines() if line.startswith("STAGE1_SMOKE=")]
+                    self.assertEqual(markers, ["STAGE1_SMOKE=" + status])
+
+    def test_rss_curve_trend_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp) / "waves"
+            waves.mkdir()
+            for wid, rss_text in (
+                (501, "max_rss=330MB"),
+                (502, "max_rss=334 / 336MB"),
+                (503, "max_rss=342MB"),
+                (504, "max_rss=350MB"),
+            ):
+                (waves / f"wave-{wid}.md").write_text(f"- 指标：{rss_text}\n", encoding="utf-8")
+
+            history = smoke_stage1.load_rss_history(waves)
+            self.assertEqual(history, [(501, 330.0), (502, 335.0), (503, 342.0), (504, 350.0)])
+
+            summary_ok, breach_ok = smoke_stage1.evaluate_rss_curve(332.0, history)
+            self.assertIsNotNone(summary_ok)
+            self.assertIsNone(breach_ok)
+
+            _, breach_climb = smoke_stage1.evaluate_rss_curve(358.0, history)
+            self.assertIsNotNone(breach_climb)
+            self.assertIn("rss_curve_monotonic_climb", breach_climb)
+
+            _, breach_spike = smoke_stage1.evaluate_rss_curve(395.0, history[:2])
+            self.assertIsNotNone(breach_spike)
+            self.assertIn("rss_curve_spike", breach_spike)
+
+    def test_check_generated_validates_signatures_and_ast(self) -> None:
+        env = os.environ.copy()
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "out"
+            out_dir.mkdir()
+            (out_dir / "root.zig").write_text("pub const ok: u64 = 1;\n", encoding="utf-8")
+            (out_dir / "types.zig").write_text("pub const T = u64;\n", encoding="utf-8")
+            part = out_dir / "part_0"
+            part.mkdir()
+            functions = (out_dir / "functions.zig", part / "functions.zig")
+            for path in functions:
+                path.write_text("const zx_fns = @This();\n", encoding="utf-8")
+
+            sig = out_dir / "signatures.zig"
+            sig.write_text('const zx_abi = @import("zxc_abi");\npub const S = zx_abi.T;\n', encoding="utf-8")
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertTrue(smoke_stage1.check_generated(out_dir, env))
+
+            sig.write_text("pub const S = zx_abi.T;\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+                self.assertFalse(smoke_stage1.check_generated(out_dir, env))
+            self.assertIn('@import("zxc_abi")', err.getvalue())
+
+            sig.write_text('const zx_abi = @import("zxc_abi");\npub const S = zx_abi.T;\n', encoding="utf-8")
+            for path in (out_dir / "root.zig", *functions):
+                with self.subTest(path=path):
+                    source = path.read_bytes()
+                    path.write_text("pub const broken = ;\n", encoding="utf-8")
+                    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                        self.assertFalse(smoke_stage1.check_generated(out_dir, env))
+                    path.write_bytes(source)
 
     def test_missing_binary_or_manifest_exits_two(self) -> None:
         res_bin = subprocess.run(
@@ -143,11 +242,15 @@ class VerifyTier1Tests(unittest.TestCase):
             self.assertIn("[CLI ReleaseSafe zxc check (std:* >16 roots)]", out)
             self.assertIn("[cli build (ReleaseSafe)]", out)
 
+            self.assertIn("[cli test]", out)
+            self.assertNotIn(" ZXC=", out)
             for line in out.splitlines():
+                if "[CLI watch_test]" in line:
+                    self.assertIn("timeout=300s", line)
                 if "test-expression-bindings" in line:
                     self.assertIn("-Doptimize=ReleaseSmall", line)
                     self.assertNotIn("ReleaseSafe", line)
-                if "cli build (ReleaseSafe)" in line:
+                if "cli build (ReleaseSafe)" in line or "[cli test]" in line:
                     self.assertIn("-Doptimize=ReleaseSafe", line)
 
     def test_resolve_zig_archive_checksum_and_override(self) -> None:
@@ -191,6 +294,56 @@ class VerifyTier1Tests(unittest.TestCase):
 
             with self.assertRaises(FileNotFoundError):
                 verify_tier1.resolve_zig_archive(root, "missing.tar.xz", download=False)
+
+    def test_zxc_forwarding_to_packages_test_steps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage0 = root / "zxc-bootstrap"
+            expected_default_zxc = str(root / "packages" / "cli" / "zig-out" / "bin" / "zxc")
+
+            steps_default = verify_tier1.build_steps(root, stage0)
+            test_steps_default = [s for s in steps_default if s.cwd == root / "packages" / "test"]
+            self.assertEqual(len(test_steps_default), 7)
+            for step in test_steps_default:
+                self.assertIn(f"-Dzxc={expected_default_zxc}", step.cmd)
+
+            explicit_zxc = root / "prebuilt" / "zxc"
+            steps_explicit = verify_tier1.build_steps(
+                root, stage0, zxc="prebuilt/zxc", skip_core=True
+            )
+            test_steps_explicit = [s for s in steps_explicit if s.cwd == root / "packages" / "test"]
+            self.assertEqual(len(test_steps_explicit), 7)
+            for step in test_steps_explicit:
+                self.assertIn(f"-Dzxc={explicit_zxc.resolve()}", step.cmd)
+
+            steps_skip_core = verify_tier1.build_steps(root, stage0, skip_core=True)
+            test_steps_skip_core = [s for s in steps_skip_core if s.cwd == root / "packages" / "test"]
+            self.assertEqual(len(test_steps_skip_core), 7)
+            for step in test_steps_skip_core:
+                self.assertFalse(any(arg.startswith("-Dzxc=") for arg in step.cmd))
+
+            fake_stage0 = root / "stage0"
+            fake_stage0.write_text("bin", encoding="utf-8")
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "verify_tier1.py"),
+                    "--stage0",
+                    str(fake_stage0),
+                    "--zxc",
+                    str(explicit_zxc),
+                    "--skip-core",
+                    "--skip-cli",
+                    "--dry-run",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn(f"-Dzxc={explicit_zxc.resolve()}", res.stdout)
 
 
 if __name__ == "__main__":

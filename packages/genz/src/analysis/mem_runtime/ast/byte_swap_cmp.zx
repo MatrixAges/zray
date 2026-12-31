@@ -1,5 +1,5 @@
-import { binary, builtin, identifier } from "@/ast/context"
-import { binding, guard } from "@/ast/statements/builder"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, builtin, identifier, result } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
@@ -7,17 +7,11 @@ import {
 
 import wordFromChunk from "./word_from_chunk"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BindingSpec, BranchSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-export type Work = State.Pick(
-    "context",
-    "statements",
-    "symbols",
-    "valid"
-)
-
-export type Input = {
-    state: Work,
+export type ByteSwapCmpSpec = {
     type_expr: u32,
     len: u32,
     offset?: u32,
@@ -25,85 +19,71 @@ export type Input = {
     right_name?: string
 }
 
-export type Output = Work
+export type WordComparison = {
+    left: BindingSpec,
+    right: BindingSpec,
+    mismatch: BranchSpec
+}
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-    const off = in.offset ?? syms.i
-    const lname = in.left_name ?? "aw"
-    const rname = in.right_name ?? "bw"
+export default function byteSwapCmp(
+    mut s: RuntimeState,
+    syms: Symbols,
+    spec: ByteSwapCmpSpec
+): WordComparison {
+    const off = spec.offset ?? syms.i
+    const lname = spec.left_name ?? "aw"
+    const rname = spec.right_name ?? "bw"
 
-    const aw_word = wordFromChunk({
-        context: in.state.context,
+    const aw_word = wordFromChunk(s.context, {
         zero: syms.zero,
         target: syms.ap,
         offset: off,
-        len: in.len,
-        type_expr: in.type_expr
+        len: spec.len,
+        type_expr: spec.type_expr
     })
 
-    const aw_expr = builtin({
-        state: aw_word.state,
-        name: Fn.ByteSwap,
-        arguments: [aw_word.id]
-    })
+    const aw_expr = builtin(s.context, Fn.ByteSwap, [aw_word])
 
-    const bw_word = wordFromChunk({
-        context: aw_expr.state,
+    const bw_word = wordFromChunk(s.context, {
         zero: syms.zero,
         target: syms.bp,
         offset: off,
-        len: in.len,
-        type_expr: in.type_expr
+        len: spec.len,
+        type_expr: spec.type_expr
     })
 
-    const bw_expr = builtin({
-        state: bw_word.state,
-        name: Fn.ByteSwap,
-        arguments: [bw_word.id]
-    })
+    const bw_expr = builtin(s.context, Fn.ByteSwap, [bw_word])
 
-    const aw_id = identifier({ state: bw_expr.state, name: lname.bytes })
-    const bw_id = identifier({ state: aw_id.state, name: rname.bytes })
+    const aw_id = identifier(s.context, lname.bytes)
+    const bw_id = identifier(s.context, rname.bytes)
 
-    const neq = binary({
-        state: bw_id.state,
-        operator: Op.NotEqual,
-        left: aw_id.id,
-        right: bw_id.id
-    })
+    const neq = binary(
+        s.context,
+        Op.NotEqual,
+        aw_id,
+        bw_id
+    )
 
-    const lt = binary({
-        state: neq.state,
-        operator: Op.Less,
-        left: aw_id.id,
-        right: bw_id.id
-    })
+    const lt = binary(
+        s.context,
+        Op.Less,
+        aw_id,
+        bw_id
+    )
 
-    const b_aw = binding({
-        state: in.state.statements,
-        name: lname.bytes,
-        value: aw_expr.id,
-        mutable: false
-    })
+    const yes_start = stmtPos(s)
 
-    const b_bw = binding({
-        state: b_aw,
-        name: rname.bytes,
-        value: bw_expr.id,
-        mutable: false
-    })
-
-    const ret = guard({
-        state: b_bw,
-        condition: neq.id,
-        value: lt.id
-    })
+    result(s.context, lt)
 
     return {
-        ...in.state,
-        context: lt.state,
-        statements: ret,
-        valid: in.state.valid && lt.state.valid && ret.valid
+        left: { name: lname.bytes, value: aw_expr },
+        right: { name: rname.bytes, value: bw_expr },
+        mismatch: {
+            condition: neq,
+            yes_start,
+            yes_count: 1,
+            no_start: 0,
+            no_count: 0
+        }
     }
 }

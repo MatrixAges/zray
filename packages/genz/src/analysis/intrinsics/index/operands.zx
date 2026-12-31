@@ -6,32 +6,16 @@ import { bounds_error } from "./const"
 import type { State as Context } from "@/ast/context"
 import type { State as Output } from "./model"
 
-export type Input = {
-    context: Context,
-    values: u32,
-    position: u32
-}
+export type Input = { context: Context, values: u32, position: u32 }
 
 export default function (in: Input): Output {
-    const values_name = fresh({
-        serial: in.context.serial,
-        prefix: operand_prefix
-    })
+    const values_name = fresh({ serial: in.context.serial, prefix: operand_prefix })
 
-    const values = identifier({
-        state: in.context,
-        name: values_name.name
-    })
+    const values = identifier({ state: in.context, name: values_name.name })
 
-    const position_name = fresh({
-        serial: values_name.serial,
-        prefix: operand_prefix
-    })
+    const position_name = fresh({ serial: values_name.serial, prefix: operand_prefix })
 
-    const position = identifier({
-        state: values.state,
-        name: position_name.name
-    })
+    const position = identifier({ state: values.state, name: position_name.name })
 
     return {
         source: {
@@ -42,10 +26,7 @@ export default function (in: Input): Output {
             statement_base: in.context.source.statement_base,
             serial: in.context.serial
         },
-        context: {
-            ...position.state,
-            serial: position_name.serial
-        },
+        context: { ...position.state, serial: position_name.serial },
         values: values.id,
         position: position.id,
         values_name: values_name.name,

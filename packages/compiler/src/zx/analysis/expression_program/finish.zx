@@ -1,6 +1,8 @@
-import block from "core/control_table/append/block"
-import constant from "core/control_table/append/constant"
-import result from "core/control_table/append/result"
+import prefix ctrl_append from "core/control_table/append"
+
+import block from "@ctrl_append/block"
+import constant from "@ctrl_append/constant"
+import result from "@ctrl_append/result"
 
 import type { Analysis } from "./model"
 
@@ -29,15 +31,9 @@ export default function (in: Input): Output {
         return: state => state.table
     })
 
-    const returned = result({
-        table: constants,
-        value: in.value
-    })
+    const returned = result({ table: constants, value: in.value })
 
-    const body = block({
-        table: returned,
-        first
-    })
+    const body = block({ table: returned, first })
 
     const local = {
         ...in.state.local,
@@ -45,9 +41,5 @@ export default function (in: Input): Output {
         output_type: in.state.local.expressions.types[in.value]
     }
 
-    return {
-        ...in,
-        state.local: local,
-        root: body.id
-    }
+    return { ...in, state.local: local, root: body.id }
 }

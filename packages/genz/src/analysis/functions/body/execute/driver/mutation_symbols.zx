@@ -1,0 +1,291 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import {
+    hasMutation,
+    isParamMut,
+    multi_param,
+    parameterName,
+    parameterTypes
+} from "@/analysis/lower_state"
+import { integer } from "@/printer/text"
+import eligibleParam from "@state_analysis/borrowing/eligible_param"
+
+import isElemOnlyMutList from "./elem_only_mut"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { ActiveBody, SymbolTables } from "@/analysis/lower_state"
+
+export type Input = {
+    body: ActiveBody,
+    types: Table,
+    borrowed: bool[],
+    selected: bool[],
+    state_active: bool,
+    names: u8[][],
+    count: u64
+}
+
+export type Output = SymbolTables.Pick(
+    "mut_pointer_symbols",
+    "mut_entry_shadows",
+    "mut_val_origins",
+    "mutated_const_symbols",
+    "unpacked_params",
+    "project_symbols"
+) & { names: u8[][], const_borrowed: bool[] }
+
+export default function (in: Input): Output {
+    const { expressions, control, mut_mask } = in.body
+
+    const active = hasMutation(expressions.kinds)
+
+    if (!active && mut_mask.is_zero) {
+        return {
+            names: in.names,
+            mut_pointer_symbols: [],
+            mut_entry_shadows: [],
+            mut_val_origins: [],
+            mutated_const_symbols: [],
+            project_symbols: [],
+            unpacked_params: [],
+            const_borrowed: []
+        }
+    }
+
+    const pointers: bool[] = Array.filled(in.count, false)
+    const empty: u8[] = []
+    const shadows: u8[][] = Array.filled(in.count, empty)
+    const origins: u8[][] = Array.filled(in.count, empty)
+    const bound = projections(in, pointers, shadows)
+
+    const roots: bool[] = match {
+        active => mutationRoots(expressions, in.count),
+        _ => []
+    }
+
+    if (mut_mask < multi_param) {
+        const is_mut0 = mut_mask.is_not_zero && in.count.is_positive
+
+        const is_elem_val = match is_mut0 {
+            true => isElemOnlyMutList({
+                expressions,
+                types: in.types,
+                selected: in.selected,
+                state_active: in.state_active,
+                sym: 0,
+                param_type_id: in.body.input_type
+            }),
+            _ => false
+        }
+
+        const next_names = match is_elem_val {
+            true => copy(in.names).with(
+                0,
+                integer({ output: copy("zx_mut_val_".bytes), value: 0 })
+            ),
+            _ => in.names
+        }
+
+        const next_ptrs = match {
+            mut_mask.is_not_zero && !is_elem_val => bound.pointers.with(0, true),
+            _ => bound.pointers
+        }
+
+        return {
+            names: next_names,
+            mut_pointer_symbols: next_ptrs,
+            mut_entry_shadows: bound.shadows,
+            mut_val_origins: is_elem_val ? origins.with(0, "in".bytes) : origins,
+            project_symbols: bound.projects,
+            mutated_const_symbols: roots,
+            unpacked_params: [],
+            const_borrowed: []
+        }
+    }
+
+    const param_ids = parameterTypes([in.types, in.body.input_type, mut_mask])
+    const params: u32[] = []
+    const const_borrowed: bool[] = Array.filled(in.count, false)
+
+    return loop({
+        i: 0,
+        pointers: bound.pointers,
+        origins,
+        names: in.names,
+        params,
+        const_borrowed
+    }, {
+        while: s => s.i < control.constant_values.length,
+        next: s => {
+            const id = control.constant_values[s.i]
+            const base = expressions.lhs[id]
+
+            if (expressions.kinds[id] == ExpressionKind.TupleField) {
+                if (
+                    - expressions.kinds[base] == ExpressionKind.Reference
+                    - and expressions.lhs[base].is_zero
+                ) {
+                    const k = expressions.rhs[id]
+                    const sym = control.constant_symbols[s.i]
+                    const is_mut = isParamMut([mut_mask, k])
+                    const check_cb = !is_mut && k < param_ids.length
+
+                    const is_const_borrow = match {
+                        check_cb => eligibleParam({
+                            types: in.types,
+                            id: param_ids[k],
+                            borrowed: in.borrowed
+                        }),
+                        _ => false
+                    }
+
+                    const is_mut_k = is_mut && k < param_ids.length
+                    const elem_val = match is_mut_k {
+                        true => isElemOnlyMutList({
+                            expressions,
+                            types: in.types,
+                            selected: in.selected,
+                            state_active: in.state_active,
+                            sym,
+                            param_type_id: param_ids[k]
+                        }),
+                        _ => false
+                    }
+                    const p_name = parameterName(k)
+
+                    if (elem_val) {
+                        s.origins[sym] = p_name
+                        s.names[sym] = integer({
+                            output: copy("zx_mut_val_".bytes),
+                            value: sym
+                        })
+                        s.pointers[sym] = false
+                    } else {
+                        s.names[sym] = p_name
+                        s.pointers[sym] = is_mut
+                    }
+
+                    if (is_const_borrow && sym < s.const_borrowed.length) {
+                        s.const_borrowed[sym] = true
+                    }
+
+                    s.params = s.params.push(sym).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            names: s.names,
+            mut_pointer_symbols: s.pointers,
+            mut_entry_shadows: bound.shadows,
+            mut_val_origins: s.origins,
+            project_symbols: bound.projects,
+            mutated_const_symbols: roots,
+            unpacked_params: s.params,
+            const_borrowed: s.const_borrowed
+        })
+    })
+}
+
+function mutationRoots(table: Expressions, count: u64): bool[] {
+    const places: bool[] = Array.filled(table.kinds.length, false)
+    const roots: bool[] = Array.filled(count, false)
+
+    return loop({ i: places.length, places, roots }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            s.i -= 1
+            const id = s.i
+            const lhs = table.lhs[id]
+            const kind = table.kinds[id]
+
+            if (kind == ExpressionKind.MutRef || kind == ExpressionKind.MutWrite) {
+                s.places[lhs] = true
+            } else if (kind == ExpressionKind.MutProject) {
+                s.places[table.extra[lhs]] = true
+            } else if (s.places[id]) {
+                if (kind == ExpressionKind.Reference) {
+                    s.roots[lhs] = true
+                } else {
+                    s.places[lhs] = true
+                }
+            }
+        },
+        return: s => s.roots
+    })
+}
+
+function projections(
+    spec: Input,
+    pointers: bool[],
+    shadows: u8[][]
+): { projects: u32[], pointers: bool[], shadows: u8[][] } {
+    const { expressions, control } = spec.body
+
+    const kinds = expressions.kinds
+
+    if (!kinds.includes(ExpressionKind.MutProject)) {
+        return { pointers, shadows, projects: [] }
+    }
+
+    const initial: u32[] = Array.filled(kinds.length, 0)
+
+    const top = loop({ i: 0, projects: initial }, {
+        while: s => s.i < control.mut_bind_values.length,
+        next: s => {
+            s.projects[control.mut_bind_values[s.i]] = control.mut_bind_symbols[s.i]
+            s.i += 1
+        },
+        return: s => s.projects
+    })
+
+    const prefix: u8[] = "__mut_entry_"
+
+    return loop({
+        i: kinds.length,
+        projects: top,
+        pointers,
+        shadows
+    }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            s.i -= 1
+            const id = s.i
+            const count: u64 = expressions.rhs[id]
+
+            if (kinds[id] == ExpressionKind.Scope) {
+                const first: u64 = expressions.lhs[id] + 1
+
+                s.projects = loop({ j: 0, projects: s.projects }, {
+                    while: item => item.j < count,
+                    next: item => {
+                        const row = first + item.j
+                        const value = expressions.extra[row + count]
+
+                        if (kinds[value] == ExpressionKind.MutProject) {
+                            item.projects[value] = expressions.extra[row]
+                        }
+
+                        item.j += 1
+                    },
+                    return: item => item.projects
+                })
+            } else if (kinds[id] == ExpressionKind.MutProject) {
+                const sym = s.projects[id]
+
+                if (
+                    - count.is_not_zero
+                    - and spec.types.kinds[expressions.types[id]] == kind_list
+                ) {
+                    s.shadows[sym] = integer({ output: copy(prefix), value: sym })
+                } else {
+                    s.pointers[sym] = true
+                }
+            }
+        },
+        return: s => s.omit("i")
+    })
+}

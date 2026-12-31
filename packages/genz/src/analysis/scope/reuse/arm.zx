@@ -77,8 +77,10 @@ function unwrap(env: Environment, body: u32): u32 {
         return body
     }
 
-    const direct = table.kinds[result] == ExpressionKind.Reference &&
-        table.lhs[result] == table.extra[first + 1]
+    const direct = (
+        - table.kinds[result] == ExpressionKind.Reference
+        - and table.lhs[result] == table.extra[first + 1]
+    )
 
     if (!direct || table.extra[first + 3].is_not_zero) {
         return body

@@ -1,0 +1,34 @@
+import time from "std:time"
+
+export type ServiceState = {
+    r: u64,
+    ck: u64,
+    times: u64[],
+    running: bool
+}
+
+export type Input = {
+    state: ServiceState,
+    t0: u64,
+    ck: u64
+}
+
+export type Output = ServiceState
+
+export default function serviceRecord(in: Input): Output {
+    const t1 = time.monotonicNs()
+    const dt = t1 > in.t0 ? t1 - in.t0 : 1
+    const next_r = in.state.r + 1
+
+    const next_times = match in.state.r.is_zero {
+        true => in.state.times,
+        _ => copy(in.state.times).push(dt).value
+    }
+
+    return {
+        r: next_r,
+        ck: in.ck,
+        times: next_times,
+        running: next_r < 6
+    }
+}

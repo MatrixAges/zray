@@ -1,7 +1,7 @@
 import { fresh } from "@/ast"
 import { identifier } from "@/ast/context"
-import { retainText } from "@/ast/rows"
-import { binding } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
+import { binding } from "@ast/statements/builder"
 
 import type { Emit } from "./sparse_model"
 
@@ -12,33 +12,20 @@ export type Input = Emit & {
     mutable?: bool
 }
 
-export type Output = Emit & {
-    id: u32
-}
+export type Output = Emit & { id: u32 }
 
 export default function (in: Input): Output {
-    const generated = fresh({
-        serial: in.context.serial,
-        prefix: in.name
-    })
+    const generated = fresh({ serial: in.context.serial, prefix: in.name })
 
-    const name = retainText([
-        in.writer,
-        generated.name
-    ])
+    const name = generated.name
 
-    const saved = identifier({
-        state: {
-            ...in.context,
-            serial: generated.serial
-        },
-        name
-    })
+    const saved = identifier({ state: { ...in.context, serial: generated.serial }, name })
 
     return {
-        writer: in.writer,
+        emit: in.emit,
         context: saved.state,
         statements: binding({
+            synthetic: constant_temp,
             state: in.statements,
             name,
             type_expr: in.type_expr,

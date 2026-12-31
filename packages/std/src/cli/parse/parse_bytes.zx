@@ -1,0 +1,64 @@
+import bytes from "std:bytes"
+import { validateUtf8 } from "std:utf"
+
+import { hasText } from "../schema"
+
+export type RawCliArgs = { flags: Map<string, u8[]>, positionals: u8[][] }
+
+export type Input = { argv: u8[][], value_flags: string[] }
+
+export type Output = RawCliArgs
+
+export default function parseBytes(in: Input): Output {
+    const { argv, value_flags } = in
+
+    const flags: Map<string, u8[]> = Map.empty()
+    const positionals: u8[][] = []
+
+    return loop({
+        index: 0,
+        options: true,
+        flags,
+        positionals
+    }, {
+        while: s => s.index < argv.length,
+        next: s => {
+            const arg = argv[s.index]
+            s.index += 1
+
+            if (!s.options || !bytes.startsWithText(arg, 0, "--")) {
+                s.positionals = s.positionals.push(arg).value
+            } else if (arg.length == 2) {
+                s.options = false
+            } else {
+                const eq = bytes.indexOfScalar(arg, 2, '=')
+                const raw = arg.slice(2, eq ?? arg.length)
+
+                if (raw.is_empty || !validateUtf8(raw)) {
+                    s.positionals = s.positionals.push(arg).value
+                } else {
+                    const name = raw.unsafe_utf8_string
+
+                    if (eq.is_not_null) {
+                        const value = arg.slice(eq + 1, arg.length)
+                        s.flags = s.flags.set(name, value).value
+                    } else if (hasText({ items: value_flags, target: name })) {
+                        if (s.index < argv.length && !isSeparator(argv[s.index])) {
+                            s.flags = s.flags.set(name, argv[s.index]).value
+                            s.index += 1
+                        } else {
+                            s.flags = s.flags.set(name, "".bytes).value
+                        }
+                    } else {
+                        s.flags = s.flags.set(name, "true".bytes).value
+                    }
+                }
+            }
+        },
+        return: s => ({ flags: s.flags, positionals: s.positionals })
+    })
+}
+
+function isSeparator(arg: u8[]): bool {
+    return arg.length == 2 && bytes.startsWithText(arg, 0, "--")
+}

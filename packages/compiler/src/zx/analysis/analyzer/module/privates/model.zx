@@ -1,8 +1,9 @@
 import type { Values } from "core/constant/model"
 import type { Complete } from "core/function_table/complete"
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
-import type { Span } from "@/zx/frontend/lexer"
-import type { FunctionBinding } from "@/zx/modules/binding"
+import type { Symbols } from "core/symbol_table/model"
+import type { Span } from "@frontend/lexer"
+import type { FunctionBinding } from "@zx_modules/binding"
+import type { Diagnostic } from "^analysis/semantic/resolving"
 import type { ModuleInput } from "../../context"
 import type {
     GeneratorInfo,
@@ -23,6 +24,9 @@ export type ResolvedSignature = {
     span: Span,
     name_span: Span,
     params: ResolvedParam[],
+    type_params?: string[],
+    is_mut: bool[],
+    mut_mask: u32,
     input_type: u32,
     output_type: u32,
     body: u64,
@@ -39,6 +43,7 @@ export type LoopState = {
     state: Prepared,
     base_functions: Functions,
     base_fn_files: string[],
+    base_fn_symbols: Symbols[],
     signatures: ResolvedSignature[],
     generators: GeneratorInfo[],
     imported_generators: GeneratorInfo[],
@@ -49,23 +54,15 @@ export type LoopState = {
     privates: Complete,
     bindings: FunctionBinding[],
     tuples: bool[],
+    mut_masks: u32[],
     spans: Span[],
     c_exports: CExportRow[],
     base_count: u64,
     default_name?: string
 }
 
-export type StepBody = {
-    loop_state: LoopState,
-    body: Body
-}
+export type StepBody = { loop_state: LoopState, body: Body }
 
-export type Traversal = {
-    state: LoopState,
-    running: bool
-}
+export type Traversal = { state: LoopState, running: bool }
 
-export type GraphResult = {
-    order: u64[],
-    diagnostic: Diagnostic
-}
+export type GraphResult = { order: u64[], diagnostic: Diagnostic }

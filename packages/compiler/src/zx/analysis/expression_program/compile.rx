@@ -4,7 +4,7 @@
 
     <Args in={Program.HostInput} out={Model.HostResult} />
 
-    <Call fn="../constants/borrowed_values" in={$in.constant_rows} />
+    <Call fn="../constants.borrowedValues" in={$in.constant_rows} />
 
     <Call
         fn="syntax"
@@ -21,7 +21,7 @@
         in={[
             $in,
             $ctx.syntax,
-            $ctx.borrowed_values,
+            $ctx.borrowedValues,
             $ctx.borrowed
         ]}
     />
@@ -31,40 +31,34 @@
     <If on={$ctx.compile_program.diagnostic.is_not_null}>
         <Call
             fn="host_result"
-            in={[
-                $ctx.compile_program,
-                null,
-                null
-            ]}
+            in={[$ctx.compile_program, null, null]}
         />
 
         <Return value={$ctx.host_result} />
     </If>
 
     <If
-        on={($in.borrow_types || $in.existing_type_storage) &&
-            $ctx.compile_program.type_delta.kinds.is_empty}
+        on={(
+            - ($in.borrow_types || $in.existing_type_storage)
+            - and $ctx.compile_program.type_delta.kinds.is_empty
+        )}
     >
         <Call
             fn="host_result"
-            in={[
-                $ctx.compile_program,
-                null,
-                null
-            ]}
+            in={[$ctx.compile_program, null, null]}
         />
 
         <Return value={$ctx.host_result} />
     </If>
 
-    <Call fn="../semantic/merging/empty_origins" in={{}} />
+    <Call fn="../semantic/merging.emptyOrigins" in={{}} />
 
     <Call
         module="../semantic/merging/publication/append"
         in={{
             base: $in.type_base,
             delta: $ctx.compile_program.type_delta,
-            origins: $ctx.empty_origins,
+            origins: $ctx.emptyOrigins,
             retain_suffix: false
         }}
     />
@@ -72,19 +66,12 @@
     <If on={!$in.existing_type_storage && $in.type_base.kinds.is_not_empty}>
         <Call
             module="../semantic/merging/publication/snapshot"
-            in={{
-                table: $in.type_base,
-                borrow_text: $in.borrow_types
-            }}
+            in={{ table: $in.type_base, borrow_text: $in.borrow_types }}
         />
 
         <Call
             fn="host_result"
-            in={[
-                $ctx.compile_program,
-                $ctx.snapshot,
-                $ctx.append
-            ]}
+            in={[$ctx.compile_program, $ctx.snapshot, $ctx.append]}
         />
 
         <Return value={$ctx.host_result} />
@@ -92,11 +79,7 @@
 
     <Call
         fn="host_result"
-        in={[
-            $ctx.compile_program,
-            null,
-            $ctx.append
-        ]}
+        in={[$ctx.compile_program, null, $ctx.append]}
     />
 
     <Return value={$ctx.host_result} />

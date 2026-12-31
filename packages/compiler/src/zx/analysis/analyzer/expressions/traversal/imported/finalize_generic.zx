@@ -1,0 +1,209 @@
+import integers from "std:integer"
+import row from "core/type_table/row"
+
+import { read as readBinding } from "^analyzer/imports"
+
+import coerce from "../../coerce"
+import { checkSubst, substitute, unify } from "../../generics"
+import mismatchDetail from "../../mismatch_detail"
+
+import type { Table } from "core/type_table/model"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
+import type { Imported, Work } from "../model"
+
+export type Input = {
+    work: Work,
+    frame: Imported,
+    subst: u32?[],
+    input: u32,
+    output: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    concrete_input: u32,
+    concrete_output: u32,
+    values: u32[]
+}
+
+export default function (in: Input): Output {
+    const { work, frame, input, output, span } = in
+
+    const param_names = frame.generic_param_names.or_empty
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
+
+    const has_hole = in.subst.some(slot => slot.is_null)
+    const exp = frame.generic_expected
+
+    const seeded: u32?[] = match {
+        has_hole && exp.is_not_null => tryReverseUnify(
+            tables,
+            output,
+            exp,
+            in.subst
+        ),
+        _ => in.subst
+    }
+
+    const callee_name = match {
+        frame.direct_fn.is_null =>
+            readBinding({ imports: work.imports, index: frame.import_index }).name,
+        _ => "function"
+    }
+
+    const missing = checkSubst({
+        tables,
+        subst: seeded,
+        param_names,
+        callee_name,
+        span
+    })
+
+    if (missing.diagnostic.message.is_not_empty) {
+        return {
+            state: { ...work.state, diagnostic: missing.diagnostic },
+            concrete_input: 0,
+            concrete_output: 0,
+            values: []
+        }
+    }
+
+    const sub_in = substitute({
+        types: work.state.types,
+        root: input,
+        subst: missing.concrete,
+        param_names,
+        span
+    })
+
+    if (sub_in.diagnostic.message.is_not_empty) {
+        return {
+            state: { ...work.state, types: sub_in.types, diagnostic: sub_in.diagnostic },
+            concrete_input: 0,
+            concrete_output: 0,
+            values: []
+        }
+    }
+
+    const sub_out = substitute({
+        types: sub_in.types,
+        root: output,
+        subst: missing.concrete,
+        param_names,
+        span
+    })
+
+    if (sub_out.diagnostic.message.is_not_empty) {
+        return {
+            state: {
+                ...work.state,
+                types: sub_out.types,
+                diagnostic: sub_out.diagnostic
+            },
+            concrete_input: 0,
+            concrete_output: 0,
+            values: []
+        }
+    }
+
+    const base_state: Prepared = { ...work.state, types: sub_out.types }
+
+    const coerced = coerceArgs(
+        base_state,
+        work,
+        frame,
+        sub_in.id
+    )
+
+    return {
+        state: coerced.state,
+        concrete_input: sub_in.id,
+        concrete_output: sub_out.id,
+        values: coerced.values
+    }
+}
+
+function tryReverseUnify(
+    tables: { base: Table, delta: Table },
+    output: u32,
+    expected: u32,
+    subst: u32?[]
+): u32?[] {
+    const rev = unify({
+        tables,
+        pattern: output,
+        actual: expected,
+        subst: copy(subst),
+        strict_mut: false,
+        unwrap_expected_optional: true
+    })
+
+    return rev.ok ? rev.subst : subst
+}
+
+function coerceArgs(
+    init_state: Prepared,
+    work: Work,
+    frame: Imported,
+    concrete_input: u32
+): { state: Prepared, values: u32[] } {
+    const tables = { base: init_state.types.context.base, delta: init_state.types.delta }
+    const target = row({ tables, id: concrete_input })
+    const tbl = target.delta ? tables.delta : tables.base
+    const empty_u32: u32[] = []
+
+    return loop({ pos: 0, state: init_state, values: empty_u32 }, {
+        while: st => st.state.diagnostic.message.is_empty && st.pos < frame.values.length,
+        next: st => {
+            const expected_i = match frame.tuple {
+                true => tbl.children[target.first + st.pos],
+                _ => concrete_input
+            }
+            const is_mut = match {
+                st.pos >= 32 => false,
+                _ => ((frame.mut_mask >> integers.narrow(st.pos)) & 1).is_not_zero
+            }
+            const arg_val = frame.values[st.pos]
+            const arg_span = work.source.tree.nodes[frame.arguments[st.pos]].span
+
+            if (is_mut) {
+                const actual_i = st.state.local.expressions.types[arg_val]
+
+                if (actual_i != expected_i) {
+                    st.state = {
+                        ...st.state,
+                        diagnostic: {
+                            code: "type_mismatch",
+                            message: mismatchDetail({
+                                tables,
+                                nominal_base: st.state.types.nominal_base,
+                                nominal_delta: st.state.types.nominal_delta,
+                                expected: expected_i,
+                                actual: actual_i
+                            }),
+                            start: arg_span.start,
+                            end: arg_span.end
+                        }
+                    }
+                } else {
+                    st.values = st.values.push(arg_val).value
+                }
+            } else {
+                const c = coerce({
+                    state: st.state,
+                    value: arg_val,
+                    expected: expected_i,
+                    span: arg_span
+                })
+
+                st.state = c.state
+                st.values = st.values.push(c.value).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ state: st.state, values: st.values })
+    })
+}

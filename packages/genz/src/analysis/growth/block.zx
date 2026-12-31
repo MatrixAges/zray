@@ -5,23 +5,15 @@ import type { Node as Output } from "../../ast/context"
 import type { Input } from "./bind"
 
 export default function (in: Input): Output {
-    const label = fresh({
-        serial: in.state.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: in.state.serial, prefix: block_prefix })
 
     const first = in.state.statements.tags.length
 
-    const state = loop({
-        context: {
-            ...in.state,
-            serial: label.serial
-        },
-        index: 0
-    }, {
+    const state = loop({ context: { ...in.state, serial: label.serial }, index: 0 }, {
         while: state => state.index < in.body.constant_name.length,
         next: state => {
             state.context = binding({
+                synthetic: in.body.constant_synthetic[state.index],
                 state: state.context,
                 name: in.body.constant_name[state.index],
                 value: in.body.constant_value[state.index]
@@ -32,6 +24,7 @@ export default function (in: Input): Output {
     })
 
     return block({
+        synthetic: true,
         state,
         label: label.name,
         first,

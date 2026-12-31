@@ -13,11 +13,7 @@ export default function (in: Input): Output {
 
     if (outcome.is_not_null && outcome.action == ObjectAction.ExpectFields) {
         return {
-            step: {
-                ...step,
-                running: true,
-                outcome: null
-            },
+            step: { ...step, running: true, outcome: null },
             expectations: {
                 sources: expectations.sources.push(outcome.source).value,
                 targets: expectations.targets.push(outcome.target).value
@@ -25,8 +21,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        step,
-        expectations
-    }
+    return { step, expectations }
 }

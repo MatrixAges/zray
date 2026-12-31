@@ -8,13 +8,7 @@ import path from "./path"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const allocator = path({
-        state: in,
-        path: [
-            init_name,
-            gpa_name
-        ]
-    })
+    const allocator = path({ state: in, path: [init_name, gpa_name] })
 
     const arena = binding({
         node: call({
@@ -34,17 +28,10 @@ export default function (in: Input): Output {
 
     const release = call({
         state: arena,
-        path: [
-            arena_name,
-            deinit_name
-        ],
+        path: [arena_name, deinit_name],
         arguments: [],
         fallible: false
     })
 
-    return defer({
-        state: release.state,
-        value: release.id,
-        discard_error: false
-    })
+    return defer({ state: release.state, value: release.id, discard_error: false })
 }

@@ -1,12 +1,15 @@
 import encoding from "std:encoding"
+import integers from "std:integer"
+import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { text } from "^analysis/semantic/resolving/source"
 
 import { annotation } from "../../types"
+import { mut_limit_message } from "./const"
 
-import type { PrivateParameter } from "@/zx/frontend/parser/syntax/model"
+import type { PrivateParameter } from "@frontend/parser/syntax/model"
 import type { Prepared } from "../../model"
 import type { ResolvedParam } from "./model"
 
@@ -15,50 +18,55 @@ export type Input = {
     bytes: u8[],
     parameters: PrivateParameter[],
     first: u64,
-    count: u64
+    count: u64,
+    allow_in: bool
 }
 
 export type Output = {
     state: Prepared,
     params: ResolvedParam[],
-    type_ids: u32[]
+    type_ids: u32[],
+    is_mut: bool[],
+    mut_mask: u32
 }
 
 export default function (in: Input): Output {
     const empty_params: ResolvedParam[] = []
     const empty_types: u32[] = []
+    const empty_muts: bool[] = []
 
     return loop({
         state: in.state,
         pos: 0,
         params: empty_params,
-        type_ids: empty_types
+        type_ids: empty_types,
+        is_mut: empty_muts,
+        mut_mask: integers.narrow(0)
     }, {
         while: cur => cur.state.diagnostic.message.is_empty && cur.pos < in.count,
         next: cur => {
             const raw = in.parameters[in.first + cur.pos]
 
-            const param = text({
-                source: in.bytes,
-                span: raw.name
-            }).text
+            const param = text({ source: in.bytes, span: raw.name }).text
 
             const raw_bytes = encoding.encodeUtf8(param)
             const dollar = raw_bytes.is_not_empty && raw_bytes[0] == '$'
 
             const reserved = (
                 - dollar
-                - or param == "in"
+                - or (!in.allow_in && param == "in")
                 - or param == "_"
             )
 
             const duplicate = cur.params.some(item => item.name == param)
 
+            const has_mut = raw.is_mut || cur.mut_mask.is_not_zero
+
             if (reserved) {
-                const reserved_msg = match {
-                    param == "in" =>
+                const reserved_msg = match param {
+                    "in" =>
                         "parameter name 'in' is reserved for the default export function; choose another name",
-                    param == "_" =>
+                    "_" =>
                         "parameter name '_' is reserved; choose a descriptive name",
                     _ =>
                         "parameter names starting with '$' are reserved; remove the leading '$'"
@@ -83,13 +91,20 @@ export default function (in: Input): Output {
                         end: raw.name.end
                     }
                 }
+            } else if (cur.pos >= mut_max_params && has_mut) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: mut_limit_message,
+                        start: raw.name.start,
+                        end: raw.name.end
+                    }
+                }
             } else {
                 const resolved = annotation({
                     state: cur.state,
-                    reference: {
-                        enumeration: false,
-                        index: raw.value
-                    }
+                    reference: { enumeration: false, index: raw.value }
                 })
 
                 cur.state = resolved.state
@@ -106,13 +121,15 @@ export default function (in: Input): Output {
                                 end: raw.name.end
                             }
                         }
-                    } else if (row({
-                        tables: {
-                            base: cur.state.types.context.base,
-                            delta: cur.state.types.delta
-                        },
-                        id: resolved.id
-                    }).kind == Kind.Task) {
+                    } else if (
+                        row({
+                            tables: {
+                                base: cur.state.types.context.base,
+                                delta: cur.state.types.delta
+                            },
+                            id: resolved.id
+                        }).kind == Kind.Task
+                    ) {
                         cur.state = {
                             ...cur.state,
                             diagnostic: {
@@ -130,6 +147,13 @@ export default function (in: Input): Output {
                             type_id: resolved.id
                         }).value
                         cur.type_ids = cur.type_ids.push(resolved.id).value
+                        cur.is_mut = cur.is_mut.push(raw.is_mut).value
+
+                        if (raw.is_mut) {
+                            const bit: u32 = 1 << integers.narrow(cur.pos)
+
+                            cur.mut_mask = cur.mut_mask | bit
+                        }
                     }
                 }
             }
@@ -139,7 +163,13 @@ export default function (in: Input): Output {
         return: cur => ({
             state: cur.state,
             params: cur.params,
-            type_ids: cur.type_ids
+            type_ids: cur.type_ids,
+            is_mut: cur.is_mut,
+            mut_mask: match {
+                in.count > 1 && cur.mut_mask.is_not_zero =>
+                    cur.mut_mask | mut_multi_param_bit,
+                _ => cur.mut_mask
+            }
         })
     })
 }

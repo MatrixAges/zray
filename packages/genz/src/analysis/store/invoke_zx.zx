@@ -13,22 +13,11 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const base = baseType({
-        state: in.state,
-        context: in.target
-    })
+    const base = baseType({ state: in.state, context: in.target })
 
-    const ns = field({
-        state: base.state,
-        target: base.id,
-        name: namespace_name.bytes
-    })
+    const ns = field({ state: base.state, target: base.id, name: namespace_name.bytes })
 
-    const callee = field({
-        state: ns.state,
-        target: ns.id,
-        name: in.method.bytes
-    })
+    const callee = field({ state: ns.state, target: ns.id, name: in.method.bytes })
 
     return call({
         state: callee.state,

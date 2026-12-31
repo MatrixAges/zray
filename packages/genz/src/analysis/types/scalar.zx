@@ -1,10 +1,6 @@
 import integers from "std:integer"
 
-export type Input = {
-    kinds: u8[],
-    first: u32[],
-    scalar: u32
-}
+export type Input = { kinds: u8[], first: u32[], scalar: u32 }
 
 export type Output = u32
 
@@ -19,8 +15,8 @@ export default function (in: Input): Output {
         while: current => !current.found && current.position < current.kinds.length,
         next: current => {
             if (
-                current.kinds[current.position].is_zero &&
-                    current.first[current.position] == current.scalar
+                - current.kinds[current.position].is_zero
+                - and current.first[current.position] == current.scalar
             ) {
                 current.found = true
             } else {

@@ -4,10 +4,7 @@ import { anchor as needsValue } from "../../access/projection"
 
 import type { Anchors } from "../../access/projection"
 
-export type Input = {
-    anchors: Anchors,
-    operand: u32
-}
+export type Input = { anchors: Anchors, operand: u32 }
 
 import type { Operand as Output } from "./model"
 
@@ -25,11 +22,5 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    return {
-        id: operand,
-        layout: needsValue({
-            kind,
-            value_function
-        })
-    }
+    return { id: operand, layout: needsValue({ kind, value_function }) }
 }

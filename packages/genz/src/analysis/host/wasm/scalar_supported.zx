@@ -5,17 +5,10 @@ import { is_scalar } from "./const"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    input_id: u32,
-    output_id: u32
-}
+export type Input = { state: State, input_id: u32, output_id: u32 }
 
 export default function (in: Input): Output {
-    const predicate = path({
-        state: in.state.tree.ast.context,
-        path: [is_scalar]
-    })
+    const predicate = path({ state: in.state.tree.ast.context, path: [is_scalar] })
 
     const input_supported = call({
         state: predicate.state,

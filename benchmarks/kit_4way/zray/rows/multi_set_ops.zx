@@ -1,0 +1,82 @@
+import {
+    addCount,
+    countOf,
+    diffWith,
+    empty,
+    intersectWith,
+    removeCount,
+    unionWith
+} from "kit/multi_set"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { MultiSet } from "kit/multi_set"
+
+export type Input = void
+
+export type Output = u64
+
+export default function multiSetOps(): Output {
+    const a0: MultiSet<u64> = empty()
+    const b0: MultiSet<u64> = empty()
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({
+        i: 0,
+        acc: init_acc,
+        a: a0,
+        b: b0
+    }, {
+        while: s => s.i < 120000,
+        next: s => {
+            const r = mix(s.i +% 0x517cc1b727220a95)
+            const key = (r >> 8) & 1023
+            const delta = 1 + ((r >> 20) & 7)
+            const op = r & 7
+
+            if (op < 3) {
+                const c = addCount(mut s.a, key, delta)
+
+                s.acc = fold({ acc: s.acc, x: c })
+            } else if (op < 6) {
+                const c = addCount(mut s.b, key, delta)
+
+                s.acc = fold({ acc: s.acc, x: c })
+            } else if (op == 6) {
+                const c = removeCount(mut s.a, key, delta)
+
+                s.acc = fold({ acc: s.acc, x: c })
+            } else {
+                const c = removeCount(mut s.b, key, delta)
+
+                s.acc = fold({ acc: s.acc, x: c })
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, a: s.a, b: s.b })
+    })
+
+    const merged = unionWith(done.a, done.b)
+    const common = intersectWith(done.a, done.b)
+    const only_a = diffWith(done.a, done.b)
+    const a_u = fold({ acc: done.acc, x: merged.total })
+    const a_i = fold({ acc: a_u, x: common.total })
+    const a_d = fold({ acc: a_i, x: only_a.total })
+
+    return loop({ k: 0, acc: a_d }, {
+        while: s => s.k < 1024,
+        next: s => {
+            const cu = countOf(merged, s.k)
+            const ci = countOf(common, s.k)
+            const cd = countOf(only_a, s.k)
+            const t1 = fold({ acc: s.acc, x: cu })
+            const t2 = fold({ acc: t1, x: ci })
+
+            s.acc = fold({ acc: t2, x: cd })
+            s.k += 8
+        },
+        return: s => s.acc
+    })
+}

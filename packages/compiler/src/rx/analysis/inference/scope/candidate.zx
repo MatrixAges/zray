@@ -2,9 +2,7 @@ import { Status, node as inspect } from "../bindings"
 
 import type { Query } from "./model"
 
-export type Input = Query.Omit("start") & {
-    row: u64
-}
+export type Input = Query.Omit("start") & { row: u64 }
 
 export type Output = u32?
 
@@ -15,10 +13,7 @@ export default function (in: Input): Output {
 
     const value = in.active.values[in.row]
 
-    const status = inspect({
-        topology: in.topology,
-        value
-    })
+    const status = inspect({ topology: in.topology, value })
 
     return status == Status.Void ? null : value
 }

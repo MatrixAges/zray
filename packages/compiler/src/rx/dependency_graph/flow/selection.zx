@@ -5,9 +5,7 @@ import previous from "./previous"
 
 import type { Children } from "./model"
 
-export type Input = Children & {
-    facts: u32[]
-}
+export type Input = Children & { facts: u32[] }
 
 export type Output = u32
 
@@ -32,10 +30,7 @@ export default function (in: Input): Output {
             state.has_return = state.has_return || yields
             state.all_end = state.all_end && stops
             state.fallback = state.fallback || otherwise
-            state.row = previous([
-                view,
-                row
-            ])
+            state.row = previous([view, row])
         }
     })
 

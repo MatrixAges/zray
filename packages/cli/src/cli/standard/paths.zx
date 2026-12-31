@@ -2,19 +2,12 @@ import { resolve } from "./path"
 
 import type { Addition } from "./model"
 
-export type Input = {
-    standard_root: string,
-    additions: Addition[]
-}
+export type Input = { standard_root: string, additions: Addition[] }
 
 export type Output = Addition[]
 
 export default function (in: Input): Output {
-    return in.additions.map(item => ({
-        ...item,
-        path: resolve([
-            in.standard_root,
-            item.path
-        ])
-    })).value
+    return in.additions.map(
+        item => ({ ...item, path: resolve([in.standard_root, item.path]) })
+    ).value
 }

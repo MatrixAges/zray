@@ -2,7 +2,7 @@
     <Type from="model" as="Transform" />
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.ScalarEmission} out={Run.Outcome} />
+    <Args in={Run.ScalarEmission} out={Run.Dispatch} />
 
     <If on={$in.cursor.predicate_name.is_not_null}>
         <Call
@@ -12,6 +12,7 @@
                     ...$in.source.pick(
                         "ast",
                         "kind",
+                        "fused_filter",
                         "target",
                         "body_expr"
                     ),
@@ -21,7 +22,8 @@
                         "context_name",
                         "context_type"
                     ),
-                    source_type: $in.cursor.scope.source_type
+                    source_type: $in.cursor.scope.source_type,
+                    umbra_source: $in.cursor.scope.umbra_source
                 },
                 bound: $in.bound,
                 block_name: $in.cursor.predicate_name,
@@ -30,14 +32,16 @@
             }}
         />
 
-        <Call fn="outcome/root" />
+        <Call fn="outcome.root" />
 
         <Return value={$ctx.root} />
     </If>
 
     <If
-        on={$in.source.kind == Transform.TransformKind.Reduce &&
-            $in.cursor.layout.is_not_null}
+        on={(
+            - $in.source.kind == Transform.TransformKind.Reduce
+            - and $in.cursor.layout.is_not_null
+        )}
     >
         <Call fn="../../expressions/require_row" in={$in.initial} />
 
@@ -60,24 +64,22 @@
                 source: $in.bound,
                 callback: $in.callback,
                 initial_value: $ctx.require_row,
-                layout: $in.cursor.layout
+                layout: $in.cursor.layout,
+                umbra_source: $in.cursor.scope.umbra_source
             }}
         />
 
-        <Call fn="outcome/root" />
+        <Call fn="outcome.root" />
 
         <Return value={$ctx.root} />
     </If>
 
     <Call
         fn="list_selection"
-        in={[
-            $in.source.ast.elements,
-            $in.cursor.scope.result_type
-        ]}
+        in={[$in.source.ast.elements, $in.cursor.scope.result_type]}
     />
 
-    <Call fn="../../state/list/selected" />
+    <Call fn="../../state/list.selected" />
 
     <Call
         fn="in_place_eligible"
@@ -107,19 +109,20 @@
             source_extra_span: $in.cursor.source_extra_span,
             source: $in.bound,
             callback: $in.callback,
-            context_value: $in.initial
+            context_value: $in.initial,
+            umbra_source: $in.cursor.scope.umbra_source
         }}
     />
 
-    <If on={!$ctx.collect.map}>
-        <Call fn="outcome/collection" in={$ctx.collect} />
+    <If on={!$ctx.collect.tail.map}>
+        <Call fn="outcome.collection" in={$ctx.collect} />
 
         <Return value={$ctx.collection} />
     </If>
 
     <Call module="finish_collect" in={$ctx.collect} />
 
-    <Call fn="outcome/root" />
+    <Call fn="outcome.root" />
 
     <Return value={$ctx.root} />
 </Module>

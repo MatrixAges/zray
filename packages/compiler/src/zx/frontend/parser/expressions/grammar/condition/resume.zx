@@ -1,37 +1,45 @@
-import { Symbol } from "@/zx/frontend/lexer"
+import integers from "std:integer"
+
+import { Symbol } from "@frontend/lexer"
 
 import { Connector } from "../../prepare"
 import { fail, Phase } from "../../state"
 import boundary from "./boundary"
 import connector from "./connector"
-import { connector_message, closing_message } from "./const"
+import { connector_message, closing_message, family_message } from "./const"
+import connectorFamily from "./family"
 import fold from "./fold"
+import foldCoalesce from "./fold_coalesce"
+import negate from "./negate"
 
 import type { ExprState, ExprFrame, ExprNode } from "../../state"
 
-export type Input = {
-    state: ExprState,
-    frame: ExprFrame
-}
+export type Input = { state: ExprState, frame: ExprFrame }
 
 export type Output = ExprState
 
 export default function (in: Input): Output {
-    const state = fold(in)
+    const closing = in.state.control.token.symbol == Symbol.CloseParen
+    const single = in.frame.count.is_zero && closing
+    const is_coalesce = in.frame.connector == Connector.Coalesce
+
+    const state = match {
+        single => negate(negate(in.state)),
+        is_coalesce && closing => foldCoalesce(in),
+        is_coalesce => in.state,
+        _ => fold(in)
+    }
 
     if (state.control.phase == Phase.Done) {
         return state
     }
 
-    if (state.control.token.symbol == Symbol.CloseParen) {
+    if (closing) {
         const root = state.tree.nodes[state.control.result]
 
         const node: ExprNode = {
             ...root,
-            span: {
-                start: in.frame.start,
-                end: root.span.end
-            }
+            span: { start: in.frame.start, end: root.span.end }
         }
 
         return {
@@ -44,36 +52,44 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        state.control.token.symbol != Symbol.Minus || !state.control.token.line_break
-    ) {
-        return fail({
-            state,
-            code: "syntax",
-            message: closing_message
-        })
+    if (state.control.token.symbol != Symbol.Minus || !state.control.token.line_break) {
+        return fail({ state, code: "syntax", message: closing_message })
     }
+
+    const streams = state.prepared.lexical.interpolations
 
     const tokens = match {
         state.control.stream.is_zero => state.prepared.lexical.lexed.tokens,
-        _ =>
-            state.prepared.lexical.interpolations[state.control.stream -
-                1].lexed.tokens
+        _ => streams[state.control.stream - 1].lexed.tokens
     }
 
     const relation = tokens[state.control.index + 1]
 
-    const joining = connector({
-        source: state.prepared.source,
-        token: relation
-    })
+    const joining = connector({ source: state.prepared.source, token: relation })
 
     if (relation.line_break || joining == Connector.None) {
+        return fail({ state, code: "syntax", message: connector_message })
+    }
+
+    const diff_family = connectorFamily(joining) != connectorFamily(in.frame.connector)
+
+    const mixed = (
+        - in.frame.count.is_positive
+        - and diff_family
+    )
+
+    if (mixed) {
         return fail({
-            state,
+            state: { ...state, control.token: relation },
             code: "syntax",
-            message: connector_message
+            message: family_message
         })
+    }
+
+    const scratch = match joining {
+        Connector.Coalesce =>
+            state.control.scratch.push(integers.narrow(state.control.result)).value,
+        _ => state.control.scratch
     }
 
     const index = state.control.index + 2
@@ -87,13 +103,11 @@ export default function (in: Input): Output {
             count: in.frame.count + 1,
             connector: joining
         }).value,
+        control.scratch: scratch,
         control.index: index,
         control.root_index: root_index,
         control.last_end: relation.span.end,
-        control.boundary: boundary({
-            tokens,
-            start: index
-        }),
+        control.boundary: boundary({ tokens, start: index }),
         control.minimum: 0,
         control.fresh_family: true,
         control.phase: Phase.BeginBinary

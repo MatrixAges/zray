@@ -1,0 +1,75 @@
+import bytes from "std:bytes"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = {
+    buf: u8[],
+    needles: u8[][]
+}
+
+export type Output = u64
+
+export default function bytesFindAny(in: Input): Output {
+    const r8 = loop({ i: 0, cnt: 0, sum: 0 }, {
+        while: s => s.i < 8,
+        next: s => {
+            const res = scanOneNeedle(in.buf, in.needles[s.i], s.i)
+
+            s.cnt += res.cnt
+            s.sum = s.sum +% res.sum
+            s.i += 1
+        },
+        return: s => ({ cnt: s.cnt, sum: s.sum })
+    })
+
+    const r16 = loop({ i: 0, cnt: 0, sum: 0 }, {
+        while: s => s.i < 16,
+        next: s => {
+            const res = scanOneNeedle(in.buf, in.needles[s.i], s.i)
+
+            s.cnt += res.cnt
+            s.sum = s.sum +% res.sum
+            s.i += 1
+        },
+        return: s => ({ cnt: s.cnt, sum: s.sum })
+    })
+
+    const f0 = fold({ acc: 0xcbf29ce484222325, x: r8.cnt })
+    const f1 = fold({ acc: f0, x: r8.sum })
+    const f2 = fold({ acc: f1, x: r16.cnt })
+
+    return fold({ acc: f2, x: r16.sum })
+}
+
+function scanOneNeedle(
+    buf: u8[],
+    needle: u8[],
+    id: u64
+): { cnt: u64, sum: u64 } {
+    const n = buf.length
+    const m = needle.length
+
+    return loop({
+        at: 0,
+        cnt: 0,
+        sum: 0,
+        done: false
+    }, {
+        while: s => !s.done && s.at + m <= n,
+        next: s => {
+            const hit = bytes.indexOfSlice([buf, s.at, needle])
+
+            if (hit.is_null) {
+                s.done = true
+            } else {
+                const pos: u64 = hit
+
+                s.cnt += 1
+                s.sum = s.sum +% mix((pos << 8) | id)
+                s.at = pos + m
+            }
+        },
+        return: s => ({ cnt: s.cnt, sum: s.sum })
+    })
+}

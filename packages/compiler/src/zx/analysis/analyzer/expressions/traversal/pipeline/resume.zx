@@ -2,9 +2,9 @@ import append from "core/expression_table/append/scope"
 import { Ownership } from "core/symbol_table/model"
 import { scalar_bool } from "core/type_table/const"
 
-import { symbol } from "@/zx/analysis/analyzer/collections/building"
-import { borrow } from "@/zx/analysis/analyzer/statements/scopes"
-import { bind as bindPredicate } from "@/zx/ir/canonical/refinement"
+import { bind as bindPredicate } from "@zx_ir/canonical/refinement"
+import { symbol } from "^analyzer/collections/building"
+import { borrow } from "^analyzer/statements/scopes"
 
 import { Action, Phase } from "../model"
 import { input_name, unused_message, name_code } from "./const"
@@ -12,10 +12,7 @@ import fail from "./fail"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -37,19 +34,20 @@ export default function (in: Input): Output {
             span: node.span
         })
 
+        const is_bool = value_type == scalar_bool
+
         const state = match {
-            value_type ==
-                scalar_bool => {
-                    ...binding.state,
-                    local.refinement.facts: bindPredicate({
-                        facts: binding.state.local.refinement.facts,
-                        expressions: binding.state.local.expressions,
-                        value: work.value,
-                        count: 1,
-                        err: binding.symbol,
-                        result: null
-                    })
-                },
+            is_bool => {
+                ...binding.state,
+                local.refinement.facts: bindPredicate({
+                    facts: binding.state.local.refinement.facts,
+                    expressions: binding.state.local.expressions,
+                    value: work.value,
+                    count: 1,
+                    err: binding.symbol,
+                    result: null
+                })
+            },
             _ => binding.state
         }
 
@@ -70,11 +68,7 @@ export default function (in: Input): Output {
     }
 
     if (frame.uses.is_zero) {
-        return fail({
-            work,
-            code: name_code,
-            message: unused_message
-        })
+        return fail({ work, code: name_code, message: unused_message })
     }
 
     const result_type =

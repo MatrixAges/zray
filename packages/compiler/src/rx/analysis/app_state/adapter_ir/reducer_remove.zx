@@ -1,12 +1,15 @@
+import prefix expr_append from "core/expression_table/append"
+
 import { type_id_bool } from "core/const"
-import collection from "core/expression_table/append/collection"
-import conditional from "core/expression_table/append/conditional"
-import { SequenceKind, ValueKind } from "core/expression_table/append/model"
-import projection from "core/expression_table/append/projection"
-import sequence from "core/expression_table/append/sequence"
-import unary from "core/expression_table/append/unary"
-import valueExpr from "core/expression_table/append/value"
 import { CollectionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import collection from "@expr_append/collection"
+import conditional from "@expr_append/conditional"
+import { SequenceKind, ValueKind } from "@expr_append/model"
+import projection from "@expr_append/projection"
+import sequence from "@expr_append/sequence"
+import unary from "@expr_append/unary"
+import valueExpr from "@expr_append/value"
 
 import { AdapterReducerOp } from "../model"
 import filterRebuild from "./filter_rebuild"
@@ -17,11 +20,7 @@ import removeMany from "./remove_many"
 import type { Expressions } from "core/expression_table/model"
 import type { Env, Program as Out, ResolvedInput } from "./model"
 
-export type Input = {
-    input: ResolvedInput,
-    env: Env,
-    op: AdapterReducerOp
-}
+export type Input = { input: ResolvedInput, env: Env, op: AdapterReducerOp }
 
 export type Output = Out
 
@@ -125,11 +124,7 @@ function buildRemoveAll(data: ResolvedInput, env: Env): Output {
 
     const e_ent = sequence({
         table: e_ids.table,
-        metadata: {
-            type_id: data.adapter.entities_map_type,
-            span_start: 0,
-            span_end: 0
-        },
+        metadata: { type_id: data.adapter.entities_map_type, span_start: 0, span_end: 0 },
         kind: SequenceKind.Map,
         values: empty_u
     })
@@ -150,10 +145,11 @@ function buildRemoveAll(data: ResolvedInput, env: Env): Output {
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

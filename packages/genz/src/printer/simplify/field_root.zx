@@ -1,0 +1,20 @@
+import { ExpressionsKind as E } from "../model"
+
+import type { Expressions } from "../model"
+
+export type Input = [Expressions, u32]
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [tree, id] = in
+
+    return loop({ id, depth: 0 }, {
+        while: s => tree.tags[s.id] == E.Field && s.depth < 4,
+        next: s => {
+            s.id = tree.field_target[tree.offsets[s.id]]
+            s.depth += 1
+        },
+        return: s => s.id
+    })
+}

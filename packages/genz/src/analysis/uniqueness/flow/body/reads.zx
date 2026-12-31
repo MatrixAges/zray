@@ -25,11 +25,7 @@ export default function (in: Input): Output {
 
     const kinds = in.body.expressions.kinds
 
-    return loop({
-        roots: initial_roots,
-        index: 0,
-        flow: in
-    }, {
+    return loop({ roots: initial_roots, index: 0, flow: in }, {
         while: state => state.index < kinds.length,
         next: state => {
             const index = state.index
@@ -48,6 +44,8 @@ export default function (in: Input): Output {
                 const simple_read = match kind {
                     ExpressionKind.Length => true,
                     ExpressionKind.Index => true,
+                    ExpressionKind.MutRef => true,
+                    ExpressionKind.MutWrite => true,
                     ExpressionKind.Unary => true,
                     ExpressionKind.AwaitTask => true,
                     ExpressionKind.CancelTask => true,
@@ -56,17 +54,21 @@ export default function (in: Input): Output {
                 }
 
                 if (simple_read) {
-                    const whole =
-                        kind == ExpressionKind.Unary || is_await || is_cancel
+                    const whole = (
+                        - kind == ExpressionKind.Unary
+                        - or is_await
+                        - or is_cancel
+                    )
 
                     const target = match kind {
                         ExpressionKind.ListUpdate => rhs,
                         _ => lhs
                     }
 
-                    const push_target =
-                        kind != ExpressionKind.ListUpdate ||
-                        body.counts[expressions.types[target]].is_not_zero
+                    const push_target = (
+                        - kind != ExpressionKind.ListUpdate
+                        - or body.counts[expressions.types[target]].is_not_zero
+                    )
 
                     if (push_target) {
                         state.roots = readsPush({
@@ -77,7 +79,7 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    if (kind == ExpressionKind.Index) {
+                    if (kind == ExpressionKind.Index || kind == ExpressionKind.MutWrite) {
                         state.roots = readsPush({
                             roots: state.roots,
                             first: prepared_first,
@@ -169,6 +171,35 @@ export default function (in: Input): Output {
                         base: pos + 2,
                         span: count
                     })
+                } else if (kind == ExpressionKind.MutProject) {
+                    const pos: u64 = lhs
+
+                    state.roots = readsPush({
+                        roots: state.roots,
+                        first: prepared_first,
+                        node: expressions.extra[pos],
+                        whole: false
+                    })
+
+                    if (rhs.is_not_zero) {
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: expressions.extra[pos + 1],
+                            whole: true
+                        })
+
+                        const default_val = decodeOptional(expressions.extra[pos + 2])
+
+                        if (default_val.is_not_null) {
+                            state.roots = readsPush({
+                                roots: state.roots,
+                                first: prepared_first,
+                                node: default_val,
+                                whole: true
+                            })
+                        }
+                    }
                 } else if (kind == ExpressionKind.Call) {
                     state.roots = readsCall({
                         roots: state.roots,

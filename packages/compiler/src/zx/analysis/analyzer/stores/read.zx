@@ -6,11 +6,7 @@ import slot from "./slot"
 import type { Result, Source } from "../expressions"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    source: Source,
-    node: u64
-}
+export type Input = { state: Prepared, source: Source, node: u64 }
 
 export type Output = Result
 
@@ -19,10 +15,7 @@ export default function (in: Input): Output {
     const resolved = slot(in)
 
     if (resolved.state.diagnostic.message.is_not_empty) {
-        return {
-            state: resolved.state,
-            value: 0
-        }
+        return { state: resolved.state, value: 0 }
     }
 
     if (!resolved.state.local.stores.readable[resolved.slot]) {
@@ -52,10 +45,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...resolved.state,
-            local.expressions: result.table
-        },
+        state: { ...resolved.state, local.expressions: result.table },
         value: result.id
     }
 }

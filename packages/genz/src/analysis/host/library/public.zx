@@ -10,12 +10,11 @@ import reference from "./reference"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        state: in,
-        index: 0
-    }, {
-        while: current => current.index < in.source.public.length &&
-            current.state.status == Status.Ready,
+    return loop({ state: in, index: 0 }, {
+        while: current => (
+            - current.index < in.source.public.length
+            - and current.state.status == Status.Ready
+        ),
         next: current => {
             const value = in.source.public[current.index]
             const name = `${public_prefix}${current.index}`
@@ -28,10 +27,7 @@ export default function (in: Input): Output {
                     public_name: value.name
                 })
             })
-            const module = reference({
-                ast: bound,
-                name
-            })
+            const module = reference({ ast: bound, name })
             const ast = addImport({
                 ast: module.ast,
                 module: module.id,
@@ -39,10 +35,7 @@ export default function (in: Input): Output {
                 target: in.abi
             })
             const state = dependencies({
-                state: {
-                    ...current.state,
-                    ast
-                },
+                state: { ...current.state, ast },
                 module: module.id,
                 values: value.dependencies,
                 aliases: false

@@ -8,40 +8,18 @@ import { create_array } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const length = path({
-        state: env.state,
-        path: [
-            value_name,
-            len_name
-        ]
-    })
+    const length = path({ state: env.state, path: [value_name, len_name] })
 
-    const result_value = path({
-        state: length.state,
-        path: [result_name]
-    })
+    const result_value = path({ state: length.state, path: [result_name] })
 
-    const pointer = address({
-        state: result_value.state,
-        value: result_value.id
-    })
+    const pointer = address({ state: result_value.state, value: result_value.id })
 
     const created = check({
-        state: {
-            ...in.tree,
-            ast.context: pointer.state
-        },
+        state: { ...in.tree, ast.context: pointer.state },
         name: create_array,
-        arguments: [
-            env.id,
-            length.id,
-            pointer.id
-        ]
+        arguments: [env.id, length.id, pointer.id]
     })
 
     return {

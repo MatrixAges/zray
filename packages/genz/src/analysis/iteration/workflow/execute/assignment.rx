@@ -15,55 +15,60 @@
 
         <Call
             module="@/analysis/functions/requests/reference/apply"
-            in={{
-                writer: $in.writer,
-                target: $ctx.thread_callee
-            }}
+            in={{ emit: $in.emit, target: $ctx.thread_callee }}
         />
 
         <Call
             fn="@/analysis/statements/rows.collectAstSpans"
-            in={[
-                $in.writer,
-                [],
-                [],
-                [],
-                0,
-                true,
-                false
-            ]}
+            in={{
+                emit: $ctx.apply.emit,
+                starts: [],
+                counts: [],
+                parts: [],
+                last: 0,
+                at_tail: true,
+                declarations: false
+            }}
         />
 
         <Call
             fn="thread_emit"
             in={{
-                writer: $in.writer,
-                callee: $ctx.apply,
+                emit: $ctx.collectAstSpans.emit,
+                callee: $ctx.apply.root,
                 state: $in.state,
                 scratch: $in.scratch,
                 mark: $in.update.mark
             }}
         />
 
-        <Call
-            fn="assigned"
-            in={[
-                $ctx.collectAstSpans,
-                $ctx.thread_emit
-            ]}
+        <Return
+            value={{
+                emit: $ctx.thread_emit.emit,
+                prefix: $ctx.collectAstSpans.span,
+                count: $ctx.thread_emit.count
+            }}
         />
+    </If>
 
-        <Return value={$ctx.assigned} />
+    <If on={$in.update.in_place.or_false}>
+        <Call fn="discard_step" in={$in} />
+
+        <Return value={$ctx.discard_step} />
     </If>
 
     <Call
         module="assignment_value"
         in={{
             ...$in.pick(
-                "frame",
-                "writer",
+                "emit",
                 "body",
                 "type_id",
+                "renewals",
+                "flags",
+                "parameters",
+                "renewal_source",
+                "expressions",
                 "ownership_facts",
                 "fields"
             ),
@@ -74,64 +79,49 @@
 
     <Call
         fn="@/analysis/statements/rows.collectAstSpans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.assignment_value.spans.parts,
-            $ctx.assignment_value.spans.last,
-            true,
-            false
-        ]}
+        in={{
+            emit: $ctx.assignment_value.emit,
+            starts: [],
+            counts: [],
+            parts: $ctx.assignment_value.spans.parts,
+            last: $ctx.assignment_value.spans.last,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
-    <If on={$in.update.in_place.or_false}>
-        <If
-            on={$ctx.assignment_value.value == $in.update.value &&
-                $ctx.assignment_value.spans.parts.is_empty &&
-                $ctx.assignment_value.spans.last.is_zero}
-        >
-            <Call
-                fn="discard_step"
-                in={{
-                    writer: $in.writer,
-                    value: $in.update.value,
-                    mark: $in.update.mark
-                }}
-            />
+    <Call
+        fn="@/analysis/owned_ref.beforeLoopAssign"
+        in={{
+            emit: $ctx.collectAstSpans.emit,
+            type_id: $in.type_id,
+            old_expr: $in.state,
+            new_expr: $ctx.assignment_value.value,
+            prefix: $ctx.collectAstSpans.span
+        }}
+    />
 
-            <Call
-                fn="assigned"
-                in={[
-                    $ctx.collectAstSpans,
-                    $ctx.discard_step
-                ]}
-            />
-
-            <Return value={$ctx.assigned} />
-        </If>
-    </If>
-
-    <Call fn="@/analysis/statements/rows.readAstOrigin" in={$in.writer} />
+    <Call
+        fn="@/analysis/statements/rows.readAstOrigin"
+        in={$ctx.beforeLoopAssign.emit}
+    />
 
     <Call
         fn="assignment_input"
         in={[
-            $in,
-            $ctx.assignment_value.value,
+            { ...$in, emit: $ctx.beforeLoopAssign.emit },
+            $ctx.beforeLoopAssign.value,
             $ctx.readAstOrigin
         ]}
     />
 
     <Call module="../../assignment/build" />
 
-    <Call
-        fn="assigned"
-        in={[
-            $ctx.collectAstSpans,
-            $ctx.build
-        ]}
+    <Return
+        value={{
+            emit: $ctx.build.emit,
+            prefix: $ctx.beforeLoopAssign.prefix,
+            count: $ctx.build.count
+        }}
     />
-
-    <Return value={$ctx.assigned} />
 </Module>

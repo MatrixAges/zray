@@ -3,18 +3,15 @@ import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
-import { construct } from "@/zx/analysis/analyzer/types"
+import { contains as containsCapability } from "^analyzer/capability"
+import { construct } from "^analyzer/types"
 
 import { finishBinary } from "../../operators"
-import { Action, Phase } from "../model"
+import { Action, ArrayStaticMethod, Phase } from "../model"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -27,16 +24,13 @@ export default function (in: Input): Output {
     const state = work.state
 
     if (in.action == Action.ArrayLength) {
-        if (node.count == 2) {
+        if (frame.array_method == ArrayStaticMethod.Filled) {
             const empty_hint: u32? = null
 
             const element = match {
                 hint.is_null => empty_hint,
                 _ => row({
-                    tables: {
-                        base: state.types.context.base,
-                        delta: state.types.delta
-                    },
+                    tables: { base: state.types.context.base, delta: state.types.delta },
                     id: hint
                 }).first
             }
@@ -94,22 +88,26 @@ export default function (in: Input): Output {
         return {...work, state: list.state}
     }
 
-    if (hint.is_null && containsCapability({
-        tables: {
-            base: list.state.types.context.base,
-            delta: list.state.types.delta
-        },
-        id: list.id
-    }).has_capability) {
-        return {
-            ...work,
-            state: {
-                ...list.state,
-                diagnostic: {
-                    code: "capability",
-                    message: "capability handles cannot be stored in lists",
-                    start: node.span.start,
-                    end: node.span.end
+    if (hint.is_null) {
+        const has_cap = containsCapability({
+            tables: {
+                base: list.state.types.context.base,
+                delta: list.state.types.delta
+            },
+            id: list.id
+        }).has_capability
+
+        if (has_cap) {
+            return {
+                ...work,
+                state: {
+                    ...list.state,
+                    diagnostic: {
+                        code: "capability",
+                        message: "capability handles cannot be stored in lists",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
                 }
             }
         }

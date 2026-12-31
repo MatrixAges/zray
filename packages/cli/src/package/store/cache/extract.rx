@@ -7,10 +7,7 @@
 
     <Call
         module="../../package/archive/extract/receipt"
-        in={{
-            ...$in.archive,
-            digest: $in.staged.hex
-        }}
+        in={{ ...$in.archive, digest: $in.staged.hex }}
     />
 
     <If on={$ctx.receipt.status != Extract.Status.Valid}>
@@ -21,10 +18,7 @@
 
     <Call
         module="../../workspace_files/write_bytes"
-        in={{
-            path: $ctx.receipt_path,
-            data: $ctx.receipt.body
-        }}
+        in={{ path: $ctx.receipt_path, data: $ctx.receipt.body }}
     />
 
     <Return value={$ctx.receipt.omit("body")} />

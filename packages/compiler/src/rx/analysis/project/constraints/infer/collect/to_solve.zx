@@ -1,7 +1,7 @@
-import type { SpanSites, CollectSpans } from "@/rx/analysis/inference/graph"
-import type { BaseCounts } from "@/rx/analysis/inference/resolve/model"
-import type { StepRequest as SolveRequest } from "@/rx/analysis/inference/solve"
-import type { WatchItem } from "@/rx/analysis/inference/watchlist/model"
+import type { SpanSites, CollectSpans } from "^analysis/inference/graph"
+import type { BaseCounts } from "^analysis/inference/resolve"
+import type { StepRequest as SolveRequest } from "^analysis/inference/solve"
+import type { WatchItem } from "^analysis/inference/watchlist"
 import type { CollectState, PortsState } from "../model"
 
 export type Input = CollectState
@@ -14,10 +14,7 @@ export type CollectTail = {
     case_truths: bool?[][]
 }
 
-export type Output = {
-    request: SolveRequest,
-    tail: CollectTail
-}
+export type Output = { request: SolveRequest, tail: CollectTail }
 
 export default function (in: Input): Output {
     const state = in.state

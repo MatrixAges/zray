@@ -1,0 +1,146 @@
+import { type_id_string, type_id_u8 } from "core/const"
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
+
+import literal from "../../bounds/literal"
+import constant from "./constant"
+import searchLoop from "./search_loop"
+
+import type { NativeFunctions } from "../../expressions/evaluate/endianness"
+import type { Bindings } from "./constant"
+
+export type Search = { source: u32, width: u64 }
+
+export type Input = {
+    bindings: Bindings,
+    functions: NativeFunctions,
+    native_names: string[],
+    call: u32
+}
+
+export type Output = Search?
+
+export default function (in: Input): Output {
+    const { bindings, functions, native_names, call } = in
+    const { expressions } = bindings
+
+    const kind = expressions.kinds[call]
+
+    if (kind == Kind.Scope || kind == Kind.Field) {
+        const loop_search = searchLoop({ bindings, call })
+
+        if (loop_search.is_null) {
+            return null
+        }
+
+        return asciiScalar(bindings, loop_search.source, loop_search.needle)
+    }
+
+    if (kind != Kind.Call) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[call]
+    const target = expressions.extra[first]
+    const args = expressions.extra[first + 1]
+    const ext = functions.externals[target]
+
+    if (ext.is_null || expressions.kinds[args] != Kind.Tuple) {
+        return null
+    }
+
+    const module = functions.external.modules[ext]
+    const path = functions.external.members[ext]
+
+    if (native_names[module] != "zxc_standard" || path.length != 2) {
+        return null
+    }
+
+    const namespace = path[0]
+    const method = path[1]
+
+    const base: u64 = expressions.lhs[args]
+    const count = expressions.rhs[args]
+
+    if (namespace == "bytes") {
+        const scalar = method == "indexOfScalar" || method == "lastIndexOfScalar"
+        const text = method == "indexOfText" || method == "lastIndexOfText"
+
+        if (!scalar && !text) {
+            return null
+        }
+
+        const reverse = method == "lastIndexOfScalar" || method == "lastIndexOfText"
+        const arity: u64 = reverse ? 2 : 3
+
+        if (count != arity) {
+            return null
+        }
+
+        const needle = expressions.extra[base + arity - 1]
+        const source = expressions.extra[base]
+
+        if (scalar) {
+            return asciiScalar(bindings, source, needle)
+        }
+
+        return asciiText(bindings, source, needle)
+    }
+
+    if (namespace != "string") {
+        return null
+    }
+
+    const pair = method == "indexOf" || method == "lastIndexOf"
+    const from = method == "indexOfFrom"
+
+    if (pair && count == 2) {
+        const needle = expressions.extra[base + 1]
+
+        return asciiText(bindings, expressions.extra[base], needle)
+    }
+
+    if (from && count == 3) {
+        const second = expressions.extra[base + 1]
+        const third = expressions.extra[base + 2]
+        const needle = expressions.types[second] == type_id_string ? second : third
+
+        return asciiText(bindings, expressions.extra[base], needle)
+    }
+
+    return null
+}
+
+function asciiScalar(bindings: Bindings, source: u32, id: u32): Output {
+    const { expressions } = bindings
+
+    const needle = constant([bindings, id])
+
+    const byte = literal({ expressions, id: needle })
+
+    if (byte.is_null || expressions.types[needle] != type_id_u8) {
+        return null
+    }
+
+    return match {
+        byte <= 127 => { source, width: 1 },
+        _ => null
+    }
+}
+
+function asciiText(bindings: Bindings, source: u32, id: u32): Output {
+    const { expressions } = bindings
+
+    const needle = constant([bindings, id])
+
+    if (expressions.kinds[needle] != Kind.String) {
+        return null
+    }
+
+    const bytes = expressions.strings[expressions.lhs[needle]].bytes
+
+    if (bytes.is_empty || bytes.some(byte => !byte.is_ascii)) {
+        return null
+    }
+
+    return { source, width: bytes.length }
+}

@@ -1,0 +1,140 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import dropTargetFieldStep from "./drop_target_field_step"
+import { FieldStepQuery } from "./drop_target_field_step"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "@/analysis/ir/lookup"
+import type { IterStep } from "./drop_target_origin"
+
+export type { IterStep } from "./drop_target_origin"
+
+export enum TargetStepQuery {
+    CollectionStep({ table: Expressions, idx: u64, k: ExpressionKind }),
+    FieldStep({
+        table: Expressions,
+        types: TypeTable,
+        control: Control,
+        live: bool[],
+        links: TreeLinks,
+        node: u32
+    }),
+    IterStep({
+        table: Expressions,
+        control: Control,
+        iter_row: u32,
+        field_id?: u32
+    })
+}
+
+export type Input = TargetStepQuery
+
+export type Output = {
+    ok: bool,
+    next: u32[],
+    check?: u32,
+    loop_sym?: u32,
+    iters: IterStep[]
+}
+
+export default function (in: Input): Output {
+    return match in {
+        TargetStepQuery.CollectionStep(q) =>
+            stepCollectionTarget(q.table, q.idx, q.k),
+        TargetStepQuery.FieldStep(q) =>
+            dropTargetFieldStep(FieldStepQuery.FieldStep(q)),
+        TargetStepQuery.IterStep(q) =>
+            dropTargetFieldStep(FieldStepQuery.IterStep(q))
+    }
+}
+
+function stepCollectionTarget(table: Expressions, idx: u64, k: ExpressionKind): Output {
+    const fail: Output = {
+        ok: false,
+        next: [],
+        check: null,
+        loop_sym: null,
+        iters: []
+    }
+
+    if (k == ExpressionKind.ListOperation) {
+        const base: u64 = table.lhs[idx]
+        const op = decodeCollectionKind(table.extra[base])
+
+        if (op == CollectionKind.AssumeCapacitySlice) {
+            return {
+                ok: true,
+                next: [table.extra[base + 1]],
+                check: null,
+                loop_sym: null,
+                iters: []
+            }
+        }
+
+        if (
+            - op == CollectionKind.AppendAssumeCapacity
+            - or op == CollectionKind.AppendSliceAssumeCapacity
+        ) {
+            return {
+                ok: true,
+                next: [table.extra[base + 1]],
+                check: table.extra[base + 2],
+                loop_sym: null,
+                iters: []
+            }
+        }
+
+        return fail
+    }
+
+    if (table.rhs[idx].is_not_zero) {
+        return fail
+    }
+
+    const src: u64 = table.lhs[idx]
+
+    if (
+        - src >= table.kinds.length
+        - or table.kinds[src] != ExpressionKind.ListOperation
+    ) {
+        return fail
+    }
+
+    const base: u64 = table.lhs[src]
+    const op = decodeCollectionKind(table.extra[base])
+    const recv = table.extra[base + 1]
+
+    const check: u32? = match op {
+        CollectionKind.Push => table.extra[base + 2],
+        CollectionKind.Append => table.extra[base + 2],
+        CollectionKind.Concat => table.extra[base + 2],
+        CollectionKind.Splice => table.extra[base + 4],
+        _ => null
+    }
+
+    const valid = match op {
+        CollectionKind.Push => true,
+        CollectionKind.Append => true,
+        CollectionKind.Concat => true,
+        CollectionKind.Splice => true,
+        CollectionKind.Pop => true,
+        CollectionKind.Sort => true,
+        CollectionKind.Reverse => true,
+        _ => false
+    }
+
+    if (!valid) {
+        return fail
+    }
+
+    return {
+        ok: true,
+        next: [recv],
+        check,
+        loop_sym: null,
+        iters: []
+    }
+}

@@ -1,0 +1,20 @@
+import call from "./call"
+import path from "./path"
+
+import type { Context } from "./model"
+
+export default function invoke(
+    mut ctx: Context,
+    parts: string[],
+    arguments: u32[],
+    fallible: bool
+): u32 {
+    const callee = path(ctx, parts)
+
+    return call(
+        ctx,
+        callee,
+        arguments,
+        fallible
+    )
+}

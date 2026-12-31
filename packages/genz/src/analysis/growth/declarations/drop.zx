@@ -1,0 +1,92 @@
+import complete from "./complete"
+import exprs from "./drop_exprs"
+import dropMap from "./drop_map"
+import dropPtrSlice from "./drop_ptr_slice"
+import dropSlice from "./drop_slice"
+import { Method } from "./model"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    guard,
+    open,
+    result,
+    whileLoop
+} from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export default function drop(mut s: GrowthState, syms: Symbols): void {
+    const e = exprs(s, syms)
+
+    guard(s, e.c_plain, null)
+
+    const opt_scope = open(s)
+    const opt_inner = open(s)
+
+    evaluate(s, e.call_opt, false)
+    branch(s, opt_inner, { condition: e.val_id, capture: "inner" })
+
+    result(s, null)
+    branch(s, opt_scope, { condition: e.c_opt })
+
+    const arr_scope = open(s)
+    const arr_nonplain_scope = open(s)
+
+    binding(s, {
+        name: "arr_idx",
+        type_expr: syms.size,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const arr_lp = open(s)
+
+    evaluate(s, e.arr_call, false)
+    assignment(s, e.arr_idx_id, e.arr_next)
+
+    whileLoop(s, arr_lp, e.arr_lt)
+
+    branch(s, arr_nonplain_scope, { condition: e.c_arr_nonplain })
+
+    result(s, null)
+    branch(s, arr_scope, { condition: e.c_arr })
+
+    const union_scope = open(s)
+
+    evaluate(s, e.call_union, false)
+    result(s, null)
+    branch(s, union_scope, { condition: e.c_union })
+
+    dropPtrSlice(s, syms, {
+        val_id: e.val_id,
+        drop_fn: e.drop_fn,
+        plain_fn: e.plain_fn,
+        c_ptr_slice: e.c_ptr_slice,
+        ptr_info_id: e.ptr_info_id
+    })
+
+    const struct_scope = open(s)
+
+    dropSlice(s, syms, {
+        t_id: e.t_id,
+        val_id: e.val_id,
+        drop_fn: e.drop_fn,
+        plain_fn: e.plain_fn
+    })
+
+    dropMap(s, syms, {
+        t_id: e.t_id,
+        val_id: e.val_id,
+        drop_fn: e.drop_fn,
+        plain_fn: e.plain_fn,
+        u8_many_ptr: e.u8_many_ptr
+    })
+
+    evaluate(s, e.call_fields, false)
+    result(s, null)
+    branch(s, struct_scope, { condition: e.c_struct })
+
+    complete(s, syms, Method.Drop)
+}

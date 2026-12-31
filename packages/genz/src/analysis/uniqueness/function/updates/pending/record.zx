@@ -4,11 +4,7 @@ import grow from "./grow"
 
 import type { Cell, Pending } from "../state/model"
 
-export type Input = {
-    pending: Pending,
-    entry: Cell,
-    bucket: u64
-}
+export type Input = { pending: Pending, entry: Cell, bucket: u64 }
 
 export type Output = Pending
 
@@ -16,30 +12,18 @@ export default function (in: Input): Output {
     const prev_buckets = in.pending.buckets
     const updated = in.pending.updates.push(in.entry).value
 
-    const grown = grow({
-        updates: updated,
-        buckets: prev_buckets
-    })
+    const grown = grow({ updates: updated, buckets: prev_buckets })
 
     if (grown.is_not_null) {
-        return {
-            updates: updated,
-            buckets: grown
-        }
+        return { updates: updated, buckets: grown }
     }
 
     if (prev_buckets.is_not_empty) {
         return {
             updates: updated,
-            buckets: prev_buckets.with(
-                in.bucket,
-                integers.narrow(updated.length)
-            )
+            buckets: prev_buckets.with(in.bucket, integers.narrow(updated.length))
         }
     }
 
-    return {
-        updates: updated,
-        buckets: prev_buckets
-    }
+    return { updates: updated, buckets: prev_buckets }
 }

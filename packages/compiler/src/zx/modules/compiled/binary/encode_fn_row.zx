@@ -1,0 +1,103 @@
+import bytes from "std:bytes"
+
+import { attributes } from "../../artifact/materializing/publication"
+import { encode, encodeFunction } from "../../semantic_cache/binary"
+
+import type { Control } from "core/control_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Stores } from "core/store_table/model"
+import type {
+    CopyExternalOutput as External,
+    Owned as FunctionOwned
+} from "../../artifact/materializing"
+import type { Chunk } from "../../semantic_cache/binary"
+
+export type Input = {
+    functions: Complete,
+    row: u64,
+    ir_version: u32,
+    architecture: u32
+}
+
+export type Output = { bytes?: u8[] }
+
+export default function (in: Input): Output {
+    const { functions, row } = in
+
+    const attrs = attributes({ source: functions, row })
+    const ext_slot = functions.externals[row]
+    const empty_u32: u32? = null
+
+    const native_module: u32? = match {
+        ext_slot.is_not_null => functions.external.modules[ext_slot],
+        _ => empty_u32
+    }
+
+    const empty_ext: External? = null
+
+    const external: External? = match {
+        ext_slot.is_not_null => {
+            members: functions.external.members[ext_slot],
+            errors: functions.external.errors[ext_slot],
+            export_name: functions.external.exports[ext_slot],
+            parameters: functions.external.inputs[ext_slot]
+        },
+        _ => empty_ext
+    }
+
+    const ctrl = functions.control[row]
+    const has_root = functions.roots[row].is_not_null
+    const has_stmts = ctrl.statement_kinds.is_not_empty
+    const has_blocks = ctrl.block_first.is_not_empty
+    const has_control = has_root || has_stmts || has_blocks
+
+    const empty_ctrl: Control? = null
+
+    const control: Control? = match {
+        has_control => ctrl,
+        _ => empty_ctrl
+    }
+
+    const st = functions.stores[row]
+    const empty_st: Stores? = null
+
+    const store_table: Stores? = match {
+        st.paths.is_not_empty => st,
+        _ => empty_st
+    }
+
+    const empty_stores: u32[] = []
+
+    const fn_value: FunctionOwned = {
+        ports: {
+            input: functions.input_types[row],
+            output: functions.output_types[row],
+            native_module
+        },
+        symbols: functions.symbols[row],
+        expressions: functions.expressions[row],
+        stores: empty_stores,
+        contracts: functions.contracts[row],
+        recursive: empty_u32,
+        file: functions.files[row],
+        external,
+        ...attrs,
+        control,
+        store_table
+    }
+
+    const empty_chunk: Chunk = { meta: [], strings: [], cols: [] }
+    const chunk = encodeFunction({ into: empty_chunk, fn_value })
+    const zero: u8 = 0
+    const zero32: u8[] = Array.filled(32, zero)
+
+    return encode({
+        ir_version: in.ir_version,
+        architecture: in.architecture,
+        compiler_digest: zero32,
+        context_digest: zero32,
+        metadata: bytes.concatAll(chunk.meta),
+        strings: chunk.strings,
+        columns: chunk.cols
+    })
+}

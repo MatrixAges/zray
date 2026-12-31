@@ -49,8 +49,14 @@ function mergeRuns(entries: Entry[], width: u64): Entry[] {
             s.items = loop({ left: s.start, right: mid, out: s.items }, {
                 while: m => m.left < mid || m.right < end,
                 next: m => {
-                    const take_right = m.right < end && (m.left >= mid ||
-                        lessThanUtf16(entries[m.right].key, entries[m.left].key))
+                    const take_right = match {
+                        m.right >= end => false,
+                        m.left >= mid => true,
+                        _ => lessThanUtf16(
+                            entries[m.right].key,
+                            entries[m.left].key
+                        )
+                    }
 
                     if (take_right) {
                         m.out = m.out.push(entries[m.right]).value

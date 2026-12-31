@@ -1,0 +1,29 @@
+import { binary, builtin, conditional } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { asType } from "@runtime_ast/mut"
+
+import isAarch64 from "./is_aarch64"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export default function ctzU32(mut ctx: Context, symbols: Symbols, value: u32): u32 {
+    const cond = isAarch64(ctx)
+    const ctz_arm = builtin(ctx, B.Ctz, [value])
+    const arm_u32 = asType(ctx, symbols.u32_prim, ctz_arm)
+
+    const arm_shr = binary(
+        ctx,
+        O.ShiftRight,
+        arm_u32,
+        symbols.two
+    )
+
+    const ctz_other = builtin(ctx, B.Ctz, [value])
+    const other_u32 = asType(ctx, symbols.u32_prim, ctz_other)
+
+    return conditional(ctx, { condition: cond, yes: arm_shr, no: other_u32 })
+}

@@ -1,0 +1,18 @@
+export type Input = {
+    xs: u64[],
+    thresh: u64,
+    factor: u64,
+    salt: u64
+}
+
+export type Output = u64
+
+export default function closureHofChain(in: Input): Output {
+    const filtered = in.xs.filter(x => (x & 0xffff) >= in.thresh).value
+    const mapped = filtered.map(x => (x *% in.factor) ^ in.salt).value
+
+    return mapped.reduce(
+        (acc, x) => (acc ^ x) *% 0x100000001b3,
+        0xcbf29ce484222325
+    ).part
+}

@@ -9,20 +9,14 @@ export type Input = {
     borrow_text: bool
 }
 
-export type Output = {
-    builder: BuilderState,
-    expr_id: u32
-}
+export type Output = { builder: BuilderState, expr_id: u32 }
 
 export default function (in: Input): Output {
     const initial = in.linking.initial
     const linked = in.linking.linked
 
     if (initial.is_null || linked.is_null) {
-        return {
-            builder: in.builder,
-            expr_id: 0
-        }
+        return { builder: in.builder, expr_id: 0 }
     }
 
     const sym_rows = match {
@@ -31,10 +25,7 @@ export default function (in: Input): Output {
     }
 
     const builder = match {
-        sym_rows.is_not_null => loop({
-            idx: 0,
-            builder: in.builder
-        }, {
+        sym_rows.is_not_null => loop({ idx: 0, builder: in.builder }, {
             while: s => s.idx < sym_rows.names.values.length,
             next: s => {
                 const i = s.idx
@@ -57,18 +48,12 @@ export default function (in: Input): Output {
         _ => in.builder
     }
 
-    const copied_headers = loop({
-        r: 0,
-        exprs: builder.exprs
-    }, {
+    const copied_headers = loop({ r: 0, exprs: builder.exprs }, {
         while: rs => rs.r < initial.ranges.length,
         next: rs => {
             const range = initial.ranges[rs.r]
 
-            rs.exprs = loop({
-                pos: range.start,
-                exprs: rs.exprs
-            }, {
+            rs.exprs = loop({ pos: range.start, exprs: rs.exprs }, {
                 while: it => it.pos < range.end,
                 next: it => {
                     const p = it.pos
@@ -87,10 +72,7 @@ export default function (in: Input): Output {
         return: rs => rs.exprs
     })
 
-    const next_exprs = loop({
-        idx: 0,
-        exprs: copied_headers
-    }, {
+    const next_exprs = loop({ idx: 0, exprs: copied_headers }, {
         while: s => s.idx < linked.lhs.length,
         next: s => {
             const i = s.idx
@@ -101,10 +83,7 @@ export default function (in: Input): Output {
         return: s => s.exprs
     })
 
-    const tail_with_extra = loop({
-        idx: 0,
-        tail: builder.tail
-    }, {
+    const tail_with_extra = loop({ idx: 0, tail: builder.tail }, {
         while: s => s.idx < linked.extra.length,
         next: s => {
             s.tail.extra = s.tail.extra.push(linked.extra[s.idx]).value
@@ -113,10 +92,7 @@ export default function (in: Input): Output {
         return: s => s.tail
     })
 
-    const next_tail = loop({
-        idx: 0,
-        tail: tail_with_extra
-    }, {
+    const next_tail = loop({ idx: 0, tail: tail_with_extra }, {
         while: s => s.idx < linked.strings.length,
         next: s => {
             s.tail.strings = s.tail.strings.push(linked.strings[s.idx]).value
@@ -128,11 +104,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        builder: {
-            ...builder,
-            exprs: next_exprs,
-            tail: next_tail
-        },
+        builder: { ...builder, exprs: next_exprs, tail: next_tail },
         expr_id: initial.returned
     }
 }

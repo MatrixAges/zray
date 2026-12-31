@@ -30,22 +30,12 @@ export default function (in: Input): Output {
             stride: width
         }
 
-        const b: ListColumn = {
-            ...a,
-            bytes: right
-        }
+        const b: ListColumn = { ...a, bytes: right }
 
-        return loop({
-            row: 0,
-            equal: true
-        }, {
+        return loop({ row: 0, equal: true }, {
             while: state => state.equal && state.row < count,
             next: state => {
-                state.equal = equalOptionalItems({
-                    left: a,
-                    right: b,
-                    row: state.row
-                })
+                state.equal = equalOptionalItems({ left: a, right: b, row: state.row })
                 state.row += 1
             },
             return: state => state.equal
@@ -59,17 +49,11 @@ export default function (in: Input): Output {
         stride: width
     }
 
-    const b: ReadColumn = {
-        ...a,
-        bytes: right
-    }
+    const b: ReadColumn = { ...a, bytes: right }
 
     const nullable = storage == Storage.OptionalTextLists
 
-    return loop({
-        row: 0,
-        equal: true
-    }, {
+    return loop({ row: 0, equal: true }, {
         while: state => state.equal && state.row < count,
         next: state => {
             const lhs = readTextListColumn(a, state.row, nullable)
@@ -78,10 +62,7 @@ export default function (in: Input): Output {
             if (lhs.is_null || rhs.is_null) {
                 state.equal = lhs.is_null && rhs.is_null
             } else {
-                state.equal = texts({
-                    left: lhs,
-                    right: rhs
-                })
+                state.equal = texts({ left: lhs, right: rhs })
             }
 
             state.row += 1

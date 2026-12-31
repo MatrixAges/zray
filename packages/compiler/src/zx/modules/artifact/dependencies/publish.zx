@@ -48,10 +48,7 @@ export default function (in: Input): Output {
 
     const rows: Dependency[] = []
 
-    return loop({
-        row: 0,
-        rows
-    }, {
+    return loop({ row: 0, rows }, {
         while: state => state.row < header.count,
         next: state => {
             const row = state.row
@@ -62,67 +59,35 @@ export default function (in: Input): Output {
 
             state.rows = state.rows.push({
                 specifier:
-                    strings.copy(
-                        (
-                            memory.readTextColumn(
-                                header.specifier,
-                                row,
-                                false
-                            ).or_empty
-                        )
-                    ),
+                    strings.copy((
+                        memory.readTextColumn(header.specifier, row, false).or_empty
+                    )),
                 identity: identity.is_null ? null : strings.copy(identity),
                 names: strings.copyList(names),
                 source_names: strings.copyList(source_names),
-                kind: readByte({
-                    column: in.kind,
-                    row
-                }),
-                exported: readByte({
-                    column: in.exported,
-                    row
-                }).is_not_zero,
-                wildcard: readByte({
-                    column: in.wildcard,
-                    row
-                }).is_not_zero,
+                kind: readByte({ column: in.kind, row }),
+                exported: readByte({ column: in.exported, row }).is_not_zero,
+                wildcard: readByte({ column: in.wildcard, row }).is_not_zero,
                 start: memory.readColumnIndex(in.start, row),
                 end: memory.readColumnIndex(in.end, row),
                 target: {
-                    kind: readByte({
-                        column: header.target_kind,
-                        row
-                    }),
+                    kind: readByte({ column: header.target_kind, row }),
                     path:
-                        strings.copy(
-                            (
-                                memory.readTextColumn(
-                                    in.path,
-                                    row,
-                                    false
-                                ).or_empty
-                            )
-                        ),
+                        strings.copy((
+                            memory.readTextColumn(in.path, row, false).or_empty
+                        )),
                     instance:
-                        strings.copy(
-                            (
-                                memory.readTextColumn(
-                                    in.instance,
-                                    row,
-                                    false
-                                ).or_empty
-                            )
-                        ),
+                        strings.copy((
+                            memory.readTextColumn(in.instance, row, false).or_empty
+                        )),
                     member:
-                        strings.copy(
-                            (
-                                memory.readTextColumn(
-                                    in.member,
-                                    row,
-                                    false
-                                ).or_empty
-                            )
-                        )
+                        strings.copy((
+                            memory.readTextColumn(
+                                in.member,
+                                row,
+                                false
+                            ).or_empty
+                        ))
                 }
             }).value
 

@@ -7,31 +7,18 @@
 
     <Call
         fn="../path/relative"
-        in={{
-            root: $in.root,
-            path: $in.path,
-            separator: $in.separator
-        }}
+        in={{ root: $in.root, path: $in.path, separator: $in.separator }}
     />
 
     <If on={$ctx.relative.issue.is_not_null}>
         <Return
-            value={{
-                flags: {
-                    ...$in.flags,
-                    valid: false,
-                    issue: $ctx.relative.issue
-                }
-            }}
+            value={{ flags: { ...$in.flags, valid: false, issue: $ctx.relative.issue } }}
         />
     </If>
 
     <Call
         fn="lookup_seen"
-        in={{
-            seen: $state.collection.seen,
-            relative: $ctx.relative.path
-        }}
+        in={{ seen: $state.collection.seen, relative: $ctx.relative.path }}
     />
 
     <Call
@@ -45,9 +32,7 @@
 
     <If on={$ctx.visit == Collection.Action.Skip}>
         <Return
-            value={{
-                flags: $in.flags
-            }}
+            value={{ flags: $in.flags }}
         />
     </If>
 
@@ -63,13 +48,7 @@
 
     <If on={$ctx.physical.issue.is_not_null}>
         <Return
-            value={{
-                flags: {
-                    ...$in.flags,
-                    valid: false,
-                    issue: $ctx.physical.issue
-                }
-            }}
+            value={{ flags: { ...$in.flags, valid: false, issue: $ctx.physical.issue } }}
         />
     </If>
 
@@ -85,9 +64,6 @@
     />
 
     <Return
-        value={{
-            flags: $in.flags,
-            request: $ctx.load_request
-        }}
+        value={{ flags: $in.flags, request: $ctx.load_request }}
     />
 </Module>

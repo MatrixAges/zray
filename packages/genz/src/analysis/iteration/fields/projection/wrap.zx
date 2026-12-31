@@ -5,10 +5,7 @@ import { Mode } from "./model"
 
 import type { Node, Node as Output } from "./model"
 
-export type Input = {
-    node: Node,
-    borrowed: bool
-}
+export type Input = { node: Node, borrowed: bool }
 
 export default function (in: Input): Output {
     if (!in.borrowed) {
@@ -33,29 +30,15 @@ export default function (in: Input): Output {
         offset
     })
 
-    const expressions = {
-        ...state.expressions,
-        tags: value.tags,
-        offsets: value.offsets
-    }
+    const expressions = { ...state.expressions, tags: value.tags, offsets: value.offsets }
 
     const wrapped = match {
-        initial => {
-            ...expressions,
-            address_of: expressions.address_of.push(id).value
-        },
-        _ => {
-            ...expressions,
-            dereference: expressions.dereference.push(id).value
-        }
+        initial => { ...expressions, address_of: expressions.address_of.push(id).value },
+        _ => { ...expressions, dereference: expressions.dereference.push(id).value }
     }
 
     return {
         id: value.id,
-        state: {
-            ...state,
-            expressions: wrapped,
-            valid: state.valid && value.valid
-        }
+        state: { ...state, expressions: wrapped, valid: state.valid && value.valid }
     }
 }

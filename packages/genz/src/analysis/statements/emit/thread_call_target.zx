@@ -1,0 +1,140 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { Variant } from "@/analysis/functions/requests"
+
+import type { Source } from "@/analysis/functions/requests/reference/model"
+import type { Input as Statement } from "./model"
+import type { Candidate } from "./result_source"
+
+export type Input = Statement.Pick("context") & { source?: u32, candidate?: Candidate }
+
+export type Output = (Source & { consumed_previous: bool })?
+
+export default function (in: Input): Output {
+    const { candidate, context, source } = in
+
+    if (source.is_null || context.store_count.is_not_zero) {
+        return null
+    }
+
+    const { expressions, types } = context
+
+    const raw_row: u64 = source
+
+    if (raw_row >= expressions.kinds.length) {
+        return null
+    }
+
+    const is_ref_expr = expressions.kinds[raw_row] == ExpressionKind.Reference
+
+    const is_fused_ref = (
+        - candidate.is_not_null
+        - and is_ref_expr
+        - and expressions.lhs[raw_row] == candidate.symbol
+    )
+
+    const row: u64 = match {
+        candidate.is_null => raw_row,
+        (
+            - is_ref_expr
+            - and expressions.lhs[raw_row] == candidate.symbol
+        ) => candidate.value,
+        _ => raw_row
+    }
+
+    if (row >= expressions.kinds.length) {
+        return null
+    }
+
+    if (expressions.kinds[row] != ExpressionKind.Call) {
+        return null
+    }
+
+    if (expressions.rhs[row].is_not_zero) {
+        return null
+    }
+
+    const call_lhs: u64 = expressions.lhs[row]
+
+    if (call_lhs + 1 >= expressions.extra.length) {
+        return null
+    }
+
+    const callee = expressions.extra[call_lhs]
+    const arg: u64 = expressions.extra[call_lhs + 1]
+    const callee_idx: u64 = callee
+
+    const arg_ok = (
+        - arg < expressions.kinds.length
+        - and expressions.kinds[arg] == ExpressionKind.Reference
+    )
+
+    if (!arg_ok || expressions.lhs[arg].is_not_zero) {
+        return null
+    }
+
+    const { value_functions, externals } = context.locals
+
+    const has_flags = (
+        - callee_idx < value_functions.length
+        - and callee_idx < externals.length
+    )
+
+    if (!has_flags || !value_functions[callee_idx]) {
+        return null
+    }
+
+    if (externals[callee_idx].is_not_null) {
+        return null
+    }
+
+    const is_io = (
+        - callee_idx < context.io_functions.length
+        - and context.io_functions[callee_idx]
+    )
+
+    if (is_io) {
+        return null
+    }
+
+    const sig_ok = (
+        - callee_idx < context.function_inputs.length
+        - and callee_idx < context.function_outputs.length
+    )
+
+    if (!sig_ok) {
+        return null
+    }
+
+    const input_type = context.function_inputs[callee_idx]
+    const output_type = context.function_outputs[callee_idx]
+
+    const same_type = (
+        - input_type == output_type
+        - and output_type == context.output_type
+    )
+
+    if (!same_type) {
+        return null
+    }
+
+    const out_idx: u64 = output_type
+
+    const is_object = (
+        - out_idx < types.kinds.length
+        - and kind(types.kinds[out_idx]) == Kind.Object
+    )
+
+    if (!is_object) {
+        return null
+    }
+
+    return {
+        ...context.references,
+        id: callee,
+        variant: Variant.Thread,
+        consumed_previous: is_fused_ref
+    }
+}

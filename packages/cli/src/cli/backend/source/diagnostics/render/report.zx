@@ -31,9 +31,7 @@ export default function (in: Input): Output {
 
     const bundle = response.diagnostics
 
-    const initial: Part[] = [{
-        text: stderr
-    }]
+    const initial: Part[] = [{ text: stderr }]
 
     if (bundle.is_null || bundle.words.is_empty) {
         return initial
@@ -51,10 +49,7 @@ export default function (in: Input): Output {
         root: true
     }]
 
-    const rendered = loop({
-        frames,
-        parts: initial
-    }, {
+    const rendered = loop({ frames, parts: initial }, {
         while: state => state.frames.is_not_empty,
         next: state => {
             const frame = state.frames[state.frames.length - 1]
@@ -113,9 +108,7 @@ export default function (in: Input): Output {
         return rendered
     }
 
-    return rendered.push({
-        text: "\nCompile Log Output:\n"
-    }).value.push({
+    return rendered.push({ text: "\nCompile Log Output:\n" }).value.push({
         text: log
     }).value
 }

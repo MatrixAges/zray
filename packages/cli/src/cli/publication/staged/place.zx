@@ -13,11 +13,7 @@ export type Input = {
     nonce: string
 }
 
-export type Files = {
-    directory: string,
-    binary: string,
-    assembly?: string
-}
+export type Files = { directory: string, binary: string, assembly?: string }
 
 export type Output = Files?
 
@@ -25,17 +21,10 @@ export default function (in: Input): Output {
     const target = in.assembly
     const sep = in.separator
 
-    if (
-        target.is_not_null &&
-            resolvePathParts([
-                "",
-                in.binary
-            ]) == resolvePathParts([
-                "",
-                target
-            ])
-    ) {
-        return null
+    if (target.is_not_null) {
+        if (resolvePathParts(["", in.binary]) == resolvePathParts(["", target])) {
+            return null
+        }
     }
 
     const directory = `${pending_directory}${slash}${in.nonce}`
@@ -56,9 +45,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        directory,
-        binary,
-        assembly
-    }
+    return { directory, binary, assembly }
 }

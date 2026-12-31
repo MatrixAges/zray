@@ -1,0 +1,91 @@
+import strings from "std:string"
+
+import parent from "./parent"
+
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string, string]
+
+export type Output = FileSystem
+
+export default function (in: Input): Output {
+    const [fs, source, dest] = in
+
+    const prefix = `${source}/`
+    const now = fs.clock_ms + 1
+    const times = fs.mtimes.set(parent(source), now).value
+
+    return loop({
+        i: 0,
+        paths: fs.paths,
+        files: fs.files,
+        dirs: fs.dirs,
+        symlinks: fs.symlinks,
+        modes: fs.modes,
+        mtimes: times.set(parent(dest), now).value,
+        ctimes: fs.ctimes
+    }, {
+        while: s => s.i < s.paths.length,
+        next: s => {
+            const key = s.paths[s.i]
+
+            if (key == source || strings.startsWith(key, prefix)) {
+                const suffix = key.slice(source.length, key.length)
+                const next = `${dest}${suffix}`
+                const [mtimes_del, stamp_opt] = s.mtimes.delete(key)
+
+                s.mtimes = mtimes_del.set(next, stamp_opt.or_zero).value
+
+                const [ctimes_del, ctime_opt] = s.ctimes.delete(key)
+                const changed = key == source ? now : ctime_opt.or_zero
+
+                s.ctimes = ctimes_del.set(next, changed).value
+
+                if (s.files.has(key)) {
+                    const [files_del, data] = s.files.delete(key)
+
+                    if (data.is_not_null) {
+                        s.files = files_del.set(next, data).value
+                    } else {
+                        s.files = files_del
+                    }
+                } else if (s.symlinks.has(key)) {
+                    const [links_del, target] = s.symlinks.delete(key)
+
+                    if (target.is_not_null) {
+                        s.symlinks = links_del.set(next, target).value
+                    } else {
+                        s.symlinks = links_del
+                    }
+                } else {
+                    s.dirs = s.dirs.delete(key).value.set(next, true).value
+                }
+
+                if (s.modes.has(key)) {
+                    const [modes_del, mode] = s.modes.delete(key)
+
+                    if (mode.is_not_null) {
+                        s.modes = modes_del.set(next, mode).value
+                    } else {
+                        s.modes = modes_del
+                    }
+                }
+
+                s.paths = s.paths.with(s.i, next)
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            paths: s.paths,
+            files: s.files,
+            dirs: s.dirs,
+            symlinks: s.symlinks,
+            modes: s.modes,
+            mtimes: s.mtimes,
+            ctimes: s.ctimes,
+            next_tmp: fs.next_tmp,
+            clock_ms: now
+        })
+    })
+}

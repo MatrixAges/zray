@@ -21,10 +21,7 @@ export default function (in: Input): Output {
 
     const edits: Edit[] = []
 
-    return loop({
-        edits,
-        index: 0
-    }, {
+    return loop({ edits, index: 0 }, {
         while: state => state.index < breaks.length,
         next: state => {
             const planned = breaks[state.index]
@@ -34,11 +31,7 @@ export default function (in: Input): Output {
             if (planned.replace && planned.index.is_positive) {
                 const start = tokens[planned.index - 1].end
 
-                const valid_gap = whitespaceGap({
-                    source,
-                    start,
-                    end: offset
-                })
+                const valid_gap = whitespaceGap({ source, start, end: offset })
 
                 const same_gap = matchesGap({
                     source,
@@ -49,27 +42,22 @@ export default function (in: Input): Output {
                     newline
                 })
 
-                if (valid_gap && !same_gap) {
+                const remove = planned.remove.or_false
+                const changed = remove || !same_gap
+
+                if (valid_gap && changed) {
                     state.edits = state.edits.push({
                         start,
-                        end: offset,
+                        end: remove ? token.end : offset,
                         newline: planned.newline,
                         count: planned.count
                     }).value
                 }
             } else if (planned.index.is_zero || token.newline) {
-                const scanned = lineScan({
-                    source: source,
-                    offset,
-                    level: planned.level
-                })
+                const scanned = lineScan({ source: source, offset, level: planned.level })
 
                 if (scanned.at_line_start) {
-                    const checked = lineCheck({
-                        scanned,
-                        offset,
-                        level: planned.level
-                    })
+                    const checked = lineCheck({ scanned, offset, level: planned.level })
 
                     if (checked.needs_edit) {
                         state.edits = state.edits.push({
@@ -83,10 +71,7 @@ export default function (in: Input): Output {
             } else {
                 const start = tokens[planned.index - 1].end
 
-                const inline_gap = loop({
-                    offset: start,
-                    valid: true
-                }, {
+                const inline_gap = loop({ offset: start, valid: true }, {
                     while: gap => gap.valid && gap.offset < offset,
                     next: gap => {
                         const byte = source[gap.offset]
@@ -113,15 +98,8 @@ export default function (in: Input): Output {
     })
 }
 
-function whitespaceGap(spec: {
-    source: u8[],
-    start: u64,
-    end: u64
-}): bool {
-    return loop({
-        offset: spec.start,
-        valid: true
-    }, {
+function whitespaceGap(spec: { source: u8[], start: u64, end: u64 }): bool {
+    return loop({ offset: spec.start, valid: true }, {
         while: gap => gap.valid && gap.offset < spec.end,
         next: gap => {
             const byte = spec.source[gap.offset]
@@ -150,10 +128,7 @@ function matchesGap(spec: {
         return false
     }
 
-    const nl_ok = loop({
-        index: 0,
-        ok: true
-    }, {
+    const nl_ok = loop({ index: 0, ok: true }, {
         while: state => state.ok && state.index < nl_len,
         next: state => {
             state.ok =
@@ -167,10 +142,7 @@ function matchesGap(spec: {
         return false
     }
 
-    return loop({
-        index: 0,
-        ok: true
-    }, {
+    return loop({ index: 0, ok: true }, {
         while: state => state.ok && state.index < spec.count,
         next: state => {
             state.ok = spec.source[spec.start + nl_len + state.index] == ' '

@@ -3,11 +3,7 @@ import selectionReturns from "core/control_table/selection_returns"
 
 import type { Control } from "core/control_table/model"
 
-export type Input = {
-    table: Control,
-    first: u64,
-    returns: bool[]
-}
+export type Input = { table: Control, first: u64, returns: bool[] }
 
 export type Output = bool
 
@@ -22,10 +18,10 @@ export default function (in: Input): Output {
     return match in.table.statement_kinds[index] {
         StatementKind.Result => true,
         StatementKind.Branch =>
-            in
-            .returns[in.table.branch_yes[payload]] &&
-            in
-            .returns[in.table.branch_no[payload]],
+            (
+                - in .returns[in.table.branch_yes[payload]]
+                - and in .returns[in.table.branch_no[payload]]
+            ),
         StatementKind.Switch => selectionReturns({
             control: in.table,
             selection: payload,

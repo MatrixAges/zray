@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const [state, source] = in
 
     if (source.is_null) {
-        return {
-            ...state,
-            valid: false
-        }
+        return { ...state, valid: false }
     }
 
     const id =
@@ -29,14 +26,7 @@ export default function (in: Input): Output {
     const hash = fromHex(digest(source))
     const path = `${shard_directory}${shard_prefix}${id}_${hash}${zig_suffix}`
 
-    const file: File = {
-        path,
-        source
-    }
+    const file: File = { path, source }
 
-    return {
-        ...state,
-        files: state.files.push(file).value,
-        row: state.row + 1
-    }
+    return { ...state, files: state.files.push(file).value, row: state.row + 1 }
 }

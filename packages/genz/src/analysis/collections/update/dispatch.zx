@@ -9,19 +9,16 @@ export default function (in: Input): Output {
 
     if (child.is_not_null && cursor.is_not_null) {
         return {
+            emit: in.emit,
             pending: PendingState.Update(cursor),
-            work: {
-                expression: {
-                    id: child,
-                    layout: false
-                }
-            },
+            work: { expression: { id: child, layout: false } },
             uses_context: false,
             uses_io: false
         }
     }
 
     return {
+        emit: in.emit,
         expression: in.expression,
         uses_context: false,
         uses_io: false

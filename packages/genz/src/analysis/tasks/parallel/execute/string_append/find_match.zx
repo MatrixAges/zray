@@ -4,31 +4,18 @@ import type { Table } from "core/type_table/model"
 import type { SuffixItem, TemplateMatch } from "@/analysis/string_append"
 import type { Cursor, StringAppendLoop } from "./model"
 
-export type Input = {
-    loops: StringAppendLoop[],
-    types: Table,
-    id: u32
-}
+export type Input = { loops: StringAppendLoop[], types: Table, id: u32 }
 
-export type Output = {
-    cursor: Cursor,
-    depth: u32
-}?
+export type Output = { cursor: Cursor, depth: u32 }?
 
 export default function (in: Input): Output {
     const empty: Output = null
 
-    return loop({
-        depth: 0,
-        found: empty
-    }, {
+    return loop({ depth: 0, found: empty }, {
         while: s => s.found.is_null && s.depth < in.loops.length,
         next: s => {
             const item = in.loops[s.depth]
-            const matched = findInMatches({
-                matches: item.matches,
-                id: in.id
-            })
+            const matched = findInMatches({ matches: item.matches, id: in.id })
 
             if (matched.is_not_null) {
                 const type_idx: u64 = item.state_type_id
@@ -56,16 +43,10 @@ export default function (in: Input): Output {
     })
 }
 
-function findInMatches(req: {
-    matches: TemplateMatch[],
-    id: u32
-}): TemplateMatch? {
+function findInMatches(req: { matches: TemplateMatch[], id: u32 }): TemplateMatch? {
     const empty: TemplateMatch? = null
 
-    return loop({
-        idx: 0,
-        found: empty
-    }, {
+    return loop({ idx: 0, found: empty }, {
         while: s => s.found.is_null && s.idx < req.matches.length,
         next: s => {
             if (req.matches[s.idx].template_expr == req.id) {

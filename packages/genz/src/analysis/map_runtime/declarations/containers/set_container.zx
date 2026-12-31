@@ -1,8 +1,8 @@
 import integers from "std:integer"
 
+import { stmtPos } from "@/analysis/runtime_ast"
 import { map_type_name } from "@/analysis/types/abi"
-import { emptyObject, field, identifier, result } from "@/ast/context"
-
+import { constSlice, emptyObject, field, identifier, result } from "@/ast/emit"
 import {
     addFn,
     callId,
@@ -10,198 +10,203 @@ import {
     errorUnion,
     methodCall,
     stdPath,
-    stmtPos,
     tupleType
-} from "../ast"
+} from "@runtime_ast/mut"
+
 import setMutate from "./set_mutate"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function setContainer(mut s: RuntimeState, symbols: Symbols): u32 {
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+    const inner_type = callId(s.context, map_type_name, [symbols.k, symbols.void_prim])
+    const empty_obj = emptyObject(s.context)
+    const ret_tuple = tupleType(s, [symbols.this_type, symbols.bool_prim])
 
-export type Output = State
+    const ret_fallible = errorUnion(
+        s,
+        { payload: ret_tuple, errors: ["OutOfMemory"], inferred: false }
+    )
 
-export default function (in: Input): Output {
-    const { symbols } = in
-
-    const alloc_type = stdPath({
-        state: in,
-        parts: [
-            "mem",
-            "Allocator"
-        ]
-    })
-
-    const inner_type = callId({
-        state: alloc_type.state,
-        name: map_type_name,
-        arguments: [
-            symbols.k,
-            symbols.void_prim
-        ]
-    })
-
-    const empty_obj = emptyObject(inner_type.state.context)
-
-    const ret_tuple = tupleType({
-        state: {
-            ...inner_type.state,
-            context: empty_obj.state
-        },
-        items: [
-            symbols.this_type,
-            symbols.bool_prim
-        ]
-    })
-
-    const ret_fallible = errorUnion({
-        state: ret_tuple.state,
-        payload: ret_tuple.id,
-        errors: ["OutOfMemory"],
-        inferred: false
-    })
-
-    const key_id = identifier({
-        state: ret_fallible.state.context,
-        name: "key"
-    })
-
-    const excl_id = identifier({
-        state: key_id.state,
-        name: "exclusive"
-    })
-
-    const self_inner = field({
-        state: excl_id.state,
-        target: symbols.self_id,
-        name: "inner"
-    })
-
-    const base_state: State = {
-        ...ret_fallible.state,
-        context: self_inner.state,
-        valid: ret_fallible.state.valid && self_inner.state.valid
-    }
+    const key_id = identifier(s.context, "key")
+    const excl_id = identifier(s.context, "exclusive")
+    const self_inner = field(s.context, symbols.self_id, "inner")
 
     const set_decls_start =
-        base_state.source.declaration_base +
-        integers.narrow(base_state.declarations.tags.length)
+        s.source.declaration_base + integers.narrow(s.declarations.tags.length)
 
-    const sz_start = stmtPos(base_state)
+    const sz_start = stmtPos(s)
 
-    const sz_call = methodCall({
-        state: base_state,
-        target: self_inner.id,
-        member: "size",
-        arguments: []
-    })
+    result(s.context, methodCall(
+        s.context,
+        self_inner,
+        "size",
+        []
+    ))
 
-    const sz_stmt = result({
-        state: sz_call.state.context,
-        value: sz_call.id
-    })
+    const sz_count = stmtPos(s) - sz_start
 
-    const sz_state: State = {
-        ...sz_call.state,
-        context: sz_stmt,
-        valid: sz_call.state.valid && sz_stmt.valid
-    }
-
-    const after_sz = addFn({
-        state: sz_state,
+    addFn(s, {
         name: "size",
-        params: [
-            {
-                name: "self",
-                value: symbols.this_type
-            }
-        ],
+        params: [{ name: "self", value: symbols.this_type }],
         return_type: symbols.u64_prim,
         body_start: sz_start,
-        body_count: stmtPos(sz_state) - sz_start,
+        body_count: sz_count,
         exported: true
     })
 
-    const has_start = stmtPos(after_sz)
+    const has_start = stmtPos(s)
 
-    const has_call = methodCall({
-        state: after_sz,
-        target: self_inner.id,
-        member: "has",
-        arguments: [key_id.id]
-    })
+    result(s.context, methodCall(
+        s.context,
+        self_inner,
+        "has",
+        [key_id]
+    ))
 
-    const has_stmt = result({
-        state: has_call.state.context,
-        value: has_call.id
-    })
+    const has_count = stmtPos(s) - has_start
 
-    const has_state: State = {
-        ...has_call.state,
-        context: has_stmt,
-        valid: has_call.state.valid && has_stmt.valid
-    }
-
-    const after_has = addFn({
-        state: has_state,
+    addFn(s, {
         name: "has",
         params: [
-            {
-                name: "self",
-                value: symbols.this_type
-            },
-            {
-                name: "key",
-                value: symbols.k
-            }
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k }
         ],
         return_type: symbols.bool_prim,
         body_start: has_start,
-        body_count: stmtPos(has_state) - has_start,
+        body_count: has_count,
         exported: true
     })
 
-    const after_add = setMutate({
-        state: after_has,
+    setMutate(s, symbols, {
         name: "add",
         inner_method: "set",
         include_unit: true,
         equal_null: true,
-        alloc_type: alloc_type.id,
-        ret_type: ret_fallible.id,
-        self_inner: self_inner.id,
-        key_id: key_id.id,
-        excl_id: excl_id.id
+        alloc_type,
+        ret_type: ret_fallible,
+        self_inner,
+        key_id,
+        excl_id
     })
 
-    const after_del = setMutate({
-        state: after_add,
+    setMutate(s, symbols, {
         name: "delete",
         inner_method: "delete",
         include_unit: false,
         equal_null: false,
-        alloc_type: alloc_type.id,
-        ret_type: ret_fallible.id,
-        self_inner: self_inner.id,
-        key_id: key_id.id,
-        excl_id: excl_id.id
+        alloc_type,
+        ret_type: ret_fallible,
+        self_inner,
+        key_id,
+        excl_id
     })
 
-    const container = containerType({
-        state: after_del,
-        fields: [
-            {
-                name: "inner",
-                value: inner_type.id,
-                default_value: empty_obj.id
-            }
+    emitViewForwarders(mut s, symbols, { self_inner, alloc_type })
+
+    const decls_count = (
+        - s.source.declaration_base
+        - add integers.narrow(s.declarations.tags.length)
+        - sub set_decls_start
+    )
+
+    return containerType(
+        s,
+        {
+            fields: [{ name: "inner", value: inner_type, default_value: empty_obj }],
+            decls_start: set_decls_start,
+            decls_count
+        }
+    )
+}
+
+function emitViewForwarders(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: { self_inner: u32, alloc_type: u32 }
+): void {
+    const { self_inner, alloc_type } = spec
+
+    const key_slice = constSlice(s.context, symbols.k)
+
+    const slice_fallible = errorUnion(
+        s,
+        { payload: key_slice, errors: ["OutOfMemory"], inferred: false }
+    )
+
+    const direct_s = stmtPos(s)
+
+    result(s.context, methodCall(
+        s.context,
+        self_inner,
+        "keysDirectSlice",
+        []
+    ))
+
+    const direct_c = stmtPos(s) - direct_s
+
+    addFn(s, {
+        name: "valuesSlice",
+        params: [{ name: "self", value: symbols.this_type }],
+        return_type: key_slice,
+        body_start: direct_s,
+        body_count: direct_c,
+        inlined: true,
+        exported: true
+    })
+
+    const borrowed_s = stmtPos(s)
+
+    result(
+        s.context,
+        methodCall(
+            s.context,
+            self_inner,
+            "keysBorrowedSlice",
+            [symbols.allocator]
+        )
+    )
+
+    const borrowed_c = stmtPos(s) - borrowed_s
+
+    addFn(s, {
+        name: "valuesBorrowedSlice",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: alloc_type }
         ],
-        decls_start: set_decls_start,
-        decls_count: 4
+        return_type: slice_fallible,
+        body_start: borrowed_s,
+        body_count: borrowed_c,
+        inlined: true,
+        exported: true
     })
 
-    return {
-        ...container.state,
-        set_container: container.id
-    }
+    const owned_s = stmtPos(s)
+
+    result(
+        s.context,
+        methodCall(
+            s.context,
+            self_inner,
+            "keysOwnedSlice",
+            [symbols.allocator]
+        )
+    )
+
+    const owned_c = stmtPos(s) - owned_s
+
+    addFn(s, {
+        name: "valuesOwnedSlice",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: alloc_type }
+        ],
+        return_type: slice_fallible,
+        body_start: owned_s,
+        body_count: owned_c,
+        inlined: true,
+        exported: true
+    })
 }

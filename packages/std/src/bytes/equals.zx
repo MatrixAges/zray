@@ -50,15 +50,19 @@ export default function equals(in: Input): Output {
     if (len >= 8) {
         const end = len - 8
 
-        return readU64Le(left, 0) == readU64Le(right, 0) &&
-            readU64Le(left, end) == readU64Le(right, end)
+        return (
+            - readU64Le(left, 0) == readU64Le(right, 0)
+            - and readU64Le(left, end) == readU64Le(right, end)
+        )
     }
 
     if (len >= 4) {
         const end = len - 4
 
-        return readU32Le(left, 0) == readU32Le(right, 0) &&
-            readU32Le(left, end) == readU32Le(right, end)
+        return (
+            - readU32Le(left, 0) == readU32Le(right, 0)
+            - and readU32Le(left, end) == readU32Le(right, end)
+        )
     }
 
     return loop({ pos: 0, same: true }, {
@@ -93,12 +97,14 @@ function readU64Le(bytes: u8[], at: u64): u64 {
     const b6: u64 = bytes[at + 6]
     const b7: u64 = bytes[at + 7]
 
-    return b0 |
-        (b1 << 8) |
-        (b2 << 16) |
-        (b3 << 24) |
-        (b4 << 32) |
-        (b5 << 40) |
-        (b6 << 48) |
-        (b7 << 56)
+    return (
+        - b0
+        - bit_or (b1 << 8)
+        - bit_or (b2 << 16)
+        - bit_or (b3 << 24)
+        - bit_or (b4 << 32)
+        - bit_or (b5 << 40)
+        - bit_or (b6 << 48)
+        - bit_or (b7 << 56)
+    )
 }

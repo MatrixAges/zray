@@ -1,0 +1,22 @@
+import overlapIndices from "./overlap_indices"
+
+import type { IntervalTree } from "./model"
+
+export default function overlap<T>(tree: IntervalTree<T>, q_low: f64, q_high: f64): T[] {
+    const indices = overlapIndices(tree, q_low, q_high)
+
+    if (indices.is_empty) {
+        return []
+    }
+
+    const init_out: T[] = Array.withCapacity(indices.length)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < indices.length,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(tree.values[indices[s.i]])
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

@@ -40,11 +40,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    const edges = loop({
-        items: empty_edges,
-        index: 0,
-        count: graph.edges.parent.length
-    }, {
+    const edges = loop({ items: empty_edges, index: 0, count: graph.edges.parent.length }, {
         while: state => state.index < state.count,
         next: state => {
             const i = state.index

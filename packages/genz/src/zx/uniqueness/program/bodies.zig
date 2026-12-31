@@ -25,16 +25,16 @@ pub const Unit = struct {
     passes: ?Function.PassesRef = null,
     growth: GrowthRows = .{},
     /// The owner outlives all later visits. Only the visiting thread or its claimed worker builds the facts.
-    pub fn facts(self: *Unit, owner: std.mem.Allocator, scratch: *std.heap.ArenaAllocator, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {
+    pub fn facts(self: *Unit, owner: std.mem.Allocator, scratch: *zx.Arena, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {
         return self.factsWithPeak(owner, scratch, view, slots, summaries, null);
     }
-    pub fn factsWithPeak(self: *Unit, owner: std.mem.Allocator, scratch: *std.heap.ArenaAllocator, view: View, slots: Slots, summaries: *const Summaries, peak_out: ?*usize) Error!Function.PassesRef {
+    pub fn factsWithPeak(self: *Unit, owner: std.mem.Allocator, scratch: *zx.Arena, view: View, slots: Slots, summaries: *const Summaries, peak_out: ?*usize) Error!Function.PassesRef {
         if (self.passes) |passes| return passes;
 
         defer {
             if (peak_out) |out| out.* = scratch.queryCapacity();
 
-            _ = scratch.reset(.{ .retain_with_limit = 128 << 10 });
+            scratch.reset(128 << 10);
         }
 
         const passes = try Prepared.build(owner, scratch.allocator(), view, slots, summaries);
@@ -80,7 +80,7 @@ pub const Prepared = struct {
     const retain_fn = @import("generated_genz_exports").uniqueness_prepare_retain;
     const BodyInput = zx.facade.DerefOne(generated.Input);
     const Input = zx.facade.DerefOptionalField(BodyInput, "prepare");
-    pub const Facts = zx.facade.DerefOptionalField(generated.Output, "prepare");
+    pub const Facts = @typeInfo(@typeInfo(@TypeOf(retain_fn)).@"fn".return_type.?).error_union.payload;
 
     pub fn build(owner: std.mem.Allocator, scratch: std.mem.Allocator, body: View, slots: Slots, summaries: *const Summaries) Error!*const Facts {
         var buf: [8192]u8 = undefined;
@@ -103,6 +103,7 @@ pub const Prepared = struct {
             .source = zx.facade.ref(@FieldType(Input, "source"), &source),
             .symbols = body.symbols.types,
             .counts = slots.counts,
+            .output_count = if (body.function != null) slots.counts[@backingInt(body.output_type)] else 0,
             .layout = zx.facade.ref(@FieldType(Input, "layout"), &layout_val),
             .held = summaries.held,
             .text_held = summaries.text_held,

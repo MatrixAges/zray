@@ -3,35 +3,20 @@ import key from "./key"
 
 import type { GrowthRows, Knowledge } from "../model"
 
-export type Input = {
-    rows: GrowthRows,
-    key: u64
-}
+export type Input = { rows: GrowthRows, key: u64 }
 
-export type Output = {
-    index: u64,
-    value?: Knowledge
-}
+export type Output = { index: u64, value?: Knowledge }
 
 export default function (in: Input): Output {
     if (in.rows.count.is_zero) {
-        return {
-            index: 0,
-            value: null
-        }
+        return { index: 0, value: null }
     }
 
-    const index = loop({
-        low: 0,
-        high: in.rows.count
-    }, {
+    const index = loop({ low: 0, high: in.rows.count }, {
         while: state => state.low < state.high,
         next: state => {
             const mid = state.low + (state.high - state.low) / 2
-            const current = key({
-                rows: in.rows,
-                index: mid
-            })
+            const current = key({ rows: in.rows, index: mid })
 
             if (current < in.key) {
                 state.low = mid + 1
@@ -42,10 +27,7 @@ export default function (in: Input): Output {
         return: state => state.low
     })
 
-    const matched = index < in.rows.count && key({
-        rows: in.rows,
-        index
-    }) == in.key
+    const matched = index < in.rows.count && key({ rows: in.rows, index }) == in.key
 
     const value: Knowledge? = match {
         !matched => null,
@@ -53,8 +35,5 @@ export default function (in: Input): Output {
         _ => decode(in.rows.stored.wants[index])
     }
 
-    return {
-        index,
-        value
-    }
+    return { index, value }
 }

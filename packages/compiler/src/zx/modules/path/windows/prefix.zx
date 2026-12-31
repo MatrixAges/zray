@@ -12,39 +12,27 @@ import { RootKind } from "./root"
 
 import type { Root } from "./root"
 
-export type Input = {
-    path: string,
-    root: Root
-}
+export type Input = { path: string, root: Root }
 
-export type Output = {
-    value: string,
-    separator_after: bool
-}
+export type Output = { value: string, separator_after: bool }
 
 export default function (in: Input): Output {
     const { path, root } = in
 
     if (root.kind == RootKind.Relative) {
-        return {
-            value: "",
-            separator_after: false
-        }
+        return { value: "", separator_after: false }
     }
 
     if (root.kind == RootKind.Rooted) {
-        return {
-            value: separator,
-            separator_after: false
-        }
+        return { value: separator, separator_after: false }
     }
 
     if (root.kind == RootKind.Device) {
         return {
-            value: strings.join("", [
-                windows_network_prefix,
-                encoding.sliceBytes(path, 2, 3)
-            ]),
+            value: strings.join(
+                "",
+                [windows_network_prefix, encoding.sliceBytes(path, 2, 3)]
+            ),
             separator_after: true
         }
     }
@@ -65,10 +53,7 @@ export default function (in: Input): Output {
         const server_leaf = !parts.server_separator && parts.server_end > 2
         const share_leaf = !parts.share_separator && parts.share_end > parts.share_start
 
-        return {
-            value,
-            separator_after: server_leaf || share_leaf
-        }
+        return { value, separator_after: server_leaf || share_leaf }
     }
 
     const letter = source[0]
@@ -80,11 +65,10 @@ export default function (in: Input): Output {
     }
 
     return {
-        value: strings.join("", [
-            drive,
-            ":",
-            root.kind == RootKind.DriveAbsolute ? separator : ""
-        ]),
+        value: strings.join(
+            "",
+            [drive, ":", root.kind == RootKind.DriveAbsolute ? separator : ""]
+        ),
         separator_after: false
     }
 }

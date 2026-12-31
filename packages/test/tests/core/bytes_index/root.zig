@@ -63,15 +63,15 @@ test "BytesIndex interns, resizes, detects collisions, handles binary UTF-8, and
     try std.testing.expectEqual(reserved.ptr, same.ptr);
     try std.testing.expectEqual(reserved.ptr, grown.ptr);
     try std.testing.expectEqual(@as(usize, 9), grown.len);
-    try std.testing.expectEqual(@as(usize, 12), grown.cap);
+    try std.testing.expectEqual(@as(usize, 16), grown.cap);
     try std.testing.expectEqualSlices(u64, &seed, grown.view()[0..seed.len]);
 
     _ = try allocator.alloc(u64, 1);
     var initialized = grown;
     initialized.len = seed.len;
-    const moved = try abi.zx.reserveExclusive(u64, allocator, initialized, 13, true, 0);
+    const moved = try abi.zx.reserveExclusive(u64, allocator, initialized, 17, true, 0);
 
-    try std.testing.expectEqual(@as(usize, 18), moved.cap);
+    try std.testing.expectEqual(@as(usize, 32), moved.cap);
     try std.testing.expect(moved.ptr != grown.ptr);
     try std.testing.expectEqualSlices(u64, &seed, moved.view()[0..seed.len]);
 }

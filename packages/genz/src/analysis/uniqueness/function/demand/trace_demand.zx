@@ -10,22 +10,14 @@ import { aggregateChild, prepare, reference, terminal } from "./trace"
 
 import type { Request, Trace as Input, Working as Output } from "./model"
 
-export type LoopState = {
-    working: Output,
-    current?: Request,
-    stack: Request[]
-}
+export type LoopState = { working: Output, current?: Request, stack: Request[] }
 
 export default function trace(in: Input): Output {
     const source = in.source
     const body = in.working.context.body
     const expressions = body.expressions
 
-    const init: LoopState = {
-        working: in.working,
-        current: in.request,
-        stack: []
-    }
+    const init: LoopState = { working: in.working, current: in.request, stack: [] }
 
     return loop(init, {
         while: state => state.current.is_not_null || state.stack.is_not_empty,
@@ -40,11 +32,7 @@ export default function trace(in: Input): Output {
                 const request = maybe_current
                 state.current = null
 
-                const prepared = prepare({
-                    source,
-                    working: state.working,
-                    request
-                })
+                const prepared = prepare({ source, working: state.working, request })
                 state.working = prepared.working
 
                 const active = prepared.request
@@ -57,18 +45,16 @@ export default function trace(in: Input): Output {
                     const type_id = expressions.types[node]
                     const type_kind = typeKind(source.kinds[type_id])
 
-                    const is_collection =
-                        type_kind == Kind.List ||
-                        type_kind == Kind.Map ||
-                        type_kind == Kind.Set
+                    const is_collection = (
+                        - type_kind == Kind.List
+                        - or type_kind == Kind.Map
+                        - or type_kind == Kind.Set
+                    )
 
                     const root_collection = request.slot.is_zero && is_collection
                     const leaf: u32? = root_collection ? request.node : request.outer
 
-                    const nested = {
-                        ...active,
-                        outer: leaf
-                    }
+                    const nested = { ...active, outer: leaf }
 
                     const paired = match kind {
                         ExpressionKind.Conditional => true,
@@ -77,13 +63,14 @@ export default function trace(in: Input): Output {
                         _ => false
                     }
 
-                    const selection =
-                        kind == ExpressionKind.Match ||
-                        kind == ExpressionKind.UnionMatch
+                    const selection = (
+                        - kind == ExpressionKind.Match
+                        - or kind == ExpressionKind.UnionMatch
+                    )
 
                     if (
-                        kind == ExpressionKind.Field ||
-                            kind == ExpressionKind.TupleField
+                        - kind == ExpressionKind.Field
+                        - or kind == ExpressionKind.TupleField
                     ) {
                         const selected = projection({
                             body,
@@ -107,8 +94,8 @@ export default function trace(in: Input): Output {
                             }
                         }
                     } else if (
-                        kind == ExpressionKind.OptionalValue ||
-                            kind == ExpressionKind.Scope
+                        - kind == ExpressionKind.OptionalValue
+                        - or kind == ExpressionKind.Scope
                     ) {
                         state.current = {
                             ...nested,
@@ -128,17 +115,14 @@ export default function trace(in: Input): Output {
                         state.working = carried.working
                         state.current = carried.request
                     } else if (
-                        kind == ExpressionKind.Object ||
-                            kind == ExpressionKind.Tuple
+                        - kind == ExpressionKind.Object
+                        - or kind == ExpressionKind.Tuple
                     ) {
                         const object = kind == ExpressionKind.Object
                         const first = object ? lhs + 1 : lhs
                         const count: u64 = rhs
 
-                        state.stack = loop({
-                            stack: state.stack,
-                            remaining: count
-                        }, {
+                        state.stack = loop({ stack: state.stack, remaining: count }, {
                             while: push_state => push_state.remaining.is_not_zero,
                             next: push_state => {
                                 const idx = push_state.remaining - 1
@@ -166,11 +150,7 @@ export default function trace(in: Input): Output {
                             return: push_state => push_state.stack
                         })
                     } else if (kind == ExpressionKind.Some) {
-                        state.current = {
-                            ...active,
-                            node: lhs,
-                            outer: null
-                        }
+                        state.current = { ...active, node: lhs, outer: null }
                     } else if (kind == ExpressionKind.UnionValue) {
                         const variant: u64 = lhs
                         const value = decodeOptional(rhs)
@@ -178,19 +158,18 @@ export default function trace(in: Input): Output {
                         const offsets = body.layout.offsets[owner]
                         const members = body.layout.members[owner]
 
-                        const has_variant =
-                            value.is_not_null &&
-                            variant < offsets.length &&
-                            variant < members.length
+                        const has_variant = (
+                            - value.is_not_null
+                            - and variant < offsets.length
+                            - and variant < members.length
+                        )
 
                         if (has_variant) {
                             const v_off = offsets[variant]
                             const v_type: u64 = members[variant]
                             const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
 
-                            if (
-                                active.slot >= v_off && active.slot < v_off + v_cnt
-                            ) {
+                            if (active.slot >= v_off && active.slot < v_off + v_cnt) {
                                 state.current = {
                                     ...active,
                                     node: value,
@@ -225,10 +204,7 @@ export default function trace(in: Input): Output {
                             }).value
                         }
 
-                        state.stack = loop({
-                            stack: state.stack,
-                            remaining: count
-                        }, {
+                        state.stack = loop({ stack: state.stack, remaining: count }, {
                             while: push_state => push_state.remaining.is_not_zero,
                             next: push_state => {
                                 const idx = push_state.remaining - 1

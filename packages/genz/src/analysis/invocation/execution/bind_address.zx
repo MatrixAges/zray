@@ -1,43 +1,26 @@
-import {
-    AstPayloadOwnership,
-    readAstProjectionRows
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 
-import {
-    addressColumns,
-    astExpressionCount,
-    publish as publishAstRows
-} from "@/ast/rows"
+import { addressColumns } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
+import { emitPublish, emitReadProjections } from "@lower_state/emit"
 
 import { publishOperand } from "../../aggregate/execute"
 
-import type { AstWriter, StateConversion } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { StateConversion } from "ast_rows"
+import type { EmitState } from "@lower_state/emit"
 
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    value: u32
-}
+export type Input = { emit: EmitState, value: u32 }
 
-export type Output = StateConversion
+export type Output = { emit: EmitState, conversion: StateConversion }
 
-export type Target = {
-    root: u32,
-    span: u64
-}
+export type Target = { emit: EmitState, root: u32, span: u64 }
 
 export default function (in: Input): Output {
-    const { writer } = in
+    const { emit } = in
 
-    const rows = readAstProjectionRows(writer)
+    const rows = emitReadProjections(emit)
 
-    const addressable = loop({
-        id: in.value,
-        done: false,
-        result: false
-    }, {
+    const addressable = loop({ id: in.value, done: false, result: false }, {
         while: state => !state.done,
         next: state => {
             const index: u64 = state.id
@@ -53,9 +36,10 @@ export default function (in: Input): Output {
                     state.id = rows.field_target[offset]
                 } else {
                     state.done = true
-                    state.result =
-                        kind == ExpressionsKind.Identifier ||
-                        kind == ExpressionsKind.Dereference
+                    state.result = (
+                        - kind == ExpressionsKind.Identifier
+                        - or kind == ExpressionsKind.Dereference
+                    )
                 }
             }
         },
@@ -63,18 +47,11 @@ export default function (in: Input): Output {
     })
 
     const target: Target = match {
-        addressable => {
-            root: in.value,
-            span: 0
-        },
-        _ => publishOperand({
-            frame: in.frame,
-            writer,
-            value: in.value
-        }).pick("root", "span")
+        addressable => { emit, root: in.value, span: 0 },
+        _ => publishOperand({ emit, value: in.value }).pick("emit", "root", "span")
     }
 
-    const address = astExpressionCount(writer)
+    const address = target.emit.log.expr_count
 
     const columns = addressColumns({
         tags: [ExpressionsKind.AddressOf],
@@ -84,20 +61,19 @@ export default function (in: Input): Output {
         address_of: [target.root]
     })
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: target.emit,
+        publication: {
             expression: {
                 source: columns.rows,
                 forms: columns.forms,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     return {
-        root: address,
-        parts: [],
-        last: target.span
+        emit: published.state,
+        conversion: { root: address, parts: [], last: target.span }
     }
 }

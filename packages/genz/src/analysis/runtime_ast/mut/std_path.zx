@@ -1,0 +1,43 @@
+import { builtin, pushField, text } from "@/ast/emit"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import type { Context } from "./model"
+
+export default function stdPath(mut ctx: Context, parts: string[]): u32 {
+    const std_lit = text(ctx, ExpressionsKind.String, "std")
+    const root = builtin(ctx, ExpressionsBuiltinName.Import, [std_lit])
+    const base = ctx.source.expression_base
+
+    const res = loop({
+        exprs: ctx.expressions,
+        valid: ctx.valid,
+        id: root,
+        pos: 0
+    }, {
+        while: cur => cur.pos < parts.length && cur.valid,
+        next: cur => {
+            const target = cur.id
+            const next_id = pushField(
+                mut cur.exprs,
+                base,
+                target,
+                parts[cur.pos].bytes
+            )
+
+            if (next_id.is_null) {
+                cur.valid = false
+                cur.id = 0
+            } else {
+                cur.id = next_id
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.pick("exprs", "valid", "id")
+    })
+
+    ctx.expressions = res.exprs
+    ctx.valid = res.valid
+
+    return res.id
+}

@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { cursor_step_label } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import hashableKey from "../types/validation/hashable_key"
 import construct from "./construct"
@@ -22,14 +23,26 @@ export default function (in: Input): Output {
     const head = current(in.frames)
 
     if (!head.waiting) {
-        const valid_key = head.cursor_step || hashableKey({
-            tables: {
-                base: in.context.base,
-                delta: in.delta
-            },
-            id: in.result,
-            shells: in.shells.ids
-        })
+        const result_kind = row({
+            tables: { base: in.context.base, delta: in.delta },
+            id: in.result
+        }).kind
+
+        const is_type_param = (
+            - in.context.type_params.is_not_empty
+            - and result_kind == Kind.TypeParam
+        )
+
+        const valid_key = match {
+            head.cursor_step => true,
+            is_type_param => true,
+            _ => hashableKey({
+                tables: { base: in.context.base, delta: in.delta },
+                id: in.result,
+                shells: in.shells.ids,
+                allow_type_param: in.context.type_params.is_not_empty
+            })
+        }
 
         if (!valid_key) {
             return fail({
@@ -48,27 +61,16 @@ export default function (in: Input): Output {
 
         const next = replace({
             state: in,
-            frame: {
-                ...head,
-                waiting: true,
-                index: in.result
-            }
+            frame: { ...head, waiting: true, index: in.result }
         })
 
         const child = frame({
             operation: Operation.Node,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
+            name: { text: "", start: 0, end: 0 },
             reference: second_arg.value
         })
 
-        return {
-            ...next,
-            frames: next.frames.push(child).value
-        }
+        return { ...next, frames: next.frames.push(child).value }
     }
 
     if (head.cursor_step) {
@@ -97,10 +99,7 @@ export default function (in: Input): Output {
             second: in.result,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         }
     })

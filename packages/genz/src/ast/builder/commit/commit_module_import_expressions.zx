@@ -6,11 +6,7 @@ import type { ExpressionRows } from "ast_rows"
 import type { Forms as ModuleForms } from "@/analysis/module"
 import type { AstState } from "../state"
 
-export type Input = {
-    state: AstState,
-    expressions: ExpressionRows,
-    forms: ModuleForms
-}
+export type Input = { state: AstState, expressions: ExpressionRows, forms: ModuleForms }
 
 export type Output = AstState
 
@@ -35,10 +31,7 @@ export default function (in: Input): Output {
         offsets: in.state.expressions.table.offsets.concat(rebased.offsets).value
     }
 
-    const with_rows = mergeExpressionRows({
-        table: with_headers,
-        rows: e
-    })
+    const with_rows = mergeExpressionRows({ table: with_headers, rows: e })
 
     const f = in.forms
 

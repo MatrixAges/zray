@@ -1,0 +1,878 @@
+namespace kit_bench;
+
+priv const FNV_INIT: u64 = 0xcbf29ce484222325u64
+priv const FNV_PRIME: u64 = 0x100000001b3u64
+priv const NONE_U32: u32 = 4294967295u32
+
+@inline
+@overflow(wrap)
+priv fn mix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn fold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * FNV_PRIME
+}
+
+@derive(Copy)
+priv struct LinkNode {
+    prev: u32
+    next: u32
+    active: bool
+}
+
+priv struct LinkedListU64 {
+    nodes: std.Vec<LinkNode>
+    values: std.Vec<u64>
+    free: std.Vec<u32>
+    head: u32
+    tail: u32
+    count: u64
+}
+
+priv fn ll_new() -> LinkedListU64 {
+    LinkedListU64 {
+        nodes: [],
+        values: [],
+        free: [],
+        head: NONE_U32,
+        tail: NONE_U32,
+        count: 0u64,
+    }
+}
+
+priv fn ll_unlink(mut list: LinkedListU64, slot: u32) {
+    let idx: u64 = slot.to_u64()
+    let prev: u32 = list.nodes[idx].prev
+    let next: u32 = list.nodes[idx].next
+    if prev == NONE_U32 { list.head = next } else { list.nodes[prev.to_u64()].next = next }
+    if next == NONE_U32 { list.tail = prev } else { list.nodes[next.to_u64()].prev = prev }
+    list.nodes[idx].prev = NONE_U32
+    list.nodes[idx].next = NONE_U32
+}
+
+priv fn ll_link_head(mut list: LinkedListU64, slot: u32) {
+    let idx: u64 = slot.to_u64()
+    let old_head: u32 = list.head
+    list.nodes[idx].prev = NONE_U32
+    list.nodes[idx].next = old_head
+    if old_head == NONE_U32 { list.tail = slot } else { list.nodes[old_head.to_u64()].prev = slot }
+    list.head = slot
+}
+
+priv fn ll_link_tail(mut list: LinkedListU64, slot: u32) {
+    let idx: u64 = slot.to_u64()
+    let old_tail: u32 = list.tail
+    list.nodes[idx].prev = old_tail
+    list.nodes[idx].next = NONE_U32
+    if old_tail == NONE_U32 { list.head = slot } else { list.nodes[old_tail.to_u64()].next = slot }
+    list.tail = slot
+}
+
+priv fn ll_alloc_slot(mut list: LinkedListU64, value: u64) -> u32 {
+    if list.free.len() > 0u64 {
+        let slot: u32 = list.free.pop() ?? 0u32
+        let idx: u64 = slot.to_u64()
+        list.nodes[idx] = LinkNode { prev: NONE_U32, next: NONE_U32, active: true }
+        list.values[idx] = value
+        slot
+    } else {
+        let slot: u32 = list.nodes.len().to_u32()
+        list.nodes.push(LinkNode { prev: NONE_U32, next: NONE_U32, active: true })
+        list.values.push(value)
+        slot
+    }
+}
+
+priv fn ll_push_back(mut list: LinkedListU64, value: u64) -> u32 {
+    let slot: u32 = ll_alloc_slot(mut list, value)
+    ll_link_tail(mut list, slot)
+    list.count += 1u64
+    slot
+}
+
+priv fn ll_push_front(mut list: LinkedListU64, value: u64) -> u32 {
+    let slot: u32 = ll_alloc_slot(mut list, value)
+    ll_link_head(mut list, slot)
+    list.count += 1u64
+    slot
+}
+
+priv fn ll_move_to_front(mut list: LinkedListU64, slot: u32) {
+    let idx: u64 = slot.to_u64()
+    if idx >= list.nodes.len() || !list.nodes[idx].active { return }
+    if list.head == slot { return }
+    ll_unlink(mut list, slot)
+    ll_link_head(mut list, slot)
+}
+
+priv fn ll_remove(mut list: LinkedListU64, slot: u32) -> std.Option<u64> {
+    let idx: u64 = slot.to_u64()
+    if idx >= list.nodes.len() || !list.nodes[idx].active { return std.Option.None {} }
+    ll_unlink(mut list, slot)
+    let val: u64 = list.values[idx]
+    list.values[idx] = 0u64
+    list.nodes[idx].active = false
+    list.free.push(slot)
+    list.count -= 1u64
+    std.Option.Some { value: val }
+}
+
+priv struct DequeU64 {
+    items: std.Vec<u64>
+    head: u64
+    count: u64
+}
+
+priv fn dq_new() -> DequeU64 {
+    DequeU64 { items: [], head: 0u64, count: 0u64 }
+}
+
+@overflow(wrap)
+priv fn dq_ensure_capacity(mut dq: DequeU64) {
+    let old_cap: u64 = dq.items.len()
+    if dq.count < old_cap { return }
+    let new_cap: u64 = if old_cap == 0u64 { 8u64 } else { old_cap * 2u64 }
+    let new_items: std.Vec<u64> = std.Vec.filled<u64>(new_cap, 0u64)
+    if old_cap > 0u64 {
+        let mask: u64 = old_cap - 1u64
+        for i: u64 in 0..dq.count {
+            new_items[i] = dq.items[(dq.head + i) & mask]
+        }
+    }
+    dq.items = move new_items
+    dq.head = 0u64
+}
+
+@overflow(wrap)
+priv fn dq_push_back(mut dq: DequeU64, value: u64) {
+    dq_ensure_capacity(mut dq)
+    let mask: u64 = dq.items.len() - 1u64
+    dq.items[(dq.head + dq.count) & mask] = value
+    dq.count += 1u64
+}
+
+@overflow(wrap)
+priv fn dq_push_front(mut dq: DequeU64, value: u64) {
+    dq_ensure_capacity(mut dq)
+    let mask: u64 = dq.items.len() - 1u64
+    dq.head = (dq.head - 1u64) & mask
+    dq.items[dq.head] = value
+    dq.count += 1u64
+}
+
+@overflow(wrap)
+priv fn dq_pop_front(mut dq: DequeU64) -> std.Option<u64> {
+    if dq.count == 0u64 { return std.Option.None {} }
+    let mask: u64 = dq.items.len() - 1u64
+    let val: u64 = dq.items[dq.head]
+    dq.items[dq.head] = 0u64
+    dq.head = (dq.head + 1u64) & mask
+    dq.count -= 1u64
+    std.Option.Some { value: val }
+}
+
+@overflow(wrap)
+priv fn dq_pop_back(mut dq: DequeU64) -> std.Option<u64> {
+    if dq.count == 0u64 { return std.Option.None {} }
+    let mask: u64 = dq.items.len() - 1u64
+    dq.count -= 1u64
+    let idx: u64 = (dq.head + dq.count) & mask
+    let val: u64 = dq.items[idx]
+    dq.items[idx] = 0u64
+    std.Option.Some { value: val }
+}
+
+@overflow(wrap)
+priv fn dq_get(dq: view DequeU64, idx: u64) -> std.Option<u64> {
+    if idx >= dq.count { return std.Option.None {} }
+    let mask: u64 = dq.items.len() - 1u64
+    std.Option.Some { value: dq.items[(dq.head + idx) & mask] }
+}
+
+@derive(Copy)
+priv struct LruNode {
+    prev: u32
+    next: u32
+    entry_bytes: u64
+    active: bool
+}
+
+priv struct LruCacheU64 {
+    index: std.Map<u64, u32>
+    nodes: std.Vec<LruNode>
+    keys: std.Vec<u64>
+    values: std.Vec<u64>
+    free: std.Vec<u32>
+    head: u32
+    tail: u32
+    count: u64
+    bytes: u64
+    max_entries: u64
+    max_bytes: u64
+    evictions: u64
+}
+
+priv fn lru_new(max_entries: u64, max_bytes: u64) -> LruCacheU64 {
+    LruCacheU64 {
+        index: std.Map.new<u64, u32>(),
+        nodes: [],
+        keys: [],
+        values: [],
+        free: [],
+        head: NONE_U32,
+        tail: NONE_U32,
+        count: 0u64,
+        bytes: 0u64,
+        max_entries,
+        max_bytes,
+        evictions: 0u64,
+    }
+}
+
+priv fn lru_unlink(mut cache: LruCacheU64, slot: u32) {
+    let idx: u64 = slot.to_u64()
+    let prev: u32 = cache.nodes[idx].prev
+    let next: u32 = cache.nodes[idx].next
+    if prev == NONE_U32 { cache.head = next } else { cache.nodes[prev.to_u64()].next = next }
+    if next == NONE_U32 { cache.tail = prev } else { cache.nodes[next.to_u64()].prev = prev }
+    cache.nodes[idx].prev = NONE_U32
+    cache.nodes[idx].next = NONE_U32
+}
+
+priv fn lru_link_head(mut cache: LruCacheU64, slot: u32) {
+    let idx: u64 = slot.to_u64()
+    let old_head: u32 = cache.head
+    cache.nodes[idx].prev = NONE_U32
+    cache.nodes[idx].next = old_head
+    if old_head == NONE_U32 { cache.tail = slot } else { cache.nodes[old_head.to_u64()].prev = slot }
+    cache.head = slot
+}
+
+priv fn lru_get(mut cache: LruCacheU64, key: u64) -> std.Option<u64> {
+    if cache.index.get_view(key) is .Some(slot_v) {
+        let slot: u32 = slot_v.to_owned()
+        if cache.head != slot {
+            lru_unlink(mut cache, slot)
+            lru_link_head(mut cache, slot)
+        }
+        std.Option.Some { value: cache.values[slot.to_u64()] }
+    } else {
+        std.Option.None {}
+    }
+}
+
+@overflow(wrap)
+priv fn lru_evict_excess(mut cache: LruCacheU64) {
+    while cache.tail != NONE_U32 && (cache.count > cache.max_entries || cache.bytes > cache.max_bytes) {
+        let ev_slot: u32 = cache.tail
+        let idx: u64 = ev_slot.to_u64()
+        let ev_key: u64 = cache.keys[idx]
+        lru_unlink(mut cache, ev_slot)
+        cache.bytes -= cache.nodes[idx].entry_bytes
+        cache.nodes[idx].entry_bytes = 0u64
+        cache.nodes[idx].active = false
+        cache.keys[idx] = 0u64
+        cache.values[idx] = 0u64
+        let _ = cache.index.remove(ev_key)
+        cache.free.push(ev_slot)
+        cache.count -= 1u64
+        cache.evictions += 1u64
+    }
+}
+
+@overflow(wrap)
+priv fn lru_put(mut cache: LruCacheU64, key: u64, value: u64, entry_bytes: u64) -> bool {
+    if cache.index.get_view(key) is .Some(slot_v) {
+        let slot: u32 = slot_v.to_owned()
+        let idx: u64 = slot.to_u64()
+        cache.bytes = cache.bytes - cache.nodes[idx].entry_bytes + entry_bytes
+        cache.nodes[idx].entry_bytes = entry_bytes
+        cache.values[idx] = value
+        if cache.head != slot {
+            lru_unlink(mut cache, slot)
+            lru_link_head(mut cache, slot)
+        }
+        lru_evict_excess(mut cache)
+        return true
+    }
+    let slot: u32 = if cache.free.len() > 0u64 {
+        let reused: u32 = cache.free.pop() ?? 0u32
+        let idx: u64 = reused.to_u64()
+        cache.nodes[idx] = LruNode { prev: NONE_U32, next: NONE_U32, entry_bytes, active: true }
+        cache.keys[idx] = key
+        cache.values[idx] = value
+        reused
+    } else {
+        let idx: u32 = cache.nodes.len().to_u32()
+        cache.nodes.push(LruNode { prev: NONE_U32, next: NONE_U32, entry_bytes, active: true })
+        cache.keys.push(key)
+        cache.values.push(value)
+        idx
+    }
+    cache.index.insert(key, slot)
+    lru_link_head(mut cache, slot)
+    cache.count += 1u64
+    cache.bytes += entry_bytes
+    lru_evict_excess(mut cache)
+    false
+}
+
+@derive(Copy)
+priv struct HeapEntry {
+    priority: f64
+    slot: u32
+}
+
+@derive(Copy)
+priv struct HeapPopItem {
+    slot: u32
+    value: u64
+}
+
+priv struct MinHeapU64 {
+    entries: std.Vec<HeapEntry>
+    pos_by_slot: std.Vec<u32>
+    values: std.Vec<u64>
+    free: std.Vec<u32>
+}
+
+priv fn heap_new() -> MinHeapU64 {
+    MinHeapU64 { entries: [], pos_by_slot: [], values: [], free: [] }
+}
+
+@inline
+priv fn heap_less(a: HeapEntry, b: HeapEntry) -> bool {
+    if a.priority != b.priority { a.priority < b.priority } else { a.slot < b.slot }
+}
+
+@overflow(wrap)
+priv fn heap_sift_up(mut heap: MinHeapU64, start: u64) {
+    let item: HeapEntry = heap.entries[start]
+    let final_pos: u64 = loop (pos: u64 = start) {
+        if pos == 0u64 { break pos }
+        let parent: u64 = (pos - 1u64) >> 2
+        let p_item: HeapEntry = heap.entries[parent]
+        if !heap_less(item, p_item) { break pos }
+        heap.entries[pos] = p_item
+        heap.pos_by_slot[p_item.slot.to_u64()] = pos.to_u32()
+        continue(parent)
+    }
+    heap.entries[final_pos] = item
+    heap.pos_by_slot[item.slot.to_u64()] = final_pos.to_u32()
+}
+
+@overflow(wrap)
+priv fn heap_sift_down(mut heap: MinHeapU64, start: u64) {
+    let len: u64 = heap.entries.len()
+    let item: HeapEntry = heap.entries[start]
+    let final_pos: u64 = loop (pos: u64 = start) {
+        let base: u64 = (pos << 2) + 1u64
+        if base >= len { break pos }
+        let best: u64 = base
+        let best_item: HeapEntry = heap.entries[base]
+        let end: u64 = if base + 4u64 < len { base + 4u64 } else { len }
+        let c: u64 = base + 1u64
+        while c < end {
+            let cand: HeapEntry = heap.entries[c]
+            if heap_less(cand, best_item) {
+                best = c
+                best_item = cand
+            }
+            c += 1u64
+        }
+        if !heap_less(best_item, item) { break pos }
+        heap.entries[pos] = best_item
+        heap.pos_by_slot[best_item.slot.to_u64()] = pos.to_u32()
+        continue(best)
+    }
+    heap.entries[final_pos] = item
+    heap.pos_by_slot[item.slot.to_u64()] = final_pos.to_u32()
+}
+
+@overflow(wrap)
+priv fn heap_push(mut heap: MinHeapU64, priority: f64, value: u64) -> u32 {
+    let slot: u32 = if heap.free.len() > 0u64 {
+        let reused: u32 = heap.free.pop() ?? 0u32
+        heap.values[reused.to_u64()] = value
+        reused
+    } else {
+        let idx: u32 = heap.values.len().to_u32()
+        heap.values.push(value)
+        heap.pos_by_slot.push(NONE_U32)
+        idx
+    }
+    let pos: u64 = heap.entries.len()
+    heap.entries.push(HeapEntry { priority, slot })
+    heap.pos_by_slot[slot.to_u64()] = pos.to_u32()
+    heap_sift_up(mut heap, pos)
+    slot
+}
+
+@overflow(wrap)
+priv fn heap_pop(mut heap: MinHeapU64) -> std.Option<HeapPopItem> {
+    let len: u64 = heap.entries.len()
+    if len == 0u64 { return std.Option.None {} }
+    let root: HeapEntry = heap.entries[0]
+    let val: u64 = heap.values[root.slot.to_u64()]
+    heap.values[root.slot.to_u64()] = 0u64
+    heap.pos_by_slot[root.slot.to_u64()] = NONE_U32
+    heap.free.push(root.slot)
+    let last: HeapEntry = heap.entries.pop() ?? root
+    if heap.entries.len() > 0u64 {
+        heap.entries[0] = last
+        heap.pos_by_slot[last.slot.to_u64()] = 0u32
+        heap_sift_down(mut heap, 0u64)
+    }
+    std.Option.Some { value: HeapPopItem { slot: root.slot, value: val } }
+}
+
+priv fn heap_update_priority(mut heap: MinHeapU64, slot: u32, new_priority: f64) {
+    let sidx: u64 = slot.to_u64()
+    if sidx >= heap.pos_by_slot.len() { return }
+    let pos: u32 = heap.pos_by_slot[sidx]
+    if pos == NONE_U32 { return }
+    let pidx: u64 = pos.to_u64()
+    let old_priority: f64 = heap.entries[pidx].priority
+    heap.entries[pidx].priority = new_priority
+    if new_priority < old_priority {
+        heap_sift_up(mut heap, pidx)
+    } else if new_priority > old_priority {
+        heap_sift_down(mut heap, pidx)
+    }
+}
+
+@overflow(wrap)
+priv fn row_linked_list_churn() -> u64 {
+    let active_slots: std.Vec<u32> = []
+    let list: LinkedListU64 = ll_new()
+    let acc: u64 = FNV_INIT
+
+    for i: u64 in 0..120000u64 {
+        let r: u64 = mix(i + 0x9e3779b97f4a7c15u64)
+        let op: u64 = r & 3u64
+        if active_slots.len() < 256u64 || (op < 2u64 && active_slots.len() < 1024u64) {
+            let val: u64 = r >> 8
+            let slot: u32 = if (r & 1u64) == 0u64 { ll_push_back(mut list, val) } else { ll_push_front(mut list, val) }
+            active_slots.push(slot)
+            acc = fold(acc, slot.to_u64())
+        } else if op == 2u64 {
+            let idx: u64 = (r >> 16) % active_slots.len()
+            let slot: u32 = active_slots[idx]
+            ll_move_to_front(mut list, slot)
+            acc = fold(acc, slot.to_u64())
+        } else {
+            let idx: u64 = (r >> 16) % active_slots.len()
+            let slot: u32 = active_slots[idx]
+            let last_i: u64 = active_slots.len() - 1u64
+            active_slots[idx] = active_slots[last_i]
+            let _ = active_slots.pop() ?? 0u32
+            let removed: u64 = match ll_remove(mut list, slot) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            acc = fold(acc, removed)
+        }
+    }
+
+    let cur: u32 = list.head
+    while cur != NONE_U32 {
+        acc = fold(acc, list.values[cur.to_u64()])
+        cur = list.nodes[cur.to_u64()].next
+    }
+    fold(acc, list.count)
+}
+
+@overflow(wrap)
+priv fn row_deque_window() -> u64 {
+    let dq: DequeU64 = dq_new()
+    let acc: u64 = FNV_INIT
+
+    for i: u64 in 0..200000u64 {
+        let r: u64 = mix(i + 0x517cc1b727220a95u64)
+        if dq.count < 512u64 {
+            if (r & 1u64) == 0u64 { dq_push_back(mut dq, r) } else { dq_push_front(mut dq, r) }
+        } else {
+            let popped: u64 = match (if (r & 2u64) == 0u64 { dq_pop_front(mut dq) } else { dq_pop_back(mut dq) }) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            acc = fold(acc, popped)
+            if (r & 1u64) == 0u64 { dq_push_back(mut dq, r) } else { dq_push_front(mut dq, r) }
+        }
+        if (i & 15u64) == 0u64 && dq.count > 0u64 {
+            let g: u64 = match dq_get(dq, (r >> 20) % dq.count) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            acc = fold(acc, g)
+        }
+    }
+
+    for idx: u64 in 0..dq.count {
+        match dq_get(dq, idx) {
+            .Some(v) => { acc = fold(acc, v) },
+            .None => (),
+        }
+    }
+    fold(acc, dq.count)
+}
+
+@overflow(wrap)
+priv fn row_lru_dual_bound() -> u64 {
+    let cache: LruCacheU64 = lru_new(1024u64, 16384u64)
+    let acc: u64 = FNV_INIT
+
+    for i: u64 in 0..120000u64 {
+        let r: u64 = mix(i + 0x2545f4914f6cdd1du64)
+        let key: u64 = if (r % 10u64) < 7u64 { r & 511u64 } else { (r >> 12) & 4095u64 }
+        if (r & 3u64) == 0u64 {
+            let eb: u64 = 8u64 + ((r >> 24) & 31u64)
+            let replaced: bool = lru_put(mut cache, key, r, eb)
+            acc = fold(acc, if replaced { 1u64 } else { 0u64 })
+        } else {
+            match lru_get(mut cache, key) {
+                .Some(hit) => { acc = fold(acc, hit) },
+                .None => {
+                    let eb: u64 = 8u64 + ((r >> 24) & 31u64)
+                    let _ = lru_put(mut cache, key, r ^ key, eb)
+                    acc = fold(acc, key)
+                },
+            }
+        }
+    }
+
+    let cur: u32 = cache.head
+    while cur != NONE_U32 {
+        let idx: u64 = cur.to_u64()
+        acc = fold(acc, cache.keys[idx] ^ cache.values[idx])
+        cur = cache.nodes[idx].next
+    }
+    acc = fold(acc, cache.count)
+    acc = fold(acc, cache.bytes)
+    fold(acc, cache.evictions)
+}
+
+@overflow(wrap)
+priv fn row_heap_d4_update() -> u64 {
+    let heap: MinHeapU64 = heap_new()
+    let slots: std.Vec<u32> = std.Vec.with_capacity<u32>(4096u64)
+    let acc: u64 = FNV_INIT
+
+    for i: u64 in 0..4096u64 {
+        let r: u64 = mix(i + 0x94d049bb133111ebu64)
+        let prio: f64 = (r & 1048575u64).to_f64()
+        let slot: u32 = heap_push(mut heap, prio, r)
+        slots.push(slot)
+    }
+
+    for i: u64 in 0..120000u64 {
+        let r: u64 = mix(i + 0xbf58476d1ce4e5b9u64)
+        let idx: u64 = (r >> 16) % 4096u64
+        let new_prio: f64 = (r & 1048575u64).to_f64()
+        heap_update_priority(mut heap, slots[idx], new_prio)
+        if (i & 31u64) == 0u64 {
+            match heap_pop(mut heap) {
+                .Some(top) => { acc = fold(acc, top.slot.to_u64() ^ top.value) },
+                .None => (),
+            }
+            let new_slot: u32 = heap_push(mut heap, new_prio + 1.0, r)
+            slots[idx] = new_slot
+        }
+    }
+
+    while heap.entries.len() > 0u64 {
+        match heap_pop(mut heap) {
+            .Some(item) => { acc = fold(acc, item.slot.to_u64() ^ item.value) },
+            .None => { break },
+        }
+    }
+    acc
+}
+
+priv fn print_row(name: str, ck: u64, mut times: std.Vec<u64>) needs { std.sys.Stdio } {
+    times.sort_u64()
+    let min_ns: u64 = times[0]
+    let med_ns: u64 = times[2]
+    let line: str = "ROW $name $ck $med_ns $min_ns\n"
+    let _ = (try std.sys.Stdio.write_out(line)).ok()
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() < 1u64 { return 2u8 }
+    let name: str = args[0]
+    let times: std.Vec<u64> = []
+    let ck: u64 = 0u64
+
+    if name == "linked_list_churn" {
+        ck = row_linked_list_churn()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_linked_list_churn()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "deque_window" {
+        ck = row_deque_window()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_deque_window()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "lru_dual_bound" {
+        ck = row_lru_dual_bound()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_lru_dual_bound()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "heap_d4_update" {
+        ck = row_heap_d4_update()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_heap_d4_update()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "circular_buffer_ring" {
+        ck = row_circular_buffer_ring()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_circular_buffer_ring()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "linked_hash_map_order" {
+        ck = row_linked_hash_map_order()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_linked_hash_map_order()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "top_k_stream" {
+        ck = row_top_k_stream()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_top_k_stream()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "multi_map_chains" {
+        ck = row_multi_map_chains()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_multi_map_chains()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "multi_set_ops" {
+        ck = row_multi_set_ops()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_multi_set_ops()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bi_map_churn" {
+        ck = row_bi_map_churn()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bi_map_churn()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "disjoint_set_uf" {
+        ck = row_disjoint_set_uf()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_disjoint_set_uf()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "sparse_set_ops" {
+        ck = row_sparse_set_ops()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_sparse_set_ops()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "sparse_map_ops" {
+        ck = row_sparse_map_ops()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_sparse_map_ops()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bit_vector_rank_select" {
+        ck = row_bit_vector_rank_select()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bit_vector_rank_select()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bloom_filter_blocked" {
+        ck = row_bloom_filter_blocked()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bloom_filter_blocked()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "ordered_map_btree" {
+        ck = row_ordered_map_btree()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_ordered_map_btree()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "ordered_set_rank" {
+        ck = row_ordered_set_rank()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_ordered_set_rank()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "skip_list_ordered" {
+        ck = row_skip_list_ordered()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_skip_list_ordered()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "fenwick_prefix" {
+        ck = row_fenwick_prefix()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_fenwick_prefix()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "segment_tree_lazy" {
+        ck = row_segment_tree_lazy()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_segment_tree_lazy()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "matrix_ikj_mul" {
+        ck = row_matrix_ikj_mul()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_matrix_ikj_mul()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "trie_radix_prefix" {
+        ck = row_trie_radix_prefix()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_trie_radix_prefix()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "trie_map_lookup" {
+        ck = row_trie_map_lookup()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_trie_map_lookup()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "suffix_array_lcp" {
+        ck = row_suffix_array_lcp()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_suffix_array_lcp()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "inverted_index_gallop" {
+        ck = row_inverted_index_gallop()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_inverted_index_gallop()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "symspell_lookup" {
+        ck = row_symspell_lookup()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_symspell_lookup()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "fuzzy_map_myers" {
+        ck = row_fuzzy_map_myers()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_fuzzy_map_myers()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "interval_tree_stab" {
+        ck = row_interval_tree_stab()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_interval_tree_stab()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "kd_tree_knn" {
+        ck = row_kd_tree_knn()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_kd_tree_knn()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bk_tree_hamming" {
+        ck = row_bk_tree_hamming()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bk_tree_hamming()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "vp_tree_metric" {
+        ck = row_vp_tree_metric()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_vp_tree_metric()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "graph_csr_algos" {
+        ck = row_graph_csr_algos()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_graph_csr_algos()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "persistent_map_hamt" {
+        ck = row_persistent_map_hamt()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_persistent_map_hamt()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "persistent_set_hamt" {
+        ck = row_persistent_set_hamt()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_persistent_set_hamt()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "persistent_vec_trie" {
+        ck = row_persistent_vec_trie()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_persistent_vec_trie()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "persistent_stack_share" {
+        ck = row_persistent_stack_share()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_persistent_stack_share()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "history_time_travel" {
+        ck = row_history_time_travel()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_history_time_travel()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else {
+        return 2u8
+    }
+
+    print_row(name, ck, mut times)
+    0u8
+}

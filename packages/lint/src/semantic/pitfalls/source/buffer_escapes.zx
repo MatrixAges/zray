@@ -1,0 +1,101 @@
+import bytes from "std:bytes"
+
+import { ExprKind, Operator, StatementKind } from "@/syntax"
+
+import { sameText } from "../../generator/source"
+
+import type { Span } from "@/source"
+import type { ExprNode, Statement } from "@/syntax"
+import type { Step } from "./model"
+
+export type Input = {
+    ctx: Step,
+    stmt: Statement,
+    names: Span[],
+    limit: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { ctx, stmt, names, limit } = in
+
+    const nodes = ctx.header.expressions.nodes
+
+    const tail = match stmt.kind {
+        StatementKind.Result => true,
+        StatementKind.Yield => true,
+        StatementKind.YieldAll => true,
+        StatementKind.Throw => true,
+        _ => false
+    }
+
+    const mut_default = (
+        - stmt.kind == StatementKind.MutBind
+        - and stmt.second.is_positive
+    )
+
+    if (stmt.kind == StatementKind.StateUpdate) {
+        const target = nodes[stmt.first]
+
+        if (stmt.operator != Operator.None || target.kind != ExprKind.Field) {
+            return false
+        }
+
+        const base = nodes[target.first]
+        const same = sameText({ source: ctx.source, a: ctx.state_name, b: base.span })
+
+        if (base.kind != ExprKind.Identifier || !same) {
+            return false
+        }
+    } else if (!tail && !mut_default) {
+        return false
+    } else if (tail && stmt.first.is_zero) {
+        return false
+    }
+
+    const row = match {
+        tail => stmt.first - 1,
+        mut_default => stmt.second - 1,
+        _ => stmt.second
+    }
+
+    const rhs = nodes[row]
+    const span = rhs.span
+
+    if (rhs.kind == ExprKind.Field) {
+        const name = ctx.source.slice(rhs.name.start, rhs.name.end)
+
+        if (bytes.equals(name, "length")) {
+            return false
+        }
+    }
+
+    if (span.end > limit) {
+        return false
+    }
+
+    return ctx.scope.exprs.some(i => uses(
+        ctx.source,
+        nodes[i],
+        names,
+        span
+    ))
+}
+
+function uses(
+    source: u8[],
+    node: ExprNode,
+    names: Span[],
+    span: Span
+): bool {
+    const inside = node.span.start >= span.start && node.span.end <= span.end
+
+    if (!inside || node.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    return names.some(
+        a => a.end <= node.span.start && sameText({ source, a, b: node.span })
+    )
+}

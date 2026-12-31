@@ -1,0 +1,18 @@
+import { isWhitespace } from "../value"
+
+export type Input = [u8[], u64]
+
+export type Output = void
+
+export default function checkEnd(in: Input): Output {
+    const [raw, pos] = in
+
+    if (pos < raw.length) {
+        const byte = raw[pos]
+        const separator = byte == ',' || byte == ']' || byte == '}'
+
+        if (!separator && !isWhitespace(byte)) {
+            throw error.UnexpectedToken
+        }
+    }
+}

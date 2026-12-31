@@ -1,64 +1,50 @@
-import { binary } from "@/ast/context"
-import { result } from "@/ast/statements/builder"
+import { binary, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import wordOp from "./word_op"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = {
-    state: State,
-    type_expr: u32,
-    len: u32,
-    off_back: u32
-}
+export type EqlWordPairSpec = { type_expr: u32, len: u32, off_back: u32 }
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-
-    const front = wordOp({
-        context: in.state.context,
+export default function eqlWordPairResult(
+    mut s: RuntimeState,
+    syms: Symbols,
+    spec: EqlWordPairSpec
+): void {
+    const front = wordOp(s.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
         b: syms.bp,
-        len: in.len,
-        type_expr: in.type_expr
+        len: spec.len,
+        type_expr: spec.type_expr
     })
 
-    const back = wordOp({
-        context: front.state,
+    const back = wordOp(s.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
         b: syms.bp,
-        offset: in.off_back,
-        len: in.len,
-        type_expr: in.type_expr
+        offset: spec.off_back,
+        len: spec.len,
+        type_expr: spec.type_expr
     })
 
-    const diff = binary({
-        state: back.state,
-        operator: Op.BitOr,
-        left: front.id,
-        right: back.id
-    })
+    const diff = binary(
+        s.context,
+        Op.BitOr,
+        front,
+        back
+    )
 
-    const eq = binary({
-        state: diff.state,
-        operator: Op.Equal,
-        left: diff.id,
-        right: syms.zero
-    })
+    const eq = binary(
+        s.context,
+        Op.Equal,
+        diff,
+        syms.zero
+    )
 
-    const ret = result({ state: in.state.statements, value: eq.id })
-
-    return {
-        ...in.state,
-        context: eq.state,
-        statements: ret,
-        valid: in.state.valid && eq.state.valid && ret.valid
-    }
+    result(s.context, eq)
 }

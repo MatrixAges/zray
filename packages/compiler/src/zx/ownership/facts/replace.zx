@@ -32,25 +32,16 @@ export default function (in: Input): Output {
         forest: in.forest,
         fact: in.fact,
         index: in.index,
-        reference: referenceType({
-            types: in.types,
-            id: child_type
-        })
+        reference: referenceType({ types: in.types, id: child_type })
     })
 
     if (previous == in.value) {
-        return {
-            forest: in.forest,
-            fact: in.fact
-        }
+        return { forest: in.forest, fact: in.fact }
     }
 
     const empty: u64[] = []
 
-    const count: u64 = row({
-        tables: in.types,
-        id: in.type_id
-    }).second
+    const count: u64 = row({ tables: in.types, id: in.type_id }).second
 
     const result = loop({
         types: in.types,
@@ -90,10 +81,7 @@ export default function (in: Input): Output {
     })
 
     const shell = match {
-        in.fact < first_product_fact => summary({
-            forest: result.forest,
-            fact: in.fact
-        }),
+        in.fact < first_product_fact => summary({ forest: result.forest, fact: in.fact }),
         _ => result.forest.shells[in.fact - first_product_fact]
     }
 

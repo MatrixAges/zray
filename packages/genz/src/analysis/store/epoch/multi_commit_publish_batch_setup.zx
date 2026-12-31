@@ -79,24 +79,21 @@ export default function (in: Input): Output {
 
     const t_at = subscript({ state: rb_c.state, target: p.t_id, index: p.r_id })
 
-    const cells = field(
-        {
-            state: t_at.state,
-            target: st.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: t_at.state,
+        target: st.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: p.r_id })
 
-    const regs = field(
-        { state: cell_r.state, target: cell_r.id, name: regions_name.bytes }
-    )
+    const regs = field({
+        state: cell_r.state,
+        target: cell_r.id,
+        name: regions_name.bytes
+    })
 
-    const act = field(
-        { state: regs.state, target: cell_r.id, name: active_name.bytes }
-    )
-
+    const act = field({ state: regs.state, target: cell_r.id, name: active_name.bytes })
     const reg_at = subscript({ state: act.state, target: regs.id, index: act.id })
 
     const child_a = invoke({
@@ -108,9 +105,11 @@ export default function (in: Input): Output {
 
     const f_start = st.source.bases.field_base + integers.narrow(st.fields.name.length)
 
-    const ca_fields = appendFields(
-        { table: st.fields, names: ["child"], values: [child_a.id] }
-    )
+    const ca_fields = appendFields({
+        table: st.fields,
+        names: ["child"],
+        values: [child_a.id]
+    })
 
     const ca_obj = object({
         state: child_a.state,
@@ -121,15 +120,10 @@ export default function (in: Input): Output {
 
     const ca_bytes = field({ state: ca_obj.state, target: p.ca_id, name: "bytes" })
 
-    const cnt_r = subscript(
-        { state: ca_bytes.state, target: p.cnts_id, index: p.r_id }
-    )
+    const cnt_r = subscript({ state: ca_bytes.state, target: p.cnts_id, index: p.r_id })
 
     const ca_addr = address({ state: cnt_r.state, value: p.ca_id })
-
-    const ca_fn = identifier(
-        { state: ca_addr.state, name: counting_alloc_fn_name.bytes }
-    )
+    const ca_fn = identifier({ state: ca_addr.state, name: counting_alloc_fn_name.bytes })
 
     const dst_expr = call({
         state: ca_fn.state,

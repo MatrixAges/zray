@@ -1,9 +1,9 @@
 import type { Rows as ConstantsInput } from "core/constant/rows"
 import type { Table as Types } from "core/type_table/model"
-import type { Rows as ExportsInput } from "@/analysis/module/exports/rows_model"
 import type { Source as PublicExportsSource } from "@/analysis/public_exports/types"
-import type { AstBundle as Bundle, AstState } from "@/ast/builder/state"
-import type { TypeCache } from "@/ast/builder/types"
+import type { AstBundle as Bundle, AstState } from "@ast/builder/state"
+import type { TypeCache } from "@ast/builder/types"
+import type { Rows as ExportsInput } from "^module/exports/rows_model"
 
 export type Request = {
     local: bool,
@@ -12,6 +12,8 @@ export type Request = {
     type_names?: string[],
     state_selected: bool[],
     state_borrowed: bool[],
+    val_aliases_abi: bool[],
+    view_aliases_abi: bool[],
     state_keys: u8[],
     constants: ConstantsInput,
     exports: ExportsInput,
@@ -20,18 +22,8 @@ export type Request = {
     public_exports?: PublicExportsSource
 }
 
-export type PreludeState = {
-    ast: AstState,
-    valid: bool
-}
+export type PreludeState = { ast: AstState, valid: bool }
 
-export type StepState = {
-    ast: AstState,
-    cache: TypeCache,
-    valid: bool
-}
+export type StepState = { ast: AstState, cache: TypeCache, valid: bool }
 
-export type Output = {
-    valid: bool,
-    bundle?: Bundle
-}
+export type Output = { valid: bool, bundle?: Bundle }

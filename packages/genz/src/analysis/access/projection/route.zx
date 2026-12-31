@@ -1,5 +1,7 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
+import get from "core/integer/index/get"
+import { kind_list } from "core/type_table/const"
 
 import { lookup } from "../../expressions/cache"
 import { Property, read as query } from "../../state/queries"
@@ -8,10 +10,7 @@ import { Route } from "./model"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    source: Source,
-    id: u32
-}
+export type Input = { source: Source, id: u32 }
 
 export type Output = Route
 
@@ -19,6 +18,10 @@ export default function (in: Input): Output {
     const { source, id } = in
 
     const row: u64 = id
+
+    if (isBlockedLoopState(source.loop_states, row)) {
+        return Route.None
+    }
 
     const flags: u64 = match {
         row < source.flags.length => source.flags[row],
@@ -29,14 +32,27 @@ export default function (in: Input): Output {
         return Route.None
     }
 
-    if (!query({
+    if (source.iterations.is_not_empty && !isCaptured(source, id)) {
+        return Route.None
+    }
+
+    const represented = query({
         value: source.queries[source.types[row]],
         property: Property.Represented
-    })) {
+    })
+
+    if (!represented) {
+        const reference = source.kinds[row] == ExpressionKind.Reference
+
+        if (reference && source.iterations.is_not_empty) {
+            return referenceRoute(source, row)
+        }
+
         return Route.Anchor
     }
 
     const selected = match source.kinds[row] {
+        ExpressionKind.Reference => referenceRoute(source, row),
         ExpressionKind.Field => Route.Field,
         ExpressionKind.TupleField => Route.TupleField,
         ExpressionKind.Index => Route.Index,
@@ -47,10 +63,70 @@ export default function (in: Input): Output {
         return Route.None
     }
 
-    const cached = lookup({
-        ...source.cache.omit("values"),
-        key: id
-    })
+    const cached = lookup({ ...source.cache.omit("values"), key: id })
 
     return cached.is_null ? selected : Route.None
+}
+
+function isBlockedLoopState(states: bool[]?, row: u64): bool {
+    if (states.is_null) {
+        return false
+    }
+
+    return row < states.length && states[row]
+}
+
+function isCaptured(source: Source, id: u32): bool {
+    const kind = source.kinds[id]
+    const reference = kind == ExpressionKind.Reference
+    const field = kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+
+    if (!reference && !field) {
+        return false
+    }
+
+    const symbol = source.lhs[id]
+
+    return source.iterations.every(ctx => {
+        const argument = ctx.argument
+        const bound = argument.is_not_null && argument.id == id
+        const cached = lookup({ ...ctx.cache.omit("values"), key: id })
+        const local = reference && get({ index: ctx.symbols, key: symbol }).is_not_null
+
+        return !bound && cached.is_null && !local
+    })
+}
+
+function referenceRoute(source: Source, row: u64): Route {
+    const state_symbols = source.state_symbols
+    const symbol = source.lhs[row]
+
+    if (state_symbols.is_null) {
+        return Route.None
+    }
+
+    if (get({ index: state_symbols, key: symbol }).is_not_null) {
+        return Route.None
+    }
+
+    if (symbol.is_not_zero) {
+        return Route.Anchor
+    }
+
+    if (source.thread.or_false) {
+        return Route.None
+    }
+
+    if (source.public_value_output.or_false || source.abi_state.or_false) {
+        const type_id = source.types[row]
+
+        const nested = (
+            - source.type_kinds[type_id] == kind_list
+            - and source.type_kinds[source.type_first[type_id]] == kind_list
+        )
+
+        return nested ? Route.Anchor : Route.None
+    }
+
+    return Route.Anchor
 }

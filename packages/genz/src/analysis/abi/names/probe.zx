@@ -10,10 +10,7 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    return loop({
-        ...in,
-        done: false
-    }, {
+    return loop({ ...in, done: false }, {
         while: current => !current.done,
         next: current => {
             const previous = current.buckets[current.slot]

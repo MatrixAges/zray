@@ -29,14 +29,11 @@ export default function kernelCos(in: Input): Output {
     const z = x * x
     const w = z * z
 
-    const r = z * (
-        floats.fromBits(cos_c1_bits)
-        + z * (floats.fromBits(cos_c2_bits) + z * floats.fromBits(cos_c3_bits))
-        + w * z * (
-            floats.fromBits(cos_c4_bits)
-            + z * (floats.fromBits(cos_c5_bits) + z * floats.fromBits(cos_c6_bits))
-        )
-    )
+    const c23 = floats.fromBits(cos_c2_bits) + z * floats.fromBits(cos_c3_bits)
+    const c56 = floats.fromBits(cos_c5_bits) + z * floats.fromBits(cos_c6_bits)
+    const c456 = floats.fromBits(cos_c4_bits) + z * c56
+
+    const r = z * (floats.fromBits(cos_c1_bits) + z * c23 + w * z * c456)
 
     if (mag < 0x3fd3333300000000) {
         return 1.0 - (0.5 * z - (z * r - x * y))

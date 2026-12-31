@@ -26,7 +26,10 @@ export default function (in: Input): Output {
         input_kind: types.kinds[input],
         input_scalar: types.first[input],
         input_count: types.second[input],
-        opaque_output: kind(types.kinds[output]) == Kind.NativeReference &&
-            types.first[output].is_zero
+        opaque_output: (
+            - kind(types.kinds[output]) == Kind.NativeReference
+            - and types.first[output].is_zero
+            - and (types.second[output] & 1).is_zero
+        )
     }
 }

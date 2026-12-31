@@ -7,10 +7,7 @@ import type { Input as Replay, Range } from "./model"
 
 export type Input = [Replay, u64]
 
-export type Output = {
-    ranges: Range[],
-    publication: Publication
-}
+export type Output = { ranges: Range[], publication: Publication }
 
 export default function (in: Input): Output {
     const [replay, position] = in
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
     const initial: Range[] = []
     const column_count = functions_offset + function_columns
 
-    const ranges = loop({
-        column: 0,
-        ranges: initial
-    }, {
+    const ranges = loop({ column: 0, ranges: initial }, {
         while: state => state.column < column_count,
         next: state => {
             const { column } = state

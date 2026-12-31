@@ -1,7 +1,7 @@
 const std = @import("std");
 
 pub fn add(b: *std.Build, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
-    const step = b.step("test-loan-lifetime-prototype", "Validate isolated loan expiry against concrete storage and measure current generated allocations");
+    const step = b.step("test-loan-lifetime-allocations", "Measure generated allocations for loan lifetimes");
     const directory = "tests/ownership/lifetimes";
 
     const tests = b.addTest(.{ .root_module = b.createModule(.{
@@ -38,7 +38,9 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, target: std.Build.Resolved
         model.addFileInput(b.path(b.fmt("{s}/prototype/{s}", .{ directory, name })));
     }
 
-    step.dependOn(&model.step);
+    const prototype = b.step("test-loan-lifetime-prototype", "Validate the TypeScript loan lifetime model");
+
+    prototype.dependOn(&model.step);
 
     return step;
 }

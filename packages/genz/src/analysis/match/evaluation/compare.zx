@@ -1,21 +1,22 @@
 import { BinaryOperator } from "core/expression_table/kinds"
 
 import type { Input as Binary } from "../../expressions/evaluate/binary/model"
-import type { Cursor } from "./model"
+import type { Step } from "./model"
 
-export type Input = Cursor
+export type Input = Step
 
 export type Output = Binary
 
 export default function (in: Input): Output {
+    const { emit, cursor } = in
+
     return {
-        frame: in.frame,
-        writer: in.writer,
-        expressions: in.binary_expressions,
-        types: in.types,
-        shared: in.shared,
+        emit,
+        expressions: cursor.binary_expressions,
+        types: cursor.types,
+        shared: cursor.shared,
         operator: BinaryOperator.Equal,
-        left_ir: in.first[in.index],
-        right_ir: in.second[in.index]
+        left_ir: cursor.first[cursor.index],
+        right_ir: cursor.second[cursor.index]
     }
 }

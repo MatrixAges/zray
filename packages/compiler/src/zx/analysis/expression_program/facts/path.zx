@@ -5,13 +5,13 @@ import member from "core/type_table/member"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { add, addValue } from "@/zx/ir/canonical/refinement/facts"
+import { add, addValue } from "@zx_ir/canonical/refinement/facts"
 
 import { reference } from "../../analyzer/expressions"
 import { field } from "../../analyzer/expressions/projections"
 
 import type { Tables } from "core/type_table/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { State } from "./model"
 
 export type Input = {
@@ -48,8 +48,10 @@ export default function (in: Input): Output {
             const name = current.bindings[current.index]
             const length = name.length
 
-            const valid_length =
-                length >= current.length && length <= current.path_len
+            const valid_length = (
+                - length >= current.length
+                - and length <= current.path_len
+            )
 
             const prefix_matches = match {
                 valid_length => encoding.sliceBytes(current.name, 0, length) == name,
@@ -86,15 +88,9 @@ export default function (in: Input): Output {
     }
 
     if (hash_at.is_null && binding.length == path_len) {
-        const facts = add({
-            facts: in.state.facts,
-            symbol
-        })
+        const facts = add({ facts: in.state.facts, symbol })
 
-        return {
-            ...in.state,
-            facts: facts
-        }
+        return { ...in.state, facts: facts }
     }
 
     const root = reference({
@@ -126,11 +122,14 @@ export default function (in: Input): Output {
             span: in.span
         }, {
             while: current =>
-                current.diagnostic.message.is_empty && current.end <= current.path_len,
+                (
+                    - current.diagnostic.message.is_empty
+                    - and current.end <= current.path_len
+                ),
             next: current => {
                 if (
-                    current.end == current.path_len ||
-                        current.bytes[current.end] == ascii_dot
+                    - current.end == current.path_len
+                    - or current.bytes[current.end] == ascii_dot
                 ) {
                     const selected = field({
                         expressions: current.expressions,
@@ -192,18 +191,12 @@ export default function (in: Input): Output {
             value: resolved.value
         })
 
-        return {
-            ...state,
-            facts: facts
-        }
+        return { ...state, facts: facts }
     }
 
     const target_type = state.expressions.types[resolved.value]
 
-    const target = row({
-        tables: in.tables,
-        id: target_type
-    })
+    const target = row({ tables: in.tables, id: target_type })
 
     if (target.kind != Kind.TaggedUnion) {
         return state

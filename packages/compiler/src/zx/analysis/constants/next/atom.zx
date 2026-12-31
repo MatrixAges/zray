@@ -5,10 +5,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Request } from "../model"
 import type { Value } from "../scalar"
 
-export type Input = {
-    input: Request,
-    id: u32
-}
+export type Input = { input: Request, id: u32 }
 
 export type Output = Value
 
@@ -17,8 +14,10 @@ export default function (in: Input): Output {
     const index: u64 = in.id
     const kind = expressions.kinds[index]
 
-    const integer =
-        kind == ExpressionKind.Integer || kind == ExpressionKind.NegativeInteger
+    const integer = (
+        - kind == ExpressionKind.Integer
+        - or kind == ExpressionKind.NegativeInteger
+    )
 
     const words = {
         lo: expressions.lhs[index],

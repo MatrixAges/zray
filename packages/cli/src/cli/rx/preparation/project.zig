@@ -7,6 +7,7 @@ const Inputs = @import("watch_inputs").Inputs;
 const collection = @import("../collection.zig");
 const Sources = @import("../../sources.zig");
 const Libraries = @import("../../library/inputs.zig");
+const std_bundle = @import("../../std_bundle/root.zig");
 const rule = @import("cli_source").prepare_rx_project;
 const Inferred = analysis.module.Result;
 const zx = @import("zx");
@@ -19,7 +20,7 @@ fn initialKnown(comptime T: type) T {
     return .{ .paths = &.{}, .index = .{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
 }
 
-pub const Result = struct { analysis: compiler.AnalysisResult, sources: []const compiler.project.Source, store_definitions: []const analysis.store.Definition };
+pub const Result = struct { analysis: compiler.AnalysisResult, sources: []const compiler.project.Source, store_definitions: []const analysis.store.Definition, provider_bindings: []const compiler.project.test_tier.ProviderBinding = &.{} };
 
 pub const Options = struct {
     io: std.Io,
@@ -75,6 +76,7 @@ const State = struct {
             },
             .sources = try self.traversal.sources.toOwnedSlice(self.allocator),
             .store_definitions = contract.store_definitions,
+            .provider_bindings = contract.provider_bindings,
         };
 
         self.inferred = null;
@@ -190,6 +192,9 @@ fn inferPreparedProject(self: *State) !bool {
     const options = self.options;
     const loaded = &self.loaded.?.data;
     var project = options.project;
+
+    try std_bundle.ensureLoaded(options.io, &self.libraries, project, self.traversal.sources.items, loaded.modules);
+
     project.compiled_libraries = self.libraries.libraries.items;
 
     self.inferred = try analysis.project.infer(self.allocator, .{
@@ -209,6 +214,59 @@ fn inferPreparedProject(self: *State) !bool {
     if (value.* != .diagnostic) return true;
 
     const issue = value.diagnostic;
+
+    if (std.mem.eql(u8, issue.code, "naming") or std.mem.eql(u8, issue.code, "style")) {
+        var matched_src: ?[]const u8 = null;
+
+        for (self.traversal.sources.items) |item| {
+            if (std.mem.eql(u8, item.path, issue.path)) {
+                matched_src = item.source;
+
+                break;
+            }
+
+            const resolved = try std.fs.path.resolve(self.allocator, &.{ project.root_dir, item.path });
+
+            defer self.allocator.free(resolved);
+
+            if (std.mem.eql(u8, resolved, issue.path)) {
+                matched_src = item.source;
+
+                break;
+            }
+        }
+
+        if (matched_src) |src| {
+            const cache_path = try std.fs.path.resolve(self.allocator, &.{ project.root_dir, issue.path });
+
+            defer self.allocator.free(cache_path);
+
+            const parsed = try options.parse_cache.getModule(src, cache_path);
+            const issues = try parsed.checkAll(self.allocator);
+
+            defer {
+                for (issues) |diag| diag.deinit();
+
+                self.allocator.free(issues);
+            }
+
+            if (issues.len > 1) {
+                for (issues) |diag| {
+                    const loc = zx.source.locate(src, diag.span.start);
+
+                    try options.writer.writeAll(try rx_exports.cli_diagnostic(self.allocator, &.{
+                        .path = issue.path,
+                        .code = @tagName(diag.code),
+                        .message = diag.message,
+                        .position = .{ .line = loc.line, .column = loc.column },
+                        .source = null,
+                    }));
+                }
+
+                return false;
+            }
+        }
+    }
 
     try options.writer.writeAll(try rx_exports.cli_diagnostic(self.allocator, &.{
         .path = issue.path, .code = issue.code, .message = issue.message,

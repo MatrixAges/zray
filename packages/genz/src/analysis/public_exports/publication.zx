@@ -9,14 +9,8 @@ import type { AstPublication as Output } from "../../ast/rows"
 export default function (in: Input): Output {
     return {
         expression: {
-            source: {
-                ...emptyExpressions({}),
-                ...in.omit("string")
-            },
-            forms: {
-                ...emptyForms({}),
-                string: in.string
-            },
+            source: { ...emptyExpressions({}), ...in.omit("string") },
+            forms: { ...emptyForms({}), string: in.string },
             ownership: AstPayloadOwnership.BorrowingText
         }
     }

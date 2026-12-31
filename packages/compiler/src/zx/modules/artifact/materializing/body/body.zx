@@ -4,17 +4,9 @@ export enum BodyKind {
     Function
 }
 
-export type Input = {
-    kind: BodyKind,
-    function_id?: u32,
-    own_function?: u32
-}
+export type Input = { kind: BodyKind, function_id?: u32, own_function?: u32 }
 
-export type Output = {
-    function_id?: u64,
-    use_entry: bool,
-    copy_entry_stores: bool
-}
+export type Output = { function_id?: u64, use_entry: bool, copy_entry_stores: bool }
 
 export default function (in: Input): Output {
     const entry = in.kind == BodyKind.Entry

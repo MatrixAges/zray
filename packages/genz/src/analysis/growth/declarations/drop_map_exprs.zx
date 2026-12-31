@@ -1,0 +1,249 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    method,
+    slice,
+    text,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import bucketExprs from "./drop_map_bucket_exprs"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "./model"
+
+export type Input = {
+    t_id: u32,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    u8_many_ptr: u32
+}
+
+export type Output = {
+    c_map: u32,
+    cap_nz: u32,
+    key_nonplain_expr: u32,
+    val_nonplain_expr: u32,
+    c_key_nonplain: u32,
+    c_val_nonplain: u32,
+    c_need_loop: u32,
+    c_has_ov: u32,
+    idx_lt: u32,
+    drop_key: u32,
+    drop_val: u32,
+    vc_call: u32,
+    e_vc_nz: u32,
+    free_val: u32,
+    map_idx_id: u32,
+    next_idx: u32,
+    free_cols: u32,
+    mask_nz: u32,
+    bcount_expr: u32,
+    raw_ptr: u32,
+    free_buckets: u32
+}
+
+export default function dropMapExprs(
+    mut ctx: Context,
+    syms: Symbols,
+    spec: Input
+): Output {
+    const map_txt = text(ctx, K.String, "is_zray_map")
+    const mask_txt = text(ctx, K.String, "bucket_mask")
+
+    const has_map_decl = builtin(ctx, F.HasDecl, [spec.t_id, map_txt])
+    const has_mask = builtin(ctx, F.HasField, [spec.t_id, mask_txt])
+
+    const map_and = binary(
+        ctx,
+        B.LogicalAnd,
+        has_map_decl,
+        has_mask
+    )
+
+    const c_map = comptimeExpr(ctx, map_and)
+    const key_np_id = identifier(ctx, "key_nonplain")
+    const val_np_id = identifier(ctx, "val_nonplain")
+    const map_idx_id = identifier(ctx, "map_idx")
+    const vc_id = identifier(ctx, "vc")
+
+    const val_keys = field(ctx, spec.val_id, "keys")
+    const val_len = field(ctx, spec.val_id, "len")
+    const val_cap = field(ctx, spec.val_id, "cap")
+    const val_mask = field(ctx, spec.val_id, "bucket_mask")
+    const val_slots = field(ctx, spec.val_id, "slots")
+
+    const cap_nz = binary(
+        ctx,
+        B.NotEqual,
+        val_cap,
+        syms.zero
+    )
+
+    const t_stored_key = field(ctx, spec.t_id, "StoredKey")
+    const t_val_type = field(ctx, spec.t_id, "ValType")
+    const t_has_val = field(ctx, spec.t_id, "has_val_payload")
+    const t_has_slice_val = field(ctx, spec.t_id, "has_slice_val")
+
+    const key_plain = call(
+        ctx,
+        spec.plain_fn,
+        [t_stored_key],
+        false
+    )
+
+    const key_nonplain_expr = unary(ctx, U.Not, key_plain)
+    const c_key_nonplain = comptimeExpr(ctx, key_np_id)
+
+    const val_plain = call(
+        ctx,
+        spec.plain_fn,
+        [t_val_type],
+        false
+    )
+
+    const val_nonplain_raw = unary(ctx, U.Not, val_plain)
+
+    const val_nonplain_expr = binary(
+        ctx,
+        B.LogicalAnd,
+        t_has_val,
+        val_nonplain_raw
+    )
+
+    const c_val_nonplain = comptimeExpr(ctx, val_np_id)
+    const c_has_ov = comptimeExpr(ctx, t_has_slice_val)
+
+    const need_kv = binary(
+        ctx,
+        B.LogicalOr,
+        key_np_id,
+        val_np_id
+    )
+
+    const need_loop = binary(
+        ctx,
+        B.LogicalOr,
+        need_kv,
+        t_has_slice_val
+    )
+
+    const c_need_loop = comptimeExpr(ctx, need_loop)
+
+    const idx_lt = binary(
+        ctx,
+        B.Less,
+        map_idx_id,
+        val_len
+    )
+
+    const key_at = method(
+        ctx,
+        spec.val_id,
+        ["keyAt"],
+        [map_idx_id]
+    )
+
+    const drop_key = call(
+        ctx,
+        spec.drop_fn,
+        [t_stored_key, syms.allocator, key_at],
+        false
+    )
+
+    const val_at = method(
+        ctx,
+        spec.val_id,
+        ["valAt"],
+        [map_idx_id]
+    )
+
+    const drop_val = call(
+        ctx,
+        spec.drop_fn,
+        [t_val_type, syms.allocator, val_at],
+        false
+    )
+
+    const val_cap_at_fn = field(ctx, spec.t_id, "valCapAt")
+
+    const vc_call = call(
+        ctx,
+        val_cap_at_fn,
+        [val_keys, val_cap, map_idx_id],
+        false
+    )
+
+    const e_vc_nz = binary(
+        ctx,
+        B.NotEqual,
+        vc_id,
+        syms.zero
+    )
+
+    const e_val_ptr = field(ctx, val_at, "ptr")
+    const e_mut_ptr = builtin(ctx, F.ConstCast, [e_val_ptr])
+
+    const e_val_slc = slice(ctx, { target: e_mut_ptr, start: syms.zero, end: vc_id })
+
+    const free_fn = field(ctx, syms.allocator, "free")
+
+    const free_val = call(
+        ctx,
+        free_fn,
+        [e_val_slc],
+        false
+    )
+
+    const next_idx = binary(
+        ctx,
+        B.Add,
+        map_idx_id,
+        syms.one
+    )
+
+    const tail = bucketExprs(ctx, syms, {
+        t_id: spec.t_id,
+        val_keys,
+        val_cap,
+        val_mask,
+        val_slots,
+        free_fn,
+        u8_many_ptr: spec.u8_many_ptr
+    })
+
+    return {
+        c_map,
+        cap_nz,
+        key_nonplain_expr,
+        val_nonplain_expr,
+        c_key_nonplain,
+        c_val_nonplain,
+        c_need_loop,
+        c_has_ov,
+        idx_lt,
+        drop_key,
+        drop_val,
+        vc_call,
+        e_vc_nz,
+        free_val,
+        map_idx_id,
+        next_idx,
+        free_cols: tail.free_cols,
+        mask_nz: tail.mask_nz,
+        bcount_expr: tail.bcount_expr,
+        raw_ptr: tail.raw_ptr,
+        free_buckets: tail.free_buckets
+    }
+}

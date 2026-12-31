@@ -20,20 +20,10 @@ export default function (in: Input): Output {
     const declaration = input.source.declarations[row]
 
     if (rules.is_not_null && rules.mismatch == row) {
-        const diagnostic = issue({
-            store: rules,
-            row,
-            result: null
-        })
+        const diagnostic = issue({ store: rules, row, result: null })
 
         if (diagnostic.is_not_null) {
-            return {
-                ...in,
-                state: {
-                    ...state,
-                    diagnostic
-                }
-            }
+            return { ...in, state: { ...state, diagnostic } }
         }
     }
 
@@ -60,47 +50,21 @@ export default function (in: Input): Output {
 
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: is_enum,
-            index: is_enum ? row : declaration.value
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: is_enum, index: is_enum ? row : declaration.value }
     })
 
-    const found = resolve({
-        ...state,
-        context,
-        frames: state.frames.push(entry).value
-    })
+    const found = resolve({ ...state, context, frames: state.frames.push(entry).value })
 
     if (found.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            owner,
-            state: found
-        }
+        return { ...in, owner, state: found }
     }
 
     if (rules.is_not_null) {
-        const diagnostic = issue({
-            store: rules,
-            row,
-            result: found.result
-        })
+        const diagnostic = issue({ store: rules, row, result: found.result })
 
         if (diagnostic.is_not_null) {
-            return {
-                ...in,
-                owner,
-                state: {
-                    ...found,
-                    diagnostic
-                }
-            }
+            return { ...in, owner, state: { ...found, diagnostic } }
         }
     }
 

@@ -1,0 +1,177 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Table, Tables } from "core/type_table/model"
+
+export type Frame = { id: u32, entered: bool, mark: u64 }
+
+export type Input = { tables: Tables, id: u32 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
+    const computed: bool[] = Array.filled(total, false)
+    const on_stack: bool[] = Array.filled(total, false)
+    const memo: u64[] = Array.filled(total, 0)
+    const empty_results: u64[] = []
+    const root: Frame = { id: in.id, entered: false, mark: 0 }
+
+    const done = loop({
+        stack: [root],
+        results: empty_results,
+        computed,
+        on_stack,
+        memo
+    }, {
+        while: st => st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, frame] = st.stack.pop()
+            st.stack = next_stack
+
+            if (frame.is_not_null) {
+                const idx: u64 = frame.id
+
+                if (!frame.entered) {
+                    if (idx >= total) {
+                        st.results = st.results.push(0).value
+                    } else if (st.computed[idx]) {
+                        st.results = st.results.push(st.memo[idx]).value
+                    } else if (st.on_stack[idx]) {
+                        st.results = st.results.push(0).value
+                    } else {
+                        const cur = row({ tables: in.tables, id: frame.id })
+
+                        if (isLeaf(cur.kind)) {
+                            st.computed[idx] = true
+                            st.memo[idx] = 0
+                            st.results = st.results.push(0).value
+                        } else {
+                            st.on_stack[idx] = true
+                            const exit_frame: Frame = {
+                                id: frame.id,
+                                entered: true,
+                                mark: st.results.length
+                            }
+                            const tbl: Table =
+                                cur.delta ? in.tables.delta : in.tables.base
+
+                            st.stack = st.stack.push(exit_frame).value
+
+                            const unary = match cur.kind {
+                                Kind.Optional => true,
+                                Kind.List => true,
+                                Kind.Set => true,
+                                Kind.Vector => true,
+                                Kind.Atomic => true,
+                                Kind.AlignedSlice => true,
+                                Kind.FixedArray => true,
+                                _ => false
+                            }
+
+                            if (unary) {
+                                st.stack = st.stack.push({
+                                    id: cur.first,
+                                    entered: false,
+                                    mark: 0
+                                }).value
+                            } else if (cur.kind == Kind.Map || cur.kind == Kind.Task) {
+                                st.stack = st.stack.push({
+                                    id: cur.second,
+                                    entered: false,
+                                    mark: 0
+                                }).value
+                                st.stack = st.stack.push({
+                                    id: cur.first,
+                                    entered: false,
+                                    mark: 0
+                                }).value
+                            } else {
+                                const seq = match cur.kind {
+                                    Kind.Tuple => true,
+                                    Kind.Object => true,
+                                    Kind.TaggedUnion => true,
+                                    _ => false
+                                }
+
+                                if (seq) {
+                                    const start: u64 = cur.first
+                                    const count: u64 = cur.second
+
+                                    st.stack = loop({ rem: count, out: st.stack }, {
+                                        while: inner => inner.rem.is_positive,
+                                        next: inner => {
+                                            const pos = inner.rem - 1
+                                            const cid = match cur.kind {
+                                                Kind.Tuple => tbl.children[start + pos],
+                                                _ => tbl.field_types[start + pos]
+                                            }
+                                            const skip = (
+                                                - cur.kind == Kind.TaggedUnion
+                                                - and cid.is_zero
+                                            )
+
+                                            if (!skip) {
+                                                inner.out = inner.out.push({
+                                                    id: cid,
+                                                    entered: false,
+                                                    mark: 0
+                                                }).value
+                                            }
+
+                                            inner.rem = pos
+                                        },
+                                        return: inner => inner.out
+                                    })
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    const child_max = maxFrom(st.results, frame.mark)
+                    const depth = child_max + 1
+
+                    st.results = st.results.slice(0, frame.mark)
+                    st.on_stack[idx] = false
+                    st.computed[idx] = true
+                    st.memo[idx] = depth
+                    st.results = st.results.push(depth).value
+                }
+            }
+        }
+    })
+
+    return done.results.is_empty ? 0 : done.results[done.results.length - 1]
+}
+
+function isLeaf(kind: Kind): bool {
+    return match kind {
+        Kind.Optional => false,
+        Kind.List => false,
+        Kind.Set => false,
+        Kind.Vector => false,
+        Kind.Atomic => false,
+        Kind.AlignedSlice => false,
+        Kind.FixedArray => false,
+        Kind.Map => false,
+        Kind.Task => false,
+        Kind.Tuple => false,
+        Kind.Object => false,
+        Kind.TaggedUnion => false,
+        _ => true
+    }
+}
+
+function maxFrom(results: u64[], mark: u64): u64 {
+    return loop({ pos: mark, best: 0 }, {
+        while: st => st.pos < results.length,
+        next: st => {
+            if (results[st.pos] > st.best) {
+                st.best = results[st.pos]
+            }
+
+            st.pos += 1
+        },
+        return: st => st.best
+    })
+}

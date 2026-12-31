@@ -1,0 +1,81 @@
+import { max_u64 } from "core/const"
+import { unaryOperator } from "core/expression_table/decode"
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import { scalar_u8, scalar_u16, scalar_u32, scalar_i32 } from "core/type_table/const"
+
+import { maximum } from "../numbers"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, node: u32, left_type: u32 }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { expressions, node, left_type } = in
+
+    const width: u64 = match left_type {
+        scalar_u8 => 8,
+        scalar_u16 => 16,
+        scalar_u32 => 32,
+        scalar_i32 => 32,
+        _ => 64
+    }
+
+    const kind = expressions.kinds[node]
+
+    if (kind != ExpressionKind.List && kind != ExpressionKind.Tuple) {
+        return checkAmount(expressions, node, width)
+    }
+
+    const start: u64 = expressions.lhs[node]
+    const end = start + expressions.rhs[node]
+
+    return loop({ index: start, message: "" }, {
+        while: s => s.index < end && s.message.is_empty,
+        next: s => {
+            const lane = expressions.extra[s.index]
+
+            s.message = checkAmount(expressions, lane, width)
+            s.index += 1
+        },
+        return: s => s.message
+    })
+}
+
+function checkAmount(expressions: Expressions, node: u32, width: u64): string {
+    const value = loop({ node, mask: max_u64, active: true }, {
+        while: s => s.active && expressions.kinds[s.node] == ExpressionKind.Unary,
+        next: s => {
+            const op = unaryOperator(expressions.rhs[s.node])
+
+            if (op == UnaryOperator.IntTrunc) {
+                const id = expressions.types[s.node]
+
+                s.mask = s.mask & maximum({ id, negative: false })
+            } else if (op != UnaryOperator.Widen && op != UnaryOperator.VecSplat) {
+                s.active = false
+            }
+
+            s.node = expressions.lhs[s.node]
+        }
+    })
+
+    if (!value.active || expressions.kinds[value.node] != ExpressionKind.Integer) {
+        return ""
+    }
+
+    const literal = decodeU64({
+        lo: expressions.lhs[value.node],
+        hi: expressions.rhs[value.node]
+    })
+
+    const amount = literal & value.mask
+
+    if (amount >= width) {
+        return `shift amount ${amount} is out of range for ${width}-bit integer`
+    }
+
+    return ""
+}

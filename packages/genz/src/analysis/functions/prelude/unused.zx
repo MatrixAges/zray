@@ -7,15 +7,13 @@ import discard from "./discard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const transactional = transaction([
-        in.source.store_mode,
-        in.source.store_count
-    ])
+    const transactional = transaction([in.source.store_mode, in.source.store_count])
 
-    const context_unused =
-        in.source.store_count.is_positive &&
-        !transactional &&
-        !in.source.uses_context
+    const context_unused = (
+        - in.source.store_count.is_positive
+        - and !transactional
+        - and !in.source.uses_context
+    )
 
     const scratch_unused = in.source.thread && !in.source.uses_scratch.is_odd
 
@@ -35,10 +33,21 @@ export default function (in: Input): Output {
         resultOwner(false)
     ]
 
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    const params = in.source.unused_params
+
+    const initial = loop({ state: in, index: 0 }, {
+        while: current => current.index < params.length,
+        next: current => {
+            current.state = discard({
+                state: current.state,
+                name: params[current.index]
+            })
+            current.index += 1
+        },
+        return: current => current.state
+    })
+
+    return loop({ state: initial, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             if (needed[current.index]) {

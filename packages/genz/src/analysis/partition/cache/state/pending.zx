@@ -1,19 +1,13 @@
 import integers from "std:integer"
 
-export type Input = {
-    matched: bool[],
-    present: bool[]
-}
+export type Input = { matched: bool[], present: bool[] }
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
     const pending: u32[] = []
 
-    return loop({
-        position: 0,
-        pending
-    }, {
+    return loop({ position: 0, pending }, {
         while: state => state.position < in.present.length,
         next: state => {
             const position = state.position

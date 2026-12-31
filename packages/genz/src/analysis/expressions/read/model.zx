@@ -1,25 +1,22 @@
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 import type { Anchors, Input as Path } from "../../access/projection"
 import type { Storage } from "../../state/locals"
 import type { Query } from "../../state/queries"
 import type { State as Cache } from "../cache"
 
+export type LoopFields = { states: bool[], borrowed: bool[] }
+
 export type Projection = {
     anchors: Anchors,
-    path: Path.Omit("id"),
+    path: Path.Omit("id", "iterations"),
     storage: Storage,
     queries: Query[],
     active: bool,
     iteration: bool,
     proven_bounds: bool[],
-    loop_fields?: LoopFields
-}
-
-export type LoopFields = {
-    states: bool[],
-    borrowed: bool[]
+    loop_fields?: LoopFields,
+    names?: u8[][]
 }
 
 export type Members = {
@@ -31,10 +28,7 @@ export type Members = {
     unboxed: bool[]
 }
 
-export type SpliceSource = {
-    regular: Cache,
-    iteration?: Cache
-}
+export type SpliceSource = { regular: Cache, iteration?: Cache }
 
 export enum ReadAction {
     Empty,
@@ -55,8 +49,7 @@ export type ReadExpressions = Expressions.Pick(
 )
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     projection?: Projection,
     members: Members,
     splice: SpliceSource,
@@ -69,8 +62,7 @@ export type Input = {
 }
 
 export type Member = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     action: ReadAction,
     iteration: bool,
@@ -81,15 +73,9 @@ export type Member = {
     index: u32
 }
 
-export type Operand = {
-    id: u32,
-    layout: bool,
-    allow_pointer?: bool
-}
+export type Operand = { id: u32, layout: bool, allow_pointer?: bool }
 
 export type Prepared = {
-    frame: Lowering,
-    writer: AstWriter,
     projection?: Projection,
     members: Members,
     action: ReadAction,
@@ -99,5 +85,7 @@ export type Prepared = {
     target_type: u32,
     result_type?: u32,
     operand: u32,
-    detail?: u32
+    detail?: u32,
+    umbra_keys_map?: bool,
+    umbra_keys_set?: bool
 }

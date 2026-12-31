@@ -1,22 +1,41 @@
+import integers from "std:integer"
+
+import postOrder from "./cap_post_order"
+import checkRefCallSafety from "./check_ref_call_safety"
 import planCapClones from "./plan_cap_clones"
+import specializeLayer from "./specialize_cap_layer"
+import stepRefProvider from "./step_ref_provider"
 import validateCapProvider from "./validate_cap_provider"
 
 import type {
+    ActiveRefProvider,
     CapProviderDecl,
     CapScanState,
-    Input as PlanInput
+    Input as PlanInput,
+    PctxConstArg,
+    RefProviderDecl,
+    ScopedRefInfo
 } from "./cap_rewrite_model"
 
-export type Input = {
+export default function stepCapCall(
+    mut st: CapScanState,
     src: PlanInput,
-    st: CapScanState,
     item: u32
-}
+): void {
+    const item_idx: u64 = item
+    const scope = src.call_provider_scopes[item_idx]
 
-export type Output = CapScanState
+    if (scope == 2) {
+        const [rest_saves, saved] = st.scope_saves.pop()
+        const [rest_ref_saves, saved_ref] = st.ref_scope_saves.pop()
 
-export default function (in: Input): Output {
-    const { src, st, item } = in
+        st.scope_saves = rest_saves
+        st.ref_scope_saves = rest_ref_saves
+        st.active = copy(st.active.slice(0, saved.or_zero))
+        st.active_refs = copy(st.active_refs.slice(0, saved_ref.or_zero))
+
+        return
+    }
 
     const decl = findDecl(src.provider_decls, item)
 
@@ -25,6 +44,8 @@ export default function (in: Input): Output {
             decl,
             known_capabilities: src.known_capabilities,
             extra_known_capabilities: src.extra_known_capabilities,
+            known_capability_methods: src.known_capability_methods,
+            extra_known_capability_methods: src.extra_known_capability_methods,
             fn_inputs: src.fn_inputs,
             fn_outputs: src.fn_outputs,
             fn_files: src.fn_files,
@@ -35,31 +56,137 @@ export default function (in: Input): Output {
         })
 
         if (!res.ok) {
-            return {
-                ...st,
-                ok: false,
-                error_call_idx: item,
-                error_code: res.error_code,
-                error_message: res.error_message
-            }
+            st.ok = false
+            st.error_call_idx = item
+            st.error_code = res.error_code
+            st.error_message = res.error_message
+
+            return
         }
 
-        return {
-            ...st,
-            active: st.active.push({
-                capability_norm: res.capability_norm,
-                pairs: res.pairs
+        const depth = integers.narrow(st.scope_saves.length)
+
+        const layer = specializeLayer({
+            src,
+            active: st.active,
+            pairs: res.pairs,
+            decl,
+            clones: st.clones,
+            memo_fn: st.memo_fn,
+            memo_sig: st.memo_sig,
+            memo_res: st.memo_res
+        })
+
+        if (scope == 1) {
+            st.scope_saves = st.scope_saves.push(st.active.length).value
+            st.ref_scope_saves = st.ref_scope_saves.push(st.active_refs.length).value
+        }
+
+        st.binding_events = st.binding_events.push({
+            call_idx: item,
+            capability: decl.capability,
+            scope_depth: depth,
+            args_text: decl.args_text
+        }).value
+
+        const has_pctx = (
+            - decl.pctx_path.is_not_null
+            - and res.expected_context_type.is_not_null
+        )
+
+        if (has_pctx) {
+            st.pctx_providers = st.pctx_providers.push({
+                call_idx: item,
+                identity: decl.pctx_path,
+                value_type: res.expected_context_type
             }).value
         }
+
+        st.active = st.active.push({
+            capability_norm: res.capability_norm,
+            pairs: layer.pairs
+        }).value
+
+        st.clones = layer.clones
+        st.memo_fn = layer.memo_fn
+        st.memo_sig = layer.memo_sig
+        st.memo_res = layer.memo_res
+
+        return
     }
 
-    const item_idx: u64 = item
+    const empty_ref_decls: RefProviderDecl[] = []
 
-    if (!src.call_rewritable[item_idx] || st.active.is_empty) {
-        return st
+    const handled_ref = stepRefProvider(
+        st,
+        item,
+        { scope, ref_decls: src.ref_decls ?? empty_ref_decls }
+    )
+
+    if (handled_ref) {
+        return
+    }
+
+    if (scope == 1) {
+        st.scope_saves = st.scope_saves.push(st.active.length).value
+        st.ref_scope_saves = st.ref_scope_saves.push(st.active_refs.length).value
+
+        return
+    }
+
+    if (!src.call_rewritable[item_idx]) {
+        return
     }
 
     const orig_id = src.call_fn_ids[item_idx]
+    const eff_refs = dedupActiveRefs(st.active_refs)
+    const empty_scoped: ScopedRefInfo[] = []
+    const scoped_refs = src.scoped_refs ?? empty_scoped
+    const is_root = src.is_root.or_false
+    const check_root_scoped = is_root && scoped_refs.is_not_empty
+
+    if (eff_refs.is_not_empty || check_root_scoped) {
+        const reachable = postOrder({
+            root_fn_id: orig_id,
+            stop_ids: [],
+            fn_externals: src.fn_externals,
+            fn_callee_starts: src.fn_callee_starts,
+            fn_callee_counts: src.fn_callee_counts,
+            fn_callee_ids: src.fn_callee_ids
+        })
+
+        const safety = checkRefCallSafety({
+            reachable,
+            eff_refs,
+            scoped_refs,
+            is_root,
+            cur_parallel_depth: st.cur_parallel_depth,
+            types: src.types,
+            fn_stores: src.fn_stores,
+            fn_inputs: src.fn_inputs,
+            fn_files: src.fn_files
+        })
+
+        if (!safety.ok) {
+            st.ok = false
+            st.error_call_idx = item
+            st.error_code = safety.error_code
+            st.error_message = safety.error_message
+
+            return
+        }
+    }
+
+    if (st.active.is_empty && eff_refs.is_empty) {
+        return
+    }
+
+    const no_str: string? = null
+    const no_const: PctxConstArg? = null
+    const no_u32: u32? = null
+    const ref_old_paths = eff_refs.map(r => r.ref_identity).value
+    const ref_new_paths = eff_refs.map(r => r.pctx_path).value
+    const ref_site_tag = buildRefSiteTag(eff_refs)
 
     const planned = planCapClones({
         callee_fn_id: orig_id,
@@ -69,40 +196,37 @@ export default function (in: Input): Output {
         fn_callee_starts: src.fn_callee_starts,
         fn_callee_counts: src.fn_callee_counts,
         fn_callee_ids: src.fn_callee_ids,
-        clones: st.clones,
-        memo_fn: st.memo_fn,
-        memo_sig: st.memo_sig,
-        memo_res: st.memo_res
+        fn_stores: src.fn_stores,
+        pctx_site_tag: no_str,
+        pctx_const: no_const,
+        pctx_rename: no_str,
+        pctx_call_idx: no_u32,
+        ref_site_tag,
+        ref_old_paths: eff_refs.is_not_empty ? ref_old_paths : null,
+        ref_new_paths: eff_refs.is_not_empty ? ref_new_paths : null,
+        clones: copy(st.clones),
+        memo_fn: copy(st.memo_fn),
+        memo_sig: copy(st.memo_sig),
+        memo_res: copy(st.memo_res)
     })
 
-    const next_rewrites = match {
-        planned.resolved_fn_id != orig_id => st.rewrites.push({
+    if (planned.resolved_fn_id != orig_id) {
+        st.rewrites = st.rewrites.push({
             call_idx: item,
             new_fn_id: planned.resolved_fn_id
-        }).value,
-        _ => st.rewrites
+        }).value
     }
 
-    return {
-        ...st,
-        clones: planned.clones,
-        rewrites: next_rewrites,
-        memo_fn: planned.memo_fn,
-        memo_sig: planned.memo_sig,
-        memo_res: planned.memo_res
-    }
+    st.clones = planned.clones
+    st.memo_fn = planned.memo_fn
+    st.memo_sig = planned.memo_sig
+    st.memo_res = planned.memo_res
 }
 
-function findDecl(
-    decls: CapProviderDecl[],
-    call_idx: u32
-): CapProviderDecl? {
+function findDecl(decls: CapProviderDecl[], call_idx: u32): CapProviderDecl? {
     const none_decl: CapProviderDecl? = null
 
-    return loop({
-        pos: 0,
-        found: none_decl
-    }, {
+    return loop({ pos: 0, found: none_decl }, {
         while: c => c.pos < decls.length && c.found.is_null,
         next: c => {
             if (decls[c.pos].call_idx == call_idx) {
@@ -112,5 +236,41 @@ function findDecl(
             c.pos += 1
         },
         return: c => c.found
+    })
+}
+
+function dedupActiveRefs(items: ActiveRefProvider[]): ActiveRefProvider[] {
+    const empty: ActiveRefProvider[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: c => c.pos < items.length,
+        next: c => {
+            const ar = items[c.pos]
+            const existing = c.out.findIndex(x => x.ref_identity == ar.ref_identity)
+
+            if (existing.is_not_null) {
+                c.out[existing] = ar
+            } else {
+                c.out = c.out.push(ar).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function buildRefSiteTag(eff_refs: ActiveRefProvider[]): string? {
+    if (eff_refs.is_empty) {
+        return null
+    }
+
+    return loop({ pos: 1, tag: `ref:${eff_refs[0].call_idx}` }, {
+        while: c => c.pos < eff_refs.length,
+        next: c => {
+            c.tag = `${c.tag};ref:${eff_refs[c.pos].call_idx}`
+            c.pos += 1
+        },
+        return: c => c.tag
     })
 }

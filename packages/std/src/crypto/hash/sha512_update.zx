@@ -5,10 +5,7 @@ import sha512PutByte from "./sha512_put_byte"
 
 import type { Block64, Digest64, Sha512Ctx } from "./model"
 
-export type Input = {
-    ctx: Sha512Ctx,
-    data: u8[]
-}
+export type Input = { ctx: Sha512Ctx, data: u8[] }
 
 export type Output = Sha512Ctx
 
@@ -32,26 +29,16 @@ export default function sha512Update(in: Input): Output {
         }
     }
 
-    const after_bulk = loop({
-        state: after_head.state,
-        pos: after_head.pos
-    }, {
+    const after_bulk = loop({ state: after_head.state, pos: after_head.pos }, {
         while: s => s.pos + 128 <= len,
         next: s => {
-            s.state = sha512Compress({
-                state: s.state,
-                block: loadBlock(data, s.pos)
-            })
+            s.state = sha512Compress({ state: s.state, block: loadBlock(data, s.pos) })
             s.pos += 128
         },
         return: s => s
     })
 
-    const tail = loop({
-        buf: after_head.buf,
-        used: after_head.used,
-        pos: after_bulk.pos
-    }, {
+    const tail = loop({ buf: after_head.buf, used: after_head.used, pos: after_bulk.pos }, {
         while: s => s.pos < len,
         next: s => {
             s.buf = sha512PutByte({
@@ -81,11 +68,7 @@ function fillHead(ctx: Sha512Ctx, data: u8[], start: u64): {
 } {
     const len = data.length
 
-    const filled = loop({
-        buf: ctx.buf,
-        used: ctx.used,
-        pos: start
-    }, {
+    const filled = loop({ buf: ctx.buf, used: ctx.used, pos: start }, {
         while: s => s.used < 128 && s.pos < len,
         next: s => {
             s.buf = sha512PutByte({
@@ -101,10 +84,7 @@ function fillHead(ctx: Sha512Ctx, data: u8[], start: u64): {
 
     if (filled.used == 128) {
         return {
-            state: sha512Compress({
-                state: ctx.state,
-                block: filled.buf
-            }),
+            state: sha512Compress({ state: ctx.state, block: filled.buf }),
             buf: zeroBlock(0),
             used: 0,
             pos: filled.pos

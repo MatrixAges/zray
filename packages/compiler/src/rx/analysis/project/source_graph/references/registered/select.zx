@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import { module_extension, selectSource } from "@/zx/modules/path"
+import { module_extension, selectSource } from "@zx_modules/path"
 
 import resolve from "../../resolve_source_path"
 
@@ -8,11 +8,7 @@ import type { Source } from "./model"
 
 export type Input = Source
 
-export type Output = {
-    path: string,
-    matched?: u64,
-    named: bool
-}
+export type Output = { path: string, matched?: u64, named: bool }
 
 export default function (in: Input): Output {
     const source = in
@@ -20,31 +16,21 @@ export default function (in: Input): Output {
     const { root, member_width, selection_index } = source
 
     if (root.is_null) {
-        return {
-            path: source.path,
-            matched: source.matched,
-            named: false
-        }
+        return { path: source.path, matched: source.matched, named: false }
     }
 
-    const absolute = resolve({
-        root,
-        path: source.path
-    })
+    const absolute = resolve({ root, path: source.path })
 
     const suffix = match {
         absolute.length < module_extension.length => absolute.length,
         _ => absolute.length - module_extension.length
     }
 
-    const indexed = source.store_start.is_null &&
-        bytes.startsWithText(absolute.bytes, suffix, module_extension)
+    const is_zx = bytes.startsWithText(absolute.bytes, suffix, module_extension)
+    const indexed = source.store_start.is_null && is_zx
 
     if (member_width.is_null && !indexed) {
-        return {
-            path: absolute,
-            named: false
-        }
+        return { path: absolute, named: false }
     }
 
     const selected = selectSource({

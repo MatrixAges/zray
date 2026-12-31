@@ -4,10 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Branch, Cursor } from "./collect"
 import type { Change } from "./model"
 
-export type Input = {
-    cursor: Cursor,
-    change: Change
-}
+export type Input = { cursor: Cursor, change: Change }
 
 export type Output = {
     branch: Branch,
@@ -35,25 +32,26 @@ export default function (in: Input): Output {
     const id = branch.id
 
     const subject: u32? = match {
-        table.kinds[id] == ExpressionKind.Match && branch.subject.is_null =>
-            decodeOptional(table.extra[table.lhs[id]]),
+        (
+            - table.kinds[id] == ExpressionKind.Match
+            - and branch.subject.is_null
+        ) => decodeOptional(table.extra[table.lhs[id]]),
         _ => null
     }
 
     const arm = change.branches[branch.index]
 
     return {
-        branch: {
-            ...branch,
-            sibling: arm.sibling
-        },
+        branch: { ...branch, sibling: arm.sibling },
         subject,
         scope: arm.scope,
         nested: arm.nested,
         change: {
             ...change,
             field: arm.field ?? change.field,
-            value: arm.value ?? change.value
+            value: arm.value ?? change.value,
+            extra_fields: arm.value.is_not_null ? arm.extra_fields : change.extra_fields,
+            extra_values: arm.value.is_not_null ? arm.extra_values : change.extra_values
         },
         condition: arm.condition,
         write: arm.value.is_not_null

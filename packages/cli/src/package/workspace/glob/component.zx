@@ -2,11 +2,7 @@ import { ascii_backslash, ascii_dot, ascii_null, ascii_slash } from "core/ascii/
 
 import type { Span as Output } from "./model"
 
-export type Input = {
-    text: string,
-    from: u64,
-    pattern: bool
-}
+export type Input = { text: string, from: u64, pattern: bool }
 
 export default function (in: Input): Output {
     const { text, pattern } = in
@@ -14,8 +10,10 @@ export default function (in: Input): Output {
     const start = loop(in.from, {
         while: i => {
             const byte = i < text.length ? text[i] : ascii_null
-            const separator =
-                byte == ascii_slash || (!pattern && byte == ascii_backslash)
+            const separator = (
+                - byte == ascii_slash
+                - or (!pattern && byte == ascii_backslash)
+            )
             const dot = pattern && byte == ascii_dot
             const boundary = i + 1 >= text.length || text[i + 1] == ascii_slash
 
@@ -37,8 +35,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        start,
-        end
-    }
+    return { start, end }
 }

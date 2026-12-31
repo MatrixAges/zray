@@ -9,11 +9,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        contracts: in,
-        index: 0,
-        types: empty
-    }, {
+    return loop({ contracts: in, index: 0, types: empty }, {
         while: current => current.index < current.contracts.expressions.length,
         next: current => {
             current.types =

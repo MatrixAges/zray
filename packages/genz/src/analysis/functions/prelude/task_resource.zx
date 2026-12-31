@@ -3,7 +3,7 @@ import integers from "std:integer"
 import { binding, identifier, object, text, variable } from "@/ast/context"
 import { constants } from "@/ast/declarations"
 import { appendValues } from "@/ast/fields"
-import { ExpressionsKind } from "@/printer/model"
+import { constant_temp_operand, ExpressionsKind } from "@/printer/model"
 
 import { allocator_name } from "../../construction"
 import { arena_name, io_name } from "../signature"
@@ -16,21 +16,11 @@ export default function (in: Input): Output {
     const task_type = in.source.task_type
 
     if (task_type.is_null) {
-        return {
-            ...in,
-            context.valid: false
-        }
+        return { ...in, context.valid: false }
     }
 
-    const child = allocatorCall({
-        state: in.context,
-        owner: arena_name.bytes
-    })
-
-    const io = identifier({
-        state: child.state,
-        name: io_name.bytes
-    })
+    const child = allocatorCall({ state: in.context, owner: arena_name.bytes })
+    const io = identifier({ state: child.state, name: io_name.bytes })
 
     const mutex = text({
         state: io.state,
@@ -40,29 +30,16 @@ export default function (in: Input): Output {
 
     const fields = appendValues({
         table: in.fields,
-        names: [
-            child_name.bytes,
-            io_name.bytes,
-            mutex_name.bytes
-        ],
-        values: [
-            child.id,
-            io.id,
-            mutex.id
-        ]
+        names: [child_name.bytes, io_name.bytes, mutex_name.bytes],
+        values: [child.id, io.id, mutex.id]
     })
 
-    const type_node = identifier({
-        state: mutex.state,
-        name: task_type_name.bytes
-    })
+    const type_node = identifier({ state: mutex.state, name: task_type_name.bytes })
 
     const value = object({
         state: type_node.state,
         type_expr: type_node.id,
-        first: integers.narrow(
-            in.source.bases.field_base + in.fields.name.length
-        ),
+        first: integers.narrow(in.source.bases.field_base + in.fields.name.length),
         count: integers.narrow(fields.name.length - in.fields.name.length)
     })
 
@@ -73,10 +50,7 @@ export default function (in: Input): Output {
         value: value.id
     })
 
-    const allocator = allocatorCall({
-        state: stored,
-        owner: task_name.bytes
-    })
+    const allocator = allocatorCall({ state: stored, owner: task_name.bytes })
 
     const declaration = constants({
         base: in.source.auxiliary_base,
@@ -89,6 +63,7 @@ export default function (in: Input): Output {
     })
 
     const context = binding({
+        synthetic: constant_temp_operand,
         state: allocator.state,
         name: allocator_name.bytes,
         value: allocator.id
@@ -96,10 +71,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: {
-            ...context,
-            valid: context.valid && declaration.valid
-        },
+        context: { ...context, valid: context.valid && declaration.valid },
         fields,
         declarations: declaration.table,
         uses_io: true

@@ -1,0 +1,313 @@
+import { max_u32 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { Definition } from "../model"
+import { func_escape, func_local } from "../placement_const"
+import { Use } from "../placement_observes"
+import storageFree from "../placement_storage_free"
+import { capSetLive } from "./iter_lanes"
+import isScalarStringSafeCall from "./scalar_call_safe"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as Placement } from "../placement_model"
+import type { Definitions } from "../plan"
+
+export type Input = { placement: Placement, live: u32[], uses: Use[] }
+
+export type Output = { live: u32[], block_scratch: bool[] }
+
+export default function (in: Input): Output {
+    const { source, order } = in.placement
+    const { expressions, types } = source
+    const { definitions, edges } = order.graph
+    const { repeated, time } = order.nodes
+
+    const n = expressions.kinds.length
+    const uses = in.uses
+
+    const prep = loop({
+        has_storage: Array.filled(n, false),
+        aliases: Array.filled(n, max_u32),
+        live: in.live,
+        owned: Array.filled(n, false),
+        any_escape: false,
+        row: 0
+    }, {
+        while: state => state.row < n,
+        next: state => {
+            const row = state.row
+            const row_type = expressions.types[row]
+
+            const active = match {
+                time[row] == max_u32 => false,
+                _ => !storageFree([types, row_type])
+            }
+
+            state.has_storage[row] = active
+
+            if (active) {
+                if (expressions.kinds[row] == ExpressionKind.Reference) {
+                    const binding: u64 = expressions.lhs[row]
+                    const dkind = definitions.kind[binding]
+
+                    if (dkind == Definition.Value || dkind == Definition.Part) {
+                        state.aliases[row] = definitions.value[binding]
+                    }
+                }
+
+                if (repeated[row] != func_local && state.live[row] == func_local) {
+                    state.live[row] = func_escape
+                }
+
+                if (
+                    - state.live[row] == func_escape
+                    - and isOwnedSeed(expressions, definitions, row)
+                ) {
+                    state.owned[row] = true
+                }
+            }
+
+            if (state.live[row] == func_escape) {
+                state.any_escape = true
+            }
+
+            state.row += 1
+        }
+    })
+
+    const has_storage = prep.has_storage
+    const aliases = prep.aliases
+
+    if (!prep.any_escape) {
+        return capSetLive({ placement: in.placement, live: prep.live, block_scratch: [] })
+    }
+
+    const empty_u8: u8[] = []
+    const zero_u8: u8 = 0
+
+    return loop({
+        live: prep.live,
+        owned: prep.owned,
+        block: Array.filled(n, false),
+        call_safe: empty_u8,
+        changed: true
+    }, {
+        while: state => state.changed,
+        next: state => {
+            const pass = loop({
+                live: state.live,
+                owned: state.owned,
+                block: state.block,
+                call_safe: state.call_safe,
+                row: 0,
+                edge: 0,
+                changed: false
+            }, {
+                while: cur => cur.row < n || cur.edge < uses.length,
+                next: cur => {
+                    if (cur.row < n) {
+                        const row = cur.row
+                        const alias = aliases[row]
+
+                        if (alias != max_u32) {
+                            const alias_u64: u64 = alias
+
+                            const propagate_owned = (
+                                - has_storage[row]
+                                - and cur.owned[alias_u64]
+                                - and !cur.owned[row]
+                            )
+
+                            if (propagate_owned) {
+                                cur.owned[row] = true
+                                cur.changed = true
+                            }
+
+                            if (cur.live[row] == func_escape && has_storage[alias_u64]) {
+                                if (cur.live[alias_u64] != func_escape) {
+                                    cur.live[alias_u64] = func_escape
+                                    cur.changed = true
+                                }
+
+                                if (!cur.owned[alias_u64]) {
+                                    if (
+                                        isOwnedSeed(
+                                            expressions,
+                                            definitions,
+                                            alias_u64
+                                        )
+                                    ) {
+                                        cur.owned[alias_u64] = true
+                                        cur.changed = true
+                                    }
+                                }
+                            }
+                        }
+
+                        cur.row += 1
+                    } else {
+                        const pos = cur.edge
+                        const parent = edges.parent[pos]
+
+                        if (parent != max_u32) {
+                            const p: u64 = parent
+                            const c: u64 = edges.child[pos]
+                            const use = uses[pos]
+
+                            if (cur.owned[c] && has_storage[c]) {
+                                const pkind = expressions.kinds[p]
+                                const is_call = pkind == ExpressionKind.Call
+                                const call_needs_block = has_storage[p] || use != Use.Read
+
+                                const call_escaped = (
+                                    - has_storage[p]
+                                    - and cur.live[p] == func_escape
+                                    - and cur.owned[p]
+                                )
+
+                                const need_call_check = (
+                                    - is_call
+                                    - and call_needs_block
+                                    - and !call_escaped
+                                    - and !cur.block[p]
+                                )
+
+                                if (need_call_check) {
+                                    const cached: u8 = match {
+                                        p < cur.call_safe.length => cur.call_safe[p],
+                                        _ => 0
+                                    }
+
+                                    if (cached.is_zero) {
+                                        if (cur.call_safe.is_empty) {
+                                            cur.call_safe = Array.filled(n, zero_u8)
+                                        }
+
+                                        const is_safe = isScalarStringSafeCall({
+                                            source,
+                                            row: p
+                                        })
+
+                                        cur.call_safe[p] = is_safe ? 1 : 2
+                                    }
+                                }
+
+                                const call_blocks = (
+                                    - need_call_check
+                                    - and cur.call_safe[p] != 1
+                                )
+                                const list_blocks = (
+                                    - pkind == ExpressionKind.ListOperation
+                                    - and use == Use.Borrow
+                                )
+                                const blocks_parent = call_blocks || list_blocks
+
+                                if (blocks_parent) {
+                                    if (!cur.block[p]) {
+                                        cur.block[p] = true
+                                        cur.changed = true
+                                    }
+
+                                    if (has_storage[p]) {
+                                        if (cur.live[p] != func_escape) {
+                                            cur.live[p] = func_escape
+                                            cur.changed = true
+                                        }
+
+                                        if (!cur.owned[p]) {
+                                            cur.owned[p] = true
+                                            cur.changed = true
+                                        }
+                                    }
+                                } else if (use != Use.Read && has_storage[p]) {
+                                    if (!cur.owned[p]) {
+                                        cur.owned[p] = true
+                                        cur.changed = true
+                                    }
+
+                                    if (
+                                        - pkind == ExpressionKind.Iteration
+                                        - and cur.live[p] != func_escape
+                                    ) {
+                                        cur.live[p] = func_escape
+                                        cur.changed = true
+                                    }
+                                }
+                            }
+
+                            const borrow_escapes = (
+                                - cur.live[p] == func_escape
+                                - and use == Use.Borrow
+                                - and has_storage[c]
+                            )
+
+                            if (borrow_escapes) {
+                                if (cur.live[c] != func_escape) {
+                                    cur.live[c] = func_escape
+                                    cur.changed = true
+                                }
+
+                                if (
+                                    - !cur.owned[c]
+                                    - and isOwnedSeed(expressions, definitions, c)
+                                ) {
+                                    cur.owned[c] = true
+                                    cur.changed = true
+                                }
+                            }
+                        }
+
+                        cur.edge += 1
+                    }
+                }
+            })
+
+            state.live = pass.live
+            state.owned = pass.owned
+            state.block = pass.block
+            state.call_safe = pass.call_safe
+            state.changed = pass.changed
+        },
+        return: state => capSetLive({
+            placement: in.placement,
+            live: state.live,
+            block_scratch: state.block
+        })
+    })
+}
+
+function isOwnedSeed(expressions: Expressions, definitions: Definitions, row: u64): bool {
+    const kind = expressions.kinds[row]
+
+    if (kind == ExpressionKind.Reference) {
+        const binding: u64 = expressions.lhs[row]
+        const dkind = definitions.kind[binding]
+
+        return dkind == Definition.Carried || dkind == Definition.Unknown
+    }
+
+    return match kind {
+        ExpressionKind.Call => true,
+        ExpressionKind.Transform => true,
+        ExpressionKind.ListOperation => true,
+        ExpressionKind.List => expressions.rhs[row].is_not_zero,
+        ExpressionKind.Template => true,
+        ExpressionKind.Iteration => true,
+        ExpressionKind.Unary => match decodeUnaryOperator(expressions.rhs[row]) {
+            UnaryOperator.Copy => true,
+            UnaryOperator.ArrayWithCapacity => true,
+            UnaryOperator.MapKeys => true,
+            UnaryOperator.SetValues => true,
+            _ => false
+        },
+        ExpressionKind.Binary =>
+            decodeBinaryOperator(expressions.rhs[row]) == BinaryOperator.ArrayFilled,
+        _ => false
+    }
+}

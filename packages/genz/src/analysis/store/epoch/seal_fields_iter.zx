@@ -38,10 +38,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const info_id = identifier({
-        state: in.context,
-        name: "info"
-    })
+    const info_id = identifier({ state: in.context, name: "info" })
 
     const f_names = field({
         state: info_id.state,
@@ -55,11 +52,7 @@ export default function (in: Input): Output {
         name: "field_types"
     })
 
-    const f_len = field({
-        state: f_types.state,
-        target: f_names.id,
-        name: "len"
-    })
+    const f_len = field({ state: f_types.state, target: f_names.id, name: "len" })
 
     const lt_len = binary({
         state: f_len.state,
@@ -68,74 +61,34 @@ export default function (in: Input): Output {
         right: f_len.id
     })
 
-    const ct_lt = comptime({
-        state: lt_len.state,
-        value: lt_len.id
-    })
+    const ct_lt = comptime({ state: lt_len.state, value: lt_len.id })
 
-    const sub_fn = subscript({
-        state: ct_lt.state,
-        target: f_names.id,
-        index: in.idx_id
-    })
+    const sub_fn = subscript({ state: ct_lt.state, target: f_names.id, index: in.idx_id })
 
-    const ct_fn = comptime({
-        state: sub_fn.state,
-        value: sub_fn.id
-    })
+    const ct_fn = comptime({ state: sub_fn.state, value: sub_fn.id })
 
-    const sub_ft = subscript({
-        state: ct_fn.state,
-        target: f_types.id,
-        index: in.idx_id
-    })
+    const sub_ft = subscript({ state: ct_fn.state, target: f_types.id, index: in.idx_id })
 
-    const ct_ft = comptime({
-        state: sub_ft.state,
-        value: sub_ft.id
-    })
+    const ct_ft = comptime({ state: sub_ft.state, value: sub_ft.id })
 
-    const f_name = identifier({
-        state: ct_ft.state,
-        name: "f_name"
-    })
+    const f_name = identifier({ state: ct_ft.state, name: "f_name" })
+    const f_type = identifier({ state: f_name.state, name: "f_type" })
 
-    const f_type = identifier({
-        state: f_name.state,
-        name: "f_type"
-    })
-
-    const val_deref = dereference({
-        state: f_type.state,
-        value: in.val_id
-    })
+    const val_deref = dereference({ state: f_type.state, value: in.val_id })
 
     const val_fld = builtin({
         state: val_deref.state,
         name: Builtin.Field,
-        arguments: [
-            val_deref.id,
-            f_name.id
-        ]
+        arguments: [val_deref.id, f_name.id]
     })
 
-    const fld_addr = address({
-        state: val_fld.state,
-        value: val_fld.id
-    })
-
-    const seal_fn = identifier({
-        state: fld_addr.state,
-        name: seal_published_name.bytes
-    })
+    const fld_addr = address({ state: val_fld.state, value: val_fld.id })
+    const seal_fn = identifier({ state: fld_addr.state, name: seal_published_name.bytes })
 
     const call_seal = call({
         state: seal_fn.state,
         callee: seal_fn.id,
-        arguments: [
-            f_type.id,
-            fld_addr.id
-        ],
+        arguments: [f_type.id, fld_addr.id],
         fallible: false
     })
 

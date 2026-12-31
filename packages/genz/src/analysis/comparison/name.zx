@@ -28,20 +28,13 @@ import {
 import { integer } from "../../printer/text"
 import { comparison_prefix } from "./const"
 
-export type Input = {
-    type_id: u32,
-    scalar: u32,
-    named: bool
-}
+export type Input = { type_id: u32, scalar: u32, named: bool }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
     if (!in.named) {
-        return integer({
-            output: copy(comparison_prefix.bytes),
-            value: in.type_id
-        })
+        return integer({ output: copy(comparison_prefix.bytes), value: in.type_id })
     }
 
     const scalar = match in.scalar {

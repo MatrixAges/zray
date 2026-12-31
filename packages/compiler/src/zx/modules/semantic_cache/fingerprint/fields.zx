@@ -7,10 +7,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const parts: u8[][] = []
 
-    const collected = loop({
-        index: 0,
-        parts
-    }, {
+    const collected = loop({ index: 0, parts }, {
         while: state => state.index < in.length,
         next: state => {
             const field = in[state.index].bytes

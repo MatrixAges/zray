@@ -30,8 +30,10 @@ export default function (in: Input): Output {
 
     const suffix = entry.length - width
 
-    const source = bytes.startsWithText(entry, suffix, module_extension) ||
-        bytes.startsWithText(entry, suffix, rx_extension)
+    const source = (
+        - bytes.startsWithText(entry, suffix, module_extension)
+        - or bytes.startsWithText(entry, suffix, rx_extension)
+    )
 
     return source ? PackageShape.Source : PackageShape.InvalidSource
 }

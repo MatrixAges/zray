@@ -21,28 +21,15 @@ export default function (in: Input): Output {
 
     if (in.local.step.is_zero) {
         if (program.body.expressions.types[condition] != scalar_bool) {
-            return {
-                state: in.state,
-                local: in.local,
-                next: StepNext.Done(false)
-            }
+            return { state: in.state, local: in.local, next: StepNext.Done(false) }
         }
 
         return {
             state: in.state,
-            local: {
-                ...in.local,
-                step: 1
-            },
+            local: { ...in.local, step: 1 },
             next: StepNext.Visit({
-                node: {
-                    kind: NodeKind.Expression,
-                    id: condition
-                },
-                context: {
-                    depth: 0,
-                    flags: 0
-                }
+                node: { kind: NodeKind.Expression, id: condition },
+                context: { depth: 0, flags: 0 }
             })
         }
     }
@@ -59,10 +46,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                activity: in.state.activity,
-                refinement: yes_refinement
-            },
+            state: { activity: in.state.activity, refinement: yes_refinement },
             local: {
                 step: 2,
                 activity_mark: in.local.activity_mark,
@@ -70,24 +54,15 @@ export default function (in: Input): Output {
                 captures_mark
             },
             next: StepNext.Visit({
-                node: {
-                    kind: NodeKind.Block,
-                    id: yes_block
-                },
-                context: {
-                    depth: in.walk_context.depth + 1,
-                    flags: 0
-                }
+                node: { kind: NodeKind.Block, id: yes_block },
+                context: { depth: in.walk_context.depth + 1, flags: 0 }
             })
         }
     }
 
     const restored_facts = restoreFacts({
         facts: in.state.refinement.facts,
-        mark: {
-            nonnull: in.local.nonnull_mark,
-            captures: in.local.captures_mark
-        }
+        mark: { nonnull: in.local.nonnull_mark, captures: in.local.captures_mark }
     })
 
     const restored_refinement: Refinement = {
@@ -104,23 +79,11 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                activity: in.state.activity,
-                refinement: no_refinement
-            },
-            local: {
-                ...in.local,
-                step: 3
-            },
+            state: { activity: in.state.activity, refinement: no_refinement },
+            local: { ...in.local, step: 3 },
             next: StepNext.Visit({
-                node: {
-                    kind: NodeKind.Block,
-                    id: no_block
-                },
-                context: {
-                    depth: in.walk_context.depth + 1,
-                    flags: 0
-                }
+                node: { kind: NodeKind.Block, id: no_block },
+                context: { depth: in.walk_context.depth + 1, flags: 0 }
             })
         }
     }
@@ -146,10 +109,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        state: {
-            activity: in.state.activity,
-            refinement: after_no
-        },
+        state: { activity: in.state.activity, refinement: after_no },
         local: in.local,
         next: StepNext.Done(true)
     }

@@ -1,0 +1,19 @@
+import { Action } from "./model"
+import request from "./request"
+
+import type { Body } from "./model"
+
+export type Input = Body
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const statement = in.expression.source.blocks.statements[in.statement]
+
+    return request({
+        body: in,
+        node: statement.first,
+        expected: null,
+        action: Action.MutWriteTarget
+    })
+}

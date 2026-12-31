@@ -5,22 +5,17 @@ import finishComponent from "./finish_component"
 
 import type { Components, Workspace } from "./model"
 
-export type Input = {
-    callees: u32[][],
-    state: Workspace
-}
+export type Input = { callees: u32[][], state: Workspace }
 
 export type Output = Components
 
 export default function (in: Input): Output {
-    const result = loop({
-        callees: in.callees,
-        state: in.state,
-        root: 0
-    }, {
+    const result = loop({ callees: in.callees, state: in.state, root: 0 }, {
         while: current =>
-            current.root < current.callees.length ||
-            current.state.frame_count.is_not_zero,
+            (
+                - current.root < current.callees.length
+                - or current.state.frame_count.is_not_zero
+            ),
         next: current => {
             if (current.state.frame_count.is_zero) {
                 if (current.state.order[current.root] == max_u32) {
@@ -31,9 +26,7 @@ export default function (in: Input): Output {
                     current.state.ordinal += 1
                     current.state.on_stack[current.root] = true
                     current.state.stack[current.state.stack_count] =
-                        integers.narrow(
-                            current.root
-                        )
+                        integers.narrow(current.root)
                     current.state.starts[frame] = current.state.stack_count
                     current.state.stack_count += 1
                     current.state.nodes[frame] = integers.narrow(current.root)
@@ -67,8 +60,8 @@ export default function (in: Input): Output {
                         current.state.children[frame] = 0
                         current.state.frame_count += 1
                     } else if (
-                        current.state.on_stack[target] &&
-                            current.state.order[target] < current.state.low[node]
+                        - current.state.on_stack[target]
+                        - and current.state.order[target] < current.state.low[node]
                     ) {
                         current.state.low[node] = current.state.order[target]
                     }
@@ -89,10 +82,7 @@ export default function (in: Input): Output {
                     }
 
                     if (current.state.low[node] == current.state.order[node]) {
-                        current.state = finishComponent({
-                            state: current.state,
-                            start
-                        })
+                        current.state = finishComponent({ state: current.state, start })
                     }
                 }
             }

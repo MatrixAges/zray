@@ -38,9 +38,7 @@
             />
 
             <Return
-                value={Result.Response.RxCaptureMixedObservations(
-                    $ctx.capture
-                )}
+                value={Result.Response.RxCaptureMixedObservations($ctx.capture)}
             />
         </Case>
 
@@ -80,9 +78,7 @@
             />
 
             <Return
-                value={Result.Response.RxMixedImportBindings(
-                    $ctx.collect_batch
-                )}
+                value={Result.Response.RxMixedImportBindings($ctx.collect_batch)}
             />
         </Case>
 
@@ -102,9 +98,7 @@
             />
 
             <Return
-                value={Result.Response.RxCompileMixedZx({
-                    value: $ctx.authorize_setter
-                })}
+                value={Result.Response.RxCompileMixedZx({ value: $ctx.authorize_setter })}
             />
         </Case>
 
@@ -158,10 +152,10 @@
         </Case>
 
         <Case value={Facade.Request.RxScanFlowContexts}>
-            <Call fn="../context/scan_flow" in={$in.RxScanFlowContexts} />
+            <Call fn="../context.scanFlow" in={$in.RxScanFlowContexts} />
 
             <Return
-                value={Result.Response.RxScanFlowContexts($ctx.scan_flow)}
+                value={Result.Response.RxScanFlowContexts($ctx.scanFlow)}
             />
         </Case>
 
@@ -172,22 +166,18 @@
             />
 
             <Return
-                value={Result.Response.RxBuildWrappedArgIr(
-                    $ctx.wrap_arg_op
-                )}
+                value={Result.Response.RxBuildWrappedArgIr($ctx.wrap_arg_op)}
             />
         </Case>
 
         <Case value={Facade.Request.RxResolveProvider}>
             <Call
-                fn="../context/resolve_provider"
+                fn="../context.resolveProvider"
                 in={$in.RxResolveProvider}
             />
 
             <Return
-                value={Result.Response.RxResolveProvider(
-                    $ctx.resolve_provider
-                )}
+                value={Result.Response.RxResolveProvider($ctx.resolveProvider)}
             />
         </Case>
 
@@ -204,27 +194,23 @@
 
         <Case value={Facade.Request.RxResolveStateRoots}>
             <Call
-                fn="../context/resolve_state_roots"
+                fn="../context.resolveStateRoots"
                 in={$in.RxResolveStateRoots}
             />
 
             <Return
-                value={Result.Response.RxResolveStateRoots(
-                    $ctx.resolve_state_roots
-                )}
+                value={Result.Response.RxResolveStateRoots($ctx.resolveStateRoots)}
             />
         </Case>
 
         <Case value={Facade.Request.RxResolveStateProvider}>
             <Call
-                fn="../context/resolve_state_provider"
+                fn="../context.resolveStateProvider"
                 in={$in.RxResolveStateProvider}
             />
 
             <Return
-                value={Result.Response.RxResolveStateProvider(
-                    $ctx.resolve_state_provider
-                )}
+                value={Result.Response.RxResolveStateProvider($ctx.resolveStateProvider)}
             />
         </Case>
 
@@ -239,27 +225,23 @@
 
         <Case value={Facade.Request.RxPlanRootRewrite}>
             <Call
-                fn="../context/plan_root_rewrite"
+                fn="../context.planRootRewrite"
                 in={$in.RxPlanRootRewrite}
             />
 
             <Return
-                value={Result.Response.RxPlanRootRewrite(
-                    $ctx.plan_root_rewrite
-                )}
+                value={Result.Response.RxPlanRootRewrite($ctx.planRootRewrite)}
             />
         </Case>
 
         <Case value={Facade.Request.RxCheckParallelRoots}>
             <Call
-                fn="../context/check_parallel_roots"
+                fn="../context.checkParallelRoots"
                 in={$in.RxCheckParallelRoots}
             />
 
             <Return
-                value={Result.Response.RxCheckParallelRoots(
-                    $ctx.check_parallel_roots
-                )}
+                value={Result.Response.RxCheckParallelRoots($ctx.checkParallelRoots)}
             />
         </Case>
 
@@ -270,6 +252,17 @@
             />
 
             <Return value={Result.Response.RxCheckLocalInit($ctx.check)} />
+        </Case>
+
+        <Case value={Facade.Request.RxExpectedCapContexts}>
+            <Call
+                fn="../context.expectedContextTypes"
+                in={$in.RxExpectedCapContexts}
+            />
+
+            <Return
+                value={Result.Response.RxExpectedCapContexts($ctx.expectedContextTypes)}
+            />
         </Case>
 
         <Default>

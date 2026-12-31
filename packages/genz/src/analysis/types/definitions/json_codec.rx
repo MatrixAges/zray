@@ -1,0 +1,21 @@
+<Module>
+    <Type from="../../json_codec" as="Codec" />
+    <Type from="bundle_model" as="Bundle" />
+
+    <Args in={Bundle.JsonCodecLayout} out={Codec.Output?} />
+
+    <Call
+        fn="../../json_codec.scan"
+        in={{ types: $in.source.types, growth_scan: $in.growth_scan }}
+    />
+
+    <If on={!$ctx.scan.active}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="json_codec_origin" in={{ ...$in, pre_scan: $ctx.scan }} />
+
+    <Call fn="../../json_codec.build" />
+
+    <Return value={$ctx.build} />
+</Module>

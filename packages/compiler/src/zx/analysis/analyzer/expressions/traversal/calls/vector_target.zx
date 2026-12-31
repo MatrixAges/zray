@@ -3,7 +3,7 @@ import { scalar_bool, scalar_f64, scalar_u8 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { payload } from "@/zx/analysis/analyzer/types"
+import { payload } from "^analyzer/types"
 
 import { Action, Phase } from "../model"
 
@@ -61,22 +61,19 @@ export default function (in: Input): Output {
 
     const receiver = work.state.local.expressions.types[work.value]
 
-    const hint = payload({
-        types: work.state.types,
-        expected: in.frame.expected
-    })
+    const hint = payload({ types: work.state.types, expected: in.frame.expected })
 
     const output = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: hint.or_zero
     })
 
     const expected: u32? = match {
         !select => receiver,
-        output.kind == Kind.Vector && output.second == in.target.second => hint,
+        (
+            - output.kind == Kind.Vector
+            - and output.second == in.target.second
+        ) => hint,
         _ => null
     }
 

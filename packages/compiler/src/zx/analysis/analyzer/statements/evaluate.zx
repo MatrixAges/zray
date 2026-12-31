@@ -3,7 +3,8 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { coerce } from "../expressions"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 import type { Blocks } from "./blocks"
 
@@ -14,19 +15,14 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    blocks: Blocks
-}
+export type Output = { state: Prepared, blocks: Blocks }
 
 export default function (in: Input): Output {
+    const is_iteration = isDiscardedIteration(in.state.local.expressions, in.value)
+
     const result =
         match {
-            in.state.local.expressions.kinds[in.value] ==
-                ExpressionKind.Iteration => {
-                    state: in.state,
-                    value: in.value
-                },
+            is_iteration => { state: in.state, value: in.value },
             _ => coerce({
                 state: in.state,
                 value: in.value,
@@ -40,12 +36,25 @@ export default function (in: Input): Output {
         blocks: match {
             result.state.diagnostic.message.is_empty => {
                 ...in.blocks,
-                pending: append({
-                    table: in.blocks.pending,
-                    value: result.value
-                })
+                pending: append({ table: in.blocks.pending, value: result.value })
             },
             _ => in.blocks
         }
     }
+}
+
+function isDiscardedIteration(expressions: Expressions, value: u32): bool {
+    const kind = expressions.kinds[value]
+
+    if (kind == ExpressionKind.Iteration) {
+        return true
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        const inner = expressions.extra[expressions.lhs[value]]
+
+        return expressions.kinds[inner] == ExpressionKind.Iteration
+    }
+
+    return false
 }

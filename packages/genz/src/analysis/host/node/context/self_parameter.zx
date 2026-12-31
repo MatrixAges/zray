@@ -4,27 +4,12 @@ import { self_type } from "./const"
 
 import type { AstState as Input, AstState as State } from "../../tree"
 
-export type Output = {
-    state: State,
-    id: u32
-}
+export type Output = { state: State, id: u32 }
 
 export default function (in: Input): Output {
-    const target = path({
-        state: in.context,
-        path: [self_type]
-    })
+    const target = path({ state: in.context, path: [self_type] })
 
-    const result = pointer({
-        state: target.state,
-        value: target.id
-    })
+    const result = pointer({ state: target.state, value: target.id })
 
-    return {
-        state: {
-            ...in,
-            context: result.state
-        },
-        id: result.id
-    }
+    return { state: { ...in, context: result.state }, id: result.id }
 }

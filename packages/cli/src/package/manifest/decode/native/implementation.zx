@@ -12,10 +12,7 @@ import type { Diagnostic, Input as Value } from "../value"
 
 export type Input = Value
 
-export type State = ExternalImplementation & {
-    index: u64,
-    problem?: Diagnostic
-}
+export type State = ExternalImplementation & { index: u64, problem?: Diagnostic }
 
 export type Output = [ExternalImplementation?, Diagnostic?]
 
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
                 document,
                 id: pairs[state.index + 1]
             })
-            const value = {
-                document,
-                node: item
-            }
+            const value = { document, node: item }
             const selected = field({
                 mapping: Mapping.Implementation,
                 key: (key.scalar ?? empty_text)
@@ -99,18 +93,12 @@ export default function (in: Input): Output {
                     state.concurrent = parsed
                     state.problem = field_issue
                 case Field.Errors:
-                    const [parsed, field_issue] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, field_issue] = strings({ ...value, workspace: false })
 
                     state.errors = parsed
                     state.problem = field_issue
                 default:
-                    state.problem = issue([
-                        key,
-                        unknown_implementation_field
-                    ])
+                    state.problem = issue([key, unknown_implementation_field])
             }
 
             state.index += mapping_size
@@ -118,21 +106,12 @@ export default function (in: Input): Output {
     })
 
     if (data.problem.is_not_null) {
-        return [
-            null,
-            data.problem
-        ]
+        return [null, data.problem]
     }
 
     if (data.module == empty_text || data.member == empty_text) {
-        return [
-            null,
-            null
-        ]
+        return [null, null]
     }
 
-    return [
-        data.omit("index", "problem"),
-        null
-    ]
+    return [data.omit("index", "problem"), null]
 }

@@ -1,4 +1,4 @@
-import { mark } from "@/zx/ir/canonical/refinement/facts"
+import { mark } from "@zx_ir/canonical/refinement/facts"
 
 import { Phase } from "./model"
 
@@ -7,11 +7,7 @@ import type { Functions } from "../../functions"
 import type { Request } from "../request"
 import type { Work } from "./model"
 
-export type Input = {
-    request: Request,
-    imports: FunctionImports,
-    functions: Functions
-}
+export type Input = { request: Request, imports: FunctionImports, functions: Functions }
 
 export type Output = Work
 
@@ -22,6 +18,7 @@ export default function (in: Input): Output {
         imports: in.imports,
         functions: in.functions,
         fn_files: [],
+        fn_symbols: [],
         extra_functions: null,
         native_modules: {
             identities: [],
@@ -39,14 +36,7 @@ export default function (in: Input): Output {
         gen_modules: [],
         current_module: null,
         root_module: null,
-        scopes: {
-            bindings: {
-                symbols: [],
-                values: [],
-                borrows: []
-            },
-            frames: []
-        },
+        scopes: { bindings: { symbols: [], values: [], borrows: [] }, frames: [] },
         context: {
             active: in.request.state.local.active.length,
             floor: in.request.state.local.scope_floor,
@@ -65,8 +55,12 @@ export default function (in: Input): Output {
             conditionals: [],
             selections: [],
             sequences: [],
+            sequence_values: [],
             maps: [],
             objects: [],
+            object_entry_names: [],
+            object_entry_values: [],
+            object_evaluations: [],
             imported: [],
             methods: [],
             vectors: [],
@@ -83,7 +77,9 @@ export default function (in: Input): Output {
             cursor_calls: [],
             walks: [],
             statements: [],
+            mut_binds: [],
             updates: [],
+            pending_fields: [],
             branches: [],
             switches: [],
             asynchronous: [],

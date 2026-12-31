@@ -1,9 +1,6 @@
 import lowerBound from "./lower_bound"
 
-export type Input = {
-    items: u16[],
-    value: u16
-}
+export type Input = { items: u16[], value: u16 }
 
 export type Output = u16[]
 
@@ -21,8 +18,5 @@ export default function arrayRemove(in: Input): Output {
     const out: u16[] = Array.withCapacity(in.items.length - 1)
     const prefix = out.appendSliceAssumeCapacity(in.items.slice(0, idx))
 
-    return prefix.appendSliceAssumeCapacity(in.items.slice(
-        idx + 1,
-        in.items.length
-    ))
+    return prefix.appendSliceAssumeCapacity(in.items.slice(idx + 1, in.items.length))
 }

@@ -1,0 +1,20 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = string[]
+
+export default function genMapKeys(in: Input): Output {
+    const out: string[] = Array.withCapacity(in)
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < in,
+        next: s => {
+            const h = mix(s.i +% 777) & 65535
+
+            s.out = s.out.appendAssumeCapacity(`k_${s.i}_${h}`)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

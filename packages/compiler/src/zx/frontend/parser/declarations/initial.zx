@@ -14,11 +14,13 @@ export default function (in: Input): Output {
     const declarations: Declaration[] = []
     const members: Span[] = []
     const member_types: u64?[] = []
+    const type_params: Span[] = []
 
     return {
         declarations,
         members,
         member_types,
+        type_params,
         types: typeInitial(in),
         control: {
             phase: Phase.Start,
@@ -29,26 +31,22 @@ export default function (in: Input): Output {
                 kind: Kind.Eof,
                 word: Keyword.Root,
                 symbol: Symbol.None,
-                span: {
-                    start: 0,
-                    end: 0
-                },
+                span: { start: 0, end: 0 },
                 line_break: false,
                 dollar: false
             },
             opening: 0,
             opening_index: 0,
             last_end: 0,
-            name: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
             enumeration: false,
             capability: false,
             hook: false,
             c_extern: false,
             first: 0,
             count: 0,
+            type_param_first: 0,
+            type_param_count: 0,
             type_diagnostic: false,
             diagnostic: {
                 code: "",

@@ -76,26 +76,26 @@ export default function (in: Input): Output {
     const empty = emptyObject(nil.state)
     const acq = text({ state: empty.state, kind: K.EnumLiteral, value: "acquire" })
 
-    const arena_t = standardField(
-        { state: acq.state, path: [heap_name, arena_allocator_name] }
-    )
+    const arena_t = standardField({
+        state: acq.state,
+        path: [heap_name, arena_allocator_name]
+    })
 
     const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
 
-    const root_t = identifier(
-        { state: arena_ptr.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: arena_ptr.state,
+        name: published_root_type_name.bytes
+    })
 
-    const ca_t = identifier(
-        { state: root_t.state, name: counting_allocator_name.bytes }
-    )
-
+    const ca_t = identifier({ state: root_t.state, name: counting_allocator_name.bytes })
     const map_t = identifier({ state: ca_t.state, name: ptr_forward_map_name.bytes })
     const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
 
-    const s_ret = fallibleType(
-        { state: { ...in, context: stats_t.state }, payload: in.unit }
-    )
+    const s_ret = fallibleType({
+        state: { ...in, context: stats_t.state },
+        payload: in.unit
+    })
 
     const r_id = identifier({ state: s_ret.state.context, name: "r" })
     const scr_id = identifier({ state: r_id.state, name: "scratch" })

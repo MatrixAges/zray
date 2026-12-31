@@ -1,0 +1,102 @@
+import simd from "std:simd"
+
+import { window_mask, window_size } from "../../const"
+import {
+    hash3_shift,
+    hash3_size,
+    hash_long_mult,
+    hash_long_shift,
+    hash_long_size,
+    hash_mult,
+    hash_shift,
+    hash_size,
+    none_u32
+} from "../const"
+import maybeRebase from "./rebase"
+
+export type SpanArgs = {
+    src: u8[],
+    start: u64,
+    end: u64,
+    base_pos: u64,
+    update_short: bool,
+    can_rebase: bool
+}
+
+export default function insertSpan(
+    mut head: u32[],
+    mut head_long: u32[],
+    mut head3: u32[],
+    mut prev: u16[],
+    args: SpanArgs
+): u64 {
+    const short_tables = head.length < hash_size || head3.length < hash3_size
+
+    if (short_tables || head_long.length < hash_long_size) {
+        return args.base_pos
+    }
+
+    if (prev.length < window_size) {
+        return args.base_pos
+    }
+
+    const win32 = window_size.trunc_u32
+
+    return loop({
+        pos: args.start,
+        base_pos: args.base_pos,
+        head,
+        head_long,
+        head3,
+        prev
+    }, {
+        while: s => s.pos < args.end && s.pos + 4 <= args.src.length,
+        next: s => {
+            if (args.can_rebase) {
+                const rb = maybeRebase({
+                    pos: s.pos,
+                    base_pos: s.base_pos,
+                    head: s.head,
+                    head_long: s.head_long,
+                    head3: s.head3
+                })
+
+                s.base_pos = rb.base_pos
+                s.head = rb.head
+                s.head_long = rb.head_long
+                s.head3 = rb.head3
+            }
+
+            const rel_pos = (s.pos - s.base_pos).trunc_u32
+            const v4 = simd.loadU32Le(args.src, s.pos)
+            const hash: u64 = (v4 *% hash_mult) >> hash_shift
+            const h = hash & (hash_size - 1)
+            const old_head = s.head[h]
+            const has_prev = old_head != none_u32 && rel_pos - old_head <= win32
+            const delta = has_prev ? (rel_pos - old_head).trunc_u16 : 0
+
+            if (s.pos + 8 <= args.src.length) {
+                const v6 = simd.loadU64Le(args.src, s.pos) & 0xffffffffffff
+                const key = (v6 *% hash_long_mult) >> hash_long_shift
+
+                s.head_long[key] = rel_pos
+            }
+
+            if (args.update_short) {
+                const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
+
+                s.head3[h3] = rel_pos
+            }
+
+            s.prev[s.pos & window_mask] = delta
+            s.head[h] = rel_pos
+
+            if (s.pos == args.start + 1 && args.end - args.start > 6) {
+                s.pos = args.end - 3
+            } else {
+                s.pos += 1
+            }
+        },
+        return: s => s.base_pos
+    })
+}

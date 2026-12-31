@@ -1,0 +1,29 @@
+import strings from "std:string"
+
+import { tokenEnd } from "../profile"
+
+import type { Token } from "./model"
+
+export type Input = string
+
+export type Output = Token[]
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+    const items: Token[] = []
+
+    return loop({ i: 0, items }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const start = s.i
+            const end = tokenEnd({ raw, start })
+            const text = in.slice(start, end)
+            s.i = end
+
+            if (!raw[start].is_whitespace && !strings.startsWith(text, "//")) {
+                s.items = s.items.push({ text, start, end }).value
+            }
+        },
+        return: s => s.items
+    })
+}

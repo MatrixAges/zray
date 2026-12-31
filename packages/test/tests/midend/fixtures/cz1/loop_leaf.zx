@@ -1,0 +1,25 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ i: 0, total: 0 }, {
+        while: s => s.i < in,
+        next: s => {
+            s.total += bitLength(s.i)
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}
+
+function bitLength(value: u64): u64 {
+    return loop({ bits: value, count: 0 }, {
+        while: s => s.bits.is_not_zero,
+        next: s => {
+            s.bits = s.bits >> 1
+            s.count += 1
+        },
+        return: s => s.count
+    })
+}

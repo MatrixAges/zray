@@ -9,10 +9,7 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const rows: u64[] = []
 
-    return loop({
-        row: 0,
-        rows
-    }, {
+    return loop({ row: 0, rows }, {
         while: state => state.row < in.length,
         next: state => {
             const source = in[state.row].source.bytes

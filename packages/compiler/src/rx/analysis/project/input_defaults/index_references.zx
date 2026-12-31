@@ -25,34 +25,17 @@ export default function (in: Input): Output {
         return initial
     }
 
-    const marked = mark({
-        edges: columns.edges,
-        parents,
-        count
-    })
+    const marked = mark({ edges: columns.edges, parents, count })
 
-    const candidate = find({
-        known: default_known,
-        type_id: scalar_void
-    })
+    const candidate = find({ known: default_known, type_id: scalar_void })
 
     if (candidate.is_not_null) {
-        const root = representative({
-            parents,
-            value: candidate
-        })
+        const root = representative({ parents, value: candidate })
 
         if (marked[root]) {
-            return {
-                ...initial,
-                marked,
-                protected: candidate
-            }
+            return { ...initial, marked, protected: candidate }
         }
     }
 
-    return {
-        ...initial,
-        marked
-    }
+    return { ...initial, marked }
 }

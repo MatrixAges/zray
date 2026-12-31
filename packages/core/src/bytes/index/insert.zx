@@ -11,11 +11,7 @@ import probe from "./probe"
 
 import type { Index } from "./model"
 
-export type Input = {
-    index: Index,
-    key: u8[],
-    value: u32
-}
+export type Input = { index: Index, key: u8[], value: u32 }
 
 export type Output = Index
 
@@ -23,18 +19,12 @@ export default function (in: Input): Output {
     const capacity = in.index.buckets.length
 
     if (capacity.is_positive) {
-        const slot = probe({
-            index: in.index,
-            key: in.key
-        })
+        const slot = probe({ index: in.index, key: in.key })
 
         const existing = in.index.buckets[slot]
 
         if (existing.is_not_null) {
-            return {
-                ...in.index,
-                values: in.index.values.with(existing, in.value)
-            }
+            return { ...in.index, values: in.index.values.with(existing, in.value) }
         }
 
         const count = in.index.keys.length
@@ -56,10 +46,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const slot = probe({
-        index: prepared,
-        key: in.key
-    })
+    const slot = probe({ index: prepared, key: in.key })
 
     const [keys, index] = prepared.keys.append(in.key)
 

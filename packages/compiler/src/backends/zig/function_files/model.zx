@@ -5,7 +5,8 @@ import type { Input as MetaInput, Meta } from "../../facade/unit_meta/model"
 export type File = {
     name: string,
     source: string,
-    imports: string[]
+    imports: string[],
+    regular_calls: string[]
 }
 
 export type FileList = File[]
@@ -13,13 +14,11 @@ export type FileList = File[]
 export type Input = {
     keys: string[],
     ids: ReadColumn,
-    sources: string[]
+    sources: string[],
+    regular_calls: string[][]
 }
 
-export type Output = {
-    valid: bool,
-    selected: u64[]
-}
+export type Output = { valid: bool, selected: u64[] }
 
 export type MetaRequest =
     MetaInput.Omit(
@@ -29,10 +28,7 @@ export type MetaRequest =
         "initializers"
     )
 
-export type PublishedFile = File & {
-    variants: string[],
-    inline_names: string[]
-}
+export type PublishedFile = File & { variants: string[], inline_names: string[] }
 
 export type Result = {
     valid: bool,
@@ -45,6 +41,7 @@ export type Initializers = {
     names: TextColumn,
     sources: TextColumn,
     imports: ReadColumn,
+    regular_calls: ReadColumn,
     count: u64
 }
 
@@ -59,9 +56,7 @@ export type Assembly = {
     meta?: MetaRequest
 }
 
-export type Publication = Assembly & {
-    selected: u64[]
-}
+export type Publication = Assembly & { selected: u64[] }
 
 export type Traversal = {
     source: Publication,
@@ -70,11 +65,7 @@ export type Traversal = {
     files: File[]
 }
 
-export type Selected = {
-    id: u64,
-    position: u64,
-    native?: u64
-}
+export type Selected = { id: u64, position: u64, native?: u64 }
 
 export type Write = {
     source: Publication,

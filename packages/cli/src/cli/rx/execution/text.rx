@@ -6,18 +6,13 @@
 
     <If on={$in.text.is_null}>
         <Return
-            value={{
-                status: IO.Status.failed
-            }}
+            value={{ status: IO.Status.failed }}
         />
 
         <Else>
             <If on={$in.settings.output.is_null}>
                 <Return
-                    value={{
-                        status: IO.Status.success,
-                        stdout: $in.text.source
-                    }}
+                    value={{ status: IO.Status.success, stdout: $in.text.source }}
                 />
 
                 <Else>
@@ -34,9 +29,7 @@
             </If>
 
             <Return
-                value={{
-                    status: IO.Status.success
-                }}
+                value={{ status: IO.Status.success }}
             />
         </Else>
     </If>

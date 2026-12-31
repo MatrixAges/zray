@@ -1,0 +1,201 @@
+import {
+    clear as cbClear,
+    create as cbCreate,
+    get as cbGet,
+    iter as cbIter,
+    peekNewest,
+    peekOldest,
+    popFront as cbPopFront,
+    push as cbPush
+} from "kit/circular_buffer"
+import {
+    clear as dqClear,
+    empty as dqEmpty,
+    get as dqGet,
+    iter as dqIter,
+    peekBack,
+    peekFront,
+    popBack as dqPopBack,
+    popFront as dqPopFront,
+    pushBack as dqPushBack,
+    pushFront as dqPushFront
+} from "kit/deque"
+
+import { drawU8 } from "../src/verify"
+
+import type { CircularBuffer } from "kit/circular_buffer"
+import type { Deque } from "kit/deque"
+import type { Tape } from "../src/verify"
+
+export default function checkContainersA(tape: Tape, steps: u64): u64 {
+    const b1 = checkDeque(tape, steps) ? 2 : 0
+    const b2 = checkCircularBuffer(tape, steps) ? 4 : 0
+
+    return b1 | b2
+}
+
+function checkDeque(tape: Tape, steps: u64): bool {
+    const dq0: Deque<u64> = dqEmpty()
+    const ref0: u64[] = []
+
+    const res = loop({
+        t: tape,
+        dq: dq0,
+        vals: ref0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const op = d1.value % 4
+            const v: u64 = d2.value
+
+            s.t = d2.next
+
+            if (op.is_zero) {
+                dqPushBack(mut s.dq, v)
+                s.vals = s.vals.push(v).value
+            } else if (op == 1) {
+                dqPushFront(mut s.dq, v)
+                s.vals = [v].concat(s.vals).value
+            } else if (op == 2 && s.vals.is_not_empty) {
+                const got = dqPopBack(mut s.dq)
+                const [nv, exp] = s.vals.pop()
+
+                s.vals = nv
+                s.ok = got.is_not_null && exp.is_not_null && got == exp
+            } else if (s.vals.is_not_empty) {
+                const got = dqPopFront(mut s.dq)
+                const exp = s.vals[0]
+
+                s.vals = s.vals.slice(1, s.vals.length)
+                s.ok = got.is_not_null && got == exp
+            }
+
+            const end_ok = s.vals.is_empty || checkDequeEnds(s.dq, s.vals)
+
+            s.ok = (
+                - s.ok
+                - and s.dq.count == s.vals.length
+                - and end_ok
+                - and u64Eq(dqIter(s.dq).collect(), s.vals)
+            )
+            s.i += 1
+        },
+        return: s => ({ dq: s.dq, ok: s.ok })
+    })
+
+    mut fin_dq = res
+
+    dqClear(mut fin_dq.dq)
+
+    return fin_dq.ok && fin_dq.dq.count.is_zero && peekFront(fin_dq.dq).is_null
+}
+
+function checkCircularBuffer(tape: Tape, steps: u64): bool {
+    const cap: u64 = 5
+    const cb0: CircularBuffer<u64> = cbCreate(cap)
+    const ref0: u64[] = []
+
+    const res = loop({
+        t: tape,
+        cb: cb0,
+        vals: ref0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const v: u64 = d2.value
+
+            s.t = d2.next
+
+            if ((d1.value % 3).is_not_zero) {
+                const evicted = cbPush(mut s.cb, v)
+
+                if (s.vals.length == cap) {
+                    const old = s.vals[0]
+
+                    s.vals = s.vals.slice(1, s.vals.length).push(v).value
+                    s.ok = evicted.is_not_null && evicted == old
+                } else {
+                    s.vals = s.vals.push(v).value
+                    s.ok = evicted.is_null
+                }
+            } else if (s.vals.is_not_empty) {
+                const got = cbPopFront(mut s.cb)
+                const old = s.vals[0]
+
+                s.vals = s.vals.slice(1, s.vals.length)
+                s.ok = got.is_not_null && got == old
+            }
+
+            const ends = s.vals.is_empty || checkCbEnds(s.cb, s.vals)
+
+            s.ok = (
+                - s.ok
+                - and s.cb.count == s.vals.length
+                - and ends
+                - and u64Eq(cbIter(s.cb).collect(), s.vals)
+            )
+            s.i += 1
+        },
+        return: s => ({ cb: s.cb, ok: s.ok })
+    })
+
+    mut fin_cb = res
+
+    cbClear(mut fin_cb.cb)
+
+    return fin_cb.ok && fin_cb.cb.count.is_zero
+}
+
+function checkDequeEnds(dq: Deque<u64>, vals: u64[]): bool {
+    const mid = vals.length / 2
+    const f = peekFront(dq)
+    const b = peekBack(dq)
+    const m = dqGet(dq, mid)
+
+    return (
+        - f.is_not_null
+        - and f == vals[0]
+        - and b.is_not_null
+        - and b == vals[vals.length - 1]
+        - and m.is_not_null
+        - and m == vals[mid]
+    )
+}
+
+function checkCbEnds(cb: CircularBuffer<u64>, vals: u64[]): bool {
+    const mid = vals.length / 2
+    const f = peekOldest(cb)
+    const b = peekNewest(cb)
+    const m = cbGet(cb, mid)
+
+    return (
+        - f.is_not_null
+        - and f == vals[0]
+        - and b.is_not_null
+        - and b == vals[vals.length - 1]
+        - and m.is_not_null
+        - and m == vals[mid]
+    )
+}
+
+function u64Eq(a: u64[], b: u64[]): bool {
+    if (a.length != b.length) {
+        return false
+    }
+
+    return loop({ i: 0 }, {
+        while: s => s.i < a.length && a[s.i] == b[s.i],
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i == a.length
+    })
+}

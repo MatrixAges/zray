@@ -1,0 +1,82 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, identifier, integer, subscript } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { DeleteIds } from "./delete_prep"
+
+export type Output = {
+    group_base_expr: u32,
+    has_empty_cond: u32,
+    erase_empty_start: u32,
+    erase_empty_count: u32,
+    erase_tomb_start: u32,
+    erase_tomb_count: u32
+}
+
+export default function deleteErase(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    ids: DeleteIds
+): Output {
+    const { env } = ids
+
+    const group_base_id = identifier(s.context, "group_base")
+    const n15 = integer(s.context, 15)
+    const n128 = integer(s.context, 128)
+    const n254 = integer(s.context, 254)
+
+    const low_bits = binary(
+        s.context,
+        O.BitAnd,
+        ids.found_id,
+        n15
+    )
+
+    const group_base_expr = binary(
+        s.context,
+        O.Subtract,
+        ids.found_id,
+        low_bits
+    )
+
+    const res_ctrl_found = subscript(s.context, ids.res_ctrl, ids.found_id)
+
+    const gl_inc = binary(
+        s.context,
+        O.Add,
+        ids.res_gl,
+        symbols.one
+    )
+
+    const match_em = callId(s.context, "matchByte", [ids.res_ctrl, group_base_id, n128])
+
+    const has_empty_cond = binary(
+        s.context,
+        O.NotEqual,
+        match_em,
+        symbols.zero
+    )
+
+    const erase_empty_start = stmtPos(s)
+
+    assignment(s.context, res_ctrl_found, n128)
+    assignment(s.context, ids.res_gl, gl_inc)
+
+    const erase_empty_count = stmtPos(s) - erase_empty_start
+
+    const erase_tomb_start = stmtPos(s)
+
+    assignment(s.context, res_ctrl_found, n254)
+
+    return {
+        group_base_expr,
+        has_empty_cond,
+        erase_empty_start,
+        erase_empty_count,
+        erase_tomb_start,
+        erase_tomb_count: stmtPos(s) - erase_tomb_start
+    }
+}

@@ -27,9 +27,9 @@ test('native object ABI executes across generation reuse and declaration reorder
             })
         )
 
-        stats(fixture.build(), [3, 0, 0, 3, 0, 0])
+        stats(fixture.build(), [4, 0, 0, 4, 0, 0])
         check(fixture)
-        stats(fixture.build(), [0, 3, 3, 0, 0, 0])
+        stats(fixture.build(), [0, 4, 4, 0, 0, 0])
         check(fixture)
 
         const path = join(fixture.directory, 'bridge.d.zx')
@@ -40,7 +40,7 @@ test('native object ABI executes across generation reuse and declaration reorder
         assert.match(object, /^export type Item = \{/)
         writeFileSync(path, [object, enumeration, ...remaining].join('\n\n'))
 
-        stats(fixture.build(), [1, 2, 2, 1, 0, 0])
+        stats(fixture.build(), [1, 3, 3, 1, 0, 0])
         check(fixture)
         assert.match(fixture.build(['--no-cache']), /zxc generation: disabled/)
         check(fixture)

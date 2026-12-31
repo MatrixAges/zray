@@ -5,23 +5,14 @@ import { append } from "@/ast/fields"
 
 import type { Ast, Node as Output } from "./model"
 
-export type Field = {
-    name: string,
-    value: u32
-}
+export type Field = { name: string, value: u32 }
 
-export type Input = {
-    ast: Ast,
-    fields: Field[]
-}
+export type Input = { ast: Ast, fields: Field[] }
 
 export default function (in: Input): Output {
     const first = integers.narrow(in.ast.fields.name.length)
 
-    const fields = loop({
-        table: in.ast.fields,
-        index: 0
-    }, {
+    const fields = loop({ table: in.ast.fields, index: 0 }, {
         while: current => current.index < in.fields.length,
         next: current => {
             const field = in.fields[current.index]
@@ -45,12 +36,5 @@ export default function (in: Input): Output {
         count: integers.narrow(in.fields.length)
     })
 
-    return {
-        id: node.id,
-        ast: {
-            ...in.ast,
-            context: node.state,
-            fields
-        }
-    }
+    return { id: node.id, ast: { ...in.ast, context: node.state, fields } }
 }

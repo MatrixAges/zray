@@ -24,10 +24,12 @@ export default function (in: Input): Output {
         return Branch.None
     }
 
-    if (lookup({
-        ...in.cache.omit("values"),
-        key: integers.narrow(in.result)
-    }).is_not_null) {
+    if (
+        lookup({
+            ...in.cache.omit("values"),
+            key: integers.narrow(in.result)
+        }).is_not_null
+    ) {
         return Branch.None
     }
 

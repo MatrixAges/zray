@@ -1,10 +1,10 @@
 import { useState } from "std:state"
+import { accepts, Decision, parseTrack, sameTrack } from "package_rules/version"
 
-import { accepts, Decision, parseTrack, sameTrack } from "../../../package_rules/version"
 import { tracks } from "./archive_cache.state"
 
 import type { Release } from "installation_host"
-import type { Track as CompatTrack } from "../../../package_rules/version"
+import type { Track as CompatTrack } from "package_rules/version"
 import type { Track, Tracks } from "./archive_index"
 
 export enum Action {
@@ -33,21 +33,14 @@ export default function (in: Input): Output {
 
     const { tracks, release, range, limit } = in
 
-    const parsed = parseTrack({
-        version: release.version,
-        limit
-    })
+    const parsed = parseTrack({ version: release.version, limit })
 
     if (parsed.is_null) {
         return {
             action: Action.Use,
             release,
             ranges: [],
-            track: {
-                major: 0,
-                minor: 0,
-                patch: 0
-            },
+            track: { major: 0, minor: 0, patch: 0 },
             index: 0,
             need_restart: false
         }
@@ -55,17 +48,23 @@ export default function (in: Input): Output {
 
     const track = parsed
 
-    const index = loop(0, {
-        while: i =>
-            i < tracks.items.length &&
-            !(tracks.items[i].name == release.name &&
-                sameTrack({
-                    left: tracks.items[i].track,
-                    right: track
-                })),
-        next: i => {
-            i += 1
-        }
+    const index = loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < tracks.items.length,
+        next: s => {
+            const item = tracks.items[s.i]
+            const same_name = item.name == release.name
+            const matched = match same_name {
+                true => sameTrack({ left: item.track, right: track }),
+                _ => false
+            }
+
+            if (matched) {
+                s.found = true
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.i
     })
 
     if (index == tracks.items.length) {
@@ -77,10 +76,7 @@ export default function (in: Input): Output {
             selected: release
         }
 
-        set_tracks({
-            ...tracks,
-            items: tracks.items.push(entry).value
-        })
+        set_tracks({ ...tracks, items: tracks.items.push(entry).value })
 
         return {
             action: Action.Use,
@@ -110,20 +106,13 @@ export default function (in: Input): Output {
     const current = existing.selected
 
     if (current.is_not_null) {
-        const decision = accepts({
-            version: current.version,
-            range,
-            limit
-        })
+        const decision = accepts({ version: current.version, range, limit })
 
         if (decision == Decision.Accepted) {
             if (merged.length != existing.ranges.length) {
                 set_tracks({
                     ...tracks,
-                    items: tracks.items.with(index, {
-                        ...existing,
-                        ranges: merged
-                    })
+                    items: tracks.items.with(index, { ...existing, ranges: merged })
                 })
             }
 

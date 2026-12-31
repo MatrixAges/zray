@@ -5,11 +5,7 @@ import compatible from "../compatible"
 
 import type { ExportContext } from "../model"
 
-export type Input = {
-    context: ExportContext,
-    owner: string,
-    name: string
-}
+export type Input = { context: ExportContext, owner: string, name: string }
 
 export type Output = bool
 
@@ -26,16 +22,17 @@ export default function (in: Input): Output {
             const functions = current.context.functions
             const ext_id = functions.externals[current.index]
 
-            const condition = match {
-                ext_id.is_null => false,
-                key({
+            const same_owner = match {
+                ext_id.is_not_null => key({
                     modules: current.context.modules,
                     index: functions.external.modules[ext_id]
-                }) != current.owner => false,
-                _ => exportName({
-                    functions,
-                    index: current.index
-                }) == current.name
+                }) == current.owner,
+                _ => false
+            }
+
+            const condition = match {
+                !same_owner => false,
+                _ => exportName({ functions, index: current.index }) == current.name
             }
 
             if (condition) {

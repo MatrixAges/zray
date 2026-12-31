@@ -1,5 +1,14 @@
-import { Action, ByteSource, ExpressionsKind, Token } from "../model"
-import operator from "./operator"
+import bytes from "std:bytes"
+
+import {
+    Action,
+    ByteSource,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind,
+    Token
+} from "../model"
+import { elideAs, typed_ctx, viewReceiver } from "../simplify"
+import compactBinary from "./compact_binary"
 
 import type { Step, Frame } from "../model"
 
@@ -20,66 +29,67 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        flags: 0,
+        prec: 0
     }
 
     if (kind == ExpressionsKind.AlignedConstSlice) {
         const alignment: u64 = tree.aligned_const_slice_alignment[row]
 
         return [
-            {
-                ...frame,
-                token: Token.AlignedConstSliceOpen
-            },
-            {
-                ...frame,
-                action: Action.Integer,
-                number: alignment
-            },
-            {
-                ...frame,
-                token: Token.AlignedConstSliceClose
-            },
+            { ...frame, token: Token.AlignedConstSliceOpen },
+            { ...frame, action: Action.Integer, number: alignment },
+            { ...frame, token: Token.AlignedConstSliceClose },
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.aligned_const_slice_element[row]
+                id: tree.aligned_const_slice_element[row],
+                prec: 80
             }
         ]
     }
 
     if (kind == ExpressionsKind.Binary) {
+        const { prec, flags, token, tight } = compactBinary(
+            in.ast,
+            in.scopes,
+            id,
+            in.compact
+        )
+
+        const left_id = tree.binary_left[row]
+        const right_id = tree.binary_right[row]
+        const operand = { ...frame, action: Action.Expression, flags }
+
+        const left: Frame = {
+            ...operand,
+            id: left_id,
+            count: right_id,
+            prec: prec == 30 ? 31 : prec
+        }
+
+        const op = { ...frame, token }
+
+        const right: Frame = {
+            ...operand,
+            id: right_id,
+            count: left_id,
+            prec: prec + 1
+        }
+
+        if (tight) {
+            return [left, op, right]
+        }
+
+        const space = { ...frame, token: Token.Space }
+
         return [
-            {
-                ...frame,
-                token: Token.Open
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: tree.binary_left[row]
-            },
-            {
-                ...frame,
-                token: Token.Space
-            },
-            {
-                ...frame,
-                token: operator(tree.binary_operator[row])
-            },
-            {
-                ...frame,
-                token: Token.Space
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: tree.binary_right[row]
-            },
-            {
-                ...frame,
-                token: Token.Close
-            }
+            left,
+            space,
+            op,
+            space,
+            right
         ]
     }
 
@@ -87,22 +97,12 @@ export default function (in: Input): Output {
         return [
             {
                 ...frame,
-                token: Token.Open
-            },
-            {
-                ...frame,
                 action: Action.Expression,
-                id: tree.field_target[row]
+                id: tree.field_target[row],
+                prec: 90
             },
-            {
-                ...frame,
-                token: Token.Field
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.FieldName
-            }
+            { ...frame, token: Token.Field },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.FieldName }
         ]
     }
 
@@ -113,47 +113,24 @@ export default function (in: Input): Output {
         const prefix: Frame[] = [
             {
                 ...frame,
-                token: Token.Open
-            },
-            {
-                ...frame,
                 action: Action.Expression,
-                id: tree.slice_target[row]
+                id: tree.slice_target[row],
+                prec: 90
             },
-            {
-                ...frame,
-                token: Token.Index
-            },
+            { ...frame, token: Token.Index },
             match {
-                first.is_null => {
-                    ...frame,
-                    token: Token.Zero
-                },
-                _ => {
-                    ...frame,
-                    action: Action.Expression,
-                    id: first
-                }
+                first.is_null => { ...frame, token: Token.Zero },
+                _ => { ...frame, action: Action.Expression, id: first }
             },
-            {
-                ...frame,
-                token: Token.Range
-            }
+            { ...frame, token: Token.Range }
         ]
 
         const bounded = match {
             end.is_null => prefix,
-            _ => prefix.push({
-                ...frame,
-                action: Action.Expression,
-                id: end
-            }).value
+            _ => prefix.push({ ...frame, action: Action.Expression, id: end }).value
         }
 
-        return bounded.push({
-            ...frame,
-            token: Token.ArrayClose
-        }).value
+        return bounded.push({ ...frame, token: Token.ArrayClose }).value
     }
 
     const left = match kind {
@@ -164,26 +141,57 @@ export default function (in: Input): Output {
 
     const right = match kind {
         ExpressionsKind.FixedArrayType => tree.fixed_array_type_element[row],
-        ExpressionsKind.Index => tree.index_index[row],
+        ExpressionsKind.Index => indexOperand(in, frame, tree.index_index[row]),
         _ => tree.range_end[row],
     }
 
-    const opening = kind == ExpressionsKind.FixedArrayType ? Token.ArrayOpen : Token.Open
+    if (kind == ExpressionsKind.Index && tree.tags[left] == ExpressionsKind.Field) {
+        const field = tree.offsets[left]
 
-    const prefix: Frame[] =
-        match {
-            kind == ExpressionsKind.Range => [],
-            _ => [{
-                ...frame,
-                token: opening
-            }]
+        if (bytes.equals(tree.field_name[field], "ptr".bytes)) {
+            const target = tree.field_target[field]
+
+            const view = elideAs({
+                ...in.pick("ast", "scopes", "breaks"),
+                frame: { ...frame, id: target }
+            })
+
+            const receiver = viewReceiver(tree, view.id)
+
+            if (receiver.is_not_null) {
+                return [
+                    {
+                        ...frame,
+                        action: Action.Expression,
+                        id: receiver,
+                        prec: 90
+                    },
+                    { ...frame, token: Token.Field },
+                    {
+                        ...frame,
+                        action: Action.Identifier,
+                        bytes: ByteSource.FieldName,
+                        id: field
+                    },
+                    { ...frame, token: Token.Index },
+                    { ...frame, action: Action.Expression, id: right },
+                    { ...frame, token: Token.ArrayClose }
+                ]
+            }
         }
+    }
+
+    const prefix: Frame[] = match {
+        kind == ExpressionsKind.FixedArrayType => [{ ...frame, token: Token.ArrayOpen }],
+        _ => []
+    }
 
     const operands = prefix.concat([
         {
             ...frame,
             action: Action.Expression,
-            id: left
+            id: left,
+            prec: kind == ExpressionsKind.Index ? 90 : 0
         },
         {
             ...frame,
@@ -197,7 +205,8 @@ export default function (in: Input): Output {
         {
             ...frame,
             action: Action.Expression,
-            id: right
+            id: right,
+            prec: kind == ExpressionsKind.FixedArrayType ? 80 : 0
         }
     ]).value
 
@@ -208,4 +217,35 @@ export default function (in: Input): Output {
         }).value,
         _ => operands
     }
+}
+
+function indexOperand(input: Step, frame: Frame, right: u32): u32 {
+    const tree = input.ast[0].expressions
+    const context = input.pick("ast", "scopes", "breaks")
+    const cast = elideAs({ ...context, frame: { ...frame, id: right } })
+    const row = tree.offsets[cast.id]
+
+    if (
+        - tree.tags[cast.id] != ExpressionsKind.Builtin
+        - or tree.builtin_name[row] != B.IntCast
+    ) {
+        return right
+    }
+
+    const args = tree.builtin_arguments[row]
+
+    if (!args.is_single) {
+        return right
+    }
+
+    const inner = elideAs({
+        ...context,
+        frame: {
+            ...frame,
+            id: args[0],
+            flags: typed_ctx
+        }
+    })
+
+    return tree.tags[inner.id] == ExpressionsKind.Integer ? inner.id : right
 }

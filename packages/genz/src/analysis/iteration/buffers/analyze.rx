@@ -13,10 +13,7 @@
 
     <Call
         fn="active"
-        in={{
-            source: $in,
-            seen: $ctx.graph.seen
-        }}
+        in={{ source: $in, seen: $ctx.graph.seen }}
     />
 
     <If on={!$ctx.active}>
@@ -25,10 +22,7 @@
 
     <Call
         fn="order"
-        in={{
-            source: $in,
-            graph: $ctx.graph
-        }}
+        in={{ source: $in, graph: $ctx.graph }}
     />
 
     <If on={!$ctx.order.valid}>
@@ -37,11 +31,7 @@
 
     <Call
         fn="facts"
-        in={{
-            source: $in,
-            graph: $ctx.graph,
-            order: $ctx.order.values
-        }}
+        in={{ source: $in, graph: $ctx.graph, order: $ctx.order.values }}
     />
 
     <Return value={$ctx.facts} />

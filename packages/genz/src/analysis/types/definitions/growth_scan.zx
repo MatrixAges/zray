@@ -1,0 +1,25 @@
+import reachableFunctions from "./reachable_functions"
+
+import type { GrowthInput } from "../../string_append"
+import type { Input as Bundle } from "./bundle_model"
+
+export type Input = Bundle.Pick("growth_scan", "names", "reachable_functions")
+
+export type Output = GrowthInput?
+
+export default function (in: Input): Output {
+    const scan = in.growth_scan
+
+    if (scan.is_null) {
+        return null
+    }
+
+    return {
+        ...scan,
+        reachable_functions: reachableFunctions({
+            scan,
+            names_present: in.names.is_not_null,
+            provided: in.reachable_functions
+        })
+    }
+}

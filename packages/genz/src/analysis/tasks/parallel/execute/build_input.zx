@@ -1,6 +1,6 @@
 import type { Output as Labels } from "../labels"
 import type { Input as Build } from "../model"
-import type { Input as Source } from "./model"
+import type { SourceInput as Source } from "./model"
 
 export type Input = [Source, u8[][], Labels]
 
@@ -11,7 +11,7 @@ export default function (in: Input): Output {
 
     return {
         ...source.pick("fields", "field_first", "object_names"),
-        ...labels,
+        ...labels.omit("emit"),
         futures
     }
 }

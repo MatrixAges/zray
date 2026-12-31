@@ -7,24 +7,11 @@ import type { Output as Input } from "./model"
 
 export default function (in: Input): Output {
     return {
-        expressions: {
-            ...expressions(in.context),
-            ...in.extra
-        },
+        expressions: { ...expressions(in.context), ...in.extra },
         statements: emptyStatements({}),
-        declarations: {
-            ...emptyDeclarations({}),
-            ...in.declarations
-        },
-        fields: {
-            ...in.fields,
-            alignment: []
-        },
-        arms: {
-            value: [],
-            capture: [],
-            result: []
-        },
+        declarations: { ...emptyDeclarations({}), ...in.declarations },
+        fields: { ...in.fields, alignment: [] },
+        arms: { value: [], capture: [], result: [] },
         first: 0,
         count: integers.narrow(in.declarations.tags.length)
     }

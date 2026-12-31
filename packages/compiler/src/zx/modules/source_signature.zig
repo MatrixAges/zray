@@ -2,17 +2,18 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Types = @import("../analysis/types.zig");
+const interface = @import("../analysis/analyzer/host/root.zig").Published;
 const source_capabilities = @import("source_capabilities.zig");
 pub const Ports = SignaturePorts;
 
 const SignaturePorts = struct {
     input_type: ir.TypeId,
     output_type: ir.TypeId,
+    mut_mask: u32 = 0,
 };
 
 pub const Member = struct {
     pub const Kind = enum(u8) { callable, deferred, intrinsic };
-
     name: []const u8,
     kind: Kind,
     ports: Ports = .{ .input_type = Types.scalarId(.void), .output_type = Types.scalarId(.void) },
@@ -57,7 +58,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const forwarded = frame.signature_members.items;
     const readable = @import("function_import.zig").Readable.borrowRows(native);
     const named_view = readable.view(@FieldType(Source, "named"));
-    const source: Source = .{ .named = named_view, .fallback = null };
+    const source: Source = .{ .named = named_view, .fallback = null, .mut_masks = zx.columns.pointer(@typeInfo(@FieldType(Source, "mut_masks")).optional.child, &readable.mut_mask) };
     const Exports = @FieldType(Input, "exports");
     const TypesPair = @FieldType(Exports, "types");
     const ConstantsPair = @FieldType(Exports, "constants");
@@ -68,18 +69,11 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
     const own_constants = ConstantRows.borrow(signature.constant_exports);
     const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
-    const decl_view: @FieldType(Input, "declaration") = .{ .input_type = @backingInt(signature.ports.input_type), .output_type = @backingInt(signature.ports.output_type), .has_store = signature.has_store };
-    const kinds_view = kinds(@FieldType(Input, "kinds"));
-    const own_exp_view = ir.Export.viewNames(TypeRows, &own_exports);
-    const fwd_exp_view = ir.Export.viewNames(TypeRows, &fwd_exports);
-    const types_pair: TypesPair = .{ .own = own_exp_view, .forwarded = fwd_exp_view };
-    const own_const_view = own_constants.view(Constants);
-    const fwd_const_view = fwd_constants.view(Constants);
-    const consts_pair: ConstantsPair = .{ .own = own_const_view, .forwarded = fwd_const_view };
+    const decl_view: @FieldType(Input, "declaration") = .{ .input_type = @backingInt(signature.ports.input_type), .output_type = @backingInt(signature.ports.output_type), .mut_mask = signature.ports.mut_mask, .has_store = signature.has_store };
 
     const exports_view: Exports = .{
-        .types = types_pair,
-        .constants = consts_pair,
+        .types = .{ .own = ir.Export.viewNames(TypeRows, &own_exports), .forwarded = ir.Export.viewNames(TypeRows, &fwd_exports) },
+        .constants = .{ .own = own_constants.view(Constants), .forwarded = fwd_constants.view(Constants) },
         .members = null,
     };
 
@@ -87,6 +81,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const fwd_kinds = zx.memory.borrowReadColumn(Member.Kind, "kind", forwarded);
     const fwd_inputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "input_type" }, forwarded);
     const fwd_outputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "output_type" }, forwarded);
+    const fwd_mut_masks = zx.memory.borrowNestedColumn(u32, &.{ "ports", "mut_mask" }, forwarded);
     const fwd_stores = zx.memory.borrowReadColumn(bool, "has_store", forwarded);
     const fwd_sources = zx.memory.borrowTextColumn("source", forwarded);
     const Forwarded = @FieldType(Input, "forwarded");
@@ -97,6 +92,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
         .kinds = zx.columns.pointer(@FieldType(Forwarded, "kinds"), &fwd_kinds),
         .inputs = zx.columns.pointer(@FieldType(Forwarded, "inputs"), &fwd_inputs),
         .outputs = zx.columns.pointer(@FieldType(Forwarded, "outputs"), &fwd_outputs),
+        .mut_masks = zx.columns.pointer(@FieldType(Forwarded, "mut_masks"), &fwd_mut_masks),
         .stores = zx.columns.pointer(@FieldType(Forwarded, "stores"), &fwd_stores),
         .sources = zx.columns.pointer(@FieldType(Forwarded, "sources"), &fwd_sources),
         .callable = @backingInt(Member.Kind.callable),
@@ -116,28 +112,80 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const input: Input = .{
         .declaration = decl_view,
         .declared = !signature.type_only,
-        .kinds = kinds_view,
+        .kinds = kinds(@FieldType(Input, "kinds")),
         .exports = exports_view,
         .forwarded = forwarded_view,
         .native_bindings = native_bindings_view,
     };
 
     const allocator = project.allocator;
-    const result = rule.executeCanonical(allocator, input) catch |err| return @import("project.zig").executionError(err);
+    var temp_arena = std.heap.ArenaAllocator.init(project.scratch());
 
-    if (result.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, issue);
+    defer temp_arena.deinit();
+
+    const result = rule.executeCanonical(temp_arena.allocator(), input) catch |err| return @import("project.zig").executionError(err);
+
+    if (result.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, try allocator.dupe(u8, issue));
     if (result.invalid) return project.reporter.fail(.module, .{ .start = 0, .end = 0 }, "a default re-export requires a callable source");
 
-    const declarations = try @import("artifact/surface.zig").Owned.materialize(allocator, result.exports.?);
+    const declarations = result.exports.?;
+    const exports = try interface.exportRowsOwned(allocator, declarations.types);
+    const constants = try allocator.alloc(ir.Constant, declarations.constants.len);
+
+    for (declarations.constants, constants) |row, *slot| slot.* = try interface.ownedConstant(allocator, row.name, row.value);
+
     const members = try allocator.alloc(Member, result.members.len + signature.members.len);
 
     @memcpy(members[result.members.len..], signature.members);
 
-    for (members[0..result.members.len], result.members) |*slot, row| slot.* = .{ .name = row.name, .kind = @fromBackingInt(row.kind), .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type) }, .source = row.source, .has_store = row.has_store };
+    for (members[0..result.members.len], result.members) |*slot, row| slot.* = .{
+        .name = try allocator.dupe(u8, row.name),
+        .kind = @fromBackingInt(row.kind),
+        .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type), .mut_mask = row.mut_mask },
+        .source = try allocator.dupe(u8, row.source),
+        .has_store = row.has_store,
+    };
 
-    signature.* = .{ .members = members, .exports = declarations.types, .constant_exports = declarations.constants, .ports = .{ .input_type = @fromBackingInt(result.input_type), .output_type = @fromBackingInt(result.output_type) }, .has_store = result.has_store, .type_only = result.type_only, .has_deferred_source = result.deferred != null, .deferred_source = result.deferred orelse "" };
+    signature.* = .{
+        .members = members,
+        .exports = exports,
+        .constant_exports = constants,
+        .ports = .{ .input_type = @fromBackingInt(result.input_type), .output_type = @fromBackingInt(result.output_type), .mut_mask = result.mut_mask },
+        .has_store = result.has_store,
+        .type_only = result.type_only,
+        .has_deferred_source = result.deferred != null,
+        .deferred_source = if (result.deferred) |path| try allocator.dupe(u8, path) else "",
+    };
 
     try publishSourceCapabilitiesAndHooks(project, frame, signature, type_table);
+
+    if (@import("standard_sources.zig").isJsonEntry(project.units[frame.index].path)) {
+        signature.members = try appendJsonSignatureMembers(project.allocator, signature.members);
+    }
+}
+
+fn appendJsonSignatureMembers(allocator: std.mem.Allocator, existing: []const Member) std.mem.Allocator.Error![]const Member {
+    var list: std.ArrayList(Member) = .empty;
+
+    try list.appendSlice(allocator, existing);
+
+    for (@import("function_import.zig").Intrinsic.json_entries) |entry| {
+        const present = for (list.items) |m| {
+            if (std.mem.eql(u8, m.name, entry.name)) break true;
+        } else false;
+
+        if (!present) {
+            try list.append(allocator, .{
+                .name = try allocator.dupe(u8, entry.name),
+                .kind = .intrinsic,
+                .ports = .{ .input_type = Types.scalarId(.void), .output_type = Types.scalarId(.void) },
+                .source = "",
+                .has_store = false,
+            });
+        }
+    }
+
+    return list.items;
 }
 
 fn publishSourceCapabilitiesAndHooks(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result, type_table: *const ir.TypeStorage) zx.Error!void {
@@ -241,7 +289,6 @@ pub const Generated = struct {
     const Origins = @import("nominal_origins.zig");
     const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SourceSignature", "source_signature");
     const borrow = @import("zx").columns;
-    const interface = @import("../analysis/analyzer/host/root.zig").Published;
     const Input = generated.ValueInput;
     const Request = @typeInfo(@FieldType(Input, "request")).optional.child;
     const Declarations = @FieldType(Request, "declarations");
@@ -286,15 +333,11 @@ pub const Generated = struct {
             .shared = types.shared != null,
         };
 
-        const const_view = constant_rows.view(@FieldType(Request, "constant_rows"));
-
-        const req_view: Request = .{
-            .declarations = decl_view,
-            .constant_rows = const_view,
-        };
-
         const analyzed = generated.executeCanonical(allocator, .{
-            .request = req_view,
+            .request = .{
+                .declarations = decl_view,
+                .constant_rows = constant_rows.view(@FieldType(Request, "constant_rows")),
+            },
             .surface = null,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -315,45 +358,31 @@ pub const Generated = struct {
 
         if (analyzed.index_update) |update| try types.construction_index.apply(types.index_allocator orelse types.allocator, update.refreshed, update.rows);
 
-        const members: []const Member = if (output.members.len == 0) &.{} else blk: {
-            const list = try types.allocator.alloc(Member, output.members.len);
+        const members = try types.allocator.alloc(Member, output.members.len);
 
-            for (list, output.members) |*slot, row| {
-                slot.* = .{
-                    .name = try types.allocator.dupe(u8, row.name),
-                    .kind = .callable,
-                    .ports = .{
-                        .input_type = @fromBackingInt(row.input_type),
-                        .output_type = @fromBackingInt(row.output_type),
-                    },
-                };
-            }
-
-            break :blk list;
+        for (members, output.members) |*slot, row| slot.* = .{
+            .name = try types.allocator.dupe(u8, row.name),
+            .kind = .callable,
+            .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type) },
         };
 
         const empty_surface = output.surface.export_names.len == 0 and (output.surface.constant_scope == null or output.surface.constant_scope.?.names.len <= output.surface.constant_first);
 
-        if (empty_surface) {
-            return .{
-                .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },
-                .exports = &.{},
-                .constant_exports = &.{},
-                .members = members,
-                .type_only = output.type_only,
-                .has_store = output.has_store,
-            };
-        }
-
-        const published = generated.executeCanonical(types.allocator, .{ .request = null, .surface = output.surface }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow or err == error.TableFull) error.InternalOverflow else unreachable;
-
-        return .{
-            .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },
-            .exports = try interface.exportRows(types.allocator, published.surface.?.exports),
-            .constant_exports = try interface.constantRows(types.allocator, published.surface.?.constants),
+        var result: Result = .{
+            .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type), .mut_mask = output.mut_mask },
+            .exports = &.{},
             .members = members,
             .type_only = output.type_only,
             .has_store = output.has_store,
         };
+
+        if (empty_surface) return result;
+
+        const published = generated.executeCanonical(allocator, .{ .request = null, .surface = output.surface }) catch |err| return @import("project.zig").executionError(err);
+
+        result.exports = try interface.exportRowsOwned(types.allocator, published.surface.?.exports);
+        result.constant_exports = try interface.constantRowsOwned(types.allocator, published.surface.?.constants);
+
+        return result;
     }
 };

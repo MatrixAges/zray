@@ -1,0 +1,263 @@
+import { StatementKind } from "core/control_table/model"
+
+import scanBody from "./entry_scan"
+import { FactKind } from "./model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { CallerIndex } from "./caller_index"
+import type { FieldSlot } from "./entry_measure"
+import type { Summary } from "./entry_scan_intersect"
+import type { Fact, PathKey } from "./model"
+
+export type Input = {
+    functions?: Functions,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    function_index?: u32,
+    internal_functions?: bool[],
+    caller_index?: CallerIndex
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const empty: Fact[] = []
+    const no_fns = in.functions.is_null || in.function_index.is_null
+
+    if (no_fns || in.internal_functions.is_null) {
+        return empty
+    }
+
+    const functions = in.functions
+    const target = in.function_index
+    const internal_fns = in.internal_functions
+    const target_idx: u64 = target
+
+    const is_internal = target_idx < internal_fns.length && internal_fns[target_idx]
+
+    const has_body = (
+        - target_idx < functions.externals.length
+        - and functions.externals[target_idx].is_null
+    )
+
+    if (!is_internal || !has_body) {
+        return empty
+    }
+
+    const c_idx = in.caller_index
+
+    if (c_idx.is_null) {
+        return empty
+    }
+
+    const single = c_idx.single_target.is_not_null
+
+    if (single) {
+        if (c_idx.single_target != target) {
+            return empty
+        }
+    } else {
+        const out_of_range = (
+            - target_idx >= c_idx.entry_calls.length
+            - or target_idx + 1 >= c_idx.offsets.length
+        )
+
+        if (out_of_range) {
+            return empty
+        }
+    }
+
+    const empty_fields: FieldSlot[] = []
+
+    const empty_summary: Summary = {
+        has_calls: false,
+        whole_min: 0,
+        fields: empty_fields,
+        rels: empty
+    }
+
+    const entry_exprs = in.entry_expressions
+    const entry_ctrl = in.entry_control
+
+    const scan_entry = match {
+        single => c_idx.entry_calls.first.or_false,
+        _ => c_idx.entry_calls[target_idx]
+    }
+
+    const initial_summary = match {
+        scan_entry => scanEntry({
+            functions,
+            target,
+            exprs: entry_exprs,
+            ctrl: entry_ctrl,
+            acc: empty_summary
+        }),
+        _ => empty_summary
+    }
+
+    const start_edge: u64 = single ? 0 : c_idx.offsets[target_idx]
+    const end_edge: u64 = single ? c_idx.callers.length : c_idx.offsets[target_idx + 1]
+
+    const scanned = loop({ edge_pos: start_edge, end_edge, acc: initial_summary }, {
+        while: s => s.edge_pos < s.end_edge,
+        next: s => {
+            const fn_pos: u64 = c_idx.callers[s.edge_pos]
+            const ctrl = functions.control[fn_pos]
+
+            s.acc = scanBody({
+                functions,
+                exprs: functions.expressions[fn_pos],
+                ctrl,
+                root: resolveRoot(ctrl, functions.roots[fn_pos]),
+                acc: { ...s.acc, target }
+            })
+            s.edge_pos += 1
+        },
+        return: s => s.acc
+    })
+
+    if (!scanned.has_calls) {
+        return empty
+    }
+
+    const with_whole = match {
+        scanned.whole_min.is_positive => [nonEmptyFact(0, false, scanned.whole_min)],
+        _ => empty
+    }
+
+    const with_fields = loop({ out: with_whole, pos: 0 }, {
+        while: s => s.pos < scanned.fields.length,
+        next: s => {
+            const slot = scanned.fields[s.pos]
+
+            if (slot.min_len.is_positive) {
+                s.out = s.out.push(nonEmptyFact(slot.id, true, slot.min_len)).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    return with_fields.concat(scanned.rels).value
+}
+
+function nonEmptyFact(field0: u32, has_field: bool, len: u64): Fact {
+    const key: PathKey = {
+        valid: true,
+        symbol: 0,
+        field_depth: has_field ? 1 : 0,
+        field0,
+        field1: 0
+    }
+
+    return {
+        kind: FactKind.NonEmpty,
+        idx: key,
+        rhs: {
+            valid: false,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        },
+        arr: key,
+        len
+    }
+}
+
+function findRoot(ctrl: Control): u64? {
+    if (ctrl.block_first.is_empty) {
+        return null
+    }
+
+    const owned: bool[] = Array.filled(ctrl.block_first.length, false)
+
+    const marked = loop({ pos: 0, owned }, {
+        while: s => s.pos < ctrl.statement_kinds.length,
+        next: s => {
+            const sk = ctrl.statement_kinds[s.pos]
+            const pl: u64 = ctrl.statement_payloads[s.pos]
+
+            if (sk == StatementKind.Branch) {
+                s.owned[ctrl.branch_yes[pl]] = true
+                s.owned[ctrl.branch_no[pl]] = true
+            } else if (sk == StatementKind.Switch) {
+                const start: u64 = ctrl.selection_first[pl]
+                const count: u64 = ctrl.selection_count[pl]
+
+                s.owned = loop({ i: 0, arr: s.owned }, {
+                    while: c => c.i < count,
+                    next: c => {
+                        c.arr[ctrl.case_bodies[start + c.i]] = true
+                        c.i += 1
+                    },
+                    return: c => c.arr
+                })
+            }
+
+            s.pos += 1
+        },
+        return: s => s.owned
+    })
+
+    const zero: u64 = 0
+    const none: u64? = null
+
+    return loop({ b: marked.length, found: false, res: zero }, {
+        while: s => !s.found && s.b.is_positive,
+        next: s => {
+            s.b -= 1
+
+            if (!marked[s.b]) {
+                s.found = true
+                s.res = s.b
+            }
+        },
+        return: s => s.found ? s.res : none
+    })
+}
+
+function resolveRoot(ctrl: Control, explicit: u32?): u32? {
+    if (explicit.is_not_null) {
+        return explicit
+    }
+
+    const found = findRoot(ctrl)
+
+    if (found.is_not_null) {
+        return found.trunc_u32
+    }
+
+    return null
+}
+
+function scanEntry(ctx: {
+    functions: Functions,
+    target: u32,
+    exprs?: Expressions,
+    ctrl?: Control,
+    acc: Summary
+}): Summary {
+    const { functions, target, exprs, ctrl, acc } = ctx
+
+    if (exprs.is_null || ctrl.is_null) {
+        return acc
+    }
+
+    const root = resolveRoot(ctrl, null)
+
+    if (root.is_null) {
+        return acc
+    }
+
+    return scanBody({
+        functions,
+        exprs,
+        ctrl,
+        root,
+        acc: { ...acc, target }
+    })
+}

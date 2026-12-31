@@ -1,8 +1,11 @@
+import prefix expr_append from "core/expression_table/append"
+
 import integers from "std:integer"
-import { ValueKind } from "core/expression_table/append/model"
-import objectExpr from "core/expression_table/append/object"
-import projection from "core/expression_table/append/projection"
-import valueExpr from "core/expression_table/append/value"
+
+import { ValueKind } from "@expr_append/model"
+import objectExpr from "@expr_append/object"
+import projection from "@expr_append/projection"
+import valueExpr from "@expr_append/value"
 
 import type { Expressions } from "core/expression_table/model"
 import type { ResolvedInput } from "./model"
@@ -14,10 +17,7 @@ export type Input = {
     next_ent: u32
 }
 
-export type Output = {
-    exprs: Expressions,
-    id: u32
-}
+export type Output = { exprs: Expressions, id: u32 }
 
 export default function (in: Input): Output {
     const { spec } = in

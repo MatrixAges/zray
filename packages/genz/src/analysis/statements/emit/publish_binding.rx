@@ -3,44 +3,41 @@
     <Type from="../../value/call/argument/borrow/model" as="Borrow" />
 
     <Args
-        in={{
-            source: Emit.Prepared,
-            borrowed: Borrow.BorrowedOperand
-        }}
+        in={Emit.PreparedInput & { borrowed: Borrow.BorrowedOperand }}
         out={Emit.Outcome}
     />
 
     <Call
         fn="binding"
+        in={[$in.emit, $in.prepared.statement, $in.borrowed]}
+    />
+
+    <Call
+        module="../../binding/execute/write_binding"
+    />
+
+    <Call
+        fn="ephemeral_rewind"
+        in={{
+            emit: $ctx.write_binding.emit,
+            statement: $in.prepared.statement,
+            span: $ctx.write_binding.span,
+            binding: true
+        }}
+    />
+
+    <Call
+        fn="publish"
         in={[
-            $in.source.statement,
-            $in.borrowed
+            $ctx.ephemeral_rewind.emit,
+            $in.prepared.statement.index,
+            $in.prepared.prefix,
+            $ctx.ephemeral_rewind.span,
+            false
         ]}
     />
 
-    <If on={$ctx.binding.publication.is_not_null}>
-        <Call
-            module="../../binding/execute/write_binding"
-            in={$ctx.binding.publication}
-        />
-
-        <Call
-            fn="publish"
-            in={[
-                $in.source.statement.context.writer,
-                $in.source.statement.index,
-                $in.source.prefix,
-                $ctx.write_binding,
-                false
-            ]}
-        />
-
-        <Return
-            value={{
-                emitted: $ctx.publish
-            }}
-        />
-    </If>
-
-    <Return value={{}} />
+    <Return
+        value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
+    />
 </Module>

@@ -1,7 +1,7 @@
 import encoding from "std:encoding"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { Import } from "@/zx/frontend/parser/imports"
+import type { Span } from "@frontend/lexer"
+import type { Import } from "@frontend/parser/imports"
 import type { HookFunc } from "./model"
 
 export type Input = {
@@ -34,10 +34,7 @@ export default function (in: Input): Output {
                     in.names[first].end
                 )
 
-                c.items = c.items.push({
-                    name: local_n,
-                    hook_slot: slot
-                }).value
+                c.items = c.items.push({ name: local_n, hook_slot: slot }).value
             }
 
             c.k += 1

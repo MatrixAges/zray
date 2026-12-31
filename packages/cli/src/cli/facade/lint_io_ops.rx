@@ -6,7 +6,7 @@
     <Switch on={$in.op}>
         <Case value={Facade.Operation.InitialSource}>
             <If on={$in.initial_source.is_not_null}>
-                <Call module="@/lint/source/load" in={$in.initial_source} />
+                <Call module="@lint_cli/source/load" in={$in.initial_source} />
 
                 <Return value={{ initial_source: $ctx.load }} />
             </If>
@@ -14,7 +14,7 @@
 
         <Case value={Facade.Operation.ResolveConfig}>
             <If on={$in.resolve_config.is_not_null}>
-                <Call module="@/lint/config/resolve" in={$in.resolve_config} />
+                <Call module="@lint_cli/config/resolve" in={$in.resolve_config} />
 
                 <Return value={{ resolve_config: $ctx.resolve }} />
             </If>
@@ -22,7 +22,7 @@
 
         <Case value={Facade.Operation.BatchCollect}>
             <If on={$in.batch_collect.is_not_null}>
-                <Call module="@/lint/batch/collect" in={$in.batch_collect} />
+                <Call module="@lint_cli/batch/collect" in={$in.batch_collect} />
 
                 <Return value={{ batch_collect: $ctx.collect }} />
             </If>
@@ -30,7 +30,7 @@
 
         <Case value={Facade.Operation.WorkspaceRun}>
             <If on={$in.workspace_run.is_not_null}>
-                <Call module="@/lint/workspace/run" in={$in.workspace_run} />
+                <Call module="@lint_cli/workspace/run" in={$in.workspace_run} />
 
                 <Return value={{ workspace_run: $ctx.run }} />
             </If>
@@ -38,7 +38,7 @@
 
         <Case value={Facade.Operation.PolicyCheck}>
             <If on={$in.policy_check.is_not_null}>
-                <Call module="@/lint/policy/run" in={$in.policy_check} />
+                <Call module="@lint_cli/policy/run" in={$in.policy_check} />
 
                 <Return value={{ policy_check: $ctx.run }} />
             </If>

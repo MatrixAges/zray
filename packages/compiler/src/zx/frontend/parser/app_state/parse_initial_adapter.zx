@@ -1,16 +1,13 @@
 import bytes from "std:bytes"
 
-import { Kind, Symbol } from "@/zx/frontend/lexer"
+import { Kind, Symbol } from "@frontend/lexer"
 
 import parseExprSpan from "./parse_expr_span"
 
-import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
-import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
+import type { Diagnostic, Span, Token } from "@frontend/lexer"
+import type { PreparedInput } from "^parser/expressions/prepare"
 
-export type Input = {
-    prepared: PreparedInput,
-    val_idx: u64
-}
+export type Input = { prepared: PreparedInput, val_idx: u64 }
 
 export type Output = {
     initial_span: Span,
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
     const val_tok = tokenAt(tokens, val_idx)
     const no_span: Span? = null
 
-    const expr = parseExprSpan({
-        prepared: in.prepared,
-        start: val_idx
-    })
+    const expr = parseExprSpan({ prepared: in.prepared, start: val_idx })
 
     if (expr.diagnostic.message.is_not_empty) {
         return {
@@ -65,9 +59,11 @@ export default function (in: Input): Output {
     const open_p = tokenAt(tokens, val_idx + 3)
     const close_p = tokenAt(tokens, end_idx - 1)
 
-    const is_ident_call = adap.kind == Kind.Identifier &&
-        dot.symbol == Symbol.Dot &&
-        fn_tok.kind == Kind.Identifier
+    const is_ident_call = (
+        - adap.kind == Kind.Identifier
+        - and dot.symbol == Symbol.Dot
+        - and fn_tok.kind == Kind.Identifier
+    )
 
     if (!is_ident_call) {
         return ok(
@@ -82,8 +78,10 @@ export default function (in: Input): Output {
         "getInitialState"
     )
 
-    const has_parens = open_p.symbol == Symbol.OpenParen &&
-        close_p.symbol == Symbol.CloseParen
+    const has_parens = (
+        - open_p.symbol == Symbol.OpenParen
+        - and close_p.symbol == Symbol.CloseParen
+    )
 
     if (!is_get_init || !has_parens) {
         return ok(
@@ -105,13 +103,10 @@ export default function (in: Input): Output {
     const inner_close = tokenAt(tokens, end_idx - 2)
 
     if (
-        inner_open.symbol == Symbol.OpenBrace &&
-            inner_close.symbol == Symbol.CloseBrace
+        - inner_open.symbol == Symbol.OpenBrace
+        - and inner_close.symbol == Symbol.CloseBrace
     ) {
-        const extra: Span = {
-            start: inner_open.span.start,
-            end: inner_close.span.end
-        }
+        const extra: Span = { start: inner_open.span.start, end: inner_close.span.end }
 
         return ok(expr.span, no_span, { adapter: adap.span, extra, index: end_idx })
     }
@@ -134,11 +129,7 @@ export default function (in: Input): Output {
 function ok(
     initial_span: Span,
     initial_ref: Span?,
-    info: {
-        adapter?: Span,
-        extra?: Span,
-        index: u64
-    }
+    info: { adapter?: Span, extra?: Span, index: u64 }
 ): Output {
     return {
         initial_span,

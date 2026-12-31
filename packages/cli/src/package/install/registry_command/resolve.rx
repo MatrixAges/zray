@@ -8,19 +8,13 @@
 
         <Call
             fn="@/sources/read_file"
-            in={[
-                $in.path,
-                $ctx.index_request.max_bytes + 1
-            ]}
+            in={[$in.path, $ctx.index_request.max_bytes + 1]}
         />
 
         <If on={$ctx.read_file.bytes.is_not_null}>
             <Call
                 module="document"
-                in={{
-                    ...$in,
-                    source: $ctx.read_file.bytes
-                }}
+                in={{ ...$in, source: $ctx.read_file.bytes }}
             />
 
             <Return value={$ctx.document} />
@@ -28,16 +22,11 @@
 
         <Call
             fn="read_error"
-            in={[
-                $in.path,
-                $ctx.read_file.error_name
-            ]}
+            in={[$in.path, $ctx.read_file.error_name]}
         />
 
         <Return
-            value={{
-                diagnostic: $ctx.read_error
-            }}
+            value={{ diagnostic: $ctx.read_error }}
         />
     </If>
 

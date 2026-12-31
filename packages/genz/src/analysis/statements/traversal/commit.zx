@@ -12,17 +12,11 @@ export type Write = {
     previous?: u64
 }
 
-export type Output = Write & {
-    cursor: u64
-}
+export type Output = Write & { cursor: u64 }
 
 export default function (in: Input): Output {
     const cursor = in.consumed_previous ? in.row - 1 : in.row
     const previous: u64? = in.consumed_previous ? cursor : null
 
-    return {
-        ...in.omit("consumed_previous"),
-        previous,
-        cursor
-    }
+    return { ...in.omit("consumed_previous"), previous, cursor }
 }

@@ -40,7 +40,7 @@ pub fn check(allocator: std.mem.Allocator, source: []const u8, expected: []const
         const diagnostic = issue orelse return error.MissingDiagnostic;
 
         try std.testing.expectEqual(.spacing, diagnostic.code);
-        try std.testing.expectEqualStrings("import order or blank lines do not match built-in rules; run zxc format", diagnostic.message);
+        try std.testing.expectEqualStrings("import order or grouping does not match built-in rules; run zxc format", diagnostic.message);
         try std.testing.expect(diagnostic.span.start < diagnostic.span.end);
         try std.testing.expect(diagnostic.span.end <= source.len);
     }

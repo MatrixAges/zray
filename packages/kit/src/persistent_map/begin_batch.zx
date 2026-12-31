@@ -1,0 +1,16 @@
+import retainSnap from "./retain_snap"
+
+import type { HamtPool, MapBatch, MapSnap } from "./model"
+
+export default function beginBatch<K, V>(
+    mut pool: HamtPool<K, V>,
+    snap: MapSnap
+): MapBatch {
+    const tx = pool.next_tx
+
+    pool.next_tx += 1
+
+    retainSnap(pool, snap)
+
+    return { root: snap.root, size: snap.size, tx }
+}

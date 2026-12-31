@@ -8,10 +8,7 @@ import type {
 } from "../expressions/traversal/generator/state/model"
 import type { Analysis } from "./model"
 
-export type Input = {
-    module: ModuleInput,
-    analysis: Analysis
-}
+export type Input = { module: ModuleInput, analysis: Analysis }
 
 export type Output = Analysis
 
@@ -20,10 +17,11 @@ export default function (in: Input): Output {
     const imp_names = in.module.context.gen_import_names
     const imp_targets = in.module.context.gen_import_targets
 
-    const skip =
-        in.analysis.state.diagnostic.message.is_not_empty ||
-        in.analysis.type_only ||
-        ext_mods.is_empty
+    const skip = (
+        - in.analysis.state.diagnostic.message.is_not_empty
+        - or in.analysis.type_only
+        - or ext_mods.is_empty
+    )
 
     if (skip) {
         return in.analysis
@@ -80,7 +78,8 @@ export default function (in: Input): Output {
         base: empty_imported,
         names: imp_names,
         targets: imp_targets,
-        ext_mods
+        ext_mods,
+        tables: { base: built.types.context.base, delta: built.types.delta }
     })
 
     return {

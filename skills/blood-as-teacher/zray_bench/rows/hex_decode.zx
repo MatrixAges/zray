@@ -1,0 +1,24 @@
+import encoding from "std:encoding"
+
+export type Input = string
+
+export type Output = u64
+
+export default function hexDecode(in: Input): Output {
+    const [err, dec] = try encoding.decodeHex(in)
+
+    if (err.is_not_null) {
+        return 0
+    }
+
+    return loop({ j: 0, sum: dec.length }, {
+        while: s => s.j < dec.length,
+        next: s => {
+            const b: u64 = dec[s.j]
+
+            s.sum = s.sum +% b
+            s.j += 1
+        },
+        return: s => s.sum
+    })
+}

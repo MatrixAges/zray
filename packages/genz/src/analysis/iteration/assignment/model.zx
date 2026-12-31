@@ -1,29 +1,26 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
-import type { ExpressionsKind, StatementsKind } from "@/printer/model"
+import type {
+    ExpressionsBinaryOperator,
+    ExpressionsKind,
+    StatementsKind
+} from "@/printer/model"
+import type { EmitState } from "@lower_state/emit"
 import type { OriginOutput as Name } from "../../types/state"
 
-export type Facts = {
-    types: Table,
-    selected: bool[],
-    element_storage: bool[]
-}
+export type Facts = { types: Table, selected: bool[], element_storage: bool[] }
 
-export type Write = {
-    target: u32,
-    value: u32
-}
+export type Write = { target: u32, value: u32 }
 
 export type Input = Write & {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     facts: Facts,
     active: bool,
     type_id: u32,
     mark?: Write,
     base: u32,
-    serial: u64
+    serial: u64,
+    reset_direct: bool,
+    reset_fields?: bool[]
 }
 
 export type Expressions = {
@@ -31,13 +28,18 @@ export type Expressions = {
     offsets: u32[],
     identifier: u8[][],
     field_target: u32[],
-    field_name: u8[][]
+    field_name: u8[][],
+    integer: u64[],
+    binary_operator: ExpressionsBinaryOperator[],
+    binary_left: u32[],
+    binary_right: u32[]
 }
 
 export type Snapshots = {
     tags: StatementsKind[],
     offsets: u32[],
     constant_name: u8[][],
+    constant_synthetic: u8[],
     constant_type_expr: u32?[],
     constant_value: u32[],
     constant_exported: bool[]
@@ -47,7 +49,14 @@ export type Assignments = {
     tags: StatementsKind[],
     offsets: u32[],
     assignment_target: u32[],
-    assignment_value: u32[]
+    assignment_value: u32[],
+    branch_condition: u32[],
+    branch_yes_start: u32[],
+    branch_yes_len: u32[],
+    branch_no_start: u32[],
+    branch_no_len: u32[],
+    inner_tags: StatementsKind[],
+    inner_offsets: u32[]
 }
 
 export type State = {
@@ -63,12 +72,8 @@ export type State = {
 export type Prepared = {
     source: Input,
     state: State,
-    split: bool
-}
-
-export type Step = Pair & {
-    type_id: u32,
-    source: Facts
+    split: bool,
+    reuse_direct: bool
 }
 
 export type Field = {
@@ -80,21 +85,20 @@ export type Field = {
 
 export type Pair = Field.Omit("name")
 
-export type Snapshot = {
-    state: State,
-    value: u32
+export type Step = Pair & {
+    emit: EmitState,
+    type_id: u32,
+    source: Facts,
+    active: bool,
+    root_target: u32,
+    field_pos?: u64,
+    reset_fields?: bool[]
 }
 
-export type Bound = {
-    state: State,
-    id: u32
-}
+export type Snapshot = { state: State, value: u32 }
 
-export type Publication = {
-    frame: Lowering,
-    writer: AstWriter,
-    state: State,
-    mark?: Write
-}
+export type Bound = { state: State, id: u32 }
 
-export type Output = u32
+export type Publication = { emit: EmitState, state: State, mark?: Write }
+
+export type Output = { emit: EmitState, count: u32 }

@@ -3,7 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 pub const Uniqueness = @import("uniqueness/root.zig");
 const Self = @This();
-pub const LayoutType = std.meta.Elem(@FieldType(zx.facade.DerefField(zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerParallel", "lower_parallel").Input), "scope"), "layouts"));
+pub const LayoutType = std.meta.Elem(@FieldType(zx.facade.DerefField(zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerEntryDeclarations", "lower_entry_declarations").Input), "program"), "layout_types"));
 
 pub const Entry = struct {
     pub const Flags = zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry").Output);
@@ -12,10 +12,11 @@ pub const Entry = struct {
         self_function: ?ir.FunctionId = null,
         local: []const bool,
         pure: []const bool,
+        callee_allocates: ?[]const bool = null,
         io: []const bool,
         process: []const bool,
         tasks: []const bool,
-        state_queries: @FieldType(@import("state_value/analysis.zig"), "queries"),
+        state_queries: @FieldType(@import("state_value/root.zig").Analysis, "queries"),
     };
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) Uniqueness.Error!Flags {
         const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry");
@@ -38,26 +39,34 @@ pub const Entry = struct {
             .self_function = if (functions.self_function) |id| @as(?u64, @backingInt(id)) else null,
             .local = functions.local,
             .pure = functions.pure,
+            .callee_allocates = functions.callee_allocates,
             .io = functions.io,
             .process = functions.process,
             .tasks = functions.tasks,
             .state_queries = zx.columns.slice(@typeInfo(@FieldType(Input, "state_queries")).optional.child, functions.state_queries),
         };
 
-        const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| return @import("construction/publication.zig").failure(err);
+        const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| return @import("render.zig").mapFacadeError(err);
 
         return zx.columns.view(Flags, output);
     }
 };
 
-value: @import("value_call/analysis.zig").Summary,
+pub const Summary = struct { pure: []const bool, local: []const bool, values: []const bool, state: @import("state_value/root.zig").Analysis };
+
+value: Summary,
 entry_flags: Entry.Flags,
 io: []const bool,
 process: []const bool,
 /// Functions that start tasks, themselves or through their callees.
 tasks: []const bool,
 callee_allocates: []const bool = &.{},
+callee_drop_safe: []const bool = &.{},
 opaque_types: []const bool = &.{},
+internal_functions: []const bool = &.{},
+caller_entry_calls: []const bool = &.{},
+caller_offsets: []const u32 = &.{},
+caller_ids: []const u32 = &.{},
 /// The errors each function raises, null where unknown.
 errors: []const ?[]const []const u8 = &.{},
 return_allocations: []const bool,
@@ -74,7 +83,7 @@ uniqueness: Uniqueness.Result,
 basis: *const Uniqueness.Basis,
 /// Replaces the entry plan for a body sharing the types and functions of the original analysis.
 pub fn reentry(self: *Self, allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) Uniqueness.Error!void {
-    self.entry_flags = try Entry.analyze(workspace, program, .{ .local = self.value.local, .pure = self.value.pure, .io = self.io, .process = self.process, .tasks = self.tasks, .state_queries = self.value.state.queries });
+    self.entry_flags = try Entry.analyze(workspace, program, .{ .local = self.value.local, .pure = self.value.pure, .callee_allocates = self.callee_allocates, .io = self.io, .process = self.process, .tasks = self.tasks, .state_queries = self.value.state.queries });
     self.uniqueness.entry = try Uniqueness.analyzeEntry(allocator, workspace, program, self.basis);
 }
 
@@ -109,18 +118,18 @@ fn createWithConcurrency(backing: std.mem.Allocator, program: ir.Program, export
 
     const owned = arena.allocator();
     const basis = try owned.create(Uniqueness.Basis);
-    const value = try analyzeFrom(owned, backing, program, exported, .{ .build = basis }, memo, concurrent);
+    const value = try analyzeFrom(owned, backing, program, exported, .{ .build = basis }, memo, concurrent, &arena);
 
     return .{ .arena = arena, .value = value };
 }
 
 pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Uniqueness.Basis, memo: ?*Uniqueness.Memo) Uniqueness.Error!Self {
-    return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, false);
+    return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, false, null);
 }
 
 /// All allocators must be threadsafe, including shared parents and those behind the exclusively borrowed `memo`.
 pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Uniqueness.Basis, memo: ?*Uniqueness.Memo) Uniqueness.Error!Self {
-    return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, true);
+    return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, true, null);
 }
 
 /// The basis uniqueness reads, or where to build it alongside function facts.
@@ -135,7 +144,7 @@ pub const Source = union(enum) {
     }
 };
 
-fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, source: Source, memo: ?*Uniqueness.Memo, comptime concurrent: bool) Uniqueness.Error!Self {
+fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, source: Source, memo: ?*Uniqueness.Memo, comptime concurrent: bool, owned_arena: ?*std.heap.ArenaAllocator) Uniqueness.Error!Self {
     var building = BasisBuild{ .allocator = allocator, .workspace = workspace, .program = &program, .source = source, .memo = memo };
     const plan = schedule(source, concurrent);
     const thread = if (plan.basis == .Concurrent) std.Thread.spawn(.{}, BasisBuild.run, .{&building}) catch null else null;
@@ -152,6 +161,8 @@ fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
 
     zx.profile.mark("05b_basis_joined");
 
+    if (zx.profile.isEnabled()) profileBasis(&value, source.basis(), owned_arena);
+
     value.basis = source.basis();
 
     value.uniqueness = if (plan.concurrent_ownership)
@@ -163,6 +174,40 @@ fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
     zx.profile.mark("05c_uniqueness_done");
 
     return value;
+}
+
+fn nestedBytes(rows: anytype) usize {
+    var bytes = std.mem.sliceAsBytes(rows).len;
+
+    for (rows) |row| bytes += std.mem.sliceAsBytes(row).len;
+
+    return bytes;
+}
+
+fn profileBasis(value: *const Self, basis: *const Uniqueness.Basis, owned_arena: ?*std.heap.ArenaAllocator) void {
+    const flow, const slots = .{ &basis.flow, &basis.slots };
+    const h, const th, const w, const r, const oh = .{ nestedBytes(flow.held), nestedBytes(flow.text_held), nestedBytes(flow.written), nestedBytes(flow.read), nestedBytes(flow.out_held) };
+    const texts = slots.counts.len * @sizeOf(bool); // Retained per type, omitted by Slots.bindGenerated.
+    const slot_bytes = nestedBytes(slots.offsets) + nestedBytes(slots.members) + std.mem.sliceAsBytes(slots.counts).len + texts + std.mem.sliceAsBytes(slots.unwrapped).len;
+    const state = &value.value.state;
+    var facts = std.mem.sliceAsBytes(value.errors).len;
+
+    for (value.errors) |row| facts += if (row) |items| nestedBytes(items) else 0;
+
+    inline for (.{
+        value.layout_types, value.heap_first, value.heap_flags, value.grows, value.io, value.process, value.tasks,
+        value.callee_allocates, value.callee_drop_safe, value.opaque_types, value.internal_functions, value.caller_entry_calls, value.caller_offsets, value.caller_ids, value.return_allocations,
+        value.identity_free, value.fresh_outputs, value.constructed_outputs, value.value.pure, value.value.local, value.value.values,
+        state.element_storage, state.state_elements, state.selected, state.borrowed, state.unboxed,
+        state.val_aliases_abi, state.view_aliases_abi, state.keys, state.queries,
+    }) |slice| facts += std.mem.sliceAsBytes(slice).len;
+
+    const mb = 1024 * 1024;
+
+    std.debug.print("[profile] 05b_detail flow={d}MB(h={d}/th={d}/w={d}/r={d}/oh={d}) slots={d}MB hash={d}MB facts={d}MB owned={d}MB\n", .{
+        (h + th + w + r + oh) / mb, h / mb, th / mb, w / mb, r / mb, oh / mb, slot_bytes / mb, std.mem.sliceAsBytes(basis.contents).len / mb, facts / mb,
+        if (owned_arena) |a| a.queryCapacity() / mb else 0,
+    });
 }
 
 const schedule_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisWorkflow", "analysis_workflow");

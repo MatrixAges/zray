@@ -1,3 +1,5 @@
+import integer from "std:integer"
+
 import { power_of_five_128 } from "./tables.const"
 
 import type { BiasedFp, Wide64 } from "./model"
@@ -16,7 +18,6 @@ export type Input = {
 
 export type Output = BiasedFp?
 
-    // Exact port of Zig std.fmt.parse_float.convert_eisel_lemire for f32 and f64.
 export default function convertEiselLemire(in: Input): Output {
     if (in.w.is_zero || in.q < in.smallest_power_of_ten) {
         return { f: 0, e: 0 }
@@ -100,10 +101,10 @@ function computeProductApprox(q: i64, w: u64, precision: u64): Wide64 {
     const index_u: u64 = (q + 342).try_u32.or_zero
     const index: u64 = index_u * 2
     const table = power_of_five_128
-    const first = mulWide64(w, table[index])
+    const first = integer.mulWide64(w, table[index])
 
     if ((first.hi & mask) == mask) {
-        const second = mulWide64(w, table[index + 1])
+        const second = integer.mulWide64(w, table[index + 1])
         const lo = first.lo +% second.hi
         const hi = second.hi > lo ? first.hi + 1 : first.hi
 
@@ -111,21 +112,4 @@ function computeProductApprox(q: i64, w: u64, precision: u64): Wide64 {
     }
 
     return first
-}
-
-function mulWide64(a: u64, b: u64): Wide64 {
-    const mask32: u64 = 0xffffffff
-    const a0 = a & mask32
-    const a1 = a >> 32
-    const b0 = b & mask32
-    const b1 = b >> 32
-    const p00 = a0 * b0
-    const p01 = a0 * b1
-    const p10 = a1 * b0
-    const p11 = a1 * b1
-    const mid = (p00 >> 32) + (p01 & mask32) + (p10 & mask32)
-    const hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32)
-    const lo = ((mid & mask32) << 32) | (p00 & mask32)
-
-    return { hi, lo }
 }

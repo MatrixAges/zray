@@ -1,22 +1,12 @@
-export type Input = {
-    keys: u32[],
-    sizes: u64[],
-    sources: u64[]
-}
+export type Input = { keys: u32[], sizes: u64[], sources: u64[] }
 
-export type Output = {
-    offsets: u64[],
-    dependents: u64[]
-}
+export type Output = { offsets: u64[], dependents: u64[] }
 
 export default function (in: Input): Output {
     const zero: u64 = 0
     const counted = in.keys.map(key => zero).value
 
-    const counts = loop({
-        offsets: counted.push(zero).value,
-        edge: 0
-    }, {
+    const counts = loop({ offsets: counted.push(zero).value, edge: 0 }, {
         while: state => state.edge < in.sources.length,
         next: state => {
             const node = in.sources[state.edge]
@@ -27,11 +17,7 @@ export default function (in: Input): Output {
         return: state => state.offsets
     })
 
-    const ends = loop({
-        offsets: counts,
-        total: 0,
-        node: 0
-    }, {
+    const ends = loop({ offsets: counts, total: 0, node: 0 }, {
         while: state => state.node < state.offsets.length,
         next: state => {
             state.total += state.offsets[state.node]
@@ -63,9 +49,6 @@ export default function (in: Input): Output {
                 state.dependents[state.offsets[node]] = state.rule
             }
         },
-        return: state => ({
-            offsets: state.offsets,
-            dependents: state.dependents
-        })
+        return: state => ({ offsets: state.offsets, dependents: state.dependents })
     })
 }

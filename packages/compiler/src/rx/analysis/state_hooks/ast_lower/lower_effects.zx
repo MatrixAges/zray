@@ -6,7 +6,7 @@ import effectMain from "./effect_main"
 import patchProbe from "./patch_probe"
 import { ProbeKind } from "./patch_probe"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type {
     Analyzed,
     DiagnosticOut,
@@ -45,11 +45,17 @@ export default function (in: Input): Output {
         return emptyErrorOutput(in.diagnostic)
     }
 
-    const missing_main =
-        in.hooks.is_null || in.main_prog.is_null || in.main_pool.is_null
+    const missing_main = (
+        - in.hooks.is_null
+        - or in.main_prog.is_null
+        - or in.main_pool.is_null
+    )
 
-    const missing_eff =
-        in.eff_buf.is_null || in.orig_program.is_null || in.analyzed.is_null
+    const missing_eff = (
+        - in.eff_buf.is_null
+        - or in.orig_program.is_null
+        - or in.analyzed.is_null
+    )
 
     if (missing_main || missing_eff) {
         const no_diag: DiagnosticOut? = null
@@ -280,10 +286,7 @@ function optionalProbe(
     },
     kind: ProbeKind,
     body: u64?
-): {
-    program?: Program,
-    atoms: string
-} {
+): { program?: Program, atoms: string } {
     if (body.is_null) {
         const no_prog: Program? = null
 

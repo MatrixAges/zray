@@ -30,21 +30,12 @@ export type Output = {
 export default function (in: Input): Output {
     const base_count = in.base.kinds.length
 
-    const mapping = {
-        first: base_count,
-        ids: in.mapping_ids
-    }
+    const mapping = { first: base_count, ids: in.mapping_ids }
 
     const found = find({
         source: in.source,
-        tables: {
-            base: in.base,
-            delta: in.delta
-        },
-        origins: {
-            base: in.base_origins,
-            delta: in.delta_origins
-        },
+        tables: { base: in.base, delta: in.delta },
+        origins: { base: in.base_origins, delta: in.delta_origins },
         origin: in.origin,
         mapping
     })

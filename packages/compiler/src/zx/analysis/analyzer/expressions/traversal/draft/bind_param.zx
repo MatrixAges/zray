@@ -1,7 +1,7 @@
-import { append as appendBinding } from "@/zx/analysis/analyzer/bindings"
+import { append as appendBinding } from "^analyzer/bindings"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
+import type { Name } from "^analysis/semantic/resolving/source"
+import type { Prepared } from "^analyzer/model"
 
 export type Input = {
     state: Prepared,
@@ -12,10 +12,7 @@ export type Input = {
     prev_draft?: u32
 }
 
-export type Output = {
-    state: Prepared,
-    symbol: u32
-}
+export type Output = { state: Prepared, symbol: u32 }
 
 export default function (in: Input): Output {
     const bound = appendBinding({
@@ -27,11 +24,7 @@ export default function (in: Input): Output {
 
     if (bound.diagnostic.message.is_not_empty) {
         return {
-            state: {
-                ...in.state,
-                local: bound.local,
-                diagnostic: bound.diagnostic
-            },
+            state: { ...in.state, local: bound.local, diagnostic: bound.diagnostic },
             symbol: 0
         }
     }

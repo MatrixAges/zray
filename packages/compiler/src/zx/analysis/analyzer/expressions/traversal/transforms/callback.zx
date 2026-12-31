@@ -1,5 +1,5 @@
-import enter from "@/zx/analysis/analyzer/collections/callback/enter"
-import hints from "@/zx/analysis/analyzer/collections/hints"
+import enter from "^analyzer/collections/callback/enter"
+import hints from "^analyzer/collections/hints"
 
 import { Phase, Action } from "../model"
 
@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     })
 
     if (entered.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: entered.state
-        }
+        return { ...in, state: entered.state }
     }
 
     const transforms = in.frames.transforms.with(position, {

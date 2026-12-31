@@ -2,21 +2,14 @@ import { Role } from "../order"
 
 import type { Input as Source, Trace } from "./model"
 
-export type Input = {
-    source: Source,
-    trace: Trace
-}
+export type Input = { source: Source, trace: Trace }
 
 export type Output = Role[]
 
 export default function (in: Input): Output {
-    const roles: Role[] = []
+    const roles: Role[] = Array.withCapacity(in.trace.sites.length)
 
-    return loop({
-        roles,
-        role: Role.argument,
-        index: 0
-    }, {
+    return loop({ roles, role: Role.argument, index: 0 }, {
         while: current => current.index < in.trace.sites.length,
         next: current => {
             const site = in.trace.sites[current.index]
@@ -36,27 +29,47 @@ export default function (in: Input): Output {
                 const limit: i64 = source.effects.limit[callee]
                 const known = first >= 0 && end <= limit
                 const root = source.symbols.length + parent
-                const observes = kind == Role.observe ||
-                    (
-                        source.effects.borrow_only[callee] &&
-                            in.trace.first[root] == in.trace.first[root + 1]
+                const observes = match {
+                    kind == Role.observe => true,
+                    _ => (
+                        - source.effects.borrow_only[callee]
+                        - and in.trace.first[root] == in.trace.first[root + 1]
                     )
+                }
 
                 if (known && observes) {
                     current.role = Role.observe
                 } else if (kind == Role.use) {
                     const is_ret = source.effects.return_only[callee]
                     const in_out = callee < source.out_held.length
-                    const has_matrix =
-                        is_ret && in_out && source.out_held[callee].is_not_empty
+                    const has_matrix = (
+                        - is_ret
+                        - and in_out
+                        - and source.out_held[callee].is_not_empty
+                    )
+                    const has_type = parent < source.expressions.types.length
+                    const out_type: u64 =
+                        has_type ? source.expressions.types[parent] : 0
 
-                    if (!has_matrix) {
+                    const out_count: u64 = match {
+                        has_type && out_type < source.counts.length =>
+                            source.counts[out_type],
+                        _ => 0
+                    }
+
+                    const borrow_ret = (
+                        - is_ret
+                        - and source.effects.borrow_only[callee]
+                        - and out_count >= 1
+                    )
+
+                    if (!has_matrix && !borrow_ret) {
                         current.role = Role.use
                     }
                 }
             }
 
-            current.roles = current.roles.push(current.role).value
+            current.roles = current.roles.appendAssumeCapacity(current.role)
             current.index += 1
         },
         return: state => state.roles

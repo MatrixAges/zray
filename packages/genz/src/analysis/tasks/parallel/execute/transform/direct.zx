@@ -4,10 +4,10 @@ import { TransformKind } from "core/expression_table/kinds"
 
 import { sourceFlags } from "@/analysis/collections/workflow"
 
-import type { Source as RenewalSource } from "@/analysis/iteration/deferred/model"
+import type { Source as RenewalSource } from "@/analysis/iteration/deferred"
 import type { Evaluation, TransformInput } from "../model"
 
-export type Input = Evaluation
+export type Input = Evaluation.Omit("emit")
 
 export type Output = TransformInput?
 
@@ -21,13 +21,12 @@ export default function (in: Input): Output {
         return null
     }
 
-    const flags = sourceFlags({
-        id: in.id,
-        flags: in.projection.flags
-    })
+    const flags = sourceFlags({ id: in.id, flags: in.projection.flags })
 
-    const has_renewals = kind == TransformKind.Reduce &&
-        in.renewals.keys.is_not_empty
+    const has_renewals = (
+        - kind == TransformKind.Reduce
+        - and in.renewals.keys.is_not_empty
+    )
 
     const body_expr = in.expressions.extra[first + 2]
     const empty_roots: u32[] = []
@@ -53,6 +52,8 @@ export default function (in: Input): Output {
         symbol_types: in.object.symbol_types,
         parameters: in.expressions.extra.slice(first + 4, first + 4 + count),
         kind,
+        fused_filter: null,
+        filter_id: null,
         target: in.expressions.extra[first + 1],
         reusable: flags.in_place,
         scratch: in.scratch,

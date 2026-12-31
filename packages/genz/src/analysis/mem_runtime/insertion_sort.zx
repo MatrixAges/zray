@@ -1,0 +1,145 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    field,
+    identifier,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function insertionSort(mut s: RuntimeState, syms: Symbols): void {
+    const items_len = field(s.context, syms.items, "len".bytes)
+    const key_ref = identifier(s.context, "key".bytes)
+    const j_ref = identifier(s.context, "j".bytes)
+
+    const outer_cond = binary(
+        s.context,
+        Op.Less,
+        syms.idx,
+        items_len
+    )
+
+    const items_idx = subscript(s.context, syms.items, syms.idx)
+
+    const idx_minus_1 = binary(
+        s.context,
+        Op.Subtract,
+        syms.idx,
+        syms.one
+    )
+
+    const items_im1 = subscript(s.context, syms.items, idx_minus_1)
+
+    const key_lt_prev = binary(
+        s.context,
+        Op.Less,
+        key_ref,
+        items_im1
+    )
+
+    const j_gt_0 = binary(
+        s.context,
+        Op.Greater,
+        j_ref,
+        syms.zero
+    )
+
+    const j_minus_1 = binary(
+        s.context,
+        Op.Subtract,
+        j_ref,
+        syms.one
+    )
+
+    const items_jm1 = subscript(s.context, syms.items, j_minus_1)
+    const items_j = subscript(s.context, syms.items, j_ref)
+
+    const jm1_gt_key = binary(
+        s.context,
+        Op.Greater,
+        items_jm1,
+        key_ref
+    )
+
+    const inner_cond = binary(
+        s.context,
+        Op.LogicalAnd,
+        j_gt_0,
+        jm1_gt_key
+    )
+
+    const idx_plus_1 = binary(
+        s.context,
+        Op.Add,
+        syms.idx,
+        syms.one
+    )
+
+    const inner_start = stmtPos(s)
+
+    assignment(s.context, items_j, items_jm1)
+    assignment(s.context, j_ref, j_minus_1)
+
+    const inner_count = stmtPos(s) - inner_start
+
+    const insert_start = stmtPos(s)
+
+    variable(s.context, { name: "j", type_expr: syms.usize_prim, value: syms.idx })
+
+    whileLoop(
+        s.context,
+        { condition: inner_cond, body_start: inner_start, body_count: inner_count }
+    )
+
+    assignment(s.context, items_j, key_ref)
+
+    const insert_count = stmtPos(s) - insert_start
+
+    const outer_start = stmtPos(s)
+
+    binding(s.context, { name: "key", value: items_idx })
+
+    branch(s.context, {
+        condition: key_lt_prev,
+        yes_start: insert_start,
+        yes_count: insert_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, syms.idx, idx_plus_1)
+
+    const outer_count = stmtPos(s) - outer_start
+
+    const body_start = stmtPos(s)
+
+    variable(s.context, { name: "idx", type_expr: syms.usize_prim, value: syms.one })
+
+    whileLoop(
+        s.context,
+        { condition: outer_cond, body_start: outer_start, body_count: outer_count }
+    )
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "insertionSort",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice }
+        ],
+        return_type: syms.void_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

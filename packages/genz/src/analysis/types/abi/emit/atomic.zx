@@ -1,14 +1,10 @@
-import { ExpressionsKind } from "@/printer/model"
+import { call_regular, ExpressionsKind } from "@/printer/model"
 
 import { standard_binding } from "../const"
 
 import type { Expressions } from "../model"
 
-export type Input = {
-    table: Expressions,
-    start: u32,
-    child: u32
-}
+export type Input = { table: Expressions, start: u32, child: u32 }
 
 export type Output = Expressions
 
@@ -42,11 +38,9 @@ export default function (in: Input): Output {
         offsets,
         identifier,
         field_target,
-        field_name: table.field_name.concat([
-            "atomic".bytes,
-            "Value".bytes
-        ]).value,
+        field_name: table.field_name.concat(["atomic".bytes, "Value".bytes]).value,
         call_callee,
+        call_kind: table.call_kind.push(call_regular).value,
         call_arguments: table.call_arguments.push(arguments).value
     }
 }

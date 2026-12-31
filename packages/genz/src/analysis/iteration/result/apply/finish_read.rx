@@ -5,35 +5,21 @@
 
     <If on={$in.result.work.is_not_null}>
         <Return
-            value={{
-                ...$in.cursor,
-                pending: $in.result.work
-            }}
+            value={{ ...$in.cursor, emit: $in.result.emit, pending: $in.result.work }}
         />
     </If>
 
-    <Call fn="@/analysis/expressions/require_row" in={$in.result.value} />
+    <Call fn="@expr_analysis/require_row" in={$in.result.value} />
     <Call fn="read_id" in={$in.cursor} />
 
     <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.cursor.writer,
-            {
-                expression_binding: {
-                    id: $ctx.read_id,
-                    value: $ctx.require_row
-                }
-            }
-        ]}
+        fn="@lower_state/emit.emitBindExpression"
+        in={{ state: $in.result.emit, id: $ctx.read_id, value: $ctx.require_row }}
     />
 
     <Call
         fn="advance_read"
-        in={{
-            ...$in.cursor,
-            pending: null
-        }}
+        in={{ ...$in.cursor, emit: $ctx.emitBindExpression, pending: null }}
     />
 
     <Return value={$ctx.advance_read} />

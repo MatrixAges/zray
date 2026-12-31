@@ -7,11 +7,7 @@ export type Output = Reference[]?
 export default function (in: Input): Output {
     const empty: Reference[] = []
 
-    return loop({
-        index: 0,
-        valid: true,
-        items: empty
-    }, {
+    return loop({ index: 0, valid: true, items: empty }, {
         while: state => state.valid && state.index < in.length,
         next: state => {
             const entry = in[state.index]
@@ -20,10 +16,7 @@ export default function (in: Input): Output {
             if (module.is_null) {
                 state.valid = false
             } else {
-                state.items = state.items.push({
-                    name: entry.path,
-                    module
-                }).value
+                state.items = state.items.push({ name: entry.path, module }).value
                 state.index += 1
             }
         },

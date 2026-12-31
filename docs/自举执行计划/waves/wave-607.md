@@ -1,0 +1,10 @@
+# Wave 607: `RSS-1b` 削平前端与中后端多段洪峰（`428 MB -> 326 MB`，墙钟 `10.51s`）
+
+**结论**：完成 `RSS-1b` 并顺带消除 `05b`/`06`/`loop_copy` 隐性内存尖峰，编译器全冷峰值 RSS 从 `428 MB` 再降 **`-102 MB`（`-23.8%`）**至 **`326 MB`**（较 `RSS-1` 起点 `620 MB` 累计直降 **`-294 MB` / `-47.4%`**），同时 3× 空闲墙钟 **`10.51s` 优于 `w606` 基线（`10.52s`）**；三阶段自编译逐字节一致、`Debug -p0/-p4`、`cli`、`pkgs` 与 14 项 `packages/test` 套件全绿。
+
+- **验证指标**：`w607-stage1 == w607-stage2 == w607-stage3` 逐字节一致（`17,482,448 B` / `16.67 MB`，`SHA-256 4cf4a9ecc29044225c0b4f4efe6ef91dba494e5da63429d43221d233f09d8757`）；3× 空载 `smoke_stage1.py` **`wall=10.50s / 10.52s / 10.51s`（avg `10.51s` vs `w606` `10.52s`）、`max_rss=330 / 324 / 325 MB`（avg `326 MB`，vs `w606` `-102 MB` / `-23.8%`）、`ast_check=PASS`、`STAGE1_SMOKE=PASS`**；直跑默认模式 `ZXC_PROFILE=1` `02a 156MB`（vs `287MB`）、`03d 214MB`（vs `396MB`）、`03e 306MB`（vs `413MB`）、`05b 320MB`（vs `430MB`）、`06b 326MB`（vs `430MB`）、全程 **`10.43s / 326 MB`**；`Debug -p0/-p4`、`cli`、`pkgs` 与全部 14 项 `packages/test` 目标全绿。
+- **核心改动**：
+    - 前端轻头解析、SIMD 分流与重水合：`zx/frontend/{storage.zx,parse.zig,parser/program/*}` 实现 `omit_bodies` 仅解析声明头、`boundary/scan.rx` 对无反引号源码直走 64B SIMD 词法；`ParseCache` 分区按头/全量池管理，在 `03b` 后释放头语法并在 `03e` 通过指针短路与直通 `Work` 重水合；`ahead.zig`、`mixed.zig` 与 `source_signature` 收紧窗口释放并补充 `2–3` 模块窗 `.zx` 预取。
+    - 流式 `uniqueness` Memo 与分块切片渲染：`packages/genz/src/analysis/uniqueness/memo/disk/write/` 与 `backends/zig/cache.zig` 用纯 ZX 就地游标流式编码与 `64 KiB` 栈缓冲直写取代嵌套 `bytes.join`/`bytes.repeat` 分配（`05b` 峰值降 `110 MB`）；`packages/genz/src/render.zig` 按 256 行分块渲染 `Generated.renderPureSlices` 并每块 `arena.reset(512 KiB)`（消除 `06_types_done` 尖峰）。
+    - `loop_copy` 内存隔离与代码生成批大小调优：`backends/zig/library.zig` 先保存并释放 `loaded` memo（`-34 MB`）再执行 `auditOwnershipFromAnalysis`，`packages/genz/src/zx/render.zig` 将 `loop_copy_return_aliases` 隔离到短命页池、工作块 `chunk_size=8` 并即用即回卷；`modules.zig`/`library.zig` 调优 `RenderWorker 2 MiB`、cached `batch_size=8192` / uncached `batch_size=2048` 保住 12 核零降速。
+- **diff 摘要**：晋升 `w607-stage3` 为新基线并清理 `9.66 GiB` 过期缓存，全部 `.zx/.rx <= 360L`、`MAX_SINGLE <= +50`、零新增越界、新增 `DX-51` 待修清单；下一步按 `HANDOFF.md` 推进 `RSS-1c` + `RSS-1d`。

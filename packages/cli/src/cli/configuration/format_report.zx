@@ -1,9 +1,6 @@
 import type { Report, Result } from "./model"
 
-export type Input = {
-    path: string,
-    result: Result
-}
+export type Input = { path: string, result: Result }
 
 export type Output = Report
 
@@ -20,23 +17,12 @@ export default function (in: Input): Output {
     const diagnostic = result.diagnostic
 
     if (diagnostic.is_null) {
-        return {
-            valid: result.valid,
-            output: result.output
-        }
+        return { valid: result.valid, output: result.output }
     }
 
     if (diagnostic.bytes.is_not_empty && diagnostic.bytes.last == '\n') {
-        return {
-            valid: result.valid,
-            diagnostic,
-            output: result.output
-        }
+        return { valid: result.valid, diagnostic, output: result.output }
     }
 
-    return {
-        valid: result.valid,
-        diagnostic: `${diagnostic}\n`,
-        output: result.output
-    }
+    return { valid: result.valid, diagnostic: `${diagnostic}\n`, output: result.output }
 }

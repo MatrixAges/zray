@@ -7,10 +7,7 @@
         <Call fn="find" in={$in.added} />
 
         <Return
-            value={{
-                row: $ctx.find,
-                inherited: false
-            }}
+            value={{ row: $ctx.find, inherited: false }}
         />
     </If>
 
@@ -21,31 +18,22 @@
         />
 
         <Return
-            value={{
-                row: $ctx.find,
-                inherited: true
-            }}
+            value={{ row: $ctx.find, inherited: true }}
         />
     </If>
 
     <If on={$in.initializers.is_not_null}>
         <Call
-            fn="../../../../core/row_buffer/capacity"
+            fn="core/row_buffer/capacity"
             in={$in.initializers}
         />
 
         <Return
-            value={{
-                capacity: $ctx.capacity,
-                inherited: false
-            }}
+            value={{ capacity: $ctx.capacity, inherited: false }}
         />
     </If>
 
     <Return
-        value={{
-            row: null,
-            inherited: false
-        }}
+        value={{ row: null, inherited: false }}
     />
 </Module>

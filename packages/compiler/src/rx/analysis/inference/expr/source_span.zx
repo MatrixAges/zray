@@ -20,23 +20,12 @@ export default function (in: Input): Output {
         end_val
     ] = in
 
-    const start = mapOffset([
-        attr,
-        start_val,
-        false
-    ])
+    const start = mapOffset([attr, start_val, false])
 
     const end = match {
         start_val == end_val => start,
-        _ => mapOffset([
-            attr,
-            end_val,
-            true
-        ])
+        _ => mapOffset([attr, end_val, true])
     }
 
-    return {
-        start: span_offset + start,
-        end: span_offset + end
-    }
+    return { start: span_offset + start, end: span_offset + end }
 }

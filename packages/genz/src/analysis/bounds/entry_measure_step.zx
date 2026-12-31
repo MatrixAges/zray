@@ -1,0 +1,200 @@
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import collectConstAliases from "./const_aliases"
+import preservesKey from "./preserves_arg_len"
+import { PreserveTarget } from "./preserves_arg_len"
+import unwrapScopes from "./unwrap_scopes"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Alias } from "./model"
+
+export type Input = {
+    functions: Functions,
+    exprs: Expressions,
+    aliases: Alias[],
+    call_id: u32
+}
+
+export type Output = {
+    step_caller?: u32,
+    callee_exprs?: Expressions,
+    callee_aliases: Alias[],
+    callee_id?: u32
+}
+
+export default function (in: Input): Output {
+    const { functions, exprs, aliases, call_id } = in
+
+    const no_u32: u32? = null
+    const no_exprs: Expressions? = null
+    const empty_a: Alias[] = []
+    const lhs: u64 = exprs.lhs[call_id]
+    const callee: u64 = exprs.extra[lhs]
+
+    if (
+        - callee >= functions.expressions.length
+        - or functions.externals[callee].is_not_null
+    ) {
+        return {
+            step_caller: no_u32,
+            callee_exprs: no_exprs,
+            callee_aliases: empty_a,
+            callee_id: no_u32
+        }
+    }
+
+    const arg_u = unwrapScopes({
+        expressions: exprs,
+        aliases,
+        start: exprs.extra[lhs + 1],
+        extended: true
+    })
+
+    const ak = exprs.kinds[arg_u.id]
+
+    if (ak == ExpressionKind.Object || ak == ExpressionKind.Tuple) {
+        const tuple = ak == ExpressionKind.Tuple
+        const first: u64 = exprs.lhs[arg_u.id]
+        const count: u64 = exprs.rhs[arg_u.id]
+        const limit: u64 = count < 16 ? count : 16
+
+        const matched = loop({ pos: 0, found: no_u32 }, {
+            while: a => a.found.is_null && a.pos < limit,
+            next: a => {
+                const row = first + a.pos
+                const fid: u32 = tuple ? a.pos.trunc_u32 : exprs.extra[row + 1]
+                const fval = exprs.extra[tuple ? row : row + 1 + count]
+
+                if (
+                    preservesKey({
+                        functions,
+                        fn_depth: 2,
+                        target: PreserveTarget.FnArg({
+                            fn_pos: callee,
+                            param_field: fid
+                        })
+                    })
+                ) {
+                    a.found = fval
+                }
+
+                a.pos += 1
+            },
+            return: a => a.found
+        })
+
+        if (matched.is_not_null) {
+            return {
+                step_caller: matched,
+                callee_exprs: no_exprs,
+                callee_aliases: empty_a,
+                callee_id: no_u32
+            }
+        }
+    } else {
+        const no_field: u32? = null
+
+        if (
+            preservesKey({
+                functions,
+                fn_depth: 2,
+                target: PreserveTarget.FnArg({
+                    fn_pos: callee,
+                    param_field: no_field
+                })
+            })
+        ) {
+            return {
+                step_caller: arg_u.id,
+                callee_exprs: no_exprs,
+                callee_aliases: empty_a,
+                callee_id: no_u32
+            }
+        }
+    }
+
+    const ret = helperReturnExpr(functions, callee)
+
+    if (ret.is_null) {
+        return {
+            step_caller: no_u32,
+            callee_exprs: no_exprs,
+            callee_aliases: empty_a,
+            callee_id: no_u32
+        }
+    }
+
+    return {
+        step_caller: no_u32,
+        callee_exprs: functions.expressions[callee],
+        callee_aliases: ret.aliases,
+        callee_id: ret.expr_id
+    }
+}
+
+function helperReturnExpr(
+    functions: Functions,
+    fn_pos: u64
+): { expr_id: u32, aliases: Alias[] }? {
+    const root_opt = functions.roots[fn_pos]
+
+    if (root_opt.is_null) {
+        return null
+    }
+
+    const ctrl = functions.control[fn_pos]
+    const root: u64 = root_opt
+    const first: u64 = ctrl.block_first[root]
+    const count: u64 = ctrl.block_count[root]
+
+    if (count.is_zero || first + count > ctrl.statement_kinds.length) {
+        return null
+    }
+
+    const zero: u32 = 0
+
+    const scan = loop({
+        pos: first,
+        end: first + count,
+        ok: true,
+        res: zero,
+        has_res: false
+    }, {
+        while: s => s.ok && s.pos < s.end,
+        next: s => {
+            const sk = ctrl.statement_kinds[s.pos]
+
+            const is_ctrl = match sk {
+                StatementKind.Branch => true,
+                StatementKind.Switch => true,
+                StatementKind.Parallel => true,
+                _ => false
+            }
+
+            if (is_ctrl) {
+                s.ok = false
+            } else if (sk == StatementKind.Result) {
+                const pl: u64 = ctrl.statement_payloads[s.pos]
+                const r = ctrl.results[pl]
+
+                if (r.is_null || s.has_res) {
+                    s.ok = false
+                } else {
+                    s.has_res = true
+                    s.res = r
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (!scan.ok || !scan.has_res) {
+        return null
+    }
+
+    return { expr_id: scan.res, aliases: collectConstAliases(ctrl) }
+}

@@ -15,20 +15,14 @@
 
         <If on={$ctx.select.duplicate}>
             <Return
-                value={{
-                    selected: null,
-                    duplicate: true
-                }}
+                value={{ selected: null, duplicate: true }}
             />
         </If>
 
         <If on={$ctx.select.first.is_not_null}>
             <Call
                 module="standard"
-                in={{
-                    lookup: $in,
-                    index: $ctx.select.first
-                }}
+                in={{ lookup: $in, index: $ctx.select.first }}
             />
 
             <Return value={$ctx.standard} />
@@ -47,19 +41,13 @@
     <If on={$ctx.select.first.is_not_null}>
         <Return
             value={{
-                selected: {
-                    source: Interface.Source.Scoped,
-                    index: $ctx.select.first
-                },
+                selected: { source: Interface.Source.Scoped, index: $ctx.select.first },
                 duplicate: $ctx.select.duplicate
             }}
         />
     </If>
 
     <Return
-        value={{
-            selected: null,
-            duplicate: false
-        }}
+        value={{ selected: null, duplicate: false }}
     />
 </Module>

@@ -7,97 +7,59 @@ export type Input = Options
 export type Output = void
 
 export default function validateOptions(in: Input): Output {
-    throwIfError(checkText(in.command))
+    checkText(in.command)
 
     if (in.command.length.is_zero) {
         throw error.EmptyCommand
     }
 
     if (in.cwd.is_not_null) {
-        throwIfError(checkText(in.cwd))
+        checkText(in.cwd)
     }
 
-    throwIfError(checkArgs(in.args))
+    checkArgs(in.args)
 
     if (in.env.is_not_null) {
-        throwIfError(checkEnv(in.env))
+        checkEnv(in.env)
     }
 }
 
-function checkArgs(args: string[]): u64 {
-    return loop({ pos: 0, err: 0 }, {
-        while: s => s.err.is_zero && s.pos < args.length,
-        next: s => {
-            s.err = checkText(args[s.pos])
-            s.pos += 1
-        },
-        return: s => s.err
+function checkArgs(args: string[]): void {
+    const checked = loop(0, {
+        while: pos => pos < args.length,
+        next: pos => {
+            checkText(args[pos])
+            pos += 1
+        }
     })
 }
 
-function checkEnv(entries: EnvironmentEntry[]): u64 {
-    return loop({ pos: 0, err: 0 }, {
-        while: s => s.err.is_zero && s.pos < entries.length,
-        next: s => {
-            const entry = entries[s.pos]
-            const name_err = checkText(entry.name)
+function checkEnv(entries: EnvironmentEntry[]): void {
+    const checked = loop(0, {
+        while: pos => pos < entries.length,
+        next: pos => {
+            const entry = entries[pos]
 
-            if (name_err.is_not_zero) {
-                s.err = name_err
-            } else {
-                const value_err = checkText(entry.value)
+            checkText(entry.name)
+            checkText(entry.value)
 
-                if (value_err.is_not_zero) {
-                    s.err = value_err
-                } else if (
-                    entry.name.length.is_zero ||
-                        containsByte(entry.name.bytes, 61)
-                ) {
-                    s.err = 3
-                }
+            if (entry.name.length.is_zero || entry.name.bytes.includes(61)) {
+                throw error.InvalidEnvironmentName
             }
 
-            s.pos += 1
-        },
-        return: s => s.err
+            pos += 1
+        }
     })
 }
 
-function checkText(value: string): u64 {
+function checkText(value: string): void {
     const raw = value.bytes
 
-    if (containsByte(raw, 0)) {
-        return 1
-    }
-
-    if (!validateUtf8(raw)) {
-        return 2
-    }
-
-    return 0
-}
-
-function containsByte(data: u8[], target: u8): bool {
-    return loop({ pos: 0, found: false }, {
-        while: s => !s.found && s.pos < data.length,
-        next: s => {
-            s.found = data[s.pos] == target
-            s.pos += 1
-        },
-        return: s => s.found
-    })
-}
-
-function throwIfError(err: u64): void {
-    if (err == 1) {
+    if (raw.includes(0)) {
         throw error.InvalidProcessArgument
     }
 
-    if (err == 2) {
+    if (!validateUtf8(raw)) {
         throw error.InvalidUtf8
-    }
-
-    if (err == 3) {
-        throw error.InvalidEnvironmentName
     }
 }

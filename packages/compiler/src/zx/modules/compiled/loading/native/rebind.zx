@@ -5,11 +5,7 @@ import { nativeName, scope, standard } from "../../identity"
 import type { Modules } from "core/native_module_table/model"
 import type { Value } from "./model"
 
-export type Input = {
-    source: Modules,
-    instance: string,
-    index: u64
-}
+export type Input = { source: Modules, instance: string, index: u64 }
 
 export type Output = Value
 
@@ -20,10 +16,7 @@ export default function (in: Input): Output {
         shared => in.source.identities[in.index],
         _ => scope({
             instance: in.instance,
-            value: key({
-                modules: in.source,
-                index: in.index
-            })
+            value: key({ modules: in.source, index: in.index })
         })
     }
 
@@ -31,10 +24,7 @@ export default function (in: Input): Output {
 
     const import_name = match {
         shared => name,
-        _ => nativeName({
-            instance: in.instance,
-            value: name
-        })
+        _ => nativeName({ instance: in.instance, value: name })
     }
 
     return {

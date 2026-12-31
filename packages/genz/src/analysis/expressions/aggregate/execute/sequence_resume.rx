@@ -4,8 +4,10 @@
     <Args in={Sequence.Progress} out={Sequence.Dispatch} />
 
     <If
-        on={!$in.cursor.static_list &&
-            $in.cursor.source.kind == Sequence.ExpressionKind.List}
+        on={(
+            - !$in.cursor.static_list
+            - and $in.cursor.source.kind == Sequence.ExpressionKind.List
+        )}
     >
         <Call module="list_operand" in={$in} />
 
@@ -17,7 +19,8 @@
     <Call
         fn="sequence_operand"
         in={{
-            cursor: $in.cursor.omit("conversion"),
+            emit: $in.emit,
+            cursor: $in.cursor.omit("conversion", "template_ctx"),
             value: $in.value
         }}
     />
@@ -25,8 +28,12 @@
     <Call
         module="sequence_next"
         in={{
-            ...$ctx.sequence_operand,
-            conversion: $in.cursor.conversion
+            emit: $ctx.sequence_operand.emit,
+            cursor: {
+                ...$ctx.sequence_operand.cursor,
+                conversion: $in.cursor.conversion,
+                template_ctx: $in.cursor.template_ctx
+            }
         }}
     />
 

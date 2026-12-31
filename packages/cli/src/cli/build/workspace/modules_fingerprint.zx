@@ -2,26 +2,16 @@ import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
 import encoding from "std:encoding"
 
-export type ModuleSpec = {
-    name: string,
-    source: string,
-    imports: string[]
-}
+export type ModuleSpec = { name: string, source: string, imports: string[] }
 
 export type Input = ModuleSpec[]
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const initial_chunks: u8[][] = [
-        "zxc.modules.blake3.v1",
-        bytes.encodeU64Le(in.length)
-    ]
+    const initial_chunks: u8[][] = ["zxc.modules.blake3.v1", bytes.encodeU64Le(in.length)]
 
-    const chunks = loop({
-        idx: 0,
-        chunks: initial_chunks
-    }, {
+    const chunks = loop({ idx: 0, chunks: initial_chunks }, {
         while: s => s.idx < in.length,
         next: s => {
             const mod = in[s.idx]
@@ -35,17 +25,11 @@ export default function (in: Input): Output {
             ])
 
             const with_mod = s.chunks.push(prefix).value
-            s.chunks = loop({
-                imp_idx: 0,
-                chunks: with_mod
-            }, {
+            s.chunks = loop({ imp_idx: 0, chunks: with_mod }, {
                 while: it => it.imp_idx < mod.imports.length,
                 next: it => {
                     const imp = mod.imports[it.imp_idx].bytes
-                    const chunk = bytes.concatAll([
-                        bytes.encodeU64Le(imp.length),
-                        imp
-                    ])
+                    const chunk = bytes.concatAll([bytes.encodeU64Le(imp.length), imp])
                     it.chunks = it.chunks.push(chunk).value
                     it.imp_idx += 1
                 },

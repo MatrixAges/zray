@@ -1,4 +1,5 @@
-import { binding, branch, open, result } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
+import { binding, branch, open, result } from "@ast/statements/builder"
 
 import { deferExpr, errdeferExpr } from "./ast"
 
@@ -26,6 +27,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const b_sa = binding({
+        synthetic: constant_temp,
         state: in.state.statements,
         name: "sa",
         type_expr: null,
@@ -41,6 +43,7 @@ export default function (in: Input): Output {
     })
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: b_guard,
         name: "old_idx",
         type_expr: null,
@@ -49,6 +52,7 @@ export default function (in: Input): Output {
     })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "standby_idx",
         type_expr: null,
@@ -56,14 +60,13 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const st_ed = errdeferExpr(
-        {
-            state: { ...in.state, statements: s1 },
-            value: in.errdefer_reset
-        }
-    )
+    const st_ed = errdeferExpr({
+        state: { ...in.state, statements: s1 },
+        value: in.errdefer_reset
+    })
 
     const s2 = binding({
+        synthetic: constant_temp,
         state: st_ed.statements,
         name: "backing",
         type_expr: null,
@@ -79,9 +82,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const st_md = deferExpr(
-        { state: { ...st_ed, statements: s3 }, value: in.map_deinit }
-    )
+    const st_md = deferExpr({ state: { ...st_ed, statements: s3 }, value: in.map_deinit })
 
     const s4 = binding({
         state: st_md.statements,
@@ -92,6 +93,7 @@ export default function (in: Input): Output {
     })
 
     const s5 = binding({
+        synthetic: constant_temp,
         state: s4,
         name: "dst",
         type_expr: null,
@@ -100,6 +102,7 @@ export default function (in: Input): Output {
     })
 
     const s6 = binding({
+        synthetic: constant_temp,
         state: s5,
         name: "src",
         type_expr: null,

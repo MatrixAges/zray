@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     const count = in.raw.length / 4
     const init: u32[] = []
 
-    return loop({
-        row: 0,
-        out: init
-    }, {
+    return loop({ row: 0, out: init }, {
         while: state => state.row < count,
         next: state => {
             const id = bytes.readU32(in.raw, state.row * 4, in.little_endian)

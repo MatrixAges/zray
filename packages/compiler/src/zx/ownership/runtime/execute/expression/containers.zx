@@ -2,9 +2,9 @@ import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import { ExpressionKind, SystemOpKind } from "core/expression_table/kinds"
 import row from "core/type_table/row"
 
-import { uniform } from "@/zx/ownership/facts"
-import begin from "@/zx/ownership/facts/builders/begin"
-import { State } from "@/zx/ownership/places"
+import { uniform } from "^ownership/facts"
+import begin from "^ownership/facts/builders/begin"
+import { State } from "^ownership/places"
 
 import { save } from "../../snapshots"
 import { Capture } from "../../snapshots/state/model"
@@ -185,9 +185,10 @@ export default function (in: Input): Output {
         const count: u64 = expressions.rhs[in.payload]
         const op = decodeSystemOpKind(expressions.extra[lhs])
 
-        const is_release =
-            op == SystemOpKind.PageRegionRelease ||
-            op == SystemOpKind.PageRegionIntoAlignedSlice
+        const is_release = (
+            - op == SystemOpKind.PageRegionRelease
+            - or op == SystemOpKind.PageRegionIntoAlignedSlice
+        )
 
         const is_owned_result = match op {
             SystemOpKind.PageRegionMap => true,
@@ -195,6 +196,10 @@ export default function (in: Input): Output {
             SystemOpKind.PageRegionIntoAlignedSlice => true,
             SystemOpKind.FixedArrayFilled => true,
             SystemOpKind.FixedArrayToArray => true,
+            SystemOpKind.JsonDecode => true,
+            SystemOpKind.JsonTryDecode => true,
+            SystemOpKind.JsonEncode => true,
+            SystemOpKind.JsonEncodePretty => true,
             _ => false
         }
 
@@ -210,10 +215,7 @@ export default function (in: Input): Output {
             }
         })
 
-        const work = loop({
-            rem: count,
-            stack: with_finish
-        }, {
+        const work = loop({ rem: count, stack: with_finish }, {
             while: cur => cur.rem.is_positive,
             next: cur => {
                 cur.rem -= 1
@@ -237,8 +239,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_sequence =
-        in.kind == ExpressionKind.List || in.kind == ExpressionKind.Template
+    const is_sequence = (
+        - in.kind == ExpressionKind.List
+        - or in.kind == ExpressionKind.Template
+    )
 
     if (is_sequence || in.kind == ExpressionKind.Map) {
         return {
@@ -256,8 +260,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in.machine,
-        complete: false
-    }
+    return { ...in.machine, complete: false }
 }

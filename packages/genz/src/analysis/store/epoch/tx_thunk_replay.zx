@@ -1,5 +1,6 @@
 import { identifier, tuple } from "@/ast/context"
-import { binding, evaluate } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
+import { binding, evaluate } from "@ast/statements/builder"
 
 import { addFunction } from "./ast"
 import buildReplayCalls from "./tx_thunk_replay_calls"
@@ -22,11 +23,7 @@ export type Input = {
     s_any_ret: u32
 }
 
-export type Output = {
-    state: State,
-    la_arg: u32,
-    map_arg: u32
-}
+export type Output = { state: State, la_arg: u32, map_arg: u32 }
 
 export default function (in: Input): Output {
     const st1 = in.state
@@ -45,11 +42,7 @@ export default function (in: Input): Output {
 
     const empty_ids: u32[] = []
 
-    const p_loop = loop({
-        ctx: st1.context,
-        ids: empty_ids,
-        i: 0
-    }, {
+    const p_loop = loop({ ctx: st1.context, ids: empty_ids, i: 0 }, {
         while: c => c.i < p_names.length,
         next: c => {
             const id = identifier({
@@ -62,10 +55,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const tup = tuple({
-        state: p_loop.ctx,
-        values: p_loop.ids
-    })
+    const tup = tuple({ state: p_loop.ctx, values: p_loop.ids })
 
     const calls = buildReplayCalls({
         context: tup.state,
@@ -73,13 +63,10 @@ export default function (in: Input): Output {
         txn_t: in.txn_t
     })
 
-    const r0 = evaluate({
-        state: st1.statements,
-        value: tup.id,
-        discard: true
-    })
+    const r0 = evaluate({ state: st1.statements, value: tup.id, discard: true })
 
     const r1 = binding({
+        synthetic: constant_temp,
         state: r0,
         name: "bundle",
         type_expr: in.s_cbndl,
@@ -87,13 +74,10 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const r2 = evaluate({
-        state: r1,
-        value: calls.cmc_call,
-        discard: false
-    })
+    const r2 = evaluate({ state: r1, value: calls.cmc_call, discard: false })
 
     const r3 = binding({
+        synthetic: constant_temp,
         state: r2,
         name: "promoted_txn",
         type_expr: null,
@@ -105,11 +89,7 @@ export default function (in: Input): Output {
         state: {
             ...st1,
             context: calls.context,
-            statements: evaluate({
-                state: r3,
-                value: calls.ams_call,
-                discard: false
-            })
+            statements: evaluate({ state: r3, value: calls.ams_call, discard: false })
         },
         name: "replay",
         names: p_names,
@@ -129,9 +109,5 @@ export default function (in: Input): Output {
         root: false
     })
 
-    return {
-        state: st2,
-        la_arg: calls.la_arg,
-        map_arg: calls.map_arg
-    }
+    return { state: st2, la_arg: calls.la_arg, map_arg: calls.map_arg }
 }

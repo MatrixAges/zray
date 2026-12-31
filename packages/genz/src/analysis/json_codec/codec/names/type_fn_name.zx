@@ -1,0 +1,17 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { integer as integerText } from "@/printer/text"
+
+export type Input = { prefix: string, id: u32 }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const prefix_bytes = in.prefix.bytes
+    const sep_bytes = "_".bytes
+    const num = integerText({ output: [], value: in.id })
+    const joined = bytes.concatAll([prefix_bytes, sep_bytes, num])
+
+    return encoding.trustValidatedUtf8Slice(joined)
+}

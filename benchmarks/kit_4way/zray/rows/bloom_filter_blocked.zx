@@ -1,0 +1,49 @@
+import { addU64, create, hasU64 } from "kit/bloom_filter"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function bloomFilterBlocked(): Output {
+    const bf0 = create(2048, 7)
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const filled = loop({ i: 0, bf: bf0 }, {
+        while: s => s.i < 16384,
+        next: s => {
+            const key = mix(s.i +% 0x9e3779b97f4a7c15)
+
+            addU64(mut s.bf, key)
+            s.i += 1
+        },
+        return: s => s.bf
+    })
+
+    return loop({
+        i: 0,
+        acc: init_acc,
+        hits: 0,
+        bf: filled
+    }, {
+        while: s => s.i < 200000,
+        next: s => {
+            const r = mix(s.i +% 0x94d049bb133111eb)
+            const key = s.i.is_even ? mix((r & 16383) +% 0x9e3779b97f4a7c15) : r
+            const hit = hasU64(s.bf, key)
+
+            if (hit) {
+                s.hits += 1
+
+                if ((s.i & 15).is_zero) {
+                    s.acc = fold({ acc: s.acc, x: s.i })
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => fold({ acc: s.acc, x: s.hits })
+    })
+}

@@ -1,13 +1,15 @@
+import { ExprKind } from "@frontend/parser/expressions/state"
+import {
+    capability_hook_intrinsic,
+    first_json_intrinsic,
+    last_json_intrinsic,
+    utility_intrinsic_count,
+    Operation
+} from "@zx_modules/intrinsic"
 import {
     operation as interpret,
     read as readBinding
-} from "@/zx/analysis/analyzer/imports"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
-import {
-    capability_hook_intrinsic,
-    utility_intrinsic_count,
-    Operation
-} from "@/zx/modules/intrinsic"
+} from "^analyzer/imports"
 
 import items from "../../items"
 import { arity, type_code, arity_message } from "../../utilities"
@@ -15,13 +17,11 @@ import { boolean } from "../../utilities/building"
 import { invalid, next } from "../imported"
 import { Phase } from "../model"
 import capabilityHook from "./capability_hook"
+import { enter as jsonEnter } from "./json"
 
 import type { Work, Imported } from "../model"
 
-export type Input = {
-    work: Work,
-    index: u64
-}
+export type Input = { work: Work, index: u64 }
 
 export type Output = Work
 
@@ -29,25 +29,35 @@ export default function (in: Input): Output {
     const work = in.work
     const node = work.source.tree.nodes[work.node]
 
-    const binding = readBinding({
-        imports: work.imports,
-        index: in.index
-    })
+    const binding = readBinding({ imports: work.imports, index: in.index })
 
     const operation = interpret(binding.intrinsic)
 
     if (operation.is_null) {
-        if (binding.intrinsic.is_not_null &&
-            binding.intrinsic == capability_hook_intrinsic)
+        if (
+            - binding.intrinsic.is_not_null
+            - and binding.intrinsic == capability_hook_intrinsic
+        )
         {
-            return capabilityHook({
-                work,
-                binding
-            })
+            return capabilityHook({ work, binding })
         }
 
-        if (binding.intrinsic.is_not_null &&
-            binding.intrinsic >= utility_intrinsic_count)
+        const raw_op = binding.intrinsic
+
+        const is_json_intrinsic = (
+            - raw_op.is_not_null
+            - and raw_op >= first_json_intrinsic
+            - and raw_op <= last_json_intrinsic
+        )
+
+        if (is_json_intrinsic) {
+            return jsonEnter({ work, index: in.index, op: raw_op })
+        }
+
+        if (
+            - binding.intrinsic.is_not_null
+            - and binding.intrinsic >= utility_intrinsic_count
+        )
         {
             return {
                 ...work,
@@ -60,10 +70,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return invalid({
-            work,
-            node: work.node
-        })
+        return invalid({ work, node: work.node })
     }
 
     const valid = node.count == arity(operation)
@@ -111,8 +118,10 @@ export default function (in: Input): Output {
     const frame: Imported = {
         node: work.node,
         direct_fn: null,
+        expected: null,
         import_index: in.index,
         tuple: false,
+        mut_mask: 0,
         arguments: match {
             operation == Operation.Pick || operation == Operation.Omit =>
                 [arguments[0]],
@@ -122,8 +131,5 @@ export default function (in: Input): Output {
         values: []
     }
 
-    return next({
-        ...work,
-        frames.imported: work.frames.imported.push(frame).value
-    })
+    return next({ ...work, frames.imported: work.frames.imported.push(frame).value })
 }

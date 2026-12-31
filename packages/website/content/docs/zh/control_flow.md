@@ -2,14 +2,15 @@ RX 负责组织与选择工作，ZX 在其中执行带类型的计算。这里�
 
 ### 将一组步骤归为一个任务
 
-```xml
+```rx
 <Module>
-  <Task name="prepare" out={$ctx.quote}>
-    <Call module="users/load" in={$in.user_id} />
-    <Call fn="quote" in={$in} />
-  </Task>
+    <Task name="prepare" out={$ctx.quote}>
+        <Call module="users/load" in={$in.user_id} />
 
-  <Return value={$ctx.task.prepare} />
+        <Call fn="quote" in={$in} />
+    </Task>
+
+    <Return value={$ctx.task.prepare} />
 </Module>
 ```
 

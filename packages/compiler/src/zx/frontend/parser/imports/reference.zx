@@ -2,10 +2,7 @@ import { Keyword, Symbol } from "../../lexer"
 
 import type { Token } from "../../lexer"
 
-export type Input = {
-    tokens: Token[],
-    index: u64
-}
+export type Input = { tokens: Token[], index: u64 }
 
 export type Output = bool
 
@@ -26,7 +23,12 @@ export default function (in: Input): Output {
 
     const next = in.tokens[in.index + 1]
 
-    if (next.symbol == Symbol.OpenBrace || next.symbol == Symbol.Star) {
+    const open_brace = next.symbol == Symbol.OpenBrace
+    const star = next.symbol == Symbol.Star
+    const is_prefix = next.word == Keyword.Prefix
+    const exported_import = open_brace || star || is_prefix
+
+    if (exported_import) {
         return true
     }
 

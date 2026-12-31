@@ -7,11 +7,7 @@
 
     <If on={$ctx.validate.message.is_not_empty}>
         <Return
-            value={{
-                row: null,
-                id: 0,
-                diagnostic: $ctx.validate
-            }}
+            value={{ row: null, id: 0, diagnostic: $ctx.validate }}
         />
     </If>
 
@@ -19,11 +15,7 @@
 
     <Call
         fn="constructing/host_lookup"
-        in={{
-            tables: $in.tables,
-            base_index: $in.base_index,
-            candidate: $ctx.normalize
-        }}
+        in={{ tables: $in.tables, base_index: $in.base_index, candidate: $ctx.normalize }}
     />
 
     <If on={$ctx.host_lookup.search.found}>
@@ -41,10 +33,7 @@
 
     <Call
         fn="constructing/row"
-        in={{
-            table: $in.tables.base,
-            candidate: $ctx.normalize
-        }}
+        in={{ table: $in.tables.base, candidate: $ctx.normalize }}
     />
 
     <Return

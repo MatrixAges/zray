@@ -2,10 +2,7 @@ import { unproved } from "./const"
 
 import type { FileWrite, Proof, Paths } from "./model"
 
-export type Input = {
-    proof: Proof,
-    paths: Paths
-}
+export type Input = { proof: Proof, paths: Paths }
 
 export type Output = {
     correctness: FileWrite,
@@ -29,20 +26,8 @@ export default function (in: Input): Output {
             data: proof.feasibility.bytes,
             make_path: true
         },
-        source: {
-            path: paths.source.bytes,
-            data: proof.evidence,
-            make_path: true
-        },
-        result: {
-            path: paths.result.bytes,
-            data: unproved.bytes,
-            make_path: true
-        },
-        model: {
-            path: paths.model.bytes,
-            data: [],
-            make_path: true
-        }
+        source: { path: paths.source.bytes, data: proof.evidence, make_path: true },
+        result: { path: paths.result.bytes, data: unproved.bytes, make_path: true },
+        model: { path: paths.model.bytes, data: [], make_path: true }
     }
 }

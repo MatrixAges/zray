@@ -13,11 +13,7 @@ export type Output = {
     order: u64[]
 }
 
-export type DfsFrame = {
-    node: u64,
-    adj_cur: u64,
-    adj_end: u64
-}
+export type DfsFrame = { node: u64, adj_cur: u64, adj_end: u64 }
 
 export default function (in: Input): Output {
     const n = in.trigger_keys.length
@@ -36,10 +32,7 @@ export default function (in: Input): Output {
     const zero: u8 = 0
     const empty_u8: u8[] = []
 
-    const init_colors = loop({
-        pos: 0,
-        arr: empty_u8
-    }, {
+    const init_colors = loop({ pos: 0, arr: empty_u8 }, {
         while: st => st.pos < n,
         next: st => {
             st.arr = st.arr.push(zero).value
@@ -91,11 +84,7 @@ export default function (in: Input): Output {
 function buildAdjacency(
     spec: Input,
     n: u64
-): {
-    first: u64[],
-    count: u64[],
-    targets: u64[]
-} {
+): { first: u64[], count: u64[], targets: u64[] } {
     const empty_u: u64[] = []
 
     return loop({
@@ -110,18 +99,12 @@ function buildAdjacency(
             const ob_first = spec.outbound_first[st.u]
             const ob_end = ob_first + spec.outbound_count[st.u]
 
-            const added = loop({
-                k: ob_first,
-                targets: st.targets
-            }, {
+            const added = loop({ k: ob_first, targets: st.targets }, {
                 while: x => x.k < ob_end,
                 next: x => {
                     const key = spec.outbound_keys[x.k]
 
-                    x.targets = loop({
-                        v: 0,
-                        out: x.targets
-                    }, {
+                    x.targets = loop({ v: 0, out: x.targets }, {
                         while: y => y.v < n,
                         next: y => {
                             if (spec.trigger_keys[y.v] == key) {
@@ -143,11 +126,7 @@ function buildAdjacency(
             st.targets = added
             st.u += 1
         },
-        return: st => ({
-            first: st.first,
-            count: st.count,
-            targets: st.targets
-        })
+        return: st => ({ first: st.first, count: st.count, targets: st.targets })
     })
 }
 
@@ -198,10 +177,10 @@ function visitComponent(req: {
             } else {
                 const v = req.adj_targets[top.adj_cur]
 
-                st.stack = copy(st.stack).with(top_idx, {
-                    ...top,
-                    adj_cur: top.adj_cur + 1
-                })
+                st.stack = copy(st.stack).with(
+                    top_idx,
+                    { ...top, adj_cur: top.adj_cur + 1 }
+                )
 
                 if (st.colors[v] == 1) {
                     st.ok = false
@@ -230,10 +209,7 @@ function visitComponent(req: {
 function formatCycle(stack: DfsFrame[], names: string[], target: u64): string {
     const start_idx = stack.findIndex(f => f.node == target).or_zero
 
-    const path = loop({
-        pos: start_idx,
-        acc: ""
-    }, {
+    const path = loop({ pos: start_idx, acc: "" }, {
         while: st => st.pos < stack.length,
         next: st => {
             const nm = names[stack[st.pos].node]

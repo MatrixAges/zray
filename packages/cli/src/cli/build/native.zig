@@ -33,6 +33,7 @@ comptime {
 }
 
 const application_entry = source.build_native_application;
+const diff = @import("diff/verify.zig");
 
 fn hostLinkerAvailable(io: std.Io) bool {
     if (builtin.os.tag != .macos or builtin.cpu.arch != .x86_64) return true;
@@ -47,6 +48,14 @@ fn emptyHistory(comptime State: type) State {
 }
 
 pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBundle, project: *const Loaded, toolchain: Paths) !Compile.Status {
+    const primary = try runSingle(context, bundle, project, toolchain);
+
+    if (!diff.isEnabled(context.environment, "ZXC_BACKEND_DIFF")) return primary;
+
+    return diff.verify(context, bundle, project, toolchain, primary, runSingle);
+}
+
+fn runSingle(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBundle, project: *const Loaded, toolchain: Paths) !Compile.Status {
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();

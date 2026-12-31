@@ -7,11 +7,7 @@ import { layoutRepresented as represented } from "../../types"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    expressions: Expressions,
-    index: u64
-}
+export type Input = { types: Table, expressions: Expressions, index: u64 }
 
 export type Output = bool
 
@@ -19,15 +15,16 @@ export default function (in: Input): Output {
     const kind = in.expressions.kinds[in.index]
     const update = kind == ExpressionKind.ListUpdate
 
-    const kind_ok =
-        kind == ExpressionKind.ListOperation &&
-        match decodeCollectionKind(
+    const kind_ok = match kind == ExpressionKind.ListOperation {
+        true => match decodeCollectionKind(
             in.expressions.extra[in.expressions.lhs[in.index]]
         ) {
             CollectionKind.Push => true,
             CollectionKind.Append => true,
             _ => false
-        }
+        },
+        _ => false
+    }
 
     if (!update && !kind_ok) {
         return false

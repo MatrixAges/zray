@@ -10,10 +10,7 @@ import type { Builder, EmitResult } from "../dag"
 import type { Program } from "../workflow/model"
 import type { ExprWalk } from "./model"
 
-export type Input = {
-    program: Program,
-    walk: ExprWalk
-}
+export type Input = { program: Program, walk: ExprWalk }
 
 export type Output = ExprWalk
 
@@ -48,11 +45,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...st,
-                builder: t.builder,
-                values
-            },
+            st: { ...st, builder: t.builder, values },
             stack: rest_stack,
             res_vals: res_vals.push(vid).value,
             res_safes: res_safes.push(t.id).value
@@ -83,34 +76,19 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...st,
-                builder: b.builder,
-                values
-            },
+            st: { ...st, builder: b.builder, values },
             stack: rest_stack,
             res_vals: res_vals.push(vid).value,
             res_safes: res_safes.push(t.id).value
         }
     }
 
-    if (
-        kind == ExpressionKind.Integer ||
-            kind == ExpressionKind.NegativeInteger
-    ) {
-        const info = scalarInfo({
-            types: program.types,
-            type_id,
-            allow_enum: true
-        })
+    if (kind == ExpressionKind.Integer || kind == ExpressionKind.NegativeInteger) {
+        const info = scalarInfo({ types: program.types, type_id, allow_enum: true })
 
         if (!info.valid || info.is_void) {
             return {
-                st: {
-                    ...st,
-                    valid: false,
-                    message: "invalid integer literal type"
-                },
+                st: { ...st, valid: false, message: "invalid integer literal type" },
                 stack: rest_stack,
                 res_vals,
                 res_safes
@@ -119,10 +97,7 @@ export default function (in: Input): Output {
 
         const t = trueConst(st.builder)
 
-        const mag = decodeU64({
-            lo: lhs,
-            hi: rhs
-        })
+        const mag = decodeU64({ lo: lhs, hi: rhs })
 
         const raw = mask({
             width: info.width,
@@ -133,11 +108,7 @@ export default function (in: Input): Output {
         })
 
         const wval = match kind == ExpressionKind.NegativeInteger {
-            true => addOp({
-                op: ArithOp.Neg,
-                left: raw,
-                right: raw
-            }),
+            true => addOp({ op: ArithOp.Neg, left: raw, right: raw }),
             _ => raw
         }
 
@@ -156,11 +127,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...st,
-                builder: c.builder,
-                values
-            },
+            st: { ...st, builder: c.builder, values },
             stack: rest_stack,
             res_vals: res_vals.push(vid).value,
             res_safes: res_safes.push(t.id).value
@@ -168,11 +135,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.EnumValue) {
-        const info = scalarInfo({
-            types: program.types,
-            type_id,
-            allow_enum: true
-        })
+        const info = scalarInfo({ types: program.types, type_id, allow_enum: true })
 
         const t = trueConst(st.builder)
 
@@ -197,11 +160,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...st,
-                builder: c.builder,
-                values
-            },
+            st: { ...st, builder: c.builder, values },
             stack: rest_stack,
             res_vals: res_vals.push(vid).value,
             res_safes: res_safes.push(t.id).value
@@ -212,11 +171,7 @@ export default function (in: Input): Output {
 
     if (val == unset_binding) {
         return {
-            st: {
-                ...st,
-                valid: false,
-                message: "unbound hardware symbol"
-            },
+            st: { ...st, valid: false, message: "unbound hardware symbol" },
             stack: rest_stack,
             res_vals,
             res_safes
@@ -226,10 +181,7 @@ export default function (in: Input): Output {
     const t = trueConst(st.builder)
 
     return {
-        st: {
-            ...st,
-            builder: t.builder
-        },
+        st: { ...st, builder: t.builder },
         stack: rest_stack,
         res_vals: res_vals.push(val).value,
         res_safes: res_safes.push(t.id).value

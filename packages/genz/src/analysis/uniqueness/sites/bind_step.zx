@@ -36,23 +36,20 @@ export default function (in: Input): Output {
             const nf = s.walk.consumers.first[target_idx]
             const ne = s.walk.consumers.first[target_idx + 1]
 
-            if (
-                nf < ne &&
-                    bindFilter({
-                        walk: s.walk,
-                        target,
-                        frame: s.bind_path,
-                        edge_first: nf,
-                        edge_end: ne
-                    })
-            ) {
-                const ne_u64: u64 = ne
-                s.ready = true
-                s.target = target
-                s.frame = {
-                    ...s.bind_path,
-                    node: target,
-                    end: ne_u64
+            if (nf < ne) {
+                const matched = bindFilter({
+                    walk: s.walk,
+                    target,
+                    frame: s.bind_path,
+                    edge_first: nf,
+                    edge_end: ne
+                })
+
+                if (matched) {
+                    const ne_u64: u64 = ne
+                    s.ready = true
+                    s.target = target
+                    s.frame = { ...s.bind_path, node: target, end: ne_u64 }
                 }
             }
         },

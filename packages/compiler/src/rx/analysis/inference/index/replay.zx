@@ -10,18 +10,12 @@ import type { IndexPlan } from "../sequences"
 import type { Output as Result } from "./model"
 import type { Cursor as Input } from "./workflow"
 
-export type Output = Result & {
-    cursor: Input
-}
+export type Output = Result & { cursor: Input }
 
 export default function (in: Input): Output {
     const { request } = in
 
-    const empty: IndexPlan = {
-        route: IndexRoute.Wait,
-        child: 0,
-        declared: false
-    }
+    const empty: IndexPlan = { route: IndexRoute.Wait, child: 0, declared: false }
 
     const node: u32? = null
     const single = in.single.or_false
@@ -51,14 +45,13 @@ export default function (in: Input): Output {
                         graph: request.graph,
                         root,
                         position: request.positions[row],
-                        target: target({
-                            graph: request.graph,
-                            root
-                        })
+                        target: target({ graph: request.graph, root })
                     })
 
-                    const sequence =
-                        plan.route == IndexRoute.List || plan.route == IndexRoute.Tuple
+                    const sequence = (
+                        - plan.route == IndexRoute.List
+                        - or plan.route == IndexRoute.Tuple
+                    )
                     const type_id: u32? = match {
                         plan.route == IndexRoute.String => scalar_u8,
                         sequence && plan.declared => plan.child,
@@ -73,13 +66,14 @@ export default function (in: Input): Output {
                         _ => null
                     }
 
-                    const same = node.is_not_null && representative({
-                        parents: request.parents,
-                        value: node
-                    }) == representative({
-                        parents: request.parents,
-                        value: request.values[row]
-                    })
+                    const same = match {
+                        node.is_null => false,
+                        _ => representative({ parents: request.parents, value: node }) ==
+                            representative({
+                                parents: request.parents,
+                                value: request.values[row]
+                            })
+                    }
 
                     if (same) {
                         state.action = Action.Resolved
@@ -106,9 +100,6 @@ export default function (in: Input): Output {
         action: result.action,
         plan: result.plan,
         node: result.node,
-        cursor: {
-            request,
-            row: single ? 0 : result.matched + 1
-        }
+        cursor: { request, row: single ? 0 : result.matched + 1 }
     }
 }

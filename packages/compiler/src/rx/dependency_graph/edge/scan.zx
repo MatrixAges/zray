@@ -6,22 +6,29 @@ import { next } from "../reference/tree"
 import resolve from "./resolve"
 
 import type { ListColumn, ReadColumn } from "memory"
-import type { Rows } from "@/zx/modules/project/target"
+import type { LocalPrefix, PathPrefix } from "@zx_modules/path"
+import type { Rows } from "@zx_modules/project/target"
 import type { Layout } from "../../syntax/tree/layout"
 import type { Issue } from "../model"
 import type { Reference, Output as TreeStep } from "../reference/tree"
 import type { ReferenceLayout } from "./model"
 import type { Indexed, Input as Edge, Registry } from "./model"
 
-export type Source = Edge.Pick("directory", "alias_root", "packages") & {
-    root: u8[],
-    indexed?: Indexed
-}
+export type Source = Edge.Pick(
+    "directory",
+    "alias_root",
+    "from",
+    "packages",
+    "path_prefixes",
+    "local_prefixes"
+) & { root: u8[], indexed?: Indexed }
 
 export type Sources = {
     nodes: ReadColumn,
     alias_roots: Rows,
     package_prefixes: Rows,
+    path_prefixes?: PathPrefix[][],
+    local_prefixes?: LocalPrefix[][],
     packages: ListColumn,
     indices: u8[]?[],
     reference_layout: ReferenceLayout,
@@ -32,6 +39,7 @@ export type Sources = {
 export type Batch = {
     targets: u64[],
     issues: Issue[],
+    issue_messages: string[],
     references: u64[]
 }
 
@@ -42,11 +50,7 @@ export type Input = {
     layout: Layout
 }
 
-export type Candidate = {
-    value: string,
-    allowed: bool,
-    row: u64
-}
+export type Candidate = { value: string, allowed: bool, row: u64 }
 
 export type Output = Batch
 
@@ -65,26 +69,18 @@ export default function (in: Input): Output {
     const empty: Batch = {
         targets: [],
         issues: [],
+        issue_messages: [],
         references: []
     }
 
-    return loop({
-        pending,
-        row: 0,
-        batch: empty
-    }, {
+    return loop({ pending, row: 0, batch: empty }, {
         while: state => state.pending.is_not_empty || state.row < count,
         next: state => {
             const row = index.is_null ? state.row : count - state.row - 1
             const step: TreeStep = match {
-                index.is_not_null => ({
-                    pending: state.pending
-                }),
+                index.is_not_null => ({ pending: state.pending }),
                 _ => next({
-                    cursor: {
-                        pending: state.pending,
-                        layout
-                    },
+                    cursor: { pending: state.pending, layout },
                     graph_only: true,
                     skip: 0
                 })
@@ -95,18 +91,9 @@ export default function (in: Input): Output {
             const reference: Reference? = step.reference
 
             const candidate: Candidate? = match {
-                index.is_not_null && readBool({
-                    column: index.graph,
-                    row
-                }) => ({
-                    value: readIndirectText({
-                        column: index.values,
-                        index: row
-                    }),
-                    allowed: readBool({
-                        column: index.packages,
-                        row
-                    }),
+                index.is_not_null && readBool({ column: index.graph, row }) => ({
+                    value: readIndirectText({ column: index.values, index: row }),
+                    allowed: readBool({ column: index.packages, row }),
                     row
                 }),
                 reference.is_not_null => ({
@@ -125,16 +112,21 @@ export default function (in: Input): Output {
                 const edge = resolve({
                     directory: source.directory,
                     alias_root: source.alias_root,
+                    from: source.from,
                     reference: candidate.value,
                     package_allowed: candidate.allowed,
                     packages: source.packages,
                     package_prefixes: in.package_prefixes,
+                    path_prefixes: source.path_prefixes,
+                    local_prefixes: source.local_prefixes,
                     registry
                 })
 
                 if (edge.included) {
                     state.batch.targets = state.batch.targets.push(edge.target).value
                     state.batch.issues = state.batch.issues.push(edge.issue).value
+                    state.batch.issue_messages =
+                        state.batch.issue_messages.push(edge.issue_message.or_empty).value
                     state.batch.references =
                         state.batch.references.push(candidate.row).value
                 }

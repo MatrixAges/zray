@@ -1,0 +1,324 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { max_u64 } from "core/const"
+import { requireAllocation } from "memory"
+
+import { tagEq } from "@/analysis/mem_runtime/ast"
+import { collectAstSpans } from "@/analysis/statements/rows"
+import { cap_field } from "@/analysis/types/state"
+import { initialize } from "@/ast/context"
+import {
+    assignment,
+    binary,
+    branchIf,
+    comptime,
+    field,
+    importPath,
+    integer,
+    pushField,
+    whileLoop
+} from "@/ast/emit"
+import { packSpan, unpackSpan } from "@/ast/log"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
+
+import { ptr_member } from "../../intrinsics/index"
+import { Kind } from "./body"
+import filterCountEmit from "./filter_count_emit"
+import vector from "./vector"
+
+import type { Context, Variables } from "@/ast/emit"
+import type { EmitState } from "@lower_state/emit"
+import type { Output } from "../frame/model"
+import type { Build as Input, Plan } from "./model"
+import type { SlicePath } from "./operands"
+
+export default function (in: Input): Output {
+    const { frame, plan } = in
+
+    const ctx = initialize(emitOrigin(frame.emit))
+    const loop_res = buildLoop(mut ctx, plan)
+    const emitted = publish(frame.emit, ctx)
+
+    const body = collectAstSpans({
+        emit: emitted,
+        starts: [],
+        counts: [],
+        parts: plan.operands.bindings,
+        last: packSpan({ start: loop_res.start, len: loop_res.len }),
+        at_tail: false,
+        declarations: false
+    })
+
+    const guards = initialize(emitOrigin(body.emit))
+    const block = unpackSpan(body.span)
+    const start = body.emit.log.stmt_count
+
+    branchIf(
+        mut guards,
+        loop_res.llvm,
+        block.start,
+        block.len
+    )
+
+    if (plan.tail_test.is_not_null) {
+        const tail = unpackSpan(frame.span)
+
+        branchIf(
+            mut guards,
+            plan.tail_test,
+            tail.start,
+            tail.len
+        )
+
+        return { emit: publish(body.emit, guards), span: packSpan({ start, len: 2 }) }
+    }
+
+    return collectAstSpans({
+        emit: publish(body.emit, guards),
+        starts: [],
+        counts: [],
+        parts: [packSpan({ start, len: 1 })],
+        last: frame.span,
+        at_tail: false,
+        declarations: false
+    })
+}
+
+function buildLoop(mut ctx: Context, plan: Plan): { llvm: u32, start: u32, len: u32 } {
+    const module = importPath(ctx, "builtin")
+    const backend = field(ctx, module, "zig_backend")
+    const llvm = tagEq(ctx, backend, "stage2_llvm")
+    const enabled = comptime(ctx, llvm)
+
+    const index = field(ctx, plan.state, plan.index_name)
+    const target = field(ctx, plan.state, plan.target_name)
+    const pointer = field(ctx, resolveSlice(ctx, plan.operands.slice), ptr_member.bytes)
+    const guard = buildGuard(ctx, plan, target)
+
+    if (plan.kind == Kind.FilterCount && plan.operands.threshold.is_not_null) {
+        const threshold = resolveSlice(ctx, plan.operands.threshold)
+
+        const fc_span = filterCountEmit(ctx, {
+            plan,
+            index,
+            target,
+            pointer,
+            threshold,
+            guard
+        })
+
+        return { llvm: enabled, start: fc_span.start, len: fc_span.len }
+    }
+
+    const right_slice = plan.operands.right_slice
+
+    const right_pointer: u32? = match {
+        right_slice.is_not_null => field(
+            ctx,
+            resolveSlice(ctx, right_slice),
+            ptr_member.bytes
+        ),
+        _ => null
+    }
+
+    const dst_pointer: u32? = match plan.kind {
+        Kind.Elementwise => field(ctx, target, ptr_member.bytes),
+        _ => null
+    }
+
+    const body_start = ctx.source.statement_base
+
+    const group = vector(ctx, {
+        ...plan.pick(
+            "kind",
+            "element",
+            "accumulator",
+            "element_op"
+        ),
+        pointer,
+        right_pointer,
+        dst_pointer,
+        index
+    })
+
+    const left = binary(
+        ctx,
+        Op.SaturatingSubtract,
+        plan.operands.length,
+        index
+    )
+
+    const full = binary(
+        ctx,
+        Op.GreaterEqual,
+        left,
+        group.stride
+    )
+
+    if (plan.kind != Kind.Elementwise) {
+        const add_op = plan.kind == Kind.PopCount && plan.checked ? Op.Add : Op.WrapAdd
+
+        const total = binary(
+            ctx,
+            add_op,
+            target,
+            group.sum.or_zero
+        )
+
+        assignment(ctx, target, total)
+    }
+
+    const next = binary(
+        ctx,
+        Op.Add,
+        index,
+        group.stride
+    )
+
+    assignment(ctx, index, next)
+
+    if (plan.mark.is_not_null) {
+        assignment(ctx, plan.mark.target, plan.mark.value)
+    }
+
+    const body_count = integers.narrow(ctx.statements.tags.length)
+
+    whileLoop(ctx, { condition: full, body_start, body_count })
+
+    if (guard.is_not_null) {
+        branchIf(
+            ctx,
+            guard,
+            body_start + body_count,
+            1
+        )
+
+        return { llvm: enabled, start: body_start + body_count + 1, len: 1 }
+    }
+
+    return { llvm: enabled, start: body_start + body_count, len: 1 }
+}
+
+function resolveSlice(mut ctx: Context, path: SlicePath): u32 {
+    if (path.fields.is_empty) {
+        return path.base
+    }
+
+    const base = ctx.source.expression_base
+
+    const res = loop({
+        exprs: ctx.expressions,
+        valid: ctx.valid,
+        cur: path.base,
+        i: 0
+    }, {
+        while: s => s.i < path.fields.length && s.valid,
+        next: s => {
+            const next_id = pushField(
+                mut s.exprs,
+                base,
+                s.cur,
+                path.fields[s.i]
+            )
+
+            if (next_id.is_null) {
+                s.valid = false
+                s.cur = 0
+            } else {
+                s.cur = next_id
+            }
+
+            s.i += 1
+        },
+        return: s => s.pick("exprs", "valid", "cur")
+    })
+
+    ctx.expressions = res.exprs
+    ctx.valid = res.valid
+
+    return res.cur
+}
+
+function buildGuard(mut ctx: Context, plan: Plan, target: u32): u32? {
+    if (plan.kind == Kind.PopCount && plan.checked) {
+        const max_total = integer(ctx, max_u64)
+        const per_word = integer(ctx, 64)
+
+        const remaining = binary(
+            ctx,
+            Op.Subtract,
+            max_total,
+            target
+        )
+
+        const headroom = binary(
+            ctx,
+            Op.Divide,
+            remaining,
+            per_word
+        )
+
+        return binary(
+            ctx,
+            Op.GreaterEqual,
+            headroom,
+            plan.operands.length
+        )
+    }
+
+    if (plan.kind == Kind.FilterCount && plan.checked) {
+        const max_total = integer(ctx, max_u64)
+
+        const headroom = binary(
+            ctx,
+            Op.Subtract,
+            max_total,
+            target
+        )
+
+        return binary(
+            ctx,
+            Op.GreaterEqual,
+            headroom,
+            plan.operands.length
+        )
+    }
+
+    if (plan.kind == Kind.Elementwise) {
+        const capacity = field(ctx, target, cap_field.bytes)
+        const zero = integer(ctx, 0)
+
+        return binary(
+            ctx,
+            Op.NotEqual,
+            capacity,
+            zero
+        )
+    }
+
+    return null
+}
+
+function publish(emit: EmitState, ctx: Context): EmitState {
+    requireAllocation(ctx.valid)
+
+    const has_vars = ctx.variables.variable_name.is_not_empty
+    const variables: Variables? = has_vars ? ctx.variables : null
+
+    return emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: ctx.expressions,
+                forms: ctx.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: ctx.statements,
+                variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    }).state
+}

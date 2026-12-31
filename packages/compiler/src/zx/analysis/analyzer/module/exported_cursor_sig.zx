@@ -3,23 +3,20 @@ import integers from "std:integer"
 import strings from "std:string"
 import { scalar_void } from "core/type_table/const"
 
-import { cursorArgs } from "@/zx/frontend/parser/types"
+import { cursorArgs } from "@frontend/parser/types"
 
 import { contains as containsCapability } from "../capability"
 import { annotation } from "../types"
 
 import type { Complete } from "core/function_table/complete"
-import type { Span } from "@/zx/frontend/lexer"
-import type { FunctionBinding } from "@/zx/modules/binding"
+import type { Span } from "@frontend/lexer"
+import type { FunctionBinding } from "@zx_modules/binding"
 import type { ModuleInput } from "../context"
 import type { Prepared } from "../model"
 import type { Analysis } from "./model"
 import type { ResolvedSignature } from "./privates"
 
-export type Input = {
-    module: ModuleInput,
-    analysis: Analysis
-}
+export type Input = { module: ModuleInput, analysis: Analysis }
 
 export type Output = {
     state: Prepared,
@@ -27,6 +24,7 @@ export type Output = {
     privates: Complete?,
     bindings: FunctionBinding[],
     tuples: bool[],
+    mut_masks: u32[],
     spans: Span[]
 }
 
@@ -47,7 +45,10 @@ export default function (in: Input): Output {
     const returned = match {
         count >= 2 => annotation({
             state: analysis.state,
-            reference: {enumeration: false, index: tree.extra_data[node.head + 1]}
+            reference: {
+                enumeration: false,
+                index: tree.extra_data[node.head + 1]
+            }
         }),
         _ => {state: analysis.state, id: scalar_void}
     }
@@ -55,7 +56,10 @@ export default function (in: Input): Output {
     const reply = match {
         count == 3 && returned.state.diagnostic.message.is_empty => annotation({
             state: returned.state,
-            reference: {enumeration: false, index: tree.extra_data[node.head + 2]}
+            reference: {
+                enumeration: false,
+                index: tree.extra_data[node.head + 2]
+            }
         }),
         _ => {state: returned.state, id: scalar_void}
     }
@@ -95,6 +99,8 @@ export default function (in: Input): Output {
         span,
         name_span,
         params: [{name: "in", span: name_span, type_id: input_type}],
+        is_mut: [false],
+        mut_mask: 0,
         input_type,
         output_type,
         body,
@@ -117,6 +123,7 @@ export default function (in: Input): Output {
         privates,
         bindings: copy(analysis.private_bindings),
         tuples: copy(analysis.private_tuples),
+        mut_masks: copy(analysis.private_mut_masks),
         spans: copy(analysis.private_spans)
     }
 }

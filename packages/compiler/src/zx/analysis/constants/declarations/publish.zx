@@ -36,6 +36,9 @@ export default function (in: Input): Output {
             _ => state.values
         },
         running:
-            diagnostic.message.is_empty && index < state.input.syntax.constants.length
+            (
+                - diagnostic.message.is_empty
+                - and index < state.input.syntax.constants.length
+            )
     }
 }

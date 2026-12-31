@@ -25,12 +25,15 @@
         <Return value={Functions.Reuse.Invalid} />
     </If>
 
+    <If on={$in.initializers.count.is_zero}>
+        <Return value={Functions.Reuse.Checked} />
+    </If>
+
     <If
-        on={$in.initializers.count.is_zero ||
-            (
-                $in.initializers.same_storage &&
-                    $in.initializers.count <= $in.initializers.verified
-            )}
+        on={(
+            - $in.initializers.same_storage
+            - and $in.initializers.count <= $in.initializers.verified
+        )}
     >
         <Return value={Functions.Reuse.Checked} />
     </If>

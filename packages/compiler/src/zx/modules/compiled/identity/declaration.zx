@@ -4,16 +4,9 @@ import standard from "./standard"
 
 import type { Modules } from "core/native_module_table/model"
 
-export type Input = {
-    modules: Modules,
-    requested: string
-}
+export type Input = { modules: Modules, requested: string }
 
-export type Output = {
-    identity?: string,
-    shared: bool,
-    conflict: bool
-}
+export type Output = { identity?: string, shared: bool, conflict: bool }
 
 export default function (in: Input): Output {
     const { modules, requested } = in
@@ -29,10 +22,7 @@ export default function (in: Input): Output {
         while: state => !state.conflict && state.index < modules.specifiers.length,
         next: state => {
             const specifier = modules.specifiers[state.index]
-            const identity = key({
-                modules,
-                index: state.index
-            })
+            const identity = key({ modules, index: state.index })
 
             if (specifier == requested || identity == requested) {
                 const previous = state.identity

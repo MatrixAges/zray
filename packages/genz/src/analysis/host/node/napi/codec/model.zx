@@ -1,11 +1,11 @@
 import type { Kind as TypeKind, Table } from "core/type_table/model"
-import type { ModelState as Tree } from "@/analysis/host/tree"
 import type { Input as Bases } from "@/ast/context"
+import type { Source } from "@/printer/model"
 import type {
     ForLoopColumns as Loops,
     ScopeColumns as Scopes
-} from "@/ast/statements/builder"
-import type { Source } from "@/printer/model"
+} from "@ast/statements/builder"
+import type { ModelState as Tree } from "^host/tree"
 
 export type Kind = TypeKind
 
@@ -39,16 +39,9 @@ export type State = {
     supported: bool
 }
 
-export type Output = {
-    module: Source,
-    supported: bool,
-    valid: bool
-}
+export type Output = { module: Source, supported: bool, valid: bool }
 
-export type Member = {
-    state: State,
-    position: u64
-}
+export type Member = { state: State, position: u64 }
 
 export type Classification =
     State.Pick(
@@ -59,8 +52,4 @@ export type Classification =
         "child"
     )
 
-export type Selection = {
-    state: State,
-    id: u32,
-    reading: bool
-}
+export type Selection = { state: State, id: u32, reading: bool }

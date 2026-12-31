@@ -1,99 +1,88 @@
-import { builtin, call, constSlice, identifier } from "@/ast/context"
+import { builtin, call, constSlice, identifier } from "@/ast/emit"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import { slice_type } from "../../types/state"
-import { dst_name, list_name } from "./const"
+import { dst_name, list_name, out_of_memory_name, overflow_name } from "./const"
 import fallible from "./fallible"
 import { Method } from "./model"
 import wrapper from "./wrapper"
 
-import type { State, Node as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export type Input = {
-    state: State,
+export default function resultType(
+    mut s: GrowthState,
+    syms: Symbols,
     method: Method
-}
+): u32 {
+    if (method == Method.RecordCopy) {
+        return syms.unit
+    }
 
-export default function (in: Input): Output {
-    if (in.method == Method.SliceType) {
-        return {
-            state: in.state,
-            id: in.state.symbols.type_type
+    if (method == Method.CopyStats) {
+        return identifier(s.context, "CopyStats")
+    }
+
+    if (method == Method.SliceType) {
+        return syms.type_type
+    }
+
+    if (method == Method.ReserveExclusiveRaw) {
+        const slice = identifier(s.context, slice_type.bytes)
+
+        const bytes_slice = call(
+            s.context,
+            slice,
+            [syms.byte_type],
+            false
+        )
+
+        return fallible(s, { payload: bytes_slice })
+    }
+
+    const list_method = match method {
+        Method.ReserveExclusive => true,
+        Method.PushExclusive => true,
+        _ => false
+    }
+
+    if (list_method) {
+        const list = identifier(s.context, list_name.bytes)
+
+        const layout = builtin(s.context, ExpressionsBuiltinName.TypeOf, [list])
+
+        const errors = match method {
+            Method.ReserveExclusive => [out_of_memory_name.bytes],
+            _ => [out_of_memory_name.bytes, overflow_name.bytes]
         }
+
+        return fallible(s, { payload: layout, errors })
     }
 
-    if (in.method == Method.ReserveExclusiveRaw) {
-        const slice = identifier({
-            state: in.state.context,
-            name: slice_type.bytes
-        })
-
-        const bytes_slice = call({
-            state: slice.state,
-            callee: slice.id,
-            arguments: [in.state.symbols.byte_type],
-            fallible: false
-        })
-
-        return fallible({
-            state: {
-                ...in.state,
-                context: bytes_slice.state
-            },
-            payload: bytes_slice.id
-        })
+    if (method == Method.Renew) {
+        return fallible(s, { payload: syms.unit })
     }
 
-    if (in.method == Method.ReserveExclusive) {
-        const list = identifier({
-            state: in.state.context,
-            name: list_name.bytes
-        })
-
-        const layout = builtin({
-            state: list.state,
-            name: ExpressionsBuiltinName.TypeOf,
-            arguments: [list.id]
-        })
-
-        return fallible({
-            state: {
-                ...in.state,
-                context: layout.state
-            },
-            payload: layout.id
-        })
+    const unit_return = match method {
+        Method.ConvertFields => true,
+        Method.DropFields => true,
+        Method.DropUnion => true,
+        Method.Drop => true,
+        _ => false
     }
 
-    if (in.method == Method.Renew) {
-        return fallible({
-            state: in.state,
-            payload: in.state.symbols.unit
-        })
+    if (unit_return) {
+        return syms.unit
     }
 
-    if (in.method == Method.ConvertFields) {
-        return {
-            state: in.state,
-            id: in.state.symbols.unit
-        }
+    if (method == Method.CopyFields) {
+        return fallible(s, { payload: syms.unit })
     }
 
-    if (in.method == Method.CopyFields) {
-        return fallible({
-            state: in.state,
-            payload: in.state.symbols.unit
-        })
+    if (method == Method.IsPlainFields || method == Method.IsPlainData) {
+        return syms.boolean
     }
 
-    if (in.method == Method.IsPlainFields || in.method == Method.IsPlainData) {
-        return {
-            state: in.state,
-            id: in.state.symbols.boolean
-        }
-    }
-
-    const dst_return = match in.method {
+    const dst_return = match method {
         Method.CopyUnion => true,
         Method.CopyMap => true,
         Method.Copy => true,
@@ -102,58 +91,22 @@ export default function (in: Input): Output {
     }
 
     if (dst_return) {
-        const dst = identifier({
-            state: in.state.context,
-            name: dst_name.bytes
-        })
+        const dst = identifier(s.context, dst_name.bytes)
 
-        return fallible({
-            state: {
-                ...in.state,
-                context: dst.state
-            },
-            payload: dst.id
-        })
+        return fallible(s, { payload: dst })
     }
 
-    if (in.method == Method.CopySlice || in.method == Method.CopySliceShallow) {
-        const slice = constSlice({
-            state: in.state.context,
-            value: in.state.symbols.element
-        })
+    if (method == Method.CopySlice || method == Method.CopySliceShallow) {
+        const slice = constSlice(s.context, syms.element)
 
-        return fallible({
-            state: {
-                ...in.state,
-                context: slice.state
-            },
-            payload: slice.id
-        })
+        return fallible(s, { payload: slice })
     }
 
-    if (in.method == Method.ConvertValue || in.method == Method.Convert) {
-        const dst = identifier({
-            state: in.state.context,
-            name: dst_name.bytes
-        })
-
-        return {
-            state: {
-                ...in.state,
-                context: dst.state
-            },
-            id: dst.id
-        }
+    if (method == Method.ConvertValue || method == Method.Convert) {
+        return identifier(s.context, dst_name.bytes)
     }
 
-    const buffer = wrapper({
-        state: in.state,
-        kind: ExpressionsKind.MutableSlice,
-        value: in.state.symbols.element
-    })
+    const buffer = wrapper(s, ExpressionsKind.MutableSlice, syms.element)
 
-    return fallible({
-        state: buffer.state,
-        payload: buffer.id
-    })
+    return fallible(s, { payload: buffer })
 }

@@ -4,10 +4,7 @@ import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    id: u32
-}
+export type Input = { expressions: Expressions, id: u32 }
 
 export type Output = bool
 
@@ -53,10 +50,7 @@ export default function (in: Input): Output {
         return fast.diverging
     }
 
-    return loop({
-        stack: [in.id],
-        diverging: true
-    }, {
+    return loop({ stack: [in.id], diverging: true }, {
         while: state => state.diverging && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
@@ -123,10 +117,7 @@ function pushRange(req: {
     start: u64,
     count: u64
 }): u32[] {
-    return loop({
-        stack: req.stack,
-        index: 0
-    }, {
+    return loop({ stack: req.stack, index: 0 }, {
         while: s => s.index < req.count,
         next: s => {
             s.stack = s.stack.push(req.extra[req.start + s.index]).value

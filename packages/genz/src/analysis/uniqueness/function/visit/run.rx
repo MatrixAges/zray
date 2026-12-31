@@ -39,19 +39,14 @@
     <If on={$in.demand.is_not_null}>
         <Call
             fn="demand_request"
-            in={[
-                $in,
-                $in.demand
-            ]}
+            in={[$in, $in.demand]}
         />
 
         <Call module="../result/demand_visit" />
 
         <Call
             fn="unsettled"
-            in={{
-                demand: $ctx.demand_visit
-            }}
+            in={{ demand: $ctx.demand_visit }}
         />
 
         <Return value={$ctx.unsettled} />
@@ -72,9 +67,7 @@
 
     <Call
         fn="unsettled"
-        in={{
-            plan: $ctx.visit
-        }}
+        in={{ plan: $ctx.visit }}
     />
 
     <Return value={$ctx.unsettled} />

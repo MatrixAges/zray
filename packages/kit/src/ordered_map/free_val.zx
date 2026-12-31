@@ -1,0 +1,16 @@
+import { none_node } from "./model"
+
+import type { OrderedMap } from "./model"
+
+export default function freeVal<V>(mut tree: OrderedMap<V>, slot: u32): V? {
+    if (slot == none_node) {
+        return null
+    }
+
+    const old = tree.values[slot]
+
+    tree.values[slot] = null
+    tree.free_vals = tree.free_vals.push(slot).value
+
+    return old
+}

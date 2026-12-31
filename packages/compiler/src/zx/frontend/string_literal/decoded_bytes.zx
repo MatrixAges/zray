@@ -1,7 +1,4 @@
-export type Input = {
-    source: u8[],
-    template: bool
-}
+export type Input = { source: u8[], template: bool }
 
 export type Output = u8[]?
 
@@ -41,8 +38,8 @@ export default function (in: Input): Output {
 
             if (current.template && byte == 13) {
                 if (
-                    current.index < current.source.length &&
-                        current.source[current.index] == 10
+                    - current.index < current.source.length
+                    - and current.source[current.index] == 10
                 ) {
                     current.index += 1
                 }
@@ -51,10 +48,7 @@ export default function (in: Input): Output {
             } else if (byte == '\\' && current.index < current.source.length) {
                 const escaped = current.source[current.index]
 
-                if (
-                    escaped == 'x' &&
-                        current.index + 2 < current.source.length
-                ) {
+                if (escaped == 'x' && current.index + 2 < current.source.length) {
                     const a = current.source[current.index + 1]
                     const b = current.source[current.index + 2]
 

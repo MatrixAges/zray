@@ -18,20 +18,18 @@ export default function (in: Input): Output {
 
     const member = provider.members
 
-    if (memory.readTextColumn(member.namespaces, row, true).is_not_null || !valid({
-        bindings: member,
-        row
-    })) {
+    const has_namespace =
+        memory.readTextColumn(member.namespaces, row, true).is_not_null
+
+    const is_valid = valid({ bindings: member, row })
+
+    if (has_namespace || !is_valid) {
         return Status.Invalid
     }
 
     const bindings = consumer.members
 
-    const local = find({
-        bindings,
-        include_namespaced: false,
-        name: in.local
-    })
+    const local = find({ bindings, include_namespaced: false, name: in.local })
 
     if (local.is_null) {
         return Status.Conflict
@@ -39,10 +37,12 @@ export default function (in: Input): Output {
 
     const intrinsic = memory.readColumnOptionalU8(member.intrinsics, row)
 
-    if (intrinsic != memory.readColumnOptionalU8(bindings.intrinsics, local) || !valid({
-        bindings,
-        row: local
-    })) {
+    const same_intrinsic =
+        intrinsic == memory.readColumnOptionalU8(bindings.intrinsics, local)
+
+    const local_valid = valid({ bindings, row: local })
+
+    if (!same_intrinsic || !local_valid) {
         return Status.Conflict
     }
 
@@ -72,15 +72,8 @@ export default function (in: Input): Output {
 
     const actual: u64 = mapped
 
-    const input_id: u64 = readU32({
-        ...declarations.input_types,
-        row: expected
-    })
-
-    const output_id: u64 = readU32({
-        ...declarations.output_types,
-        row: expected
-    })
+    const input_id: u64 = readU32({ ...declarations.input_types, row: expected })
+    const output_id: u64 = readU32({ ...declarations.output_types, row: expected })
 
     const types = provider.types
 
@@ -96,17 +89,19 @@ export default function (in: Input): Output {
     const same_output = types[output_id] == linked.output_types[actual]
 
     const same_ownership =
-        readByte({
-            column: declarations.ownership,
-            row: expected
-        }) ==
+        readByte({ column: declarations.ownership, row: expected }) ==
         linked.ownership[actual]
+
+    const same_mut =
+        readU32({ ...declarations.mut_masks, row: expected }) ==
+        linked.mut_masks[actual]
 
     const compatible = (
         - same_file
         - and same_input
         - and same_output
         - and same_ownership
+        - and same_mut
     )
 
     return compatible ? Status.Ready : Status.Conflict

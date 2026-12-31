@@ -1,0 +1,37 @@
+import regular from "./regular"
+
+export type Input = { first?: string, second?: string, prefer_first: bool }
+
+export type Output = { target?: string, issue?: string, is_prefix?: bool }
+
+export default function (in: Input): Output {
+    if (in.first.is_null) {
+        return {}
+    }
+
+    const first = in.first
+
+    if (in.second.is_null || in.prefer_first) {
+        return { target: first }
+    }
+
+    const first_hit = (
+        - regular(`${first}.zx`)
+        - or regular(`${first}.rx`)
+        - or regular(`${first}/index.zx`)
+    )
+
+    if (first_hit) {
+        return { target: first }
+    }
+
+    const second = in.second
+
+    const second_hit = (
+        - regular(`${second}.zx`)
+        - or regular(`${second}.rx`)
+        - or regular(`${second}/index.zx`)
+    )
+
+    return { target: second_hit ? second : first }
+}

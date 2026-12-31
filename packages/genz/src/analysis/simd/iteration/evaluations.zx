@@ -3,10 +3,7 @@ import evaluation from "./evaluation"
 import type { Expressions } from "core/expression_table/model"
 import type { Validation } from "../model"
 
-export type Input = {
-    expressions: Expressions,
-    iteration?: Validation
-}
+export type Input = { expressions: Expressions, iteration?: Validation }
 
 export type Output = bool
 
@@ -17,11 +14,12 @@ export default function (in: Input): Output {
         return true
     }
 
-    return evaluation({
+    const init_ok = evaluation({
         expressions: in.expressions,
         subject: iteration.initial
-    }) && evaluation({
-        expressions: in.expressions,
-        subject: iteration.next
     })
+
+    const next_ok = evaluation({ expressions: in.expressions, subject: iteration.next })
+
+    return init_ok && next_ok
 }

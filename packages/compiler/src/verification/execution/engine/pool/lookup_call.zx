@@ -9,10 +9,7 @@ export type Input = {
 
 export type Output = CallEntry?
 
-export type Pair = {
-    a: u32,
-    b: u32
-}
+export type Pair = { a: u32, b: u32 }
 
 export default function (in: Input): Output {
     return in.cache.find(entry => sameCallEntry(in, entry))
@@ -25,17 +22,9 @@ function sameCallEntry(req: Input, entry: CallEntry): bool {
         return false
     }
 
-    const init: Pair[] = [
-        {
-            a: entry.arg,
-            b: arg
-        }
-    ]
+    const init: Pair[] = [{ a: entry.arg, b: arg }]
 
-    return loop({
-        stack: init,
-        ok: true
-    }, {
+    return loop({ stack: init, ok: true }, {
         while: q => q.ok && q.stack.is_not_empty,
         next: q => {
             const p = q.stack[q.stack.length - 1]
@@ -53,10 +42,7 @@ function sameCallEntry(req: Input, entry: CallEntry): bool {
                     const af: u64 = na.first
                     const bf: u64 = nb.first
 
-                    q.stack = loop({
-                        j: 0,
-                        arr: q.stack
-                    }, {
+                    q.stack = loop({ j: 0, arr: q.stack }, {
                         while: r => r.j < cnt,
                         next: r => {
                             r.arr = r.arr.push({

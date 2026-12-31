@@ -15,27 +15,14 @@ export default function (in: Input): Output {
     const expressions: string[] = []
     const origins: Origin[] = []
 
-    return loop({
-        row: 0,
-        ports: {
-            owners,
-            expressions,
-            origins
-        }
-    }, {
+    return loop({ row: 0, ports: { owners, expressions, origins } }, {
         while: state => state.row < children.count,
         next: state => {
             const owner = state.row
-            const tree: Tree = {
-                nodes: memory.borrowListBytes(children, owner),
-                layout
-            }
+            const tree: Tree = { nodes: memory.borrowListBytes(children, owner), layout }
             const names = nodeNames(tree)
 
-            state.ports = loop({
-                next: 0,
-                ports: state.ports
-            }, {
+            state.ports = loop({ next: 0, ports: state.ports }, {
                 while: scan => scan.next < names.count,
                 next: scan => {
                     const found = find({
@@ -60,10 +47,7 @@ export default function (in: Input): Output {
                             declaration.second.or_empty
                         ]
 
-                        scan.ports = loop({
-                            index: 0,
-                            ports: scan.ports
-                        }, {
+                        scan.ports = loop({ index: 0, ports: scan.ports }, {
                             while: pair => pair.index < attributes.length,
                             next: pair => {
                                 const attribute = attributes[pair.index]

@@ -28,9 +28,7 @@ export default function (in: Input): Output {
         while: current => current.flags.length < current.count,
         next: current => {
             current.flags =
-                current.flags.push(
-                    current.flags.length < current.symbols
-                ).value
+                current.flags.push(current.flags.length < current.symbols).value
         }
     })
 
@@ -59,10 +57,7 @@ export default function (in: Input): Output {
             const position = current.memo[current.index]
 
             if (position.is_not_zero) {
-                const root = loop({
-                    parents: current.parents,
-                    id: position - 1
-                }, {
+                const root = loop({ parents: current.parents, id: position - 1 }, {
                     while: node => node.parents[node.id].is_not_zero,
                     next: node => {
                         node.id = node.parents[node.id] - 1

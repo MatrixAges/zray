@@ -10,10 +10,7 @@ export enum Mode {
     BlockComment
 }
 
-export type Frame = {
-    mode: Mode,
-    braces: u64
-}
+export type Frame = { mode: Mode, braces: u64 }
 
 export type Input = u8[]
 
@@ -22,16 +19,9 @@ export type Output = bool
 export default function (in: Input): Output {
     const maximum_depth: u64 = 256
 
-    const initial: Frame[] = [{
-        mode: Mode.Template,
-        braces: 0
-    }]
+    const initial: Frame[] = [{ mode: Mode.Template, braces: 0 }]
 
-    return loop({
-        frames: initial,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ frames: initial, index: 0, valid: true }, {
         while: state => state.valid && state.index < in.length,
         next: state => {
             const top = state.frames.length - 1
@@ -48,10 +38,7 @@ export default function (in: Input): Output {
                         }
                     } else if (byte == '\\') {
                         state.index += 1
-                        state.valid = validEscape({
-                            source: in,
-                            index: state.index
-                        })
+                        state.valid = validEscape({ source: in, index: state.index })
                     } else if (bytes.startsWithText(in, state.index, "${")) {
                         state.frames = state.frames.push({
                             mode: Mode.Interpolation,
@@ -65,15 +52,15 @@ export default function (in: Input): Output {
                     if (byte == '}' && braces.is_zero) {
                         state.frames = state.frames.pop().value
                     } else if (byte == '{') {
-                        state.frames = state.frames.with(top, {
-                            mode,
-                            braces: braces + 1
-                        })
+                        state.frames = state.frames.with(
+                            top,
+                            { mode, braces: braces + 1 }
+                        )
                     } else if (byte == '}') {
-                        state.frames = state.frames.with(top, {
-                            mode,
-                            braces: braces - 1
-                        })
+                        state.frames = state.frames.with(
+                            top,
+                            { mode, braces: braces - 1 }
+                        )
                     } else if (byte == '`') {
                         state.valid = state.frames.length <= maximum_depth
                         state.frames = state.frames.push({

@@ -26,17 +26,10 @@ export default function (in: Input): Output {
     }
 
     const value = reference({
-        state: {
-            ...in.state,
-            local: local
-        },
+        state: { ...in.state, local: local },
         symbol: binding.id,
         span: in.span
     })
 
-    return {
-        ...in,
-        state: value.state,
-        input_value: value.value
-    }
+    return { ...in, state: value.state, input_value: value.value }
 }

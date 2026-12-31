@@ -24,20 +24,24 @@ export type Rows = {
     process: bool[],
     tasks: bool[],
     callee_allocates: bool[],
-    opaque_types: bool[]
+    callee_drop_safe: bool[],
+    opaque_types: bool[],
+    internal_functions: bool[],
+    caller_entry_calls: bool[],
+    caller_offsets: u32[],
+    caller_ids: u32[]
 }
 
-export type Value = {
-    local: bool[],
-    pure: bool[],
-    values: bool[]
-}
+export type Value = { local: bool[], pure: bool[], values: bool[] }
 
 export type Selections = {
     selected: bool[],
     element_storage: bool[],
+    state_elements: bool[],
     borrowed: bool[],
     unboxed: bool[],
+    val_aliases_abi: bool[],
+    view_aliases_abi: bool[],
     keys: u8[]
 }
 
@@ -47,16 +51,79 @@ export type Collected = Rows & Value & Selections & {
     state_queries: Query[]
 }
 
-export type State = Selections.Omit("keys") & {
-    queries: Query[]
+export type State = Selections.Omit("keys") & { queries: Query[] }
+
+export type RetainedValue = Value & { state: State }
+
+export type Retained = Rows & { errors: string[]?[], value: RetainedValue, keys: u8[] }
+
+export type Core = Value & Selections & { grows: bool[], state_queries: Query[] }
+
+export type Errors = {
+    internal_functions: bool[],
+    groups: string[][],
+    error_groups: u32?[],
+    return_allocations: bool[],
+    caller_entry_calls: bool[],
+    caller_offsets: u32[],
+    caller_ids: u32[]
 }
 
-export type RetainedValue = Value & {
-    state: State
+export type Static = {
+    layout_types: Layout[],
+    fresh_outputs: bool[],
+    constructed_outputs: bool[],
+    opaque_types: bool[],
+    io: bool[],
+    process: bool[],
+    tasks: bool[]
 }
 
-export type Retained = Rows & {
-    errors: string[]?[],
-    value: RetainedValue,
-    keys: u8[]
+export type EntryHeap = { entry_flags: Flags, heap_first: u32[], heap_flags: bool[] }
+
+export type EntryHeapInput = Value & {
+    program: Program,
+    boundaries: Boundaries,
+    selected: bool[],
+    io: bool[],
+    process: bool[],
+    tasks: bool[],
+    state_queries: Query[]
+}
+
+export type AllocatesInput = {
+    program: Program,
+    pure: bool[],
+    local: bool[],
+    groups: string[][],
+    error_groups: u32?[]
+}
+
+export type DropSafeInput = {
+    program: Program,
+    pure: bool[],
+    local: bool[],
+    fresh_outputs: bool[]
+}
+
+export type IdentityInput = { program: Program, pure: bool[] }
+
+export enum PartRequest {
+    Core(Input),
+    Errors(Input),
+    Static(Input),
+    EntryHeap(EntryHeapInput),
+    Allocates(AllocatesInput),
+    DropSafe(DropSafeInput),
+    Identity(IdentityInput)
+}
+
+export enum PartResponse {
+    Core(Core),
+    Errors(Errors),
+    Static(Static),
+    EntryHeap(EntryHeap),
+    Allocates(bool[]),
+    DropSafe(bool[]),
+    Identity(bool[])
 }

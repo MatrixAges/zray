@@ -1,0 +1,52 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import contains from "^analysis/semantic/querying/contains"
+
+import { contains as containsCapability } from "../capability"
+
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+import type { Types } from "../types/state/model"
+
+export type Input = { types: Types, context_type: u32, span: Span }
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const tables = { base: in.types.context.base, delta: in.types.delta }
+
+    if (row({ tables, id: in.context_type }).kind != Kind.Object) {
+        return {
+            code: "type_mismatch",
+            message: "Context must be an object type",
+            start: in.span.start,
+            end: in.span.end
+        }
+    }
+
+    const cap_check = containsCapability({ tables, id: in.context_type })
+    const ref_check = contains({ tables, id: in.context_type, native_references: true })
+
+    const invalid_ctx = (
+        - cap_check.has_capability
+        - or cap_check.invalid_container
+        - or ref_check
+    )
+
+    if (invalid_ctx) {
+        return {
+            code: "capability",
+            message: "Context cannot contain capability or ref types",
+            start: in.span.start,
+            end: in.span.end
+        }
+    }
+
+    return {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+}

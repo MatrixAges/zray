@@ -6,10 +6,7 @@ import { DeclarationChunk } from "../merge_declarations"
 import type { ModelColumns as DeclarationConstants } from "@/ast/declarations"
 import type { AstState } from "../state"
 
-export type Input = {
-    state: AstState,
-    constants: DeclarationConstants
-}
+export type Input = { state: AstState, constants: DeclarationConstants }
 
 export type Output = AstState
 
@@ -26,14 +23,7 @@ export default function (in: Input): Output {
         chunk: DeclarationChunk.Constants(in.constants)
     })
 
-    const root_spans = in.state.root_spans.push({
-        start,
-        len
-    }).value
+    const root_spans = in.state.root_spans.push({ start, len }).value
 
-    return {
-        ...in.state,
-        declarations,
-        root_spans
-    }
+    return { ...in.state, declarations, root_spans }
 }

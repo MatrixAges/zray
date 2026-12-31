@@ -1,9 +1,9 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="../graph/span_model" as="S" />
+    <Type from="../graph" as="S" />
     <Type from="../operators/model" as="Op" />
-    <Type from="../solve/span_site" as="Site" />
-    <Type from="@/zx/frontend/parser/expressions/state/model" as="Syntax" />
+    <Type from="../solve" as="Site" />
+    <Type from="@/zx/frontend/parser/expressions/state" as="Syntax" />
 
     <Args
         in={{
@@ -20,7 +20,7 @@
 
     <If on={$in.tree.nodes[$in.node_idx].kind == Syntax.ExprKind.Object}>
         <Call
-            fn="comp/prep_object"
+            fn="comp.prepObject"
             in={[
                 $in.stack,
                 $in.loop.env,
@@ -34,24 +34,24 @@
         />
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
-                    state: $ctx.prep_object.state,
-                    spans: $ctx.prep_object.spans
+                    state: $ctx.prepObject.state,
+                    spans: $ctx.prepObject.spans
                 },
-                $ctx.prep_object.stack,
+                $ctx.prepObject.stack,
                 $in.loop.result
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <If on={$in.tree.nodes[$in.node_idx].kind == Syntax.ExprKind.List}>
         <Call
-            fn="comp/prep_list"
+            fn="comp.prepList"
             in={[
                 $in.stack,
                 $in.loop.state,
@@ -67,24 +67,22 @@
             <Call
                 module="../graph/expect"
                 in={{
-                    state: $ctx.prep_list.state,
-                    values: [
-                        $ctx.prep_list.seq
-                    ],
+                    state: $ctx.prepList.state,
+                    values: [$ctx.prepList.seq],
                     targets: [],
                     repeated: $in.hint,
                     declared: false,
                     site: {
                         source: Site.SpanSource.Assignment,
-                        row: 0
+                        row: $ctx.prepList.state.pending.assignments.left.length
                     }
                 }}
             />
 
             <Call
-                fn="../graph/sync_spans"
+                fn="../graph.syncSpans"
                 in={{
-                    spans: $ctx.prep_list.spans,
+                    spans: $ctx.prepList.spans,
                     nodes_len: $ctx.expect.state.buf.core.parents.length,
                     assigns_len: $ctx.expect.state.pending.assignments.left.length,
                     lengths_len: $ctx.expect.state.pending.lengths.targets.length,
@@ -102,7 +100,7 @@
                             "reject"
                         ),
                         state: $ctx.expect.state,
-                        spans: $ctx.sync_spans,
+                        spans: $ctx.syncSpans,
                         running: false,
                         reject: {
                             type_construction: false,
@@ -116,35 +114,35 @@
             </If>
 
             <Call
-                fn="stack/finish_direct"
+                fn="stack.finishDirect"
                 in={[
                     {
                         ...$in.loop.omit("state", "spans"),
                         state: $ctx.expect.state,
-                        spans: $ctx.sync_spans
+                        spans: $ctx.syncSpans
                     },
-                    $ctx.prep_list.stack,
+                    $ctx.prepList.stack,
                     $in.loop.result
                 ]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
-                    state: $ctx.prep_list.state,
-                    spans: $ctx.prep_list.spans
+                    state: $ctx.prepList.state,
+                    spans: $ctx.prepList.spans
                 },
-                $ctx.prep_list.stack,
+                $ctx.prepList.stack,
                 $in.loop.result
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <If on={$in.tree.nodes[$in.node_idx].kind == Syntax.ExprKind.Binary}>
@@ -155,18 +153,16 @@
                 module="../graph/known"
                 in={{
                     state: $in.loop.state,
-                    types: [
-                        $in.loop.env.scalars.bool_type
-                    ],
+                    types: [$in.loop.env.scalars.bool_type],
                     site: {
                         source: Site.SpanSource.Node,
-                        row: 0
+                        row: $in.loop.state.buf.core.parents.length
                     }
                 }}
             />
 
             <Call
-                fn="../graph/sync_spans"
+                fn="../graph.syncSpans"
                 in={{
                     spans: $in.loop.spans,
                     nodes_len: $ctx.known.state.buf.core.parents.length,
@@ -186,7 +182,7 @@
                             "reject"
                         ),
                         state: $ctx.known.state,
-                        spans: $ctx.sync_spans,
+                        spans: $ctx.syncSpans,
                         running: false,
                         reject: {
                             type_construction: false,
@@ -200,7 +196,7 @@
             </If>
 
             <Call
-                fn="stack/bool_and_or_frames"
+                fn="stack.boolAndOrFrames"
                 in={[
                     $in.stack,
                     $ctx.known.value,
@@ -211,24 +207,24 @@
             />
 
             <Call
-                fn="stack/finish_direct"
+                fn="stack.finishDirect"
                 in={[
                     {
                         ...$in.loop.omit("state", "spans"),
                         state: $ctx.known.state,
-                        spans: $ctx.sync_spans
+                        spans: $ctx.syncSpans
                     },
-                    $ctx.bool_and_or_frames,
+                    $ctx.boolAndOrFrames,
                     $ctx.known.value
                 ]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
         <If on={$ctx.operator.form == Op.Form.Coalesce}>
             <Call
-                fn="comp/coalesce_frames"
+                fn="comp.coalesceFrames"
                 in={[
                     $in.stack,
                     $in.tree.nodes[$in.node_idx].second,
@@ -239,19 +235,15 @@
             />
 
             <Call
-                fn="stack/finish_direct"
-                in={[
-                    $in.loop,
-                    $ctx.coalesce_frames,
-                    $in.loop.result
-                ]}
+                fn="stack.finishDirect"
+                in={[$in.loop, $ctx.coalesceFrames, $in.loop.result]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
         <Call
-            fn="comp/prep_binary_val"
+            fn="comp.prepBinaryVal"
             in={[
                 $in.stack,
                 $in.loop.env,
@@ -263,16 +255,16 @@
             ]}
         />
 
-        <If on={$ctx.prep_binary_val.restrict_mask.is_not_null}>
+        <If on={$ctx.prepBinaryVal.restrict_mask.is_not_null}>
             <Call
                 module="../graph/restrict"
                 in={{
-                    state: $ctx.prep_binary_val.state,
-                    node: $ctx.prep_binary_val.result,
-                    requested: $ctx.prep_binary_val.restrict_mask,
+                    state: $ctx.prepBinaryVal.state,
+                    node: $ctx.prepBinaryVal.result,
+                    requested: $ctx.prepBinaryVal.restrict_mask,
                     site: {
                         source: Site.SpanSource.Node,
-                        row: 0
+                        row: $ctx.prepBinaryVal.result_row
                     }
                 }}
             />
@@ -287,7 +279,7 @@
                             "reject"
                         ),
                         state: $ctx.restrict.state,
-                        spans: $ctx.prep_binary_val.spans,
+                        spans: $ctx.prepBinaryVal.spans,
                         running: false,
                         reject: {
                             type_construction: false,
@@ -301,39 +293,39 @@
             </If>
 
             <Call
-                fn="stack/finish_direct"
+                fn="stack.finishDirect"
                 in={[
                     {
                         ...$in.loop.omit("state", "spans"),
                         state: $ctx.restrict.state,
-                        spans: $ctx.prep_binary_val.spans
+                        spans: $ctx.prepBinaryVal.spans
                     },
-                    $ctx.prep_binary_val.stack,
+                    $ctx.prepBinaryVal.stack,
                     $in.loop.result
                 ]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
-                    state: $ctx.prep_binary_val.state,
-                    spans: $ctx.prep_binary_val.spans
+                    state: $ctx.prepBinaryVal.state,
+                    spans: $ctx.prepBinaryVal.spans
                 },
-                $ctx.prep_binary_val.stack,
+                $ctx.prepBinaryVal.stack,
                 $in.loop.result
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <Call
-        fn="comp/prep_unknown_node"
+        fn="comp.prepUnknownNode"
         in={[
             $in.loop.state,
             $in.loop.spans,
@@ -346,21 +338,19 @@
         <Call
             module="../graph/known"
             in={{
-                state: $ctx.prep_unknown_node.state,
-                types: [
-                    $in.loop.env.scalars.bool_type
-                ],
+                state: $ctx.prepUnknownNode.state,
+                types: [$in.loop.env.scalars.bool_type],
                 site: {
                     source: Site.SpanSource.Node,
-                    row: 0
+                    row: $ctx.prepUnknownNode.state.buf.core.parents.length
                 }
             }}
         />
 
         <Call
-            fn="../graph/sync_spans"
+            fn="../graph.syncSpans"
             in={{
-                spans: $ctx.prep_unknown_node.spans,
+                spans: $ctx.prepUnknownNode.spans,
                 nodes_len: $ctx.known.state.buf.core.parents.length,
                 assigns_len: $ctx.known.state.pending.assignments.left.length,
                 lengths_len: $ctx.known.state.pending.lengths.targets.length,
@@ -378,7 +368,7 @@
                         "reject"
                     ),
                     state: $ctx.known.state,
-                    spans: $ctx.sync_spans,
+                    spans: $ctx.syncSpans,
                     running: false,
                     reject: {
                         type_construction: false,
@@ -392,80 +382,78 @@
         </If>
 
         <Call
-            fn="stack/cond_frames"
+            fn="stack.condFrames"
             in={[
                 $in.stack,
                 $ctx.known.value,
                 $in.tree.nodes[$in.node_idx].first,
                 $in.tree.nodes[$in.node_idx].second,
                 $in.tree.nodes[$in.node_idx].third,
-                $ctx.prep_unknown_node.id
+                $ctx.prepUnknownNode.id
             ]}
         />
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
                     state: $ctx.known.state,
-                    spans: $ctx.sync_spans
+                    spans: $ctx.syncSpans
                 },
-                $ctx.cond_frames,
-                $ctx.prep_unknown_node.id
+                $ctx.condFrames,
+                $ctx.prepUnknownNode.id
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <If on={$in.tree.nodes[$in.node_idx].first.is_not_zero}>
         <Call
-            fn="comp/match_head_frames"
+            fn="comp.matchHeadFrames"
             in={[
                 $in.stack,
                 $in.tree.nodes[$in.node_idx].head,
                 $in.tree.nodes[$in.node_idx].count,
                 $in.tree.nodes[$in.node_idx].second,
-                $ctx.prep_unknown_node.id,
+                $ctx.prepUnknownNode.id,
                 $in.tree.nodes[$in.node_idx].first - 1
             ]}
         />
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
-                    state: $ctx.prep_unknown_node.state,
-                    spans: $ctx.prep_unknown_node.spans
+                    state: $ctx.prepUnknownNode.state,
+                    spans: $ctx.prepUnknownNode.spans
                 },
-                $ctx.match_head_frames,
-                $ctx.prep_unknown_node.id
+                $ctx.matchHeadFrames,
+                $ctx.prepUnknownNode.id
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <Call
         module="../graph/known"
         in={{
-            state: $ctx.prep_unknown_node.state,
-            types: [
-                $in.loop.env.scalars.bool_type
-            ],
+            state: $ctx.prepUnknownNode.state,
+            types: [$in.loop.env.scalars.bool_type],
             site: {
                 source: Site.SpanSource.Node,
-                row: 0
+                row: $ctx.prepUnknownNode.state.buf.core.parents.length
             }
         }}
     />
 
     <Call
-        fn="../graph/sync_spans"
+        fn="../graph.syncSpans"
         in={{
-            spans: $ctx.prep_unknown_node.spans,
+            spans: $ctx.prepUnknownNode.spans,
             nodes_len: $ctx.known.state.buf.core.parents.length,
             assigns_len: $ctx.known.state.pending.assignments.left.length,
             lengths_len: $ctx.known.state.pending.lengths.targets.length,
@@ -483,7 +471,7 @@
                     "reject"
                 ),
                 state: $ctx.known.state,
-                spans: $ctx.sync_spans,
+                spans: $ctx.syncSpans,
                 running: false,
                 reject: {
                     type_construction: false,
@@ -497,7 +485,7 @@
     </If>
 
     <Call
-        fn="comp/match_body_frames"
+        fn="comp.matchBodyFrames"
         in={[
             $in.stack,
             $in.tree,
@@ -505,22 +493,22 @@
             $in.tree.nodes[$in.node_idx].count,
             $in.tree.nodes[$in.node_idx].second,
             $ctx.known.value,
-            $ctx.prep_unknown_node.id
+            $ctx.prepUnknownNode.id
         ]}
     />
 
     <Call
-        fn="stack/finish_direct"
+        fn="stack.finishDirect"
         in={[
             {
                 ...$in.loop.omit("state", "spans"),
                 state: $ctx.known.state,
-                spans: $ctx.sync_spans
+                spans: $ctx.syncSpans
             },
-            $ctx.match_body_frames,
-            $ctx.prep_unknown_node.id
+            $ctx.matchBodyFrames,
+            $ctx.prepUnknownNode.id
         ]}
     />
 
-    <Return value={$ctx.finish_direct} />
+    <Return value={$ctx.finishDirect} />
 </Module>

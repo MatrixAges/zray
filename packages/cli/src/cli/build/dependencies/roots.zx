@@ -1,15 +1,8 @@
 import resolve from "../standard/path/resolve"
 
-export type Input = {
-    cwd: string,
-    configured_global?: string,
-    toolchain_root?: string
-}
+export type Input = { cwd: string, configured_global?: string, toolchain_root?: string }
 
-export type Output = {
-    local: string,
-    global: string
-}
+export type Output = { local: string, global: string }
 
 export default function (in: Input): Output {
     const local = resolve([
@@ -20,19 +13,9 @@ export default function (in: Input): Output {
     ])
 
     const global = match {
-        in.configured_global.is_not_null => resolve([
-            in.cwd,
-            in.configured_global
-        ]),
-        _ => resolve([
-            in.cwd,
-            in.toolchain_root.or_empty,
-            "backend"
-        ])
+        in.configured_global.is_not_null => resolve([in.cwd, in.configured_global]),
+        _ => resolve([in.cwd, in.toolchain_root.or_empty, "backend"])
     }
 
-    return {
-        local,
-        global
-    }
+    return { local, global }
 }

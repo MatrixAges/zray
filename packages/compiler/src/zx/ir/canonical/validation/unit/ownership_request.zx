@@ -1,5 +1,5 @@
 import type { Table } from "core/type_table/model"
-import type { Program } from "@/zx/ownership/ir"
+import type { Program } from "@zx_ownership/ir"
 import type { Request } from "./model"
 
 export type Input = Request
@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        types: {
-            base: in.context.table,
-            delta: empty
-        },
+        types: { base: in.context.table, delta: empty },
         symbols: in.unit.body.symbols,
         expressions: in.unit.body.expressions,
         control: in.unit.body.control,
@@ -30,7 +27,9 @@ export default function (in: Input): Output {
         functions: {
             base: {
                 ownership: in.context.functions.ownership,
-                stores: in.context.functions.stores
+                stores: in.context.functions.stores,
+                externals: in.context.functions.externals,
+                external: in.context.functions.external
             }
         },
         type_only: in.unit.type_only

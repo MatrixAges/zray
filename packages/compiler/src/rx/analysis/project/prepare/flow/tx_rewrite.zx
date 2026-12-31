@@ -2,12 +2,14 @@ import rowList from "core/column_view/row_list"
 import memory from "memory"
 import columns from "memory/columns"
 
-import type { Layout } from "@/rx/syntax/tree/layout"
+import type { Layout } from "@rx_syntax/tree/layout"
 
 export enum TxNodeKind {
     Original,
     TxBegin,
-    TxCommit
+    TxCommit,
+    ProviderEnter,
+    ProviderExit
 }
 
 export type TxNode = {
@@ -17,23 +19,16 @@ export type TxNode = {
     child_count: u64
 }
 
-export type Input = {
-    root: u8[],
-    layout: Layout
-}
+export type Input = { root: u8[], layout: Layout }
 
-export type Output = {
-    rewritten: bool,
-    nodes: TxNode[]
-}
+export type Output = { rewritten: bool, nodes: TxNode[] }
 
-export type QueueItem = {
-    kind: TxNodeKind,
-    raw_node: u8[]
-}
+export type QueueItem = { kind: TxNodeKind, raw_node: u8[] }
+
+export type PendingExit = { frame_idx: u64, raw_node: u8[] }
 
 export type FlattenFrame = {
-    emit_commit: bool,
+    close_kind?: TxNodeKind,
     raw_node: u8[],
     children: u8[],
     offset: u64
@@ -42,19 +37,13 @@ export type FlattenFrame = {
 export default function (in: Input): Output {
     const empty_nodes: TxNode[] = []
 
-    if (!hasTransaction(in.root, in.layout)) {
+    if (!hasRewriteScope(in.root, in.layout)) {
         return { rewritten: false, nodes: empty_nodes }
     }
 
-    const initial_queue: QueueItem[] = [
-        { kind: TxNodeKind.Original, raw_node: in.root }
-    ]
+    const initial_queue: QueueItem[] = [{ kind: TxNodeKind.Original, raw_node: in.root }]
 
-    const built = loop({
-        cursor: 0,
-        queue: initial_queue,
-        nodes: empty_nodes
-    }, {
+    const built = loop({ cursor: 0, queue: initial_queue, nodes: empty_nodes }, {
         while: s => s.cursor < s.queue.length,
         next: s => {
             const item = s.queue[s.cursor]
@@ -86,15 +75,11 @@ export default function (in: Input): Output {
     return { rewritten: true, nodes: built }
 }
 
-function hasTransaction(root: u8[], layout: Layout): bool {
+function hasRewriteScope(root: u8[], layout: Layout): bool {
     const width = layout.node_width
     const init_scan: u8[][] = [root]
 
-    return loop({
-        cursor: 0,
-        found: false,
-        scan: init_scan
-    }, {
+    return loop({ cursor: 0, found: false, scan: init_scan }, {
         while: s => !s.found && s.cursor < s.scan.length,
         next: s => {
             const node = s.scan[s.cursor]
@@ -104,7 +89,7 @@ function hasTransaction(root: u8[], layout: Layout): bool {
                 false
             ).or_empty
 
-            if (name == "Transaction") {
+            if (name == "Transaction" || name == "Provider") {
                 s.found = true
             } else {
                 const children = rowList({
@@ -122,11 +107,7 @@ function hasTransaction(root: u8[], layout: Layout): bool {
     })
 }
 
-function pushChildNodes(
-    children: u8[],
-    width: u64,
-    list: u8[][]
-): u8[][] {
+function pushChildNodes(children: u8[], width: u64, list: u8[][]): u8[][] {
     return loop({ offset: 0, out: list }, {
         while: s => s.offset < children.length,
         next: s => {
@@ -137,42 +118,37 @@ function pushChildNodes(
     })
 }
 
-function flattenChildren(
-    layout: Layout,
-    parent: u8[],
-    queue: QueueItem[]
-): QueueItem[] {
+function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): QueueItem[] {
     const width = layout.node_width
     const empty_u8: u8[] = []
+    const empty_exits: PendingExit[] = []
 
-    const root_children = rowList({
-        row: parent,
-        offset: layout.node_children,
-        width
-    })
+    const root_children = rowList({ row: parent, offset: layout.node_children, width })
 
-    const init_stack: FlattenFrame[] = [
-        {
-            emit_commit: false,
-            raw_node: parent,
-            children: root_children,
-            offset: 0
-        }
-    ]
+    const init_stack: FlattenFrame[] = [{
+        close_kind: null,
+        raw_node: parent,
+        children: root_children,
+        offset: 0
+    }]
 
-    return loop({ stack: init_stack, queue }, {
+    return loop({ stack: init_stack, pending_exits: empty_exits, queue }, {
         while: s => s.stack.is_not_empty,
         next: s => {
             const top_idx = s.stack.length - 1
             const top = s.stack[top_idx]
 
-            if (top.emit_commit) {
+            if (top.close_kind.is_not_null) {
                 s.stack = s.stack.pop().value
                 s.queue = s.queue.push({
-                    kind: TxNodeKind.TxCommit,
+                    kind: top.close_kind,
                     raw_node: top.raw_node
                 }).value
             } else if (top.offset >= top.children.length) {
+                const flushed = flushFrameExits(s.pending_exits, top_idx, s.queue)
+
+                s.pending_exits = flushed.exits
+                s.queue = flushed.queue
                 s.stack = s.stack.pop().value
             } else {
                 const child = memory.borrowU8Range(top.children, top.offset, width)
@@ -190,13 +166,13 @@ function flattenChildren(
                         raw_node: child
                     }).value
                     s.stack = s.stack.push({
-                        emit_commit: true,
+                        close_kind: TxNodeKind.TxCommit,
                         raw_node: child,
                         children: empty_u8,
                         offset: 0
                     }).value
                     s.stack = s.stack.push({
-                        emit_commit: false,
+                        close_kind: null,
                         raw_node: child,
                         children: rowList({
                             row: child,
@@ -204,6 +180,46 @@ function flattenChildren(
                             width
                         }),
                         offset: 0
+                    }).value
+                } else if (cname == "Provider") {
+                    const p_children = rowList({
+                        row: child,
+                        offset: layout.node_children,
+                        width
+                    })
+
+                    s.queue = s.queue.push({
+                        kind: TxNodeKind.ProviderEnter,
+                        raw_node: child
+                    }).value
+
+                    if (p_children.is_not_empty) {
+                        s.stack = s.stack.push({
+                            close_kind: TxNodeKind.ProviderExit,
+                            raw_node: child,
+                            children: empty_u8,
+                            offset: 0
+                        }).value
+                        s.stack = s.stack.push({
+                            close_kind: null,
+                            raw_node: child,
+                            children: p_children,
+                            offset: 0
+                        }).value
+                    } else {
+                        s.pending_exits = s.pending_exits.push({
+                            frame_idx: top_idx,
+                            raw_node: child
+                        }).value
+                    }
+                } else if (cname == "Else") {
+                    const flushed = flushFrameExits(s.pending_exits, top_idx, s.queue)
+
+                    s.pending_exits = flushed.exits
+                    s.queue = flushed.queue
+                    s.queue = s.queue.push({
+                        kind: TxNodeKind.Original,
+                        raw_node: child
                     }).value
                 } else {
                     s.queue = s.queue.push({
@@ -214,5 +230,31 @@ function flattenChildren(
             }
         },
         return: s => s.queue
+    })
+}
+
+function flushFrameExits(
+    exits: PendingExit[],
+    frame_idx: u64,
+    queue: QueueItem[]
+): { exits: PendingExit[], queue: QueueItem[] } {
+    return loop({ exits, queue }, {
+        while: c => (
+            - c.exits.is_not_empty
+            - and c.exits[c.exits.length - 1].frame_idx == frame_idx
+        ),
+        next: c => {
+            const [rest, exit_item] = c.exits.pop()
+
+            c.exits = rest
+
+            if (exit_item.is_not_null) {
+                c.queue = c.queue.push({
+                    kind: TxNodeKind.ProviderExit,
+                    raw_node: exit_item.raw_node
+                }).value
+            }
+        },
+        return: c => c
     })
 }

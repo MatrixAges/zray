@@ -31,15 +31,11 @@ export default function (in: Input): Output {
     const emit_literal = direct && (!last || is_union)
 
     if (emit_literal) {
-        return {
-            literal: true
-        }
+        return { literal: true }
     }
 
     return {
         comparison: {
-            frame: context.frame,
-            writer: context.writer,
             expressions: context.expressions.pick("kinds", "types"),
             types: context.types,
             operator: BinaryOperator.Equal,

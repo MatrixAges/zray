@@ -25,18 +25,12 @@ export default function (in: Input): Output {
         })
     }
 
-    const name = literal({
-        ast: value.ast,
-        value: in.public_name
-    })
+    const name = literal({ ast: value.ast, value: in.public_name })
 
     return invoke({
         ast: name.ast,
         target: null,
         method: add_module,
-        arguments: [
-            name.id,
-            value.id
-        ]
+        arguments: [name.id, value.id]
     })
 }

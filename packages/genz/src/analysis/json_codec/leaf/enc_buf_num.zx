@@ -1,0 +1,287 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    expressionStatement,
+    fixedArray,
+    identifier,
+    integer,
+    result,
+    slice,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import {
+    addConst,
+    addFn,
+    asType,
+    bindConst,
+    bindVar,
+    ifElseStmt,
+    ifStmt,
+    methodCall,
+    stmtPos,
+    textLit,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitEncBufNum(mut s: State, syms: Symbols): void {
+    const lut_str = textLit(
+        s.rt.context,
+        K.String,
+        "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
+    )
+
+    addConst(s.rt, {
+        name: "digits2",
+        type_expr: syms.u8_const_slice,
+        value: lut_str,
+        exported: false
+    })
+
+    emitWriteU64(s, syms)
+    emitWriteI64(s, syms)
+}
+
+function emitWriteU64(mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.rt.context, "self".bytes)
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+    const n_id = identifier(s.rt.context, "j_n".bytes)
+    const tmp_id = identifier(s.rt.context, "j_tmp".bytes)
+    const pos_id = identifier(s.rt.context, "j_pos".bytes)
+    const r_id = identifier(s.rt.context, "j_r".bytes)
+    const r2_id = identifier(s.rt.context, "j_r2".bytes)
+    const d2_id = identifier(s.rt.context, "digits2".bytes)
+    const tmp_ty = fixedArray(s.rt.context, integer(s.rt.context, 24), syms.u8_prim)
+    const n100 = integer(s.rt.context, 100)
+    const n10 = integer(s.rt.context, 10)
+    const n24 = integer(s.rt.context, 24)
+    const lp_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, {
+        name: "j_r",
+        type_expr: syms.usize_prim,
+        value: builtin(s.rt.context, B.IntCast, [binary(
+            s.rt.context,
+            O.Multiply,
+            builtin(s.rt.context, B.Rem, [n_id, n100]),
+            syms.two
+        )])
+    })
+
+    assignment(s.rt.context, n_id, binary(
+        s.rt.context,
+        O.Divide,
+        n_id,
+        n100
+    ))
+
+    assignment(s.rt.context, pos_id, binary(
+        s.rt.context,
+        O.Subtract,
+        pos_id,
+        syms.two
+    ))
+
+    assignment(
+        s.rt.context,
+        subscript(s.rt.context, tmp_id, pos_id),
+        subscript(s.rt.context, d2_id, r_id)
+    )
+
+    assignment(s.rt.context, subscript(s.rt.context, tmp_id, binary(
+        s.rt.context,
+        O.Add,
+        pos_id,
+        syms.one
+    )), subscript(s.rt.context, d2_id, binary(
+        s.rt.context,
+        O.Add,
+        r_id,
+        syms.one
+    )))
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const two_digit_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, {
+        name: "j_r2",
+        type_expr: syms.usize_prim,
+        value: builtin(s.rt.context, B.IntCast, [binary(
+            s.rt.context,
+            O.Multiply,
+            n_id,
+            syms.two
+        )])
+    })
+
+    assignment(s.rt.context, pos_id, binary(
+        s.rt.context,
+        O.Subtract,
+        pos_id,
+        syms.two
+    ))
+
+    assignment(
+        s.rt.context,
+        subscript(s.rt.context, tmp_id, pos_id),
+        subscript(s.rt.context, d2_id, r2_id)
+    )
+
+    assignment(s.rt.context, subscript(s.rt.context, tmp_id, binary(
+        s.rt.context,
+        O.Add,
+        pos_id,
+        syms.one
+    )), subscript(s.rt.context, d2_id, binary(
+        s.rt.context,
+        O.Add,
+        r2_id,
+        syms.one
+    )))
+
+    const one_digit_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, pos_id, binary(
+        s.rt.context,
+        O.Subtract,
+        pos_id,
+        syms.one
+    ))
+
+    assignment(s.rt.context, subscript(s.rt.context, tmp_id, pos_id), binary(
+        s.rt.context,
+        O.Add,
+        asType(s.rt.context, syms.u8_prim, builtin(s.rt.context, B.IntCast, [n_id])),
+        integer(s.rt.context, 48)
+    ))
+
+    const body_start = stmtPos(s.rt.context)
+
+    bindVar(s.rt.context, { name: "j_n", type_expr: syms.u64_prim, value: v_id })
+    bindVar(s.rt.context, { name: "j_tmp", type_expr: tmp_ty, value: syms.undef_val })
+    bindVar(s.rt.context, { name: "j_pos", type_expr: syms.usize_prim, value: n24 })
+
+    whileStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            n_id,
+            n100
+        ),
+        body_start: lp_start,
+        body_count: lp_count
+    })
+
+    ifElseStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            n_id,
+            n10
+        ),
+        yes_start: two_digit_start,
+        yes_count: 4,
+        no_start: one_digit_start,
+        no_count: 2
+    })
+
+    result(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "putSlice",
+        [
+            syms.alloc_id,
+            slice(s.rt.context, { target: tmp_id, start: pos_id, end: n24 })
+        ]
+    ))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "writeU64",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_v", value: syms.u64_prim }
+        ],
+        return_type: codecErrUnion(s, syms.void_prim, false),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}
+
+function emitWriteI64(mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.rt.context, "self".bytes)
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+    const abs_v = builtin(s.rt.context, B.Abs, [v_id])
+    const neg_start = stmtPos(s.rt.context)
+
+    expressionStatement(s.rt.context, tryValue(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "putByte",
+        [syms.alloc_id, integer(s.rt.context, 45)]
+    )))
+
+    result(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "writeU64",
+        [syms.alloc_id, abs_v]
+    ))
+
+    const body_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Less,
+            v_id,
+            syms.zero
+        ),
+        yes_start: neg_start,
+        yes_count: 2
+    })
+
+    result(s.rt.context, methodCall(
+        s.rt.context,
+        self_id,
+        "writeU64",
+        [
+            syms.alloc_id,
+            asType(
+                s.rt.context,
+                syms.u64_prim,
+                builtin(s.rt.context, B.IntCast, [v_id])
+            )
+        ]
+    ))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "writeI64",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_v", value: syms.i64_prim }
+        ],
+        return_type: codecErrUnion(s, syms.void_prim, false),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

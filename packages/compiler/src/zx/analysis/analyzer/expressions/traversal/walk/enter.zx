@@ -11,16 +11,10 @@ export type Input = Work
 export type Output = Work
 
 export default function (in: Input): Output {
-    const parsed = parseRules({
-        source: in.source,
-        node: in.node
-    })
+    const parsed = parseRules({ source: in.source, node: in.node })
 
     if (parsed.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state.diagnostic: parsed.diagnostic
-        }
+        return { ...in, state.diagnostic: parsed.diagnostic }
     }
 
     const expected_state = expectedField({

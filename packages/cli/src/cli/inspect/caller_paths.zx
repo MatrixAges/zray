@@ -1,0 +1,160 @@
+import encoding from "std:encoding"
+import path from "std:path"
+import strings from "std:string"
+import {
+    expand,
+    ExpandKind,
+    expandLocal,
+    LocalExpandKind,
+    LocalMode
+} from "compiler_rules/path"
+
+import type { LocalPrefix, PathPrefix } from "compiler_rules/path"
+import type { ManifestInfo } from "./manifest"
+
+export type CallerContext = {
+    file: string,
+    root: string,
+    symbol: string,
+    unique: bool,
+    caller_dir: string,
+    caller_pkg: ManifestInfo,
+    target_pkg: ManifestInfo,
+    local_prefixes: LocalPrefix[]
+}
+
+export type Input = { ctx: CallerContext, spec: string }
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const { ctx, spec } = in
+
+    const pkg_prefixes: PathPrefix[] = match ctx.caller_pkg.dir.is_not_empty {
+        true => ctx.caller_pkg.prefixes,
+        _ => ctx.target_pkg.prefixes
+    }
+
+    const local = expandLocal({
+        mode: LocalMode.Expand,
+        path: spec,
+        local_prefixes: ctx.local_prefixes,
+        pkg_prefixes
+    })
+
+    if (local.kind == LocalExpandKind.Invalid) {
+        return []
+    }
+
+    return resolveNonLocal(ctx, local.path, pkg_prefixes)
+}
+
+function resolveNonLocal(
+    ctx: CallerContext,
+    spec: string,
+    pkg_prefixes: PathPrefix[]
+): string[] {
+    const base_root = ctx.caller_pkg.dir.is_not_empty ? ctx.caller_pkg.dir : ctx.root
+
+    if (strings.startsWith(spec, "@/")) {
+        const local = spec.slice(2, spec.length)
+
+        return [
+            path.normalize(path.join([base_root, "src", local])),
+            path.normalize(path.join([base_root, local]))
+        ]
+    }
+
+    const is_pkg_prefix = strings.startsWith(spec, "@")
+    const is_anc = strings.startsWith(spec, "^")
+    const starts_up = spec.length >= 3 && strings.startsWith(spec, "..")
+    const is_num = starts_up && spec.bytes[2] >= '0' && spec.bytes[2] <= '9'
+
+    const should_expand = (
+        - is_pkg_prefix
+        - or is_anc
+        - or is_num
+    )
+
+    if (should_expand) {
+        const expanded = expand({
+            path: spec,
+            from: `${ctx.caller_dir}/_`,
+            root: base_root,
+            prefixes: pkg_prefixes
+        })
+
+        if (expanded.kind == ExpandKind.Invalid) {
+            return []
+        }
+
+        if (expanded.kind == ExpandKind.RootRelative) {
+            if (is_pkg_prefix) {
+                return [
+                    path.normalize(path.join([base_root, expanded.path])),
+                    path.normalize(path.join([base_root, "src", expanded.path]))
+                ]
+            }
+
+            return [path.normalize(path.join([base_root, expanded.path]))]
+        }
+    }
+
+    if (strings.startsWith(spec, "~")) {
+        return resolvePackageSpec(ctx, spec)
+    }
+
+    if (path.isAbsolute(spec)) {
+        return [path.normalize(spec)]
+    }
+
+    const pkg_cands = resolvePackageSpec(ctx, spec)
+
+    return pkg_cands.push(path.normalize(path.join([ctx.caller_dir, spec]))).value
+}
+
+function resolvePackageSpec(ctx: CallerContext, spec: string): string[] {
+    const pkg = ctx.target_pkg
+    const empty: string[] = []
+
+    if (pkg.dir.is_empty || pkg.name.is_empty) {
+        return empty
+    }
+
+    if (spec == pkg.name) {
+        const hits = pkg.exports.filter(entry => entry.key == ".").value
+
+        const root_paths = hits.map(
+            entry => path.resolve({ cwd: pkg.dir, paths: [entry.target] })
+        ).value
+
+        return root_paths.concat([
+            path.normalize(path.join([pkg.dir, "src", "main"])),
+            path.normalize(path.join([pkg.dir, "main"]))
+        ]).value
+    }
+
+    if (!strings.startsWith(spec, `${pkg.name}/`)) {
+        return empty
+    }
+
+    const sub = encoding.sliceBytes(spec, pkg.name.length + 1, spec.length)
+
+    const hits_dot = pkg.exports.filter(entry => entry.key == `./${sub}`).value
+    const hits_raw = pkg.exports.filter(entry => entry.key == sub).value
+
+    const paths_dot = hits_dot.map(
+        entry => path.resolve({ cwd: pkg.dir, paths: [entry.target] })
+    ).value
+
+    const paths_raw = hits_raw.map(
+        entry => path.resolve({ cwd: pkg.dir, paths: [entry.target] })
+    ).value
+
+    return paths_dot
+        .concat(paths_raw).value
+        .concat([
+            path.normalize(path.join([pkg.dir, "src", sub])),
+            path.normalize(path.join([pkg.dir, sub]))
+        ]).value
+}

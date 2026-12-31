@@ -5,10 +5,7 @@ import segment from "./segment"
 
 import type { Match as Output } from "./model"
 
-export type Input = {
-    pattern: string,
-    path: string
-}
+export type Input = { pattern: string, path: string }
 
 export default function (in: Input): Output {
     const { pattern, path } = in
@@ -26,19 +23,13 @@ export default function (in: Input): Output {
     }, {
         while: s => !s.done,
         next: s => {
-            const rule = component({
-                text: pattern,
-                from: s.p,
-                pattern: true
-            })
-            const part = component({
-                text: path,
-                from: s.t,
-                pattern: false
-            })
-            const globstar =
-                rule.end - rule.start == 2 && pattern[rule.start] == ascii_asterisk &&
-                pattern[rule.start + 1] == ascii_asterisk
+            const rule = component({ text: pattern, from: s.p, pattern: true })
+            const part = component({ text: path, from: s.t, pattern: false })
+            const globstar = (
+                - rule.end - rule.start == 2
+                - and pattern[rule.start] == ascii_asterisk
+                - and pattern[rule.start + 1] == ascii_asterisk
+            )
 
             if (globstar) {
                 s.anchor = rule.end
@@ -55,22 +46,21 @@ export default function (in: Input): Output {
                 s.descendants = s.anchor.is_not_zero || !s.matched
                 s.done = true
             } else {
-                const consume = rule.start != rule.end && segment({
-                    pattern,
-                    path,
-                    rule,
-                    part
-                })
+                const consume = match rule.start != rule.end {
+                    true => segment({
+                        pattern,
+                        path,
+                        rule,
+                        part
+                    }),
+                    _ => false
+                }
 
                 if (consume) {
                     s.p = rule.end
                     s.t = part.end
                 } else if (s.anchor.is_not_zero) {
-                    const retry = component({
-                        text: path,
-                        from: s.retry,
-                        pattern: false
-                    })
+                    const retry = component({ text: path, from: s.retry, pattern: false })
                     s.retry = retry.end
                     s.t = retry.end
                     s.p = s.anchor
@@ -79,9 +69,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => ({
-            matched: s.matched,
-            descendants: s.descendants
-        })
+        return: s => ({ matched: s.matched, descendants: s.descendants })
     })
 }

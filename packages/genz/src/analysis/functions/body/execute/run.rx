@@ -20,15 +20,19 @@
         <Return value={$ctx.resume} />
     </If>
 
-    <Call fn="uses_capacity" in={$in.source.placement.expressions} />
+    <Call
+        fn="uses_capacity"
+        in={{
+            expressions: $in.source.placement.expressions,
+            mut_mask: $in.source.mut_mask,
+            iter_grow: !$in.source.aggregate
+        }}
+    />
 
     <If on={$in.source.aggregate}>
         <Call
             fn="value_mode_request"
-            in={{
-                source: $in.source,
-                force_state: $ctx.uses_capacity
-            }}
+            in={{ source: $in.source, force_state: $ctx.uses_capacity }}
         />
 
         <Call module="../../value_mode/plan" />
@@ -43,6 +47,7 @@
 
         <Return
             value={{
+                emit: $in.source.emit,
                 state: {
                     stage: Phase.Stage.Prepare,
                     value: $ctx.plan.value_output,
@@ -84,30 +89,25 @@
     >
         <Call
             fn="value_mode_request"
-            in={{
-                source: $in.source,
-                force_state: true
-            }}
+            in={{ source: $in.source, force_state: true }}
         />
 
         <Call module="../../value_mode/plan" />
 
         <Call
             fn="borrow_check"
-            in={{
-                source: $in.source,
-                state_active: $in.source.state_active
-            }}
+            in={{ source: $in.source, state_active: $in.source.state_active }}
         />
 
         <Return
             value={{
+                emit: $in.source.emit,
                 state: {
                     stage: Phase.Stage.Prepare,
                     value: $ctx.plan.value_output,
                     state_active: true,
                     borrow_input: $ctx.borrow_check,
-                    abi_state: true,
+                    abi_state: $in.source.mut_mask.is_zero,
                     stmt: null,
                     effects: {
                         uses_context: false,
@@ -126,10 +126,10 @@
                 open_value: {
                     mode: {
                         enter: true,
-                        bind_input: false,
+                        bind_input: $in.source.mut_mask.is_not_zero,
                         value_output: $ctx.plan.value_output
                     },
-                    abi_state: true,
+                    abi_state: $in.source.mut_mask.is_zero,
                     reset: !$in.source.prototype_only,
                     borrow_input: $ctx.borrow_check
                 }
@@ -139,10 +139,7 @@
 
     <Call
         fn="borrow_check"
-        in={{
-            source: $in.source,
-            state_active: $in.source.state_active
-        }}
+        in={{ source: $in.source, state_active: $in.source.state_active }}
     />
 
     <Call

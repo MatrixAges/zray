@@ -10,10 +10,7 @@ import type { Kind } from "./model"
 
 export type Signatures = Lookup.Omit("owner")
 
-export type Targets = {
-    owners: u64[],
-    kinds: ReferenceTarget[]
-}
+export type Targets = { owners: u64[], kinds: ReferenceTarget[] }
 
 export type Run = {
     kind: Kind,
@@ -34,10 +31,7 @@ export type Visit = Run & {
     plan: Plan
 }
 
-export type Hit = {
-    next: u64,
-    declaration?: Found
-}
+export type Hit = { next: u64, declaration?: Found }
 
 export type Found = {
     node: u8[],
@@ -46,20 +40,11 @@ export type Found = {
     is_state: bool
 }
 
-export type Entry = Found & {
-    bindings?: StoreBinding[],
-    imports?: Imports
-}
+export type Entry = Found & { bindings?: StoreBinding[], imports?: Imports }
 
-export type Failure = {
-    at: u8[],
-    message: string
-}
+export type Failure = { at: u8[], message: string }
 
-export type Plan = {
-    entries: Entry[],
-    failure?: Failure
-}
+export type Plan = { entries: Entry[], failure?: Failure }
 
 export type Selection = {
     cursor: Visit.Omit("namespaces"),
@@ -68,8 +53,4 @@ export type Selection = {
     edge?: u64
 }
 
-export type Decision = {
-    namespaces: Index,
-    entry?: Entry,
-    failure?: Failure
-}
+export type Decision = { namespaces: Index, entry?: Entry, failure?: Failure }

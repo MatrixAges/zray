@@ -13,11 +13,7 @@ import select from "../module/select"
 import type { Index } from "core/bytes/index"
 import type { ReadColumn } from "memory"
 
-export type Units = {
-    ids: ReadColumn,
-    regular: ReadColumn,
-    count: u64
-}
+export type Units = { ids: ReadColumn, regular: ReadColumn, count: u64 }
 
 export type Input = {
     units: Units,
@@ -44,11 +40,7 @@ export type Output = Signature[]?
 export default function (in: Input): Output {
     const dot = '.'
 
-    const seen: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const seen: Index = { keys: [], values: [], buckets: [] }
 
     const signatures: Signature[] = []
 
@@ -60,10 +52,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.index < in.units.count,
         next: state => {
-            const id = readU32({
-                ...in.units.ids,
-                row: state.index
-            })
+            const id = readU32({ ...in.units.ids, row: state.index })
             const index: u64 = id
 
             if (index >= in.names.length) {
@@ -76,11 +65,7 @@ export default function (in: Input): Output {
                     _ => memory.borrowU8Range(basename, 0, last)
                 }
 
-                const named = claim({
-                    index: state.seen,
-                    key: name,
-                    value: id
-                })
+                const named = claim({ index: state.seen, key: name, value: id })
 
                 state.seen = named.index
 
@@ -94,18 +79,22 @@ export default function (in: Input): Output {
                         })
                     })
 
-                    const has_value =
-                        form == FunctionForm.RegularAndValue ||
-                        form == FunctionForm.Value
+                    const has_value = (
+                        - form == FunctionForm.RegularAndValue
+                        - or form == FunctionForm.Value
+                    )
 
-                    const thread = has_value && threadNeeded({
-                        id,
-                        thread_needed: in.thread_needed,
-                        value_function: in.value_functions[index],
-                        input_types: in.input_types,
-                        output_types: in.output_types,
-                        type_kinds: in.type_kinds
-                    })
+                    const thread = match {
+                        !has_value => false,
+                        _ => threadNeeded({
+                            id,
+                            thread_needed: in.thread_needed,
+                            value_function: in.value_functions[index],
+                            input_types: in.input_types,
+                            output_types: in.output_types,
+                            type_kinds: in.type_kinds
+                        })
+                    }
 
                     state.signatures = state.signatures.push({
                         id,

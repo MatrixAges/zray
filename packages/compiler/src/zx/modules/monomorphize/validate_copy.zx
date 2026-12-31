@@ -1,0 +1,156 @@
+import decodeUnary from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import { isUnary, Kind, row } from "core/type_table"
+import { cursor_state_prefix } from "core/type_table/const"
+
+import emptyDiagnostic from "./empty_diagnostic"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table, Tables } from "core/type_table/model"
+import type { Diagnostic } from "@zx_analysis/semantic/resolving"
+
+export type Input = { tables: Tables, expressions: Expressions }
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { tables, expressions } = in
+
+    return loop({ pos: 0, diagnostic: emptyDiagnostic({}) }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < expressions.kinds.length,
+        next: st => {
+            const is_unary = expressions.kinds[st.pos] == ExpressionKind.Unary
+
+            if (is_unary && decodeUnary(expressions.rhs[st.pos]) == UnaryOperator.Copy) {
+                const operand: u64 = expressions.lhs[st.pos]
+
+                if (operand < expressions.types.length) {
+                    const op_type = expressions.types[operand]
+                    const msg = checkCopyType(tables, op_type)
+
+                    if (msg.is_not_empty) {
+                        st.diagnostic = {
+                            code: "ownership",
+                            message: msg,
+                            start: expressions.spans[st.pos * 2],
+                            end: expressions.spans[st.pos * 2 + 1]
+                        }
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diagnostic
+    })
+}
+
+function checkCopyType(tables: Tables, op_type: u32): string {
+    const total = tables.base.kinds.length + tables.delta.kinds.length
+    const seen: u32[] = []
+    const stack: u32[] = [op_type]
+
+    return loop({ seen, stack, msg: "" }, {
+        while: st => st.msg.is_empty && st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, cur_id] = st.stack.pop()
+            st.stack = next_stack
+
+            if (cur_id.is_not_null) {
+                const idx: u64 = cur_id
+
+                if (idx < total && !st.seen.includes(cur_id)) {
+                    st.seen = st.seen.push(cur_id).value
+                    const target = row({ tables, id: cur_id })
+
+                    const is_cursor = (
+                        - target.kind == Kind.TaggedUnion
+                        - and isCursorState(target.label)
+                    )
+
+                    const is_owned_ref = (
+                        - target.kind == Kind.NativeReference
+                        - and (target.second & 1).is_not_zero
+                    )
+
+                    if (target.kind == Kind.PageRegion) {
+                        st.msg = "PageRegion handles are affine and cannot be copied"
+                    } else if (target.kind == Kind.Atomic) {
+                        st.msg = "Atomic values are affine and cannot be copied"
+                    } else if (target.kind == Kind.Task) {
+                        st.msg = "Task handles are affine and cannot be copied"
+                    } else if (is_cursor) {
+                        st.msg = "Cursor values are affine and cannot be copied"
+                    } else if (is_owned_ref) {
+                        st.msg = "owned ref handles are affine and cannot be copied"
+                    } else {
+                        const tbl: Table = target.delta ? tables.delta : tables.base
+
+                        st.stack = pushChildren(
+                            st.stack,
+                            tbl,
+                            target.kind,
+                            target.first,
+                            target.second
+                        )
+                    }
+                }
+            }
+        },
+        return: st => st.msg
+    })
+}
+
+function pushChildren(
+    stack: u32[],
+    tbl: Table,
+    kind: Kind,
+    first: u32,
+    second: u32
+): u32[] {
+    if (isUnary(kind)) {
+        return stack.push(first).value
+    }
+
+    if (kind == Kind.Map) {
+        return stack.push(first).value.push(second).value
+    }
+
+    const seq = match kind {
+        Kind.Tuple => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
+    if (!seq) {
+        return stack
+    }
+
+    const start: u64 = first
+    const count: u64 = second
+
+    return loop({ out: stack, pos: 0 }, {
+        while: st => st.pos < count,
+        next: st => {
+            const cid = match kind {
+                Kind.Tuple => tbl.children[start + st.pos],
+                _ => tbl.field_types[start + st.pos]
+            }
+            const skip = kind == Kind.TaggedUnion && cid.is_zero
+
+            if (!skip) {
+                st.out = st.out.push(cid).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function isCursorState(label: string): bool {
+    const prefix_len = cursor_state_prefix.length
+
+    return label.length >= prefix_len && label.slice(0, prefix_len) == cursor_state_prefix
+}

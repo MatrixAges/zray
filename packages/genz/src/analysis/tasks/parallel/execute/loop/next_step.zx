@@ -4,27 +4,27 @@ import { Ownership } from "core/symbol_table/model"
 import { Layout } from "@/analysis/iteration/parameters/layout"
 import { analyzeLoop } from "@/analysis/string_append"
 import { fresh } from "@/ast"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import type {
     Request as LoopRequest
 } from "@/analysis/iteration/workflow/execute"
+import type { EmitState } from "@lower_state/emit"
 import type { Evaluation } from "../model"
 import type { HostOp, Pending, StringAppendSetup } from "./model"
 
 export type Input = {
-    eval: Evaluation.Omit("loop_mode", "resume"),
+    eval: Evaluation.Omit("emit", "loop_mode", "resume"),
+    emit: EmitState,
     pending: Pending,
     next: LoopRequest
 }
 
-export type Output = {
-    pending: Pending,
-    op: HostOp
-}
+export type Output = { emit: EmitState, pending: Pending, op: HostOp }
 
 export default function (in: Input): Output {
-    const { eval, pending, next } = in
+    const { eval, emit, pending, next } = in
 
     const idx: u64 = eval.id
     const first: u64 = eval.expressions.lhs[idx]
@@ -47,9 +47,11 @@ export default function (in: Input): Output {
     const child_id: u32? = next.child.is_not_null ? next.child.id : null
     const body_idx: u64 = body
 
-    const body_scope = child_id.is_not_null &&
-        child_id == body &&
-        eval.expressions.kinds[body_idx] == ExpressionKind.Scope
+    const body_scope = (
+        - child_id.is_not_null
+        - and child_id == body
+        - and eval.expressions.kinds[body_idx] == ExpressionKind.Scope
+    )
 
     const scope_ready = next_ordinary && !has_fields && state_parameters
     const eval_ready = !eval.inline_lists && eval.collection_loop.is_null
@@ -58,6 +60,7 @@ export default function (in: Input): Output {
 
     if (!eligible) {
         return {
+            emit,
             pending: {
                 ...pending,
                 continuation: next.continuation,
@@ -65,9 +68,7 @@ export default function (in: Input): Output {
                 has_fields,
                 state_parameters
             },
-            op: {
-                ...next.omit("continuation")
-            }
+            op: { ...next.omit("continuation") }
         }
     }
 
@@ -90,6 +91,7 @@ export default function (in: Input): Output {
 
     if (analyzed.is_null) {
         return {
+            emit,
             pending: {
                 ...pending,
                 continuation: next.continuation,
@@ -98,13 +100,11 @@ export default function (in: Input): Output {
                 state_parameters,
                 string_append_checked: true
             },
-            op: {
-                ...next.omit("continuation")
-            }
+            op: { ...next.omit("continuation") }
         }
     }
 
-    const origin = readAstOrigin(eval.writer)
+    const origin = emitOrigin(emit)
     const empty_bytes: u8[][] = []
 
     const names = loop({
@@ -115,14 +115,8 @@ export default function (in: Input): Output {
     }, {
         while: s => s.pos < analyzed.slots.length,
         next: s => {
-            const buf = fresh({
-                serial: s.serial,
-                prefix: "zx_str_buf_"
-            })
-            const init = fresh({
-                serial: buf.serial,
-                prefix: "zx_str_init_"
-            })
+            const buf = fresh({ serial: s.serial, prefix: "zx_str_buf_" })
+            const init = fresh({ serial: buf.serial, prefix: "zx_str_init_" })
 
             s.serial = init.serial
             s.buf_names = s.buf_names.push(buf.name).value
@@ -131,15 +125,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const committed = publishAstRows([
-        eval.writer,
-        {
-            effects: effects([
-                names.serial,
-                false
-            ])
-        }
-    ])
+    const committed = emitPublish({
+        state: emit,
+        publication: { effects: effects([names.serial, false]) }
+    })
 
     const setup: StringAppendSetup = {
         state_symbol: param,
@@ -149,6 +138,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit: committed.state,
         pending: {
             ...pending,
             continuation: next.continuation,
@@ -160,9 +150,6 @@ export default function (in: Input): Output {
             init_names: names.init_names,
             string_append_checked: true
         },
-        op: {
-            ...next.omit("continuation"),
-            string_append: setup
-        }
+        op: { ...next.omit("continuation"), string_append: setup }
     }
 }

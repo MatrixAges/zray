@@ -25,26 +25,13 @@ export default function (in: Input): Output {
     const [pushed, lhs] = in.table.extra.append(in.subject)
 
     const extra = pushed
-        .push(
-            encodeOptional(
-                in.fallback
-            )
-        ).value
-        .concat(
-            in.variants
-        ).value
-        .concat(
-            symbols
-        ).value
-        .concat(
-            in.results
-        ).value
+        .push(encodeOptional(in.fallback)).value
+        .concat(in.variants).value
+        .concat(symbols).value
+        .concat(in.results).value
 
     return header({
-        table: {
-            ...in.table,
-            extra
-        },
+        table: { ...in.table, extra },
         metadata: in.metadata,
         kind: ExpressionKind.UnionMatch,
         lhs,

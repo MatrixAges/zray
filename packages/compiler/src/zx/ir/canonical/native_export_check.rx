@@ -17,21 +17,13 @@
             <If on={$ctx.effects}>
                 <Call
                     fn="./native/exports/unoccupied"
-                    in={{
-                        modules: $in.modules,
-                        owner: $ctx.owner,
-                        name: $ctx.name
-                    }}
+                    in={{ modules: $in.modules, owner: $ctx.owner, name: $ctx.name }}
                 />
 
                 <If on={$ctx.unoccupied}>
                     <Call
                         fn="./native/exports/compatible"
-                        in={{
-                            context: $in,
-                            owner: $ctx.owner,
-                            name: $ctx.name
-                        }}
+                        in={{ context: $in, owner: $ctx.owner, name: $ctx.name }}
                     />
 
                     <Return value={$ctx.compatible} />

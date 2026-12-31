@@ -2,11 +2,7 @@ import { identifier } from "@/ast/context"
 
 import type { State, Node } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    value?: u32,
-    name?: u8[]
-}
+export type Input = { state: State, value?: u32, name?: u8[] }
 
 export type Output = Node
 
@@ -14,26 +10,17 @@ export default function (in: Input): Output {
     const value = in.value
 
     if (value.is_not_null) {
-        return {
-            state: in.state,
-            id: value
-        }
+        return { state: in.state, id: value }
     }
 
     const name = in.name
 
     if (name.is_null) {
         return {
-            state: {
-                ...in.state,
-                valid: false
-            },
+            state: { ...in.state, valid: false },
             id: in.state.source.expression_base
         }
     }
 
-    return identifier({
-        state: in.state,
-        name
-    })
+    return identifier({ state: in.state, name })
 }

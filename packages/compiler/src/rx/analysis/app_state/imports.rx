@@ -4,28 +4,26 @@
     <Args in={u8[]} out={Model.Output} />
 
     <Call
-        module="@/zx/frontend/parser/prepare"
-        in={{
-            source: $in
-        }}
+        module="@frontend/parser/prepare"
+        in={{ source: $in }}
     />
 
-    <Call fn="@/zx/frontend/parser/program/parse_imports" />
+    <Call fn="@frontend/parser/program.parseImports" />
 
     <Call
-        fn="@/zx/frontend/diagnostic/present"
+        fn="@frontend/diagnostic/present"
         in={match {
             $ctx.prepare.lexical.lexed.diagnostic.message.is_not_empty =>
                 $ctx.prepare.lexical.lexed.diagnostic,
-            _ => $ctx.parse_imports.imports.control.diagnostic
+            _ => $ctx.parseImports.imports.control.diagnostic
         }}
     />
 
     <Return
         value={{
-            imports: $ctx.parse_imports.imports.imports,
-            names: $ctx.parse_imports.imports.names,
-            sources: $ctx.parse_imports.imports.sources,
+            imports: $ctx.parseImports.imports.imports,
+            names: $ctx.parseImports.imports.names,
+            sources: $ctx.parseImports.imports.sources,
             diagnostic: $ctx.present
         }}
     />

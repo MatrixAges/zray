@@ -13,18 +13,12 @@ import { Phase, Action } from "./model"
 
 import type { Body } from "./model"
 
-export type Input = {
-    body: Body,
-    action: Action
-}
+export type Input = { body: Body, action: Action }
 
 export type Output = Body
 
 export default function (in: Input): Output {
-    const body = {
-        ...in.body,
-        phase: Phase.Next
-    }
+    const body = { ...in.body, phase: Phase.Next }
 
     const statement = body.expression.source.blocks.statements[body.statement]
     const state = body.expression.state
@@ -32,10 +26,7 @@ export default function (in: Input): Output {
 
     if (in.action == Action.Throw) {
         const resolved = row({
-            tables: {
-                base: state.types.context.base,
-                delta: state.types.delta
-            },
+            tables: { base: state.types.context.base, delta: state.types.delta },
             id: state.local.expressions.types[value]
         })
 
@@ -54,10 +45,7 @@ export default function (in: Input): Output {
 
         return {
             ...body,
-            blocks.pending: appendResult({
-                table: body.blocks.pending,
-                value
-            })
+            blocks.pending: appendResult({ table: body.blocks.pending, value })
         }
     }
 
@@ -104,9 +92,5 @@ export default function (in: Input): Output {
         }),
     }
 
-    return {
-        ...body,
-        expression.state: completed.state,
-        blocks: completed.blocks
-    }
+    return { ...body, expression.state: completed.state, blocks: completed.blocks }
 }

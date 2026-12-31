@@ -22,20 +22,13 @@ export default function rapidhashMicroWithSeed(in: Input): Output {
     const seed_init = initSeed(in.seed)
 
     if (len <= 16) {
-        return hashShort({
-            key,
-            seed: seed_init
-        })
+        return hashShort({ key, seed: seed_init })
     }
 
     const start: u64 = 0
 
     if (len <= 80) {
-        return finishLong({
-            key,
-            pos: start,
-            seed: seed_init
-        })
+        return finishLong({ key, pos: start, seed: seed_init })
     }
 
     const state = loop({
@@ -86,9 +79,5 @@ export default function rapidhashMicroWithSeed(in: Input): Output {
 
     const mixed = state.seed ^ state.see1 ^ (state.see2 ^ state.see3) ^ state.see4
 
-    return finishLong({
-        key,
-        pos: state.pos,
-        seed: mixed
-    })
+    return finishLong({ key, pos: state.pos, seed: mixed })
 }

@@ -1,13 +1,15 @@
-import empty from "core/expression_table/append/empty"
-import { SequenceKind } from "core/expression_table/append/model"
-import append from "core/expression_table/append/sequence"
-import index from "core/expression_table/append/subscript"
+import prefix expr_append from "core/expression_table/append"
+
+import empty from "@expr_append/empty"
+import { SequenceKind } from "@expr_append/model"
+import append from "@expr_append/sequence"
+import index from "@expr_append/subscript"
 
 import { boolean } from "../../expressions"
 import { integer } from "../building"
 import { TransformOp } from "../model"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Result } from "../../expressions"
 import type { Prepared } from "../../model"
 
@@ -36,18 +38,25 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...in.state,
-                local.expressions: result.table
-            },
+            state: { ...in.state, local.expressions: result.table },
             value: result.id
         }
     }
 
-    if (in.kind == TransformOp.Every || in.kind == TransformOp.Some) {
+    if (in.kind == TransformOp.FilterCount) {
+        return integer({ state: in.state, value: 0, span: in.span })
+    }
+
+    const is_bool_pred = (
+        - in.kind == TransformOp.Every
+        - or in.kind == TransformOp.Some
+        - or in.kind == TransformOp.FilterEmpty
+    )
+
+    if (is_bool_pred) {
         return boolean({
             state: in.state,
-            value: in.kind == TransformOp.Every,
+            value: in.kind != TransformOp.Some,
             span: in.span
         })
     }
@@ -64,10 +73,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...in.state,
-                local.expressions: result.table
-            },
+            state: { ...in.state, local.expressions: result.table },
             value: result.id
         }
     }
@@ -75,17 +81,10 @@ export default function (in: Input): Output {
     const initial = in.initial
 
     if (initial.is_not_null) {
-        return {
-            state: in.state,
-            value: initial
-        }
+        return { state: in.state, value: initial }
     }
 
-    const zero = integer({
-        state: in.state,
-        value: 0,
-        span: in.span
-    })
+    const zero = integer({ state: in.state, value: 0, span: in.span })
 
     const result = index({
         table: zero.state.local.expressions,
@@ -98,11 +97,5 @@ export default function (in: Input): Output {
         index: zero.value
     })
 
-    return {
-        state: {
-            ...zero.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...zero.state, local.expressions: result.table }, value: result.id }
 }

@@ -1,23 +1,10 @@
 import block from "./block"
 import text from "./text"
 
-export type Input = [string[], string]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [values, indent] = in
-
+export default function writeList(values: string[], indent: string): string {
     const child = `${indent}  `
 
-    const items = values.map(value => text({
-        value,
-        indent: child
-    })).value
+    const items = values.map(value => text({ value, indent: child })).value
 
-    return block({
-        items,
-        indent,
-        array: true
-    })
+    return block({ items, indent, array: true })
 }

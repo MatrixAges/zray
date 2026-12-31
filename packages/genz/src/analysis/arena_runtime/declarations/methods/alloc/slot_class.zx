@@ -1,0 +1,39 @@
+import { binary, builtin, call, identifier } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../../model"
+
+export type SlotClassSpec = { len_id: u32, align_bytes_id: u32, cls_id: u32 }
+
+export type SlotClass = { cls_expr: u32, slot_size_expr: u32 }
+
+export default function slotClass(
+    mut ctx: Context,
+    sym: Symbols,
+    spec: SlotClassSpec
+): SlotClass {
+    const size_class_fn = identifier(ctx, "sizeClass")
+
+    const cls_expr = call(
+        ctx,
+        size_class_fn,
+        [spec.len_id, spec.align_bytes_id],
+        false
+    )
+
+    const thirty_two_usize = builtin(ctx, B.As, [sym.usize_prim, sym.thirty_two])
+    const shift_amt = builtin(ctx, B.Truncate, [spec.cls_id])
+
+    const slot_size_expr = binary(
+        ctx,
+        O.ShiftLeft,
+        thirty_two_usize,
+        shift_amt
+    )
+
+    return { cls_expr, slot_size_expr }
+}

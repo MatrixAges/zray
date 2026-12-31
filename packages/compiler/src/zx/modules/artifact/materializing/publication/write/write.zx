@@ -1,7 +1,7 @@
 import { StoreMode } from "core/function_table/complete"
 import { ColumnStoreMode } from "memory/columns"
 
-import { signatureRow as signature } from "@/zx/modules/link/signature/publication"
+import { signatureRow as signature } from "^modules/link/signature/publication"
 
 import type { FunctionRow } from "memory/columns"
 import type { Payload } from "../model"
@@ -12,7 +12,12 @@ export type Output = FunctionRow
 
 export default function (in: Input): Output {
     const fields = signature({
-        signature: in.pick("file", "ports", "external"),
+        signature: in.pick(
+            "file",
+            "ports",
+            "external",
+            "mut_mask"
+        ),
         flags: in.pick(
             "ownership",
             "allocator_argument",

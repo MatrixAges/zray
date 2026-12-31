@@ -56,11 +56,11 @@ pub fn fail(self: *Self, location: rx.ast.Location, message: []const u8) Error {
     return error.InvalidGraph;
 }
 
-fn source(self: *Self, path: []const u8, location: rx.ast.Location, reference: model.Reference, selected_row: ?usize) Error!void {
+fn source(self: *Self, path: []const u8, location: rx.ast.Location, reference: model.Reference, selected_row: ?usize, named: bool) Error!void {
     const row = if (self.options.source_index == self.paths) selected_row else null;
     const index = row orelse self.paths.get(path) orelse return self.fail(location, "source module dependency is missing from the registered input set");
 
-    try self.sourceEdge(index, location, reference, false);
+    try self.sourceEdge(index, location, reference, named);
 }
 
 fn sourceEdge(self: *Self, index: usize, location: rx.ast.Location, reference: model.Reference, named: bool) Error!void {
@@ -74,8 +74,11 @@ fn missingStore(self: *Self, owner: []const u8, location: rx.ast.Location) Error
     return error.InvalidGraph;
 }
 
-pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Location, role: model.Reference, route: project.ImportRoute, known: ?project.PackageMatch) Error!void {
+pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Location, role: model.Reference, route: project.ImportRoute, known: ?project.PackageMatch, named: bool) Error!void {
     var reporter: zx.Reporter = .{};
+
+    defer if (reporter.diagnostic) |d| d.deinit();
+
     const temporary = self.temporary.allocator();
 
     const resolved = project.resolveIndexedTarget(.{ .source = temporary, .compiled = self.allocator }, self.ownerPath(), reference, route, self.options, self.scope(), known, &reporter, .{ .start = location.offset, .end = location.offset }) catch |err| {
@@ -88,7 +91,7 @@ pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Locati
         .source => |path| {
             defer temporary.free(path);
 
-            try self.source(path, location, role, resolved.source_row);
+            try self.source(path, location, role, resolved.source_row, named);
         },
         .compiled => |compiled| {
             self.modules.items(.compiled_dependency)[self.owner] = true;
@@ -129,7 +132,7 @@ pub const Scan = struct {
         self.parsed = try self.cache.?.initPrefetched(self.collector.backing, self.sources, paths[0..self.sources.len]);
     }
     pub fn prefetchRows(self: *Scan, rows: []const usize) rx.HostError!void {
-        try self.cache.?.prefetchSubset(&self.parsed, rows);
+        try self.cache.?.prefetchSubsetHeaders(&self.parsed, rows);
     }
 
     pub fn finish(self: *Scan, retain_parses: bool) void {
@@ -193,7 +196,7 @@ pub const Scan = struct {
             return error.InvalidGraph;
         }
 
-        try references.scanZx(collector, document.source, scanned.imports);
+        try references.scanZx(collector, document.source, scanned.imports, &.{});
     }
     pub fn collectOwner(self: *Scan, owner: usize) Error![]const u64 {
         switch (self.collector.sources.at(owner)) {
@@ -248,8 +251,62 @@ pub const references = struct {
         std.debug.assert(@backingInt(Role.Call) == @backingInt(Reference.call));
         std.debug.assert(@backingInt(Role.TypeImport) == @backingInt(Reference.type_import));
     }
+    fn extractRxLocalPrefixes(allocator: std.mem.Allocator, node: rx.ast.Node) std.mem.Allocator.Error!struct { items: []const project.LocalPrefix, locations: []const Location } {
+        var count: usize = 0;
+
+        for (node.children) |child| {
+            if (std.mem.eql(u8, child.name, "Prefix")) count += 1;
+        }
+
+        if (count == 0) return .{ .items = &.{}, .locations = &.{} };
+
+        const items = try allocator.alloc(project.LocalPrefix, count);
+        const locations = try allocator.alloc(Location, count);
+        var idx: usize = 0;
+
+        for (node.children) |child| {
+            if (!std.mem.eql(u8, child.name, "Prefix")) continue;
+
+            var name: []const u8 = "";
+            var target: []const u8 = "";
+
+            for (child.attributes) |attr| {
+                if (std.mem.eql(u8, attr.name, "as")) {
+                    name = attr.value;
+                } else if (std.mem.eql(u8, attr.name, "from")) {
+                    target = attr.value;
+                }
+            }
+
+            items[idx] = .{ .name = name, .target = target };
+            locations[idx] = child.location;
+            idx += 1;
+        }
+
+        return .{ .items = items, .locations = locations };
+    }
+
+    fn scopePathPrefixes(collector: anytype) []const project.PathPrefix {
+        if (comptime @TypeOf(collector) == *Self) {
+            return collector.scope().pathPrefixes(collector.options.path_prefixes);
+        }
+
+        if (comptime @hasField(@TypeOf(collector.*), "import_scope") and @hasField(@TypeOf(collector.*), "project")) {
+            return collector.import_scope.pathPrefixes(collector.project.path_prefixes);
+        }
+
+        return &.{};
+    }
 
     fn collectGenerated(collector: anytype, module: rx.ModuleSource) @TypeOf(collector.*).Error!void {
+        const extracted = try extractRxLocalPrefixes(collector.temporary.allocator(), module.node);
+
+        if (extracted.items.len != 0) {
+            if (try project.findLocalPrefixIssue(collector.temporary.allocator(), extracted.items, scopePathPrefixes(collector))) |issue| {
+                return collector.fail(extracted.locations[issue.bad_index], issue.message);
+            }
+        }
+
         const indexed = module.indexedReferences();
 
         if (indexed != null and indexed.?.len == 0) return;
@@ -275,7 +332,7 @@ pub const references = struct {
             .indexed = if (indexed != null) indexed_val else null,
             .root = if (indexed == null) std.mem.asBytes(&module.node) else null,
             .imports = null,
-        }, if (indexed == null) project.intrinsic_import else null);
+        }, if (indexed == null) project.intrinsic_import else null, extracted.items);
     }
 
     fn aliasAnchor(collector: anytype, module_path: []const u8) []const u8 {
@@ -330,10 +387,16 @@ pub const references = struct {
         }
     };
 
-    fn scanZx(collector: anytype, text: []const u8, imports: anytype) @TypeOf(collector.*).Error!void {
+    fn scanZx(collector: anytype, text: []const u8, imports: anytype, local_prefixes: []const project.LocalPrefix) @TypeOf(collector.*).Error!void {
         if (imports.len == 0) return;
 
-        const imports_val: Imports = .{ .source = text, .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports) };
+        const ImportPrefixSlice = @typeInfo(@FieldType(Imports, "prefixes")).optional.child;
+
+        const imports_val: Imports = .{
+            .source = text,
+            .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports),
+            .prefixes = if (local_prefixes.len != 0) zx.columns.view(ImportPrefixSlice, local_prefixes) else null,
+        };
 
         return execute(collector, .{
             .scan = undefined,
@@ -341,9 +404,10 @@ pub const references = struct {
             .indexed = null,
             .root = null,
             .imports = imports_val,
-        }, project.intrinsic_import);
+        }, project.intrinsic_import, &.{});
     }
-    fn execute(collector: anytype, input: Input, intrinsic: ?[]const u8) @TypeOf(collector.*).Error!void {
+
+    fn execute(collector: anytype, input: Input, intrinsic: ?[]const u8, local_prefixes: []const project.LocalPrefix) @TypeOf(collector.*).Error!void {
         const discovering = @TypeOf(collector) != *Self;
         const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
         const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
@@ -374,12 +438,25 @@ pub const references = struct {
         const packages_val: Packages = .{ .items = zx.columns.pointer(@FieldType(Packages, "items"), &packages), .length = packages.count };
         const prefixes_val: Packages = .{ .items = zx.columns.pointer(@FieldType(Packages, "items"), &package_prefixes), .length = package_prefixes.count };
 
+        const path_prefix_slice: []const project.PathPrefix = if (comptime !discovering)
+            registration.scope.pathPrefixes(collector.options.path_prefixes)
+
+        else if (comptime @hasField(@TypeOf(collector.*), "import_scope") and @hasField(@TypeOf(collector.*), "project"))
+            collector.import_scope.pathPrefixes(collector.project.path_prefixes)
+        else
+            &.{};
+
+        const PathPrefixSlice = @typeInfo(@FieldType(ScanInput, "path_prefixes")).optional.child;
+        const LocalPrefixSlice = @typeInfo(@FieldType(ScanInput, "local_prefixes")).optional.child;
+
         const scan_val: ScanInput = .{
             .internal = if (discovering) null else internal_val,
             .registration = if (discovering) null else reg_val,
             .owner = if (discovering or input.imports == null) null else owner_val,
             .packages = packages_val,
             .package_prefixes = prefixes_val,
+            .path_prefixes = zx.columns.view(PathPrefixSlice, path_prefix_slice),
+            .local_prefixes = if (local_prefixes.len != 0) zx.columns.view(LocalPrefixSlice, local_prefixes) else null,
             .intrinsic = intrinsic,
             .discover = discovering,
         };
@@ -433,7 +510,7 @@ pub const references = struct {
             .Import => if (comptime discovering)
                 collector.import(delivery.value.?, location, role, selection)
             else
-                collector.resolveImport(delivery.value.?, location, role, if (delivery.package_route) .Package else .File, selection),
+                collector.resolveImport(delivery.value.?, location, role, if (delivery.package_route) .Package else .File, selection, delivery.named orelse false),
             .Native => if (comptime discovering) unreachable else collector.nativeImport(delivery.value.?, location, role),
         };
     }
@@ -455,14 +532,36 @@ pub const references = struct {
     pub const collect = collectGenerated;
 
     pub fn collectZx(collector: anytype, parsed: *const project.ParseCache.ModuleResult) @TypeOf(collector.*).Error!void {
-        switch (parsed.*) {
-            .native => |*native| {
-                const module = &native.value.parsed;
+        const source_text, const imports, const prefix_count = switch (parsed.*) {
+            .native => |*native| .{ native.value.parsed.source, native.value.parsed.output.imports, native.value.parsed.header().prefixCount() },
+            .indexed => |*indexed| .{ indexed.source, indexed.output.imports, indexed.header().prefixCount() },
+        };
 
-                return scanZx(collector, module.source, module.output.imports);
-            },
-            .indexed => |*indexed| return scanZx(collector, indexed.source, indexed.output.imports),
+        var local_prefixes: []const project.LocalPrefix = &.{};
+
+        if (prefix_count != 0) {
+            const tmp = collector.temporary.allocator();
+            const items = try tmp.alloc(project.LocalPrefix, prefix_count);
+            const spans = try tmp.alloc(zx.Span, prefix_count);
+
+            for (0..prefix_count) |i| {
+                const prefix = switch (parsed.*) {
+                    .native => |*native| native.value.parsed.header().prefixAt(i),
+                    .indexed => |*indexed| indexed.header().prefixAt(i),
+                };
+
+                items[i] = .{ .name = prefix.name.text, .target = prefix.path };
+                spans[i] = prefix.span;
+            }
+
+            if (try project.findLocalPrefixIssue(tmp, items, scopePathPrefixes(collector))) |issue| {
+                return collector.fail(rx.sourceLocation(source_text, spans[issue.bad_index].start), issue.message);
+            }
+
+            local_prefixes = items;
         }
+
+        return scanZx(collector, source_text, imports, local_prefixes);
     }
 
     pub const AppStateImport = struct { path: []const u8, span: zx.Span };
@@ -478,7 +577,7 @@ pub const references = struct {
 
         if (scanned.diagnostic != null) return;
 
-        return scanZx(collector, text, scanned.imports);
+        return scanZx(collector, text, scanned.imports, &.{});
     }
     pub fn scanAppStateImports(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const AppStateImport {
         const imports_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");

@@ -2,11 +2,7 @@ import integers from "std:integer"
 
 import { max_u32 } from "../../const"
 
-export type Input = {
-    keys: u32[],
-    buckets: u32[],
-    slot: u64
-}
+export type Input = { keys: u32[], buckets: u32[], slot: u64 }
 
 export type Output = u32[]
 
@@ -39,10 +35,7 @@ export default function (in: Input): Output {
                 current.scan = (current.scan + 1) % capacity
             }
         },
-        return: current => ({
-            buckets: current.buckets,
-            hole: current.hole
-        })
+        return: current => ({ buckets: current.buckets, hole: current.hole })
     })
 
     return state.buckets.with(state.hole, max_u32)

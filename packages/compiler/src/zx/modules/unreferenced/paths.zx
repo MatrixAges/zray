@@ -31,8 +31,10 @@ function remap(item: PackagePath): string {
 
     const shared = strings.startsWith(path, "core/") || strings.startsWith(path, "genz/")
 
-    const internal = strings.startsWith(path, "memory/") ||
-        strings.startsWith(path, "genz_rows/")
+    const internal = (
+        - strings.startsWith(path, "memory/")
+        - or strings.startsWith(path, "genz_rows/")
+    )
 
     if (shared || internal) {
         return path
@@ -64,10 +66,7 @@ function replacePrefix(path: string, prefix: string, target: string): string {
 function normalizeWorkspace(item: WorkspacePath): string {
     const raw = match {
         paths.isAbsolute(item.path) => item.path,
-        _ => resolve({
-            root: item.member_root,
-            path: item.path
-        })
+        _ => resolve({ root: item.member_root, path: item.path })
     }
 
     const resolved = strings.replaceAll(raw, "\\", directory_separator)

@@ -1,11 +1,11 @@
 import strings from "std:string"
 
-import { ImportKind } from "@/zx/frontend/parser/imports"
-import { TypeKind } from "@/zx/frontend/parser/types"
+import { ImportKind } from "@frontend/parser/imports"
+import { TypeKind } from "@frontend/parser/types"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { Import } from "@/zx/frontend/parser/imports"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Span } from "@frontend/lexer"
+import type { Import } from "@frontend/parser/imports"
+import type { Program } from "@frontend/parser/syntax/model"
 
 export enum ProbeKind {
     Local,
@@ -23,10 +23,7 @@ export type Input = {
     orig_output_void: bool
 }
 
-export type Output = {
-    program: Program,
-    atoms: string
-}
+export type Output = { program: Program, atoms: string }
 
 export default function (in: Input): Output {
     const { source, lowered_atoms, program, kind } = in
@@ -43,16 +40,20 @@ export default function (in: Input): Output {
             }
 
             const drop_apply = imp.count == 1 && name == "__zx_apply_fn"
-            const eff_alias =
-                imp.kind == ImportKind.TypeOnly && strings.startsWith(name, "__ZxEff")
+            const eff_alias = (
+                - imp.kind == ImportKind.TypeOnly
+                - and strings.startsWith(name, "__ZxEff")
+            )
 
             const txn_alias = in.effects_has_env && eff_alias
 
             const drop = match kind {
                 ProbeKind.Local => imp.count == 1 && strings.startsWith(name, "__zx_"),
                 ProbeKind.ApplyTxn =>
-                    drop_apply ||
-                    (txn_alias && in.orig_output_void),
+                    (
+                        - drop_apply
+                        - or (txn_alias && in.orig_output_void)
+                    ),
                 _ => drop_apply || eff_alias
             }
 
@@ -95,9 +96,7 @@ export default function (in: Input): Output {
         next: c => {
             const d = program.declarations[c.pos]
 
-            if (
-                !d.enumeration && spanText(source, lowered_atoms, d.name) == "Output"
-            ) {
+            if (!d.enumeration && spanText(source, lowered_atoms, d.name) == "Output") {
                 c.nodes = c.nodes.with(d.value, {
                     kind: TypeKind.Named,
                     name: repl_span,
@@ -113,10 +112,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        program: {
-            ...probe,
-            types: { ...program.types, nodes: patched_nodes }
-        },
+        program: { ...probe, types: { ...program.types, nodes: patched_nodes } },
         atoms: probe_atoms
     }
 }

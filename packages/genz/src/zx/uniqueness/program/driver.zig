@@ -57,7 +57,7 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
     if (prepared.keys.trace) |key| {
         const previous = if (ctx.memo.trace) |*trace| trace else null;
 
-        ctx.replay.* = try Trace.Replay.init(ctx.temporary, ctx.memo.arena.child_allocator, previous, key[0..@sizeOf(Trace.Digest)].*, identities, ctx.calls.callees);
+        ctx.replay.* = try Trace.Replay.init(ctx.temporary, ctx.memo.arena.child, previous, key[0..@sizeOf(Trace.Digest)].*, identities, ctx.calls.callees);
     }
 
     var frame: Self = .{ .ctx = ctx };
@@ -92,15 +92,15 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
     };
 
     const commit = execute: {
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = zx.Arena.init(std.heap.page_allocator);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
         defer scratch.deinit();
 
         const temporary = memory.allocator();
-        var step_arenas = [2]std.heap.ArenaAllocator{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
-        var batch_arenas = [2]std.heap.ArenaAllocator{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
+        var step_arenas = [2]zx.Arena{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
+        var batch_arenas = [2]zx.Arena{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
 
         defer for (&step_arenas) |*arena| arena.deinit();
         defer for (&batch_arenas) |*arena| arena.deinit();
@@ -167,8 +167,8 @@ const Host = struct {
     frame: *Self,
     temporary: std.mem.Allocator,
     scope: *zx.memory.ArenaScope,
-    step_arenas: *[2]std.heap.ArenaAllocator,
-    batch_arenas: *[2]std.heap.ArenaAllocator,
+    step_arenas: *[2]zx.Arena,
+    batch_arenas: *[2]zx.Arena,
     shortcut: ?*ShortcutState = null,
     step_slot: u1 = 0,
     current_kind: ?RoundKind = null,
@@ -270,6 +270,11 @@ const Host = struct {
 
                         if (pctx.failed.load(.acquire)) return error.OutOfMemory;
 
+                        for (ctx.workers.?.workers) |*w| {
+                            w.prepare_scratch.reset(0);
+                            w.lasting.trim();
+                        }
+
                         if (peaks.len != 0) {
                             var prebuild_peaks: @import("visits.zig").ProfilePeaks = .{};
 
@@ -286,7 +291,6 @@ const Host = struct {
             },
             .BeginRound => {
                 frame.active = .{ .round = .{
-                    .arena = .init(std.heap.page_allocator),
                     .work_scratch = .init(std.heap.page_allocator),
                     .reuse_scratch = .init(std.heap.page_allocator),
                 } };
@@ -315,10 +319,11 @@ const Host = struct {
                 next.queue = zx.facade.ref(@FieldType(Reply, "queue"), queue);
                 next.following = ctx.replay.trace != null;
                 host.step_slot = 0;
-                _ = host.step_arenas[0].reset(.{ .retain_with_limit = 128 << 10 });
-                _ = host.step_arenas[1].reset(.{ .retain_with_limit = 128 << 10 });
-                _ = host.batch_arenas[0].reset(.{ .retain_with_limit = 64 << 10 });
-                _ = host.batch_arenas[1].reset(.{ .retain_with_limit = 64 << 10 });
+
+                host.step_arenas[0].reset(128 << 10);
+                host.step_arenas[1].reset(128 << 10);
+                host.batch_arenas[0].reset(64 << 10);
+                host.batch_arenas[1].reset(64 << 10);
                 host.scope.active = host.step_arenas[0].allocator();
 
                 host.syncRevs(&next);
@@ -371,8 +376,9 @@ const Host = struct {
                 if (bodies.len == 0) return next;
 
                 host.step_slot ^= 1;
-                _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 128 << 10 });
-                _ = host.batch_arenas[host.step_slot].reset(.{ .retain_with_limit = 64 << 10 });
+
+                host.step_arenas[host.step_slot].reset(128 << 10);
+                host.batch_arenas[host.step_slot].reset(64 << 10);
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
                 const batch_arena = &host.batch_arenas[host.step_slot];
                 next.feedbacks = try round.visitBatch(ctx, effect.kind.?, batch_arena, bodies);
@@ -381,16 +387,20 @@ const Host = struct {
             .FinishRound => {
                 if (effect.publish.?) frame.result = frame.active.round.plans.result();
 
-                var lasting_bytes: usize = 0;
+                if (host.current_kind) |kind| if (zx.profile.isEnabled()) {
+                    var lasting_bytes: usize = 0;
 
-                if (ctx.workers) |*workers| {
-                    for (workers.workers) |*w| lasting_bytes += w.lasting.queryCapacity();
-                }
+                    if (ctx.workers) |*workers| {
+                        for (workers.workers) |*w| lasting_bytes += w.lasting.queryCapacity();
+                    }
 
-                if (host.current_kind) |kind| switch (kind) {
-                    .Settle => zx.profile.markNote("05c1_settle_done", lasting_bytes / (1024 * 1024)),
-                    .Demand => zx.profile.markNote("05c2_demand_done", lasting_bytes / (1024 * 1024)),
-                    .Plan => zx.profile.markNote("05c3_plan_done", lasting_bytes / (1024 * 1024)),
+                    zx.profile.markNote(switch (kind) {
+                        .Settle => "05c1_settle_done",
+                        .Demand => "05c2_demand_done",
+                        .Plan => "05c3_plan_done",
+                    }, lasting_bytes / (1024 * 1024));
+
+                    if (kind == .Plan) profilePlan(ctx);
                 };
 
                 host.current_kind = null;
@@ -398,10 +408,11 @@ const Host = struct {
                 frame.close();
 
                 host.scope.active = host.temporary;
-                _ = host.step_arenas[0].reset(.free_all);
-                _ = host.step_arenas[1].reset(.free_all);
-                _ = host.batch_arenas[0].reset(.free_all);
-                _ = host.batch_arenas[1].reset(.free_all);
+
+                host.step_arenas[0].reset(0);
+                host.step_arenas[1].reset(0);
+                host.batch_arenas[0].reset(0);
+                host.batch_arenas[1].reset(0);
 
                 return next;
             },
@@ -411,7 +422,7 @@ const Host = struct {
                     .prepare_scratch = .init(ctx.workspace),
                 } };
 
-                if (!frame.active.replay.scratch.reset(.{ .retain_with_limit = 4 << 20 })) return error.OutOfMemory;
+                frame.active.replay.scratch.reset(4 << 20);
 
                 if (effect.cleared) |cleared| {
                     const demands = ctx.summaries.storage.?.demands;
@@ -453,6 +464,48 @@ const Host = struct {
     }
 };
 
+fn sliceBytes(slices: anytype) usize {
+    var bytes: usize = 0;
+
+    inline for (slices) |slice| bytes += std.mem.sliceAsBytes(slice).len;
+
+    return bytes;
+}
+
+fn profilePlan(ctx: *const Context) void {
+    var n_facts: usize = 0;
+    var sf_bytes: usize = 0;
+    var sr_bytes: usize = 0;
+    var pk_bytes: usize = 0;
+    var iteration_bytes: usize = 0;
+    var defs_nodes: usize = 0;
+    var ops_mut_ret: usize = 0;
+
+    for (ctx.bodies.units) |*unit| if (unit.passes) |facts| {
+        const it = facts.usage.iterations;
+        const defs = facts.definitions;
+        const aliases = facts.return_aliases;
+        n_facts += 1;
+        sf_bytes += std.mem.sliceAsBytes(facts.usage.slot_first).len;
+        sr_bytes += std.mem.sliceAsBytes(facts.usage.state_ref).len;
+        pk_bytes += facts.usage.packed_states.len;
+        iteration_bytes += sliceBytes(.{ it.nodes, it.offset, it.length, it.readonly });
+        defs_nodes += sliceBytes(.{ defs.kind, defs.value, defs.index, defs.repeated, facts.nodes.time, facts.nodes.repeated, facts.repeated.owner, facts.repeated.parent, facts.repeated.concurrent });
+        ops_mut_ret += sliceBytes(.{ facts.operations, facts.mut_targets, facts.results, aliases.direct, aliases.direct_calls, aliases.body_calls, aliases.complex_nodes });
+    };
+
+    const mb = 1024 * 1024;
+    const usage = sf_bytes + sr_bytes + pk_bytes + iteration_bytes;
+    const total = n_facts * @sizeOf(Bodies.Prepared.Facts) + usage + defs_nodes + ops_mut_ret;
+    const memo = ctx.memo;
+
+    std.debug.print("[profile] 05c_detail facts={d}MB (usage={d}MB(sf={d}/sr={d}/pk={d}) defs_nodes={d}MB ops_ret={d}MB n={d}) memo={d}MB ({d}/{d}/{d}/{d})\n", .{
+        total / mb,                     usage / mb,                    sf_bytes / mb,                sr_bytes / mb,                   pk_bytes / mb,
+        defs_nodes / mb,                ops_mut_ret / mb,              n_facts,                      memo.arena.queryCapacity() / mb, memo.settled.values.items.len,
+        memo.demanded.values.items.len, memo.planned.values.items.len, memo.flowed.values.items.len,
+    });
+}
+
 fn close(self: *Self) void {
     switch (self.active) {
         .none => {},
@@ -472,9 +525,8 @@ const Round = struct {
     const PlanWriter = @import("../root.zig").PlanWriter;
     const visits = @import("visits.zig");
 
-    arena: std.heap.ArenaAllocator,
-    work_scratch: std.heap.ArenaAllocator,
-    reuse_scratch: std.heap.ArenaAllocator,
+    work_scratch: zx.Arena,
+    reuse_scratch: zx.Arena,
     plans: PlanWriter = undefined,
     plan_target: ?PlanWriter.PlanTarget = null,
     pub fn open(self: *Round, ctx: *Context, kind: RoundKind, initial: anytype) Error!void {
@@ -496,12 +548,10 @@ const Round = struct {
     pub fn close(self: *Round, ctx: *Context) void {
         if (ctx.workers) |*workers| workers.resetRound();
 
-        self.arena.deinit();
         self.work_scratch.deinit();
         self.reuse_scratch.deinit();
     }
-
-    pub fn visitBatch(self: *Round, ctx: *Context, kind: RoundKind, batch_arena: *std.heap.ArenaAllocator, bodies: []const u64) Error![]const Feedback {
+    pub fn visitBatch(self: *Round, ctx: *Context, kind: RoundKind, batch_arena: *zx.Arena, bodies: []const u64) Error![]const Feedback {
         return switch (kind) {
             inline else => |phase| visits.batch(memoKind(phase), Feedback, ctx, ctx.memo, batch_arena, &self.work_scratch, &self.reuse_scratch, bodies),
         };
@@ -520,8 +570,8 @@ const Replay = struct {
     const Memo = @import("../memo.zig");
     const Function = @import("../function.zig");
 
-    scratch: std.heap.ArenaAllocator,
-    prepare_scratch: std.heap.ArenaAllocator,
+    scratch: zx.Arena,
+    prepare_scratch: zx.Arena,
     growth: Memo.GrowthRows = .{},
     pub fn recover(self: *Replay, comptime kind: Memo.Kind, ctx: *Context, body: usize) Error!u32 {
         const result = try compute.run(kind, false, .{

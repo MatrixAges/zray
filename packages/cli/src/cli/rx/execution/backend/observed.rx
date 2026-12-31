@@ -16,20 +16,14 @@
     <If on={$ctx.response_status == IO.Status.Success && $ctx.receive.is_not_null}>
         <Call
             fn="dependency_batches"
-            in={{
-                response: $ctx.receive,
-                history: $state.translation.responses
-            }}
+            in={{ response: $ctx.receive, history: $state.translation.responses }}
         />
 
         <Call
             module="@/backend_dependencies/resolve"
             in={{
                 registration: $in.registration,
-                roots: {
-                    ...$in.prepared_cache,
-                    library: $in.command.library
-                },
+                roots: { ...$in.prepared_cache, library: $in.command.library },
                 batches: $ctx.dependency_batches
             }}
         />
@@ -63,9 +57,6 @@
     </If>
 
     <Return
-        value={{
-            phase: Backend.Phase.Done,
-            status: $ctx.response_status
-        }}
+        value={{ phase: Backend.Phase.Done, status: $ctx.response_status }}
     />
 </Module>

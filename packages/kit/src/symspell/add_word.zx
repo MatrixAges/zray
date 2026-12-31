@@ -1,0 +1,36 @@
+import genDeletes from "./gen_deletes"
+import { none_node } from "./model"
+
+import type { SymSpell } from "./model"
+
+export default function addWord(mut sp: SymSpell, word: string, freq: u64): void {
+    const existing = sp.word_index.get(word)
+
+    if (existing.is_not_null) {
+        sp.freqs[existing] += freq
+
+        return
+    }
+
+    const [next_words, word_id] = sp.words.append(word)
+
+    sp.words = next_words
+    sp.freqs = sp.freqs.push(freq).value
+    sp.word_index = sp.word_index.set(word, word_id).value
+
+    const deletes = genDeletes(word, sp.max_edit)
+
+    loop({ i: 0 }, {
+        while: s => s.i < deletes.length,
+        next: s => {
+            const del = deletes[s.i]
+            const prev_head = sp.del_head.get(del) ?? none_node
+            const [next_del_word, edge_id] = sp.del_word.append(word_id)
+
+            sp.del_word = next_del_word
+            sp.del_next = sp.del_next.push(prev_head).value
+            sp.del_head = sp.del_head.set(del, edge_id).value
+            s.i += 1
+        }
+    })
+}

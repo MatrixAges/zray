@@ -1,0 +1,2363 @@
+namespace kit_bench;
+
+priv const K4_FNV_INIT: u64 = 0xcbf29ce484222325u64
+priv const K4_FNV_PRIME: u64 = 0x100000001b3u64
+priv const K4_NONE_U32: u32 = 4294967295u32
+priv const K4_U64_MAX: u64 = 0xffffffffffffffffu64
+priv const K4_F64_MAX: f64 = 1.7976931348623157e308
+
+@inline
+@overflow(wrap)
+priv fn k4_mix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn k4_fold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * K4_FNV_PRIME
+}
+
+@inline
+@overflow(wrap)
+priv fn k4_popcount_u64(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = x - ((x >> 1) & 0x5555555555555555u64)
+    x = (x & 0x3333333333333333u64) + ((x >> 2) & 0x3333333333333333u64)
+    x = (x + (x >> 4)) & 0x0f0f0f0f0f0f0f0fu64
+    (x * 0x0101010101010101u64) >> 56
+}
+
+@inline
+priv fn k4_abs_f64(x: f64) -> f64 {
+    if x < 0.0 { 0.0 - x } else { x }
+}
+
+@inline
+priv fn k4_round_u64(x: f64) -> u64 {
+    if x <= 0.0 { 0u64 } else { (x + 0.5).to_u64() }
+}
+
+@inline
+priv fn k4_min_u32(a: u32, b: u32) -> u32 {
+    if a < b { a } else { b }
+}
+
+@inline
+priv fn k4_min_u64(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+@inline
+@overflow(wrap)
+priv fn k4_hash_slice(pool: view std.Vec<u8>, start: u64, len: u64) -> u64 {
+    let h: u64 = K4_FNV_INIT
+    for i: u64 in 0..len {
+        h = (h ^ pool[start + i].to_u64()) * K4_FNV_PRIME
+    }
+    h
+}
+
+priv fn k4_eq_slice(
+    a_pool: view std.Vec<u8>,
+    a_start: u64,
+    a_len: u64,
+    b_pool: view std.Vec<u8>,
+    b_start: u64,
+    b_len: u64
+) -> bool {
+    if a_len != b_len { return false }
+    for i: u64 in 0..a_len {
+        if a_pool[a_start + i] != b_pool[b_start + i] { return false }
+    }
+    true
+}
+
+priv fn k4_lt_slice(
+    a_pool: view std.Vec<u8>,
+    a_start: u64,
+    a_len: u64,
+    b_pool: view std.Vec<u8>,
+    b_start: u64,
+    b_len: u64
+) -> bool {
+    let n: u64 = k4_min_u64(a_len, b_len)
+    for i: u64 in 0..n {
+        let ab: u8 = a_pool[a_start + i]
+        let bb: u8 = b_pool[b_start + i]
+        if ab < bb { return true }
+        if ab > bb { return false }
+    }
+    a_len < b_len
+}
+
+@derive(Copy)
+priv struct K4Span {
+    start: u32
+    len: u32
+}
+
+priv struct K4ByteMap {
+    hashes: std.Vec<u64>
+    starts: std.Vec<u32>
+    lens: std.Vec<u32>
+    vals: std.Vec<u32>
+    used: std.Vec<bool>
+    pool: std.Vec<u8>
+    mask: u64
+    count: u64
+}
+
+priv fn k4_bmap_new(cap: u64) -> K4ByteMap {
+    K4ByteMap {
+        hashes: std.Vec.filled<u64>(cap, 0u64),
+        starts: std.Vec.filled<u32>(cap, 0u32),
+        lens: std.Vec.filled<u32>(cap, 0u32),
+        vals: std.Vec.filled<u32>(cap, K4_NONE_U32),
+        used: std.Vec.filled<bool>(cap, false),
+        pool: [],
+        mask: cap - 1u64,
+        count: 0u64,
+    }
+}
+
+@overflow(wrap)
+priv fn k4_bmap_grow(mut m: K4ByteMap) {
+    let new_cap: u64 = m.used.len() * 2u64
+    let new_mask: u64 = new_cap - 1u64
+    let nh: std.Vec<u64> = std.Vec.filled<u64>(new_cap, 0u64)
+    let ns: std.Vec<u32> = std.Vec.filled<u32>(new_cap, 0u32)
+    let nl: std.Vec<u32> = std.Vec.filled<u32>(new_cap, 0u32)
+    let nv: std.Vec<u32> = std.Vec.filled<u32>(new_cap, K4_NONE_U32)
+    let nu: std.Vec<bool> = std.Vec.filled<bool>(new_cap, false)
+    let old_cap: u64 = m.used.len()
+    for i: u64 in 0..old_cap {
+        if m.used[i] {
+            let h: u64 = m.hashes[i]
+            let slot: u64 = h & new_mask
+            while nu[slot] {
+                slot = (slot + 1u64) & new_mask
+            }
+            nu[slot] = true
+            nh[slot] = h
+            ns[slot] = m.starts[i]
+            nl[slot] = m.lens[i]
+            nv[slot] = m.vals[i]
+        }
+    }
+    m.hashes = move nh
+    m.starts = move ns
+    m.lens = move nl
+    m.vals = move nv
+    m.used = move nu
+    m.mask = new_mask
+}
+
+@overflow(wrap)
+priv fn k4_bmap_get(m: view K4ByteMap, kpool: view std.Vec<u8>, kstart: u64, klen: u64) -> u32 {
+    let h: u64 = k4_hash_slice(kpool, kstart, klen)
+    let slot: u64 = h & m.mask
+    while m.used[slot] {
+        if m.hashes[slot] == h && k4_eq_slice(m.pool, m.starts[slot].to_u64(), m.lens[slot].to_u64(), kpool, kstart, klen) {
+            return m.vals[slot]
+        }
+        slot = (slot + 1u64) & m.mask
+    }
+    K4_NONE_U32
+}
+
+@overflow(wrap)
+priv fn k4_bmap_set(mut m: K4ByteMap, kpool: view std.Vec<u8>, kstart: u64, klen: u64, val: u32) -> bool {
+    if (m.count + 1u64) * 10u64 >= m.used.len() * 7u64 {
+        k4_bmap_grow(mut m)
+    }
+    let h: u64 = k4_hash_slice(kpool, kstart, klen)
+    let slot: u64 = h & m.mask
+    while m.used[slot] {
+        if m.hashes[slot] == h && k4_eq_slice(m.pool, m.starts[slot].to_u64(), m.lens[slot].to_u64(), kpool, kstart, klen) {
+            m.vals[slot] = val
+            return true
+        }
+        slot = (slot + 1u64) & m.mask
+    }
+    let ps: u32 = m.pool.len().to_u32()
+    for i: u64 in 0..klen {
+        m.pool.push(kpool[kstart + i])
+    }
+    m.used[slot] = true
+    m.hashes[slot] = h
+    m.starts[slot] = ps
+    m.lens[slot] = klen.to_u32()
+    m.vals[slot] = val
+    m.count += 1u64
+    false
+}
+
+priv struct K4U32Map {
+    keys: std.Vec<u32>
+    vals: std.Vec<u32>
+    used: std.Vec<bool>
+    mask: u64
+    count: u64
+}
+
+priv fn k4_umap_new(cap: u64) -> K4U32Map {
+    K4U32Map {
+        keys: std.Vec.filled<u32>(cap, 0u32),
+        vals: std.Vec.filled<u32>(cap, K4_NONE_U32),
+        used: std.Vec.filled<bool>(cap, false),
+        mask: cap - 1u64,
+        count: 0u64,
+    }
+}
+
+@overflow(wrap)
+priv fn k4_umap_grow(mut m: K4U32Map) {
+    let new_cap: u64 = m.used.len() * 2u64
+    let new_mask: u64 = new_cap - 1u64
+    let nk: std.Vec<u32> = std.Vec.filled<u32>(new_cap, 0u32)
+    let nv: std.Vec<u32> = std.Vec.filled<u32>(new_cap, K4_NONE_U32)
+    let nu: std.Vec<bool> = std.Vec.filled<bool>(new_cap, false)
+    let old_cap: u64 = m.used.len()
+    for i: u64 in 0..old_cap {
+        if m.used[i] {
+            let k: u32 = m.keys[i]
+            let slot: u64 = k4_mix(k.to_u64()) & new_mask
+            while nu[slot] {
+                slot = (slot + 1u64) & new_mask
+            }
+            nu[slot] = true
+            nk[slot] = k
+            nv[slot] = m.vals[i]
+        }
+    }
+    m.keys = move nk
+    m.vals = move nv
+    m.used = move nu
+    m.mask = new_mask
+}
+
+@overflow(wrap)
+priv fn k4_umap_get(m: view K4U32Map, key: u32) -> u32 {
+    let slot: u64 = k4_mix(key.to_u64()) & m.mask
+    while m.used[slot] {
+        if m.keys[slot] == key { return m.vals[slot] }
+        slot = (slot + 1u64) & m.mask
+    }
+    K4_NONE_U32
+}
+
+@overflow(wrap)
+priv fn k4_umap_set(mut m: K4U32Map, key: u32, val: u32) {
+    if (m.count + 1u64) * 10u64 >= m.used.len() * 7u64 {
+        k4_umap_grow(mut m)
+    }
+    let slot: u64 = k4_mix(key.to_u64()) & m.mask
+    while m.used[slot] {
+        if m.keys[slot] == key {
+            m.vals[slot] = val
+            return
+        }
+        slot = (slot + 1u64) & m.mask
+    }
+    m.used[slot] = true
+    m.keys[slot] = key
+    m.vals[slot] = val
+    m.count += 1u64
+}
+
+@overflow(wrap)
+priv fn k4_append_prefixed_word(mut pool: std.Vec<u8>, mut spans: std.Vec<K4Span>, idx: u64) {
+    let r: u64 = k4_mix(idx + 0xbf58476d1ce4e5b9u64)
+    let pid: u64 = r & 31u64
+    let len: u64 = 4u64 + ((r >> 5) % 9u64)
+    let start: u32 = pool.len().to_u32()
+    pool.push((97u64 + (pid & 7u64)).to_u8())
+    pool.push((97u64 + ((pid >> 3) & 3u64)).to_u8())
+    for j: u64 in 2..len {
+        let ch: u8 = (97u64 + (k4_mix(r + j * 17u64) & 7u64)).to_u8()
+        pool.push(ch)
+    }
+    spans.push(K4Span { start, len: len.to_u32() })
+}
+
+@overflow(wrap)
+priv fn k4_append_miss_word(mut pool: std.Vec<u8>, mut spans: std.Vec<K4Span>, idx: u64) {
+    let r: u64 = k4_mix(idx + 0x94d049bb133111ebu64)
+    let len: u64 = 4u64 + (r % 9u64)
+    let start: u32 = pool.len().to_u32()
+    pool.push((105u64 + (r % 18u64)).to_u8())
+    for j: u64 in 1..len {
+        let ch: u8 = (97u64 + (k4_mix(r + j * 31u64) % 26u64)).to_u8()
+        pool.push(ch)
+    }
+    spans.push(K4Span { start, len: len.to_u32() })
+}
+
+@derive(Copy)
+priv struct K4TrieNode {
+    edge_start: u32
+    edge_len: u32
+    first_child: u32
+    next_sibling: u32
+    val_slot: u32
+}
+
+@derive(Copy)
+priv struct K4FindChild {
+    prev: u32
+    cur: u32
+}
+
+@derive(Copy)
+priv struct K4LpRes {
+    found: bool
+    len: u64
+    val: u64
+}
+
+@derive(Copy)
+priv struct K4LocRes {
+    found: bool
+    node: u32
+    extra_len: u64
+}
+
+priv struct K4RadixTrie {
+    nodes: std.Vec<K4TrieNode>
+    edge_bytes: std.Vec<u8>
+    values: std.Vec<u64>
+    val_live: std.Vec<bool>
+    free_vals: std.Vec<u32>
+    size: u64
+}
+
+priv fn k4_trie_new() -> K4RadixTrie {
+    let nodes: std.Vec<K4TrieNode> = []
+    nodes.push(K4TrieNode {
+        edge_start: 0u32,
+        edge_len: 0u32,
+        first_child: K4_NONE_U32,
+        next_sibling: K4_NONE_U32,
+        val_slot: K4_NONE_U32,
+    })
+    K4RadixTrie {
+        nodes: move nodes,
+        edge_bytes: [],
+        values: [],
+        val_live: [],
+        free_vals: [],
+        size: 0u64,
+    }
+}
+
+priv fn k4_trie_alloc_val(mut t: K4RadixTrie, val: u64) -> u32 {
+    if t.free_vals.len() > 0u64 {
+        let slot: u32 = t.free_vals.pop() ?? 0u32
+        t.values[slot.to_u64()] = val
+        t.val_live[slot.to_u64()] = true
+        return slot
+    }
+    let slot: u32 = t.values.len().to_u32()
+    t.values.push(val)
+    t.val_live.push(true)
+    slot
+}
+
+priv fn k4_trie_common_prefix(
+    eb: view std.Vec<u8>,
+    edge_start: u32,
+    edge_len: u32,
+    pool: view std.Vec<u8>,
+    wstart: u64,
+    wlen: u64,
+    pos: u64
+) -> u32 {
+    let max_len: u64 = k4_min_u64(edge_len.to_u64(), wlen - pos)
+    let es: u64 = edge_start.to_u64()
+    let i: u64 = 0u64
+    while i < max_len {
+        if eb[es + i] != pool[wstart + pos + i] { break }
+        i += 1u64
+    }
+    i.to_u32()
+}
+
+priv fn k4_trie_find_child(t: view K4RadixTrie, parent: u32, fb: u8) -> K4FindChild {
+    let prev: u32 = K4_NONE_U32
+    let cur: u32 = t.nodes[parent.to_u64()].first_child
+    while cur != K4_NONE_U32 {
+        let b: u8 = t.edge_bytes[t.nodes[cur.to_u64()].edge_start.to_u64()]
+        if b == fb { return K4FindChild { prev, cur } }
+        if b > fb { return K4FindChild { prev, cur: K4_NONE_U32 } }
+        prev = cur
+        cur = t.nodes[cur.to_u64()].next_sibling
+    }
+    K4FindChild { prev, cur: K4_NONE_U32 }
+}
+
+priv fn k4_trie_insert_child(mut t: K4RadixTrie, parent: u32, prev: u32, child: u32) {
+    if prev == K4_NONE_U32 {
+        t.nodes[child.to_u64()].next_sibling = t.nodes[parent.to_u64()].first_child
+        t.nodes[parent.to_u64()].first_child = child
+    } else {
+        t.nodes[child.to_u64()].next_sibling = t.nodes[prev.to_u64()].next_sibling
+        t.nodes[prev.to_u64()].next_sibling = child
+    }
+}
+
+priv fn k4_trie_put(mut t: K4RadixTrie, pool: view std.Vec<u8>, wstart: u64, wlen: u64, val: u64) -> bool {
+    let cur: u32 = 0u32
+    let pos: u64 = 0u64
+    while true {
+        if pos == wlen {
+            let slot: u32 = t.nodes[cur.to_u64()].val_slot
+            if slot != K4_NONE_U32 {
+                t.values[slot.to_u64()] = val
+                return true
+            }
+            let vs: u32 = k4_trie_alloc_val(mut t, val)
+            t.nodes[cur.to_u64()].val_slot = vs
+            t.size += 1u64
+            return false
+        }
+        let fc: K4FindChild = k4_trie_find_child(t, cur, pool[wstart + pos])
+        if fc.cur == K4_NONE_U32 {
+            let e_start: u32 = t.edge_bytes.len().to_u32()
+            let e_len: u32 = (wlen - pos).to_u32()
+            for j: u64 in pos..wlen {
+                t.edge_bytes.push(pool[wstart + j])
+            }
+            let vs: u32 = k4_trie_alloc_val(mut t, val)
+            let leaf: u32 = t.nodes.len().to_u32()
+            t.nodes.push(K4TrieNode {
+                edge_start: e_start,
+                edge_len: e_len,
+                first_child: K4_NONE_U32,
+                next_sibling: K4_NONE_U32,
+                val_slot: vs,
+            })
+            k4_trie_insert_child(mut t, cur, fc.prev, leaf)
+            t.size += 1u64
+            return false
+        }
+        let child: u32 = fc.cur
+        let cn: K4TrieNode = t.nodes[child.to_u64()]
+        let matched: u32 = k4_trie_common_prefix(t.edge_bytes, cn.edge_start, cn.edge_len, pool, wstart, wlen, pos)
+        if matched == cn.edge_len {
+            cur = child
+            pos += matched.to_u64()
+        } else {
+            let split: u32 = t.nodes.len().to_u32()
+            let rem_start: u32 = cn.edge_start + matched
+            let rem_len: u32 = cn.edge_len - matched
+            let old_next: u32 = cn.next_sibling
+            t.nodes[child.to_u64()].edge_start = rem_start
+            t.nodes[child.to_u64()].edge_len = rem_len
+            t.nodes[child.to_u64()].next_sibling = K4_NONE_U32
+            let next_pos: u64 = pos + matched.to_u64()
+            let split_val: u32 = K4_NONE_U32
+            if next_pos == wlen {
+                split_val = k4_trie_alloc_val(mut t, val)
+                t.size += 1u64
+            }
+            t.nodes.push(K4TrieNode {
+                edge_start: cn.edge_start,
+                edge_len: matched,
+                first_child: child,
+                next_sibling: old_next,
+                val_slot: split_val,
+            })
+            if fc.prev == K4_NONE_U32 {
+                t.nodes[cur.to_u64()].first_child = split
+            } else {
+                t.nodes[fc.prev.to_u64()].next_sibling = split
+            }
+            if next_pos == wlen { return false }
+            let e_start: u32 = t.edge_bytes.len().to_u32()
+            let e_len: u32 = (wlen - next_pos).to_u32()
+            for j: u64 in next_pos..wlen {
+                t.edge_bytes.push(pool[wstart + j])
+            }
+            let vs: u32 = k4_trie_alloc_val(mut t, val)
+            let leaf: u32 = t.nodes.len().to_u32()
+            t.nodes.push(K4TrieNode {
+                edge_start: e_start,
+                edge_len: e_len,
+                first_child: K4_NONE_U32,
+                next_sibling: K4_NONE_U32,
+                val_slot: vs,
+            })
+            let old_b: u8 = t.edge_bytes[rem_start.to_u64()]
+            if pool[wstart + next_pos] < old_b {
+                t.nodes[leaf.to_u64()].next_sibling = child
+                t.nodes[split.to_u64()].first_child = leaf
+            } else {
+                t.nodes[child.to_u64()].next_sibling = leaf
+            }
+            t.size += 1u64
+            return false
+        }
+    }
+    false
+}
+
+priv fn k4_trie_get(t: view K4RadixTrie, pool: view std.Vec<u8>, wstart: u64, wlen: u64) -> std.Option<u64> {
+    let cur: u32 = 0u32
+    let pos: u64 = 0u64
+    while pos < wlen {
+        let fc: K4FindChild = k4_trie_find_child(t, cur, pool[wstart + pos])
+        if fc.cur == K4_NONE_U32 { return std.Option.None {} }
+        let cn: K4TrieNode = t.nodes[fc.cur.to_u64()]
+        let matched: u32 = k4_trie_common_prefix(t.edge_bytes, cn.edge_start, cn.edge_len, pool, wstart, wlen, pos)
+        if matched < cn.edge_len { return std.Option.None {} }
+        cur = fc.cur
+        pos += matched.to_u64()
+    }
+    let vs: u32 = t.nodes[cur.to_u64()].val_slot
+    if vs == K4_NONE_U32 { return std.Option.None {} }
+    std.Option.Some { value: t.values[vs.to_u64()] }
+}
+
+priv fn k4_trie_longest_prefix(t: view K4RadixTrie, pool: view std.Vec<u8>, wstart: u64, wlen: u64) -> K4LpRes {
+    let cur: u32 = 0u32
+    let pos: u64 = 0u64
+    let found: bool = false
+    let best_len: u64 = 0u64
+    let best_val: u64 = 0u64
+    let rvs: u32 = t.nodes[0].val_slot
+    if rvs != K4_NONE_U32 {
+        found = true
+        best_val = t.values[rvs.to_u64()]
+    }
+    while pos < wlen {
+        let fc: K4FindChild = k4_trie_find_child(t, cur, pool[wstart + pos])
+        if fc.cur == K4_NONE_U32 { break }
+        let cn: K4TrieNode = t.nodes[fc.cur.to_u64()]
+        let matched: u32 = k4_trie_common_prefix(t.edge_bytes, cn.edge_start, cn.edge_len, pool, wstart, wlen, pos)
+        if matched < cn.edge_len { break }
+        pos += matched.to_u64()
+        cur = fc.cur
+        if cn.val_slot != K4_NONE_U32 {
+            found = true
+            best_len = pos
+            best_val = t.values[cn.val_slot.to_u64()]
+        }
+    }
+    K4LpRes { found, len: best_len, val: best_val }
+}
+
+priv fn k4_trie_delete(mut t: K4RadixTrie, pool: view std.Vec<u8>, wstart: u64, wlen: u64) -> std.Option<u64> {
+    let cur: u32 = 0u32
+    let pos: u64 = 0u64
+    while pos < wlen {
+        let fc: K4FindChild = k4_trie_find_child(t, cur, pool[wstart + pos])
+        if fc.cur == K4_NONE_U32 { return std.Option.None {} }
+        let cn: K4TrieNode = t.nodes[fc.cur.to_u64()]
+        let matched: u32 = k4_trie_common_prefix(t.edge_bytes, cn.edge_start, cn.edge_len, pool, wstart, wlen, pos)
+        if matched < cn.edge_len { return std.Option.None {} }
+        cur = fc.cur
+        pos += matched.to_u64()
+    }
+    let vs: u32 = t.nodes[cur.to_u64()].val_slot
+    if vs == K4_NONE_U32 { return std.Option.None {} }
+    t.nodes[cur.to_u64()].val_slot = K4_NONE_U32
+    t.val_live[vs.to_u64()] = false
+    let out: u64 = t.values[vs.to_u64()]
+    t.free_vals.push(vs)
+    t.size -= 1u64
+    std.Option.Some { value: out }
+}
+
+priv fn k4_trie_locate(t: view K4RadixTrie, pool: view std.Vec<u8>, pstart: u64, plen: u64) -> K4LocRes {
+    let cur: u32 = 0u32
+    let pos: u64 = 0u64
+    while pos < plen {
+        let fc: K4FindChild = k4_trie_find_child(t, cur, pool[pstart + pos])
+        if fc.cur == K4_NONE_U32 {
+            return K4LocRes { found: false, node: 0u32, extra_len: 0u64 }
+        }
+        let cn: K4TrieNode = t.nodes[fc.cur.to_u64()]
+        let matched: u32 = k4_trie_common_prefix(t.edge_bytes, cn.edge_start, cn.edge_len, pool, pstart, plen, pos)
+        if pos + matched.to_u64() == plen {
+            return K4LocRes { found: true, node: fc.cur, extra_len: (cn.edge_len - matched).to_u64() }
+        }
+        if matched < cn.edge_len {
+            return K4LocRes { found: false, node: 0u32, extra_len: 0u64 }
+        }
+        cur = fc.cur
+        pos += matched.to_u64()
+    }
+    K4LocRes { found: true, node: cur, extra_len: 0u64 }
+}
+
+@overflow(wrap)
+priv fn row_trie_radix_prefix() -> u64 {
+    let wpool: std.Vec<u8> = []
+    let wspans: std.Vec<K4Span> = []
+    for i: u64 in 0..2000u64 {
+        k4_append_prefixed_word(mut wpool, mut wspans, i)
+    }
+    let mpool: std.Vec<u8> = []
+    let mspans: std.Vec<K4Span> = []
+    for i: u64 in 0..512u64 {
+        k4_append_miss_word(mut mpool, mut mspans, i)
+    }
+    let trie: K4RadixTrie = k4_trie_new()
+    let acc: u64 = K4_FNV_INIT
+    for i: u64 in 0..2000u64 {
+        let sp: K4Span = wspans[i]
+        let upd: bool = k4_trie_put(mut trie, wpool, sp.start.to_u64(), sp.len.to_u64(), 1u64)
+        acc = k4_fold(acc, if !upd { 1u64 } else { 0u64 })
+    }
+    for i: u64 in 0..10000u64 {
+        let r: u64 = k4_mix(i + 0x9e3779b97f4a7c15u64)
+        let hit: bool = false
+        if (r & 3u64) != 3u64 {
+            let sp: K4Span = wspans[(r >> 8) % 2000u64]
+            hit = match k4_trie_get(trie, wpool, sp.start.to_u64(), sp.len.to_u64()) {
+                std.Option.Some { value: _ } => true,
+                std.Option.None {} => false,
+            }
+        } else {
+            let sp: K4Span = mspans[(r >> 8) & 511u64]
+            hit = match k4_trie_get(trie, mpool, sp.start.to_u64(), sp.len.to_u64()) {
+                std.Option.Some { value: _ } => true,
+                std.Option.None {} => false,
+            }
+        }
+        acc = k4_fold(acc, if hit { 1u64 } else { 0u64 })
+    }
+    for i: u64 in 0..5000u64 {
+        let r: u64 = k4_mix(i + 0x517cc1b727220a95u64)
+        let lp: K4LpRes = K4LpRes { found: false, len: 0u64, val: 0u64 }
+        if (r & 1u64) == 0u64 {
+            let sp: K4Span = wspans[(r >> 8) % 2000u64]
+            lp = k4_trie_longest_prefix(trie, wpool, sp.start.to_u64(), sp.len.to_u64())
+        } else {
+            let sp: K4Span = mspans[(r >> 8) & 511u64]
+            lp = k4_trie_longest_prefix(trie, mpool, sp.start.to_u64(), sp.len.to_u64())
+        }
+        acc = k4_fold(acc, if lp.found { lp.len } else { 0u64 })
+    }
+    let pref: std.Vec<u8> = std.Vec.filled<u8>(2u64, 0u8)
+    let st_node: std.Vec<u32> = std.Vec.filled<u32>(2048u64, 0u32)
+    let st_len: std.Vec<u64> = std.Vec.filled<u64>(2048u64, 0u64)
+    for p: u64 in 0..64u64 {
+        pref[0] = (97u64 + (p & 7u64)).to_u8()
+        pref[1] = (97u64 + ((p >> 3) & 7u64)).to_u8()
+        let count: u64 = 0u64
+        let len_sum: u64 = 0u64
+        let byte_sum: u64 = 0u64
+        let loc: K4LocRes = k4_trie_locate(trie, pref, 0u64, 2u64)
+        if loc.found {
+            let sp_top: u64 = 1u64
+            st_node[0] = loc.node
+            st_len[0] = 2u64 + loc.extra_len
+            while sp_top > 0u64 {
+                sp_top -= 1u64
+                let nid: u32 = st_node[sp_top]
+                let cur_len: u64 = st_len[sp_top]
+                let node: K4TrieNode = trie.nodes[nid.to_u64()]
+                if node.val_slot != K4_NONE_U32 {
+                    count += 1u64
+                    len_sum = len_sum + cur_len
+                    byte_sum = byte_sum + (if cur_len > 0u64 { pref[0].to_u64() } else { 0u64 })
+                }
+                let child: u32 = node.first_child
+                while child != K4_NONE_U32 {
+                    let cn: K4TrieNode = trie.nodes[child.to_u64()]
+                    if sp_top >= st_node.len() {
+                        st_node.push(child)
+                        st_len.push(cur_len + cn.edge_len.to_u64())
+                    } else {
+                        st_node[sp_top] = child
+                        st_len[sp_top] = cur_len + cn.edge_len.to_u64()
+                    }
+                    sp_top += 1u64
+                    child = cn.next_sibling
+                }
+            }
+        }
+        acc = k4_fold(acc, count)
+        acc = k4_fold(acc, len_sum)
+        acc = k4_fold(acc, byte_sum)
+    }
+    for i: u64 in 0..500u64 {
+        let sp: K4Span = wspans[i * 3u64]
+        let removed: bool = match k4_trie_delete(mut trie, wpool, sp.start.to_u64(), sp.len.to_u64()) {
+            std.Option.Some { value: _ } => true,
+            std.Option.None {} => false,
+        }
+        acc = k4_fold(acc, if removed { 1u64 } else { 0u64 })
+    }
+    k4_fold(acc, trie.size)
+}
+
+@overflow(wrap)
+priv fn row_trie_map_lookup() -> u64 {
+    let wpool: std.Vec<u8> = []
+    let wspans: std.Vec<K4Span> = []
+    for i: u64 in 0..2000u64 {
+        k4_append_prefixed_word(mut wpool, mut wspans, i)
+    }
+    let mpool: std.Vec<u8> = []
+    let mspans: std.Vec<K4Span> = []
+    for i: u64 in 0..512u64 {
+        k4_append_miss_word(mut mpool, mut mspans, i)
+    }
+    let tm: K4RadixTrie = k4_trie_new()
+    let acc: u64 = K4_FNV_INIT
+    for i: u64 in 0..2000u64 {
+        let sp: K4Span = wspans[i]
+        let val: u64 = k4_mix(i + 0x2545f4914f6cdd1du64)
+        let upd: bool = k4_trie_put(mut tm, wpool, sp.start.to_u64(), sp.len.to_u64(), val)
+        acc = k4_fold(acc, if upd { 1u64 } else { 0u64 })
+    }
+    for i: u64 in 0..10000u64 {
+        let r: u64 = k4_mix(i + 0x9e3779b97f4a7c15u64)
+        let got: u64 = 0u64
+        if (r & 3u64) != 3u64 {
+            let sp: K4Span = wspans[(r >> 8) % 2000u64]
+            got = match k4_trie_get(tm, wpool, sp.start.to_u64(), sp.len.to_u64()) {
+                std.Option.Some { value: v } => v,
+                std.Option.None {} => 0u64,
+            }
+        } else {
+            let sp: K4Span = mspans[(r >> 8) & 511u64]
+            got = match k4_trie_get(tm, mpool, sp.start.to_u64(), sp.len.to_u64()) {
+                std.Option.Some { value: v } => v,
+                std.Option.None {} => 0u64,
+            }
+        }
+        acc = k4_fold(acc, got)
+    }
+    for i: u64 in 0..5000u64 {
+        let r: u64 = k4_mix(i + 0x517cc1b727220a95u64)
+        let lp: K4LpRes = K4LpRes { found: false, len: 0u64, val: 0u64 }
+        if (r & 1u64) == 0u64 {
+            let sp: K4Span = wspans[(r >> 8) % 2000u64]
+            lp = k4_trie_longest_prefix(tm, wpool, sp.start.to_u64(), sp.len.to_u64())
+        } else {
+            let sp: K4Span = mspans[(r >> 8) & 511u64]
+            lp = k4_trie_longest_prefix(tm, mpool, sp.start.to_u64(), sp.len.to_u64())
+        }
+        acc = k4_fold(acc, if lp.found { lp.len ^ lp.val } else { 0u64 })
+    }
+    let pref: std.Vec<u8> = std.Vec.filled<u8>(2u64, 0u8)
+    let st_node: std.Vec<u32> = std.Vec.filled<u32>(2048u64, 0u32)
+    for p: u64 in 0..64u64 {
+        pref[0] = (97u64 + (p & 7u64)).to_u8()
+        pref[1] = (97u64 + ((p >> 3) & 7u64)).to_u8()
+        let count: u64 = 0u64
+        let val_sum: u64 = 0u64
+        let loc: K4LocRes = k4_trie_locate(tm, pref, 0u64, 2u64)
+        if loc.found {
+            let sp_top: u64 = 1u64
+            st_node[0] = loc.node
+            while sp_top > 0u64 {
+                sp_top -= 1u64
+                let nid: u32 = st_node[sp_top]
+                let node: K4TrieNode = tm.nodes[nid.to_u64()]
+                if node.val_slot != K4_NONE_U32 {
+                    count += 1u64
+                    val_sum = val_sum + tm.values[node.val_slot.to_u64()]
+                }
+                let child: u32 = node.first_child
+                while child != K4_NONE_U32 {
+                    if sp_top >= st_node.len() {
+                        st_node.push(child)
+                    } else {
+                        st_node[sp_top] = child
+                    }
+                    sp_top += 1u64
+                    child = tm.nodes[child.to_u64()].next_sibling
+                }
+            }
+        }
+        acc = k4_fold(acc, count)
+        acc = k4_fold(acc, val_sum)
+    }
+    for i: u64 in 0..500u64 {
+        let sp: K4Span = wspans[i * 3u64]
+        let removed: u64 = match k4_trie_delete(mut tm, wpool, sp.start.to_u64(), sp.len.to_u64()) {
+            std.Option.Some { value: v } => v,
+            std.Option.None {} => 0u64,
+        }
+        acc = k4_fold(acc, removed)
+    }
+    k4_fold(acc, tm.size)
+}
+
+priv fn k4_sa_cmp(text: view std.Vec<u8>, sstart: u64, pat: view std.Vec<u8>, plen: u64) -> i64 {
+    let avail: u64 = text.len() - sstart
+    let n: u64 = k4_min_u64(avail, plen)
+    for i: u64 in 0..n {
+        let a: u8 = text[sstart + i]
+        let b: u8 = pat[i]
+        if a < b { return -1i64 }
+        if a > b { return 1i64 }
+    }
+    if avail < plen { -1i64 } else { 0i64 }
+}
+
+@overflow(wrap)
+priv fn k4_sa_lower(text: view std.Vec<u8>, sa: view std.Vec<u32>, pat: view std.Vec<u8>, plen: u64) -> u64 {
+    let lo: u64 = 0u64
+    let hi: u64 = sa.len()
+    while lo < hi {
+        let mid: u64 = lo + ((hi - lo) >> 1)
+        if k4_sa_cmp(text, sa[mid].to_u64(), pat, plen) < 0i64 {
+            lo = mid + 1u64
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+@overflow(wrap)
+priv fn k4_sa_upper(text: view std.Vec<u8>, sa: view std.Vec<u32>, pat: view std.Vec<u8>, plen: u64) -> u64 {
+    let lo: u64 = 0u64
+    let hi: u64 = sa.len()
+    while lo < hi {
+        let mid: u64 = lo + ((hi - lo) >> 1)
+        if k4_sa_cmp(text, sa[mid].to_u64(), pat, plen) <= 0i64 {
+            lo = mid + 1u64
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+@overflow(wrap)
+priv fn k4_fill_sa_pattern(mut pat: std.Vec<u8>, pid: u64) -> u64 {
+    let r: u64 = k4_mix(pid + 0x6a09e667f3bcc908u64)
+    let len: u64 = 3u64 + (r % 3u64)
+    for j: u64 in 0..len {
+        pat[j] = (97u64 + (k4_mix(pid * 17u64 + j + 0x2222u64) & 7u64)).to_u8()
+    }
+    len
+}
+
+@overflow(wrap)
+priv fn row_suffix_array_lcp() -> u64 {
+    let n: u64 = 4096u64
+    let text: std.Vec<u8> = std.Vec.filled<u8>(n, 0u8)
+    let sa: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let tmp_sa: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let rank: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let next_rank: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let cnt: std.Vec<u32> = std.Vec.filled<u32>(n + 2u64, 0u32)
+    for i: u64 in 0..n {
+        let ch: u8 = (97u64 + (k4_mix(i) & 7u64)).to_u8()
+        text[i] = ch
+        sa[i] = i.to_u32()
+        rank[i] = ch.to_u32()
+    }
+    let max_class: u64 = 256u64
+    let k: u64 = 1u64
+    while k < n {
+        let buckets: u64 = max_class + 1u64
+        for b: u64 in 0..buckets { cnt[b] = 0u32 }
+        for i: u64 in 0..n {
+            let idx: u64 = sa[i].to_u64()
+            let k2: u64 = if idx + k < n { rank[idx + k].to_u64() + 1u64 } else { 0u64 }
+            cnt[k2] += 1u32
+        }
+        for b: u64 in 1..buckets { cnt[b] += cnt[b - 1u64] }
+        let ri: u64 = n
+        while ri > 0u64 {
+            ri -= 1u64
+            let idx: u32 = sa[ri]
+            let iu: u64 = idx.to_u64()
+            let k2: u64 = if iu + k < n { rank[iu + k].to_u64() + 1u64 } else { 0u64 }
+            cnt[k2] -= 1u32
+            tmp_sa[cnt[k2].to_u64()] = idx
+        }
+        for b: u64 in 0..buckets { cnt[b] = 0u32 }
+        for j: u64 in 0..n { cnt[rank[tmp_sa[j].to_u64()].to_u64()] += 1u32 }
+        for b: u64 in 1..buckets { cnt[b] += cnt[b - 1u64] }
+        ri = n
+        while ri > 0u64 {
+            ri -= 1u64
+            let idx: u32 = tmp_sa[ri]
+            let k1: u64 = rank[idx.to_u64()].to_u64()
+            cnt[k1] -= 1u32
+            sa[cnt[k1].to_u64()] = idx
+        }
+        next_rank[sa[0].to_u64()] = 0u32
+        let classes: u32 = 1u32
+        for j: u64 in 1..n {
+            let prev: u64 = sa[j - 1u64].to_u64()
+            let cur: u64 = sa[j].to_u64()
+            let r2_prev: u32 = if prev + k < n { rank[prev + k] + 1u32 } else { 0u32 }
+            let r2_cur: u32 = if cur + k < n { rank[cur + k] + 1u32 } else { 0u32 }
+            if rank[prev] != rank[cur] || r2_prev != r2_cur {
+                classes += 1u32
+            }
+            next_rank[cur] = classes - 1u32
+        }
+        for j: u64 in 0..n { rank[j] = next_rank[j] }
+        max_class = classes.to_u64() + 1u64
+        if classes.to_u64() == n { break }
+        k = k << 1
+    }
+    let lcp: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let h: u64 = 0u64
+    for i: u64 in 0..n {
+        let r: u64 = rank[i].to_u64()
+        if r == 0u64 {
+            h = 0u64
+        } else {
+            let prev: u64 = sa[r - 1u64].to_u64()
+            while i + h < n && prev + h < n && text[i + h] == text[prev + h] {
+                h += 1u64
+            }
+            lcp[r] = h.to_u32()
+            if h > 0u64 { h -= 1u64 }
+        }
+    }
+    let acc: u64 = K4_FNV_INIT
+    let pat: std.Vec<u8> = std.Vec.filled<u8>(5u64, 0u8)
+    for p: u64 in 0..256u64 {
+        let plen: u64 = k4_fill_sa_pattern(mut pat, p)
+        let lo: u64 = k4_sa_lower(text, sa, pat, plen)
+        let hi: u64 = k4_sa_upper(text, sa, pat, plen)
+        acc = k4_fold(acc, if hi > lo { 1u64 } else { 0u64 })
+        acc = k4_fold(acc, hi - lo)
+    }
+    for p: u64 in 0..32u64 {
+        let plen: u64 = k4_fill_sa_pattern(mut pat, p)
+        let lo: u64 = k4_sa_lower(text, sa, pat, plen)
+        let hi: u64 = k4_sa_upper(text, sa, pat, plen)
+        let off_sum: u64 = 0u64
+        for idx: u64 in lo..hi {
+            off_sum = off_sum + sa[idx].to_u64()
+        }
+        acc = k4_fold(acc, hi - lo)
+        acc = k4_fold(acc, off_sum)
+    }
+    let best_len: u32 = 0u32
+    let lcp_sum: u64 = 0u64
+    for i: u64 in 0..n {
+        lcp_sum = lcp_sum + lcp[i].to_u64()
+        if i > 0u64 && lcp[i] > best_len { best_len = lcp[i] }
+    }
+    acc = k4_fold(acc, best_len.to_u64())
+    k4_fold(acc, lcp_sum)
+}
+
+@overflow(wrap)
+priv fn k4_gallop_find(slice: view std.Vec<u32>, start: u64, end: u64, target: u32) -> u64 {
+    if start >= end || slice[start] >= target { return start }
+    let step: u64 = 1u64
+    let hi: u64 = start + step
+    while hi < end && slice[hi] < target {
+        step = step << 1
+        hi = start + step
+    }
+    let lo: u64 = start + (step >> 1)
+    if hi > end { hi = end }
+    while lo < hi {
+        let mid: u64 = lo + ((hi - lo) >> 1)
+        if slice[mid] < target {
+            lo = mid + 1u64
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+@overflow(wrap)
+priv fn k4_fold_ids(acc0: u64, ids: view std.Vec<u32>, len: u64) -> u64 {
+    let x: u64 = 0u64
+    for i: u64 in 0..len {
+        x = x ^ ids[i].to_u64()
+    }
+    k4_fold(k4_fold(acc0, len), x)
+}
+
+@overflow(wrap)
+priv fn row_inverted_index_gallop() -> u64 {
+    let vocab: u64 = 128u64
+    let doc_count: u64 = 1000u64
+    let counts: std.Vec<u32> = std.Vec.filled<u32>(vocab, 0u32)
+    let raw_tids: std.Vec<u8> = std.Vec.filled<u8>(doc_count * 16u64, 0u8)
+    for d: u64 in 0..doc_count {
+        for j: u64 in 0..16u64 {
+            let raw: u64 = k4_mix(d * 31u64 + j + 0x41c6ce57u64) & 255u64
+            let tid: u64 = (raw * raw) >> 9
+            raw_tids[d * 16u64 + j] = tid.to_u8()
+            counts[tid] += 1u32
+        }
+    }
+    let starts: std.Vec<u32> = std.Vec.filled<u32>(vocab, 0u32)
+    let cursors: std.Vec<u32> = std.Vec.filled<u32>(vocab, 0u32)
+    let running: u32 = 0u32
+    for tid: u64 in 0..vocab {
+        starts[tid] = running
+        cursors[tid] = running
+        running += counts[tid]
+    }
+    let raw_post: std.Vec<u32> = std.Vec.filled<u32>(running.to_u64(), 0u32)
+    for d: u64 in 0..doc_count {
+        let du: u32 = d.to_u32()
+        for j: u64 in 0..16u64 {
+            let tid: u64 = raw_tids[d * 16u64 + j].to_u64()
+            let pos: u64 = cursors[tid].to_u64()
+            raw_post[pos] = du
+            cursors[tid] += 1u32
+        }
+    }
+    let postings: std.Vec<u32> = []
+    let sp_start: std.Vec<u64> = std.Vec.filled<u64>(vocab, 0u64)
+    let sp_len: std.Vec<u64> = std.Vec.filled<u64>(vocab, 0u64)
+    for tid: u64 in 0..vocab {
+        let rs: u64 = starts[tid].to_u64()
+        let rl: u64 = counts[tid].to_u64()
+        let ps: u64 = postings.len()
+        let last: u32 = K4_NONE_U32
+        for k: u64 in 0..rl {
+            let doc_id: u32 = raw_post[rs + k]
+            if doc_id != last {
+                postings.push(doc_id)
+                last = doc_id
+            }
+        }
+        sp_start[tid] = ps
+        sp_len[tid] = postings.len() - ps
+    }
+    let buf_a: std.Vec<u32> = std.Vec.filled<u32>(2048u64, 0u32)
+    let buf_b: std.Vec<u32> = std.Vec.filled<u32>(2048u64, 0u32)
+    let t_ids: std.Vec<u64> = std.Vec.filled<u64>(3u64, 0u64)
+    let acc: u64 = K4_FNV_INIT
+    for q: u64 in 0..2000u64 {
+        let r: u64 = k4_mix(q + 0x9e3779b97f4a7c15u64)
+        let three: bool = ((r >> 16) & 1u64) != 0u64
+        t_ids[0] = r & 127u64
+        t_ids[1] = (r >> 8) & 127u64
+        t_ids[2] = (r >> 24) & 127u64
+        let t_len: u64 = if three { 3u64 } else { 2u64 }
+        for i: u64 in 1..t_len {
+            let j: u64 = i
+            while j > 0u64 && sp_len[t_ids[j]] < sp_len[t_ids[j - 1u64]] {
+                let tmp: u64 = t_ids[j]
+                t_ids[j] = t_ids[j - 1u64]
+                t_ids[j - 1u64] = tmp
+                j -= 1u64
+            }
+        }
+        let s0: u64 = sp_start[t_ids[0]]
+        let l0: u64 = sp_len[t_ids[0]]
+        let a_len: u64 = l0
+        for i: u64 in 0..l0 { buf_a[i] = postings[s0 + i] }
+        for oi: u64 in 1..t_len {
+            if a_len == 0u64 { break }
+            let ps: u64 = sp_start[t_ids[oi]]
+            let pe: u64 = ps + sp_len[t_ids[oi]]
+            let b_len: u64 = 0u64
+            let pos: u64 = ps
+            for i: u64 in 0..a_len {
+                let target: u32 = buf_a[i]
+                pos = k4_gallop_find(postings, pos, pe, target)
+                if pos >= pe { break }
+                if postings[pos] == target {
+                    buf_b[b_len] = target
+                    b_len += 1u64
+                    pos += 1u64
+                }
+            }
+            for i: u64 in 0..b_len { buf_a[i] = buf_b[i] }
+            a_len = b_len
+        }
+        acc = k4_fold_ids(acc, buf_a, a_len)
+    }
+    for q: u64 in 0..500u64 {
+        let r: u64 = k4_mix(q + 0x517cc1b727220a95u64)
+        let s0: u64 = sp_start[r & 127u64]
+        let e0: u64 = s0 + sp_len[r & 127u64]
+        let s1: u64 = sp_start[(r >> 8) & 127u64]
+        let e1: u64 = s1 + sp_len[(r >> 8) & 127u64]
+        let ia: u64 = s0
+        let ib: u64 = s1
+        let a_len: u64 = 0u64
+        while ia < e0 && ib < e1 {
+            let va: u32 = postings[ia]
+            let vb: u32 = postings[ib]
+            if va < vb {
+                buf_a[a_len] = va
+                ia += 1u64
+            } else if va > vb {
+                buf_a[a_len] = vb
+                ib += 1u64
+            } else {
+                buf_a[a_len] = va
+                ia += 1u64
+                ib += 1u64
+            }
+            a_len += 1u64
+        }
+        while ia < e0 {
+            buf_a[a_len] = postings[ia]
+            a_len += 1u64
+            ia += 1u64
+        }
+        while ib < e1 {
+            buf_a[a_len] = postings[ib]
+            a_len += 1u64
+            ib += 1u64
+        }
+        acc = k4_fold_ids(acc, buf_a, a_len)
+    }
+    for q: u64 in 0..500u64 {
+        let r: u64 = k4_mix(q + 0x2545f4914f6cdd1du64)
+        let s0: u64 = sp_start[r & 127u64]
+        let e0: u64 = s0 + sp_len[r & 127u64]
+        let s1: u64 = sp_start[(r >> 8) & 127u64]
+        let e1: u64 = s1 + sp_len[(r >> 8) & 127u64]
+        let sx: u64 = sp_start[(r >> 16) & 127u64]
+        let ex: u64 = sx + sp_len[(r >> 16) & 127u64]
+        let a_len: u64 = 0u64
+        let pos: u64 = s1
+        for ia: u64 in s0..e0 {
+            let target: u32 = postings[ia]
+            pos = k4_gallop_find(postings, pos, e1, target)
+            if pos >= e1 { break }
+            if postings[pos] == target {
+                buf_a[a_len] = target
+                a_len += 1u64
+                pos += 1u64
+            }
+        }
+        let b_len: u64 = 0u64
+        let epos: u64 = sx
+        for i: u64 in 0..a_len {
+            let target: u32 = buf_a[i]
+            epos = k4_gallop_find(postings, epos, ex, target)
+            if !(epos < ex && postings[epos] == target) {
+                buf_b[b_len] = target
+                b_len += 1u64
+            }
+        }
+        acc = k4_fold_ids(acc, buf_b, b_len)
+    }
+    acc
+}
+
+@overflow(wrap)
+priv fn k4_damerau(
+    a_pool: view std.Vec<u8>,
+    a_start: u64,
+    a_len: u64,
+    b_pool: view std.Vec<u8>,
+    b_start: u64,
+    b_len: u64,
+    max_dist: u32,
+    mut buf: std.Vec<u32>
+) -> u32 {
+    let swap: bool = a_len < b_len
+    let la: u64 = if swap { b_len } else { a_len }
+    let lb: u64 = if swap { a_len } else { b_len }
+    let too_far: u32 = max_dist + 1u32
+    if la - lb > max_dist.to_u64() { return too_far }
+    if lb == 0u64 { return if la <= max_dist.to_u64() { la.to_u32() } else { too_far } }
+    let stride: u64 = lb + 1u64
+    let o2: u64 = 0u64
+    let o1: u64 = stride
+    let o0: u64 = stride * 2u64
+    for j: u64 in 0..stride {
+        buf[stride + j] = if j <= max_dist.to_u64() { j.to_u32() } else { too_far }
+    }
+    for i: u64 in 1..(la + 1u64) {
+        let ch_a: u8 = if swap { b_pool[b_start + i - 1u64] } else { a_pool[a_start + i - 1u64] }
+        let fc: u32 = k4_min_u32(buf[o1] + 1u32, too_far)
+        buf[o0] = fc
+        let row_min: u32 = fc
+        for j: u64 in 1..(lb + 1u64) {
+            let ch_b: u8 = if swap { a_pool[a_start + j - 1u64] } else { b_pool[b_start + j - 1u64] }
+            let del_c: u32 = k4_min_u32(buf[o1 + j] + 1u32, too_far)
+            let ins_c: u32 = k4_min_u32(buf[o0 + j - 1u64] + 1u32, too_far)
+            let diag: u32 = buf[o1 + j - 1u64]
+            let rep_c: u32 = if ch_a == ch_b { diag } else { k4_min_u32(diag + 1u32, too_far) }
+            let best: u32 = k4_min_u32(del_c, k4_min_u32(ins_c, rep_c))
+            if i > 1u64 && j > 1u64 {
+                let b_prev: u8 = if swap { a_pool[a_start + j - 2u64] } else { b_pool[b_start + j - 2u64] }
+                let a_prev: u8 = if swap { b_pool[b_start + i - 2u64] } else { a_pool[a_start + i - 2u64] }
+                if ch_a == b_prev && a_prev == ch_b {
+                    best = k4_min_u32(best, k4_min_u32(buf[o2 + j - 2u64] + 1u32, too_far))
+                }
+            }
+            buf[o0 + j] = best
+            if best < row_min { row_min = best }
+        }
+        if row_min > max_dist { return too_far }
+        let old: u64 = o2
+        o2 = o1
+        o1 = o0
+        o0 = old
+    }
+    buf[o1 + lb]
+}
+
+@overflow(wrap)
+priv fn k4_gen_deletes_2(
+    src_pool: view std.Vec<u8>,
+    src_start: u64,
+    src_len: u64,
+    mut del_pool: std.Vec<u8>,
+    mut del_spans: std.Vec<K4Span>
+) {
+    let seen: K4ByteMap = k4_bmap_new(128u64)
+    let q_start: std.Vec<u32> = []
+    let q_len: std.Vec<u32> = []
+    let q_depth: std.Vec<u32> = []
+    q_start.push(src_start.to_u32())
+    q_len.push(src_len.to_u32())
+    q_depth.push(0u32)
+    let is_root: bool = true
+    let head: u64 = 0u64
+    while head < q_start.len() {
+        let cs: u64 = q_start[head].to_u64()
+        let cl: u64 = q_len[head].to_u64()
+        let cd: u32 = q_depth[head]
+        head += 1u64
+        for pos: u64 in 0..cl {
+            let ds: u32 = del_pool.len().to_u32()
+            let dl: u64 = cl - 1u64
+            for j: u64 in 0..cl {
+                if j != pos {
+                    if is_root {
+                        del_pool.push(src_pool[cs + j])
+                    } else {
+                        del_pool.push(del_pool[cs + j])
+                    }
+                }
+            }
+            if k4_bmap_get(seen, del_pool, ds.to_u64(), dl) == K4_NONE_U32 {
+                let _ign: bool = k4_bmap_set(mut seen, del_pool, ds.to_u64(), dl, 1u32)
+                del_spans.push(K4Span { start: ds, len: dl.to_u32() })
+                if cd + 1u32 < 2u32 {
+                    q_start.push(ds)
+                    q_len.push(dl.to_u32())
+                    q_depth.push(cd + 1u32)
+                }
+            }
+        }
+        is_root = false
+    }
+}
+
+@derive(Copy)
+priv struct K4Sug {
+    wid: u32
+    dist: u32
+    freq: u64
+}
+
+priv fn k4_sug_lt(a: K4Sug, b: K4Sug, dpool: view std.Vec<u8>, dspans: view std.Vec<K4Span>) -> bool {
+    if a.dist != b.dist { return a.dist < b.dist }
+    if a.freq != b.freq { return a.freq > b.freq }
+    let sa: K4Span = dspans[a.wid.to_u64()]
+    let sb: K4Span = dspans[b.wid.to_u64()]
+    k4_lt_slice(dpool, sa.start.to_u64(), sa.len.to_u64(), dpool, sb.start.to_u64(), sb.len.to_u64())
+}
+
+@overflow(wrap)
+priv fn row_symspell_lookup() -> u64 {
+    let word_count: u64 = 500u64
+    let wpool: std.Vec<u8> = []
+    let wspans: std.Vec<K4Span> = []
+    for i: u64 in 0..word_count {
+        let r: u64 = k4_mix(i + 0xbf58476d1ce4e5b9u64)
+        let len: u64 = 5u64 + (r % 5u64)
+        let st: u32 = wpool.len().to_u32()
+        for j: u64 in 0..len {
+            wpool.push((97u64 + (k4_mix(r + j * 29u64) % 26u64)).to_u8())
+        }
+        wspans.push(K4Span { start: st, len: len.to_u32() })
+    }
+    let dict_spans: std.Vec<K4Span> = []
+    let freqs: std.Vec<u64> = []
+    let word_index: K4ByteMap = k4_bmap_new(1024u64)
+    let del_head: K4ByteMap = k4_bmap_new(32768u64)
+    let del_word: std.Vec<u32> = []
+    let del_next: std.Vec<u32> = []
+    let tmp_dpool: std.Vec<u8> = []
+    let tmp_dspans: std.Vec<K4Span> = []
+    for i: u64 in 0..word_count {
+        let sp: K4Span = wspans[i]
+        let freq: u64 = 1u64 + (k4_mix(i + 0x7f4a7c159e3779b9u64) & 1023u64)
+        let existing: u32 = k4_bmap_get(word_index, wpool, sp.start.to_u64(), sp.len.to_u64())
+        if existing != K4_NONE_U32 {
+            freqs[existing.to_u64()] += freq
+        } else {
+            let wid: u32 = dict_spans.len().to_u32()
+            dict_spans.push(sp)
+            freqs.push(freq)
+            let _ign: bool = k4_bmap_set(mut word_index, wpool, sp.start.to_u64(), sp.len.to_u64(), wid)
+            let d_from: u64 = tmp_dspans.len()
+            k4_gen_deletes_2(wpool, sp.start.to_u64(), sp.len.to_u64(), mut tmp_dpool, mut tmp_dspans)
+            let d_to: u64 = tmp_dspans.len()
+            for di: u64 in d_from..d_to {
+                let dsp: K4Span = tmp_dspans[di]
+                let head: u32 = k4_bmap_get(del_head, tmp_dpool, dsp.start.to_u64(), dsp.len.to_u64())
+                let node: u32 = del_word.len().to_u32()
+                del_word.push(wid)
+                del_next.push(head)
+                let _ign2: bool = k4_bmap_set(mut del_head, tmp_dpool, dsp.start.to_u64(), dsp.len.to_u64(), node)
+            }
+        }
+    }
+    let seen: std.Vec<bool> = std.Vec.filled<bool>(dict_spans.len(), false)
+    let touched: std.Vec<u32> = []
+    let hits: std.Vec<K4Sug> = []
+    let dp_buf: std.Vec<u32> = std.Vec.filled<u32>(195u64, 0u32)
+    let qbuf: std.Vec<u8> = std.Vec.filled<u8>(16u64, 0u8)
+    let acc: u64 = K4_FNV_INIT
+    for q: u64 in 0..200u64 {
+        let r: u64 = k4_mix(q + 0x3c6ef372fe94f82bu64)
+        let bsp: K4Span = wspans[r % word_count]
+        let bs: u64 = bsp.start.to_u64()
+        let bn: u64 = bsp.len.to_u64()
+        let mode: u64 = k4_mix(r + 1u64) % 3u64
+        let pos: u64 = k4_mix(r + 3u64) % (bn - 1u64)
+        let qlen: u64 = 0u64
+        for j: u64 in 0..bn {
+            if !(mode == 1u64 && j == pos) {
+                let ch: u8 = wpool[bs + j]
+                if mode == 0u64 && j == pos {
+                    ch = (97u64 + (k4_mix(r + 5u64) % 26u64)).to_u8()
+                } else if mode == 2u64 && j == pos {
+                    ch = wpool[bs + pos + 1u64]
+                } else if mode == 2u64 && j == pos + 1u64 {
+                    ch = wpool[bs + pos]
+                }
+                qbuf[qlen] = ch
+                qlen += 1u64
+            }
+        }
+        if (k4_mix(r + 11u64) & 1u64) != 0u64 {
+            let pos2: u64 = k4_mix(r + 13u64) % qlen
+            qbuf[pos2] = (97u64 + (k4_mix(r + 19u64) % 26u64)).to_u8()
+        }
+        let q_dpool: std.Vec<u8> = []
+        let q_dspans: std.Vec<K4Span> = []
+        k4_gen_deletes_2(qbuf, 0u64, qlen, mut q_dpool, mut q_dspans)
+        while touched.len() > 0u64 { let _u: u32 = touched.pop() ?? 0u32 }
+        while hits.len() > 0u64 { let _s: K4Sug = hits.pop() ?? K4Sug { wid: 0u32, dist: 0u32, freq: 0u64 } }
+        let total_keys: u64 = 1u64 + q_dspans.len()
+        for ki: u64 in 0..total_keys {
+            let eid: u32 = K4_NONE_U32
+            let head: u32 = K4_NONE_U32
+            if ki == 0u64 {
+                eid = k4_bmap_get(word_index, qbuf, 0u64, qlen)
+                head = k4_bmap_get(del_head, qbuf, 0u64, qlen)
+            } else {
+                let dsp: K4Span = q_dspans[ki - 1u64]
+                eid = k4_bmap_get(word_index, q_dpool, dsp.start.to_u64(), dsp.len.to_u64())
+                head = k4_bmap_get(del_head, q_dpool, dsp.start.to_u64(), dsp.len.to_u64())
+            }
+            if eid != K4_NONE_U32 && !seen[eid.to_u64()] {
+                seen[eid.to_u64()] = true
+                touched.push(eid)
+                let wsp: K4Span = dict_spans[eid.to_u64()]
+                let dist: u32 = k4_damerau(qbuf, 0u64, qlen, wpool, wsp.start.to_u64(), wsp.len.to_u64(), 2u32, mut dp_buf)
+                if dist <= 2u32 {
+                    hits.push(K4Sug { wid: eid, dist, freq: freqs[eid.to_u64()] })
+                }
+            }
+            let node: u32 = head
+            while node != K4_NONE_U32 {
+                let wid: u32 = del_word[node.to_u64()]
+                if !seen[wid.to_u64()] {
+                    seen[wid.to_u64()] = true
+                    touched.push(wid)
+                    let wsp: K4Span = dict_spans[wid.to_u64()]
+                    let dist: u32 = k4_damerau(qbuf, 0u64, qlen, wpool, wsp.start.to_u64(), wsp.len.to_u64(), 2u32, mut dp_buf)
+                    if dist <= 2u32 {
+                        hits.push(K4Sug { wid, dist, freq: freqs[wid.to_u64()] })
+                    }
+                }
+                node = del_next[node.to_u64()]
+            }
+        }
+        for ti: u64 in 0..touched.len() { seen[touched[ti].to_u64()] = false }
+        let hn: u64 = hits.len()
+        for i: u64 in 1..hn {
+            let cur: K4Sug = hits[i]
+            let j: u64 = i
+            while j > 0u64 && k4_sug_lt(cur, hits[j - 1u64], wpool, dict_spans) {
+                hits[j] = hits[j - 1u64]
+                j -= 1u64
+            }
+            hits[j] = cur
+        }
+        let take: u64 = k4_min_u64(hn, 5u64)
+        let d_sum: u64 = 0u64
+        let f_sum: u64 = 0u64
+        let b_sum: u64 = 0u64
+        for hi: u64 in 0..take {
+            let s: K4Sug = hits[hi]
+            let wsp: K4Span = dict_spans[s.wid.to_u64()]
+            d_sum = d_sum + s.dist.to_u64()
+            f_sum = f_sum + s.freq
+            b_sum = b_sum + (if wsp.len > 0u32 { wpool[wsp.start.to_u64()].to_u64() } else { 0u64 })
+        }
+        acc = k4_fold(acc, take)
+        acc = k4_fold(acc, d_sum)
+        acc = k4_fold(acc, f_sum)
+        acc = k4_fold(acc, b_sum)
+    }
+    acc
+}
+
+@overflow(wrap)
+priv fn k4_myers(
+    a_pool: view std.Vec<u8>,
+    a_start: u64,
+    a_len: u64,
+    b_pool: view std.Vec<u8>,
+    b_start: u64,
+    b_len: u64,
+    mut peq: std.Vec<u64>
+) -> u32 {
+    let swap: bool = a_len > b_len
+    let plen: u64 = if swap { b_len } else { a_len }
+    let tlen: u64 = if swap { a_len } else { b_len }
+    if plen == 0u64 { return tlen.to_u32() }
+    for i: u64 in 0..256u64 { peq[i] = 0u64 }
+    for i: u64 in 0..plen {
+        let ch: u64 = if swap { b_pool[b_start + i].to_u64() } else { a_pool[a_start + i].to_u64() }
+        peq[ch] = peq[ch] | (1u64 << i)
+    }
+    let last_bit: u64 = 1u64 << (plen - 1u64)
+    let pv: u64 = K4_U64_MAX
+    let mv: u64 = 0u64
+    let score: u32 = plen.to_u32()
+    for j: u64 in 0..tlen {
+        let ch: u64 = if swap { a_pool[a_start + j].to_u64() } else { b_pool[b_start + j].to_u64() }
+        let eq: u64 = peq[ch]
+        let xv: u64 = eq | mv
+        let eq_pv: u64 = eq & pv
+        let xh: u64 = ((eq_pv + pv) ^ pv) | eq
+        let ph: u64 = mv | ((xh | pv) ^ K4_U64_MAX)
+        let mh: u64 = pv & xh
+        if (ph & last_bit) != 0u64 { score += 1u32 }
+        if (mh & last_bit) != 0u64 { score -= 1u32 }
+        let ph_s: u64 = (ph << 1) | 1u64
+        let mh_s: u64 = mh << 1
+        pv = mh_s | ((xv | ph_s) ^ K4_U64_MAX)
+        mv = ph_s & xv
+    }
+    score
+}
+
+@derive(Copy)
+priv struct K4FHit {
+    eid: u32
+    dist: u32
+}
+
+priv fn k4_fhit_lt(a: K4FHit, b: K4FHit, kpool: view std.Vec<u8>, kspans: view std.Vec<K4Span>) -> bool {
+    if a.dist != b.dist { return a.dist < b.dist }
+    let sa: K4Span = kspans[a.eid.to_u64()]
+    let sb: K4Span = kspans[b.eid.to_u64()]
+    k4_lt_slice(kpool, sa.start.to_u64(), sa.len.to_u64(), kpool, sb.start.to_u64(), sb.len.to_u64())
+}
+
+@overflow(wrap)
+priv fn k4_mutate_fuzzy(kpool: view std.Vec<u8>, bsp: K4Span, seed: u64, mut qbuf: std.Vec<u8>) -> u64 {
+    let bs: u64 = bsp.start.to_u64()
+    let bn: u64 = bsp.len.to_u64()
+    let mode: u64 = k4_mix(seed + 1u64) % 3u64
+    let pos: u64 = k4_mix(seed + 3u64) % bn
+    let qlen: u64 = 0u64
+    for j: u64 in 0..bn {
+        if !(mode == 1u64 && j == pos) {
+            let ch: u8 = if mode == 0u64 && j == pos {
+                (97u64 + (k4_mix(seed + 7u64) % 26u64)).to_u8()
+            } else {
+                kpool[bs + j]
+            }
+            qbuf[qlen] = ch
+            qlen += 1u64
+        }
+    }
+    if (k4_mix(seed + 11u64) & 1u64) != 0u64 {
+        let pos2: u64 = k4_mix(seed + 13u64) % qlen
+        qbuf[pos2] = (97u64 + (k4_mix(seed + 17u64) % 26u64)).to_u8()
+    }
+    qlen
+}
+
+@overflow(wrap)
+priv fn row_fuzzy_map_myers() -> u64 {
+    let key_count: u64 = 500u64
+    let kpool: std.Vec<u8> = []
+    let kspans: std.Vec<K4Span> = []
+    for i: u64 in 0..key_count {
+        let r: u64 = k4_mix(i + 0xbf58476d1ce4e5b9u64)
+        let len: u64 = 5u64 + (r % 8u64)
+        let st: u32 = kpool.len().to_u32()
+        for j: u64 in 0..len {
+            kpool.push((97u64 + (k4_mix(r + j * 23u64) % 26u64)).to_u8())
+        }
+        kspans.push(K4Span { start: st, len: len.to_u32() })
+    }
+    let fm_spans: std.Vec<K4Span> = []
+    let fm_vals: std.Vec<u64> = []
+    let exact: K4ByteMap = k4_bmap_new(1024u64)
+    let gram_head: K4U32Map = k4_umap_new(8192u64)
+    let gram_entry: std.Vec<u32> = []
+    let gram_next: std.Vec<u32> = []
+    let local_grams: std.Vec<u32> = std.Vec.filled<u32>(16u64, 0u32)
+    let acc: u64 = K4_FNV_INIT
+    for i: u64 in 0..key_count {
+        let sp: K4Span = kspans[i]
+        let val: u64 = k4_mix(i + 0x94d049bb133111ebu64)
+        let existing: u32 = k4_bmap_get(exact, kpool, sp.start.to_u64(), sp.len.to_u64())
+        if existing != K4_NONE_U32 {
+            fm_vals[existing.to_u64()] = val
+            acc = k4_fold(acc, 1u64)
+        } else {
+            let eid: u32 = fm_spans.len().to_u32()
+            fm_spans.push(sp)
+            fm_vals.push(val)
+            let _ign: bool = k4_bmap_set(mut exact, kpool, sp.start.to_u64(), sp.len.to_u64(), eid)
+            let ng: u64 = 0u64
+            let kl: u64 = sp.len.to_u64()
+            let ks: u64 = sp.start.to_u64()
+            if kl >= 3u64 {
+                for j: u64 in 0..(kl - 2u64) {
+                    let g: u32 = (kpool[ks + j].to_u32() << 16) | (kpool[ks + j + 1u64].to_u32() << 8) | kpool[ks + j + 2u64].to_u32()
+                    let dup: bool = false
+                    for pi: u64 in 0..ng {
+                        if local_grams[pi] == g {
+                            dup = true
+                            break
+                        }
+                    }
+                    if !dup {
+                        local_grams[ng] = g
+                        ng += 1u64
+                        let head: u32 = k4_umap_get(gram_head, g)
+                        let node: u32 = gram_entry.len().to_u32()
+                        gram_entry.push(eid)
+                        gram_next.push(head)
+                        k4_umap_set(mut gram_head, g, node)
+                    }
+                }
+            }
+            acc = k4_fold(acc, 0u64)
+        }
+    }
+    let seen: std.Vec<bool> = std.Vec.filled<bool>(fm_spans.len(), false)
+    let touched: std.Vec<u32> = []
+    let hits: std.Vec<K4FHit> = []
+    let peq: std.Vec<u64> = std.Vec.filled<u64>(256u64, 0u64)
+    let qbuf: std.Vec<u8> = std.Vec.filled<u8>(16u64, 0u8)
+    for q: u64 in 0..400u64 {
+        let r: u64 = k4_mix(q + 0x517cc1b727220a95u64)
+        let qlen: u64 = k4_mutate_fuzzy(kpool, kspans[r % key_count], r, mut qbuf)
+        let scan_all: bool = qlen < 3u64 || 2u64 > (qlen - 3u64) / 3u64
+        while hits.len() > 0u64 { let _h: K4FHit = hits.pop() ?? K4FHit { eid: 0u32, dist: 0u32 } }
+        if scan_all {
+            for i: u64 in 0..fm_spans.len() {
+                let sp: K4Span = fm_spans[i]
+                let d: u32 = k4_myers(qbuf, 0u64, qlen, kpool, sp.start.to_u64(), sp.len.to_u64(), mut peq)
+                if d <= 2u32 { hits.push(K4FHit { eid: i.to_u32(), dist: d }) }
+            }
+        } else {
+            while touched.len() > 0u64 { let _u: u32 = touched.pop() ?? 0u32 }
+            let eid0: u32 = k4_bmap_get(exact, qbuf, 0u64, qlen)
+            if eid0 != K4_NONE_U32 {
+                seen[eid0.to_u64()] = true
+                touched.push(eid0)
+                hits.push(K4FHit { eid: eid0, dist: 0u32 })
+            }
+            for j: u64 in 0..(qlen - 2u64) {
+                let g: u32 = (qbuf[j].to_u32() << 16) | (qbuf[j + 1u64].to_u32() << 8) | qbuf[j + 2u64].to_u32()
+                let node: u32 = k4_umap_get(gram_head, g)
+                while node != K4_NONE_U32 {
+                    let eid: u32 = gram_entry[node.to_u64()]
+                    if !seen[eid.to_u64()] {
+                        seen[eid.to_u64()] = true
+                        touched.push(eid)
+                        let sp: K4Span = fm_spans[eid.to_u64()]
+                        let d: u32 = k4_myers(qbuf, 0u64, qlen, kpool, sp.start.to_u64(), sp.len.to_u64(), mut peq)
+                        if d <= 2u32 { hits.push(K4FHit { eid, dist: d }) }
+                    }
+                    node = gram_next[node.to_u64()]
+                }
+            }
+            for ti: u64 in 0..touched.len() { seen[touched[ti].to_u64()] = false }
+        }
+        let hn: u64 = hits.len()
+        for i: u64 in 1..hn {
+            let cur: K4FHit = hits[i]
+            let j: u64 = i
+            while j > 0u64 && k4_fhit_lt(cur, hits[j - 1u64], kpool, fm_spans) {
+                hits[j] = hits[j - 1u64]
+                j -= 1u64
+            }
+            hits[j] = cur
+        }
+        let take: u64 = k4_min_u64(hn, 3u64)
+        let d_sum: u64 = 0u64
+        let v_sum: u64 = 0u64
+        for hi: u64 in 0..take {
+            let h: K4FHit = hits[hi]
+            d_sum = d_sum + h.dist.to_u64()
+            v_sum = v_sum + fm_vals[h.eid.to_u64()]
+        }
+        acc = k4_fold(acc, take)
+        acc = k4_fold(acc, d_sum)
+        acc = k4_fold(acc, v_sum)
+    }
+    for q: u64 in 0..200u64 {
+        let r: u64 = k4_mix(q + 0x2545f4914f6cdd1du64)
+        let bsp: K4Span = kspans[r % key_count]
+        let found: u32 = K4_NONE_U32
+        if (q & 1u64) == 0u64 {
+            found = k4_bmap_get(exact, kpool, bsp.start.to_u64(), bsp.len.to_u64())
+        } else {
+            let qlen: u64 = k4_mutate_fuzzy(kpool, bsp, r, mut qbuf)
+            found = k4_bmap_get(exact, qbuf, 0u64, qlen)
+        }
+        acc = k4_fold(acc, if found != K4_NONE_U32 { fm_vals[found.to_u64()] } else { 0u64 })
+    }
+    acc
+}
+
+@derive(Copy)
+priv struct K4Interval {
+    lo: f64
+    hi: f64
+    orig: u32
+}
+
+priv fn k4_iv_lt(a: K4Interval, b: K4Interval) -> bool {
+    if a.lo != b.lo { return a.lo < b.lo }
+    if a.hi != b.hi { return a.hi < b.hi }
+    a.orig < b.orig
+}
+
+priv fn k4_iv_sift(mut arr: std.Vec<K4Interval>, start: u64, end: u64) {
+    let root: u64 = start
+    while root * 2u64 + 1u64 < end {
+        let child: u64 = root * 2u64 + 1u64
+        let best: u64 = root
+        if k4_iv_lt(arr[best], arr[child]) { best = child }
+        if child + 1u64 < end && k4_iv_lt(arr[best], arr[child + 1u64]) { best = child + 1u64 }
+        if best == root { return }
+        let tmp: K4Interval = arr[root]
+        arr[root] = arr[best]
+        arr[best] = tmp
+        root = best
+    }
+}
+
+priv fn k4_sort_intervals(mut arr: std.Vec<K4Interval>) {
+    let n: u64 = arr.len()
+    if n < 2u64 { return }
+    let s: u64 = n / 2u64
+    while s > 0u64 {
+        s -= 1u64
+        k4_iv_sift(mut arr, s, n)
+    }
+    let end: u64 = n
+    while end > 1u64 {
+        end -= 1u64
+        let tmp: K4Interval = arr[0]
+        arr[0] = arr[end]
+        arr[end] = tmp
+        k4_iv_sift(mut arr, 0u64, end)
+    }
+}
+
+@derive(Copy)
+priv struct K4RangeFrame {
+    lo: u64
+    hi: u64
+    parent: u32
+    is_left: bool
+}
+
+@overflow(wrap)
+priv fn row_interval_tree_stab() -> u64 {
+    let n: u64 = 4096u64
+    let items: std.Vec<K4Interval> = []
+    for i: u64 in 0..n {
+        let r: u64 = k4_mix(i + 0x9e3779b97f4a7c15u64)
+        let lo: f64 = (r & 16383u64).to_f64()
+        let hi: f64 = lo + ((r >> 16) & 511u64).to_f64()
+        items.push(K4Interval { lo, hi, orig: i.to_u32() })
+    }
+    k4_sort_intervals(mut items)
+    let lows: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let highs: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let max_highs: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let origs: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let lefts: std.Vec<u32> = std.Vec.filled<u32>(n, K4_NONE_U32)
+    let rights: std.Vec<u32> = std.Vec.filled<u32>(n, K4_NONE_U32)
+    for i: u64 in 0..n {
+        lows[i] = items[i].lo
+        highs[i] = items[i].hi
+        max_highs[i] = items[i].hi
+        origs[i] = items[i].orig
+    }
+    let bstack: std.Vec<K4RangeFrame> = []
+    bstack.push(K4RangeFrame { lo: 0u64, hi: n, parent: K4_NONE_U32, is_left: false })
+    let order: std.Vec<u32> = []
+    let root: u32 = K4_NONE_U32
+    while bstack.len() > 0u64 {
+        let fr: K4RangeFrame = bstack.pop() ?? K4RangeFrame { lo: 0u64, hi: 0u64, parent: K4_NONE_U32, is_left: false }
+        if fr.lo < fr.hi {
+            let mid: u64 = fr.lo + ((fr.hi - fr.lo) >> 1)
+            let mu: u32 = mid.to_u32()
+            if fr.parent == K4_NONE_U32 {
+                root = mu
+            } else if fr.is_left {
+                lefts[fr.parent.to_u64()] = mu
+            } else {
+                rights[fr.parent.to_u64()] = mu
+            }
+            order.push(mu)
+            bstack.push(K4RangeFrame { lo: mid + 1u64, hi: fr.hi, parent: mu, is_left: false })
+            bstack.push(K4RangeFrame { lo: fr.lo, hi: mid, parent: mu, is_left: true })
+        }
+    }
+    let oi: u64 = order.len()
+    while oi > 0u64 {
+        oi -= 1u64
+        let node: u64 = order[oi].to_u64()
+        let mh: f64 = highs[node]
+        let l: u32 = lefts[node]
+        let rn: u32 = rights[node]
+        if l != K4_NONE_U32 && max_highs[l.to_u64()] > mh { mh = max_highs[l.to_u64()] }
+        if rn != K4_NONE_U32 && max_highs[rn.to_u64()] > mh { mh = max_highs[rn.to_u64()] }
+        max_highs[node] = mh
+    }
+    let qstack: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let acc: u64 = K4_FNV_INIT
+    for q: u64 in 0..5000u64 {
+        let pt: f64 = (k4_mix(q + 0x517cc1b727220a95u64) & 16383u64).to_f64()
+        let count: u64 = 0u64
+        let xr: u64 = 0u64
+        let top: u64 = 1u64
+        qstack[0] = root
+        while top > 0u64 {
+            top -= 1u64
+            let ni: u64 = qstack[top].to_u64()
+            if max_highs[ni] >= pt {
+                if lows[ni] <= pt && pt <= highs[ni] {
+                    count += 1u64
+                    xr = xr ^ origs[ni].to_u64()
+                }
+                let l: u32 = lefts[ni]
+                let rn: u32 = rights[ni]
+                if rn != K4_NONE_U32 && lows[ni] <= pt {
+                    qstack[top] = rn
+                    top += 1u64
+                }
+                if l != K4_NONE_U32 && max_highs[l.to_u64()] >= pt {
+                    qstack[top] = l
+                    top += 1u64
+                }
+            }
+        }
+        acc = k4_fold(k4_fold(acc, count), xr)
+    }
+    for q: u64 in 0..2000u64 {
+        let r: u64 = k4_mix(q + 0x2545f4914f6cdd1du64)
+        let q_lo: f64 = (r & 16383u64).to_f64()
+        let q_hi: f64 = q_lo + (1u64 + ((r >> 16) & 63u64)).to_f64()
+        let count: u64 = 0u64
+        let xr: u64 = 0u64
+        let top: u64 = 1u64
+        qstack[0] = root
+        while top > 0u64 {
+            top -= 1u64
+            let ni: u64 = qstack[top].to_u64()
+            if max_highs[ni] >= q_lo {
+                if lows[ni] <= q_hi && highs[ni] >= q_lo {
+                    count += 1u64
+                    xr = xr ^ origs[ni].to_u64()
+                }
+                let l: u32 = lefts[ni]
+                let rn: u32 = rights[ni]
+                if rn != K4_NONE_U32 && lows[ni] <= q_hi {
+                    qstack[top] = rn
+                    top += 1u64
+                }
+                if l != K4_NONE_U32 && max_highs[l.to_u64()] >= q_lo {
+                    qstack[top] = l
+                    top += 1u64
+                }
+            }
+        }
+        acc = k4_fold(k4_fold(acc, count), xr)
+    }
+    acc
+}
+
+@overflow(wrap)
+priv fn k4_quickselect_2d(
+    mut indices: std.Vec<u32>,
+    xs: view std.Vec<f64>,
+    ys: view std.Vec<f64>,
+    lo0: u64,
+    hi0: u64,
+    target: u64,
+    axis: u8
+) {
+    let lo: u64 = lo0
+    let hi: u64 = hi0
+    while lo < hi {
+        let mid: u64 = lo + ((hi - lo) >> 1)
+        let piv: f64 = if axis == 0u8 { xs[indices[mid].to_u64()] } else { ys[indices[mid].to_u64()] }
+        let tm: u32 = indices[mid]
+        indices[mid] = indices[hi]
+        indices[hi] = tm
+        let store: u64 = lo
+        for i: u64 in lo..hi {
+            let v: f64 = if axis == 0u8 { xs[indices[i].to_u64()] } else { ys[indices[i].to_u64()] }
+            if v < piv {
+                let ts: u32 = indices[store]
+                indices[store] = indices[i]
+                indices[i] = ts
+                store += 1u64
+            }
+        }
+        let ts2: u32 = indices[store]
+        indices[store] = indices[hi]
+        indices[hi] = ts2
+        if store == target { return }
+        if store < target {
+            lo = store + 1u64
+        } else {
+            if store == 0u64 { return }
+            hi = store - 1u64
+        }
+    }
+}
+
+@inline
+priv fn k4_earlier(ad: f64, ao: u32, bd: f64, bo: u32) -> bool {
+    ad < bd || (ad == bd && ao < bo)
+}
+
+@derive(Copy)
+priv struct K4KdBFrame {
+    lo: u64
+    hi: u64
+    depth: u32
+    parent: u32
+    is_left: bool
+}
+
+@overflow(wrap)
+priv fn row_kd_tree_knn() -> u64 {
+    let n: u64 = 4096u64
+    let raw_x: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let raw_y: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let indices: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    for i: u64 in 0..n {
+        let r: u64 = k4_mix(i + 0x9e3779b97f4a7c15u64)
+        raw_x[i] = (r & 4095u64).to_f64()
+        raw_y[i] = ((r >> 12) & 4095u64).to_f64()
+        indices[i] = i.to_u32()
+    }
+    let t_x: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let t_y: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let t_orig: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let t_axis: std.Vec<u8> = std.Vec.filled<u8>(n, 0u8)
+    let t_left: std.Vec<u32> = std.Vec.filled<u32>(n, K4_NONE_U32)
+    let t_right: std.Vec<u32> = std.Vec.filled<u32>(n, K4_NONE_U32)
+    let bstack: std.Vec<K4KdBFrame> = []
+    bstack.push(K4KdBFrame { lo: 0u64, hi: n, depth: 0u32, parent: K4_NONE_U32, is_left: false })
+    let root: u32 = K4_NONE_U32
+    let nc: u32 = 0u32
+    while bstack.len() > 0u64 {
+        let fr: K4KdBFrame = bstack.pop() ?? K4KdBFrame { lo: 0u64, hi: 0u64, depth: 0u32, parent: K4_NONE_U32, is_left: false }
+        if fr.lo < fr.hi {
+            let axis: u8 = (fr.depth & 1u32).to_u8()
+            let mid: u64 = fr.lo + ((fr.hi - fr.lo) >> 1)
+            k4_quickselect_2d(mut indices, raw_x, raw_y, fr.lo, fr.hi - 1u64, mid, axis)
+            let orig: u32 = indices[mid]
+            let nid: u32 = nc
+            nc += 1u32
+            let nu: u64 = nid.to_u64()
+            t_x[nu] = raw_x[orig.to_u64()]
+            t_y[nu] = raw_y[orig.to_u64()]
+            t_orig[nu] = orig
+            t_axis[nu] = axis
+            if fr.parent == K4_NONE_U32 {
+                root = nid
+            } else if fr.is_left {
+                t_left[fr.parent.to_u64()] = nid
+            } else {
+                t_right[fr.parent.to_u64()] = nid
+            }
+            if mid + 1u64 < fr.hi {
+                bstack.push(K4KdBFrame { lo: mid + 1u64, hi: fr.hi, depth: fr.depth + 1u32, parent: nid, is_left: false })
+            }
+            if fr.lo < mid {
+                bstack.push(K4KdBFrame { lo: fr.lo, hi: mid, depth: fr.depth + 1u32, parent: nid, is_left: true })
+            }
+        }
+    }
+    let st_node: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let st_min: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let top_d: std.Vec<f64> = std.Vec.filled<f64>(5u64, 0.0)
+    let top_o: std.Vec<u32> = std.Vec.filled<u32>(5u64, 0u32)
+    let acc: u64 = K4_FNV_INIT
+    for q: u64 in 0..2000u64 {
+        let r: u64 = k4_mix(q + 0x517cc1b727220a95u64)
+        let qx: f64 = (r & 4095u64).to_f64()
+        let qy: f64 = ((r >> 12) & 4095u64).to_f64()
+        let best_d: f64 = K4_F64_MAX
+        let best_o: u32 = K4_NONE_U32
+        let top: u64 = 1u64
+        st_node[0] = root
+        st_min[0] = 0.0
+        while top > 0u64 {
+            top -= 1u64
+            let nid: u64 = st_node[top].to_u64()
+            let min_sq: f64 = st_min[top]
+            if best_o == K4_NONE_U32 || min_sq <= best_d {
+                let dx: f64 = qx - t_x[nid]
+                let dy: f64 = qy - t_y[nid]
+                let d_sq: f64 = dx * dx + dy * dy
+                let orig: u32 = t_orig[nid]
+                if best_o == K4_NONE_U32 || k4_earlier(d_sq, orig, best_d, best_o) {
+                    best_d = d_sq
+                    best_o = orig
+                }
+                let diff: f64 = if t_axis[nid] == 0u8 { dx } else { dy }
+                let plane_sq: f64 = diff * diff
+                let near_c: u32 = if diff <= 0.0 { t_left[nid] } else { t_right[nid] }
+                let far_c: u32 = if diff <= 0.0 { t_right[nid] } else { t_left[nid] }
+                if far_c != K4_NONE_U32 && plane_sq <= best_d {
+                    st_node[top] = far_c
+                    st_min[top] = plane_sq
+                    top += 1u64
+                }
+                if near_c != K4_NONE_U32 {
+                    st_node[top] = near_c
+                    st_min[top] = 0.0
+                    top += 1u64
+                }
+            }
+        }
+        acc = k4_fold(k4_fold(acc, best_o.to_u64()), k4_round_u64(best_d))
+    }
+    for q: u64 in 0..500u64 {
+        let r: u64 = k4_mix(q + 0x2545f4914f6cdd1du64)
+        let qx: f64 = (r & 4095u64).to_f64()
+        let qy: f64 = ((r >> 12) & 4095u64).to_f64()
+        let top_len: u64 = 0u64
+        let top: u64 = 1u64
+        st_node[0] = root
+        st_min[0] = 0.0
+        while top > 0u64 {
+            top -= 1u64
+            let nid: u64 = st_node[top].to_u64()
+            let min_sq: f64 = st_min[top]
+            if top_len < 5u64 || min_sq <= top_d[4] {
+                let dx: f64 = qx - t_x[nid]
+                let dy: f64 = qy - t_y[nid]
+                let d_sq: f64 = dx * dx + dy * dy
+                let orig: u32 = t_orig[nid]
+                if top_len < 5u64 || k4_earlier(d_sq, orig, top_d[4], top_o[4]) {
+                    let pos: u64 = if top_len < 5u64 { top_len } else { 4u64 }
+                    if top_len < 5u64 { top_len += 1u64 }
+                    top_d[pos] = d_sq
+                    top_o[pos] = orig
+                    while pos > 0u64 && k4_earlier(top_d[pos], top_o[pos], top_d[pos - 1u64], top_o[pos - 1u64]) {
+                        let td: f64 = top_d[pos]
+                        top_d[pos] = top_d[pos - 1u64]
+                        top_d[pos - 1u64] = td
+                        let to: u32 = top_o[pos]
+                        top_o[pos] = top_o[pos - 1u64]
+                        top_o[pos - 1u64] = to
+                        pos -= 1u64
+                    }
+                }
+                let diff: f64 = if t_axis[nid] == 0u8 { dx } else { dy }
+                let plane_sq: f64 = diff * diff
+                let near_c: u32 = if diff <= 0.0 { t_left[nid] } else { t_right[nid] }
+                let far_c: u32 = if diff <= 0.0 { t_right[nid] } else { t_left[nid] }
+                if far_c != K4_NONE_U32 && (top_len < 5u64 || plane_sq <= top_d[4]) {
+                    st_node[top] = far_c
+                    st_min[top] = plane_sq
+                    top += 1u64
+                }
+                if near_c != K4_NONE_U32 {
+                    st_node[top] = near_c
+                    st_min[top] = 0.0
+                    top += 1u64
+                }
+            }
+        }
+        for j: u64 in 0..top_len {
+            acc = k4_fold(k4_fold(acc, top_o[j].to_u64()), k4_round_u64(top_d[j]))
+        }
+    }
+    let rad_sq: f64 = 128.0 * 128.0
+    for q: u64 in 0..500u64 {
+        let r: u64 = k4_mix(q + 0x3c6ef372fe94f82bu64)
+        let qx: f64 = (r & 4095u64).to_f64()
+        let qy: f64 = ((r >> 12) & 4095u64).to_f64()
+        let count: u64 = 0u64
+        let xr: u64 = 0u64
+        let top: u64 = 1u64
+        st_node[0] = root
+        while top > 0u64 {
+            top -= 1u64
+            let nid: u64 = st_node[top].to_u64()
+            let dx: f64 = qx - t_x[nid]
+            let dy: f64 = qy - t_y[nid]
+            if dx * dx + dy * dy <= rad_sq {
+                count += 1u64
+                xr = xr ^ t_orig[nid].to_u64()
+            }
+            let diff: f64 = if t_axis[nid] == 0u8 { dx } else { dy }
+            let near_c: u32 = if diff <= 0.0 { t_left[nid] } else { t_right[nid] }
+            let far_c: u32 = if diff <= 0.0 { t_right[nid] } else { t_left[nid] }
+            if far_c != K4_NONE_U32 && diff * diff <= rad_sq {
+                st_node[top] = far_c
+                top += 1u64
+            }
+            if near_c != K4_NONE_U32 {
+                st_node[top] = near_c
+                top += 1u64
+            }
+        }
+        acc = k4_fold(k4_fold(acc, count), xr)
+    }
+    acc
+}
+
+@inline
+@overflow(wrap)
+priv fn k4_cluster_hash(idx: u64, seed: u64) -> u64 {
+    let base: u64 = k4_mix((idx & 15u64) + 0x9e3779b97f4a7c15u64)
+    let r: u64 = k4_mix(idx + seed)
+    let f0: u64 = 1u64 << (r & 63u64)
+    let f1: u64 = 1u64 << ((r >> 8) & 63u64)
+    let f2: u64 = 1u64 << ((r >> 16) & 63u64)
+    let f3: u64 = 1u64 << ((r >> 24) & 63u64)
+    base ^ f0 ^ f1 ^ f2 ^ f3
+}
+
+@overflow(wrap)
+priv fn row_bk_tree_hamming() -> u64 {
+    let n: u64 = 2048u64
+    let keys: std.Vec<u64> = std.Vec.filled<u64>(n, 0u64)
+    let vals: std.Vec<u64> = std.Vec.filled<u64>(n, 0u64)
+    let first_edge: std.Vec<u32> = std.Vec.filled<u32>(n, K4_NONE_U32)
+    let edge_dist: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let edge_child: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let edge_next: std.Vec<u32> = std.Vec.filled<u32>(n, K4_NONE_U32)
+    let nc: u32 = 0u32
+    let ec: u32 = 0u32
+    let acc: u64 = K4_FNV_INIT
+    for i: u64 in 0..n {
+        let key: u64 = k4_cluster_hash(i, 0x1122334455667788u64)
+        if nc == 0u32 {
+            keys[0] = key
+            vals[0] = i
+            first_edge[0] = K4_NONE_U32
+            nc = 1u32
+            acc = k4_fold(acc, 0u64)
+        } else {
+            let cur: u64 = 0u64
+            let updated: bool = false
+            while true {
+                let d: u32 = k4_popcount_u64(key ^ keys[cur]).to_u32()
+                if d == 0u32 {
+                    vals[cur] = i
+                    updated = true
+                    break
+                }
+                let e: u32 = first_edge[cur]
+                let found: u32 = K4_NONE_U32
+                while e != K4_NONE_U32 {
+                    if edge_dist[e.to_u64()] == d {
+                        found = edge_child[e.to_u64()]
+                        break
+                    }
+                    e = edge_next[e.to_u64()]
+                }
+                if found != K4_NONE_U32 {
+                    cur = found.to_u64()
+                } else {
+                    let nid: u32 = nc
+                    nc += 1u32
+                    keys[nid.to_u64()] = key
+                    vals[nid.to_u64()] = i
+                    first_edge[nid.to_u64()] = K4_NONE_U32
+                    let eid: u32 = ec
+                    ec += 1u32
+                    edge_dist[eid.to_u64()] = d
+                    edge_child[eid.to_u64()] = nid
+                    edge_next[eid.to_u64()] = first_edge[cur]
+                    first_edge[cur] = eid
+                    break
+                }
+            }
+            acc = k4_fold(acc, if updated { 1u64 } else { 0u64 })
+        }
+    }
+    let stack: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    for q: u64 in 0..1000u64 {
+        let query: u64 = k4_cluster_hash(q, 0x7766554433221100u64)
+        let count: u64 = 0u64
+        let xr: u64 = 0u64
+        let top: u64 = 1u64
+        stack[0] = 0u32
+        while top > 0u64 {
+            top -= 1u64
+            let ni: u64 = stack[top].to_u64()
+            let d: u32 = k4_popcount_u64(query ^ keys[ni]).to_u32()
+            if d <= 8u32 {
+                count += 1u64
+                xr = xr ^ (d.to_u64() ^ vals[ni])
+            }
+            let lo: u32 = if d > 8u32 { d - 8u32 } else { 0u32 }
+            let hi: u32 = d + 8u32
+            let e: u32 = first_edge[ni]
+            while e != K4_NONE_U32 {
+                let ed: u32 = edge_dist[e.to_u64()]
+                if ed >= lo && ed <= hi {
+                    stack[top] = edge_child[e.to_u64()]
+                    top += 1u64
+                }
+                e = edge_next[e.to_u64()]
+            }
+        }
+        acc = k4_fold(k4_fold(acc, count), xr)
+    }
+    acc
+}
+
+@inline
+priv fn k4_l1_dist4(coords: view std.Vec<f64>, idx: u64, q0: f64, q1: f64, q2: f64, q3: f64) -> f64 {
+    let b: u64 = idx * 4u64
+    k4_abs_f64(coords[b] - q0) + k4_abs_f64(coords[b + 1u64] - q1) + k4_abs_f64(coords[b + 2u64] - q2) + k4_abs_f64(coords[b + 3u64] - q3)
+}
+
+@overflow(wrap)
+priv fn k4_quickselect_vp(
+    mut indices: std.Vec<u32>,
+    mut dists: std.Vec<f64>,
+    lo0: u64,
+    hi0: u64,
+    target: u64
+) {
+    let lo: u64 = lo0
+    let hi: u64 = hi0
+    while lo < hi {
+        let mid: u64 = lo + ((hi - lo) >> 1)
+        let piv: f64 = dists[mid]
+        let ti: u32 = indices[mid]
+        indices[mid] = indices[hi]
+        indices[hi] = ti
+        let td: f64 = dists[mid]
+        dists[mid] = dists[hi]
+        dists[hi] = td
+        let store: u64 = lo
+        for i: u64 in lo..hi {
+            if dists[i] < piv {
+                let si: u32 = indices[store]
+                indices[store] = indices[i]
+                indices[i] = si
+                let sd: f64 = dists[store]
+                dists[store] = dists[i]
+                dists[i] = sd
+                store += 1u64
+            }
+        }
+        let si2: u32 = indices[store]
+        indices[store] = indices[hi]
+        indices[hi] = si2
+        let sd2: f64 = dists[store]
+        dists[store] = dists[hi]
+        dists[hi] = sd2
+        if store == target { return }
+        if store < target {
+            lo = store + 1u64
+        } else {
+            if store == 0u64 { return }
+            hi = store - 1u64
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn row_vp_tree_metric() -> u64 {
+    let n: u64 = 2048u64
+    let coords: std.Vec<f64> = std.Vec.filled<f64>(n * 4u64, 0.0)
+    let indices: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let dists: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    for i: u64 in 0..n {
+        let r: u64 = k4_mix(i + 0x9e3779b97f4a7c15u64)
+        let b: u64 = i * 4u64
+        coords[b] = (r & 255u64).to_f64()
+        coords[b + 1u64] = ((r >> 8) & 255u64).to_f64()
+        coords[b + 2u64] = ((r >> 16) & 255u64).to_f64()
+        coords[b + 3u64] = ((r >> 24) & 255u64).to_f64()
+        indices[i] = i.to_u32()
+    }
+    let vp_orig: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let vp_tau: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    let vp_left: std.Vec<u32> = std.Vec.filled<u32>(n, K4_NONE_U32)
+    let vp_right: std.Vec<u32> = std.Vec.filled<u32>(n, K4_NONE_U32)
+    let bstack: std.Vec<K4RangeFrame> = []
+    bstack.push(K4RangeFrame { lo: 0u64, hi: n, parent: K4_NONE_U32, is_left: false })
+    let root: u32 = K4_NONE_U32
+    let nc: u32 = 0u32
+    while bstack.len() > 0u64 {
+        let fr: K4RangeFrame = bstack.pop() ?? K4RangeFrame { lo: 0u64, hi: 0u64, parent: K4_NONE_U32, is_left: false }
+        if fr.lo < fr.hi {
+            let orig: u32 = indices[fr.lo]
+            let nid: u32 = nc
+            nc += 1u32
+            let nu: u64 = nid.to_u64()
+            vp_orig[nu] = orig
+            vp_tau[nu] = 0.0
+            if fr.parent == K4_NONE_U32 {
+                root = nid
+            } else if fr.is_left {
+                vp_left[fr.parent.to_u64()] = nid
+            } else {
+                vp_right[fr.parent.to_u64()] = nid
+            }
+            let rest_lo: u64 = fr.lo + 1u64
+            if rest_lo < fr.hi {
+                let b: u64 = orig.to_u64() * 4u64
+                let p0: f64 = coords[b]
+                let p1: f64 = coords[b + 1u64]
+                let p2: f64 = coords[b + 2u64]
+                let p3: f64 = coords[b + 3u64]
+                for i: u64 in rest_lo..fr.hi {
+                    dists[i] = k4_l1_dist4(coords, indices[i].to_u64(), p0, p1, p2, p3)
+                }
+                let mid: u64 = rest_lo + ((fr.hi - rest_lo) >> 1)
+                k4_quickselect_vp(mut indices, mut dists, rest_lo, fr.hi - 1u64, mid)
+                vp_tau[nu] = dists[mid]
+                if mid < fr.hi {
+                    bstack.push(K4RangeFrame { lo: mid, hi: fr.hi, parent: nid, is_left: false })
+                }
+                if rest_lo < mid {
+                    bstack.push(K4RangeFrame { lo: rest_lo, hi: mid, parent: nid, is_left: true })
+                }
+            }
+        }
+    }
+    let qstack: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let top_d: std.Vec<f64> = std.Vec.filled<f64>(5u64, 0.0)
+    let top_o: std.Vec<u32> = std.Vec.filled<u32>(5u64, 0u32)
+    let acc: u64 = K4_FNV_INIT
+    for q: u64 in 0..500u64 {
+        let r: u64 = k4_mix(q + 0x517cc1b727220a95u64)
+        let q0: f64 = (r & 255u64).to_f64()
+        let q1: f64 = ((r >> 8) & 255u64).to_f64()
+        let q2: f64 = ((r >> 16) & 255u64).to_f64()
+        let q3: f64 = ((r >> 24) & 255u64).to_f64()
+        let top_len: u64 = 0u64
+        let top: u64 = 1u64
+        qstack[0] = root
+        while top > 0u64 {
+            top -= 1u64
+            let ni: u64 = qstack[top].to_u64()
+            let orig: u32 = vp_orig[ni]
+            let d: f64 = k4_l1_dist4(coords, orig.to_u64(), q0, q1, q2, q3)
+            if top_len < 5u64 || k4_earlier(d, orig, top_d[4], top_o[4]) {
+                let pos: u64 = if top_len < 5u64 { top_len } else { 4u64 }
+                if top_len < 5u64 { top_len += 1u64 }
+                top_d[pos] = d
+                top_o[pos] = orig
+                while pos > 0u64 && k4_earlier(top_d[pos], top_o[pos], top_d[pos - 1u64], top_o[pos - 1u64]) {
+                    let td: f64 = top_d[pos]
+                    top_d[pos] = top_d[pos - 1u64]
+                    top_d[pos - 1u64] = td
+                    let to: u32 = top_o[pos]
+                    top_o[pos] = top_o[pos - 1u64]
+                    top_o[pos - 1u64] = to
+                    pos -= 1u64
+                }
+            }
+            let l: u32 = vp_left[ni]
+            let rn: u32 = vp_right[ni]
+            if l != K4_NONE_U32 || rn != K4_NONE_U32 {
+                let tau: f64 = vp_tau[ni]
+                let bound: f64 = if top_len == 5u64 { top_d[4] } else { K4_F64_MAX }
+                if d < tau {
+                    if rn != K4_NONE_U32 && (top_len < 5u64 || d + bound >= tau) {
+                        qstack[top] = rn
+                        top += 1u64
+                    }
+                    if l != K4_NONE_U32 && (top_len < 5u64 || d - bound <= tau) {
+                        qstack[top] = l
+                        top += 1u64
+                    }
+                } else {
+                    if l != K4_NONE_U32 && (top_len < 5u64 || d - bound <= tau) {
+                        qstack[top] = l
+                        top += 1u64
+                    }
+                    if rn != K4_NONE_U32 && (top_len < 5u64 || d + bound >= tau) {
+                        qstack[top] = rn
+                        top += 1u64
+                    }
+                }
+            }
+        }
+        for j: u64 in 0..top_len {
+            acc = k4_fold(k4_fold(acc, top_o[j].to_u64()), k4_round_u64(top_d[j]))
+        }
+    }
+    for q: u64 in 0..500u64 {
+        let r: u64 = k4_mix(q + 0x2545f4914f6cdd1du64)
+        let q0: f64 = (r & 255u64).to_f64()
+        let q1: f64 = ((r >> 8) & 255u64).to_f64()
+        let q2: f64 = ((r >> 16) & 255u64).to_f64()
+        let q3: f64 = ((r >> 24) & 255u64).to_f64()
+        let radius: f64 = 120.0
+        let count: u64 = 0u64
+        let xr: u64 = 0u64
+        let top: u64 = 1u64
+        qstack[0] = root
+        while top > 0u64 {
+            top -= 1u64
+            let ni: u64 = qstack[top].to_u64()
+            let orig: u32 = vp_orig[ni]
+            let d: f64 = k4_l1_dist4(coords, orig.to_u64(), q0, q1, q2, q3)
+            if d <= radius {
+                count += 1u64
+                xr = xr ^ orig.to_u64()
+            }
+            let l: u32 = vp_left[ni]
+            let rn: u32 = vp_right[ni]
+            let tau: f64 = vp_tau[ni]
+            if rn != K4_NONE_U32 && d + radius >= tau {
+                qstack[top] = rn
+                top += 1u64
+            }
+            if l != K4_NONE_U32 && d - radius <= tau {
+                qstack[top] = l
+                top += 1u64
+            }
+        }
+        acc = k4_fold(k4_fold(acc, count), xr)
+    }
+    acc
+}

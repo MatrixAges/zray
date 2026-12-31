@@ -13,10 +13,7 @@ import type {
     WalkNode
 } from "./model"
 
-export type Input = {
-    context: Context,
-    state: State
-}
+export type Input = { context: Context, state: State }
 
 export type Output = Result
 
@@ -24,21 +21,12 @@ export default function (in: Input): Output {
     const root = in.context.program.body.root
 
     if (root.is_null) {
-        return {
-            state: in.state,
-            valid: true
-        }
+        return { state: in.state, valid: true }
     }
 
-    const root_node: WalkNode = {
-        kind: NodeKind.Block,
-        id: root
-    }
+    const root_node: WalkNode = { kind: NodeKind.Block, id: root }
 
-    const root_context: WalkContext = {
-        depth: 0,
-        flags: 0
-    }
+    const root_context: WalkContext = { depth: 0, flags: 0 }
 
     const root_local: Local = {
         step: 0,
@@ -92,22 +80,12 @@ export default function (in: Input): Output {
                 StepNext.Visit(v) => {
                     state,
                     local,
-                    next: Walk.Visit({
-                        node: v.node,
-                        context: v.context
-                    })
+                    next: Walk.Visit({ node: v.node, context: v.context })
                 },
-                StepNext.Done(ok) => {
-                    state,
-                    local,
-                    next: Walk.Done(ok)
-                }
+                StepNext.Done(ok) => { state, local, next: Walk.Done(ok) }
             }
         }
     })
 
-    return {
-        state: res.state,
-        valid: res.value
-    }
+    return { state: res.state, valid: res.value }
 }

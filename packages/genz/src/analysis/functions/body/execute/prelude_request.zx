@@ -2,11 +2,7 @@ import type { Request as Output } from "../../prelude/model"
 import type { Input as Function } from "./model"
 import type { PreludeState, TransactionPlan } from "./phase"
 
-export type Input = {
-    source: Function,
-    receipt: PreludeState,
-    tx_plan?: TransactionPlan
-}
+export type Input = { source: Function, receipt: PreludeState, tx_plan?: TransactionPlan }
 
 export default function (in: Input): Output {
     const { source, receipt, tx_plan } = in
@@ -18,9 +14,9 @@ export default function (in: Input): Output {
         _ => source.transaction.source.raw_mode
     }
 
-    const uses_allocator = match {
-        tx_op == 3 => false,
-        tx_op == 5 => true,
+    const uses_allocator = match tx_op {
+        3 => false,
+        5 => true,
         _ => receipt.uses_allocator
     }
 
@@ -40,13 +36,24 @@ export default function (in: Input): Output {
 
     const dispatch_has_payload = tx_plan.is_not_null && tx_plan.dispatch_has_payload
 
-    const used_input = match {
-        tx_op == 3 => dispatch_has_payload,
-        tx_op == 5 => true,
+    const used_input = match tx_op {
+        3 => dispatch_has_payload,
+        5 => true,
         _ => receipt.used_input
     }
 
+    const lower = source.emit.lower
+    const params = lower.symbols.unpacked_params
+    const origins = lower.symbols.mut_val_origins
+
+    const unused_params = params.filter(sym => !lower.used[sym]).value.map(sym => {
+        const has_origin = sym < origins.length && origins[sym].is_not_empty
+
+        return has_origin ? origins[sym] : lower.names[sym]
+    }).value
+
     return {
+        unused_params,
         shared_types: receipt.shared_types,
         uses_allocator,
         uses_scratch: receipt.uses_scratch,
@@ -54,10 +61,10 @@ export default function (in: Input): Output {
         uses_io,
         uses_process,
         uses_context,
-        used_input,
+        used_input: used_input || params.is_not_empty,
         auxiliary_base: receipt.auxiliary_base,
         ...source.pick(
-            "writer",
+            "emit",
             "exported",
             "store_count",
             "thread"

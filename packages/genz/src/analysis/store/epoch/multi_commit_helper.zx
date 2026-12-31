@@ -1,4 +1,5 @@
-import { binding, branch, evaluate, open, result } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
+import { binding, branch, evaluate, open, result } from "@ast/statements/builder"
 
 import { self_name } from "../lifecycle"
 import { commit_root_name } from "../storage/const"
@@ -51,23 +52,20 @@ export default function (in: Input): Output {
 
     const sc0 = open(col.stmts)
 
-    const b2 = branch(
-        {
-            scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
-            condition: p.not_any
-        }
-    )
+    const b2 = branch({
+        scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
+        condition: p.not_any
+    })
 
     const b3 = evaluate({ state: b2, value: p.lock_c, discard: false })
 
-    const d0 = deferExpr(
-        {
-            state: { ...st, context: col.ctx, statements: b3 },
-            value: p.unlk_c
-        }
-    )
+    const d0 = deferExpr({
+        state: { ...st, context: col.ctx, statements: b3 },
+        value: p.unlk_c
+    })
 
     const b4 = binding({
+        synthetic: constant_temp,
         state: d0.statements,
         name: "prev_roots",
         type_expr: null,
@@ -76,6 +74,7 @@ export default function (in: Input): Output {
     })
 
     const b5 = binding({
+        synthetic: constant_temp,
         state: b4,
         name: "prev_merged",
         type_expr: null,
@@ -94,6 +93,7 @@ export default function (in: Input): Output {
     const d1 = deferExpr({ state: { ...d0, statements: b6 }, value: p.sa_deinit })
 
     const b7 = binding({
+        synthetic: constant_temp,
         state: d1.statements,
         name: "stage_alloc",
         type_expr: null,

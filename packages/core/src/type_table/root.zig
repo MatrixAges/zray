@@ -59,6 +59,9 @@ fn seedEnds(self: Self) Ends {
             .object, .tagged_union => ends.fields = @max(ends.fields, end),
             .tuple => ends.children = @max(ends.children, end),
             .error_set, .enumeration => ends.names = @max(ends.names, end),
+            .native_reference => if ((second & 1) != 0) {
+                ends.names = @max(ends.names, first + 1);
+            },
             else => {},
         }
     }
@@ -97,6 +100,8 @@ pub fn at(self: Self, index: usize) model.Type {
         .aligned_slice => .{ .aligned_slice = .{ .element = @fromBackingInt(@intCast(first)), .alignment = @intCast(second) } },
         .page_region => .page_region,
         .fixed_array => .{ .fixed_array = .{ .element = @fromBackingInt(@intCast(first)), .length = @intCast(second) } },
+        .type_param => .{ .type_param = .{ .ordinal = @intCast(first), .name = self.labels[index] } },
+        .type_template => .{ .type_template = .{ .body = @fromBackingInt(@intCast(first)), .param_count = @intCast(second), .name = self.labels[index] } },
     };
 }
 
@@ -117,7 +122,12 @@ pub fn validStructure(table: Self) bool {
         const has_c_abi_label = kind == .object and std.mem.startsWith(u8, label, c_abi_label_prefix);
         const has_align_label = kind == .object and std.mem.startsWith(u8, label, align_label_prefix);
 
-        if (kind != .enumeration and kind != .native_reference and kind != .tagged_union and !has_c_abi_label and !has_align_label and label.len != 0) return false;
+        if (kind == .type_param or kind == .type_template) {
+            if (label.len == 0) return false;
+        } else if (kind != .enumeration and kind != .native_reference and kind != .tagged_union and !has_c_abi_label and !has_align_label and label.len != 0) {
+            return false;
+        }
+
         if ((has_c_abi_label or has_align_label) and !validAlignLabel(label, second)) return false;
 
         switch (kind) {
@@ -146,7 +156,15 @@ pub fn validStructure(table: Self) bool {
                     else => return false,
                 }
             },
-            .native_reference => if (first > 1 or second != 0) return false,
+            .native_reference => {
+                if ((second & 1) != 0) {
+                    if (second > 7 or first != name_end or !range(first, 1, table.names.len)) return false;
+
+                    name_end += 1;
+                } else {
+                    if (!((first == 0 and (second == 0 or second == 2)) or (first == 1 and second == 0))) return false;
+                }
+            },
             .atomic => {
                 if (first < @backingInt(model.Scalar.bool) or first > @backingInt(model.Scalar.i64) or second != 0) return false;
             },
@@ -158,6 +176,8 @@ pub fn validStructure(table: Self) bool {
             .fixed_array => {
                 if (first >= rows or second < 1 or second > 1_048_576) return false;
             },
+            .type_param => if (first >= 4 or second != 0) return false,
+            .type_template => if (first >= rows or second < 1 or second > 4) return false,
             .task, .map => {},
         }
     }
@@ -261,6 +281,7 @@ pub fn writeFirst(allocator: std.mem.Allocator, delta: *const Self, destination:
     const first_request: FirstInput = .{
         .kinds = delta.kinds,
         .first = delta.first,
+        .second = delta.second,
         .offsets = if (@typeInfo(OffsetsField) == .pointer) &offsets else offsets,
     };
 
@@ -294,6 +315,8 @@ pub const Rows = struct {
         aligned_slice = 14,
         page_region = 15,
         fixed_array = 16,
+        type_param = 17,
+        type_template = 18,
     };
 
     pub const Field = struct { name: []const u8, type_id: TypeId };
@@ -332,6 +355,8 @@ pub const Rows = struct {
         aligned_slice: struct { element: TypeId, alignment: u32 },
         page_region,
         fixed_array: struct { element: TypeId, length: u32 },
+        type_param: struct { ordinal: u32, name: []const u8 },
+        type_template: struct { body: TypeId, param_count: u32, name: []const u8 },
         pub fn nominalName(self: Type) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,
@@ -360,6 +385,8 @@ pub const Rows = struct {
         aligned_slice: struct { element: TypeId, alignment: u32 },
         page_region,
         fixed_array: struct { element: TypeId, length: u32 },
+        type_param: struct { ordinal: u32, name: []const u8 },
+        type_template: struct { body: TypeId, param_count: u32, name: []const u8 },
         pub fn nominalName(self: Value) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,

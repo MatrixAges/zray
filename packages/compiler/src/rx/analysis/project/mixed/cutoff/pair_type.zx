@@ -4,10 +4,7 @@ import { Kind } from "core/type_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { IdPair } from "./model"
 
-export type State = {
-    type_map: u32[],
-    pairs: IdPair[]
-}
+export type State = { type_map: u32[], pairs: IdPair[] }
 
 export type Input = {
     state: State,
@@ -52,7 +49,7 @@ export default function pairType(in: Input): Output {
         }
     }
 
-    if (kind == Kind.FixedArray) {
+    if (kind == Kind.FixedArray || kind == Kind.TypeTemplate) {
         const same_second = new_types.second[new_idx] == old_types.second[old_idx]
         const same_kind = new_types.kinds[new_idx] == old_code
 
@@ -61,10 +58,17 @@ export default function pairType(in: Input): Output {
         }
     }
 
-    const updated = loop({
-        done: false,
-        map: in.state.type_map
-    }, {
+    if (kind == Kind.TypeParam) {
+        const same_first = new_types.first[new_idx] == old_types.first[old_idx]
+        const same_label = new_types.labels[new_idx] == old_types.labels[old_idx]
+        const same_kind = new_types.kinds[new_idx] == old_code && same_first
+
+        if (!same_kind || !same_label) {
+            return in.state
+        }
+    }
+
+    const updated = loop({ done: false, map: in.state.type_map }, {
         while: cur => !cur.done,
         next: cur => {
             cur.map[old_idx] = new_id
@@ -75,10 +79,7 @@ export default function pairType(in: Input): Output {
 
     const next_state: State = {
         type_map: updated,
-        pairs: in.state.pairs.push({
-            old_id,
-            new_id
-        }).value
+        pairs: in.state.pairs.push({ old_id, new_id }).value
     }
 
     if (old_code != new_types.kinds[new_idx]) {
@@ -96,6 +97,7 @@ export default function pairType(in: Input): Output {
         Kind.Atomic => true,
         Kind.AlignedSlice => true,
         Kind.FixedArray => true,
+        Kind.TypeTemplate => true,
         _ => false
     }
 
@@ -145,10 +147,7 @@ export default function pairType(in: Input): Output {
     const old_ids = kind == Kind.Tuple ? old_types.children : old_types.field_types
     const new_ids = kind == Kind.Tuple ? new_types.children : new_types.field_types
 
-    return loop({
-        row: 0,
-        state: next_state
-    }, {
+    return loop({ row: 0, state: next_state }, {
         while: cur => cur.row < count,
         next: cur => {
             cur.state = pairType({

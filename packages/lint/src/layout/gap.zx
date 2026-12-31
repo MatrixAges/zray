@@ -7,6 +7,14 @@ import {
     open_list,
     close_list,
     comma,
+    access_dot,
+    greater,
+    shift_right,
+    add,
+    subtract,
+    colon,
+    keyword_mut,
+    question,
     assign,
     bit_or_priority,
     no_operator
@@ -16,14 +24,59 @@ import priority from "./operator"
 export type Input = {
     previous: string,
     current: string,
-    actual: u64
+    actual: u64,
+    newline: bool,
+    generic_open: bool,
+    generic_close: bool,
+    previous_generic_open: bool,
+    previous_generic_close: bool
 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    if (in.previous == "~") {
+    const tight_close = match in.current {
+        comma => true,
+        access_dot => true,
+        ";" => true,
+        close_call => true,
+        close_list => true,
+        _ => false
+    }
+
+    if (tight_close || in.previous == "~") {
         return 0
+    }
+
+    const angle = in.generic_open || in.generic_close || in.previous_generic_open
+
+    if (angle) {
+        return 0
+    }
+
+    if (in.previous_generic_close) {
+        return match in.current {
+            open_call => 0,
+            open_list => 0,
+            question => 0,
+            greater => 0,
+            shift_right => 0,
+            colon => in.actual,
+            _ => 1
+        }
+    }
+
+    const joined = !in.newline && in.actual.is_zero
+    const sign = in.previous == subtract || in.previous == add
+    const optional_array = in.previous == question && in.current == open_list
+    const preserve_join = sign || optional_array
+
+    if (joined && preserve_join) {
+        return 0
+    }
+
+    if (in.current == colon || in.current == question) {
+        return in.actual
     }
 
     const previous_priority = priority(in.previous)
@@ -47,23 +100,27 @@ export default function (in: Input): Output {
     }
 
     const tight_open = in.previous == open_call || in.previous == open_list
-    const tight_close = in.current == close_call || in.current == close_list
 
-    if (tight_open || tight_close) {
+    if (tight_open) {
         return 0
     }
 
     const after_open = in.previous == open_object
     const before_close = in.current == close_object
 
-    const operator =
-        previous_priority != no_operator || priority(in.current) != no_operator
+    const operator = (
+        - previous_priority != no_operator
+        - or priority(in.current) != no_operator
+    )
+
+    const keyword_space = in.previous == keyword_mut
 
     return match {
         (
             - after_open
             - or before_close
             - or operator
+            - or keyword_space
             - or in.previous == comma
         ) => 1,
         _ => in.actual

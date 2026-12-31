@@ -8,6 +8,7 @@ pub fn value(program: ir.Program) ir.Function {
         .stores = program.stores,
         .store_mode = program.store_mode,
         .output_ownership = program.output_ownership,
+        .mut_mask = program.mut_mask,
         .file_name = program.file_name,
         .input_type = program.input_type,
         .output_type = program.output_type,
@@ -18,8 +19,40 @@ pub fn value(program: ir.Program) ir.Function {
     };
 }
 
+fn isExternalOwnedRefDispose(program: *const ir.Program, id: ir.FunctionId) bool {
+    const fn_idx: usize = @backingInt(id);
+
+    if (fn_idx >= program.functions.count()) return false;
+
+    const ext = program.functions.readExternal(fn_idx) orelse return false;
+    const types = program.types;
+    const in_idx: usize = @backingInt(program.input_type);
+
+    if (in_idx >= types.count()) return false;
+
+    const child_idx: usize = switch (types.at(in_idx)) {
+        .tuple => |t| if (t.len == 1) @intCast(t.values[0]) else return false,
+        .native_reference => in_idx,
+        else => return false,
+    };
+
+    if (child_idx >= types.count() or types.at(child_idx) != .native_reference) return false;
+    if ((types.second[child_idx] & 1) == 0) return false;
+
+    const name_idx: usize = types.first[child_idx];
+
+    if (name_idx >= types.names.len) return false;
+
+    return std.mem.eql(u8, ext.exportName(), types.names[name_idx]);
+}
+
 pub fn externalEntry(allocator: std.mem.Allocator, program: *ir.Program, id: ir.FunctionId) zx.HostError!void {
-    const parameter: ir.Symbol = .{ .name = "$in", .type_id = program.input_type, .span = .{ .start = 0, .end = 0 } };
+    const parameter: ir.Symbol = .{
+        .name = "$in",
+        .type_id = program.input_type,
+        .span = .{ .start = 0, .end = 0 },
+        .ownership = if (isExternalOwnedRefDispose(program, id)) .owned else .copy,
+    };
 
     try writeForward(allocator, program, .{
         .id = id,
@@ -42,6 +75,7 @@ pub fn applyBody(allocator: std.mem.Allocator, target: *anyopaque, body: anytype
     program.input_type = @fromBackingInt(body.input_types);
     program.output_type = @fromBackingInt(body.output_types);
     program.output_ownership = @fromBackingInt(@backingInt(body.ownership));
+    program.mut_mask = body.mut_masks;
     program.store_mode = @fromBackingInt(@backingInt(body.store_modes));
     program.symbols = columns.view(ir.SymbolTable, body.symbols);
     program.expressions = columns.view(ir.ExpressionTable, body.expressions);

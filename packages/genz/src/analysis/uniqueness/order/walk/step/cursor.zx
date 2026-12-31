@@ -27,16 +27,11 @@ export type Output = CursorResult
 export default function (in: Input): Output {
     const { source, event } = in
 
-    const blank = push({
-        action: Action.Finish
-    })
+    const blank = push({ action: Action.Finish })
 
     if (event.action == Action.Parts) {
         return {
-            ...parts({
-                control: source.control,
-                event
-            }),
+            ...parts({ control: source.control, event }),
             has_pre: false,
             pre: blank
         }
@@ -44,10 +39,7 @@ export default function (in: Input): Output {
 
     if (event.action == Action.BindLoop) {
         return {
-            ...bindLoop({
-                table: source.expressions,
-                event
-            }),
+            ...bindLoop({ table: source.expressions, event }),
             has_pre: false,
             pre: blank
         }
@@ -103,28 +95,16 @@ export default function (in: Input): Output {
             value: source.expressions.extra[lhs],
             index: source.expressions.extra[lhs + 2 + cur],
             update_index: binding.is_not_null,
-            batch: arms({
-                source,
-                event
-            }),
+            batch: arms({ source, event }),
             has_pre: false,
             pre: blank
         }
     }
 
     const next = match event.action {
-        Action.Range => range({
-            source,
-            event
-        }),
-        Action.Arms => arms({
-            source,
-            event
-        }),
-        Action.Scope => scope({
-            table: source.expressions,
-            event
-        }),
+        Action.Range => range({ source, event }),
+        Action.Arms => arms({ source, event }),
+        Action.Scope => scope({ table: source.expressions, event }),
         _ => alternatives({
             source,
             action: event.action,

@@ -6,25 +6,19 @@
     <If on={$in.origin.is_not_null}>
         <Call
             module="@/analysis/aggregate/binding/operand"
-            in={{
-                ...$in.pick("frame", "writer", "value")
-            }}
+            in={{ ...$in.pick("emit", "value") }}
         />
 
         <Call
             fn="append_spans"
-            in={[
-                $in.spans,
-                {
-                    spans: [$ctx.operand.span]
-                }
-            ]}
+            in={[$in.spans, { spans: [$ctx.operand.span] }]}
         />
 
         <Call
             module="rebuild_field_value"
             in={{
                 ...$in,
+                emit: $ctx.operand.emit,
                 value: $ctx.operand.root,
                 spans: $ctx.append_spans
             }}
@@ -39,23 +33,19 @@
         <Call
             module="@/analysis/aggregate/binding/operand"
             in={{
-                ...$in.pick("frame", "writer"),
+                emit: $ctx.rebuild_field_value.emit,
                 value: $ctx.rebuild_field_value.value
             }}
         />
 
         <Call
             fn="append_spans"
-            in={[
-                $ctx.rebuild_field_value.spans,
-                {
-                    spans: [$ctx.operand.span]
-                }
-            ]}
+            in={[$ctx.rebuild_field_value.spans, { spans: [$ctx.operand.span] }]}
         />
 
         <Return
             value={{
+                emit: $ctx.operand.emit,
                 value: $ctx.operand.root,
                 spans: $ctx.append_spans
             }}

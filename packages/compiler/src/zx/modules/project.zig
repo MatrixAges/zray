@@ -4,6 +4,9 @@ const ir = zx.ir;
 const Validate = @import("../ir/validate.zig");
 pub const ParseCache = @import("parse_cache.zig");
 pub const SemanticCache = @import("semantic_cache.zig");
+pub const capability_firewall = @import("capability_firewall.zig");
+pub const monomorphize = @import("monomorphize.zig");
+pub const test_tier = @import("test_tier.zig");
 pub const artifact = @import("artifact.zig");
 pub const FunctionImport = @import("function_import.zig");
 const Signature = @import("source_signature.zig");
@@ -12,7 +15,7 @@ const TypeHashIndex = @import("../analysis/types/hash_index.zig");
 const NominalOrigins = @import("nominal_origins.zig");
 const ModuleRecord = @import("module_record.zig");
 const CachePublication = SemanticCache.Publication;
-const Loading = @import("project/load/host.zig");
+pub const Loading = @import("project/load/host.zig");
 const Target = @import("project/target/host.zig");
 pub const signature_project = @import("source_signature.zig").Project;
 
@@ -46,16 +49,29 @@ pub const import_view = struct {
 
 pub const source_index = @import("source_index.zig");
 pub const Resource = struct { path: []const u8, source: []const u8 };
-pub const Source = struct { path: []const u8, source: []const u8, templates: []const Resource = &.{}, original: ?[]const u8 = null, template_origins: []const @import("../frontend/resources/root.zig").Origin = &.{} };
+pub const PackageTrust = package_scope.PackageTrust;
+
+pub const Source = struct {
+    trust: PackageTrust = .user,
+    internal_exports: []const []const u8 = &.{},
+    path: []const u8,
+    source: []const u8,
+    templates: []const Resource = &.{},
+    original: ?[]const u8 = null,
+    template_origins: []const @import("../frontend/resources/root.zig").Origin = &.{},
+};
+
 pub const resources = @import("../frontend/resources/root.zig");
 pub const prepareSources = resources.prepareSources;
 pub const compiled = @import("compiled.zig");
 pub const External = @import("interface.zig").External;
 pub const standard = @import("standard_interfaces").modules;
 pub const standard_sources = @import("standard_sources.zig");
+pub const std_bundle = @import("project/std_bundle/root.zig");
 pub const NativeInterface = @import("interface.zig").Native;
 pub const package_scope = @import("package_scope.zig");
 pub const Package = package_scope.Package;
+pub const PathPrefix = package_scope.PathPrefix;
 pub const PackageScope = package_scope.Scope;
 pub const specifier = @import("project/target/host.zig").Specifier;
 
@@ -66,10 +82,12 @@ pub const Options = struct {
     externals: []const External = &.{},
     packages: []const Package = &.{},
     package_scopes: []const PackageScope = &.{},
+    path_prefixes: []const PathPrefix = &.{},
     alias_roots: []const []const u8 = &.{},
     compiled_libraries: []const compiled.Library = &.{},
     entry: []const u8,
     root_dir: []const u8 = ".",
+    preserve_generic_templates: bool = false,
     scratch_allocator: ?std.mem.Allocator = null,
     app_state_resolver: ?*const fn (ctx: *anyopaque, project: *Project, path: []const u8) zx.Error!?Imported = null,
     app_state_ctx: ?*anyopaque = null,
@@ -143,9 +161,11 @@ pub const Unit = struct {
     signature_imports: []const FunctionImport = &.{},
     signature_reexports: []const FunctionImport = &.{},
     signature_constant_imports: []const ir.Constant = &.{},
+    signature_generator_exports: []const GeneratorImport = &.{},
     function: ?ir.FunctionId = null,
     is_generator: bool = false,
     generator_module: ?u32 = null,
+    generator_exports: []const GeneratorImport = &.{},
     exports: []const ir.Export = &.{},
     constants: []const ir.Constant = &.{},
     members: []const FunctionImport = &.{},
@@ -153,7 +173,7 @@ pub const Unit = struct {
 };
 
 pub const NativeUnit = struct { exports: []const ir.Export, members: []const FunctionImport };
-pub const Imported = struct { exports: []const ir.Export, constant_exports: []const ir.Constant = &.{}, members: []const FunctionImport = &.{}, default_member: ?FunctionImport = null, signatures: []const Signature.Member = &.{}, generator_module: ?u32 = null };
+pub const Imported = struct { exports: []const ir.Export, constant_exports: []const ir.Constant = &.{}, members: []const FunctionImport = &.{}, default_member: ?FunctionImport = null, signatures: []const Signature.Member = &.{}, generator_module: ?u32 = null, generator_exports: []const GeneratorImport = &.{} };
 pub const ImportTarget = Target.Target;
 
 pub const LoadFrame = struct {
@@ -170,6 +190,7 @@ pub const LoadFrame = struct {
     export_aliases: std.ArrayList(ir.Export) = .empty,
     export_constants: std.ArrayList(ir.Constant) = .empty,
     export_functions: std.ArrayList(FunctionImport) = .empty,
+    export_generators: std.ArrayList(GeneratorImport) = .empty,
     signature_members: std.ArrayList(Signature.Member) = .empty,
     signature_imports: std.ArrayList(Signature.Member) = .empty,
     pub fn packageScope(self: *LoadFrame, scopes: []const PackageScope, path: []const u8) Target.Scope {
@@ -232,7 +253,7 @@ pub const Project = struct {
     pub fn scratch(self: *const Project) std.mem.Allocator {
         return self.scratch_allocator orelse self.arena.child_allocator;
     }
-    fn deinitScratch(self: *Project) void {
+    pub fn deinitScratch(self: *Project) void {
         const allocator = self.scratch();
 
         self.unit_indices.deinit(allocator);
@@ -244,6 +265,7 @@ pub const Project = struct {
         self.binding_scratch.deinit();
         self.sig_arena.deinit();
     }
+
     pub fn loadSignatureDependency(self: *Project, index: usize) zx.Error!void {
         return Loading.Walk.run(self, index, .signature);
     }
@@ -316,16 +338,17 @@ pub const Project = struct {
         unit.signature_imports = frame.imports.items;
         unit.signature_reexports = frame.export_functions.items;
         unit.signature_constant_imports = frame.constant_imports.items;
+        unit.signature_generator_exports = frame.export_generators.items;
     }
 
     pub fn importedSource(unit: *const Unit, phase: Loading.Phase) Imported {
         if (phase == .signature) {
             const signature = &unit.signature.?;
 
-            return .{ .exports = signature.exports, .constant_exports = signature.constant_exports, .signatures = signature.members, .generator_module = if (unit.is_generator) 0 else null };
+            return .{ .exports = signature.exports, .constant_exports = signature.constant_exports, .signatures = signature.members, .generator_module = if (unit.is_generator) 0 else null, .generator_exports = unit.signature_generator_exports };
         }
 
-        return .{ .exports = unit.exports, .constant_exports = unit.constants, .members = unit.members, .generator_module = unit.generator_module };
+        return .{ .exports = unit.exports, .constant_exports = unit.constants, .members = unit.members, .generator_module = unit.generator_module, .generator_exports = unit.generator_exports };
     }
     pub fn rememberImport(self: *Project, frame: *LoadFrame, item: anytype, target: ModuleRecord.Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!void {
         const dependency = try ModuleRecord.copyImport(self.allocator, item, target, identity);
@@ -361,19 +384,18 @@ pub const Project = struct {
         const default: ?FunctionImport = if (exported.function) |id| binding: {
             const index = @backingInt(id);
 
-            break :binding .{ .name = "", .id = id, .input_type = @fromBackingInt(self.functions.input_types.items[index]), .output_type = @fromBackingInt(self.functions.output_types.items[index]) };
+            break :binding .{ .name = "", .id = id, .input_type = @fromBackingInt(self.functions.input_types.items[index]), .output_type = @fromBackingInt(self.functions.output_types.items[index]), .mut_mask = self.functions.mut_masks.items[index] };
         } else null;
 
         return .{ .exports = exported.types, .constant_exports = exported.constants, .members = exported.members, .default_member = default };
     }
-    fn find(self: *Project, path: []const u8) ?usize {
+    pub fn find(self: *Project, path: []const u8) ?usize {
         const index = self.options.source_index.?.get(path) orelse return null;
 
         return if (index < self.units.len) index else null;
     }
-
     /// Indexes the unit paths for `find`; reports whether they are unique.
-    fn indexUnits(self: *Project) zx.HostError!bool {
+    pub fn indexUnits(self: *Project) zx.HostError!bool {
         self.unit_indices = try source_index.Map.init(self.scratch(), self.units.len);
 
         const paths = zx.memory.borrowTextColumn("path", self.units);
@@ -381,6 +403,7 @@ pub const Project = struct {
 
         return duplicate == null;
     }
+
     pub fn loadCachedNative(self: *Project, entry: *const NativeInterface, module: ir.NativeModuleId, span: zx.Span) zx.Error!@import("native.zig").Result {
         const current: @import("semantic_cache/native.zig").Current = .{
             .target = .{ .allocator = self.allocator, .module = module, .types = &self.types, .functions = &self.functions, .modules = &self.native_modules },
@@ -403,7 +426,7 @@ const OpenState = union(enum) {
     diagnostic: zx.Diagnostic,
 };
 
-fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) zx.HostError!OpenState {
+pub fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) zx.HostError!OpenState {
     const generated = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectStateOpen", "project_state_open");
     const Input = generated.ValueInput;
     const table = ir.TypeTable.borrow(@FieldType(Input, "table"), context.types);
@@ -617,6 +640,32 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
         return .{ .arena = arena, .value = .{ .diagnostic = issue } };
     };
 
+    // Recheck resolved calls even when the semantic cache supplied the body.
+    for (project.modules.items) |module| {
+        for (module.function_imports) |binding| {
+            if (!binding.is_internal) continue;
+
+            const expressions = switch (module.body) {
+                .entry => project.entry_program.?.expressions,
+                .function => |id| project.functions.expressions.items[@backingInt(id)],
+                .types => continue,
+            };
+
+            if (binding.internalUse(expressions)) |span| {
+                const row = project.find(module.path).?;
+
+                const issue = try resources.diagnostic(temporary, sources[row], .{
+                    .code = .capability,
+                    .span = span,
+                    .message = FunctionImport.visibility_error,
+                    .source_index = row,
+                });
+
+                return .{ .arena = arena, .value = .{ .diagnostic = issue } };
+            }
+        }
+    }
+
     var result = try @import("project/execution/entry.zig").run(&project, root);
 
     if (result.value == .diagnostic) return result;
@@ -639,12 +688,28 @@ pub fn resolveImport(allocator: std.mem.Allocator, from: []const u8, path: []con
 }
 
 pub const ModuleReference = struct { target: ImportTarget, file: bool };
+pub const LocalPrefix = Target.LocalPrefix;
+pub const LocalPrefixIssue = Target.LocalPrefixIssue;
+pub const findLocalPrefixIssue = Target.findLocalPrefixIssue;
+pub const validateLocalPrefixes = Target.validateLocalPrefixes;
+pub const validateLocalPrefixesWithSpans = Target.validateLocalPrefixesWithSpans;
 
 pub fn resolveModuleReference(allocator: std.mem.Allocator, from: []const u8, path: []const u8, options: Options, reporter: *zx.Reporter, span: zx.Span) zx.Error!ModuleReference {
-    const route = Target.classify(path);
+    return resolveModuleReferenceWithPrefixes(allocator, from, path, options, &.{}, reporter, span);
+}
+
+pub fn resolveModuleReferenceWithPrefixes(allocator: std.mem.Allocator, from: []const u8, path: []const u8, options: Options, local_prefixes: []const LocalPrefix, reporter: *zx.Reporter, span: zx.Span) zx.Error!ModuleReference {
+    const effective = if (local_prefixes.len != 0)
+        try Target.expandLocalPrefix(allocator, path, local_prefixes, reporter, span)
+    else
+        path;
+
+    defer if (effective.ptr != path.ptr) allocator.free(effective);
+
+    const route = Target.classify(effective);
 
     return .{
-        .target = try Target.resolve(allocator, from, path, route, options, reporter, span),
+        .target = try Target.resolve(allocator, from, effective, route, options, reporter, span),
         .file = route == .File,
     };
 }

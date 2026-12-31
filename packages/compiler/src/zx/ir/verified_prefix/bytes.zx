@@ -5,9 +5,7 @@ import { borrowU8Range } from "memory"
 import type { Column, Pair } from "./model"
 import type { Window } from "./window"
 
-export type Input = Window & Pair & {
-    column: Column
-}
+export type Input = Window & Pair & { column: Column }
 
 export type Output = u64
 
@@ -23,10 +21,7 @@ export default function (in: Input): Output {
         return in.end
     }
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < left.length,
         next: state => {
             const a: u64 = left[state.index]

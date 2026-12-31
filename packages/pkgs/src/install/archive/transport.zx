@@ -10,8 +10,10 @@ export type Output = Action
 export default function (in: Input): Output {
     const text = in.bytes
 
-    const remote = bytes.startsWithText(text, 0, http_scheme) ||
-        bytes.startsWithText(text, 0, https_scheme)
+    const remote = (
+        - bytes.startsWithText(text, 0, http_scheme)
+        - or bytes.startsWithText(text, 0, https_scheme)
+    )
 
     return remote ? Action.Remote : Action.Local
 }

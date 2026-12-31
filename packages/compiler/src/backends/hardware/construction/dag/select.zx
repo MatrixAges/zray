@@ -24,19 +24,13 @@ export default function (in: Input): Output {
     const { builder, condition, yes, no, origin } = in
 
     if (yes == no) {
-        return {
-            builder,
-            id: yes
-        }
+        return { builder, id: yes }
     }
 
     const cond_entry = builder.nodes[condition]
 
     if (cond_entry.wide.is_not_null) {
-        return {
-            builder,
-            id: traits(cond_entry.wide).is_zero ? no : yes
-        }
+        return { builder, id: traits(cond_entry.wide).is_zero ? no : yes }
     }
 
     const flipped = cond_entry.node.kind == Kind.Invert
@@ -50,10 +44,7 @@ export default function (in: Input): Output {
     if (t_entry.node.boolean) {
         if (t_entry.wide.is_not_null && f_entry.wide.is_not_null) {
             if (!traits(t_entry.wide).is_zero && traits(f_entry.wide).is_zero) {
-                return {
-                    builder,
-                    id: c
-                }
+                return { builder, id: c }
             }
 
             if (traits(t_entry.wide).is_zero && !traits(f_entry.wide).is_zero) {
@@ -94,10 +85,7 @@ export default function (in: Input): Output {
     const existing = builder.table.get(key)
 
     if (existing.is_not_null) {
-        return {
-            builder,
-            id: existing
-        }
+        return { builder, id: existing }
     }
 
     const [nodes, id] = builder.nodes.append({
@@ -116,12 +104,5 @@ export default function (in: Input): Output {
         wide: null
     })
 
-    return {
-        builder: {
-            ...builder,
-            nodes,
-            table: builder.table.set(key, id).value
-        },
-        id
-    }
+    return { builder: { ...builder, nodes, table: builder.table.set(key, id).value }, id }
 }

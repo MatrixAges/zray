@@ -9,11 +9,7 @@ import { context_prefix } from "../const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const fields = loop({
-        context: in.context,
-        fields: in.fields,
-        index: 0
-    }, {
+    const fields = loop({ context: in.context, fields: in.fields, index: 0 }, {
         while: current => current.index < in.values_count,
         next: current => {
             const type_value = builtin({
@@ -55,16 +51,10 @@ export default function (in: Input): Output {
         count: in.values_count
     })
 
-    const name = fresh({
-        serial: value.state.serial,
-        prefix: context_prefix
-    })
+    const name = fresh({ serial: value.state.serial, prefix: context_prefix })
 
     const context = variable({
-        state: {
-            ...value.state,
-            serial: name.serial
-        },
+        state: { ...value.state, serial: name.serial },
         name: name.name,
         type_expr: type_value.id,
         value: value.id

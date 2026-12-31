@@ -8,10 +8,7 @@ import { ownership_copy, ownership_borrowed, ownership_owned } from "./const"
 import type { Symbols } from "core/symbol_table/model"
 import type { TypePrefix } from "../model"
 
-export type Input = {
-    prefix: TypePrefix,
-    symbols: Symbols
-}
+export type Input = { prefix: TypePrefix, symbols: Symbols }
 
 export type Output = u8[]
 
@@ -21,12 +18,7 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: [
-                bytes.encodeU64Le(symbols.names.length)
-            ]
-        },
+        { index: start_index, parts: [bytes.encodeU64Le(symbols.names.length)] },
         {
             while: state => state.index < symbols.names.length,
             next: state => {
@@ -44,11 +36,7 @@ export default function (in: Input): Output {
                             id: symbols.types[state.index]
                         })
                     ).value
-                    .push(
-                        bytes.encodeU64Le(
-                            ownership
-                        )
-                    ).value
+                    .push(bytes.encodeU64Le(ownership)).value
                 state.index += 1
             }
         }

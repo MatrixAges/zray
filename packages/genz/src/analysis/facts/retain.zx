@@ -27,7 +27,12 @@ export default function (in: Input): Output {
         process: copy(in.process),
         tasks: copy(in.tasks),
         callee_allocates: copy(in.callee_allocates),
+        callee_drop_safe: copy(in.callee_drop_safe),
         opaque_types: copy(in.opaque_types),
+        internal_functions: copy(in.internal_functions),
+        caller_entry_calls: copy(in.caller_entry_calls),
+        caller_offsets: copy(in.caller_offsets),
+        caller_ids: copy(in.caller_ids),
         errors,
         value: {
             pure: copy(in.pure),
@@ -35,9 +40,12 @@ export default function (in: Input): Output {
             values: copy(in.values),
             state: {
                 element_storage: copy(in.element_storage),
+                state_elements: copy(in.state_elements),
                 selected: copy(in.selected),
                 borrowed: copy(in.borrowed),
                 unboxed: copy(in.unboxed),
+                val_aliases_abi: copy(in.val_aliases_abi),
+                view_aliases_abi: copy(in.view_aliases_abi),
                 queries: copy(in.state_queries)
             }
         },

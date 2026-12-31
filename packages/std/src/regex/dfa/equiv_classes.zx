@@ -3,16 +3,9 @@ import { nfa_byte, nfa_class } from "../const"
 
 import type { CharClass, Nfa } from "../model"
 
-export type Input = {
-    fwd_nfa: Nfa,
-    rev_nfa?: Nfa
-}
+export type Input = { fwd_nfa: Nfa, rev_nfa?: Nfa }
 
-export type Output = {
-    byte_class: u8[],
-    class_rep: u8[],
-    num_classes: u64
-}
+export type Output = { byte_class: u8[], class_rep: u8[], num_classes: u64 }
 
 export default function equivClasses(in: Input): Output {
     const zero_u8: u8 = 0
@@ -26,10 +19,7 @@ export default function equivClasses(in: Input): Output {
         _ => after_fwd
     }
 
-    const class_rep = loop({
-        b: 0,
-        rep: Array.filled(256, zero_u8)
-    }, {
+    const class_rep = loop({ b: 0, rep: Array.filled(256, zero_u8) }, {
         while: s => s.b < 256,
         next: s => {
             const cls = final_state.byte_class[s.b]
@@ -52,11 +42,7 @@ function refineFromNfa(
     byte_class: u8[],
     num_classes: u64
 ): { byte_class: u8[], num_classes: u64 } {
-    return loop({
-        idx: 0,
-        byte_class,
-        num_classes
-    }, {
+    return loop({ idx: 0, byte_class, num_classes }, {
         while: s => s.idx < nfa.op_kind.length && s.num_classes < 256,
         next: s => {
             const kind = nfa.op_kind[s.idx]
@@ -81,10 +67,7 @@ function refineFromNfa(
 
             s.idx += 1
         },
-        return: s => {
-            byte_class: s.byte_class,
-            num_classes: s.num_classes
-        }
+        return: s => { byte_class: s.byte_class, num_classes: s.num_classes }
     })
 }
 
@@ -178,10 +161,7 @@ function refineByClass(
         return { byte_class, num_classes }
     }
 
-    const updated = loop({
-        b: 0,
-        bc: byte_class
-    }, {
+    const updated = loop({ b: 0, bc: byte_class }, {
         while: s => s.b < 256,
         next: s => {
             const byte = s.b.try_u8.or_zero
@@ -195,8 +175,5 @@ function refineByClass(
         return: s => s.bc
     })
 
-    return {
-        byte_class: updated,
-        num_classes: remap.cur
-    }
+    return { byte_class: updated, num_classes: remap.cur }
 }

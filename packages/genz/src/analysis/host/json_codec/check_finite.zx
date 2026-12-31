@@ -1,25 +1,19 @@
 import { call, standardField, unary } from "@/ast/context"
-import { selection } from "@/ast/statements/builder"
 import { ExpressionsUnaryOperator as U } from "@/printer/model"
+import { selection } from "@ast/statements/builder"
 
 import { finite_name, math_name } from "./const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const path = standardField({
         state: in.state.context,
-        path: [
-            math_name,
-            finite_name
-        ]
+        path: [math_name, finite_name]
     })
 
     const finite = call({
@@ -29,11 +23,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const condition = unary({
-        state: finite.state,
-        operator: U.Not,
-        operand: finite.id
-    })
+    const condition = unary({ state: finite.state, operator: U.Not, operand: finite.id })
 
     return {
         ...in.state,

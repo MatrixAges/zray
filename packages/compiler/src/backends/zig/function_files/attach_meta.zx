@@ -12,33 +12,15 @@ export default function (in: Input): Output {
     const call: string[] = ["call"]
     const call_value: string[] = ["callValue"]
 
-    const both: string[] = [
-        "call",
-        "callValue"
-    ]
+    const both: string[] = ["call", "callValue"]
+    const call_thread: string[] = ["call", "callThread"]
+    const value_thread: string[] = ["callValue", "callThread"]
 
-    const call_thread: string[] = [
-        "call",
-        "callThread"
-    ]
-
-    const value_thread: string[] = [
-        "callValue",
-        "callThread"
-    ]
-
-    const all: string[] = [
-        "call",
-        "callValue",
-        "callThread"
-    ]
+    const all: string[] = ["call", "callValue", "callThread"]
 
     const empty: PublishedFile[] = []
 
-    return loop({
-        index: 0,
-        rows: empty
-    }, {
+    return loop({ index: 0, rows: empty }, {
         while: state => state.index < files.length,
         next: state => {
             const file = files[state.index]

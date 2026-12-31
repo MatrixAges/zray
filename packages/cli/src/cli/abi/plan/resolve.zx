@@ -9,20 +9,13 @@ import type { ViewInput as Input, Resolved as Output } from "./model"
 export default function (in: Input): Output {
     const aliases: Alias[] = []
 
-    const explicit = loop({
-        source: in,
-        aliases,
-        index: 0
-    }, {
+    const explicit = loop({ source: in, aliases, index: 0 }, {
         while: current => current.index < current.source.aliases.length,
         next: current => {
             const alias = current.source.aliases[current.index]
             const identity = alias.specifier
 
-            if (contains({
-                modules: current.source.source.modules,
-                identity
-            })) {
+            if (contains({ modules: current.source.source.modules, identity })) {
                 current.aliases = current.aliases.push({
                     name: alias.name,
                     identity
@@ -40,8 +33,10 @@ export default function (in: Input): Output {
         index: 0,
         status: Status.Valid
     }, {
-        while: current => current.status == Status.Valid &&
-            current.index < current.modules.specifiers.length,
+        while: current => (
+            - current.status == Status.Valid
+            - and current.index < current.modules.specifiers.length
+        ),
         next: current => {
             if (current.modules.identities[current.index].is_null) {
                 const name = current.modules.specifiers[current.index]
@@ -52,25 +47,18 @@ export default function (in: Input): Output {
                     found: false,
                     status: Status.Valid
                 }, {
-                    while: other => !other.found && other.status == Status.Valid &&
-                        other.index < other.aliases.length,
+                    while: other => (
+                        - !other.found
+                        - and other.status == Status.Valid
+                        - and other.index < other.aliases.length
+                    ),
                     next: other => {
                         const alias = other.aliases[other.index]
 
-                        if (
-                            bytes.equals(
-                                alias.name.bytes,
-                                other.name
-                            )
-                        ) {
+                        if (bytes.equals(alias.name.bytes, other.name)) {
                             other.found = true
 
-                            if (
-                                !bytes.equals(
-                                    alias.identity.bytes,
-                                    other.name
-                                )
-                            ) {
+                            if (!bytes.equals(alias.identity.bytes, other.name)) {
                                 other.status = Status.ConflictingAlias
                             }
                         }
@@ -82,10 +70,7 @@ export default function (in: Input): Output {
                 current.status = matches.status
 
                 if (!matches.found) {
-                    current.aliases = current.aliases.push({
-                        name,
-                        identity: name
-                    }).value
+                    current.aliases = current.aliases.push({ name, identity: name }).value
                 }
             }
 
@@ -93,9 +78,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        status: result.status,
-        aliases: result.aliases,
-        explicit
-    }
+    return { status: result.status, aliases: result.aliases, explicit }
 }

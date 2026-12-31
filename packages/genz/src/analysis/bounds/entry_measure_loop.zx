@@ -1,0 +1,76 @@
+import collectUpdates from "./loop_scalar_updates"
+import { UpdateAction } from "./loop_scalar_updates"
+import preservesKey from "./preserves_arg_len"
+import { PreserveTarget } from "./preserves_arg_len"
+import unwrapScopes from "./unwrap_scopes"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Alias, PathKey } from "./model"
+
+export type Input = {
+    functions: Functions,
+    exprs: Expressions,
+    aliases: Alias[],
+    iter_id: u32,
+    fld: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { functions, exprs, aliases, iter_id, fld } = in
+
+    const start: u64 = exprs.lhs[iter_id]
+
+    const init_u = unwrapScopes({
+        expressions: exprs,
+        aliases,
+        start: exprs.extra[start],
+        extended: true
+    })
+
+    const collected = collectUpdates(
+        UpdateAction.IterField({
+            exprs,
+            aliases,
+            iter_id,
+            fld,
+            init_id: init_u.id
+        })
+    )
+
+    if (!collected.valid) {
+        return null
+    }
+
+    const param_key: PathKey = {
+        valid: true,
+        symbol: collected.param,
+        field_depth: 1,
+        field0: fld,
+        field1: 0
+    }
+
+    const ok = loop({ pos: 0, valid: true }, {
+        while: a => a.valid && a.pos < collected.updates.length,
+        next: a => {
+            const u = collected.updates[a.pos]
+
+            a.valid = preservesKey({
+                functions,
+                fn_depth: 2,
+                target: PreserveTarget.Expr({
+                    exprs,
+                    aliases: u.aliases,
+                    root: u.expr,
+                    target_key: param_key
+                })
+            })
+            a.pos += 1
+        },
+        return: a => a.valid
+    })
+
+    return ok ? collected.init_val : null
+}

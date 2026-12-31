@@ -1,0 +1,29 @@
+import placeStep from "./place_step"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, node: u32 }
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    return loop({ node: in.node, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const step = placeStep({
+                expressions,
+                node: s.node,
+                include_index_optional: true
+            })
+
+            if (step.next.is_not_null) {
+                s.node = step.next
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.node
+    })
+}

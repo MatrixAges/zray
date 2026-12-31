@@ -2,11 +2,7 @@ import simd from "std:simd"
 
 export type Block = Vec<u8, 16>
 
-export type Checker = {
-    errors: Block,
-    previous: Block,
-    incomplete: Block
-}
+export type Checker = { errors: Block, previous: Block, incomplete: Block }
 
 export type Input = {
     state: Checker,
@@ -36,11 +32,7 @@ export default function (in: Input): Output {
     const first = checkBytes(a, state.previous) | checkBytes(b, a)
     const last = checkBytes(c, b) | checkBytes(d, c)
 
-    return {
-        errors: state.errors | first | last,
-        previous: d,
-        incomplete: incomplete(d)
-    }
+    return { errors: state.errors | first | last, previous: d, incomplete: incomplete(d) }
 }
 
 function incomplete(v: Block): Block {

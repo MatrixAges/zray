@@ -14,10 +14,7 @@ export enum Kind {
 
 export type Input = [u64, Kind]
 
-export type Output = {
-    serial: u64,
-    name: u8[]
-}
+export type Output = { serial: u64, name: u8[] }
 
 export default function (in: Input): Output {
     const [serial, kind] = in
@@ -31,8 +28,5 @@ export default function (in: Input): Output {
         _ => thread_prefix
     }
 
-    return fresh({
-        serial,
-        prefix
-    })
+    return fresh({ serial, prefix })
 }

@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const zero: u8 = 0
     const empty: u8[] = []
 
-    const blank = loop({
-        position: 0,
-        items: empty
-    }, {
+    const blank = loop({ position: 0, items: empty }, {
         while: state => state.position < in.count,
         next: state => {
             state.items = state.items.push(zero).value
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return loop({
-        row: 0,
-        found: 0,
-        marks: blank
-    }, {
+    return loop({ row: 0, found: 0, marks: blank }, {
         while: state => state.row < in.paths.length && state.found < in.count,
         next: state => {
             const entry = probe({

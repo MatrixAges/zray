@@ -1,0 +1,16 @@
+import finish from "./finish"
+import selection from "./selection"
+
+import type { GrowthState, Range } from "../model"
+import type { Saved } from "./open"
+
+export default function elseBranch(
+    mut s: GrowthState,
+    saved: Saved,
+    condition: u32,
+    yes: Range
+): void {
+    const no = finish(s, saved)
+
+    selection(s, { condition, yes, no })
+}

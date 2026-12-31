@@ -1,0 +1,43 @@
+import { none_slot } from "./model"
+
+import type { MultiMap } from "./model"
+
+export default function add<K, V>(mut mm: MultiMap<K, V>, key: K, value: V): void {
+    const slot = allocateSlot(mm, value)
+    const existing = mm.spans.get(key)
+
+    if (existing.is_null) {
+        mm.spans = mm.spans.set(key, { head: slot, tail: slot, count: 1 }).value
+    } else {
+        const head = existing.head
+        const tail = existing.tail
+        const count = existing.count
+
+        mm.next_slot[tail] = slot
+        mm.spans = mm.spans.set(key, { head, tail: slot, count: count + 1 }).value
+    }
+
+    mm.total += 1
+}
+
+function allocateSlot<K, V>(mut mm: MultiMap<K, V>, value: V): u32 {
+    if (mm.free.is_not_empty) {
+        const [next_free, recycled] = mm.free.pop()
+
+        mm.free = next_free
+
+        if (recycled.is_not_null) {
+            mm.next_slot[recycled] = none_slot
+            mm.values[recycled] = value
+
+            return recycled
+        }
+    }
+
+    const [next_links, slot] = mm.next_slot.append(none_slot)
+
+    mm.next_slot = next_links
+    mm.values = mm.values.push(value).value
+
+    return slot
+}

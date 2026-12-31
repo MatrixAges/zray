@@ -1,15 +1,11 @@
 import encoding from "std:encoding"
 
-import { PatternKind } from "@/zx/frontend/parser/body"
+import { PatternKind } from "@frontend/parser/body"
 
-import type { Statement, Tree } from "@/zx/frontend/parser/body"
+import type { Statement, Tree } from "@frontend/parser/body"
 import type { DiagnosticOut } from "./model"
 
-export type Input = {
-    source: string,
-    blocks: Tree,
-    stmt: Statement
-}
+export type Input = { source: string, blocks: Tree, stmt: Statement }
 
 export type Output = {
     value_name?: string,
@@ -73,11 +69,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const res = loop({
-        pos: 0,
-        first_name: no_str,
-        second_name: no_str
-    }, {
+    const res = loop({ pos: 0, first_name: no_str, second_name: no_str }, {
         while: cur => cur.pos < stmt.count,
         next: cur => {
             const child = blocks.names[blocks.extra_data[stmt.head + cur.pos]]
@@ -94,9 +86,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const dup_bindings =
-        res.first_name.is_not_null && res.second_name.is_not_null &&
-        res.first_name == res.second_name
+    const dup_bindings = (
+        - res.first_name.is_not_null
+        - and res.second_name.is_not_null
+        - and res.first_name == res.second_name
+    )
 
     if (dup_bindings) {
         return {
@@ -162,16 +156,14 @@ function collectSeqBindings(req: {
     })
 
     if (res.diagnostic.is_not_null) {
-        return {
-            value_name: no_str,
-            setter_name: no_str,
-            diagnostic: res.diagnostic
-        }
+        return { value_name: no_str, setter_name: no_str, diagnostic: res.diagnostic }
     }
 
-    const dup_bindings =
-        res.first_name.is_not_null && res.second_name.is_not_null &&
-        res.first_name == res.second_name
+    const dup_bindings = (
+        - res.first_name.is_not_null
+        - and res.second_name.is_not_null
+        - and res.first_name == res.second_name
+    )
 
     if (dup_bindings) {
         return {

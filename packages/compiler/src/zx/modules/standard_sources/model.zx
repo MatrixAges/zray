@@ -12,11 +12,7 @@ export type Catalog = {
     count: u64
 }
 
-export type Packages = {
-    specifiers: TextColumn,
-    entries: TextColumn,
-    count: u64
-}
+export type Packages = { specifiers: TextColumn, entries: TextColumn, count: u64 }
 
 export type Scopes = {
     roots: TextColumn,
@@ -25,17 +21,15 @@ export type Scopes = {
     count: u64
 }
 
-export type Sources = {
-    paths: TextColumn,
-    contents: TextColumn,
-    count: u64
-}
+export type Sources = { paths: TextColumn, contents: TextColumn, count: u64 }
 
 export type Input = {
     catalog: Catalog,
     sources: Sources,
     packages: Packages,
     scopes: Scopes,
+    extra_specifiers?: string[],
+    compiled_specifiers?: string[],
     root_dir: string,
     bundle?: u8[]
 }

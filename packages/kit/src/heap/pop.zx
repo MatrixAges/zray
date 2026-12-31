@@ -1,0 +1,34 @@
+import { none_pos } from "./model"
+import siftDown from "./sift_down"
+
+import type { HeapItem, IndexedHeap } from "./model"
+
+export default function pop<T>(mut heap: IndexedHeap<T>): HeapItem<T>? {
+    if (heap.entries.is_empty) {
+        return null
+    }
+
+    const top_priority = heap.entries[0].priority
+    const top_slot = heap.entries[0].slot
+    const val = heap.values[top_slot]
+
+    const [next_entries, last] = heap.entries.pop()
+
+    heap.entries = next_entries
+    heap.values[top_slot] = null
+    heap.pos_by_slot[top_slot] = none_pos
+    heap.free = heap.free.push(top_slot).value
+
+    if (heap.entries.is_not_empty && last.is_not_null) {
+        heap.entries[0] = last
+        heap.pos_by_slot[last.slot] = 0
+
+        siftDown(heap, 0)
+    }
+
+    if (val.is_null) {
+        return null
+    }
+
+    return { priority: top_priority, slot: top_slot, value: val }
+}

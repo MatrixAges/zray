@@ -6,6 +6,7 @@ import {
     declaration,
     previous_output,
     returns,
+    scope_exit,
     task_has_output,
     terminates,
     unreachable
@@ -14,14 +15,9 @@ import previous from "./previous"
 
 import type { Children } from "./model"
 
-export type Input = Children & {
-    facts: u32[]
-}
+export type Input = Children & { facts: u32[] }
 
-export type Output = {
-    flags: u32,
-    facts: u32[]
-}
+export type Output = { flags: u32, facts: u32[] }
 
 export default function (in: Input): Output {
     const view = in.view
@@ -39,12 +35,12 @@ export default function (in: Input): Output {
             const row = state.row - 1
             const slot = view.slots[row]
             const flags: u64 = state.facts[slot]
-            state.row = previous([
-                view,
-                row
-            ])
+            state.row = previous([view, row])
 
-            if (integers.andBits(flags, declaration).is_zero) {
+            const transparent =
+                integers.andBits(flags, declaration + scope_exit).is_not_zero
+
+            if (!transparent) {
                 const stop = integers.andBits(flags, terminates).is_not_zero
 
                 const action = integers.andBits(flags, action_mask)

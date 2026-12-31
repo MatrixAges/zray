@@ -1,9 +1,9 @@
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import { WorkKind } from "./model"
 
-import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ExprNode } from "@frontend/parser/expressions/state"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { Extracted, WalkState, WorkItem } from "./model"
 
 export type Input = {
@@ -22,13 +22,15 @@ export default function (in: Input): Output {
 
     const hook = extracted.hooks[hook_idx]
 
-    const ls_reducer =
-        hook.local_state_idx.is_not_null &&
-        extracted.local_state_hooks[hook.local_state_idx].is_reducer
+    const ls_reducer = (
+        - hook.local_state_idx.is_not_null
+        - and extracted.local_state_hooks[hook.local_state_idx].is_reducer
+    )
 
-    const ls_keyed =
-        hook.local_state_idx.is_not_null &&
-        extracted.local_state_hooks[hook.local_state_idx].is_keyed
+    const ls_keyed = (
+        - hook.local_state_idx.is_not_null
+        - and extracted.local_state_hooks[hook.local_state_idx].is_keyed
+    )
 
     if (item.in_lambda) {
         const l_msg = match {
@@ -38,11 +40,7 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            diagnostic: {
-                code: "capability",
-                offset: node.span.start,
-                message: l_msg
-            }
+            diagnostic: { code: "capability", offset: node.span.start, message: l_msg }
         }
     }
 
@@ -54,11 +52,7 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            diagnostic: {
-                code: "contract",
-                offset: node.span.start,
-                message: a_msg
-            }
+            diagnostic: { code: "contract", offset: node.span.start, message: a_msg }
         }
     }
 

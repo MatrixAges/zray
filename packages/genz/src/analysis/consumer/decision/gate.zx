@@ -13,10 +13,7 @@ export default function (in: Input): Output {
 
     const cache = facts.cache.omit("values")
 
-    if (lookup({
-        ...cache,
-        key: source.value
-    }).is_not_null) {
+    if (lookup({ ...cache, key: source.value }).is_not_null) {
         return Gate.None
     }
 
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
         return Gate.None
     }
 
-    if (lookup({
-        ...cache,
-        key: integers.narrow(source.result)
-    }).is_null) {
+    if (lookup({ ...cache, key: integers.narrow(source.result) }).is_null) {
         return Gate.Simd
     }
 

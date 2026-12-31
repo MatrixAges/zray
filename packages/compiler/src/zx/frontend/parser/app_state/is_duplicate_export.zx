@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type {
     ActionDecl,
     AdapterDecl,
@@ -58,30 +58,34 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (adapters.some(
-        item => item.exported && matchSpan(source, item.name, target)
-    )) {
+    if (adapters.some(item => item.exported && matchSpan(source, item.name, target))) {
         return true
     }
 
-    if (adapter_selectors.some(
-        item => matchSpan(source, item.export_name, target)
-    )) {
+    if (adapter_selectors.some(item => matchSpan(source, item.export_name, target))) {
         return true
     }
 
-    const matched_ctx =
-        contexts.some(item => matchOpt(source, item.export_name, target)) ||
-        roots.some(item => matchOpt(source, item.export_name, target))
+    const has_context = contexts.some(item => matchOpt(source, item.export_name, target))
+    const has_root = roots.some(item => matchOpt(source, item.export_name, target))
+    const has_ref = refs.some(item => matchOpt(source, item.export_name, target))
 
-    return matched_ctx ||
-        refs.some(item => matchOpt(source, item.export_name, target)) ||
+    const has_listener =
         listeners.some(item => matchOpt(source, item.export_name, target))
+
+    return (
+        - has_context
+        - or has_root
+        - or has_ref
+        - or has_listener
+    )
 }
 
 function matchOpt(source: u8[], span: Span?, target: u8[]): bool {
-    return span.is_not_null &&
-        bytes.equals(source.slice(span.start, span.end), target)
+    return (
+        - span.is_not_null
+        - and bytes.equals(source.slice(span.start, span.end), target)
+    )
 }
 
 function matchSpan(source: u8[], span: Span, target: u8[]): bool {

@@ -13,15 +13,13 @@ export type Effects = {
 }
 
 export type IterationEffects = {
+    nodes: u32[],
     offset: u32[],
     length: u32[],
     readonly: bool[]
 }
 
-export type IterationEntry = {
-    id: u32,
-    finish: u32
-}
+export type IterationEntry = { id: u32, finish: u32 }
 
 export type Input = {
     expressions: Expressions,
@@ -41,11 +39,7 @@ export type Input = {
     effects: Effects
 }
 
-export type Arms = {
-    arm_pool: u32[],
-    first: u32,
-    count: u32
-}
+export type Arms = { arm_pool: u32[], first: u32, count: u32 }
 
 export type Site = {
     lo: u32,
@@ -88,17 +82,9 @@ export type Step = {
     site: Site
 }
 
-export type Walk = {
-    source: Input,
-    consumers: Index,
-    references: Index
-}
+export type Walk = { source: Input, consumers: Index, references: Index }
 
-export type Trace = {
-    first: u32[],
-    sites: Site[],
-    arm_regions: u32[]
-}
+export type Trace = { first: u32[], sites: Site[], arm_regions: u32[] }
 
 export type Columns = {
     lo: u32[],
@@ -129,7 +115,8 @@ export enum Usage {
 
 export type Facts = {
     slot_first: u32[],
-    states: Usage[],
+    state_ref: u32[],
+    packed_states: u8[],
     iterations: IterationEffects
 }
 

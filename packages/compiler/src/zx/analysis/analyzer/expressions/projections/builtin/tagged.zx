@@ -2,7 +2,7 @@ import { type_id_string, type_id_u32 } from "core/const"
 import { UnaryOperator } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 
-import { isCapability } from "@/zx/analysis/analyzer/capability"
+import { isCapability } from "^analyzer/capability"
 
 import unaryEmit from "./unary_emit"
 
@@ -14,13 +14,15 @@ export type Output = Outcome
 
 export default function (in: Input): Output {
     if (in.type_row.kind == Kind.Enumeration) {
-        if (isCapability({
-            tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
-            id: in.type_id
-        })) {
+        if (
+            isCapability({
+                tables: {
+                    base: in.state.types.context.base,
+                    delta: in.state.types.delta
+                },
+                id: in.type_id
+            })
+        ) {
             return {
                 handled: true,
                 result: {
@@ -58,13 +60,7 @@ export default function (in: Input): Output {
             })
         }
 
-        return {
-            handled: false,
-            result: {
-                state: in.state,
-                value: 0
-            }
-        }
+        return { handled: false, result: { state: in.state, value: 0 } }
     }
 
     if (in.type_row.kind == Kind.TaggedUnion && in.name.text == "tag_name") {
@@ -87,11 +83,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
+    return { handled: false, result: { state: in.state, value: 0 } }
 }

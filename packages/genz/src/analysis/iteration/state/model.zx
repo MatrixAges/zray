@@ -1,31 +1,23 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@lower_state/emit"
 
 export type Declaration = {
     name: u8[],
+    synthetic?: u8,
+    variable_synthetic?: u8,
     layout: u32,
     initial: u32,
     mutable: bool
 }
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     declaration: Declaration,
     tracking?: u8[],
     expression_base: u32
 }
 
-export type Tracking = {
-    writer: AstWriter,
-    name: u8[],
-    expression_base: u32
-}
+export type Tracking = { emit: EmitState, name: u8[], expression_base: u32 }
 
-export type Tracker = {
-    target: u32,
-    value: u32
-}
+export type Tracker = { target: u32, value: u32 }
 
-export type Output = {
-    mark?: Tracker,
-    spans: u64[]
-}
+export type Output = { emit: EmitState, mark?: Tracker, spans: u64[] }

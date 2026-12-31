@@ -1,4 +1,4 @@
-import type { Input as Output } from "../../tasks/start/execute/request"
+import type { TaskMeta as Output } from "./collect"
 import type { Binding, Input as Scope } from "./model"
 
 export type Input = [Scope, Binding]
@@ -9,7 +9,6 @@ export default function (in: Input): Output {
     const row: u64 = binding.symbol.or_zero
 
     return {
-        writer: source.writer,
         task: binding.value,
         name: source.names[row],
         concurrent: false

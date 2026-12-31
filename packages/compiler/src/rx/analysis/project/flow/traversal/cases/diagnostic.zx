@@ -1,4 +1,4 @@
-import type { Output as Input } from "@/rx/analysis/selection/model"
+import type { Output as Input } from "^analysis/selection/model"
 import type { RejectSelection } from "../operation"
 
 export type Output = RejectSelection?
@@ -22,9 +22,5 @@ export default function (in: Input): Output {
         _ => "Case.value must be a literal or enum member"
     }
 
-    return {
-        row: failure.index,
-        name_error: failure.duplicate,
-        message
-    }
+    return { row: failure.index, name_error: failure.duplicate, message }
 }

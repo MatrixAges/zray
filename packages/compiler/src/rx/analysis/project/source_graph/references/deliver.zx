@@ -1,9 +1,14 @@
+import encoding from "std:encoding"
 import strings from "std:string"
 
 import { Target } from "@/rx/dependency_graph/reference/model"
-import { module_extension } from "@/zx/modules/path"
-import { Route as ImportRoute } from "@/zx/modules/project/target"
-import classify from "@/zx/modules/project/target/classify/classify"
+import {
+    expandLocal,
+    LocalExpandKind,
+    LocalMode,
+    module_extension
+} from "@zx_modules/path"
+import { Route as ImportRoute } from "@zx_modules/project/target"
 
 import { invalid_reference, missing_reference, role_call } from "./const"
 import publishImport from "./import"
@@ -17,7 +22,13 @@ import type { Scan } from "./model"
 import type { Input as Route } from "./route"
 import type { ReferenceDelivery, Site } from "./send"
 
-export type Input = Route.Omit("packages", "package_prefixes", "reference") & {
+export type Input = Route.Omit(
+    "packages",
+    "package_prefixes",
+    "path_prefixes",
+    "from",
+    "reference"
+) & {
     scan: Scan,
     owner: string,
     reference?: string,
@@ -32,48 +43,122 @@ export default function (in: Input): Output {
     const registration = scan.registration
 
     if (reference.is_null) {
+        return send({ kind: DeliveryKind.Diagnostic, site, value: missing_reference })
+    }
+
+    const local_prefixes = scan.local_prefixes.or_empty
+
+    const local = match {
+        local_prefixes.is_not_empty => expandLocal({
+            mode: LocalMode.Expand,
+            path: reference,
+            local_prefixes,
+            pkg_prefixes: scan.path_prefixes.or_empty
+        }),
+        _ => ({ kind: LocalExpandKind.Unchanged, path: reference })
+    }
+
+    if (local.kind == LocalExpandKind.Invalid) {
         return send({
             kind: DeliveryKind.Diagnostic,
             site,
-            value: missing_reference
+            value: local.issue ?? invalid_reference
         })
     }
 
-    const route = resolve({
+    const local_expanded = local.kind == LocalExpandKind.Expanded
+    const effective_ref = local_expanded ? local.path : reference
+    const is_std = strings.startsWith(effective_ref, "std:")
+    const named_call = site.role == role_call && in.target == Target.Function
+
+    const call_member: string? = match {
+        named_call => member(effective_ref),
+        _ => null
+    }
+
+    const base_ref = match {
+        call_member.is_not_null => encoding.sliceBytes(
+            effective_ref,
+            0,
+            effective_ref.length - call_member.length - 1
+        ),
+        _ => effective_ref
+    }
+
+    if (is_std && scan.discover) {
+        return send({ kind: DeliveryKind.Import, site, value: base_ref })
+    }
+
+    const package_allowed = in.package_allowed || is_std || local_expanded
+
+    const direct_route = resolve({
         directory: in.directory,
         root: in.root,
+        from: in.owner,
         target: in.target,
-        package_allowed: in.package_allowed,
+        package_allowed,
         packages: scan.packages,
         package_prefixes: scan.package_prefixes,
-        reference
+        path_prefixes: scan.path_prefixes,
+        reference: is_std ? base_ref : effective_ref
     })
+
+    const is_non_std_named = !is_std && named_call
+    const not_package = direct_route.kind != Kind.Package
+
+    const try_base_pkg = (
+        - is_non_std_named
+        - and call_member.is_not_null
+        - and not_package
+    )
+
+    const pkg_candidate = match {
+        try_base_pkg => resolve({
+            directory: in.directory,
+            root: in.root,
+            from: in.owner,
+            target: in.target,
+            package_allowed,
+            packages: scan.packages,
+            package_prefixes: scan.package_prefixes,
+            path_prefixes: scan.path_prefixes,
+            reference: base_ref
+        }),
+        _ => direct_route
+    }
+
+    const base_matched_pkg = try_base_pkg && pkg_candidate.kind == Kind.Package
+    const route = base_matched_pkg ? pkg_candidate : direct_route
 
     switch (route.kind) {
         case Kind.Package:
             const selection = route.pick("first", "duplicate")
+            const target_ref = (is_std || base_matched_pkg) ? base_ref : effective_ref
+            const is_named = (is_std || base_matched_pkg) && call_member.is_not_null
 
             if (scan.discover) {
                 return send({
                     kind: DeliveryKind.Import,
                     site,
-                    value: reference,
+                    value: target_ref,
+                    named: is_named,
                     selection
                 })
             } else {
                 const intrinsic = scan.intrinsic
 
                 const import_route = match {
-                    intrinsic.is_not_null && reference == intrinsic =>
+                    intrinsic.is_not_null && target_ref == intrinsic =>
                         ImportRoute.Intrinsic,
                     _ => ImportRoute.Package
                 }
 
                 return publishImport({
                     internal: scan.internal,
-                    reference,
+                    reference: target_ref,
                     site,
                     route: import_route,
+                    named: is_named,
                     ...selection
                 })
             }
@@ -81,7 +166,7 @@ export default function (in: Input): Output {
             const named = site.role == role_call && in.target == Target.Function
 
             const export_name: string? = match {
-                named => member(reference),
+                named => member(effective_ref),
                 _ => null
             }
 
@@ -102,10 +187,7 @@ export default function (in: Input): Output {
                 return register({
                     registration,
                     site,
-                    path: strings.join("", [
-                        reference,
-                        module_extension
-                    ]),
+                    path: strings.join("", [effective_ref, module_extension]),
                     member_width: export_name.is_null ? null : export_name.length
                 })
             }
@@ -136,7 +218,7 @@ export default function (in: Input): Output {
             return send({
                 kind: DeliveryKind.Diagnostic,
                 site,
-                value: invalid_reference
+                value: route.issue ?? invalid_reference
             })
     }
 }

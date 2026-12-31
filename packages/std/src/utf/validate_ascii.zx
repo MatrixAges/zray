@@ -5,10 +5,7 @@ export type Input = u8[]
 export type Output = bool
 
 export default function validateAscii(in: Input): Output {
-    const blocks = loop({
-        pos: 0,
-        ascii: true
-    }, {
+    const blocks = loop({ pos: 0, ascii: true }, {
         while: s => s.ascii && in.length - s.pos >= 128,
         next: s => {
             const a0 = simd.loadVec16(in, s.pos)

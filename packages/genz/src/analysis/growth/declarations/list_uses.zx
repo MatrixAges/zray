@@ -1,0 +1,39 @@
+import child from "core/expression_table/child"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = Expressions
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const table = in
+    const zero: u8 = 0
+    const uses = Array.filled(table.kinds.length, zero)
+
+    return loop({ i: 0, index: 0, uses }, {
+        while: s => s.i < table.kinds.length,
+        next: s => {
+            const tag = table.kinds[s.i]
+            const inspect = tag == ExpressionKind.Index || tag == ExpressionKind.Length
+            const object_eval = tag == ExpressionKind.Object && s.index >= table.rhs[s.i]
+            const item = match {
+                object_eval => null,
+                _ => child({ table, id: s.i, index: s.index })
+            }
+
+            if (item.is_null) {
+                s.i += 1
+                s.index = 0
+            } else {
+                if (!inspect && s.uses[item] < 2) {
+                    s.uses[item] += 1
+                }
+
+                s.index += 1
+            }
+        },
+        return: s => s.uses
+    })
+}

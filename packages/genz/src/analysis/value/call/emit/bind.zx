@@ -1,31 +1,21 @@
 import { fresh } from "@/ast"
 import { binding } from "@/ast/body"
 import { operand_prefix, identifier } from "@/ast/context"
+import { constant_temp_operand } from "@/printer/model"
 
 import type { Work as Input, Work as Output } from "./model"
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.context.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: in.context.serial, prefix: operand_prefix })
 
     const bound = binding({
-        state: {
-            context: {
-                ...in.context,
-                serial: name.serial
-            },
-            body: in.body
-        },
+        synthetic: constant_temp_operand,
+        state: { context: { ...in.context, serial: name.serial }, body: in.body },
         name: name.name,
         value: in.root
     })
 
-    const value = identifier({
-        state: bound.context,
-        name: name.name
-    })
+    const value = identifier({ state: bound.context, name: name.name })
 
     return {
         ...in,

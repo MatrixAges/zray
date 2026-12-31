@@ -1,18 +1,13 @@
-import {
-    call,
-    dereference,
-    identifier,
-    method,
-    tryValue
-} from "@/ast/context"
+import { call, dereference, identifier, tryValue } from "@/ast/emit"
+import { call_list_view } from "@/printer/model"
 
 import { copy_name, copy_slice_name } from "../const"
 import predicates from "./copy_value_agg_preds"
+import listMethod from "./list_method"
 
+import type { Context } from "@/ast/emit"
 import type { Output as Preds } from "./copy_value_agg_preds"
-import type { State } from "./model"
-
-export type Input = State
+import type { Symbols } from "./model"
 
 export type Output = {
     p: Preds,
@@ -25,95 +20,70 @@ export type Output = {
     slice_from_raw: u32
 }
 
-export default function (in: Input): Output {
-    const p = predicates(in)
+export default function copyValuePtrExprs(mut ctx: Context, syms: Symbols): Output {
+    const p = predicates(ctx)
 
-    const { symbols } = p.state
+    const src_deref = dereference(ctx, p.src)
+    const copy_fn = identifier(ctx, copy_name.bytes)
+    const slice_fn = identifier(ctx, copy_slice_name.bytes)
 
-    const src_deref = dereference({
-        state: p.state.context,
-        value: p.src
-    })
-
-    const copy_fn = identifier({
-        state: src_deref.state,
-        name: copy_name.bytes
-    })
-
-    const slice_fn = identifier({
-        state: copy_fn.state,
-        name: copy_slice_name.bytes
-    })
-
-    const unwrap_call = call({
-        state: slice_fn.state,
-        callee: copy_fn.id,
-        arguments: [
+    const unwrap_call = call(
+        ctx,
+        copy_fn,
+        [
             p.dst,
-            symbols.allocator,
-            src_deref.id,
+            syms.allocator,
+            src_deref,
             p.writable
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const try_unwrap = tryValue({
-        state: unwrap_call.state,
-        value: unwrap_call.id
-    })
+    const try_unwrap = tryValue(ctx, unwrap_call)
 
-    const src_view = method({
-        state: try_unwrap.state,
-        target: p.src,
-        path: ["view"],
-        arguments: []
-    })
+    const src_view = listMethod(
+        ctx,
+        p.src,
+        call_list_view,
+        []
+    )
 
-    const sfv_c = call({
-        state: src_view.state,
-        callee: slice_fn.id,
-        arguments: [
+    const sfv_c = call(
+        ctx,
+        slice_fn,
+        [
             p.dst_ptr_child,
-            symbols.allocator,
-            src_view.id,
+            syms.allocator,
+            src_view,
             p.writable
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const slice_from_view = tryValue({
-        state: sfv_c.state,
-        value: sfv_c.id
-    })
+    const slice_from_view = tryValue(ctx, sfv_c)
 
-    const sfr_c = call({
-        state: slice_from_view.state,
-        callee: slice_fn.id,
-        arguments: [
+    const sfr_c = call(
+        ctx,
+        slice_fn,
+        [
             p.dst_ptr_child,
-            symbols.allocator,
+            syms.allocator,
             p.src,
             p.writable
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const slice_from_raw = tryValue({
-        state: sfr_c.state,
-        value: sfr_c.id
-    })
+    const slice_from_raw = tryValue(ctx, sfr_c)
 
     return {
-        p: {
-            ...p,
-            state.context: slice_from_raw.state
-        },
-        copy_fn: copy_fn.id,
-        slice_fn: slice_fn.id,
-        src_deref: src_deref.id,
-        src_view: src_view.id,
-        call_unwrap: try_unwrap.id,
-        slice_from_view: slice_from_view.id,
-        slice_from_raw: slice_from_raw.id
+        p,
+        copy_fn,
+        slice_fn,
+        src_deref,
+        src_view,
+        call_unwrap: try_unwrap,
+        slice_from_view,
+        slice_from_raw
     }
 }

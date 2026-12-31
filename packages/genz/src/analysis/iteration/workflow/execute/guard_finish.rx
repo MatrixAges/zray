@@ -7,15 +7,15 @@
         <Call
             fn="projection_resources"
             in={$in.source.body.pick(
-                "frame",
-                "writer",
+                "emit",
                 "conversion",
                 "expressions",
                 "ownership_facts",
                 "state_active",
                 "initial_plan",
                 "result_queries",
-                "result_element_storage"
+                "result_element_storage",
+                "result_state_elements"
             )}
         />
 
@@ -33,12 +33,22 @@
             }}
         />
 
-        <Call fn="destination/guard" in={$in} />
+        <Call
+            fn="destination/guard"
+            in={{
+                ...$in.omit("source"),
+                source: {
+                    ...$in.source.omit("body"),
+                    body: $in.source.body.omit("emit")
+                }
+            }}
+        />
 
         <Call
             module="projection_delivery"
             in={{
                 source: $in.source.body.omit(
+                    "emit",
                     "initial_plan",
                     "forwarded",
                     "name",
@@ -53,31 +63,25 @@
         <Return value={$ctx.projection_delivery} />
     </If>
 
-    <Call fn="@/analysis/collections/workflow/emit_unit" in={$in.source.body.writer} />
+    <Call fn="@/analysis/collections/workflow/emit_unit" in={$in.source.body.emit} />
 
     <Call
         fn="initial_result"
         in={[
             $in.source.body.name,
             $in.source.root,
-            [
-                $in.span,
-                $in.condition,
-                $ctx.emit_unit
-            ]
+            [$in.span, $in.condition, $ctx.emit_unit.value]
         ]}
     />
 
     <Call
         fn="continuation/make_body_parameters"
-        in={{
-            body: $in.source.body,
-            initial: $ctx.initial_result
-        }}
+        in={{ body: $in.source.body.omit("emit"), initial: $ctx.initial_result }}
     />
 
     <Return
         value={{
+            emit: $ctx.emit_unit.emit,
             next: {
                 restore_initial: true,
                 activate: $in.source.body.initial_plan.state_scope,

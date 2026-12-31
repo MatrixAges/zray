@@ -1,85 +1,173 @@
-import { identifier, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    binary,
+    binding,
+    branch,
+    builtin,
+    field,
+    identifier,
+    result
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import {
+    addConst,
+    addFn,
+    objectValues,
+    stdPath,
+    structType
+} from "@runtime_ast/mut"
 
-import { addConst, addFn, objectValues, stdPath, stmtPos, structType } from "../../ast"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-import type { State } from "../../model"
+export default function chunkInit(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
 
-export type Input = State
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const chunk_struct = structType({
-        state: in,
-        fields: [
-            {
-                name: "next",
-                value: in.symbols.opt_chunk_ptr
-            },
-            {
-                name: "size",
-                value: in.symbols.usize_prim
-            }
+    const chunk_struct = structType(
+        s,
+        [
+            { name: "next", value: sym.opt_chunk_ptr },
+            { name: "size", value: sym.usize_prim }
         ]
-    })
+    )
 
-    const s1 = addConst({
-        state: chunk_struct.state,
-        name: "Chunk",
-        value: chunk_struct.id,
-        exported: false
-    })
+    addConst(s, { name: "Chunk", value: chunk_struct, exported: false })
 
-    const alloc_type = stdPath({
-        state: s1,
-        parts: [
-            "mem",
-            "Allocator"
+    const large_struct = structType(s, [
+        { name: "prev", value: sym.opt_large_node_ptr },
+        { name: "next", value: sym.opt_large_node_ptr },
+        { name: "alloc_ptr", value: sym.u8_many_ptr },
+        { name: "alloc_len", value: sym.usize_prim },
+        { name: "alloc_align", value: sym.align_type }
+    ])
+
+    addConst(s, { name: "LargeNode", value: large_struct, exported: false })
+
+    const mapped_struct = structType(
+        s,
+        [
+            { name: "next", value: sym.opt_mapped_node_ptr },
+            { name: "bytes", value: sym.mapped_bytes }
         ]
+    )
+
+    addConst(s, { name: "MappedNode", value: mapped_struct, exported: false })
+
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+    const child_id = identifier(s.context, "child")
+    const child_vtable = field(s.context, child_id, "vtable")
+    const vtable = identifier(s.context, "vtable")
+    const vtable_ref = address(s.context, vtable)
+
+    const nested = binary(
+        s.context,
+        O.Equal,
+        child_vtable,
+        vtable_ref
+    )
+
+    const child_ptr = field(s.context, child_id, "ptr")
+    const aligned = builtin(s.context, B.AlignCast, [child_ptr])
+    const parent = builtin(s.context, B.PtrCast, [aligned])
+    const parent_id = identifier(s.context, "parent")
+    const parent_child = field(s.context, parent_id, "child")
+    const parent_pool = field(s.context, parent_id, "pool")
+
+    const pool = binary(
+        s.context,
+        O.Coalesce,
+        parent_pool,
+        parent_id
+    )
+
+    const nested_obj = objectValues(
+        s,
+        { names: ["child", "pool"], values: [parent_child, pool] }
+    )
+
+    const nested_start = stmtPos(s)
+
+    binding(s.context, { name: "parent", type_expr: sym.this_ptr, value: parent })
+    result(s.context, nested_obj)
+
+    const nested_count = stmtPos(s) - nested_start
+    const init_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: nested,
+        yes_start: nested_start,
+        yes_count: nested_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const child_id = identifier({
-        state: alloc_type.state.context,
-        name: "child"
-    })
+    const init_obj = objectValues(s, { names: ["child"], values: [child_id] })
 
-    const s_init_pre: State = {
-        ...alloc_type.state,
-        context: child_id.state,
-        valid: alloc_type.state.valid && child_id.state.valid
-    }
+    result(s.context, init_obj)
 
-    const init_start = stmtPos(s_init_pre)
+    const body_count = stmtPos(s) - init_start
 
-    const init_obj = objectValues({
-        state: s_init_pre,
-        names: ["child"],
-        values: [child_id.id]
-    })
+    const exported = s.source.exported
 
-    const init_ret = result({
-        state: init_obj.state.context,
-        value: init_obj.id
-    })
-
-    const s_init_post: State = {
-        ...init_obj.state,
-        context: init_ret,
-        valid: init_obj.state.valid && init_ret.valid
-    }
-
-    return addFn({
-        state: s_init_post,
+    addFn(s, {
         name: "init",
-        params: [
-            {
-                name: "child",
-                value: alloc_type.id
-            }
-        ],
-        return_type: in.symbols.this_type,
+        params: [{ name: "child", value: alloc_type }],
+        return_type: sym.this_type,
         body_start: init_start,
-        body_count: stmtPos(s_init_post) - init_start,
-        exported: in.source.exported
+        body_count: body_count,
+        exported
+    })
+
+    const bool_false = binary(
+        s.context,
+        O.NotEqual,
+        sym.zero,
+        sym.zero
+    )
+
+    const exec_nested_obj = objectValues(
+        s,
+        {
+            names: ["child", "pool", "cache_large"],
+            values: [parent_child, pool, bool_false]
+        }
+    )
+
+    const exec_nested_start = stmtPos(s)
+
+    binding(s.context, { name: "parent", type_expr: sym.this_ptr, value: parent })
+    result(s.context, exec_nested_obj)
+
+    const exec_nested_count = stmtPos(s) - exec_nested_start
+    const exec_init_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: nested,
+        yes_start: exec_nested_start,
+        yes_count: exec_nested_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const exec_init_obj = objectValues(
+        s,
+        { names: ["child", "cache_large"], values: [child_id, bool_false] }
+    )
+
+    result(s.context, exec_init_obj)
+
+    const exec_body_count = stmtPos(s) - exec_init_start
+
+    addFn(s, {
+        name: "initExec",
+        params: [{ name: "child", value: alloc_type }],
+        return_type: sym.this_type,
+        body_start: exec_init_start,
+        body_count: exec_body_count,
+        exported
     })
 }

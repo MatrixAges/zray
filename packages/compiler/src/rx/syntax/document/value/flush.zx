@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     const decoded_length = in.control.decoded_length + (end - start)
 
     const parts = in.tree.parts.push({
-        span: {
-            start,
-            end
-        },
+        span: { start, end },
         character: false,
         codepoint: 0
     }).value
@@ -33,10 +30,6 @@ export default function (in: Input): Output {
             parts: parts
         },
         frame: in.frame,
-        control: {
-            ...in.control,
-            decoded_length,
-            text_start: end
-        }
+        control: { ...in.control, decoded_length, text_start: end }
     }
 }

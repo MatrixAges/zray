@@ -2,18 +2,12 @@ import { conditional, field, integer } from "@/ast/context"
 
 import hasMethod from "../has_method"
 import invokeZx from "../invoke_zx"
-import retainSlotName from "../retain_slot_name"
+import slotName from "../slot_name"
 import { read_ref_method } from "./const"
 
-import type { AstWriter } from "ast_rows"
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    writer: AstWriter,
-    context: u32,
-    slot: u64
-}
+export type Input = { state: State, context: u32, slot: u64 }
 
 export default function (in: Input): Output {
     const supported = hasMethod({
@@ -22,10 +16,7 @@ export default function (in: Input): Output {
         method: read_ref_method
     })
 
-    const index = integer({
-        state: supported.state,
-        value: in.slot
-    })
+    const index = integer({ state: supported.state, value: in.slot })
 
     const fetched = invokeZx({
         state: index.state,
@@ -38,10 +29,7 @@ export default function (in: Input): Output {
     const fallback = field({
         state: fetched.state,
         target: in.context,
-        name: retainSlotName([
-            in.writer,
-            in.slot
-        ])
+        name: slotName(in.slot)
     })
 
     return conditional({

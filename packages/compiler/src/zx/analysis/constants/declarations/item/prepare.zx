@@ -1,20 +1,15 @@
-import local from "@/zx/analysis/analyzer/local/initial"
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import local from "^analysis/analyzer/local/initial"
+import { text } from "^analysis/semantic/resolving/source"
 
 import { code_name, message_duplicate_binding } from "../../const"
 
-import type { Prepared } from "@/zx/analysis/analyzer"
-import type { Signature } from "@/zx/analysis/analyzer/signature/model"
-import type { Name, Reference } from "@/zx/analysis/semantic/resolving/source"
+import type { Prepared } from "^analysis/analyzer"
+import type { Name, Reference } from "^analysis/semantic/resolving/source"
 import type { Item } from "../model"
 
 export type Input = Item
 
-export type Output = {
-    state: Prepared,
-    reference: Reference,
-    name: Name
-}
+export type Output = { state: Prepared, reference: Reference, name: Name }
 
 export default function (in: Input): Output {
     const native = in.native
@@ -25,58 +20,55 @@ export default function (in: Input): Output {
             start: in.constant.name.start,
             end: in.constant.name.end
         },
-        _ => text({
-            source: in.bytes,
-            span: in.constant.name
-        })
+        _ => text({ source: in.bytes, span: in.constant.name })
     }
 
     const scope = in.scope
 
-    const duplicate = scope.is_not_null && loop({
-        names: scope.names,
-        name: name.text,
-        index: 0,
-        found: false
-    }, {
-        while: current => !current.found && current.index < current.names.length,
-        next: current => {
-            current.found = current.names[current.index] == current.name
-            current.index += 1
-        },
-        return: state => state.found
-    })
+    const duplicate = match {
+        scope.is_null => false,
+        _ => loop({
+            names: scope.names,
+            name: name.text,
+            index: 0,
+            found: false
+        }, {
+            while: current => !current.found && current.index < current.names.length,
+            next: current => {
+                current.found = current.names[current.index] == current.name
+                current.index += 1
+            },
+            return: state => state.found
+        })
+    }
 
-    const signature: Signature = {
-        types: {
-            ...in.types,
-            context.source: {
-                indexed: {
-                    bytes: in.bytes,
-                    types: in.constant.types,
-                    declarations: [],
-                    members: [],
-                    member_types: []
-                },
-                native: native.is_not_null ? native.types : null
-            }
-        },
-        span: in.constant.span,
-        input_type: 0,
-        output_type: 0,
-        diagnostic: {
-            code: duplicate ? code_name : "",
-            message: duplicate ? message_duplicate_binding : "",
-            start: name.start,
-            end: name.end
+    const types = {
+        ...in.types,
+        context.source: {
+            indexed: {
+                bytes: in.bytes,
+                types: in.constant.types,
+                declarations: [],
+                members: [],
+                member_types: [],
+                type_params: []
+            },
+            native: native.is_not_null ? native.types : null
         }
+    }
+
+    const diagnostic = {
+        code: duplicate ? code_name : "",
+        message: duplicate ? message_duplicate_binding : "",
+        start: name.start,
+        end: name.end
     }
 
     return {
         state: {
-            types: signature.types,
+            types,
             local: local({
-                signature,
+                signature: { output_type: 0, context_type: null, mut_mask: 0 },
                 stores: {
                     paths: [],
                     types: [],
@@ -87,15 +79,12 @@ export default function (in: Input): Output {
                 allow_store: false
             }),
             input_type: 0,
-            diagnostic: signature.diagnostic
+            diagnostic
         },
         reference:
             match {
                 native.is_not_null => native.text.type_references[in.constant.annotation],
-                _ => {
-                    enumeration: false,
-                    index: in.constant.annotation
-                }
+                _ => { enumeration: false, index: in.constant.annotation }
             },
         name
     }

@@ -3,9 +3,7 @@ import selectRow from "./select_row"
 
 import type { Input as Selection } from "./select_row"
 
-export type Input = Selection & {
-    count: u64
-}
+export type Input = Selection & { count: u64 }
 
 export type Output = string
 
@@ -14,17 +12,11 @@ export default function (in: Input): Output {
     const data = row.manifest
 
     const manifest = match {
-        data.is_not_null => manifestText({
-            manifest: data,
-            indent: "    "
-        }),
+        data.is_not_null => manifestText({ manifest: data, indent: "    " }),
         _ => "null"
     }
 
-    const fields = [
-        `"path": ${text([row.path, "    "])}`,
-        `"manifest": ${manifest}`
-    ]
+    const fields = [`"path": ${text([row.path, "    "])}`, `"manifest": ${manifest}`]
 
     const members = match {
         row.dependencies.is_not_null =>

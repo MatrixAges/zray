@@ -3,44 +3,75 @@ import { borrowU8Range } from "memory"
 import { ImportKind } from "../../zx/frontend/parser/imports/model"
 
 import type { ImportItem, Span } from "../source"
-import type { Input as Output } from "../spacing/header"
+import type { HeaderInput } from "../spacing"
 import type { Header } from "./style/model"
 
-export type Input = [u8[], Header]
-
-export default function (in: Input): Output {
-    const [source, header] = in
-
+export default function spacingHeader(source: u8[], header: Header): HeaderInput {
     const imports: ImportItem[] = []
     const declarations: Span[] = []
     const constants: Span[] = []
 
-    const import_rows = loop({
-        row: 0,
-        items: imports
-    }, {
-        while: state => state.row < header.imports.length,
-        next: state => {
-            const item = header.imports[state.row]
-            const start = item.path.start + 1
-            const count = item.path.end - 1 - start
+    const empty_bytes: u8[] = ""
 
-            state.items = state.items.push({
-                path: borrowU8Range(source, start, count),
-                type_only: item.kind == ImportKind.TypeOnly,
-                exported: item.exported,
-                start: item.span.start,
-                end: item.span.end
-            }).value
-            state.row += 1
+    const import_rows = loop({ import_row: 0, prefix_row: 0, items: imports }, {
+        while: state =>
+            (
+                - state.import_row < header.imports.length
+                - or state.prefix_row < header.prefixes.length
+            ),
+        next: state => {
+            const take_prefix = match {
+                state.prefix_row >= header.prefixes.length => false,
+                state.import_row >= header.imports.length => true,
+                _ =>
+                    header.prefixes[state.prefix_row].span.start <
+                    header.imports[state.import_row].span.start
+            }
+
+            if (take_prefix) {
+                const pref = header.prefixes[state.prefix_row]
+                const path_start = pref.path.start + 1
+                const path_end = pref.path.end - 1
+
+                state.items = state.items.push({
+                    path: borrowU8Range(source, path_start, path_end - path_start),
+                    name: borrowU8Range(
+                        source,
+                        pref.name.start,
+                        pref.name.end - pref.name.start
+                    ),
+                    path_start,
+                    path_end,
+                    prefix: true,
+                    type_only: false,
+                    exported: false,
+                    start: pref.span.start,
+                    end: pref.span.end
+                }).value
+                state.prefix_row += 1
+            } else {
+                const item = header.imports[state.import_row]
+                const path_start = item.path.start + 1
+                const path_end = item.path.end - 1
+
+                state.items = state.items.push({
+                    path: borrowU8Range(source, path_start, path_end - path_start),
+                    name: empty_bytes,
+                    path_start,
+                    path_end,
+                    prefix: false,
+                    type_only: item.kind == ImportKind.TypeOnly,
+                    exported: item.exported,
+                    start: item.span.start,
+                    end: item.span.end
+                }).value
+                state.import_row += 1
+            }
         },
         return: state => state.items
     })
 
-    const declaration_rows = loop({
-        row: 0,
-        items: declarations
-    }, {
+    const declaration_rows = loop({ row: 0, items: declarations }, {
         while: state => state.row < header.declarations.length,
         next: state => {
             state.items = state.items.push(header.declarations[state.row].span).value
@@ -49,10 +80,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    const constant_rows = loop({
-        row: 0,
-        items: constants
-    }, {
+    const constant_rows = loop({ row: 0, items: constants }, {
         while: state => state.row < header.constants.length,
         next: state => {
             state.items = state.items.push(header.constants[state.row].span).value
@@ -64,11 +92,7 @@ export default function (in: Input): Output {
     const empty_privates: Span[] = []
     const empty_before: bool[] = []
 
-    const private_state = loop({
-        row: 0,
-        spans: empty_privates,
-        before: empty_before
-    }, {
+    const private_state = loop({ row: 0, spans: empty_privates, before: empty_before }, {
         while: state => state.row < header.private_functions.length,
         next: state => {
             const item = header.private_functions[state.row]

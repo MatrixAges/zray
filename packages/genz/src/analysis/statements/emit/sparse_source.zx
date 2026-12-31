@@ -8,22 +8,24 @@ import { placementStorageFree as storageFree } from "../../uniqueness/order"
 import columns from "./sparse_columns"
 
 import type { Edit } from "../../store/transaction"
-import type { Input } from "./model"
+import type { Input as Statement } from "./model"
+
+export type Input = { statement: Statement, capture_active: bool }
 
 export type Output = Edit?
 
 export default function (in: Input): Output {
-    const { context, statement } = in
+    const { context, statement, index, scope_first, scope_count } = in.statement
     const { control, types } = context
 
     const table = context.expressions
-    const terminal = in.index + 1 == in.scope_count
+    const terminal = index + 1 == scope_count
 
     if (!terminal || context.store_mode != StoreMode.transaction) {
         return null
     }
 
-    if (context.state_active || context.writer.capture.is_not_null) {
+    if (context.state_active || in.capture_active) {
         return null
     }
 
@@ -31,17 +33,16 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (!storageFree([
-        types,
-        context.output_type
-    ])) {
+    if (!storageFree([types, context.output_type])) {
         return null
     }
 
     const is_return = control.statement_kinds[statement] == StatementKind.Result
 
-    const root =
-        in.scope_first.is_zero && in.scope_count == control.statement_kinds.length
+    const root = (
+        - scope_first.is_zero
+        - and scope_count == control.statement_kinds.length
+    )
 
     const unit = context.output_type == scalar_void
     const fallthrough = root && unit
@@ -50,7 +51,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (is_return && in.index.is_zero) {
+    if (is_return && index.is_zero) {
         return null
     }
 
@@ -69,8 +70,8 @@ export default function (in: Input): Output {
     const slot_idx: u64 = slot
 
     if (
-        slot_idx < context.atomic_slots.length &&
-            context.atomic_slots[slot_idx]
+        - slot_idx < context.atomic_slots.length
+        - and context.atomic_slots[slot_idx]
     ) {
         return null
     }
@@ -82,11 +83,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const edits = columns({
-        table,
-        types,
-        candidate
-    })
+    const edits = columns({ table, types, candidate })
 
     if (edits.is_null) {
         return null

@@ -4,7 +4,7 @@ import type { Body } from "core/ir/body"
 import type { Modules } from "core/native_module_table/model"
 import type { Ownership } from "core/symbol_table/model"
 import type { ReadColumn } from "memory"
-import type { Forwarded } from "@/zx/modules/entry_body/publication/model"
+import type { Forwarded } from "@zx_modules/entry_body/publication/model"
 import type { Diagnostic } from "../../semantic/resolving"
 
 export type Source = {
@@ -12,6 +12,7 @@ export type Source = {
     input_type: u32,
     output_type: u32,
     ownership: Ownership,
+    mut_mask: u32,
     store_mode: StoreMode,
     body: Body,
     contracts?: Contracts
@@ -28,10 +29,7 @@ export type Input = {
     initializers: ReadColumn,
 }
 
-export type Registration = {
-    functions: Complete,
-    split: bool
-}
+export type Registration = { functions: Complete, split: bool }
 
 export type Output = {
     entry?: u32,

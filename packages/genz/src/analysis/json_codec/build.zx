@@ -1,0 +1,113 @@
+import { initialize } from "@/ast/context"
+import { empty as emptyFields } from "@/ast/fields"
+import { create as emptyDecls } from "@ast/declarations/table"
+
+import { buildCodecs } from "./codec"
+import finish from "./finish"
+import { buildLeaves } from "./leaf"
+
+import type {
+    CodecExtra,
+    Input,
+    Output,
+    RuntimeExtra,
+    RuntimeState,
+    ScanResult,
+    State
+} from "./model"
+
+export default function build(in: Input): Output {
+    const empty_scan: ScanResult = {
+        active: false,
+        decode_roots: [],
+        try_decode_roots: [],
+        encode_roots: [],
+        encode_pretty_roots: [],
+        decode_types: [],
+        encode_types: [],
+        pretty_types: [],
+        decode_needed: [],
+        encode_needed: [],
+        pretty_needed: []
+    }
+
+    const pre = in.pre_scan
+
+    const scan_res: ScanResult = match {
+        pre.is_not_null => pre,
+        _ => empty_scan
+    }
+
+    const rt: RuntimeState = {
+        source: {
+            bases: in.bases,
+            exported: in.exported,
+            declaration_base: in.declaration_base
+        },
+        context: initialize(in.bases),
+        fields: emptyFields({}),
+        declarations: emptyDecls({}),
+        extra: emptyRuntimeExtra(),
+        valid: true
+    }
+
+    const s: State = {
+        source: in,
+        rt,
+        extra: emptyCodecExtra(),
+        arms: { value: [], capture: [], result: [] }
+    }
+
+    if (!scan_res.active) {
+        return finish(mut s, 0)
+    }
+
+    const need_decode = (
+        - scan_res.decode_roots.is_not_empty
+        - or scan_res.try_decode_roots.is_not_empty
+    )
+
+    const need_encode = (
+        - scan_res.encode_roots.is_not_empty
+        - or scan_res.encode_pretty_roots.is_not_empty
+    )
+
+    const leaf_res = buildLeaves(mut s, { decode: need_decode, encode: need_encode })
+
+    buildCodecs(mut s, leaf_res.syms, scan_res)
+
+    return finish(mut s, leaf_res.json_decl_offset)
+}
+
+function emptyRuntimeExtra(): RuntimeExtra {
+    return {
+        optional_type: [],
+        mutable_slice: [],
+        many_pointer: [],
+        const_pointer: [],
+        tuple_type: [],
+        struct_type_start: [],
+        struct_type_len: [],
+        container_type_fields_start: [],
+        container_type_fields_len: [],
+        container_type_declarations_start: [],
+        container_type_declarations_len: [],
+        error_union_payload: [],
+        error_union_errors: [],
+        error_union_inferred: []
+    }
+}
+
+function emptyCodecExtra(): CodecExtra {
+    return {
+        error_set: [],
+        return_value: [],
+        selection_subject: [],
+        selection_arms_start: [],
+        selection_arms_len: [],
+        catch_scope_value: [],
+        catch_scope_capture: [],
+        catch_scope_body_start: [],
+        catch_scope_body_len: []
+    }
+}

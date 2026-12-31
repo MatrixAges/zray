@@ -5,19 +5,12 @@ import type {
 import type { Input as Body } from "./model"
 import type { TransactionPlan } from "./phase"
 
-export type Input = {
-    source: Body,
-    plan: TransactionPlan
-}
+export type Input = { source: Body, plan: TransactionPlan }
 
-export type Output = {
-    initialize: Begin,
-    fallthrough: End,
-    skip_body: bool
-}
+export type Output = { initialize: Begin, fallthrough: End, skip_body: bool }
 
 export default function (in: Input): Output {
-    const { transaction, writer, store_count } = in.source
+    const { transaction, emit, store_count } = in.source
 
     const plan = in.plan
 
@@ -29,15 +22,13 @@ export default function (in: Input): Output {
             control: transaction.control,
             first: transaction.first,
             count: transaction.count,
-            writer,
+            emit,
             store_count
         },
         fallthrough: {
-            transaction: [
-                plan.mode,
-                store_count
-            ],
+            transaction: [plan.mode, store_count],
             tx_op: plan.tx_op,
+            shard_functions: transaction.source.shard_functions,
             dispatch_module: plan.dispatch_module,
             dispatch_fn: plan.dispatch_fn,
             dispatch_has_payload: plan.dispatch_has_payload,
@@ -46,7 +37,7 @@ export default function (in: Input): Output {
             eff_uses_process: plan.eff_uses_process,
             commit_apply: plan.commit_apply,
             body: transaction.pick("control", "block"),
-            writer
+            emit
         },
         skip_body: plan.tx_op.is_not_zero && plan.tx_op != 4
     }

@@ -1,21 +1,17 @@
 import type { YamlAbiAlias } from "package_workspace_host"
 
-export type Input = [YamlAbiAlias[]?, YamlAbiAlias[]?]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [left, right] = in
-
+export default function sameAliases(left: YamlAbiAlias[]?, right: YamlAbiAlias[]?): bool {
     if (left.is_null || right.is_null) {
         return left.is_null && right.is_null
     }
 
-    return left.length == right.length && left.every(
-        (item, index) => {
-            const other = right[index]
+    if (left.length != right.length) {
+        return false
+    }
 
-            return item.name == other.name && item.specifier == other.specifier
-        }
-    )
+    return left.every((item, index) => {
+        const other = right[index]
+
+        return item.name == other.name && item.specifier == other.specifier
+    })
 }

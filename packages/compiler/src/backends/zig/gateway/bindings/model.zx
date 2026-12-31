@@ -31,11 +31,7 @@ export type Members = {
     count: u64
 }
 
-export type Functions = {
-    input_types: u32[],
-    output_types: u32[],
-    stores: Stores[]
-}
+export type Functions = { input_types: u32[], output_types: u32[], stores: Stores[] }
 
 export type Input = {
     types: Table,
@@ -46,9 +42,7 @@ export type Input = {
     independent: bool
 }
 
-export type Prepared = Input.Omit("initializers") & {
-    initializers: Indexed
-}
+export type Prepared = Input.Omit("initializers") & { initializers: Indexed }
 
 export type State = {
     source: Prepared,
@@ -66,17 +60,9 @@ export type State = {
     requires_process: bool[]
 }
 
-export type Service = {
-    state: State,
-    member: Member,
-    position: u64
-}
+export type Service = { state: State, member: Member, position: u64 }
 
-export type Binding = {
-    state: State,
-    stores: Stores,
-    position: u64
-}
+export type Binding = { state: State, stores: Stores, position: u64 }
 
 export type ServiceColumns = State.Pick(
     "indices",
@@ -85,17 +71,10 @@ export type ServiceColumns = State.Pick(
     "output_types",
     "requires_io",
     "requires_process"
-) & {
-    types: Table,
-    writable: bool[]
-}
+) & { types: Table, writable: bool[] }
 
 export type Output = State.Pick("status", "modules", "writable") & {
     bound: ServiceColumns
 }
 
-export type Traversal = {
-    state: State,
-    position: u64,
-    running: bool
-}
+export type Traversal = { state: State, position: u64, running: bool }

@@ -4,11 +4,7 @@ import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
 
-export type Input = {
-    control: Control,
-    root: u64,
-    depths: u32[]
-}
+export type Input = { control: Control, root: u64, depths: u32[] }
 
 export type Output = bool
 
@@ -24,7 +20,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.block < current.control.block_first.length,
+            (
+                - current.valid
+                - and current.block < current.control.block_first.length
+            ),
         next: current => {
             if (
                 current.index ==
@@ -47,17 +46,16 @@ export default function (in: Input): Output {
                     current.index += 1
                     current.edge = 0
                 } else {
+                    const control = current.control
+                    const starts = control.selection_first
                     const child: u64 = match kind {
                         StatementKind.Branch =>
                             match {
                                 current.edge.is_zero =>
-                                    current.control.branch_yes[payload],
-                                _ => current.control.branch_no[payload]
+                                    control.branch_yes[payload],
+                                _ => control.branch_no[payload]
                             },
-                        _ =>
-                            current.control
-                            .case_bodies[current.control.selection_first[payload] +
-                                current.edge]
+                        _ => control.case_bodies[starts[payload] + current.edge]
                     }
                     const child_depth: u64 = current.depths[child]
                     const depth = child_depth + 1
@@ -83,15 +81,17 @@ export default function (in: Input): Output {
         }
     })
 
-    return loop({
-        index: 0,
-        valid: checked.valid
-    }, {
+    return loop({ index: 0, valid: checked.valid }, {
         while: state =>
-            state.valid && state.index < in.control.block_first.length,
+            (
+                - state.valid
+                - and state.index < in.control.block_first.length
+            ),
         next: state => {
-            state.valid = state.index == in.root ||
-                checked.depths[state.index] == max_u32
+            state.valid = (
+                - state.index == in.root
+                - or checked.depths[state.index] == max_u32
+            )
             state.index += 1
         },
         return: state => state.valid

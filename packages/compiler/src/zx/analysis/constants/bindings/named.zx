@@ -16,27 +16,23 @@ export default function (in: Input): Output {
         return Comparison.Different
     }
 
-    const previous = lookup({
-        constants: in.previous,
-        name
-    })
+    const previous = lookup({ constants: in.previous, name })
 
     if (previous.is_null) {
         return Comparison.Missing
     }
 
-    const current = lookup({
-        constants: in.current,
-        name
-    })
+    const current = lookup({ constants: in.current, name })
 
-    return match {
-        current.is_not_null && literalMatches({
+    const is_equal = match {
+        current.is_null => false,
+        _ => literalMatches({
             left: previous,
             right: current,
             mapping: in.mapping,
             current_mapping: in.current_mapping
-        }) => Comparison.Equal,
-        _ => Comparison.Different
+        })
     }
+
+    return is_equal ? Comparison.Equal : Comparison.Different
 }

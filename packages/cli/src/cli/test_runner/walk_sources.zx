@@ -1,0 +1,84 @@
+import fs from "std:fs"
+import { Kind } from "std:fs"
+import path from "std:path"
+import strings from "std:string"
+
+export type Input = { root: string }
+
+export type Output = { all_sources: string[], tests: string[], error_msg: string }
+
+export default function (in: Input): Output {
+    const ignored = [
+        ".git",
+        ".zig-cache",
+        ".zxc",
+        "zig-out",
+        "node_modules",
+        "tmp"
+    ]
+
+    const empty_sources: string[] = []
+    const empty_tests: string[] = []
+
+    return loop({
+        dirs: [in.root],
+        all_sources: empty_sources,
+        tests: empty_tests,
+        error_msg: ""
+    }, {
+        while: s => s.dirs.is_not_empty && s.error_msg.is_empty,
+        next: s => {
+            const dir = s.dirs.last
+            s.dirs = s.dirs.pop().value
+
+            if (dir.is_not_null) {
+                const [failure, entries] = try fs.readdirMetadata(dir)
+
+                if (failure.is_not_null) {
+                    s.error_msg = `error: cannot read directory: ${dir}\n`
+                } else {
+                    const step = loop({
+                        i: 0,
+                        dirs: s.dirs,
+                        all_sources: s.all_sources,
+                        tests: s.tests
+                    }, {
+                        while: it => it.i < entries.length,
+                        next: it => {
+                            const entry = entries[it.i]
+                            const joined = path.join([dir, entry.name])
+                            const file = strings.replaceAll(joined, "\\", "/")
+
+                            if (entry.kind == Kind.Directory) {
+                                if (!ignored.includes(entry.name)) {
+                                    it.dirs = it.dirs.push(file).value
+                                }
+                            } else if (entry.kind == Kind.File && isSource(file)) {
+                                it.all_sources = it.all_sources.push(file).value
+
+                                if (strings.endsWith(file, "_test.rx")) {
+                                    it.tests = it.tests.push(file).value
+                                }
+                            }
+
+                            it.i += 1
+                        }
+                    })
+
+                    s.dirs = step.dirs
+                    s.all_sources = step.all_sources
+                    s.tests = step.tests
+                }
+            }
+        },
+        return: s => ({
+            all_sources: s.all_sources.sort().value,
+            tests: s.tests.sort().value,
+            error_msg: s.error_msg
+        })
+    })
+}
+
+function isSource(file: string): bool {
+    return strings.endsWith(file, ".zx") || strings.endsWith(file, ".rx")
+}

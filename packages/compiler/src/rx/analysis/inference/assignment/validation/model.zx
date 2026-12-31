@@ -1,5 +1,5 @@
 import type { Tables } from "core/type_table/model"
-import type { TypeHashIndex } from "@/zx/analysis/semantic/types/hash_index"
+import type { TypeHashIndex } from "@zx_analysis/semantic/types/hash_index"
 import type { Graph } from "../../optional/state/model"
 import type { Diagnostic, SpanSource } from "../../projections"
 import type {
@@ -8,7 +8,7 @@ import type {
     Session as Resolver,
     State as ResolveState,
     View as ResolverView
-} from "../../resolve/model"
+} from "../../resolve"
 import type { Edges } from "../model"
 
 export enum Action {
@@ -17,10 +17,7 @@ export enum Action {
     Mismatch
 }
 
-export type Columns = Edges & {
-    graph: Graph,
-    parents: u32[]
-}
+export type Columns = Edges & { graph: Graph, parents: u32[] }
 
 export type Result = {
     index: u64,
@@ -29,16 +26,9 @@ export type Result = {
     action: Action
 }
 
-export type Request = {
-    resolver: Resolver,
-    spans: SpanSource,
-    columns: Columns
-}
+export type Request = { resolver: Resolver, spans: SpanSource, columns: Columns }
 
-export type ResolvedNode = {
-    node: u32,
-    type_id: u32
-}
+export type ResolvedNode = { node: u32, type_id: u32 }
 
 export type LoopState = {
     request: Request.Omit("resolver"),
@@ -57,10 +47,7 @@ export type LoopState = {
     reject?: Reject
 }
 
-export type AdvanceInput = {
-    state: LoopState,
-    resolved?: u32
-}
+export type AdvanceInput = { state: LoopState, resolved?: u32 }
 
 export type StepOutcome = {
     tables?: Tables,

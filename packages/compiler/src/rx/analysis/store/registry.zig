@@ -113,7 +113,7 @@ fn resolveRefs(alloc: std.mem.Allocator, tmp: std.mem.Allocator, path: []const u
     }
 
     const res = Rule.executeCanonical(tmp, .{
-        .refs = inputs, .ext_fns = ext.items, .natives = natives, .type_kinds = types.kinds, .type_first = types.first, .type_labels = types.labels,
+        .refs = inputs, .ext_fns = ext.items, .natives = natives, .type_kinds = types.kinds, .type_second = types.second, .type_labels = types.labels,
         .native_ref_kind = @backingInt(zx.ir.TypeTable.Rows.Kind.native_reference), .void_type_id = @backingInt(zx.ir.Scalar.void),
     }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InternalOverflow;
 
@@ -207,6 +207,12 @@ pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, co
 
         for (refs) |*rf| {
             if (rf.init_program) |*p| {
+                p.types = contract.types;
+                p.native_modules = contract.native_modules;
+                p.functions = contract.program.functions;
+            }
+
+            if (rf.scoped_init_program) |*p| {
                 p.types = contract.types;
                 p.native_modules = contract.native_modules;
                 p.functions = contract.program.functions;

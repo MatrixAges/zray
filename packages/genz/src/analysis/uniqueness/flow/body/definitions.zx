@@ -1,12 +1,28 @@
-import type { Defined } from "../../order"
+import type { Defined, Definition } from "../../order"
 import type { DefinitionColumns as Output } from "./model"
 
 export type Input = Defined[]
 
 export default function (in: Input): Output {
-    return {
-        kind: in.map(row => row.kind).value,
-        value: in.map(row => row.value).value,
-        index: in.map(row => row.index).value
-    }
+    const kind: Definition[] = Array.withCapacity(in.length)
+    const value: u32[] = Array.withCapacity(in.length)
+    const index: u32[] = Array.withCapacity(in.length)
+
+    return loop({
+        kind,
+        value,
+        index,
+        i: 0
+    }, {
+        while: state => state.i < in.length,
+        next: state => {
+            const row = in[state.i]
+
+            state.kind = state.kind.appendAssumeCapacity(row.kind)
+            state.value = state.value.appendAssumeCapacity(row.value)
+            state.index = state.index.appendAssumeCapacity(row.index)
+            state.i += 1
+        },
+        return: state => state.pick("kind", "value", "index")
+    })
 }

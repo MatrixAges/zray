@@ -1,14 +1,6 @@
-export type Input = {
-    raw: u8[],
-    start: u64,
-    limit: u64
-}
+export type Input = { raw: u8[], start: u64, limit: u64 }
 
-export type Output = {
-    next: u64,
-    power: u64,
-    underflow: bool
-}
+export type Output = { next: u64, power: u64, underflow: bool }
 
 export default function scanExponent(in: Input): Output {
     const raw = in.raw
@@ -16,10 +8,7 @@ export default function scanExponent(in: Input): Output {
     const sign = in.start < limit ? raw[in.start] : 0
     const first = sign == 45 || sign == 43 ? in.start +% 1 : in.start
 
-    const exp = loop({
-        pos: first,
-        value: 0
-    }, {
+    const exp = loop({ pos: first, value: 0 }, {
         while: s => s.pos < limit && raw[s.pos] -% 48 <= 9,
         next: s => {
             if (s.value < 10000000000) {

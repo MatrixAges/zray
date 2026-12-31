@@ -1,45 +1,36 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Outcome} out={Flow.BoundValue} />
+    <Args in={Flow.Outcome} out={Flow.BoundValueOutput} />
 
     <If on={$in.state_active && !$in.result_selected}>
         <Call
             fn="../result/tuple_range"
             in={{
-                conversion: $in.conversion,
+                conversion: { ...$in.conversion, resources: { state: $in.emit } },
                 id: $in.result_type
             }}
         />
 
-        <Call fn="model.readAstOrigin" in={$in.ast.writer} />
+        <Call fn="model.emitOrigin" in={$in.emit} />
 
         <Call
             module="../result/execute"
             in={{
-                frame: $in.ast.lower,
-                writer: $in.ast.writer,
-                source: {
-                    value: $in.result,
-                    bases: $ctx.readAstOrigin
-                },
+                emit: $in.emit,
+                source: { value: $in.result, bases: $ctx.emitOrigin },
                 preparation: $ctx.tuple_range
             }}
         />
 
         <Call
             fn="append_spans"
-            in={[
-                $in.spans,
-                [
-                    $ctx.execute.binding,
-                    $ctx.execute.body
-                ]
-            ]}
+            in={[$in.spans, [$ctx.execute.binding, $ctx.execute.body]]}
         />
 
         <Return
             value={{
+                emit: $ctx.execute.emit,
                 root: $ctx.execute.root,
                 spans: $ctx.append_spans
             }}
@@ -47,9 +38,6 @@
     </If>
 
     <Return
-        value={{
-            root: $in.result,
-            spans: $in.spans
-        }}
+        value={{ emit: $in.emit, root: $in.result, spans: $in.spans }}
     />
 </Module>

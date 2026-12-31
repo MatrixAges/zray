@@ -6,13 +6,15 @@ import { cursor_state_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { widenOptional as optionalId } from "@/zx/ownership/ir"
+import { widenOptional as optionalId } from "^ownership/ir"
 
 import { save } from "../../snapshots"
 import { Capture } from "../../snapshots/state/model"
 import { WorkAction, push } from "../../work"
 import iteration from "./iteration"
 
+import type { TypeRow } from "core/type_table/model"
+import type { Program } from "^ownership/ir"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
@@ -139,10 +141,22 @@ export default function (in: Input): Output {
             _ => target
         }
 
-        const cursor = child.kind == Kind.TaggedUnion &&
-            strings.startsWith(child.label, cursor_state_prefix)
+        const cursor = (
+            - child.kind == Kind.TaggedUnion
+            - and strings.startsWith(child.label, cursor_state_prefix)
+        )
 
-        const move_arg = cursor || child.kind == Kind.PageRegion
+        const is_single_arg = target.kind != Kind.Tuple || target.second == 1
+
+        const is_dispose_call = isOwnedRefDisposeCall({
+            program: in.machine.program,
+            call_lhs: lhs,
+            child
+        })
+
+        const is_dispose = is_single_arg && is_dispose_call
+
+        const move_arg = cursor || child.kind == Kind.PageRegion || is_dispose
 
         const captured = save({
             memory: in.machine.memory,
@@ -155,7 +169,7 @@ export default function (in: Input): Output {
             frame: {
                 action: WorkAction.CallResult,
                 subject: in.frame.subject,
-                moving: false,
+                moving: is_dispose,
                 index: captured.frame
             }
         })
@@ -258,8 +272,71 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in.machine,
-        complete: false
+    return { ...in.machine, complete: false }
+}
+
+function isOwnedRefDisposeCall(
+    req: { program: Program, call_lhs: u64, child: TypeRow }
+): bool {
+    const is_owned_ref = (
+        - req.child.kind == Kind.NativeReference
+        - and (req.child.second & 1).is_not_zero
+    )
+
+    if (!is_owned_ref) {
+        return false
     }
+
+    const tables = req.program.types
+    const table = req.child.delta ? tables.delta : tables.base
+    const name_index: u64 = req.child.first
+
+    if (name_index >= table.names.length) {
+        return false
+    }
+
+    const dispose_name = table.names[name_index]
+    const function_index: u64 = req.program.expressions.extra[req.call_lhs]
+    const base = req.program.functions.base
+    const suffix = req.program.functions.suffix
+    const prefix_count = base.ownership.length
+    const in_suffix = suffix.is_not_null && function_index >= prefix_count
+    const functions = in_suffix ? (suffix ?? base) : base
+    const fn_row = in_suffix ? function_index - prefix_count : function_index
+    const externals = functions.externals
+    const external = functions.external
+
+    if (fn_row >= externals.length) {
+        return false
+    }
+
+    const ext_opt = externals[fn_row]
+
+    if (ext_opt.is_null) {
+        return false
+    }
+
+    const ext: u64 = ext_opt
+
+    if (ext >= external.exports.length) {
+        return false
+    }
+
+    const export_name = external.exports[ext]
+
+    if (export_name.is_not_null) {
+        return export_name == dispose_name
+    }
+
+    if (ext >= external.members.length) {
+        return false
+    }
+
+    const last_member = external.members[ext].last
+
+    if (last_member.is_null) {
+        return false
+    }
+
+    return last_member == dispose_name
 }

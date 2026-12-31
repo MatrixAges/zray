@@ -1,0 +1,18 @@
+import { builtin } from "@/ast/emit"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+
+export default function castExpr(
+    mut ctx: Context,
+    target: u32,
+    value: u32,
+    truncate: bool
+): u32 {
+    const inner = match {
+        truncate => builtin(ctx, Fn.Truncate, [value]),
+        _ => value
+    }
+
+    return builtin(ctx, Fn.As, [target, inner])
+}

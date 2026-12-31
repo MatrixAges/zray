@@ -5,19 +5,17 @@ import { freestanding, wasm32, wasm64, windows } from "./const"
 
 import type { BackendTarget as Input } from "native_build_host"
 
-export type Output = {
-    wasm: bool,
-    node: NodeTarget
-}
+export type Output = { wasm: bool, node: NodeTarget }
 
 export default function (in: Input): Output {
     const arch = in.arch ?? in.host_arch
     const os = in.os ?? in.host_os
     const arch_bytes = arch.bytes
 
-    const is_wasm_arch =
-        bytes.startsWithText(arch_bytes, 0, wasm32) ||
-        bytes.startsWithText(arch_bytes, 0, wasm64)
+    const is_wasm_arch = (
+        - bytes.startsWithText(arch_bytes, 0, wasm32)
+        - or bytes.startsWithText(arch_bytes, 0, wasm64)
+    )
 
     const wasm = is_wasm_arch && os == freestanding
 
@@ -27,8 +25,5 @@ export default function (in: Input): Output {
         _ => NodeTarget.Ready
     }
 
-    return {
-        wasm,
-        node
-    }
+    return { wasm, node }
 }

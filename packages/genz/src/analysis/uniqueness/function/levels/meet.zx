@@ -1,10 +1,7 @@
 import { Knowledge } from "./model"
 import unique from "./unique"
 
-export type Input = {
-    left: Knowledge,
-    right: Knowledge
-}
+export type Input = { left: Knowledge, right: Knowledge }
 
 export type Output = Knowledge
 
@@ -35,16 +32,17 @@ export default function (in: Input): Output {
         return retained ? Knowledge.All : Knowledge.Headered
     }
 
-    const valid_right = in.right != Knowledge.None && in.right != Knowledge.Unique &&
-        in.right != Knowledge.Unknown
+    const valid_right = (
+        - in.right != Knowledge.None
+        - and in.right != Knowledge.Unique
+        - and in.right != Knowledge.Unknown
+    )
 
     const deferred = (
         - in.left != Knowledge.None
         - and in.left != Knowledge.Unique
         - and in.left != Knowledge.Unknown
-        - or (
-            valid_right
-        )
+        - or (valid_right)
     )
 
     return match {

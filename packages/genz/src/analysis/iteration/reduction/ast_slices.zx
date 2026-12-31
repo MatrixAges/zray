@@ -1,0 +1,146 @@
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "@/printer/model"
+
+import { Kind } from "./operation"
+import peelSlice from "./peel_slice"
+import walkBody from "./walk_body"
+
+import type { MergedExpressions, MergedStatements } from "@/ast/builder"
+import type { Locals, SlicePath } from "./walk_body"
+
+export type { LocalConst, Locals, SlicePath } from "./walk_body"
+
+export type Input = {
+    tree: MergedExpressions,
+    statements: MergedStatements,
+    start: u32,
+    len: u32,
+    kind: Kind,
+    element_op?: Op
+}
+
+export type Output = { left: SlicePath, right?: SlicePath }?
+
+export default function (in: Input): Output {
+    const walked = walkBody({
+        tree: in.tree,
+        statements: in.statements,
+        field_values: [],
+        start: in.start,
+        len: in.len,
+        collect_ifb: false
+    })
+
+    if (in.kind == Kind.Elementwise) {
+        return extractElementwiseSlices(in, walked.locals, walked.stmts)
+    }
+
+    const found = extractSingleSlice(in, walked.locals, walked.stmt_exprs)
+
+    if (found.is_not_null) {
+        return { left: found, right: null }
+    }
+
+    return null
+}
+
+function extractSingleSlice(spec: Input, locals: Locals, roots: u32[]): SlicePath? {
+    const { tree, statements } = spec
+
+    const pending = copy(roots)
+    const missing: SlicePath? = null
+
+    return loop({ pending, found: missing }, {
+        while: s => s.found.is_null && s.pending.is_not_empty,
+        next: s => {
+            const cur = s.pending[s.pending.length - 1]
+            const tag = tree.tags[cur]
+            const off = tree.offsets[cur]
+
+            s.pending = s.pending.pop().value
+
+            if (tag == E.Index) {
+                s.found = peelSlice({
+                    tree,
+                    statements,
+                    locals,
+                    expr: cur,
+                    ptr_index: true
+                }).path
+            } else {
+                const children: u32[] = match tag {
+                    E.Binary => [
+                        tree.binary_left[off],
+                        tree.binary_right[off]
+                    ],
+                    E.Unary => [tree.unary_operand[off]],
+                    E.Builtin => tree.builtin_arguments[off],
+                    E.Field => [tree.field_target[off]],
+                    _ => []
+                }
+
+                s.pending = s.pending.concat(children).value
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function extractElementwiseSlices(spec: Input, locals: Locals, stmts: u64[]): Output {
+    const { tree, statements } = spec
+
+    const op = spec.element_op
+    const missing: Output = null
+
+    if (op.is_null) {
+        return null
+    }
+
+    return loop({ i: 0, found: missing }, {
+        while: s => s.found.is_null && s.i < stmts.length,
+        next: s => {
+            const idx = stmts[s.i]
+            const off = statements.offsets[idx]
+
+            s.i += 1
+
+            const is_assign = statements.tags[idx] == S.Assignment
+
+            if (is_assign && tree.tags[statements.assignment_target[off]] == E.Index) {
+                const val = peelSlice({
+                    tree,
+                    statements,
+                    locals,
+                    expr: statements.assignment_value[off],
+                    ptr_index: false
+                }).base
+                const voff = tree.offsets[val]
+
+                if (tree.tags[val] == E.Binary && tree.binary_operator[voff] == op) {
+                    const left = peelSlice({
+                        tree,
+                        statements,
+                        locals,
+                        expr: tree.binary_left[voff],
+                        ptr_index: true
+                    }).path
+                    const right = peelSlice({
+                        tree,
+                        statements,
+                        locals,
+                        expr: tree.binary_right[voff],
+                        ptr_index: true
+                    }).path
+
+                    if (left.is_not_null && right.is_not_null) {
+                        s.found = { left, right }
+                    }
+                }
+            }
+        },
+        return: s => s.found
+    })
+}

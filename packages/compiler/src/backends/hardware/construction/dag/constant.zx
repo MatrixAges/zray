@@ -32,10 +32,7 @@ export default function (in: Input): Output {
     const existing = builder.table.get(key)
 
     if (existing.is_not_null) {
-        return {
-            builder,
-            id: existing
-        }
+        return { builder, id: existing }
     }
 
     if (traits(value).fits_u64) {
@@ -56,11 +53,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            builder: {
-                ...builder,
-                nodes,
-                table: builder.table.set(key, id).value
-            },
+            builder: { ...builder, nodes, table: builder.table.set(key, id).value },
             id
         }
     }
@@ -122,11 +115,7 @@ export default function (in: Input): Output {
         })
     })
 
-    const built = loop({
-        nodes: n2,
-        acc: acc_id,
-        idx: top
-    }, {
+    const built = loop({ nodes: n2, acc: acc_id, idx: top }, {
         while: s => s.idx.is_positive,
         next: s => {
             s.idx -= 1

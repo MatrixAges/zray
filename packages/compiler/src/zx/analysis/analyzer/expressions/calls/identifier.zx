@@ -1,4 +1,4 @@
-import { lookup as constant } from "@/zx/analysis/constants"
+import { lookup as constant } from "^analysis/constants"
 
 import { lookup } from "../../bindings"
 import captured from "./captured"
@@ -6,7 +6,7 @@ import find from "./find"
 import { Route } from "./model"
 
 import type { Values } from "core/constant/model"
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
+import type { Name } from "^analysis/semantic/resolving/source"
 import type { FunctionImports } from "../../context"
 import type { Prepared } from "../../model"
 import type { GeneratorInfo } from "../traversal/generator/state/model"
@@ -23,24 +23,28 @@ export type Input = {
 export type Output = Dispatch
 
 export default function (in: Input): Output {
-    if (in.constants.is_not_null && constant({
-        active: in.state.local.active,
-        names: in.state.local.symbols.names,
-        constants: in.constants,
-        name: in.name.text
-    }).is_not_null) {
-        return {
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "a constant value is not a callable function",
-                    start: in.name.start,
-                    end: in.name.end
-                }
-            },
-            route: Route.Failed,
-            index: 0
+    if (in.constants.is_not_null) {
+        const is_constant = constant({
+            active: in.state.local.active,
+            names: in.state.local.symbols.names,
+            constants: in.constants,
+            name: in.name.text
+        }).is_not_null
+
+        if (is_constant) {
+            return {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "a constant value is not a callable function",
+                        start: in.name.start,
+                        end: in.name.end
+                    }
+                },
+                route: Route.Failed,
+                index: 0
+            }
         }
     }
 
@@ -65,17 +69,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const capture = captured({
-        state: in.state,
-        name: in.name
-    })
+    const capture = captured({ state: in.state, name: in.name })
 
     if (capture.state.diagnostic.message.is_not_empty) {
-        return {
-            state: capture.state,
-            route: Route.Failed,
-            index: 0
-        }
+        return { state: capture.state, route: Route.Failed, index: 0 }
     }
 
     if (capture.found) {
@@ -94,34 +91,18 @@ export default function (in: Input): Output {
         }
     }
 
-    const imported = find({
-        imports: in.imports,
-        namespace: null,
-        name: in.name.text
-    })
+    const imported = find({ imports: in.imports, namespace: null, name: in.name.text })
 
     if (imported.found) {
-        return {
-            state: capture.state,
-            route: Route.Imported,
-            index: imported.index
-        }
+        return { state: capture.state, route: Route.Imported, index: imported.index }
     }
 
     if (in.name.text == "copy") {
-        return {
-            state: capture.state,
-            route: Route.Copy,
-            index: 0
-        }
+        return { state: capture.state, route: Route.Copy, index: 0 }
     }
 
     if (in.name.text == "spinLoopHint") {
-        return {
-            state: capture.state,
-            route: Route.SpinLoopHint,
-            index: 0
-        }
+        return { state: capture.state, route: Route.SpinLoopHint, index: 0 }
     }
 
     if (in.name.text == "loop" || in.name.text == "parallel") {
@@ -133,19 +114,11 @@ export default function (in: Input): Output {
     }
 
     if (in.name.text == "walk") {
-        return {
-            state: capture.state,
-            route: Route.Walk,
-            index: 0
-        }
+        return { state: capture.state, route: Route.Walk, index: 0 }
     }
 
     if (in.name.text == "__zx_draft") {
-        return {
-            state: capture.state,
-            route: Route.Draft,
-            index: 0
-        }
+        return { state: capture.state, route: Route.Draft, index: 0 }
     }
 
     if (hasGenerator(in.generators, in.name.text)) {
@@ -181,10 +154,7 @@ export default function (in: Input): Output {
 }
 
 function hasGenerator(list: GeneratorInfo[], name: string): bool {
-    return loop({
-        pos: 0,
-        found: false
-    }, {
+    return loop({ pos: 0, found: false }, {
         while: cur => !cur.found && cur.pos < list.length,
         next: cur => {
             if (list[cur.pos].name == name) {

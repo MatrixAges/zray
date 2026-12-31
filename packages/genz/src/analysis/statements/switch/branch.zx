@@ -72,16 +72,11 @@ export default function (in: Input): Output {
                 tags: [StatementsKind.Branch],
                 offsets: [integers.narrow(next_conditions.length - 1)]
             },
-            tail: {
-                start: 0,
-                count: 0
-            }
+            tail: { start: 0, count: 0 }
         }
     }
 
-    const first = integers.narrow(
-        source.bases.statement_base + tags.length
-    )
+    const first = integers.narrow(source.bases.statement_base + tags.length)
 
     const row = header({
         tags,
@@ -130,9 +125,6 @@ export default function (in: Input): Output {
         ...state,
         context.valid: state.context.valid && row.valid,
         branches: result,
-        tail: {
-            start: first,
-            count: 1
-        }
+        tail: { start: first, count: 1 }
     }
 }

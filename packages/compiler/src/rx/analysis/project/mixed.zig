@@ -27,6 +27,20 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
 
     defer state.scratch.deinit();
     defer state.import_scratch.deinit();
+    defer state.deinitTransient(state.backing);
+    defer state.types.base_index.deinit(backing);
+
+    var prov_refs: std.ArrayList([]const u8) = .empty;
+
+    defer prov_refs.deinit(backing);
+
+    for (loaded.modules) |mod| {
+        for (mod.calls.items(.dispatch)) |disp_opt| if (disp_opt) |disp| if (disp.provider_ref) |pr| {
+            try prov_refs.append(backing, pr);
+        };
+    }
+
+    state.provided_refs = prov_refs.items;
 
     var prefix: Reuse.Prefix = undefined;
     var output: Module.Contract = undefined;
@@ -54,6 +68,27 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
 
     return .{ .contract = output };
 }
+
+fn maxRssMb() isize {
+    if (@import("builtin").os.tag != .macos) return 0;
+
+    var ru: std.c.rusage = undefined;
+
+    return if (std.c.getrusage(0, &ru) == 0) @divTrunc(ru.maxrss, 1024 * 1024) else 0;
+}
+
+const RssPeak = struct {
+    best_jump: isize = 0,
+    best_max: isize = 0,
+    best_tag: []const u8 = "-",
+    path: []const u8 = "-",
+    fn record(self: *RssPeak, before: isize, tag: []const u8, path: []const u8) void {
+        const after = maxRssMb();
+        const jump = after - before;
+
+        if (jump > self.best_jump) self.* = .{ .best_jump = jump, .best_max = after, .best_tag = tag, .path = path };
+    }
+};
 
 const Transaction = struct {
     const Error = State.Error;
@@ -117,6 +152,8 @@ const Transaction = struct {
         };
 
         var cursor: BatchOptChild = (try stepMixed(entry, temp, "open", open_val)).cursor.?;
+        const profiling = zx.profile.isEnabled();
+        var peak: RssPeak = if (profiling) .{} else undefined;
 
         while (cursor.position < graph.order.len) {
             if (cursor.position == cursor.limit) {
@@ -125,12 +162,16 @@ const Transaction = struct {
                 const batch_alloc = batch_scratch.allocator();
                 const batch = try stepMixed(entry, batch_alloc, "batch", cursor);
                 const window: Ahead.Window = .{ .first = @intCast(cursor.position), .end = @intCast(batch.end) };
+                const before = if (profiling) maxRssMb() else null;
                 const count = try self.ahead.analyze(state, self.cache, self.sources, self.derived.*, &self.reuse, window, self.arguments);
+
+                if (before) |rss| peak.record(rss, "ahead", state.graph.modules.items(.path)[graph.order[window.first]]);
 
                 std.debug.assert(count != 0 and count <= window.end - window.first);
 
                 const prefetch_val: zx.facade.DerefOne(PrefetchOptChild) = .{ .cursor = cursor, .count = count, .positions = self.ahead.items.items(.position) };
                 const prefetch_cursor = (try stepMixed(entry, batch_alloc, "prefetch", prefetch_val)).cursor.?;
+
                 cursor.limit = prefetch_cursor.limit;
                 cursor.end = prefetch_cursor.end;
                 cursor.batch = prefetch_cursor.batch;
@@ -147,8 +188,9 @@ const Transaction = struct {
             if (step.selection) |selection| {
                 const index: usize = @intCast(selection.index);
                 const prepared_row: ?usize = if (selection.prepared_row) |row| @intCast(row) else null;
-
                 state.owner = index;
+
+                const before = if (profiling and selection.action != .Skip) maxRssMb() else null;
 
                 switch (selection.action) {
                     .Skip => {},
@@ -161,6 +203,7 @@ const Transaction = struct {
                     .LowerRX => try self.lowerMixedRX(index, prepared_row),
                 }
 
+                if (before) |rss| peak.record(rss, if (selection.action == .AnalyzeZX) "zx" else "rx", state.graph.modules.items(.path)[index]);
                 if (self.keep_skipped) try self.reuse.analyzed(state, index, @intCast(selection.position));
             }
 
@@ -170,10 +213,27 @@ const Transaction = struct {
             cursor.prepared_cursor = next_cursor.prepared_cursor;
         }
 
+        if (profiling) {
+            const mb = 1024 * 1024;
+
+            self.ahead.samplePeaks();
+            zx.profile.mark("03e1_loop_done");
+
+            std.debug.print("[profile] 03e_detail ahead_arenas={d}MB zx_scratch={d}MB chk_scratch={d}MB bindings={d}MB types={d} funcs={d} jump=+{d}MB({s}:{s}->{d}MB) top_zx={d}KB({s})\n", .{
+                self.ahead.peak_arenas / mb, self.ahead.peak_zx_scratches / mb, self.ahead.peak_check_scratches / mb, self.ahead.peak_bindings / mb,
+                state.types.items.count(),   state.functions.count(),           peak.best_jump,                       peak.best_tag,
+                peak.path,                   peak.best_max,                       self.ahead.top_zx_bytes / 1024,       self.ahead.top_zx_path,
+            });
+        }
+
+        self.ahead.releaseWindow();
+
+        if (profiling) zx.profile.mark("03e2_ahead_released");
         if (self.cache.bulk_syntax) self.cache.releaseSyntax();
+        if (profiling) zx.profile.mark("03e3_syntax_released");
 
         const publication = state.openEntry(self.output);
-        const id = if (publication.loaded != null) state.finished.function(state.owner) else null;
+        var id = if (publication.loaded != null) state.finished.function(state.owner) else null;
         var observation_functions: memory.ListColumn = undefined;
         var observations_input: Observations = undefined;
 
@@ -217,10 +277,252 @@ const Transaction = struct {
             self.output.calls, self.output.result = .{ observed.calls, observed.result };
         }
 
-        if (self.exports.len != 0) self.output.exports = try collectExports(state, self.exports, self.derived.export_roots);
+        var exports_mut: []frontend.project.compiled.Export = &.{};
+
+        if (self.exports.len != 0) {
+            exports_mut = try collectExports(state, self.exports, self.derived.export_roots);
+            self.output.exports = exports_mut;
+        }
+
+        const had_type_params = std.mem.indexOfScalar(u8, state.types.items.kinds.items, @backingInt(std.meta.Tag(zx.ir.Type).type_param)) != null;
+
+        if (had_type_params) {
+            const RootSlot = union(enum) {
+                entry_id,
+                export_fn: usize,
+                export_member: struct { export_idx: usize, member_idx: usize },
+                initializer: usize,
+                listener_dispatch: usize,
+                listener_defer: usize,
+            };
+
+            var extra_roots: std.ArrayList(u32) = .empty;
+            var root_slots: std.ArrayList(RootSlot) = .empty;
+
+            if (id) |function| {
+                try extra_roots.append(temp, @backingInt(function));
+                try root_slots.append(temp, .entry_id);
+            }
+
+            for (exports_mut, 0..) |item, eidx| {
+                if (item.function) |function| {
+                    try extra_roots.append(temp, @backingInt(function));
+                    try root_slots.append(temp, .{ .export_fn = eidx });
+                }
+
+                for (item.members, 0..) |member, midx| if (member.id) |function| {
+                    try extra_roots.append(temp, @backingInt(function));
+                    try root_slots.append(temp, .{ .export_member = .{ .export_idx = eidx, .member_idx = midx } });
+                };
+            }
+
+            for (state.initializers.items, 0..) |init, iidx| {
+                try extra_roots.append(temp, @backingInt(init.function));
+                try root_slots.append(temp, .{ .initializer = iidx });
+            }
+
+            for (state.listener_keys.items, 0..) |key, lidx| {
+                const dispatcher = state.listener_dispatchers.get(key).?;
+
+                try extra_roots.append(temp, @backingInt(dispatcher.dispatch_fn_id));
+                try root_slots.append(temp, .{ .listener_dispatch = lidx });
+                try extra_roots.append(temp, @backingInt(dispatcher.defer_fn_id));
+                try root_slots.append(temp, .{ .listener_defer = lidx });
+            }
+
+            var rx_call_indices: std.ArrayList(usize) = .empty;
+            var rx_call_fns: std.ArrayList(u32) = .empty;
+            var rx_call_inputs: std.ArrayList(u32) = .empty;
+            var rx_call_outputs: std.ArrayList(u32) = .empty;
+
+            if (self.entry) |observed| {
+                for (observed.calls, 0..) |call, call_idx| {
+                    const fn_id = call.function_id orelse continue;
+
+                    try rx_call_indices.append(temp, call_idx);
+                    try rx_call_fns.append(temp, @backingInt(fn_id));
+                    try rx_call_inputs.append(temp, @backingInt(call.callee.input_type));
+                    try rx_call_outputs.append(temp, @backingInt(call.callee.output_type));
+                }
+            }
+
+            const prev_types = state.types.items.count();
+
+            if (try frontend.project.monomorphize.runMixed(
+                state.allocator,
+                state.scratch.child_allocator,
+                &state.types.items,
+                &state.functions,
+                &self.output.program,
+                &self.output.entry_function,
+                extra_roots.items,
+                rx_call_fns.items,
+                rx_call_inputs.items,
+                rx_call_outputs.items,
+            )) |diag| {
+                state.issue = .{
+                    .path = state.graph.modules.items(.path)[state.graph.entry],
+                    .location = .{ .offset = 0, .line = 1, .column = 1 },
+                    .code = @tagName(diag.code),
+                    .message = diag.message,
+                };
+
+                return error.InvalidSourceGraph;
+            }
+
+            if (state.types.items.count() > prev_types) state.noteTypesAppended();
+
+            const all_types = state.types.items.view();
+            const all_functions = state.functions.view();
+            self.output.program.types = all_types;
+            self.output.types = all_types;
+            self.output.program.functions = all_functions;
+
+            if (self.entry) |observed| {
+                const natives = state.native_modules.view().prefix(observed.natives);
+
+                for (rx_call_indices.items, rx_call_fns.items) |call_idx, new_fn_id| {
+                    const call = &observed.calls[call_idx];
+
+                    if (new_fn_id != @backingInt(call.function_id.?)) {
+                        call.function_id = @fromBackingInt(new_fn_id);
+                        call.callee = try State.programView(state.allocator, state.functions.at(new_fn_id), @fromBackingInt(new_fn_id), all_functions, all_types, natives);
+                        call.callee_suffix = null;
+                    }
+                }
+
+                for (observed.calls) |*call| {
+                    call.callee.types = all_types;
+                    call.argument.types = all_types;
+                    call.callee.functions = all_functions;
+                }
+
+                if (observed.result) |*result| result.types = all_types;
+
+                self.output.calls, self.output.result = .{ observed.calls, observed.result };
+            }
+
+            const cloned_members = try temp.alloc(?[]frontend.project.FunctionImport, exports_mut.len);
+
+            @memset(cloned_members, null);
+
+            for (root_slots.items, extra_roots.items) |slot, new_id| switch (slot) {
+                .entry_id => id = @fromBackingInt(new_id),
+                .export_fn => |eidx| exports_mut[eidx].function = @fromBackingInt(new_id),
+                .export_member => |em| {
+                    const orig_id = @backingInt(exports_mut[em.export_idx].members[em.member_idx].id.?);
+
+                    if (new_id != orig_id) {
+                        const mutable = cloned_members[em.export_idx] orelse blk: {
+                            const duped = try state.allocator.dupe(frontend.project.FunctionImport, exports_mut[em.export_idx].members);
+                            cloned_members[em.export_idx] = duped;
+                            exports_mut[em.export_idx].members = duped;
+
+                            break :blk duped;
+                        };
+
+                        mutable[em.member_idx].id = @fromBackingInt(new_id);
+                    }
+                },
+                .initializer => |iidx| state.initializers.items[iidx].function = @fromBackingInt(new_id),
+                .listener_dispatch => |lidx| {
+                    const key = state.listener_keys.items[lidx];
+                    var dispatcher = state.listener_dispatchers.get(key).?;
+
+                    if (@backingInt(dispatcher.dispatch_fn_id) != new_id) {
+                        dispatcher.dispatch_fn_id = @fromBackingInt(new_id);
+
+                        try state.listener_dispatchers.put(state.backing, key, dispatcher);
+                    }
+                },
+                .listener_defer => |lidx| {
+                    const key = state.listener_keys.items[lidx];
+                    var dispatcher = state.listener_dispatchers.get(key).?;
+
+                    if (@backingInt(dispatcher.defer_fn_id) != new_id) {
+                        dispatcher.defer_fn_id = @fromBackingInt(new_id);
+
+                        try state.listener_dispatchers.put(state.backing, key, dispatcher);
+                    }
+                },
+            };
+
+            if (self.exports.len != 0) self.output.exports = exports_mut;
+
+            if (state.graph.sources.at(state.owner) == .rx) {
+                var own_reporter: zx.Reporter = .{};
+
+                const refreshed_own = frontend.analyzeOwnershipWithSuffix(state.allocator, self.output.program, .{}, &own_reporter) catch |err| {
+                    if (err == error.OutOfMemory) return error.OutOfMemory;
+
+                    const diag = own_reporter.diagnostic.?;
+
+                    state.issue = .{
+                        .path = state.graph.modules.items(.path)[state.graph.entry],
+                        .location = .{ .offset = 0, .line = 1, .column = 1 },
+                        .code = @tagName(diag.code),
+                        .message = diag.message,
+                    };
+
+                    return error.InvalidSourceGraph;
+                };
+
+                self.output.program.output_ownership = refreshed_own;
+
+                if (id) |entry_id| {
+                    const eidx: usize = @intCast(@backingInt(entry_id));
+
+                    if (eidx < state.functions.ownership.items.len) {
+                        state.functions.ownership.items[eidx] = @fromBackingInt(@intCast(@backingInt(refreshed_own)));
+                    }
+                }
+            }
+        }
+
+        var roots: std.ArrayList(u32) = .empty;
+
+        if (id) |function| try roots.append(temp, @backingInt(function));
+        if (self.output.entry_function) |function| try roots.append(temp, @backingInt(function));
+
+        for (self.output.exports) |item| {
+            if (item.function) |function| try roots.append(temp, @backingInt(function));
+            for (item.members) |member| if (member.id) |function| try roots.append(temp, @backingInt(function));
+        }
+
+        for (state.initializers.items) |init| try roots.append(temp, @backingInt(init.function));
+
+        for (state.listener_keys.items) |key| {
+            const dispatcher = state.listener_dispatchers.get(key).?;
+
+            try roots.appendSlice(temp, &.{ @backingInt(dispatcher.dispatch_fn_id), @backingInt(dispatcher.defer_fn_id) });
+        }
+
+        if (state.graph.entry < state.graph.sources.zx_count) {
+            for (state.definitions) |def| {
+                for (def.refs) |rf| {
+                    if (rf.has_global_init) continue;
+
+                    for (self.output.program.stores.paths) |spath| {
+                        if (std.mem.eql(u8, spath, rf.identity)) {
+                            const msg = try std.fmt.allocPrint(state.allocator, "scoped ref '{s}' requires an enclosing <Provider ref=\"...\">", .{rf.name});
+                            state.issue = .{ .path = state.graph.modules.items(.path)[state.graph.entry], .location = .{ .offset = 0, .line = 1, .column = 1 }, .code = "capability", .message = msg };
+
+                            return error.InvalidSourceGraph;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (try frontend.project.capability_firewall.check(state.allocator, state.scratch.child_allocator, state.functions.view(), state.types.items.view(), state.native_modules.view(), &self.output.program, roots.items, state.options.package_scopes)) |violation| {
+            state.issue = .{ .path = violation.path, .location = .{ .offset = 0, .line = 1, .column = 1 }, .code = "capability", .message = violation.message };
+
+            return error.InvalidSourceGraph;
+        }
 
         self.output.local_refs = try state.local_refs.toOwnedSlice(state.allocator);
         self.output.local_states = try state.local_states.toOwnedSlice(state.allocator);
+        self.output.provider_bindings = try state.provider_bindings.toOwnedSlice(state.allocator);
 
         if (self.keep_skipped) self.reuse.finish(state, self.selected, self.sources);
     }
@@ -278,7 +580,7 @@ const Transaction = struct {
     }
 };
 
-fn collectExports(state: *State, requested: []const Export, roots: []const usize) State.Error![]const frontend.project.compiled.Export {
+fn collectExports(state: *State, requested: []const Export, roots: []const usize) State.Error![]frontend.project.compiled.Export {
     if (requested.len == 0) return &.{};
     if (!state.scratch.reset(.{ .retain_with_limit = 256 << 10 })) return error.OutOfMemory;
 
@@ -340,10 +642,11 @@ pub const Body = struct {
 
         try link(state, &.{
             .program = lowered.program,
+            .type_suffix = body.type_suffix,
             .function_suffix = if (lowered.function_suffix.count() == 0) null else lowered.function_suffix,
             .nominal_types = body.nominal_types,
             .store_initializers = lowered.store_initializers,
-        }, .{ .functions = options.shared_functions.count(), .types = options.types.count() }, options.module.node.location, state.finished.destination(index));
+        }, .{ .functions = options.shared_functions.count(), .types = body.base_types }, options.module.node.location, state.finished.destination(index));
 
         if (options.required_contexts.len != 0) {
             if (state.finished.function(index)) |fn_id| {
@@ -352,9 +655,9 @@ pub const Body = struct {
                 const orig_void = @backingInt(orig_in) == void_id;
                 const wrap_kind: State.ContextWrapKind = if (orig_void and options.required_contexts.len == 1) .direct_wrap else .tuple_wrap;
 
-                try state.fn_contexts.put(state.allocator, @backingInt(fn_id), options.required_contexts);
+                try state.fn_contexts.put(state.backing, @backingInt(fn_id), options.required_contexts);
 
-                try state.fn_context_meta.put(state.allocator, @backingInt(fn_id), .{
+                try state.fn_context_meta.put(state.backing, @backingInt(fn_id), .{
                     .orig_input = orig_in,
                     .wrap_kind = wrap_kind,
                 });

@@ -60,6 +60,7 @@ pub const Capacity = struct {
             .match_expr => |value| 2 + 2 * @as(u64, value.arms.len),
             .object => |value| return objectPayload(self, allocator, value.fields.len, value.evaluation.len),
             .union_match => |value| 2 + 3 * @as(u64, value.arms.len),
+            .mut_project => |value| if (value.key != null) 3 else 1,
             else => return,
         };
 

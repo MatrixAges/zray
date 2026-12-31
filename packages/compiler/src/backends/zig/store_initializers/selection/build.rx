@@ -15,20 +15,14 @@
 
     <Call
         fn="../index_slots"
-        in={{
-            keys: $ctx.strategy.keys,
-            count: $ctx.strategy.indexed
-        }}
+        in={{ keys: $ctx.strategy.keys, count: $ctx.strategy.indexed }}
     />
 
     <Call
         fn="mark"
         in={{
             paths: $in.paths,
-            index: {
-                keys: $ctx.strategy.keys,
-                buckets: $ctx.index_slots
-            },
+            index: { keys: $ctx.strategy.keys, buckets: $ctx.index_slots },
             count: $ctx.strategy.indexed,
             active: $ctx.strategy.mode == Selection.Mode.Candidates
         }}
@@ -41,10 +35,7 @@
             search: {
                 paths: $in.paths,
                 mode: $ctx.strategy.mode,
-                index: {
-                    keys: $ctx.strategy.keys,
-                    buckets: $ctx.index_slots
-                },
+                index: { keys: $ctx.strategy.keys, buckets: $ctx.index_slots },
                 marks: $ctx.mark
             }
         }}
@@ -52,10 +43,7 @@
 
     <Call
         fn="layout"
-        in={{
-            sources: $in.sources,
-            selected: $ctx.select
-        }}
+        in={{ sources: $in.sources, selected: $ctx.select }}
     />
 
     <Return value={$ctx.layout} />

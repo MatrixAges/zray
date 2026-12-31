@@ -40,150 +40,192 @@ export type Output = Types
 
 export default function (in: Input): Output {
     return loop(initial(in), {
-        while: current => current.valid &&
-            current.index < current.source.types.kinds.length,
+        while: current => (
+            - current.valid
+            - and current.index < current.source.types.kinds.length
+        ),
         next: current => {
             const index = current.index
+            const mask = current.source.reachable_types
+            const reachable = mask.is_null || mask[index]
             const target = kind(current.source.types.kinds[index])
-            const named = isNamed(target)
-            const first = current.source.types.first[index]
-            const second = current.source.types.second[index]
-            const string = target == Kind.Scalar && first == scalar_string
-            const map_or_set = target == Kind.Map || target == Kind.Set
-            const label = current.source.types.labels[index]
-            const c_abi = bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
-            const c_abi_enum = target == Kind.Enumeration && c_abi
-            const two_node = (
-                - named
-                - or string
-                - or target == Kind.PageRegion
-                - or target == Kind.FixedArray
+            const is_generic = (
+                - target == Kind.TypeParam
+                - or target == Kind.TypeTemplate
             )
-            const count = match {
-                (named && target == Kind.NativeReference) || map_or_set => pointer_nodes,
-                c_abi_enum => pointer_nodes,
-                two_node => wrapped_nodes,
-                target == Kind.Vector || target == Kind.Atomic => 4,
-                target == Kind.Task => task_nodes,
-                _ => leaf_nodes
-            }
 
-            const end =
-                current.source.base + current.tags.length + count
-
-            if (end > max_u32) {
-                current.valid = false
+            if (is_generic) {
+                current = {
+                    ...current,
+                    values: current.values.push(0).value,
+                    layouts: current.layouts.push(0).value,
+                    index: current.index + 1
+                }
             } else {
-                const start =
-                    integers.narrow(
-                        current.source.base + current.tags.length
-                    )
-                const value = match {
+                const named = isNamed(target)
+                const first = current.source.types.first[index]
+                const second = current.source.types.second[index]
+                const string = target == Kind.Scalar && first == scalar_string
+                const map_or_set = target == Kind.Map || target == Kind.Set
+                const label = current.source.types.labels[index]
+                const c_abi = bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
+                const c_abi_enum = target == Kind.Enumeration && c_abi
+                const two_node = (
+                    - named
+                    - or string
+                    - or target == Kind.PageRegion
+                    - or target == Kind.FixedArray
+                )
+                const count = match {
                     (named && target == Kind.NativeReference) || map_or_set =>
-                        start + 2,
-                    c_abi_enum => start + 2,
-                    two_node => start + 1,
-                    target == Kind.Vector || target == Kind.Atomic => start + 3,
-                    target == Kind.Task => start + 4,
-                    _ => start
+                        pointer_nodes,
+                    c_abi_enum => pointer_nodes,
+                    two_node => wrapped_nodes,
+                    target == Kind.Vector || target == Kind.Atomic => 4,
+                    target == Kind.Task => task_nodes,
+                    _ => leaf_nodes
                 }
-                const layout = match {
-                    c_abi_enum => start + 2,
-                    named => start + 1,
-                    _ => value
-                }
-                const decl_value = c_abi_enum ? start + 1 : start
 
-                if (named) {
-                    const name = typeName({
-                        names: current.source.names,
-                        index
-                    })
+                const end =
+                    current.source.base + current.tags.length + count
 
-                    current = definition({
-                        state: current,
-                        target,
-                        first,
-                        count: second,
-                        c_abi
-                    })
-
-                    const slot = match {
-                        current.source.names.is_null => 0,
-                        _ => position({
-                            names: current.names,
-                            name: current.source.names[index]
-                        })
+                if (end > max_u32) {
+                    current.valid = false
+                } else {
+                    const start =
+                        integers.narrow(current.source.base + current.tags.length)
+                    const value = match {
+                        (named && target == Kind.NativeReference) || map_or_set =>
+                            start + 2,
+                        c_abi_enum => start + 2,
+                        two_node => start + 1,
+                        target == Kind.Vector || target == Kind.Atomic => start + 3,
+                        target == Kind.Task => start + 4,
+                        _ => start
                     }
+                    const layout = match {
+                        c_abi_enum => start + 2,
+                        named => start + 1,
+                        _ => value
+                    }
+                    const decl_value = c_abi_enum ? start + 1 : start
 
-                    if (
-                        current.source.names.is_null || !current.claimed[slot]
-                    ) {
-                        const declaration = appendDeclaration({
-                            table: current.declarations,
-                            value: {
-                                name,
-                                type_expr: null,
-                                value: decl_value,
-                                exported: current.source.exported
+                    if (named) {
+                        const name = typeName({ names: current.source.names, index })
+
+                        current = definition({
+                            state: current,
+                            target,
+                            first,
+                            count: second,
+                            c_abi
+                        })
+
+                        const slot = match {
+                            current.source.names.is_null => 0,
+                            _ => position({
+                                names: current.names,
+                                name: current.source.names[index]
+                            })
+                        }
+
+                        const fresh = (
+                            - current.source.names.is_null
+                            - or !current.claimed[slot]
+                        )
+
+                        if (reachable && fresh) {
+                            const declaration = appendDeclaration({
+                                table: current.declarations,
+                                value: {
+                                    name,
+                                    type_expr: null,
+                                    value: decl_value,
+                                    exported: current.source.exported
+                                }
+                            })
+                            current.declarations = declaration.table
+                            current.valid = current.valid && declaration.valid
+
+                            if (current.source.names.is_not_null) {
+                                current.claimed[slot] = true
                             }
-                        })
-                        current.declarations = declaration.table
-                        current.valid = current.valid && declaration.valid
-
-                        if (current.source.names.is_not_null) {
-                            current.claimed[slot] = true
                         }
-                    }
 
-                    const [identifier, ident_off] =
-                        current.identifier.append(name)
-
-                    current = {
-                        ...current,
-                        tags: current.tags.push(ExpressionsKind.Identifier).value,
-                        offsets: current.offsets.push(ident_off).value,
-                        identifier
-                    }
-
-                    if (target == Kind.NativeReference && first.is_not_zero) {
-
-                        const [pointer, ptr_off] = current.pointer.append(start + 1)
+                        const [identifier, ident_off] =
+                            current.identifier.append(name)
 
                         current = {
                             ...current,
-                            tags: current.tags.push(ExpressionsKind.Pointer).value,
-                            offsets: current.offsets.push(ptr_off).value,
-                            pointer
+                            tags: current.tags.push(ExpressionsKind.Identifier).value,
+                            offsets: current.offsets.push(ident_off).value,
+                            identifier
                         }
-                    } else if (target == Kind.NativeReference) {
 
-                        const [const_pointer, cptr_off] =
-                            current.const_pointer.append(start + 1)
+                        const is_mut_ref = (second & 1).is_not_zero
+
+                        if (target == Kind.NativeReference && is_mut_ref) {
+
+                            const [pointer, ptr_off] = current.pointer.append(start + 1)
+
+                            current = {
+                                ...current,
+                                tags: current.tags.push(ExpressionsKind.Pointer).value,
+                                offsets: current.offsets.push(ptr_off).value,
+                                pointer
+                            }
+                        } else if (target == Kind.NativeReference) {
+
+                            const [const_pointer, cptr_off] =
+                                current.const_pointer.append(start + 1)
+
+                            current = {
+                                ...current,
+                                tags:
+                                    current.tags.push(ExpressionsKind.ConstPointer).value,
+                                offsets: current.offsets.push(cptr_off).value,
+                                const_pointer
+                            }
+                        }
+                    } else if (target == Kind.Scalar) {
+
+                        const [primitive, prim_off] =
+                            current.primitive.append(scalar(first))
 
                         current = {
                             ...current,
-                            tags: current.tags.push(ExpressionsKind.ConstPointer).value,
-                            offsets: current.offsets.push(cptr_off).value,
-                            const_pointer
+                            tags: current.tags.push(ExpressionsKind.Primitive).value,
+                            offsets: current.offsets.push(prim_off).value,
+                            primitive
                         }
-                    }
-                } else if (target == Kind.Scalar) {
 
-                    const [primitive, prim_off] =
-                        current.primitive.append(scalar(first))
+                        if (string) {
 
-                    current = {
-                        ...current,
-                        tags: current.tags.push(ExpressionsKind.Primitive).value,
-                        offsets: current.offsets.push(prim_off).value,
-                        primitive
-                    }
+                            const [const_slice, cs_off] =
+                                current.const_slice.append(start)
 
-                    if (string) {
+                            current = {
+                                ...current,
+                                tags: current.tags.push(ExpressionsKind.ConstSlice).value,
+                                offsets: current.offsets.push(cs_off).value,
+                                const_slice
+                            }
+                        }
+                    } else if (target == Kind.Optional) {
+
+                        const [optional_type, opt_off] =
+                            current.optional_type.append(current.values[first])
+
+                        current = {
+                            ...current,
+                            tags: current.tags.push(ExpressionsKind.OptionalType).value,
+                            offsets: current.offsets.push(opt_off).value,
+                            optional_type
+                        }
+                    } else if (target == Kind.List) {
 
                         const [const_slice, cs_off] =
-                            current.const_slice.append(start)
+                            current.const_slice.append(current.values[first])
 
                         current = {
                             ...current,
@@ -191,97 +233,69 @@ export default function (in: Input): Output {
                             offsets: current.offsets.push(cs_off).value,
                             const_slice
                         }
-                    }
-                } else if (target == Kind.Optional) {
+                    } else if (target == Kind.Vector) {
+                        current = vector({
+                            state: current,
+                            start,
+                            first,
+                            second
+                        })
+                    } else if (target == Kind.Atomic) {
+                        current = atomic({ state: current, start, first })
+                    } else if (target == Kind.AlignedSlice) {
+                        current = alignedSlice({ state: current, first, second })
+                    } else if (target == Kind.FixedArray) {
+                        current = fixedArray({
+                            state: current,
+                            start,
+                            first,
+                            second
+                        })
+                    } else if (target == Kind.PageRegion) {
+                        current = pageRegion({ state: current, start })
+                    } else if (target == Kind.Map || target == Kind.Set) {
+                        current = mapSet({
+                            state: current,
+                            start,
+                            is_map: target == Kind.Map,
+                            first,
+                            second
+                        })
+                    } else if (target == Kind.ErrorSet) {
 
-                    const [optional_type, opt_off] =
-                        current.optional_type.append(current.values[first])
+                        const [error_set, err_off] = current.error_set.append(
+                            members({
+                                names: current.source.types.names,
+                                start: first,
+                                count: second
+                            })
+                        )
+
+                        current = {
+                            ...current,
+                            tags: current.tags.push(ExpressionsKind.ErrorSet).value,
+                            offsets: current.offsets.push(err_off).value,
+                            error_set
+                        }
+                    } else {
+                        current = task({
+                            state: current,
+                            start,
+                            child: first,
+                            errors: second
+                        })
+                    }
 
                     current = {
                         ...current,
-                        tags: current.tags.push(ExpressionsKind.OptionalType).value,
-                        offsets: current.offsets.push(opt_off).value,
-                        optional_type
+                        values: current.values.push(value).value,
+                        layouts: current.layouts.push(layout).value,
+                        has_lists: (
+                            - current.has_lists
+                            - or (reachable && target == Kind.List)
+                        ),
+                        index: current.index + 1
                     }
-                } else if (target == Kind.List) {
-
-                    const [const_slice, cs_off] =
-                        current.const_slice.append(current.values[first])
-
-                    current = {
-                        ...current,
-                        tags: current.tags.push(ExpressionsKind.ConstSlice).value,
-                        offsets: current.offsets.push(cs_off).value,
-                        const_slice
-                    }
-                } else if (target == Kind.Vector) {
-                    current = vector({
-                        state: current,
-                        start,
-                        first,
-                        second
-                    })
-                } else if (target == Kind.Atomic) {
-                    current = atomic({
-                        state: current,
-                        start,
-                        first
-                    })
-                } else if (target == Kind.AlignedSlice) {
-                    current = alignedSlice({
-                        state: current,
-                        first,
-                        second
-                    })
-                } else if (target == Kind.FixedArray) {
-                    current = fixedArray({
-                        state: current,
-                        start,
-                        first,
-                        second
-                    })
-                } else if (target == Kind.PageRegion) {
-                    current = pageRegion({
-                        state: current,
-                        start
-                    })
-                } else if (target == Kind.Map || target == Kind.Set) {
-                    current = mapSet({
-                        state: current,
-                        start,
-                        is_map: target == Kind.Map,
-                        first,
-                        second
-                    })
-                } else if (target == Kind.ErrorSet) {
-
-                    const [error_set, err_off] = current.error_set.append(members({
-                        names: current.source.types.names,
-                        start: first,
-                        count: second
-                    }))
-
-                    current = {
-                        ...current,
-                        tags: current.tags.push(ExpressionsKind.ErrorSet).value,
-                        offsets: current.offsets.push(err_off).value,
-                        error_set
-                    }
-                } else {
-                    current = task({
-                        state: current,
-                        start,
-                        child: first,
-                        errors: second
-                    })
-                }
-
-                current = {
-                    ...current,
-                    values: current.values.push(value).value,
-                    layouts: current.layouts.push(layout).value,
-                    has_lists: current.has_lists || target == Kind.List,
-                    index: current.index + 1
                 }
             }
         },

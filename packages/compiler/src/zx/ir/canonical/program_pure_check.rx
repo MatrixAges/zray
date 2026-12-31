@@ -5,7 +5,7 @@
 
     <If on={$in.concurrent == true}>
         <Call
-            fn="./stores/parallel_ok"
+            fn="./stores.parallel_ok"
             in={{
                 stores: $in.stores,
                 allow_state_writes: $in.allow_state_writes.or_false
@@ -18,30 +18,32 @@
 
         <Task name="prefix" out={$ctx.analyze}>
             <Call
-                fn="functions/analyze"
+                fn="functions.analyze"
                 in={{
                     functions: $in.functions,
                     concurrent: true,
                     readonly_stores: true,
-                    allow_state_writes: $in.allow_state_writes
+                    allow_state_writes: $in.allow_state_writes,
+                    allowed_ext_ids: $in.allowed_ext_ids
                 }}
             />
         </Task>
 
         <If on={$in.suffix.is_not_null}>
             <Call
-                fn="functions/analyze"
+                fn="functions.analyze"
                 in={{
                     functions: $in.suffix,
                     prefix: $ctx.task.prefix,
                     concurrent: true,
                     readonly_stores: true,
-                    allow_state_writes: $in.allow_state_writes
+                    allow_state_writes: $in.allow_state_writes,
+                    allowed_ext_ids: $in.allowed_ext_ids
                 }}
             />
 
             <Call
-                fn="functions/calls"
+                fn="functions.calls"
                 in={{
                     expressions: $in.expressions,
                     allowed: $ctx.task.prefix,
@@ -56,7 +58,7 @@
         </If>
 
         <Call
-            fn="functions/calls"
+            fn="functions.calls"
             in={{
                 expressions: $in.expressions,
                 allowed: $ctx.task.prefix,
@@ -69,22 +71,19 @@
         <Return value={$ctx.calls} />
     </If>
 
-    <Call fn="./stores/absent" in={$in.stores} />
+    <Call fn="./stores.absent" in={$in.stores} />
 
     <If on={$ctx.absent}>
         <Task name="prefix" out={$ctx.analyze}>
             <Call
-                fn="functions/analyze"
-                in={{
-                    functions: $in.functions,
-                    concurrent: false
-                }}
+                fn="functions.analyze"
+                in={{ functions: $in.functions, concurrent: false }}
             />
         </Task>
 
         <If on={$in.suffix.is_not_null}>
             <Call
-                fn="functions/analyze"
+                fn="functions.analyze"
                 in={{
                     functions: $in.suffix,
                     prefix: $ctx.task.prefix,
@@ -93,7 +92,7 @@
             />
 
             <Call
-                fn="functions/calls"
+                fn="functions.calls"
                 in={{
                     expressions: $in.expressions,
                     allowed: $ctx.task.prefix,
@@ -107,7 +106,7 @@
         </If>
 
         <Call
-            fn="functions/calls"
+            fn="functions.calls"
             in={{
                 expressions: $in.expressions,
                 allowed: $ctx.task.prefix,

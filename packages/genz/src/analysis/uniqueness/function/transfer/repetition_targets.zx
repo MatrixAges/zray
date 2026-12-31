@@ -29,9 +29,12 @@ export default function (in: Input): Output {
     const lhs: u64 = in.body.expressions.lhs[owner_idx]
     const is_iter = kind == ExpressionKind.Iteration
 
-    const is_reduce =
-        kind == ExpressionKind.Transform &&
-        decodeTransformKind(in.body.expressions.extra[lhs]) == TransformKind.Reduce
+    const is_reduce = match kind {
+        ExpressionKind.Transform =>
+            decodeTransformKind(in.body.expressions.extra[lhs]) ==
+            TransformKind.Reduce,
+        _ => false
+    }
 
     if (!is_iter && !is_reduce) {
         return {
@@ -65,14 +68,15 @@ export default function (in: Input): Output {
     }
 
     if (is_iter) {
-        const cond_ok =
-            use_cache ||
-            usage({
+        const cond_ok = match {
+            use_cache => true,
+            _ => usage({
                 body: in.body,
                 root: in.body.expressions.extra[lhs + 1],
                 slot: in.slot,
                 observe: true
             })
+        }
 
         return {
             matched: true,

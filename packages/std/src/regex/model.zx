@@ -8,21 +8,11 @@ export enum EngineKind {
     ThompsonNfa
 }
 
-export type Flags = {
-    case_insensitive: bool,
-    multiline: bool,
-    dot_all: bool
-}
+export type Flags = { case_insensitive: bool, multiline: bool, dot_all: bool }
 
-export type Match = {
-    start: u64,
-    end: u64
-}
+export type Match = { start: u64, end: u64 }
 
-export type SetMatch = {
-    pattern_id: u32,
-    end: u64
-}
+export type SetMatch = { pattern_id: u32, end: u64 }
 
 export type CharClass = {
     w0: u64,
@@ -64,10 +54,7 @@ export type Nfa = {
     pattern_count: u32
 }
 
-export type LiteralPiece = {
-    bytes: u8[],
-    case_insensitive: bool
-}
+export type LiteralPiece = { bytes: u8[], case_insensitive: bool }
 
 export type PrefilterHint = {
     kind: u8,
@@ -187,44 +174,18 @@ export type StreamState = {
     bank_masks: u64[]
 }
 
-export type StreamStep = {
-    state: StreamState,
-    matches: SetMatch[]
-}
+export type StreamStep = { state: StreamState, matches: SetMatch[] }
 
-export type CompileInput = {
-    pattern: u8[],
-    flags: Flags
-}
+export type CompileInput = { pattern: u8[], flags: Flags }
 
-export type CompileSetInput = {
-    patterns: u8[][],
-    flags: Flags
-}
+export type CompileSetInput = { patterns: u8[][], flags: Flags }
 
-export type MatchInput = {
-    regex: CompiledRegex,
-    text: u8[]
-}
+export type MatchInput = { regex: CompiledRegex, text: u8[] }
 
-export type FindAtInput = {
-    regex: CompiledRegex,
-    text: u8[],
-    start: u64
-}
+export type FindAtInput = { regex: CompiledRegex, text: u8[], start: u64 }
 
-export type SetMatchInput = {
-    set: CompiledRegexSet,
-    text: u8[]
-}
+export type SetMatchInput = { set: CompiledRegexSet, text: u8[] }
 
-export type StreamScanInput = {
-    set: CompiledRegexSet,
-    state: StreamState,
-    chunk: u8[]
-}
+export type StreamScanInput = { set: CompiledRegexSet, state: StreamState, chunk: u8[] }
 
-export type StreamFinishInput = {
-    set: CompiledRegexSet,
-    state: StreamState
-}
+export type StreamFinishInput = { set: CompiledRegexSet, state: StreamState }

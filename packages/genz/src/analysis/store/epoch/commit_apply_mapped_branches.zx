@@ -1,3 +1,4 @@
+import { constant_temp } from "@/printer/model"
 import {
     assignment,
     binding,
@@ -5,7 +6,7 @@ import {
     elseBranch,
     evaluate,
     open
-} from "@/ast/statements/builder"
+} from "@ast/statements/builder"
 
 import { deferExpr, errdeferExpr } from "./ast"
 
@@ -30,6 +31,7 @@ export default function (in: Input): Output {
     const sc_if = open(in.state.statements)
 
     const y0 = binding({
+        synthetic: constant_temp,
         state: sc_if.state,
         name: "s_slot",
         type_expr: null,
@@ -46,6 +48,7 @@ export default function (in: Input): Output {
     })
 
     const y2 = binding({
+        synthetic: constant_temp,
         state: y1,
         name: "slice_dst",
         type_expr: null,
@@ -53,11 +56,10 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const ed_y = errdeferExpr(
-        { state: { ...in.state, statements: y2 }, value: p.adb_c }
-    )
+    const ed_y = errdeferExpr({ state: { ...in.state, statements: y2 }, value: p.adb_c })
 
     const y3 = binding({
+        synthetic: constant_temp,
         state: ed_y.statements,
         name: "slice_src",
         type_expr: null,
@@ -66,6 +68,7 @@ export default function (in: Input): Output {
     })
 
     const y4 = binding({
+        synthetic: constant_temp,
         state: y3,
         name: "promoted_txn",
         type_expr: null,
@@ -76,11 +79,7 @@ export default function (in: Input): Output {
     const y5 = evaluate({ state: y4, value: p.ams_one, discard: false })
 
     const y_done = close(
-        assignment({
-            state: y5,
-            target: p.sa_add_at,
-            value: p.sca_bytes
-        })
+        assignment({ state: y5, target: p.sa_add_at, value: p.sca_bytes })
     )
 
     const n0 = binding({
@@ -91,11 +90,13 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const df_n = deferExpr(
-        { state: { ...ed_y, statements: n0 }, value: stg.stage_deinit }
-    )
+    const df_n = deferExpr({
+        state: { ...ed_y, statements: n0 },
+        value: stg.stage_deinit
+    })
 
     const n1 = binding({
+        synthetic: constant_temp,
         state: df_n.statements,
         name: "stage_alloc",
         type_expr: null,
@@ -104,6 +105,7 @@ export default function (in: Input): Output {
     })
 
     const n2 = binding({
+        synthetic: constant_temp,
         state: n1,
         name: "promoted_txn",
         type_expr: null,
@@ -121,11 +123,7 @@ export default function (in: Input): Output {
         yes_count: y_done.count
     })
 
-    const after_fin = evaluate({
-        state: after_br,
-        value: in.fin_call,
-        discard: false
-    })
+    const after_fin = evaluate({ state: after_br, value: in.fin_call, discard: false })
 
     return { ...df_n, statements: after_fin }
 }

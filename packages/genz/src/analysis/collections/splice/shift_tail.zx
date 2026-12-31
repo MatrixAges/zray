@@ -17,38 +17,22 @@ export type Input = {
 export type Output = StateBody
 
 export default function (in: Input): Output {
-    const empty_body: Body = {
-        tags: [],
-        offsets: []
-    }
+    const empty_body: Body = { tags: [], offsets: [] }
 
     const path: string[] = match {
-        in.backwards => [
-            "mem",
-            "copyBackwards"
-        ],
-        _ => [
-            "mem",
-            "copyForwards"
-        ]
+        in.backwards => ["mem", "copyBackwards"],
+        _ => ["mem", "copyForwards"]
     }
 
     const call = standard({
         state: in.state.context,
         path,
-        arguments: [
-            in.element,
-            in.dst,
-            in.src
-        ],
+        arguments: [in.element, in.dst, in.src],
         fallible: false
     })
 
     const body = evaluate({
-        state: {
-            context: call.state,
-            body: empty_body
-        },
+        state: { context: call.state, body: empty_body },
         value: call.id,
         discard: false
     })
@@ -61,10 +45,7 @@ export default function (in: Input): Output {
     })
 
     return branch({
-        state: {
-            context: condition.state,
-            body: in.state.body
-        },
+        state: { context: condition.state, body: in.state.body },
         condition: condition.id,
         yes: body.body
     })

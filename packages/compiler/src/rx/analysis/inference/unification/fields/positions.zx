@@ -21,10 +21,7 @@ export default function (in: Input): Output {
             const name = incoming[state.scanned]
 
             const position = match {
-                !indexed => find({
-                    names: existing,
-                    name
-                }),
+                !indexed => find({ names: existing, name }),
                 _ => index.get(name)
             }
 
@@ -32,9 +29,7 @@ export default function (in: Input): Output {
                 state.missing = true
             } else {
                 state.positions =
-                    state.positions.push(
-                        position.is_null ? state.length : position
-                    ).value
+                    state.positions.push(position.is_null ? state.length : position).value
 
                 if (position.is_null) {
                     state.length += 1

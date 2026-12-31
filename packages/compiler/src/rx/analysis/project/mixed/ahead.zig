@@ -24,9 +24,16 @@ const capability_tag_prefix = "#__zx_cap_";
 pub const Window = struct { first: usize, end: usize };
 
 arena_backing: SyncedAllocator = undefined,
-arenas: []std.heap.ArenaAllocator = &.{},
+arenas: []zx.Arena = &.{},
 zx_scratches: []zx.Arena = &.{},
-check_scratches: []std.heap.ArenaAllocator = &.{},
+check_scratches: []zx.Arena = &.{},
+peak_arenas: usize = 0,
+peak_zx_scratches: usize = 0,
+top_zx_bytes: usize = 0,
+top_zx_path: []const u8 = "",
+
+peak_check_scratches: usize = 0,
+peak_bindings: usize = 0,
 /// Holds the prepared bindings of the current run.
 bindings: std.heap.ArenaAllocator,
 collect_scratch: std.heap.ArenaAllocator,
@@ -102,16 +109,19 @@ const SyncedAllocator = struct {
 fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing: std.mem.Allocator) std.mem.Allocator.Error!void {
     if (self.arenas.len != 0) return;
 
-    const arenas = try allocator.alloc(std.heap.ArenaAllocator, workers);
+    const arenas = try allocator.alloc(zx.Arena, workers);
     const zx_scratches = try allocator.alloc(zx.Arena, workers);
-    const check_scratches = try allocator.alloc(std.heap.ArenaAllocator, workers);
+    const check_scratches = try allocator.alloc(zx.Arena, workers);
+    const use_direct = backing.vtable == std.heap.smp_allocator.vtable or backing.vtable == std.heap.page_allocator.vtable;
 
-    self.arena_backing = .{ .child = backing };
+    if (!use_direct) self.arena_backing = .{ .child = backing };
+
+    const arena_alloc = if (use_direct) backing else self.arena_backing.allocator();
 
     for (arenas, zx_scratches, check_scratches) |*arena, *zx_scratch, *check_scratch| {
-        arena.* = .init(self.arena_backing.allocator());
+        arena.* = zx.Arena.init(arena_alloc);
         zx_scratch.* = zx.Arena.init(std.heap.page_allocator);
-        check_scratch.* = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        check_scratch.* = zx.Arena.init(std.heap.page_allocator);
     }
 
     self.arenas = arenas;
@@ -129,6 +139,27 @@ pub fn deinit(self: *Self) void {
 
     self.bindings.deinit();
     self.collect_scratch.deinit();
+}
+
+pub fn samplePeaks(self: *Self) void {
+    var arenas: usize = 0;
+
+    for (self.arenas) |*arena| arenas += arena.queryCapacity();
+
+    self.peak_arenas = @max(self.peak_arenas, arenas);
+    self.peak_bindings = @max(self.peak_bindings, self.bindings.queryCapacity());
+}
+
+pub fn releaseWindow(self: *Self) void {
+    self.clearResults();
+
+    if (zx.profile.isEnabled()) self.samplePeaks();
+    for (self.arenas) |*arena| arena.reset(0);
+    for (self.check_scratches) |*scratch| scratch.reset(0);
+    for (self.zx_scratches) |*scratch| scratch.reset(0);
+
+    _ = self.bindings.reset(.free_all);
+    _ = self.collect_scratch.reset(.free_all);
 }
 
 fn clearResults(self: *Self) void {
@@ -159,15 +190,42 @@ pub fn analyze(self: *Self, state: *State, cache: *frontend.project.ParseCache, 
 fn execute(self: *Self, state: *const State, participants: usize) void {
     var work = Work{ .state = state, .results = self.items.items(.result), .arenas = self.arenas, .zx_scratches = self.zx_scratches, .check_scratches = self.check_scratches };
 
+    if (!zx.profile.isEnabled()) return zx.parallel.spread(Work, &work, Work.run, participants);
+
+    var pzx: [64]usize = @splat(0);
+    var pchk: [64]usize = @splat(0);
+    var paths: [64][]const u8 = undefined;
+    work.top_path = paths[0..participants];
+    work.peak_zx = pzx[0..participants];
+    work.peak_check = pchk[0..participants];
+
     zx.parallel.spread(Work, &work, Work.run, participants);
+
+    var zx_total: usize = 0;
+    var check_total: usize = 0;
+
+    for (work.peak_zx, work.peak_check, 0..) |peak, check, i| {
+        zx_total += peak;
+        check_total += check;
+
+        if (peak > self.top_zx_bytes) {
+            self.top_zx_bytes, self.top_zx_path = .{ peak, work.top_path[i] };
+        }
+    }
+
+    self.peak_zx_scratches = @max(self.peak_zx_scratches, zx_total);
+    self.peak_check_scratches = @max(self.peak_check_scratches, check_total);
 }
 
 const Work = struct {
     state: *const State,
     results: []Result,
-    arenas: []std.heap.ArenaAllocator,
+    arenas: []zx.Arena,
     zx_scratches: []zx.Arena,
-    check_scratches: []std.heap.ArenaAllocator,
+    check_scratches: []zx.Arena,
+    top_path: [][]const u8 = &.{},
+    peak_zx: []usize = &.{},
+    peak_check: []usize = &.{},
     next: std.atomic.Value(usize) = .init(0),
     fn run(work: *Work, participant: usize) void {
         const arena = work.arenas[participant].allocator();
@@ -182,13 +240,21 @@ const Work = struct {
             switch (work.results[position]) {
                 .zx => |*item| {
                     defer zx_scratch.reset(128 << 10);
-
-                    defer _ = check_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+                    defer check_scratch.reset(64 << 10);
 
                     if (Zx.Imports.hasStateHooks(item.prepared.bindings)) {
                         item.outcome = null;
                     } else {
                         item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), zx_scratch, false, item.prepared, &.{}) catch null;
+                    }
+
+                    if (work.peak_zx.len != 0) {
+                        const cap = zx_scratch.queryCapacity();
+
+                        if (cap > work.peak_zx[participant]) work.top_path[participant] = work.state.graph.modules.items(.path)[item.prepared.index];
+
+                        work.peak_zx[participant] = @max(work.peak_zx[participant], cap);
+                        work.peak_check[participant] = @max(work.peak_check[participant], check_scratch.queryCapacity());
                     }
                 },
                 .rx => |*item| item.value = if (item.options.has_context_or_provider) null else (lowerFlow(work.state, arena, item.options) catch null),
@@ -242,44 +308,83 @@ pub const Preparation = struct {
 
         return .{ .tasks = tasks, .groups = groups, .sel_starts = sel_starts, .sel_counts = sel_counts, .cases = cases.items };
     }
-    pub fn buildCapDecls(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Member: type) std.mem.Allocator.Error!struct { rewritable: []bool, decls: []Decl } {
+    fn findPctxType(state: *const State, fn_id: u32) ?u32 {
+        const stores = state.functions.stores.items[fn_id];
+
+        for (stores.paths, stores.types) |path, tid| {
+            if (std.mem.eql(u8, path, zx.ir.StoreTable.pctx_self_path)) return tid;
+        }
+
+        return null;
+    }
+    pub fn buildCapDecls(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Member: type) std.mem.Allocator.Error!struct { rewritable: []bool, scopes: []u8, decls: []Decl } {
         const rewritable = try a.alloc(bool, module.calls.len);
+        const scopes = try a.alloc(u8, module.calls.len);
         var decls: std.ArrayList(Decl) = .empty;
 
         for (0..module.calls.len) |c| {
             const disp = module.calls.items(.dispatch)[c];
 
             rewritable[c] = disp == null and module.calls.items(.setter)[c] == null;
+            scopes[c] = if (disp) |d| @intFromEnum(d.provider_scope) else 0;
 
             if (disp) |d| if (d.provider_capability) |cap| {
-                const ms = state.finished.get(d.provider_with_source.?).?.members;
+                const with_src = d.provider_with_source.?;
+                const surface = state.finished.get(with_src).?;
+                const ms = surface.members;
                 const out_m = try a.alloc(Member, ms.len);
 
-                for (ms, out_m) |m, *dst| dst.* = .{ .name = m.name, .fn_id = if (m.id) |fid| @backingInt(fid) else null, .input_type = if (m.input_type) |t| @backingInt(t) else 0, .output_type = if (m.output_type) |t| @backingInt(t) else 0, .has_stores = if (m.id) |fid| state.functions.stores.items[@backingInt(fid)].paths.len != 0 else false };
-                try decls.append(a, .{ .call_idx = @intCast(c), .capability = cap, .members = out_m });
+                for (ms, out_m) |m, *dst| dst.* = .{
+                    .name = m.name,
+                    .fn_id = if (m.id) |fid| @backingInt(fid) else null,
+                    .input_type = if (m.input_type) |t| @backingInt(t) else 0,
+                    .output_type = if (m.output_type) |t| @backingInt(t) else 0,
+                    .context_type = if (m.id) |fid| findPctxType(state, @backingInt(fid)) else null,
+                };
+
+                const default_member: ?Member = if (state.finished.function(with_src)) |fid| .{
+                    .name = "default",
+                    .fn_id = @backingInt(fid),
+                    .input_type = @backingInt(surface.input_type),
+                    .output_type = @backingInt(surface.output_type),
+                    .context_type = findPctxType(state, @backingInt(fid)),
+                } else null;
+
+                try decls.append(a, .{
+                    .call_idx = @intCast(c),
+                    .capability = cap,
+                    .members = out_m,
+                    .default_member = default_member,
+                    .has_args = d.provider_args != null,
+                    .args_text = if (d.provider_args) |pa| pa.value else "",
+                    .raw_arg = null,
+                    .const_arg = null,
+                    .pctx_path = null,
+                });
             };
         }
 
-        return .{ .rewritable = rewritable, .decls = decls.items };
+        return .{ .rewritable = rewritable, .scopes = scopes, .decls = decls.items };
     }
-    pub fn collectKnownCapabilities(state: *const State, a: std.mem.Allocator, sources: []const frontend.project.Source, cache: ?*frontend.project.ParseCache) rx.HostError!struct { caps: []const []const u8, native_sources: []const []const u8 } {
-        var caps: std.ArrayList([]const u8) = .empty;
+    pub fn collectKnownCapabilities(state: *const State, a: std.mem.Allocator, sources: []const frontend.project.Source, cache: ?*frontend.project.ParseCache) rx.HostError!struct { caps: []const []const u8, methods: []const []const u8, native_sources: []const []const u8, conflict: ?[]const u8 } {
         var native_sources: std.ArrayList([]const u8) = .empty;
-        var seen: std.StringHashMapUnmanaged(void) = .empty;
+        var registry: CapabilityRegistry = .{};
 
-        defer seen.deinit(a);
+        defer registry.seen.deinit(a);
+        defer registry.seen_methods.deinit(a);
+        defer registry.buffer.deinit(a);
 
         for (0..state.finished.present.len) |i| {
             if (state.finished.get(i)) |surface| {
                 for (surface.exports) |exp| {
-                    if (isCapabilityType(&state.types.items, exp.type_id)) try addUniqueCap(&caps, &seen, a, exp.name);
+                    if (isCapabilityType(&state.types.items, exp.type_id)) try registry.addUniqueCap(a, .declaration, exp.name);
                 }
             }
         }
 
         for (0..state.native_modules.count()) |m| {
             for (state.native_modules.type_names.items[m], state.native_modules.type_ids.items[m]) |name, tid| {
-                if (isCapabilityType(&state.types.items, @fromBackingInt(tid))) try addUniqueCap(&caps, &seen, a, name);
+                if (isCapabilityType(&state.types.items, @fromBackingInt(tid))) try registry.addUniqueCap(a, .declaration, name);
             }
         }
 
@@ -289,7 +394,12 @@ pub const Preparation = struct {
 
             if (std.mem.startsWith(u8, exp, capability_method_prefix)) {
                 if (std.mem.indexOfPos(u8, exp, capability_method_prefix.len, "__")) |sep| {
-                    if (sep > capability_method_prefix.len) try addUniqueCap(&caps, &seen, a, exp[capability_method_prefix.len..sep]);
+                    if (sep > capability_method_prefix.len) {
+                        const cap = exp[capability_method_prefix.len..sep];
+
+                        try registry.addUniqueCap(a, .tag, cap);
+                        if (sep + 2 < exp.len) try registry.addMethod(a, cap, exp[sep + 2 ..]);
+                    }
                 }
             }
         }
@@ -299,7 +409,19 @@ pub const Preparation = struct {
                 const start = pos + capability_tag_prefix.len;
 
                 if (std.mem.indexOfPos(u8, file, start, "__")) |sep| {
-                    if (sep > start) try addUniqueCap(&caps, &seen, a, file[start..sep]);
+                    if (sep > start) {
+                        const cap = file[start..sep];
+
+                        try registry.addUniqueCap(a, .tag, cap);
+
+                        const method_start = sep + 2;
+
+                        if (method_start < file.len) {
+                            const end = std.mem.indexOfAnyPos(u8, file, method_start, "@#:") orelse file.len;
+
+                            if (end > method_start) try registry.addMethod(a, cap, file[method_start..end]);
+                        }
+                    }
                 }
             }
         }
@@ -312,7 +434,7 @@ pub const Preparation = struct {
             if (std.mem.endsWith(u8, src.path, ".d.zx")) {
                 if (std.mem.indexOf(u8, src.source, "capability") != null) try native_sources.append(a, src.source);
             } else if (std.mem.endsWith(u8, src.path, ".zx") and (std.mem.indexOf(u8, src.source, "export capability") != null or std.mem.indexOf(u8, src.source, "declare capability") != null)) {
-                if (idx < state.finished.present.len and state.finished.present[idx]) continue;
+                const already_finished = idx < state.finished.present.len and state.finished.present[idx];
 
                 const parsed_ptr: ?*const frontend.ModuleResult = if (cache) |parse_cache|
                     try parse_cache.getModule(src.source, if (idx < state.graph.modules.len) state.graph.modules.items(.path)[idx] else src.path)
@@ -327,16 +449,24 @@ pub const Preparation = struct {
                 const parsed = parsed_ptr orelse &owned_parsed.?;
 
                 if (parsed.diagnostic() == null) {
-                    for (parsed.programOutput().declarations) |decl| {
+                    const prog = parsed.programOutput();
+
+                    for (prog.declarations) |decl| {
                         if (decl.capability) {
-                            try addUniqueCap(&caps, &seen, a, src.source[decl.name.start..decl.name.end]);
+                            const cap_name = src.source[decl.name.start..decl.name.end];
+
+                            if (!already_finished) try registry.addUniqueCap(a, .declaration, cap_name);
+
+                            for (prog.members[decl.first .. decl.first + decl.count]) |m_span| {
+                                try registry.addMethod(a, cap_name, src.source[m_span.start..m_span.end]);
+                            }
                         }
                     }
                 }
             }
         }
 
-        return .{ .caps = caps.items, .native_sources = native_sources.items };
+        return .{ .caps = registry.caps.items, .methods = registry.methods.items, .native_sources = native_sources.items, .conflict = registry.conflict };
     }
     pub fn collectCallEdges(state: *const State, a: std.mem.Allocator) std.mem.Allocator.Error!struct { starts: []u32, counts: []u32, ids: []u32 } {
         const fn_count = state.functions.count();
@@ -348,11 +478,9 @@ pub const Preparation = struct {
 
             const exprs = state.functions.expressions.items[f];
 
-            for (exprs.kinds, exprs.lhs, exprs.rhs) |k, l, r| switch (k) {
-                .Call => try ids.append(a, exprs.extra[l]),
-                .Parallel => for (0..r) |j| try ids.append(a, exprs.extra[l + j]),
-                else => {},
-            };
+            for (exprs.kinds, exprs.lhs) |k, l| {
+                if (k == .Call) try ids.append(a, exprs.extra[l]);
+            }
 
             counts[f] = @intCast(ids.items.len - starts[f]);
         }
@@ -374,14 +502,15 @@ pub const Preparation = struct {
 
         return .{ .starts = starts, .counts = counts, .paths = paths.items, .handles = handles.items };
     }
-    pub fn packRootInputs(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Prov: type) std.mem.Allocator.Error!struct { flags: []bool, g_starts: []u32, g_counts: []u32, g_paths: [][]const u8, provs: []Prov, roots: []Decl } {
-        const flags, const gs_start, const gs_count = .{ try a.alloc(bool, module.calls.len), try a.alloc(u32, module.calls.len), try a.alloc(u32, module.calls.len) };
+    pub fn packRootInputs(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Prov: type) std.mem.Allocator.Error!struct { flags: []bool, scopes: []u8, g_starts: []u32, g_counts: []u32, g_paths: [][]const u8, provs: []Prov, roots: []Decl } {
+        const flags, const scopes, const gs_start, const gs_count = .{ try a.alloc(bool, module.calls.len), try a.alloc(u8, module.calls.len), try a.alloc(u32, module.calls.len), try a.alloc(u32, module.calls.len) };
         var paths: std.ArrayList([]const u8), var provs: std.ArrayList(Prov), var roots: std.ArrayList(Decl) = .{ .empty, .empty, .empty };
 
         for (0..module.calls.len) |c| {
             const disp = module.calls.items(.dispatch)[c];
 
-            flags[c] = if (disp) |d| (d.provider_context != null or d.provider_capability != null or d.provider_state_root != null) else false;
+            flags[c] = if (disp) |d| (d.provider_context != null or d.provider_capability != null or d.provider_state_root != null or d.provider_ref != null or d.provider_scope != .none) else false;
+            scopes[c] = if (disp) |d| @intFromEnum(d.provider_scope) else 0;
 
             if (disp) |d| if (d.provider_state_root) |rid| try provs.append(a, .{ .call_idx = @intCast(c), .root_identity = rid });
 
@@ -394,23 +523,33 @@ pub const Preparation = struct {
 
         for (state.definitions) |d| for (d.roots) |rt| try roots.append(a, .{ .identity = rt.identity, .slice_identities = rt.slice_identities });
 
-        return .{ .flags = flags, .g_starts = gs_start, .g_counts = gs_count, .g_paths = paths.items, .provs = provs.items, .roots = roots.items };
+        return .{ .flags = flags, .scopes = scopes, .g_starts = gs_start, .g_counts = gs_count, .g_paths = paths.items, .provs = provs.items, .roots = roots.items };
     }
     fn prepareFlow(self: *const Preparation, index: usize, allocator: std.mem.Allocator, is_ahead: bool) State.Error!Compilation.Options {
         const source = self.state.graph.sources.at(index).rx;
         const module = self.derived.loaded.modules[source];
         const ids = try Callees.load(self.state, allocator, self.cache, self.sources, module);
         const resolved = self.derived.resolved.at(source);
-        var any_ctx_provider, var any_cap_provider, var any_state_provider = .{ false, false, false };
+        var any_ctx_provider, var any_cap_provider, var any_state_provider, var any_ref_provider, var any_scope_provider = .{ false, false, false, false, false };
 
         for (module.calls.items(.dispatch)) |disp_opt| if (disp_opt) |disp| {
             if (disp.provider_context != null) any_ctx_provider = true;
             if (disp.provider_capability != null) any_cap_provider = true;
             if (disp.provider_state_root != null) any_state_provider = true;
+            if (disp.provider_ref != null) any_ref_provider = true;
+            if (disp.provider_scope != .none) any_scope_provider = true;
         };
 
         const any_defined_root = for (self.state.definitions) |d| {
             if (d.roots.len != 0) break true;
+        } else false;
+
+        const any_scoped_ref = for (self.state.definitions) |d| {
+            const hit = for (d.refs) |rf| {
+                if (!rf.has_global_init) break true;
+            } else false;
+
+            if (hit) break true;
         } else false;
 
         const is_export_root = for (self.derived.export_roots) |root_idx| {
@@ -420,15 +559,21 @@ pub const Preparation = struct {
         const is_root = (index == self.state.graph.entry) or is_export_root;
         const any_root_rewrite = any_state_provider or any_defined_root;
 
-        if (is_ahead and (any_cap_provider or any_root_rewrite)) {
-            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, true);
+        if (is_ahead and (any_cap_provider or any_ref_provider or (is_root and any_scoped_ref) or any_root_rewrite or any_scope_provider)) {
+            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, &.{}, true);
         }
 
-        if (!is_ahead and any_cap_provider) try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids, self.sources, self.cache);
+        const mod_args = self.arguments.module(source);
+
+        const pctx_providers: []const Compilation.PctxProvider = if (!is_ahead and (any_cap_provider or any_ref_provider or (is_root and any_scoped_ref)))
+            try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids, mod_args, self.sources, self.cache, is_root)
+        else
+            &.{};
+
         if (!is_ahead and any_root_rewrite) try @import("root_rewrite.zig").apply(self.state, allocator, module, ids, is_root);
 
-        if (self.state.fn_contexts.count() == 0 and !any_ctx_provider) {
-            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, any_cap_provider or any_root_rewrite);
+        if (self.state.fn_contexts.count() == 0 and !any_ctx_provider and !any_scope_provider and pctx_providers.len == 0) {
+            return self.state.flowOptions(module, resolved, ids, mod_args, resolved.input_type, resolved.input_type, &.{}, &.{}, &.{}, any_cap_provider or any_ref_provider or (is_root and any_scoped_ref) or any_root_rewrite or any_scope_provider);
         }
 
         var wrapped_input = resolved.input_type;
@@ -442,6 +587,7 @@ pub const Preparation = struct {
         const a = scan_arena.allocator();
         const call_count = module.calls.len;
         const call_providers = try a.alloc([]const u8, call_count);
+        const call_provider_scopes = try a.alloc(u8, call_count);
         const call_req_starts, const call_req_counts = .{ try a.alloc(u32, call_count), try a.alloc(u32, call_count) };
         var call_req_ids: std.ArrayList(u32) = .empty;
         var req_pool: std.ArrayList(State.ContextReq) = .empty;
@@ -453,10 +599,11 @@ pub const Preparation = struct {
             const disp_opt = module.calls.items(.dispatch)[c];
 
             call_providers[c] = if (disp_opt) |d| (d.provider_context orelse "") else "";
+            call_provider_scopes[c] = if (disp_opt) |d| @intFromEnum(d.provider_scope) else 0;
             call_req_starts[c] = @intCast(call_req_ids.items.len);
             call_req_counts[c] = 0;
 
-            if (call_providers[c].len == 0) if (self.state.fn_contexts.get(@backingInt(ids[c]))) |ctxs| {
+            if (call_providers[c].len == 0 and call_provider_scopes[c] == 0) if (self.state.fn_contexts.get(@backingInt(ids[c]))) |ctxs| {
                 call_req_counts[c] = @intCast(ctxs.len);
 
                 for (ctxs) |req| {
@@ -468,6 +615,8 @@ pub const Preparation = struct {
                 }
             };
         }
+
+        for (pctx_providers) |pp| call_providers[pp.call_idx] = pp.identity;
 
         const views = try packPlanViews(a, module.plan, std.meta.Elem(@FieldType(scan_rule.ValueInput, "task_bodies")));
         const orig_void = @backingInt(resolved.input_type) == @backingInt(frontend.types.scalarId(.void));
@@ -482,6 +631,7 @@ pub const Preparation = struct {
             .selection_case_counts = views.sel_counts,
             .case_bodies = views.cases,
             .call_providers = call_providers,
+            .call_provider_scopes = call_provider_scopes,
             .call_req_starts = call_req_starts,
             .call_req_counts = call_req_counts,
             .call_req_ids = call_req_ids.items,
@@ -489,7 +639,7 @@ pub const Preparation = struct {
             .is_root = is_root,
             .orig_input_type = @backingInt(resolved.input_type),
             .orig_input_void = orig_void,
-            .any_cap_or_root_rewrite = any_cap_provider or any_root_rewrite,
+            .any_cap_or_root_rewrite = any_cap_provider or any_root_rewrite or any_scope_provider,
             .req_has_default = req_has_default.items,
             .req_value_types = req_value_types.items,
         }) catch |err| return mapFacadeError(@as(anyerror, err));
@@ -547,7 +697,7 @@ pub const Preparation = struct {
             }
         }
 
-        return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), wrapped_input, resolved.input_type, req_contexts, def_contexts, scan_res.any_special);
+        return self.state.flowOptions(module, resolved, ids, mod_args, wrapped_input, resolved.input_type, req_contexts, def_contexts, pctx_providers, scan_res.any_special);
     }
     pub fn compileFlow(self: *const Preparation, index: usize) State.Error!?*Compilation.Metadata {
         const state = self.state;
@@ -559,6 +709,10 @@ pub const Preparation = struct {
         defer temp.free(options.ids);
 
         const retain_entry = options.entry and Compilation.retain_entry_metadata;
+
+        defer if (!retain_entry) {
+            _ = state.scratch.reset(.{ .retain_with_limit = 64 << 10 });
+        };
 
         if (!retain_entry) _ = state.scratch.reset(.{ .retain_with_limit = 256 << 10 });
 
@@ -581,27 +735,57 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
     const Continuation = zx.facade.DerefOne(ContinuationOptChild);
     const state = frame.state;
     const ahead = frame.ahead;
+    _ = state.scratch.reset(.{ .retain_with_limit = 64 << 10 });
 
     if (ahead.items.len != 0) {
         ahead.clearResults();
 
-        for (ahead.arenas) |*arena| _ = arena.reset(.{ .retain_with_limit = 128 << 10 });
+        if (zx.profile.isEnabled()) ahead.samplePeaks();
+        for (ahead.arenas) |*arena| arena.reset(128 << 10);
         for (ahead.zx_scratches) |*scratch| scratch.reset(128 << 10);
-        for (ahead.check_scratches) |*scratch| _ = scratch.reset(.{ .retain_with_limit = 64 << 10 });
+        for (ahead.check_scratches) |*scratch| scratch.reset(64 << 10);
 
         ahead.resetBindings();
     }
 
     const length = window.end - window.first;
 
-    if (length < 4) return length;
-    if (state.types.base_index.hashes.items.len == 0 and state.types.items.count() >= 64) return 1;
+    if (length < 2) return length;
+
+    const graph = &state.graph;
+
+    // The analysis scheduler omits windows below four. Prefetch only their ZX bodies.
+    if (length < 4) {
+        if (!frame.cache.bulk_syntax) return length;
+
+        var sources: [3]frontend.project.Source = undefined;
+        var paths: [3][]const u8 = undefined;
+        var count: usize = 0;
+
+        for (graph.order[window.first..window.end]) |index| {
+            if (index >= state.signature_indices.len or state.signature_indices[index] <= 0) continue;
+            if (graph.modules.items(.compiled_dependency)[index]) continue;
+
+            const source_tag = graph.sources.at(index);
+
+            if (source_tag != .zx) continue;
+
+            sources[count] = frame.sources[source_tag.zx];
+            paths[count] = graph.modules.items(.path)[index];
+            count += 1;
+        }
+
+        if (count >= 2 and zx.parallel.width() > 1) try frame.cache.prefetchSlice(sources[0..count], paths[0..count]);
+
+        return length;
+    }
+
+    if (state.types.items.count() >= 64 and (state.types.base_index.hashes.items.len != state.types.items.count() or state.types.items.count() >= state.types.base_index.buckets.items.len / 2)) return 1;
 
     const workers = if (ahead.arenas.len == 0) zx.parallel.width() else ahead.arenas.len;
 
     if (workers <= 1) return length;
 
-    const graph = &state.graph;
     const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.order)));
     const previous = if (reuse.aligned) reuse.prefix else null;
 
@@ -633,7 +817,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
                 if (candidate.zx) zx_count += 1;
             }
 
-            if (zx_count != 0) {
+            if (zx_count >= 2) {
                 const temp_alloc = temporary.allocator();
                 const sub_sources = try temp_alloc.alloc(frontend.project.Source, zx_count);
                 const sub_paths = try temp_alloc.alloc([]const u8, zx_count);
@@ -752,11 +936,58 @@ fn isCapabilityType(types: anytype, id: zx.ir.TypeId) bool {
     return first < types.names.items.len and std.mem.eql(u8, types.names.items[first], capability_enum_member);
 }
 
-fn addUniqueCap(caps: *std.ArrayList([]const u8), seen: *std.StringHashMapUnmanaged(void), a: std.mem.Allocator, name: []const u8) std.mem.Allocator.Error!void {
-    if (name.len == 0) return;
+const CapabilityRegistry = struct {
+    caps: std.ArrayList([]const u8) = .empty,
+    seen: std.StringHashMapUnmanaged([]const u8) = .empty,
+    methods: std.ArrayList([]const u8) = .empty,
+    seen_methods: std.StringHashMapUnmanaged(void) = .empty,
+    buffer: std.ArrayList(u8) = .empty,
+    conflict: ?[]const u8 = null,
+    fn addMethod(self: *CapabilityRegistry, a: std.mem.Allocator, cap_name: []const u8, method_name: []const u8) std.mem.Allocator.Error!void {
+        if (cap_name.len == 0 or method_name.len == 0) return;
 
-    const entry = try seen.getOrPut(a, name);
+        const key = try self.canonicalName(a, cap_name);
+        const full = try std.fmt.allocPrint(a, "{s}.{s}", .{ key, method_name });
+        const entry = try self.seen_methods.getOrPut(a, full);
 
-    if (entry.found_existing) return;
-    try caps.append(a, name);
-}
+        if (!entry.found_existing) try self.methods.append(a, full);
+    }
+    fn addUniqueCap(self: *CapabilityRegistry, a: std.mem.Allocator, origin: enum { declaration, tag }, name: []const u8) std.mem.Allocator.Error!void {
+        if (name.len == 0 or self.conflict != null) return;
+
+        const key = try self.canonicalName(a, name);
+        const entry = try self.seen.getOrPut(a, key);
+
+        if (!entry.found_existing) {
+            entry.key_ptr.* = try a.dupe(u8, key);
+            entry.value_ptr.* = "";
+
+            try self.caps.append(a, entry.key_ptr.*);
+        }
+
+        // A method tag can precede its declaration and never claims a spelling.
+        if (origin == .tag) return;
+
+        const first = entry.value_ptr.*;
+
+        if (first.len == 0) {
+            entry.value_ptr.* = name;
+        } else if (!std.mem.eql(u8, first, name)) {
+            self.conflict = try std.fmt.allocPrint(a, "conflicting capability declarations '{s}' and '{s}' both normalize to '{s}'", .{ first, name, key });
+        }
+    }
+
+    // Match effects/pascal_to_snake.zx, including consecutive capitals.
+    fn canonicalName(self: *CapabilityRegistry, a: std.mem.Allocator, name: []const u8) std.mem.Allocator.Error![]const u8 {
+        if (std.mem.eql(u8, name, "Logger") or std.mem.eql(u8, name, "logger")) return "log";
+
+        self.buffer.clearRetainingCapacity();
+
+        for (name, 0..) |byte, i| {
+            if (std.ascii.isUpper(byte) and i > 0 and name[i - 1] != '_') try self.buffer.append(a, '_');
+            try self.buffer.append(a, std.ascii.toLower(byte));
+        }
+
+        return self.buffer.items;
+    }
+};

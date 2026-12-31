@@ -1,0 +1,23 @@
+import { none_slot } from "./model"
+
+import type { LruCache } from "./model"
+
+export default function unlink<K, V>(mut cache: LruCache<K, V>, slot: u32): void {
+    const prev = cache.links[slot].prev
+    const next = cache.links[slot].next
+
+    if (prev == none_slot) {
+        cache.head = next
+    } else {
+        cache.links[prev].next = next
+    }
+
+    if (next == none_slot) {
+        cache.tail = prev
+    } else {
+        cache.links[next].prev = prev
+    }
+
+    cache.links[slot].prev = none_slot
+    cache.links[slot].next = none_slot
+}

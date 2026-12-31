@@ -9,19 +9,12 @@ import type { Input, Task as Output } from "./model"
 export default function (in: Input): Output {
     const { tree, event } = in
 
-    const source = node([
-        tree,
-        event.slot
-    ])
+    const source = node([tree, event.slot])
 
     const explicit_output = event.route == Route.Task && event.task_output
 
     const output: u8[]? = match {
-        explicit_output => find({
-            layout: tree.layout,
-            node: source,
-            key: task_out
-        }),
+        explicit_output => find({ layout: tree.layout, node: source, key: task_out }),
         _ => null
     }
 

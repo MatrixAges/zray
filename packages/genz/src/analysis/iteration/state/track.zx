@@ -1,20 +1,18 @@
 import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 
+import { publishBinding } from "@/analysis/statements/rows"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
-import { publish as publishAstRows } from "@/ast/rows"
-import { publishBinding } from "@/ast/statements/publish"
 import { ExpressionsKind, StatementsKind } from "@/printer/model"
+import emptyForms from "@ast/expressions/forms/empty"
+import { emitPublish } from "@lower_state/emit"
 
 import { emit as binding } from "../../binding"
 
+import type { EmitState } from "@lower_state/emit"
 import type { Tracker, Tracking as Input } from "./model"
 
-export type Output = {
-    mark: Tracker,
-    span: u64
-}
+export type Output = { emit: EmitState, mark: Tracker, span: u64 }
 
 export default function (in: Input): Output {
     const base: u64 = in.expression_base
@@ -26,14 +24,11 @@ export default function (in: Input): Output {
         value: in.expression_base
     })
 
-    const span = publishBinding({
-        writer: in.writer,
-        rows: declaration
-    })
+    const bound = publishBinding({ emit: in.emit, rows: declaration })
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const after_expr = emitPublish({
+        state: bound.emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -42,30 +37,18 @@ export default function (in: Input): Output {
                         ExpressionsKind.Identifier,
                         ExpressionsKind.Boolean
                     ],
-                    offsets: [
-                        0,
-                        0,
-                        1
-                    ],
+                    offsets: [0, 0, 1],
                     identifier: [in.name]
                 },
-                forms: {
-                    ...emptyForms({}),
-                    boolean: [
-                        false,
-                        true
-                    ]
-                },
+                forms: { ...emptyForms({}), boolean: [false, true] },
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
     return {
-        mark: {
-            target: integers.narrow(base + 1),
-            value: integers.narrow(base + 2)
-        },
-        span
+        emit: after_expr,
+        mark: { target: integers.narrow(base + 1), value: integers.narrow(base + 2) },
+        span: bound.span
     }
 }

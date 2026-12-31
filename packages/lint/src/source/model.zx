@@ -1,10 +1,11 @@
-export type Span = {
-    start: u64,
-    end: u64
-}
+export type Span = { start: u64, end: u64 }
 
 export type ImportItem = {
     path: u8[],
+    name: u8[],
+    path_start: u64,
+    path_end: u64,
+    prefix: bool,
     type_only: bool,
     exported: bool,
     start: u64,
@@ -21,15 +22,15 @@ export type BoundaryItem = {
     same_shape: bool
 }
 
-export type Edit = {
+export type Edit = { start: u64, end: u64, replacement: u8[] }
+
+export type Unit = { item: ImportItem, end: u64 }
+
+export type StyleIssue = {
     start: u64,
     end: u64,
-    replacement: u8[]
-}
-
-export type Unit = {
-    item: ImportItem,
-    end: u64
+    naming: bool,
+    message: string
 }
 
 export type Output = {
@@ -40,5 +41,6 @@ export type Output = {
     parts?: u8[][],
     message?: string,
     style?: bool,
-    naming?: bool
+    naming?: bool,
+    issues?: StyleIssue[]
 }

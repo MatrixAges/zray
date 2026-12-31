@@ -14,10 +14,7 @@ export enum Issue {
 
 export type Input = Issue
 
-export type Output = {
-    name_error: bool,
-    message: string
-}
+export type Output = { name_error: bool, message: string }
 
 export default function (in: Input): Output {
     const message = match in {
@@ -27,8 +24,5 @@ export default function (in: Input): Output {
         _ => outside_result
     }
 
-    return {
-        name_error: in == Issue.Missing || in == Issue.Outside,
-        message
-    }
+    return { name_error: in == Issue.Missing || in == Issue.Outside, message }
 }

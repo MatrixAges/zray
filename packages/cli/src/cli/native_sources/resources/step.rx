@@ -3,20 +3,16 @@
 
     <Args in={Resource.Step} out={Resource.Step} />
 
-    <If
-        on={$in.entries[$in.index].kind == Resource.ResourceKind.Directory &&
-            $in.registration.is_null}
-    >
-        <Return
-            value={{
-                ...$in,
-                index: $in.index + 1
-            }}
-        />
+    <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Directory}>
+        <If on={$in.registration.is_null}>
+            <Return
+                value={{ ...$in, index: $in.index + 1 }}
+            />
+        </If>
     </If>
 
     <Call
-        fn="../../standard/path/append_child"
+        fn="../../standard/path.appendChild"
         in={[
             $in.root,
             $in.entries[$in.index].path
@@ -28,7 +24,7 @@
             module="../../observation/add"
             in={{
                 registration: $in.registration,
-                path: $ctx.append_child,
+                path: $ctx.appendChild,
                 directory_entries:
                     $in.entries[$in.index].kind == Resource.ResourceKind.Directory,
                 backend_input: false
@@ -38,59 +34,39 @@
 
     <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Directory}>
         <Return
-            value={{
-                ...$in,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, index: $in.index + 1 }}
         />
     </If>
 
     <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Regular}>
         <Call
             fn="keep_path"
-            in={{
-                paths: $in.paths,
-                path: $ctx.append_child
-            }}
+            in={{ paths: $in.paths, path: $ctx.appendChild }}
         />
 
         <Return
-            value={{
-                ...$in,
-                paths: $ctx.keep_path,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, paths: $ctx.keep_path, index: $in.index + 1 }}
         />
     </If>
 
     <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Symlink}>
-        <Call fn="ops.fromText" in={$ctx.append_child} />
+        <Call fn="ops.fromText" in={$ctx.appendChild} />
 
         <Call fn="@/standard/fs/ops.stat_bytes" />
 
         <If on={$ctx.stat_bytes.kind == Resource.FileKind.File}>
             <Call
                 fn="keep_path"
-                in={{
-                    paths: $in.paths,
-                    path: $ctx.append_child
-                }}
+                in={{ paths: $in.paths, path: $ctx.appendChild }}
             />
 
             <Return
-                value={{
-                    ...$in,
-                    paths: $ctx.keep_path,
-                    index: $in.index + 1
-                }}
+                value={{ ...$in, paths: $ctx.keep_path, index: $in.index + 1 }}
             />
         </If>
     </If>
 
     <Return
-        value={{
-            ...$in,
-            valid: false
-        }}
+        value={{ ...$in, valid: false }}
     />
 </Module>

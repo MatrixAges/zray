@@ -4,20 +4,23 @@
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
     <If on={$in.task_start.is_not_null}>
-        <If on={$in.resume.is_not_null && $in.resume.state.pending.is_not_null}>
-            <Switch on={$in.resume.state.pending}>
+        <If on={$in.resume.is_not_null && $in.resume.pending.is_not_null}>
+            <Switch on={$in.resume.pending}>
                 <Case value={Parallel.PendingState.Task}>
                     <Call
                         fn="task_in"
                         in={{
-                            eval: $in,
+                            eval: $in.omit("emit", "resume", "task_start"),
                             task_start: $in.task_start,
-                            prepared: $in.resume.state.pending.Task,
+                            prepared: $in.resume.pending.Task,
                             reply: $in.resume.action
                         }}
                     />
 
-                    <Call module="../../start/execute/run" />
+                    <Call
+                        module="../../start/execute/run"
+                        in={{ emit: $in.emit, request: $ctx.task_in }}
+                    />
 
                     <Call fn="task_out" />
 
@@ -29,12 +32,15 @@
         <Call
             fn="task_in"
             in={{
-                eval: $in,
+                eval: $in.omit("emit", "resume", "task_start"),
                 task_start: $in.task_start
             }}
         />
 
-        <Call module="../../start/execute/run" />
+        <Call
+            module="../../start/execute/run"
+            in={{ emit: $in.emit, request: $ctx.task_in }}
+        />
 
         <Call fn="task_out" />
 
@@ -42,9 +48,6 @@
     </If>
 
     <Return
-        value={{
-            uses_context: false,
-            uses_io: false
-        }}
+        value={{ emit: $in.emit, uses_context: false, uses_io: false }}
     />
 </Module>

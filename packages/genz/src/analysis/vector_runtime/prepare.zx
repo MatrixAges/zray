@@ -1,0 +1,36 @@
+import { boolean, identifier, integer, primitive } from "@/ast/emit"
+import { ExpressionsPrimitive as P } from "@/printer/model"
+
+import type { State } from "../runtime_ast"
+import type { Base, VectorNeeds } from "./model"
+
+export default function (mut s: State, needs: VectorNeeds): Base {
+    const v = identifier(s.context, "V")
+
+    const u8_prim = primitive(s.context, P.U8)
+    const u64_prim = primitive(s.context, P.U64)
+    const usize_prim = primitive(s.context, P.Usize)
+    const bool_prim = primitive(s.context, P.Bool)
+    const type_prim = primitive(s.context, P.Type)
+    const anytype_prim = primitive(s.context, P.Anytype)
+
+    const zero = integer(s.context, 0)
+    const one = integer(s.context, 1)
+    const yes = boolean(s.context, true)
+    const no = boolean(s.context, false)
+
+    return {
+        needs,
+        v,
+        u8_prim,
+        u64_prim,
+        usize_prim,
+        bool_prim,
+        type_prim,
+        anytype_prim,
+        zero,
+        one,
+        yes,
+        no
+    }
+}

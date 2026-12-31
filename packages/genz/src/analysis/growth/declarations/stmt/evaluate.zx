@@ -1,0 +1,23 @@
+import { StatementsKind } from "@/printer/model"
+
+import header from "./header"
+
+import type { GrowthState } from "../model"
+
+export default function evaluate(mut s: GrowthState, value: u32, discard: bool): void {
+    if (discard) {
+        const offset = s.statements.discard.length
+
+        header(s, StatementsKind.Discard, offset)
+
+        s.statements.discard = s.statements.discard.push(value).value
+
+        return
+    }
+
+    const offset = s.statements.expression.length
+
+    header(s, StatementsKind.Expression, offset)
+
+    s.statements.expression = s.statements.expression.push(value).value
+}

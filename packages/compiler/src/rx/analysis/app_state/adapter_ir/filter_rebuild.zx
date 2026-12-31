@@ -1,16 +1,19 @@
+import prefix expr_append from "core/expression_table/append"
+
 import { type_id_bool, type_id_u64 } from "core/const"
-import binary from "core/expression_table/append/binary"
-import integerLit from "core/expression_table/append/integer"
-import iteration from "core/expression_table/append/iteration"
-import { SequenceKind, ValueKind } from "core/expression_table/append/model"
-import objectExpr from "core/expression_table/append/object"
-import projection from "core/expression_table/append/projection"
-import scopeExpr from "core/expression_table/append/scope"
-import sequence from "core/expression_table/append/sequence"
-import valueExpr from "core/expression_table/append/value"
 import { BinaryOperator } from "core/expression_table/kinds"
 import symbolAppend from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
+
+import binary from "@expr_append/binary"
+import integerLit from "@expr_append/integer"
+import iteration from "@expr_append/iteration"
+import { SequenceKind, ValueKind } from "@expr_append/model"
+import objectExpr from "@expr_append/object"
+import projection from "@expr_append/projection"
+import scopeExpr from "@expr_append/scope"
+import sequence from "@expr_append/sequence"
+import valueExpr from "@expr_append/value"
 
 import filterBody from "./filter_body"
 import rebuildState from "./rebuild_state"
@@ -26,11 +29,7 @@ export type Input = {
     map_expr: u32
 }
 
-export type Output = {
-    syms: Symbols,
-    exprs: Expressions,
-    id: u32
-}
+export type Output = { syms: Symbols, exprs: Expressions, id: u32 }
 
 export default function (in: Input): Output {
     const adp = in.data.adapter
@@ -190,10 +189,11 @@ function sym(table: Symbols, name: string, type_id: u32): { table: Symbols, id: 
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

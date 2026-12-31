@@ -21,19 +21,13 @@
 
     <If on={$ctx.stat_bytes.kind == Resource.FileKind.File}>
         <Return
-            value={{
-                supported: true,
-                paths: [$in.root]
-            }}
+            value={{ supported: true, paths: [$in.root] }}
         />
     </If>
 
     <If on={$ctx.stat_bytes.kind != Resource.FileKind.Directory}>
         <Return
-            value={{
-                supported: false,
-                paths: []
-            }}
+            value={{ supported: false, paths: [] }}
         />
     </If>
 
@@ -51,10 +45,7 @@
 
     <Call
         fn="ops.inspectDirectory"
-        in={{
-            path: $in.root,
-            follow_symlinks: false
-        }}
+        in={{ path: $in.root, follow_symlinks: false }}
     />
 
     <Loop on={$in.valid && $in.index < $in.entries.length}>
@@ -72,10 +63,7 @@
 
     <If on={!$ctx.step.valid}>
         <Return
-            value={{
-                supported: false,
-                paths: []
-            }}
+            value={{ supported: false, paths: [] }}
         />
     </If>
 

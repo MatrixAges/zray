@@ -25,18 +25,17 @@ export default function (in: Input): Output {
         return in.directory
     }
 
-    return loop({
-        i: start,
-        component: start,
-        valid: true
-    }, {
+    return loop({ i: start, component: start, valid: true }, {
         while: s => s.valid && s.i <= end,
         next: s => {
             if (s.i == end || name[s.i] == ascii_slash) {
                 const length = s.i - s.component
                 const one_dot = length == 1 && name[s.component] == ascii_dot
-                const two_dots = length == 2 && name[s.component] == ascii_dot &&
-                    name[s.component + 1] == ascii_dot
+                const two_dots = (
+                    - length == 2
+                    - and name[s.component] == ascii_dot
+                    - and name[s.component + 1] == ascii_dot
+                )
 
                 s.valid = length.is_not_zero && !one_dot && !two_dots
                 s.component = s.i + 1

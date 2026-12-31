@@ -1,0 +1,31 @@
+import type { Span } from "@/source"
+
+export type Input = { source: u8[], start: u64, end: u64 }
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    const { source, start, end } = in
+
+    if (start >= end || !isIdentStart(source[start])) {
+        return { start, end: start }
+    }
+
+    const stop = loop(start + 1, {
+        while: pos => pos < end && isIdentChar(source[pos]),
+        next: pos => { pos += 1 }
+    })
+
+    return { start, end: stop }
+}
+
+function isIdentStart(b: u8): bool {
+    const low = b >= 'a' && b <= 'z'
+    const up = b >= 'A' && b <= 'Z'
+
+    return low || up || b == '_'
+}
+
+function isIdentChar(b: u8): bool {
+    return isIdentStart(b) || (b >= '0' && b <= '9')
+}

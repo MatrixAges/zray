@@ -5,10 +5,7 @@ import { response_writer_name, written_name } from "../const"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const writer = identifier({
-        state: in.context,
-        name: response_writer_name.bytes
-    })
+    const writer = identifier({ state: in.context, name: response_writer_name.bytes })
 
     const finished = method({
         state: writer.state,
@@ -17,9 +14,5 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    return {
-        ...in,
-        context: finished.state,
-        encoded: finished.id
-    }
+    return { ...in, context: finished.state, encoded: finished.id }
 }

@@ -2,9 +2,11 @@ import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import children from "../ir/children"
+import { mutSymbols } from "../uniqueness/order"
 import appendWarnings from "./append_warnings"
 import inspectExpr from "./inspect_expr"
 import localBindings from "./local_bindings"
+import { Alias } from "./model"
 import seedFrames from "./seed_frames"
 
 import type { Control } from "core/control_table/model"
@@ -25,9 +27,10 @@ export type Input = {
     plan: PlanView,
     written: bool[][],
     has_return_aliases: bool,
-    fn_return_aliases: bool[][],
+    fn_return_aliases: Alias[][],
     root_block: u32,
     fn_index?: u32,
+    mut_mask?: u32,
     warnings: Warning[],
     include_non_loop: bool,
     function_files?: string[]
@@ -45,10 +48,8 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
     const visited: bool[] = Array.filled(count, false)
 
-    const seed = seedFrames({
-        control: in.control,
-        root_block: in.root_block
-    })
+    const mut_symbols = mutSymbols(in.pick("expressions", "control", "mut_mask"))
+    const seed = seedFrames({ control: in.control, root_block: in.root_block })
 
     const empty_u32: u32[] = []
     const check_ret_alias = in.include_non_loop && in.has_return_aliases
@@ -69,8 +70,8 @@ export default function (in: Input): Output {
                 const callee: u64 = in.expressions.extra[lhs]
 
                 if (
-                    callee < in.fn_return_aliases.length &&
-                        in.fn_return_aliases[callee].is_not_empty
+                    - callee < in.fn_return_aliases.length
+                    - and in.fn_return_aliases[callee].is_not_empty
                 ) {
                     st.ret_alias = true
                     st.need_ret = false
@@ -80,8 +81,8 @@ export default function (in: Input): Output {
                 const op = decodeCollectionKind(in.expressions.extra[lhs])
 
                 if (
-                    op == CollectionKind.AppendAssumeCapacity ||
-                        op == CollectionKind.AppendSliceAssumeCapacity
+                    - op == CollectionKind.AppendAssumeCapacity
+                    - or op == CollectionKind.AppendSliceAssumeCapacity
                 ) {
                     st.empty_check = true
                     st.need_empty = false
@@ -90,10 +91,7 @@ export default function (in: Input): Output {
 
             st.pos += 1
         },
-        return: st => ({
-            ret_alias: st.ret_alias,
-            empty_check: st.empty_check
-        })
+        return: st => ({ ret_alias: st.ret_alias, empty_check: st.empty_check })
     })
 
     const bindings: BindingsState = match {
@@ -113,11 +111,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        stack: seed,
-        visited,
-        warnings: in.warnings
-    }, {
+    return loop({ stack: seed, visited, warnings: in.warnings }, {
         while: state => state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
@@ -143,6 +137,7 @@ export default function (in: Input): Output {
                             plan: in.plan,
                             written: in.written,
                             bindings,
+                            mut_symbols,
                             has_return_aliases: scan.ret_alias,
                             fn_return_aliases: in.fn_return_aliases,
                             root_block: in.root_block,
@@ -191,15 +186,9 @@ export default function (in: Input): Output {
                             loop_body: iter_body
                         }).value
                     } else {
-                        const kids = children({
-                            table: in.expressions,
-                            id: idx
-                        })
+                        const kids = children({ table: in.expressions, id: idx })
 
-                        state.stack = loop({
-                            pos: 0,
-                            items: state.stack
-                        }, {
+                        state.stack = loop({ pos: 0, items: state.stack }, {
                             while: k => k.pos < kids.length,
                             next: k => {
                                 k.items = k.items.push({

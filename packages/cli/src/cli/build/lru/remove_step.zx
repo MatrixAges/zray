@@ -1,10 +1,7 @@
 import fs from "std:fs"
 import { Kind } from "std:fs"
 
-export type State = {
-    stack: string[],
-    visited: bool[]
-}
+export type State = { stack: string[], visited: bool[] }
 
 export type Input = State
 
@@ -27,28 +24,19 @@ export default function (in: Input): Output {
         const ok = rm_err.is_null
 
         if (ok || !ok) {
-            return {
-                stack: rest_stack,
-                visited: rest_visited
-            }
+            return { stack: rest_stack, visited: rest_visited }
         }
     }
 
     const [rd_err, entries] = try fs.readdirMetadata(dir)
 
     if (rd_err.is_not_null) {
-        return {
-            stack: rest_stack,
-            visited: rest_visited
-        }
+        return { stack: rest_stack, visited: rest_visited }
     }
 
     const empty_dirs: string[] = []
 
-    const scanned = loop({
-        idx: 0,
-        dirs: empty_dirs
-    }, {
+    const scanned = loop({ idx: 0, dirs: empty_dirs }, {
         while: s => s.idx < entries.length,
         next: s => {
             const entry = entries[s.idx]
@@ -76,10 +64,7 @@ export default function (in: Input): Output {
         const ok = rm_err.is_null
 
         if (ok || !ok) {
-            return {
-                stack: rest_stack,
-                visited: rest_visited
-            }
+            return { stack: rest_stack, visited: rest_visited }
         }
     }
 
@@ -94,9 +79,6 @@ export default function (in: Input): Output {
             s.visited = s.visited.push(false).value
             s.idx += 1
         },
-        return: s => ({
-            stack: s.stack,
-            visited: s.visited
-        })
+        return: s => ({ stack: s.stack, visited: s.visited })
     })
 }

@@ -7,10 +7,7 @@ import sideEffects from "./side_effects"
 
 import type { State, Frame } from "./model"
 
-export type Input = {
-    state: State,
-    frame: Frame
-}
+export type Input = { state: State, frame: Frame }
 
 export type Output = State
 
@@ -31,10 +28,10 @@ export default function (in: Input): Output {
     const terminal = match kind {
         StatementKind.Result => true,
         StatementKind.Branch =>
-            source
-            .returns[control.branch_yes[payload]] &&
-            source
-            .returns[control.branch_no[payload]],
+            (
+                - source .returns[control.branch_yes[payload]]
+                - and source .returns[control.branch_no[payload]]
+            ),
         StatementKind.Switch => selectionReturns({
             control,
             selection: payload,
@@ -76,10 +73,7 @@ export default function (in: Input): Output {
                 count: 0
             }).value
 
-        return {
-            ...in.state,
-            frames: pending
-        }
+        return { ...in.state, frames: pending }
     }
 
     if (kind == StatementKind.Switch) {
@@ -137,26 +131,21 @@ export default function (in: Input): Output {
     const value: u32? = match kind {
         StatementKind.Evaluate => control.evaluations[payload],
         StatementKind.Constant => control.constant_values[payload],
+        StatementKind.MutBind => control.mut_bind_values[payload],
         StatementKind.Destructure =>
             control.destructure_values[payload],
         _ => control.results[payload],
     }
 
     if (value.is_null) {
-        return {
-            ...in.state,
-            frames
-        }
+        return { ...in.state, frames }
     }
 
     if (
-        kind == StatementKind.Destructure &&
-            source.expressions.kinds[value] == ExpressionKind.Capture
+        - kind == StatementKind.Destructure
+        - and source.expressions.kinds[value] == ExpressionKind.Capture
     ) {
-        return {
-            ...in.state,
-            frames
-        }
+        return { ...in.state, frames }
     }
 
     const pending = frames.push({
@@ -190,8 +179,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in.state,
-        frames: pending
-    }
+    return { ...in.state, frames: pending }
 }

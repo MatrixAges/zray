@@ -1,17 +1,20 @@
+import prefix expr_append from "core/expression_table/append"
+
 import { type_id_string, type_id_u8 } from "core/const"
-import { ValueKind } from "core/expression_table/append/model"
-import appendUnary from "core/expression_table/append/unary"
-import append from "core/expression_table/append/value"
 import { UnaryOperator } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 import widens from "core/type_table/widens"
 
+import { ValueKind } from "@expr_append/model"
+import appendUnary from "@expr_append/unary"
+import append from "@expr_append/value"
+
 import { contains as containsCapability } from "../capability"
 import { isDiverging, retypeDiverging } from "./divergence"
 import mismatchDetail from "./mismatch_detail"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 import type { Result } from "./model"
 
@@ -25,10 +28,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (isDiverging({
-        expressions: in.state.local.expressions,
-        id: in.value
-    })) {
+    if (isDiverging({ expressions: in.state.local.expressions, id: in.value })) {
         return {
             state: {
                 ...in.state,
@@ -47,10 +47,7 @@ export default function (in: Input): Output {
     const widen_target: u32 = 0
     const widen_op: UnaryOperator? = null
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const path = loop({
         tables,
@@ -63,14 +60,13 @@ export default function (in: Input): Output {
         failed: false
     }, {
         while: current =>
-            current.expected != current.actual &&
-            !current.widened &&
-            !current.failed,
+            (
+                - current.expected != current.actual
+                - and !current.widened
+                - and !current.failed
+            ),
         next: current => {
-            const target = row({
-                tables: current.tables,
-                id: current.expected
-            })
+            const target = row({ tables: current.tables, id: current.expected })
 
             const is_string = current.actual == type_id_string
             const is_byte_list = target.kind == Kind.List && target.first == type_id_u8
@@ -83,10 +79,7 @@ export default function (in: Input): Output {
                 current.widened = true
                 current.widen_target = current.expected
                 current.widen_op = UnaryOperator.StringBytes
-            } else if (widens({
-                from: current.actual,
-                to: current.expected
-            })) {
+            } else if (widens({ from: current.actual, to: current.expected })) {
                 current.widened = true
                 current.widen_target = current.expected
                 current.widen_op = UnaryOperator.Widen
@@ -117,10 +110,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (path.wrappers.is_not_empty && containsCapability({
-        tables,
-        id: actual
-    }).has_capability) {
+    if (
+        - path.wrappers.is_not_empty
+        - and containsCapability({ tables, id: actual }).has_capability
+    ) {
         return {
             state: {
                 ...in.state,
@@ -147,10 +140,7 @@ export default function (in: Input): Output {
             operator: path.widen_op,
             operand: in.value
         }),
-        _ => {
-            table: in.state.local.expressions,
-            id: in.value
-        }
+        _ => { table: in.state.local.expressions, id: in.value }
     }
 
     const result = loop({
@@ -181,10 +171,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
+        state: { ...in.state, local.expressions: result.table },
         value: result.value
     }
 }

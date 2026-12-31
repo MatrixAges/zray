@@ -1,0 +1,19 @@
+import { blockScope, unit } from "@/ast/emit"
+
+import type { Context } from "./model"
+
+export default function blockStmts(
+    mut ctx: Context,
+    spec: { label: string, start: u32, count: u32 }
+): u32 {
+    if (spec.count.is_zero) {
+        return unit(ctx)
+    }
+
+    return blockScope(ctx, {
+        label: spec.label.bytes,
+        synthetic: false,
+        start: spec.start,
+        count: spec.count
+    })
+}

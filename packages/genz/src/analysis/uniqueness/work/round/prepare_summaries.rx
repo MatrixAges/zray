@@ -8,10 +8,7 @@
     <If on={$in.phase == Program.Phase.Settle}>
         <Call
             fn="../../summaries/reset"
-            in={{
-                ...$in.facts,
-                mode: Summary.Mode.Reset
-            }}
+            in={{ ...$in.facts, mode: Summary.Mode.Reset }}
         />
 
         <Return value={$ctx.reset} />
@@ -20,9 +17,7 @@
     <If on={$in.phase == Program.Phase.Demand && $in.exhausted}>
         <Call
             fn="../../summaries/clear"
-            in={{
-                count: $in.facts.layout.input_count + $in.facts.layout.output_count
-            }}
+            in={{ count: $in.facts.layout.input_count + $in.facts.layout.output_count }}
         />
 
         <Return value={$ctx.clear} />

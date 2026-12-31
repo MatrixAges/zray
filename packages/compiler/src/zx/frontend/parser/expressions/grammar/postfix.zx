@@ -1,4 +1,4 @@
-import { Kind, Symbol } from "@/zx/frontend/lexer"
+import { Kind, Symbol } from "@frontend/lexer"
 
 import { initial as typeInitial } from "../../types"
 import { generic as isGeneric } from "../prepare"
@@ -6,7 +6,7 @@ import { consume, emit, fail, frame, Phase, FrameKind, ExprKind, node } from "..
 import resume from "./resume"
 import startArguments from "./start_arguments"
 
-import type { Token } from "@/zx/frontend/lexer"
+import type { Token } from "@frontend/lexer"
 import type { ExprState, ExprControl } from "../state"
 
 export type Input = ExprState
@@ -16,14 +16,10 @@ export type Output = ExprState
 export default function (in: Input): Output {
     if (in.control.phase == Phase.FieldName) {
         if (
-            in.control.token.kind != Kind.Identifier &&
-                in.control.token.kind != Kind.Keyword
+            - in.control.token.kind != Kind.Identifier
+            - and in.control.token.kind != Kind.Keyword
         ) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected an identifier"
-            })
+            return fail({ state: in, code: "syntax", message: "expected an identifier" })
         }
 
         const value = {
@@ -34,27 +30,15 @@ export default function (in: Input): Output {
                 depth: in.tree.nodes[in.control.result].depth + 1
             }),
             first: in.control.result,
-            name: {
-                start: in.control.token.span.start,
-                end: in.control.token.span.end
-            },
+            name: { start: in.control.token.span.start, end: in.control.token.span.end },
             flag: isGeneric(in.control.token.word)
         }
 
-        return emit({
-            state: consume({
-                state: in,
-                phase: Phase.Postfix
-            }),
-            node: value
-        })
+        return emit({ state: consume({ state: in, phase: Phase.Postfix }), node: value })
     }
 
     if (in.control.token.symbol == Symbol.Dot) {
-        return consume({
-            state: in,
-            phase: Phase.FieldName
-        })
+        return consume({ state: in, phase: Phase.FieldName })
     }
 
     if (in.control.token.symbol == Symbol.OpenBracket) {
@@ -101,18 +85,12 @@ export default function (in: Input): Output {
     if (condition) {
         const index = in.control.index + 1
 
-        const initial = typeInitial({
-            start: index,
-            depth: in.control.depth
-        })
+        const initial = typeInitial({ start: index, depth: in.control.depth })
 
         const types = {
             tree: in.types.tree,
             frames: initial.frames,
-            control: {
-                ...initial.control,
-                index
-            }
+            control: { ...initial.control, index }
         }
 
         return consume({
@@ -128,10 +106,7 @@ export default function (in: Input): Output {
     }
 
     if (in.control.token.symbol == Symbol.OpenParen) {
-        return startArguments({
-            state: in,
-            type_argument: 0
-        })
+        return startArguments({ state: in, type_argument: 0 })
     }
 
     const return_input = in.control.depth - 1
@@ -141,19 +116,16 @@ export default function (in: Input): Output {
         tree: in.tree,
         types: in.types,
         frames: in.frames,
-        control: {
-            ...in.control,
-            depth: return_input,
-            phase: Phase.Returning
-        }
+        control: { ...in.control, depth: return_input, phase: Phase.Returning }
     })
 }
 
 function isIdentGenericCall(state: ExprState): bool {
+    const streams = state.prepared.lexical.interpolations
+
     const tokens = match {
         state.control.stream.is_zero => state.prepared.lexical.lexed.tokens,
-        _ => state.prepared.lexical.interpolations[state.control.stream -
-            1].lexed.tokens
+        _ => streams[state.control.stream - 1].lexed.tokens
     }
 
     return loop({
@@ -185,11 +157,7 @@ function stepGenericToken(req: {
     angle: u64,
     nest: u64,
     tokens: Token[]
-}): {
-    angle: u64,
-    nest: u64,
-    status: u8
-} {
+}): { angle: u64, nest: u64, status: u8 } {
     const tok = req.tokens[req.pos]
 
     if (tok.kind == Kind.Eof) {
@@ -208,16 +176,14 @@ function stepGenericToken(req: {
         }
 
         if (req.angle == closing) {
-            const next_open = req.pos + 1 < req.tokens.length &&
-                req.tokens[req.pos + 1].symbol == Symbol.OpenParen
+            const next_open = (
+                - req.pos + 1 < req.tokens.length
+                - and req.tokens[req.pos + 1].symbol == Symbol.OpenParen
+            )
 
             const ok_close = req.nest.is_zero && next_open
 
-            return {
-                angle: 0,
-                nest: req.nest,
-                status: ok_close ? 1 : 2
-            }
+            return { angle: 0, nest: req.nest, status: ok_close ? 1 : 2 }
         }
 
         return { angle: req.angle - closing, nest: req.nest, status: 0 }

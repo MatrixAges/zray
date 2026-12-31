@@ -1,15 +1,22 @@
 import { kind_aligned_slice, kind_fixed_array } from "core/type_table/const"
 
+import { dropSafe } from "@uniqueness/owned"
+
 import { selected as represented } from "../../state/list"
+import { eligible } from "../../state/ownership"
+import { loop_reuse_plane } from "../../uniqueness/function/plan"
 import { sourceFlags } from "../workflow"
 
+import type { Control } from "core/control_table/model"
 import type { Buffer, Input as Update } from "./workflow"
 
-export type Input = Update.Pick("ast", "shared") & {
+export type Input = Update.Pick("emit", "ast", "shared") & {
     id: u32,
     may_grow: bool,
     flags: u8[],
     proven_bounds: bool[],
+    callee_drop_safe: bool[],
+    control: Control,
     buffer: Buffer.Omit("types", "in_place", "grow")
 }
 
@@ -30,31 +37,65 @@ export default function (in: Input): Output {
 
     const chosen = list_candidate && elements.active && selected_el
 
-    const flags = sourceFlags({
-        id: in.id,
-        flags: in.flags
-    })
+    const flags = sourceFlags({ id: in.id, flags: in.flags })
 
     const id_row: u64 = in.id
     const proven = id_row < in.proven_bounds.length && in.proven_bounds[id_row]
     const base: u64 = expressions.lhs[in.id]
+    const index = expressions.extra[base]
+    const value = expressions.extra[base + 1]
+
+    const is_represented = (
+        - chosen
+        - and represented({ active: true, chosen, kind: source_kind })
+    )
+
+    const reuse_query = {
+        first: in.buffer.first,
+        transfers: in.buffer.transfers,
+        node: target
+    }
+
+    const direct_reuse = (
+        - flags.in_place
+        - or eligible({ ...reuse_query, slot: 0, plane: null })
+    )
+
+    const loop_reuse = match {
+        !is_represented => false,
+        _ => eligible({ ...reuse_query, slot: 0, plane: loop_reuse_plane })
+    }
+
+    const may_reuse = direct_reuse || loop_reuse
+
+    const drop_safe = match {
+        !is_represented || !may_reuse => false,
+        _ => dropSafe({
+            table: expressions,
+            types: elements.types,
+            store_backed: in.buffer.store_backed,
+            callee_drop_safe: in.callee_drop_safe,
+            control: in.control,
+            source_type,
+            target,
+            value
+        })
+    }
 
     return {
+        emit: in.emit,
         ast: in.ast,
-        represented: chosen && represented({
-            active: true,
-            chosen,
-            kind: source_kind
-        }),
+        represented: is_represented,
         fixed_array,
         aligned_slice,
         exact: !in.may_grow,
         shared: in.shared,
         proven,
+        drop_safe,
         source_type,
         target,
-        index: expressions.extra[base],
-        value: expressions.extra[base + 1],
+        index,
+        value,
         buffer: {
             ...in.buffer,
             types: elements.types,

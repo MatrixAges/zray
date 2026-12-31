@@ -6,6 +6,8 @@ export type Output = u8[]
 
 export type Block = Vec<u8, 16>
 
+export type Chunk = { nib: Block, ok: Vec<bool, 16> }
+
 export default function decodeHex(in: Input): Output {
     const raw = in.bytes
 
@@ -18,29 +20,50 @@ export default function decodeHex(in: Input): Output {
     }
 
     const out: u8[] = Array.withCapacity(raw.length / 2)
-    const zero: Block = Vec.splat(0)
+    const all_ok: Vec<bool, 16> = Vec.splat(true)
 
-    const blocks = loop({ pos: 0, out, errors: zero }, {
+    const bulk = loop({ pos: 0, out, all_ok }, {
+        while: s => s.pos + 64 <= raw.length,
+        next: s => {
+            const a = decodeChunk(simd.loadVec16(raw, s.pos))
+            const b = decodeChunk(simd.loadVec16(raw, s.pos + 16))
+            const c = decodeChunk(simd.loadVec16(raw, s.pos + 32))
+            const d = decodeChunk(simd.loadVec16(raw, s.pos + 48))
+
+            const hi0 = simd.unzipEven16(a.nib, b.nib)
+            const lo0 = simd.unzipOdd16(a.nib, b.nib)
+            const hi1 = simd.unzipEven16(c.nib, d.nib)
+            const lo1 = simd.unzipOdd16(c.nib, d.nib)
+            const first = s.out.appendSliceAssumeCapacity((hi0 << 4) | lo0)
+
+            s.all_ok = s.all_ok & ((a.ok & b.ok) & (c.ok & d.ok))
+            s.out = first.appendSliceAssumeCapacity((hi1 << 4) | lo1)
+            s.pos += 64
+        },
+        return: s => s
+    })
+
+    const blocks = loop(bulk, {
         while: s => s.pos + 32 <= raw.length,
         next: s => {
-            const a = simd.loadVec16(raw, s.pos)
-            const b = simd.loadVec16(raw, s.pos + 16)
-            const hi = nibbles(simd.unzipEven16(a, b))
-            const lo = nibbles(simd.unzipOdd16(a, b))
+            const a = decodeChunk(simd.loadVec16(raw, s.pos))
+            const b = decodeChunk(simd.loadVec16(raw, s.pos + 16))
+            const hi = simd.unzipEven16(a.nib, b.nib)
+            const lo = simd.unzipOdd16(a.nib, b.nib)
 
-            s.errors = s.errors | (hi | lo)
+            s.all_ok = s.all_ok & (a.ok & b.ok)
             s.out = s.out.appendSliceAssumeCapacity((hi << 4) | lo)
             s.pos += 32
         },
         return: s => s
     })
 
-    if (blocks.errors.reduce_or >= 128) {
+    if (!blocks.all_ok.reduce_and) {
         throw error.InvalidCharacter
     }
 
     return loop({ pos: blocks.pos, out: blocks.out }, {
-        while: s => s.pos < raw.length,
+        while: s => s.pos + 1 < raw.length,
         next: s => {
             const hi = nibble(raw[s.pos])
             const lo = nibble(raw[s.pos + 1])
@@ -52,19 +75,23 @@ export default function decodeHex(in: Input): Output {
     })
 }
 
-function nibbles(v: Block): Block {
-    const ascii_zero: Block = Vec.splat(48)
-    const uppercase: Block = Vec.splat(223)
-    const ascii_a: Block = Vec.splat(65)
-    const ten: Block = Vec.splat(10)
-    const six: Block = Vec.splat(6)
-    const invalid: Block = Vec.splat(128)
+function decodeChunk(v: Block): Chunk {
+    const digit_zero: Block = Vec.splat(48)
+    const lower_a: Block = Vec.splat(97)
+    const case_bit: Block = Vec.splat(32)
+    const nine: Block = Vec.splat(9)
+    const five: Block = Vec.splat(5)
+    const low_mask: Block = Vec.splat(15)
+    const alpha_bit: Block = Vec.splat(64)
 
-    const digit = v -% ascii_zero
-    const letter = (v & uppercase) -% ascii_a
-    const alpha = letter.lt(six).select(letter +% ten, invalid)
+    const digit = v -% digit_zero
+    const letter = (v | case_bit) -% lower_a
+    const ok = digit.lteq(nine) | letter.lteq(five)
 
-    return digit.lt(ten).select(digit, alpha)
+    const bit6 = v & alpha_bit
+    const nib = (v & low_mask) +% ((bit6 >> 3) | (bit6 >> 6))
+
+    return { nib, ok }
 }
 
 function nibble(byte: u8): u8 {

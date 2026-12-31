@@ -1,0 +1,288 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { packSpan, unpackSpan } from "@/ast/log"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "@/printer/model"
+
+import { length_member } from "../../intrinsics/index"
+import astSlices from "./ast_slices"
+import filterCountSlices from "./filter_count_slices"
+import { Kind } from "./operation"
+
+import type { MergedExpressions } from "@/ast/builder"
+import type { AstLog } from "@/ast/log"
+import type { SlicePath } from "./ast_slices"
+
+export type { SlicePath } from "./ast_slices"
+
+export type Input = {
+    log: AstLog,
+    condition: u32,
+    span: u64,
+    kind: Kind,
+    element_op?: BinaryOperator,
+    cmp_flipped: bool,
+    same_bound_slice: bool
+}
+
+export type Operands = {
+    length: u32,
+    slice: SlicePath,
+    right_slice?: SlicePath,
+    threshold?: SlicePath,
+    bindings: u64[]
+}
+
+export type Output = Operands?
+
+export default function (in: Input): Output {
+    const tree = in.log.state.expressions.table
+    const statements = in.log.state.statements.table
+    const bindings: u64[] = []
+
+    const test = loop({ id: in.condition, bindings, valid: true }, {
+        while: s => s.valid && tree.tags[s.id] == E.Block,
+        next: s => {
+            const row = tree.offsets[s.id]
+            const start: u64 = tree.block_statements_start[row]
+            const end = start + tree.block_statements_len[row]
+            const last = end - 1
+
+            if (statements.tags[last] != S.BreakValue) {
+                s.valid = false
+            } else {
+                const prefix = statements.tags.slice(start, last)
+                s.valid = prefix.every(tag => tag == S.Constant)
+                s.id = statements.break_value_value[statements.offsets[last]]
+
+                if (prefix.is_not_empty) {
+                    s.bindings = s.bindings.push(packSpan({
+                        start: tree.block_statements_start[row],
+                        len: prefix.length
+                    })).value
+                }
+            }
+        }
+    })
+
+    if (!test.valid || tree.tags[test.id] != E.Binary) {
+        return null
+    }
+
+    const row = tree.offsets[test.id]
+
+    if (tree.binary_operator[row] != Op.Less) {
+        return null
+    }
+
+    const length = tree.binary_right[row]
+    const length_slice = matchLengthSlice(tree, length)
+
+    if (length_slice.is_null && !isPureAstExpr(tree, length)) {
+        return null
+    }
+
+    const fast_bound_slice = (
+        - in.kind != Kind.FilterCount
+        - and in.same_bound_slice
+        - and length_slice.is_not_null
+    )
+
+    if (fast_bound_slice) {
+        const empty_fields: u8[][] = []
+
+        return {
+            length,
+            slice: { base: length_slice, fields: empty_fields },
+            right_slice: null,
+            threshold: null,
+            bindings: test.bindings
+        }
+    }
+
+    const span = unpackSpan(in.span)
+    const span_start: u64 = span.start
+    const span_end = span_start + span.len
+    const missing_loop: u64? = null
+
+    const loop_stmt = loop({ i: span_start, found: missing_loop }, {
+        while: s => s.found.is_null && s.i < span_end && s.i < statements.tags.length,
+        next: s => {
+            if (statements.tags[s.i] == S.WhileLoop) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+
+    if (loop_stmt.is_null) {
+        return null
+    }
+
+    const while_row = statements.offsets[loop_stmt]
+    const body_start = statements.while_loop_body_start[while_row]
+    const body_len = statements.while_loop_body_len[while_row]
+
+    const ast_op: Op? = match {
+        in.element_op.is_not_null => mapElementOp(in.element_op),
+        _ => null
+    }
+
+    if (in.kind == Kind.FilterCount) {
+        if (ast_op.is_null) {
+            return null
+        }
+
+        const fc = filterCountSlices({
+            tree,
+            statements,
+            field_values: in.log.state.fields.value,
+            start: body_start,
+            len: body_len,
+            cmp_op: ast_op,
+            cmp_flipped: in.cmp_flipped
+        })
+
+        if (fc.is_null) {
+            return null
+        }
+
+        const empty_fields: u8[][] = []
+
+        const chosen_slice: SlicePath = match {
+            in.same_bound_slice && length_slice.is_not_null => {
+                base: length_slice,
+                fields: empty_fields
+            },
+            _ => fc.slice
+        }
+
+        return {
+            length,
+            slice: chosen_slice,
+            right_slice: null,
+            threshold: fc.threshold,
+            bindings: test.bindings
+        }
+    }
+
+    const slices = astSlices({
+        tree,
+        statements,
+        start: body_start,
+        len: body_len,
+        kind: in.kind,
+        element_op: ast_op
+    })
+
+    if (slices.is_null) {
+        return null
+    }
+
+    return {
+        length,
+        slice: slices.left,
+        right_slice: slices.right,
+        threshold: null,
+        bindings: test.bindings
+    }
+}
+
+function matchLengthSlice(tree: MergedExpressions, length: u32): u32? {
+    const cast = tree.offsets[length]
+
+    if (tree.tags[length] != E.Builtin || tree.builtin_name[cast] != Fn.As) {
+        return null
+    }
+
+    const len = tree.builtin_arguments[cast][1]
+
+    if (tree.tags[len] != E.Field) {
+        return null
+    }
+
+    const member = tree.offsets[len]
+
+    if (tree.field_name[member] != length_member.bytes) {
+        return null
+    }
+
+    return tree.field_target[member]
+}
+
+function isPureAstExpr(tree: MergedExpressions, root: u32): bool {
+    const pending: u32[] = [root]
+
+    return loop({ pending, valid: true }, {
+        while: s => s.valid && s.pending.is_not_empty,
+        next: s => {
+            const cur = s.pending[s.pending.length - 1]
+            const tag = tree.tags[cur]
+            const off = tree.offsets[cur]
+
+            s.pending = s.pending.pop().value
+
+            if (tag == E.Field) {
+                s.pending = s.pending.push(tree.field_target[off]).value
+            } else if (tag == E.Dereference) {
+                s.pending = s.pending.push(tree.dereference[off]).value
+            } else if (tag == E.Unary) {
+                s.pending = s.pending.push(tree.unary_operand[off]).value
+            } else if (tag == E.Binary) {
+                s.pending = s.pending
+                    .push(tree.binary_left[off]).value
+                    .push(tree.binary_right[off]).value
+            } else if (tag == E.Conditional) {
+                s.pending = s.pending
+                    .push(tree.conditional_condition[off]).value
+                    .push(tree.conditional_yes[off]).value
+                    .push(tree.conditional_no[off]).value
+            } else if (tag == E.Builtin) {
+                const name = tree.builtin_name[off]
+
+                if (name == Fn.As || name == Fn.IntCast) {
+                    const args = tree.builtin_arguments[off]
+
+                    s.pending = s.pending.concat(args).value
+                } else {
+                    s.valid = false
+                }
+            } else {
+                s.valid = match tag {
+                    E.Identifier => true,
+                    E.Integer => true,
+                    E.Boolean => true,
+                    E.Primitive => true,
+                    _ => false
+                }
+            }
+        },
+        return: s => s.valid
+    })
+}
+
+function mapElementOp(op: BinaryOperator): Op? {
+    const none: Op? = null
+
+    return match op {
+        BinaryOperator.BitAnd => Op.BitAnd,
+        BinaryOperator.BitOr => Op.BitOr,
+        BinaryOperator.BitXor => Op.BitXor,
+        BinaryOperator.WrapAdd => Op.WrapAdd,
+        BinaryOperator.WrapSub => Op.WrapSub,
+        BinaryOperator.WrapMul => Op.WrapMul,
+        BinaryOperator.Equal => Op.Equal,
+        BinaryOperator.NotEqual => Op.NotEqual,
+        BinaryOperator.Less => Op.Less,
+        BinaryOperator.LessEqual => Op.LessEqual,
+        BinaryOperator.Greater => Op.Greater,
+        BinaryOperator.GreaterEqual => Op.GreaterEqual,
+        _ => none
+    }
+}

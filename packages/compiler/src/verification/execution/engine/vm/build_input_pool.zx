@@ -5,19 +5,13 @@ import type { ValueNode, ValuePool } from "../model"
 
 export type Input = Parameters
 
-export type Output = {
-    pool: ValuePool,
-    root: u32
-}
+export type Output = { pool: ValuePool, root: u32 }
 
 export default function (in: Input): Output {
     const empty_nodes: ValueNode[] = []
     const empty_u32: u32[] = []
 
-    const slots = loop({
-        i: 0,
-        arr: empty_u32
-    }, {
+    const slots = loop({ i: 0, arr: empty_u32 }, {
         while: s => s.i < in.size,
         next: s => {
             s.arr = s.arr.push(0).value
@@ -28,10 +22,7 @@ export default function (in: Input): Output {
 
     const built = loop({
         i: in.rows.length,
-        pool: {
-            nodes: empty_nodes,
-            children: empty_u32
-        },
+        pool: { nodes: empty_nodes, children: empty_u32 },
         vals: slots
     }, {
         while: s => s.i > 1,
@@ -41,18 +32,12 @@ export default function (in: Input): Output {
             const sym = row.symbol
 
             if (sym.is_not_null) {
-                const p = pushScalar({
-                    pool: s.pool,
-                    text: sym
-                })
+                const p = pushScalar({ pool: s.pool, text: sym })
 
                 s.pool = p.pool
                 s.vals = s.vals.with(row.position, p.id)
             } else {
-                const items = loop({
-                    j: 0,
-                    arr: empty_u32
-                }, {
+                const items = loop({ j: 0, arr: empty_u32 }, {
                     while: q => q.j < row.fields,
                     next: q => {
                         q.arr = q.arr.push(s.vals[row.first + q.j]).value
@@ -60,40 +45,25 @@ export default function (in: Input): Output {
                     },
                     return: q => q.arr
                 })
-                const p = pushAggregate({
-                    pool: s.pool,
-                    items
-                })
+                const p = pushAggregate({ pool: s.pool, items })
 
                 s.pool = p.pool
                 s.vals = s.vals.with(row.position, p.id)
             }
         },
-        return: s => ({
-            pool: s.pool,
-            vals: s.vals
-        })
+        return: s => ({ pool: s.pool, vals: s.vals })
     })
 
     const root_row = in.rows[0]
     const root_sym = root_row.symbol
 
     if (root_sym.is_not_null) {
-        const p = pushScalar({
-            pool: built.pool,
-            text: root_sym
-        })
+        const p = pushScalar({ pool: built.pool, text: root_sym })
 
-        return {
-            pool: p.pool,
-            root: p.id
-        }
+        return { pool: p.pool, root: p.id }
     }
 
-    const items = loop({
-        j: 0,
-        arr: empty_u32
-    }, {
+    const items = loop({ j: 0, arr: empty_u32 }, {
         while: q => q.j < root_row.fields,
         next: q => {
             q.arr = q.arr.push(built.vals[root_row.first + q.j]).value
@@ -102,13 +72,7 @@ export default function (in: Input): Output {
         return: q => q.arr
     })
 
-    const p = pushAggregate({
-        pool: built.pool,
-        items
-    })
+    const p = pushAggregate({ pool: built.pool, items })
 
-    return {
-        pool: p.pool,
-        root: p.id
-    }
+    return { pool: p.pool, root: p.id }
 }

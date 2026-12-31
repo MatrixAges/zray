@@ -14,17 +14,10 @@ export default function (in: Input): Output {
         _ => xz_name
     }
 
-    const value = text({
-        state: in.ast.context,
-        kind: K.EnumLiteral,
-        value: name.bytes
-    })
+    const value = text({ state: in.ast.context, kind: K.EnumLiteral, value: name.bytes })
 
     return constant({
-        state: {
-            ...in.ast,
-            context: value.state
-        },
+        state: { ...in.ast, context: value.state },
         name: format_name,
         type_expr: null,
         value: value.id

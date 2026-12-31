@@ -1,0 +1,111 @@
+import {
+    ascii_at,
+    ascii_backslash,
+    ascii_dot,
+    ascii_minus,
+    ascii_slash
+} from "core/ascii/const"
+import { ascii_underscore } from "core/const"
+
+import {
+    bad_prefix_key,
+    bad_prefix_target,
+    empty_text,
+    mapping_size
+} from "./const"
+import issue from "./issue"
+import mapping from "./mapping"
+import nodeAt from "./node_at"
+import text from "./text"
+
+import type { YamlPathPrefix } from "package_workspace_host"
+import type { Diagnostic, Input } from "./value"
+
+export type Output = [YamlPathPrefix[], Diagnostic?]
+
+export default function (in: Input): Output {
+    const { document } = in
+    const { pairs, problem } = mapping(in)
+
+    const empty: YamlPathPrefix[] = []
+
+    return loop({ offset: 0, out: empty, problem }, {
+        while: state => state.problem.is_null && state.offset < pairs.length,
+        next: state => {
+            const key_node = nodeAt({
+                document,
+                id: pairs[state.offset]
+            })
+            const prefix_name = key_node.scalar ?? empty_text
+
+            if (!validPrefixName(prefix_name)) {
+                state.problem = issue([key_node, bad_prefix_key])
+            } else {
+                const value_node = nodeAt({
+                    document,
+                    id: pairs[state.offset + 1]
+                })
+                const [target, failure] = text({ document, node: value_node })
+
+                if (failure.is_not_null) {
+                    state.problem = failure
+                } else if (!validPrefixTarget(target)) {
+                    state.problem = issue([value_node, bad_prefix_target])
+                } else {
+                    const entry: YamlPathPrefix = { name: prefix_name, target }
+
+                    state.out = state.out.push(entry).value
+                }
+            }
+
+            state.offset += mapping_size
+        },
+        return: state => [state.out, state.problem]
+    })
+}
+
+function validPrefixName(name: string): bool {
+    if (name.length < 2 || name[0] != ascii_at) {
+        return false
+    }
+
+    return loop({ i: 1, valid: true }, {
+        while: s => s.valid && s.i < name.length,
+        next: s => {
+            const byte = name[s.i]
+
+            s.valid = byte.is_alnum || byte == ascii_underscore || byte == ascii_minus
+            s.i += 1
+        },
+        return: s => s.valid
+    })
+}
+
+function validPrefixTarget(target: string): bool {
+    if (target.is_empty || target[0] == ascii_slash) {
+        return false
+    }
+
+    return loop({ i: 0, start: 0, valid: true }, {
+        while: s => s.valid && s.i <= target.length,
+        next: s => {
+            if (s.i == target.length || target[s.i] == ascii_slash) {
+                const length = s.i - s.start
+                const dot = length == 1 && target[s.start] == ascii_dot
+                const parent = (
+                    - length == 2
+                    - and target[s.start] == ascii_dot
+                    - and target[s.start + 1] == ascii_dot
+                )
+
+                s.valid = length.is_positive && !dot && !parent
+                s.start = s.i + 1
+            } else {
+                s.valid = target[s.i] != ascii_backslash
+            }
+
+            s.i += 1
+        },
+        return: s => s.valid
+    })
+}

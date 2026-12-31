@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const { event, root, path, owner } = in
 
     const row: SourceReference = {
-        path: strings.copy(resolvePathParts([
-            root,
-            path
-        ])),
+        path: strings.copy(resolvePathParts([root, path])),
         owner: event.kind == ReferenceKind.Import && event.type_import ? owner : null,
         line: event.line,
         column: event.column

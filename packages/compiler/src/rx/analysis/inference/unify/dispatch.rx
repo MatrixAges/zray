@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Walk" />
-    <Type from="../unification/model" as="Admission" />
+    <Type from="../unification" as="Admission" />
     <Type from="../unification/application/model" as="Application" />
 
     <Args in={Walk.StartInput} out={Walk.StepState} />
@@ -36,14 +36,7 @@
 
     <If on={$ctx.prepare.frame.route == Admission.Route.Same}>
         <Return
-            value={{
-                running: false,
-                outcome: {
-                    done: true,
-                    length: 0,
-                    additions: []
-                }
-            }}
+            value={{ running: false, outcome: { done: true, length: 0, additions: [] } }}
         />
     </If>
 
@@ -71,15 +64,14 @@
     </If>
 
     <If
-        on={$ctx.prepare.frame.action == Application.Action.Object ||
-            $ctx.prepare.frame.action == Application.Action.KnownObject}
+        on={(
+            - $ctx.prepare.frame.action == Application.Action.Object
+            - or $ctx.prepare.frame.action == Application.Action.KnownObject
+        )}
     >
         <Call
             module="align_fields"
-            in={{
-                view: $in.view,
-                frame: $ctx.prepare.frame
-            }}
+            in={{ view: $in.view, frame: $ctx.prepare.frame }}
         />
 
         <Call
@@ -93,19 +85,13 @@
         />
 
         <Return
-            value={{
-                running: true,
-                cursor: $ctx.open_cursor
-            }}
+            value={{ running: true, cursor: $ctx.open_cursor }}
         />
     </If>
 
     <Call
         fn="frame_row"
-        in={[
-            $ctx.prepare.frame,
-            null
-        ]}
+        in={[$ctx.prepare.frame, null]}
     />
 
     <Call
@@ -119,9 +105,6 @@
     />
 
     <Return
-        value={{
-            running: true,
-            cursor: $ctx.open_cursor
-        }}
+        value={{ running: true, cursor: $ctx.open_cursor }}
     />
 </Module>

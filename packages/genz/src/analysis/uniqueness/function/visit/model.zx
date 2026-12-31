@@ -8,15 +8,9 @@ import type { MarkColumns, ReadColumns } from "../result/columns"
 import type { Contributions } from "../summary/model"
 import type { Batch } from "../updates/state/model"
 
-export type Demand = {
-    exchange: Exchange,
-    restored_growth: bool
-}
+export type Demand = { exchange: Exchange, restored_growth: bool }
 
-export type View = {
-    context: Context,
-    count: u64
-}
+export type View = { context: Context, count: u64 }
 
 export type Input = {
     body: Body,
@@ -38,10 +32,6 @@ export type Output = Batch & {
     plan?: Published
 }
 
-export type Execution = Input.Omit("view") & {
-    memo?: MemoTarget
-}
+export type Execution = Input.Omit("view") & { memo?: MemoTarget }
 
-export type Executed = Output & {
-    publication?: Write
-}
+export type Executed = Output & { publication?: Write }

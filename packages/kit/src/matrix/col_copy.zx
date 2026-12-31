@@ -1,0 +1,18 @@
+import type { Matrix } from "./model"
+
+export default function colCopy(m: Matrix, col: u64): f64[] {
+    if (col >= m.cols) {
+        return []
+    }
+
+    const out: f64[] = Array.withCapacity(m.rows)
+
+    return loop({ r: 0, out }, {
+        while: s => s.r < m.rows,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(m.data[s.r * m.cols + col])
+            s.r += 1
+        },
+        return: s => s.out
+    })
+}

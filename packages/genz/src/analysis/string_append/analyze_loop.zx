@@ -79,17 +79,22 @@ export default function (in: Input): Output {
                 decodeOptional(in.expressions.extra[scope_first + 1 + s.b_idx])
             const val: u64 =
                 in.expressions.extra[scope_first + 1 + binding_count + s.b_idx]
-            const obj_match =
-                sym.is_not_null &&
-                in.expressions.types[val] == state_type &&
-                in.expressions.kinds[val] == ExpressionKind.Object
+            const obj_match = (
+                - sym.is_not_null
+                - and in.expressions.types[val] == state_type
+                - and in.expressions.kinds[val] == ExpressionKind.Object
+            )
 
             if (
-                obj_match && in.expressions.rhs[val] == in.types.second[st_idx]
+                - obj_match
+                - and in.expressions.rhs[val] == in.types.second[st_idx]
             ) {
                 const f_scan = scanFields({
                     types: in.types,
                     expressions: in.expressions,
+                    scope_expr: body,
+                    scope_first,
+                    binding_count,
                     obj_idx: val,
                     field_base,
                     field_count,
@@ -117,19 +122,63 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    const no_candidates =
-        scan.invalid_field || scan.chain_syms.length <= 1 || scan.raw_matches.is_empty
+    const scope_result = in.expressions.extra[scope_first]
+    const sr_idx: u64 = scope_result
+
+    const sr_obj = (
+        - in.expressions.kinds[sr_idx] == ExpressionKind.Object
+        - and in.expressions.types[sr_idx] == state_type
+    )
+
+    const sr_is_obj = (
+        - !scan.invalid_field
+        - and sr_obj
+        - and in.expressions.rhs[sr_idx] == field_count
+    )
+
+    const final_scan = match sr_is_obj {
+        true => scanFields({
+            types: in.types,
+            expressions: in.expressions,
+            scope_expr: body,
+            scope_first,
+            binding_count,
+            obj_idx: sr_idx,
+            field_base,
+            field_count,
+            cur_sym: scan.cur_sym,
+            allowed: scan.allowed,
+            used: scan.used,
+            disqualified: scan.disqualified,
+            raw_matches: scan.raw_matches
+        }),
+        _ => {
+            allowed: scan.allowed,
+            used: scan.used,
+            disqualified: scan.disqualified,
+            raw_matches: scan.raw_matches,
+            invalid: scan.invalid_field
+        }
+    }
+
+    const no_chain = !sr_is_obj && scan.chain_syms.length <= 1
+
+    const no_candidates = (
+        - final_scan.invalid
+        - or no_chain
+        - or final_scan.raw_matches.is_empty
+    )
 
     if (no_candidates) {
         return null
     }
 
-    const scope_result = in.expressions.extra[scope_first]
-    const sr_idx: u64 = scope_result
+    const valid_ref = match {
+        in.expressions.kinds[sr_idx] != ExpressionKind.Reference => false,
+        _ => in.expressions.lhs[sr_idx] == scan.cur_sym
+    }
 
-    const valid_result =
-        in.expressions.kinds[sr_idx] == ExpressionKind.Reference &&
-        in.expressions.lhs[sr_idx] == scan.cur_sym
+    const valid_result = sr_is_obj || valid_ref
 
     if (!valid_result) {
         return null
@@ -140,7 +189,7 @@ export default function (in: Input): Output {
         root_expr: body,
         scope_result,
         chain_syms: scan.chain_syms,
-        allowed_field_exprs: scan.allowed,
+        allowed_field_exprs: final_scan.allowed,
         candidates_len: field_count
     })
 
@@ -166,13 +215,15 @@ export default function (in: Input): Output {
         slots: empty_u32,
         matches: empty_matches
     }, {
-        while: s => s.pos < scan.raw_matches.length,
+        while: s => s.pos < final_scan.raw_matches.length,
         next: s => {
-            const entry = scan.raw_matches[s.pos]
+            const entry = final_scan.raw_matches[s.pos]
             const f_idx: u64 = entry.field_index
-            const keep =
-                scan.used[f_idx] && !scan.disqualified[f_idx] &&
-                !check.disqualified[f_idx]
+            const keep = (
+                - final_scan.used[f_idx]
+                - and !final_scan.disqualified[f_idx]
+                - and !check.disqualified[f_idx]
+            )
 
             if (keep) {
                 const existing = s.field_to_slot[f_idx]
@@ -183,25 +234,15 @@ export default function (in: Input): Output {
 
                     s.slots = slots
                     s.field_to_slot[f_idx] = next_slot
-                    s.matches = s.matches.push({
-                        ...entry,
-                        buf_slot: next_slot
-                    }).value
+                    s.matches = s.matches.push({ ...entry, buf_slot: next_slot }).value
                 } else {
-                    s.matches = s.matches.push({
-                        ...entry,
-                        buf_slot: existing
-                    }).value
+                    s.matches = s.matches.push({ ...entry, buf_slot: existing }).value
                 }
             }
 
             s.pos += 1
         },
-        return: s => ({
-            field_count,
-            matches: s.matches,
-            slots: s.slots
-        })
+        return: s => ({ field_count, matches: s.matches, slots: s.slots })
     })
 
     return out.matches.is_empty ? null : out

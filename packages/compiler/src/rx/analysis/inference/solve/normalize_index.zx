@@ -2,7 +2,7 @@ import { Action, WrapLeft, WrapRight } from "./model"
 import spanSite from "./span_site"
 
 import type { StepOutcome as IndexOutcome } from "../index/workflow"
-import type { WatchUpdate } from "../watchlist/model"
+import type { WatchUpdate } from "../watchlist"
 import type { Cursor, StepOutcome as Output } from "./model"
 
 export type Input = [Cursor, IndexOutcome, WatchUpdate?]
@@ -22,10 +22,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const site = spanSite([
-        app.site.spans,
-        app.site.row
-    ])
+    const site = spanSite([app.site.spans, app.site.row])
 
     if (app.message.is_not_null) {
         return {
@@ -50,17 +47,15 @@ export default function (in: Input): Output {
         watch_update,
         mark_index: idx.mark_row,
         unify: {
-            items: [
-                {
-                    left: app.left,
-                    right: app.right,
-                    left_wrap: app.declared ? WrapLeft.Known : WrapLeft.None,
-                    right_wrap: WrapRight.None,
-                    layers: 0,
-                    site,
-                    unify: true
-                }
-            ]
+            items: [{
+                left: app.left,
+                right: app.right,
+                left_wrap: app.declared ? WrapLeft.Known : WrapLeft.None,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site,
+                unify: true
+            }]
         }
     }
 }

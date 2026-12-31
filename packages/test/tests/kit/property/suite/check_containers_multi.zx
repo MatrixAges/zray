@@ -1,0 +1,286 @@
+import {
+    deleteByLeft,
+    deleteByRight,
+    empty as bmEmpty,
+    getByLeft,
+    getByRight,
+    set as bmSet
+} from "kit/bi_map"
+import {
+    add as mmAdd,
+    countOf as mmCountOf,
+    empty as mmEmpty,
+    has as mmHas,
+    iterValues,
+    removeAll
+} from "kit/multi_map"
+import {
+    addCount,
+    countOf as msCountOf,
+    diffWith,
+    empty as msEmpty,
+    intersectWith,
+    removeCount,
+    unionWith
+} from "kit/multi_set"
+
+import { drawU8 } from "../src/verify"
+
+import type { BiMap } from "kit/bi_map"
+import type { MultiMap } from "kit/multi_map"
+import type { MultiSet } from "kit/multi_set"
+import type { Tape } from "../src/verify"
+
+export default function checkContainersMulti(tape: Tape, steps: u64): u64 {
+    const b7 = checkMultiMap(tape, steps) ? 128 : 0
+    const b8 = checkMultiSet(tape, steps) ? 256 : 0
+    const b9 = checkBiMap(tape, steps) ? 512 : 0
+
+    return b7 | b8 | b9
+}
+
+function checkMultiMap(tape: Tape, steps: u64): bool {
+    const mm0: MultiMap<u64, u64> = mmEmpty()
+    const rk0: u64[] = []
+    const rv0: u64[] = []
+
+    return loop({
+        t: tape,
+        mm: mm0,
+        keys: rk0,
+        vals: rv0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const key: u64 = d1.value % 5
+            const val: u64 = d2.value
+
+            s.t = d2.next
+
+            if ((d1.value % 4).is_not_zero) {
+                mmAdd(mut s.mm, key, val)
+                s.keys = s.keys.push(key).value
+                s.vals = s.vals.push(val).value
+            } else {
+                const removed = removeAll(mut s.mm, key)
+                const filtered = filterOutKey(s.keys, s.vals, key)
+
+                s.ok = removed == filtered.dropped
+                s.keys = filtered.keys
+                s.vals = filtered.vals
+            }
+
+            if (s.ok) {
+                const got = iterValues(s.mm, key).collect()
+                const exp_len = countForKey(s.keys, key)
+
+                s.ok = (
+                    - s.mm.total == s.keys.length
+                    - and mmHas(s.mm, key) == exp_len.is_positive
+                    - and mmCountOf(s.mm, key) == exp_len
+                    - and got.length == exp_len
+                )
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkMultiSet(tape: Tape, steps: u64): bool {
+    const a0: MultiSet<u64> = msEmpty()
+    const b0: MultiSet<u64> = msEmpty()
+    const ra0: u64[] = Array.filled(6, 0)
+    const rb0: u64[] = Array.filled(6, 0)
+
+    const res = loop({
+        t: tape,
+        a: a0,
+        b: b0,
+        ra: ra0,
+        rb: rb0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const key: u64 = d2.value % 6
+            const delta: u64 = (d1.value % 3) + 1
+
+            s.t = d2.next
+
+            if (d1.value.is_even) {
+                if (d2.value.is_even) {
+                    s.ra[key] += delta
+                    s.ok = addCount(mut s.a, key, delta) == s.ra[key]
+                } else {
+                    const drop = delta < s.ra[key] ? delta : s.ra[key]
+
+                    s.ra[key] -= drop
+                    s.ok = removeCount(mut s.a, key, delta) == s.ra[key]
+                }
+            } else {
+                s.rb[key] += delta
+                s.ok = addCount(mut s.b, key, delta) == s.rb[key]
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const u = unionWith(res.a, res.b)
+    const n = intersectWith(res.a, res.b)
+    const d = diffWith(res.a, res.b)
+
+    return loop({ k: 0, ok: res.ok }, {
+        while: s => s.k < 6 && s.ok,
+        next: s => {
+            const ca = res.ra[s.k]
+            const cb = res.rb[s.k]
+            const mx = ca > cb ? ca : cb
+            const mn = ca < cb ? ca : cb
+            const df = ca > cb ? ca - cb : 0
+
+            s.ok = (
+                - msCountOf(res.a, s.k) == ca
+                - and msCountOf(res.b, s.k) == cb
+                - and msCountOf(u, s.k) == mx
+                - and msCountOf(n, s.k) == mn
+                - and msCountOf(d, s.k) == df
+            )
+            s.k += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkBiMap(tape: Tape, steps: u64): bool {
+    const bm0: BiMap<u64, u64> = bmEmpty()
+    const fwd0: Map<u64, u64> = Map.empty()
+    const inv0: Map<u64, u64> = Map.empty()
+
+    return loop({
+        t: tape,
+        bm: bm0,
+        fwd: fwd0,
+        inv: inv0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const l: u64 = d2.value % 5
+            const r: u64 = d3.value % 5
+            const op = d1.value % 4
+
+            s.t = d3.next
+
+            if (op.is_zero || op == 1) {
+                bmSet(mut s.bm, l, r)
+
+                const old_r = s.fwd.get(l)
+
+                if (old_r.is_not_null) {
+                    s.inv = s.inv.delete(old_r).value
+                }
+
+                const old_l = s.inv.get(r)
+
+                if (old_l.is_not_null) {
+                    s.fwd = s.fwd.delete(old_l).value
+                }
+
+                s.fwd = s.fwd.set(l, r).value
+                s.inv = s.inv.set(r, l).value
+            } else if (op == 2) {
+                const got = deleteByLeft(mut s.bm, l)
+                const exp = s.fwd.get(l)
+
+                s.ok = got == exp
+
+                if (exp.is_not_null) {
+                    s.fwd = s.fwd.delete(l).value
+                    s.inv = s.inv.delete(exp).value
+                }
+            } else {
+                const got = deleteByRight(mut s.bm, r)
+                const exp = s.inv.get(r)
+
+                s.ok = got == exp
+
+                if (exp.is_not_null) {
+                    s.inv = s.inv.delete(r).value
+                    s.fwd = s.fwd.delete(exp).value
+                }
+            }
+
+            if (s.ok) {
+                s.ok = loop({ k: 0, ok: true }, {
+                    while: c => c.k < 5 && c.ok,
+                    next: c => {
+                        const fr = getByLeft(s.bm, c.k)
+                        const il = getByRight(s.bm, c.k)
+
+                        c.ok = fr == s.fwd.get(c.k) && il == s.inv.get(c.k)
+                        c.k += 1
+                    },
+                    return: c => c.ok
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function filterOutKey(
+    keys: u64[],
+    vals: u64[],
+    target: u64
+): { keys: u64[], vals: u64[], dropped: u32 } {
+    return loop({
+        i: 0,
+        nk: [],
+        nv: [],
+        dropped: 0
+    }, {
+        while: s => s.i < keys.length,
+        next: s => {
+            if (keys[s.i] == target) {
+                s.dropped += 1
+            } else {
+                s.nk = s.nk.push(keys[s.i]).value
+                s.nv = s.nv.push(vals[s.i]).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({ keys: s.nk, vals: s.nv, dropped: s.dropped.trunc_u32 })
+    })
+}
+
+function countForKey(keys: u64[], target: u64): u64 {
+    return loop({ i: 0, c: 0 }, {
+        while: s => s.i < keys.length,
+        next: s => {
+            if (keys[s.i] == target) {
+                s.c += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.c
+    })
+}

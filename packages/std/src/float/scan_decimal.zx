@@ -38,8 +38,11 @@ export default function scanDecimal(in: Input): Output {
         truncated: false
     }, {
         while: s =>
-            s.pos <= len && len - s.pos >= 8 &&
-            isEightDigits(bytes.readU64LeOrZero(in, s.pos)),
+            (
+                - s.pos <= len
+                - and len - s.pos >= 8
+                - and isEightDigits(bytes.readU64LeOrZero(in, s.pos))
+            ),
         next: s => {
             if (s.digits <= 11) {
                 const chunk = parseEightDigits(bytes.readU64LeOrZero(in, s.pos))
@@ -106,8 +109,11 @@ export default function scanDecimal(in: Input): Output {
             truncated: int_tail.truncated
         }, {
             while: s =>
-                s.pos <= len && len - s.pos >= 8 &&
-                isEightDigits(bytes.readU64LeOrZero(in, s.pos)),
+                (
+                    - s.pos <= len
+                    - and len - s.pos >= 8
+                    - and isEightDigits(bytes.readU64LeOrZero(in, s.pos))
+                ),
             next: s => {
                 if (s.digits <= 11) {
                     const chunk = parseEightDigits(bytes.readU64LeOrZero(in, s.pos))
@@ -239,10 +245,7 @@ function scanExponent(raw: u8[], exp_start: u64): i64? {
 
     const zero_i64: i64 = 0
 
-    const exp_scan = loop({
-        pos: exp_pos,
-        val: zero_i64
-    }, {
+    const exp_scan = loop({ pos: exp_pos, val: zero_i64 }, {
         while: s => s.pos < len && isDigit(raw[s.pos]),
         next: s => {
             if (s.val < 100000) {

@@ -1,0 +1,260 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    call,
+    dereference,
+    discard,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    tryValue,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    asType,
+    binChain,
+    callId,
+    errBlock,
+    ifStmt,
+    inRange,
+    stdPath,
+    stmtPos,
+    textLit
+} from "@runtime_ast/mut"
+
+import type { State, Symbols } from "../model"
+
+export type SignedGuards = {
+    eof_start: u32,
+    ovf_start: u32,
+    type_start: u32,
+    inv_start: u32,
+    is_frac_or_exp: u32,
+    frac_err_start: u32,
+    neg_hit_start: u32,
+    neg_hit_count: u32,
+    zero_start: u32,
+    zero_count: u32,
+    neg_ret_start: u32,
+    neg_ret_count: u32,
+    pos_ret_start: u32,
+    pos_ret_count: u32
+}
+
+export default function (mut s: State, syms: Symbols): SignedGuards {
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const start_id = identifier(s.rt.context, "j_start".bytes)
+    const p_id = syms.p_id
+    const neg_id = identifier(s.rt.context, "j_neg".bytes)
+    const mag_id = identifier(s.rt.context, "j_mag".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_lt_len = binary(
+        s.rt.context,
+        O.Less,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const p1 = binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    )
+
+    const max_pos = integer(s.rt.context, 0x7FFFFFFFFFFFFFFF)
+    const max_neg = integer(s.rt.context, 0x8000000000000000)
+
+    const is_digit = inRange(
+        s.rt.context,
+        p_byte,
+        48,
+        57
+    )
+
+    const not_digit = binary(
+        s.rt.context,
+        O.LogicalOr,
+        binary(
+            s.rt.context,
+            O.Less,
+            p_byte,
+            integer(s.rt.context, 48)
+        ),
+        binary(
+            s.rt.context,
+            O.Greater,
+            p_byte,
+            integer(s.rt.context, 57)
+        )
+    )
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const ovf_start = errBlock(s.rt.context, "IntegerOverflow")
+    const type_start = errBlock(s.rt.context, "IncorrectType")
+    const inv_start = errBlock(s.rt.context, "InvalidJson")
+
+    const is_frac_or_exp = binChain(s.rt.context, O.LogicalOr, [
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 46)
+        ),
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 101)
+        ),
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 69)
+        )
+    ])
+
+    const frac_err_start = stmtPos(s.rt.context)
+
+    discard(
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            callId(s.rt.context, "skipNumberAt", [syms.bytes_id, start_id])
+        )
+    )
+
+    result(s.rt.context, textLit(s.rt.context, K.ErrorValue, "IncorrectType"))
+
+    const neg_hit_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, neg_id, syms.yes)
+    assignment(s.rt.context, p_id, p1)
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s.rt.context, { condition: not_digit, yes_start: inv_start, yes_count: 1 })
+
+    const neg_hit_count = stmtPos(s.rt.context) - neg_hit_start
+    const zero_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, p1)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            is_digit
+        ),
+        yes_start: inv_start,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            is_frac_or_exp
+        ),
+        yes_start: frac_err_start,
+        yes_count: 2
+    })
+
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, syms.zero)
+
+    const zero_count = stmtPos(s.rt.context) - zero_start
+
+    const min_i64 = call(
+        s.rt.context,
+        stdPath(s.rt.context, ["math", "minInt"]),
+        [syms.i64_prim],
+        false
+    )
+
+    const neg_min_start = stmtPos(s.rt.context)
+
+    result(s.rt.context, min_i64)
+
+    const neg_ret_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            mag_id,
+            max_neg
+        ),
+        yes_start: neg_min_start,
+        yes_count: 1
+    })
+
+    result(
+        s.rt.context,
+        unary(
+            s.rt.context,
+            U.Negate,
+            asType(
+                s.rt.context,
+                syms.i64_prim,
+                builtin(s.rt.context, B.IntCast, [mag_id])
+            )
+        )
+    )
+
+    const neg_ret_count = stmtPos(s.rt.context) - neg_ret_start
+    const pos_ret_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Greater,
+            mag_id,
+            max_pos
+        ),
+        yes_start: ovf_start,
+        yes_count: 1
+    })
+
+    result(
+        s.rt.context,
+        asType(s.rt.context, syms.i64_prim, builtin(s.rt.context, B.IntCast, [mag_id]))
+    )
+
+    return {
+        eof_start,
+        ovf_start,
+        type_start,
+        inv_start,
+        is_frac_or_exp,
+        frac_err_start,
+        neg_hit_start,
+        neg_hit_count,
+        zero_start,
+        zero_count,
+        neg_ret_start,
+        neg_ret_count,
+        pos_ret_start,
+        pos_ret_count: stmtPos(s.rt.context) - pos_ret_start
+    }
+}

@@ -1,0 +1,319 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import boundStepCore from "./bound_step_core"
+import { StepAction, StepCoreInput, StepDecision } from "./bound_step_types"
+import factUpper from "./fact_upper"
+import followLessVar from "./follow_less_var"
+import { no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { KnownBound, PreparedTarget } from "./bound_step_types"
+import type { CondAssumptions } from "./cond_assume"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    local_facts: Fact[],
+    ca: CondAssumptions,
+    root: u32,
+    proj_field?: u32,
+    proj_limit: u64,
+    depth: u64
+}
+
+export type Output = {
+    id: u32,
+    steps: u64,
+    ops: BinaryOperator[],
+    amounts: u64[],
+    base: u64,
+    fact_idx: u32,
+    valid: bool,
+    done: bool,
+    conditional: bool,
+    proj_field?: u32,
+    proj_limit: u64
+}
+
+export default function (in: Input): Output {
+    const empty_ops: BinaryOperator[] = []
+    const empty_amounts: u64[] = []
+    const no_aliases: Alias[]? = null
+    const no_proj: u32? = null
+    const no_op: BinaryOperator? = null
+    const zero_u64: u64 = 0
+
+    const res = loop({
+        id: in.root,
+        aliases: in.aliases,
+        steps: 0,
+        ops: empty_ops,
+        amounts: empty_amounts,
+        base: 0,
+        fact_idx: no_fact,
+        valid: false,
+        conditional: false,
+        done: false,
+        proj_field: in.proj_field,
+        proj_limit: in.proj_limit,
+        used_less_var: false,
+        less_var_fact: no_fact
+    }, {
+        while: s => !s.done && s.steps < 24,
+        next: s => {
+            s.steps += 1
+
+            const prep = boundStepCore(StepCoreInput.Prepare({
+                expressions: in.expressions,
+                aliases: s.aliases,
+                ca: in.ca,
+                id: s.id,
+                proj_field: s.proj_field,
+                proj_limit: s.proj_limit
+            }))
+
+            const decision = match prep {
+                StepDecision.Action(act) => ({ action: act, aliases: no_aliases }),
+                StepDecision.NeedKnown(need) => ({
+                    action: finishKnown(
+                        in,
+                        {
+                            aliases: need.scope_aliases ?? s.aliases,
+                            target: need.target,
+                            ops_full: s.ops.length >= 8
+                        }
+                    ),
+                    aliases: need.scope_aliases
+                })
+            }
+
+            if (decision.aliases.is_not_null) {
+                s.aliases = decision.aliases
+            }
+
+            const base_out = {
+                id: s.id,
+                aliases: no_aliases,
+                clear_proj: false,
+                proj_field: no_proj,
+                proj_limit: s.proj_limit,
+                op: no_op,
+                amt: zero_u64,
+                base: s.base,
+                max_fact: no_fact,
+                valid: false,
+                done: false,
+                conditional: false,
+                used_less_var: false,
+                less_var_fact: no_fact
+            }
+
+            const outcome = match decision.action {
+                StepAction.StopInvalid => { ...base_out, done: true, valid: false },
+                StepAction.StopValue(act) => {
+                    ...base_out,
+                    aliases: act.scope_aliases,
+                    clear_proj: act.clear_proj,
+                    done: true,
+                    valid: true,
+                    base: act.base,
+                    max_fact: act.max_fact
+                },
+                StepAction.Continue(act) => {
+                    ...base_out,
+                    aliases: act.scope_aliases,
+                    clear_proj: act.clear_proj,
+                    id: act.id
+                },
+                StepAction.PushOp(act) => {
+                    ...base_out,
+                    id: act.id,
+                    op: act.op,
+                    amt: act.amt
+                },
+                StepAction.Project(act) => {
+                    ...base_out,
+                    id: act.id,
+                    proj_field: act.field,
+                    proj_limit: act.limit
+                },
+                StepAction.Branch(act) => {
+                    ...base_out,
+                    aliases: act.scope_aliases,
+                    id: act.id,
+                    conditional: in.depth < 4,
+                    done: true,
+                    valid: true,
+                    base: act.base,
+                    max_fact: act.max_fact
+                },
+                StepAction.FollowLessVar(act) => ({
+                    ...base_out,
+                    ...resolveLessVar(in, {
+                        aliases: s.aliases,
+                        used_less_var: s.used_less_var,
+                        ops_full: s.ops.length >= 8,
+                        act
+                    })
+                })
+            }
+
+            if (outcome.aliases.is_not_null) {
+                s.aliases = outcome.aliases
+            }
+
+            if (outcome.clear_proj) {
+                s.proj_field = no_proj
+            }
+
+            if (outcome.proj_field.is_not_null) {
+                s.proj_field = outcome.proj_field
+                s.proj_limit = outcome.proj_limit
+            }
+
+            if (outcome.op.is_not_null) {
+                s.ops = s.ops.push(outcome.op).value
+                s.amounts = s.amounts.push(outcome.amt).value
+            }
+
+            if (outcome.used_less_var) {
+                s.used_less_var = true
+            }
+
+            if (outcome.less_var_fact != no_fact) {
+                s.less_var_fact = outcome.less_var_fact
+            }
+
+            s.id = outcome.id
+            s.done = outcome.done
+            s.valid = outcome.valid
+            s.conditional = outcome.conditional
+            s.base = outcome.base
+
+            if (outcome.done && outcome.valid) {
+                const max_f = outcome.max_fact
+
+                s.fact_idx = s.less_var_fact != no_fact ? s.less_var_fact : max_f
+            }
+        }
+    })
+
+    return res.omit("aliases", "used_less_var", "less_var_fact")
+}
+
+function finishKnown(
+    input: Input,
+    ctx: { aliases: Alias[], target: PreparedTarget, ops_full: bool }
+): StepAction {
+    const known = lookupFactUpper(input, ctx.target.key)
+
+    const decision = boundStepCore(StepCoreInput.Finish({
+        expressions: input.expressions,
+        aliases: ctx.aliases,
+        ca: input.ca,
+        target: ctx.target,
+        known,
+        can_branch: input.depth < 4,
+        ops_full: ctx.ops_full
+    }))
+
+    return match decision {
+        StepDecision.Action(act) => act,
+        StepDecision.NeedKnown(_) => StepAction.StopInvalid
+    }
+}
+
+function resolveLessVar(
+    input: Input,
+    ctx: {
+        aliases: Alias[],
+        used_less_var: bool,
+        ops_full: bool,
+        act: {
+            id: u32,
+            key: PathKey,
+            fallback_base: u64,
+            fallback_fact: u32,
+            clear_proj: bool
+        }
+    }
+): {
+    id: u32,
+    clear_proj: bool,
+    op?: BinaryOperator,
+    amt: u64,
+    used_less_var: bool,
+    less_var_fact: u32,
+    done: bool,
+    valid: bool,
+    base: u64,
+    max_fact: u32
+} {
+    const { act } = ctx
+
+    const no_op: BinaryOperator? = null
+    const zero_u64: u64 = 0
+
+    if (!ctx.used_less_var && act.key.valid) {
+        const lv = followLessVar({
+            expressions: input.expressions,
+            aliases: ctx.aliases,
+            facts: input.facts,
+            index: input.index,
+            local_facts: input.local_facts,
+            key: act.key,
+            cur_id: act.id
+        })
+
+        if (lv.is_not_null) {
+            const too_many_ops = lv.len.is_positive && ctx.ops_full
+
+            if (!too_many_ops) {
+                return {
+                    id: lv.rhs_expr,
+                    clear_proj: act.clear_proj,
+                    op: lv.len.is_positive ? BinaryOperator.Subtract : no_op,
+                    amt: lv.len,
+                    used_less_var: true,
+                    less_var_fact: lv.fact_idx,
+                    done: false,
+                    valid: false,
+                    base: zero_u64,
+                    max_fact: no_fact
+                }
+            }
+        }
+    }
+
+    return {
+        id: act.id,
+        clear_proj: act.clear_proj,
+        op: no_op,
+        amt: zero_u64,
+        used_less_var: false,
+        less_var_fact: no_fact,
+        done: true,
+        valid: true,
+        base: act.fallback_base,
+        max_fact: act.fallback_fact
+    }
+}
+
+function lookupFactUpper(input: Input, key: PathKey): KnownBound? {
+    const outer = factUpper({ facts: input.facts, index: input.index, key })
+    const local = factUpper({ facts: input.local_facts, key })
+
+    if (local.is_null) {
+        return outer
+    }
+
+    if (outer.is_null || local.bound <= outer.bound) {
+        return { bound: local.bound, fact_idx: no_fact }
+    }
+
+    return outer
+}

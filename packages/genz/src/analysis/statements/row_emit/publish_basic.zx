@@ -1,0 +1,38 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { empty as emptyStatements } from "@/ast/statements"
+import { publishSpan } from "@lower_state/emit"
+
+import type { BasicStatementRows } from "ast_rows"
+import type {
+    CollectSpansOutput as Output,
+    EmitState
+} from "@lower_state/emit"
+
+export type Input = { emit: EmitState, basic: BasicStatementRows }
+
+export default function (in: Input): Output {
+    const { emit, basic } = in
+
+    return publishSpan({
+        emit,
+        rows: {
+            ...emptyStatements({}),
+            ...basic.omit(
+                "variable_name",
+                "variable_synthetic",
+                "variable_type_expr",
+                "variable_value",
+                "variable_exported"
+            )
+        },
+        variables: basic.pick(
+            "variable_name",
+            "variable_synthetic",
+            "variable_type_expr",
+            "variable_value",
+            "variable_exported"
+        ),
+        ownership: AstPayloadOwnership.Borrowed
+    })
+}

@@ -196,6 +196,11 @@ pub fn unlink(io: std.Io, path: []const u8) !void {
     try std.Io.Dir.cwd().deleteFile(io, path);
 }
 
+pub fn unlinkBytes(io: std.Io, path: []const u8) !void {
+    try path_util.validateBytes(path);
+    try std.Io.Dir.cwd().deleteFile(io, path);
+}
+
 pub fn remove(io: std.Io, input: anytype) !void {
     try path_util.validate(input.path);
 

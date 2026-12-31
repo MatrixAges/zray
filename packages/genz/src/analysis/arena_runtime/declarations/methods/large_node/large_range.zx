@@ -1,0 +1,76 @@
+import { binary, field } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../../model"
+
+export default function largeRange(
+    mut ctx: Context,
+    sym: Symbols,
+    spec: { total: u32, align_bytes: u32 }
+): u32 {
+    const above_root = binary(
+        ctx,
+        O.Greater,
+        spec.total,
+        sym.large_min
+    )
+
+    const self_pool = field(ctx, sym.self_id, "pool")
+
+    const has_pool = binary(
+        ctx,
+        O.NotEqual,
+        self_pool,
+        sym.null_val
+    )
+
+    const above_small = binary(
+        ctx,
+        O.Greater,
+        spec.total,
+        sym.small_max
+    )
+
+    const above_nested = binary(
+        ctx,
+        O.LogicalAnd,
+        has_pool,
+        above_small
+    )
+
+    const above_min = binary(
+        ctx,
+        O.LogicalOr,
+        above_root,
+        above_nested
+    )
+
+    const within_max = binary(
+        ctx,
+        O.LessEqual,
+        spec.total,
+        sym.large_max
+    )
+
+    const in_range = binary(
+        ctx,
+        O.LogicalAnd,
+        above_min,
+        within_max
+    )
+
+    const aligned = binary(
+        ctx,
+        O.Equal,
+        spec.align_bytes,
+        sym.chunk_align
+    )
+
+    return binary(
+        ctx,
+        O.LogicalAnd,
+        in_range,
+        aligned
+    )
+}

@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const cases: Case[] = []
     const zero: u32 = 0
 
-    const headers = loop({
-        kinds,
-        items
-    }, {
+    const headers = loop({ kinds, items }, {
         while: state => state.items.length < capacity.steps,
         next: state => {
             state.kinds = state.kinds.push(Kind.Result).value

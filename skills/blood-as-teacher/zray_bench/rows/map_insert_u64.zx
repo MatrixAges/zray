@@ -1,0 +1,29 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function mapInsertU64(in: Input): Output {
+    const passes = in / 4096
+
+    return loop({ p: 0, sum: 0 }, {
+        while: s => s.p < passes,
+        next: s => {
+            const m0: Map<u64, u64> = Map.empty()
+
+            const m = loop({ i: 0, m: m0 }, {
+                while: a => a.i < 4096,
+                next: a => {
+                    a.m = a.m.set((a.i +% s.p) *% 2654435761, a.i).value
+                    a.i += 1
+                },
+                return: a => a.m
+            })
+
+            const hit = m.get((s.p +% 5) *% 2654435761).or_zero
+
+            s.sum = s.sum +% (m.size + hit)
+            s.p += 1
+        },
+        return: s => s.sum
+    })
+}

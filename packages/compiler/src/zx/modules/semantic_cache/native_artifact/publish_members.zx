@@ -21,10 +21,7 @@ export type Input = {
     owner: Owner
 }
 
-export type Output = {
-    signatures: Table,
-    bindings: Binding[]
-}
+export type Output = { signatures: Table, bindings: Binding[] }
 
 export default function (in: Input): Output {
     const { specifier, members, intrinsics, hooks, owner } = in
@@ -34,6 +31,7 @@ export default function (in: Input): Output {
         input_types: [],
         output_types: [],
         ownership: [],
+        mut_masks: [],
         externals: [],
         external: emptyExternal()
     }
@@ -46,6 +44,7 @@ export default function (in: Input): Output {
         input_types: empty.input_types,
         output_types: empty.output_types,
         ownership: empty.ownership,
+        mut_masks: empty.mut_masks,
         externals: empty.externals,
         ext_inputs: empty.external.inputs,
         ext_modules: empty.external.modules,
@@ -64,10 +63,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const source = declaration(members[row])
-            const record = own({
-                source,
-                owner
-            })
+            const record = own({ source, owner })
 
             const fields = signature(record.pick("signature", "flags"))
 
@@ -83,6 +79,7 @@ export default function (in: Input): Output {
             state.input_types = state.input_types.push(fields.input_types).value
             state.output_types = state.output_types.push(fields.output_types).value
             state.ownership = state.ownership.push(record.flags.ownership).value
+            state.mut_masks = state.mut_masks.push(fields.mut_masks).value
 
             const ext = fields.external
 
@@ -117,6 +114,7 @@ export default function (in: Input): Output {
                 input_types: state.input_types,
                 output_types: state.output_types,
                 ownership: state.ownership,
+                mut_masks: state.mut_masks,
                 externals: state.externals,
                 external: {
                     inputs: state.ext_inputs,
@@ -148,9 +146,6 @@ export default function (in: Input): Output {
 
     return {
         signatures: built.signatures,
-        bindings: publishHooks({
-            hooks,
-            existing: with_intrinsics
-        })
+        bindings: publishHooks({ hooks, existing: with_intrinsics })
     }
 }

@@ -65,11 +65,7 @@ function fillV(req: {
     tmp: u32[],
     cost: u64,
     block_size: u64
-}): {
-    v: u32[],
-    x: u32[],
-    tmp: u32[]
-} {
+}): { v: u32[], x: u32[], tmp: u32[] } {
     const bw = req.block_size * 32
 
     return loop({
@@ -100,11 +96,7 @@ function fillV(req: {
             s.x = next_x
             s.i += 1
         },
-        return: s => {
-            v: s.v,
-            x: s.x,
-            tmp: s.tmp
-        }
+        return: s => { v: s.v, x: s.x, tmp: s.tmp }
     })
 }
 
@@ -114,19 +106,12 @@ function mixV(req: {
     v: u32[],
     cost: u64,
     block_size: u64
-}): {
-    x: u32[],
-    tmp: u32[]
-} {
+}): { x: u32[], tmp: u32[] } {
     const bw = req.block_size * 32
     const mask = req.cost - 1
     const int_idx = bw - 16
 
-    return loop({
-        x: req.x,
-        tmp: req.tmp,
-        k: 0
-    }, {
+    return loop({ x: req.x, tmp: req.tmp, k: 0 }, {
         while: s => s.k < req.cost,
         next: s => {
             const j: u64 = s.x.length > int_idx ? (s.x[int_idx] & mask) : 0
@@ -149,10 +134,7 @@ function mixV(req: {
             })
             s.k += 1
         },
-        return: s => {
-            x: s.x,
-            tmp: s.tmp
-        }
+        return: s => { x: s.x, tmp: s.tmp }
     })
 }
 
@@ -187,10 +169,7 @@ function xorRange(req: {
     dst: u32[],
     len: u64
 }): u32[] {
-    return loop({
-        dst: req.dst,
-        i: 0
-    }, {
+    return loop({ dst: req.dst, i: 0 }, {
         while: s => s.i < req.len && s.i < s.dst.length,
         next: s => {
             const av = s.i < req.a.length ? req.a[s.i] : 0

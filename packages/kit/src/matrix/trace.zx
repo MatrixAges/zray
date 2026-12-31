@@ -1,0 +1,18 @@
+import type { Matrix } from "./model"
+
+export default function trace(m: Matrix): f64 {
+    if (m.rows != m.cols) {
+        throw error.NotSquare
+    }
+
+    const n = m.rows
+
+    return loop({ i: 0, acc: 0.0 }, {
+        while: s => s.i < n,
+        next: s => {
+            s.acc += m.data[s.i * n + s.i]
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

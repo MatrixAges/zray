@@ -24,10 +24,7 @@ export default function (in: Input): Output {
     const constant_count = in.constants.length
     const empty_edits: Edit[] = []
 
-    const header_target = loop({
-        row: 0,
-        target: in.function_start
-    }, {
+    const header_target = loop({ row: 0, target: in.function_start }, {
         while: state => state.row < in.private_functions.length,
         next: state => {
             if (in.private_before[state.row]) {
@@ -49,9 +46,11 @@ export default function (in: Input): Output {
         constant_index: 0,
         edits: empty_edits
     }, {
-        while: state => state.import_index < import_count ||
-            state.declaration_index < declaration_count ||
-            state.constant_index < constant_count,
+        while: state => (
+            - state.import_index < import_count
+            - or state.declaration_index < declaration_count
+            - or state.constant_index < constant_count
+        ),
         next: state => {
             const ii = state.import_index
             const di = state.declaration_index
@@ -113,11 +112,15 @@ export default function (in: Input): Output {
                 _ => !classify({
                     left: {
                         path: in.imports[next_ii - 1].path,
+                        name: in.imports[next_ii - 1].name,
+                        prefix: in.imports[next_ii - 1].prefix,
                         type_only: in.imports[next_ii - 1].type_only,
                         start: in.imports[next_ii - 1].start
                     },
                     right: {
                         path: in.imports[next_ii].path,
+                        name: in.imports[next_ii].name,
+                        prefix: in.imports[next_ii].prefix,
                         type_only: in.imports[next_ii].type_only,
                         start: in.imports[next_ii].start
                     }
@@ -143,11 +146,7 @@ export default function (in: Input): Output {
         return: state => state.edits
     })
 
-    return loop({
-        row: 0,
-        cursor: in.default_end,
-        edits: header_edits
-    }, {
+    return loop({ row: 0, cursor: in.default_end, edits: header_edits }, {
         while: state => state.row < in.private_functions.length,
         next: state => {
             if (!in.private_before[state.row]) {

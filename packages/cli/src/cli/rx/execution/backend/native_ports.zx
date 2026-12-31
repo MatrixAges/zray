@@ -5,7 +5,8 @@ import {
     kind_optional,
     kind_task,
     kind_tuple
-} from "../../../core/type_table/const"
+} from "core/type_table/const"
+
 import anyChild from "./native_port_children"
 
 export type TypeEdges = {
@@ -16,11 +17,7 @@ export type TypeEdges = {
     field_types: u32[]
 }
 
-export type Signature = {
-    types: TypeEdges,
-    input: u32,
-    output: u32
-}
+export type Signature = { types: TypeEdges, input: u32, output: u32 }
 
 export type Input = Signature?
 
@@ -37,18 +34,15 @@ export default function (in: Input): Output {
     const output: u64 = in.output
 
     if (
-        types.kinds[input] == kind_native_reference ||
-            types.kinds[output] == kind_native_reference
+        - types.kinds[input] == kind_native_reference
+        - or types.kinds[output] == kind_native_reference
     ) {
         return true
     }
 
     const last = input > output ? input : output
 
-    const reference = loop({
-        index: 0,
-        found: false
-    }, {
+    const reference = loop({ index: 0, found: false }, {
         while: state => !state.found && state.index <= last,
         next: state => {
             state.found = types.kinds[state.index] == kind_native_reference
@@ -63,11 +57,7 @@ export default function (in: Input): Output {
 
     const empty: bool[] = []
 
-    return loop({
-        index: 0,
-        marked: empty,
-        found: false
-    }, {
+    return loop({ index: 0, marked: empty, found: false }, {
         while: state => !state.found && state.index <= last,
         next: state => {
             const row = state.index

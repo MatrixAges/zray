@@ -1,0 +1,151 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    builtin,
+    conditional,
+    emptyObject,
+    errdefer,
+    field,
+    identifier,
+    integer,
+    result,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import {
+    addFn,
+    callId,
+    errorUnion,
+    methodCall,
+    stdPath
+} from "@runtime_ast/mut"
+
+import { allocBuckets, memsetEmpty } from "../ast"
+import { mapObject } from "../mutate"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function initCapacity(mut s: RuntimeState, symbols: Symbols): void {
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+
+    const return_type = errorUnion(
+        s,
+        { payload: symbols.this_type, errors: ["OutOfMemory"], inferred: false }
+    )
+
+    const needed = identifier(s.context, "needed")
+    const clamped = identifier(s.context, "clamped")
+    const bcount = identifier(s.context, "bcount")
+    const cap = identifier(s.context, "cap")
+    const cols = identifier(s.context, "cols")
+    const cols_keys = field(s.context, cols, "keys")
+    const cols_vals = field(s.context, cols, "vals")
+    const ctrl = identifier(s.context, "ctrl")
+    const slots = identifier(s.context, "slots")
+
+    const zero = binary(
+        s.context,
+        O.Equal,
+        needed,
+        symbols.zero
+    )
+
+    const empty = emptyObject(s.context)
+    const empty_start = stmtPos(s)
+
+    result(s.context, empty)
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: zero,
+        yes_start: empty_start,
+        yes_count: body_start - empty_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const limit = integer(s.context, 1073741824)
+
+    const over_limit = binary(
+        s.context,
+        O.Greater,
+        needed,
+        limit
+    )
+
+    const cast = builtin(s.context, B.IntCast, [needed])
+    const count = conditional(s.context, { condition: over_limit, yes: limit, no: cast })
+    const buckets = callId(s.context, "capacityFor", [clamped])
+    const max_load = callId(s.context, "maxLoad", [bcount])
+
+    binding(s.context, { name: "clamped", type_expr: symbols.u32_prim, value: count })
+    binding(s.context, { name: "bcount", type_expr: symbols.u32_prim, value: buckets })
+    binding(s.context, { name: "cap", type_expr: symbols.u32_prim, value: max_load })
+
+    const alloc = callId(s.context, "allocCols", [symbols.allocator, cap])
+
+    const allocated = tryValue(s.context, alloc)
+
+    const raw_slc = callId(s.context, "colRawSlice", [cols_keys, cap])
+
+    const free = methodCall(
+        s.context,
+        symbols.allocator,
+        "free",
+        [raw_slc]
+    )
+
+    binding(s.context, { name: "cols", value: allocated })
+    errdefer(s.context, free)
+
+    allocBuckets(s, symbols, {
+        alloc_target: symbols.allocator,
+        bcount,
+        raw_name: "raw",
+        slots_name: "slots",
+        ctrl_name: "ctrl"
+    })
+
+    memsetEmpty(s.context, symbols, { ctrl, bcount })
+
+    const bucket_mask = binary(
+        s.context,
+        O.Subtract,
+        bcount,
+        symbols.one
+    )
+
+    const map = mapObject(s, {
+        keys_ptr: cols_keys,
+        vals_ptr: cols_vals,
+        len: symbols.zero,
+        cap,
+        ctrl_ptr: ctrl,
+        slots_ptr: slots,
+        bucket_mask,
+        growth_left: cap
+    })
+
+    result(s.context, map)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "initCapacity",
+        params: [
+            { name: "allocator", value: alloc_type },
+            { name: "needed", value: symbols.u64_prim }
+        ],
+        return_type,
+        body_start,
+        body_count,
+        exported: true
+    })
+}

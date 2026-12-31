@@ -1,0 +1,10 @@
+const standard = @import("standard_adapter").Bind(@import("shared_standard"), @import("zxc_abi"));
+pub const Sha256 = standard.Sha256;
+pub const resolvePathParts = standard.resolvePathParts;
+pub const pathParent = standard.pathParent;
+pub const pathBasename = standard.pathBasename;
+pub const os = standard.os;
+pub const simd = standard.simd;
+pub const request_context = standard.request_context;
+pub const gateway = standard.gateway;
+pub const sys = standard.sys;

@@ -1,6 +1,6 @@
-import { read } from "@/zx/modules/binding"
+import { read } from "@zx_modules/binding"
 
-import type { FunctionBinding } from "@/zx/modules/binding"
+import type { FunctionBinding } from "@zx_modules/binding"
 import type { Input } from "./model"
 
 export type Output = FunctionBinding
@@ -12,9 +12,6 @@ export default function (in: Input): Output {
         return locals[in.index]
     }
 
-    return read({
-        columns,
-        row: in.index - locals.length
-    })
+    return read({ columns, row: in.index - locals.length })
 }
 

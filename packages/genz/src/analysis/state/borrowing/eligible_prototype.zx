@@ -5,6 +5,7 @@ import type { Table } from "core/type_table/model"
 export type Input = {
     types: Table,
     input_id: u32,
+    mut_mask?: u32,
     state_active?: bool,
     borrowed?: bool[],
     thread: bool,
@@ -14,6 +15,10 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
+    if (in.mut_mask.or_zero.is_not_zero) {
+        return false
+    }
+
     if (in.thread || in.public_value) {
         return false
     }
@@ -21,20 +26,15 @@ export default function (in: Input): Output {
     const input_index: u64 = in.input_id
 
     if (in.state_active != true || in.borrowed.is_null) {
-        return eligibleInput({
-            types: in.types,
-            id: in.input_id
-        })
+        return eligibleInput({ types: in.types, id: in.input_id })
     }
 
     if (
-        input_index < in.borrowed.length && in.borrowed[input_index]
+        - input_index < in.borrowed.length
+        - and in.borrowed[input_index]
     ) {
         return false
     }
 
-    return eligibleInput({
-        types: in.types,
-        id: in.input_id
-    })
+    return eligibleInput({ types: in.types, id: in.input_id })
 }

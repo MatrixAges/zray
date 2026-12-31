@@ -3,7 +3,7 @@ import { SystemOpKind } from "core/expression_table/kinds"
 import { scalar_u64, scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import { construct } from "@/zx/analysis/analyzer/types"
+import { construct } from "^analyzer/types"
 
 import items from "../../items"
 import { Action, Phase } from "../model"
@@ -11,7 +11,7 @@ import atomicTarget from "./atomic_target"
 import pageRegionTarget from "./page_region_target"
 
 import type { TypeRow } from "core/type_table/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Work, Method } from "../model"
 
 export type Input = {
@@ -259,10 +259,7 @@ function emitToList(req: {
 
     return {
         ...req.work,
-        state: {
-            ...slice_type.state,
-            local.expressions: emitted.table
-        },
+        state: { ...slice_type.state, local.expressions: emitted.table },
         value: emitted.id,
         frames.methods: req.work.frames.methods.pop().value
     }

@@ -1,9 +1,10 @@
+pub const debug_rt = @import("debug_rt.zig");
 const std = @import("std");
 pub const ScratchArena = @import("arena.zig");
 pub const ArenaScope = ScratchArena.Scope;
 pub const AtomicRows = @import("atomic_rows.zig");
 pub const loadAtomicCell = AtomicRows.load;
-pub const column_transfer = @import("column_transfer.zig");
+pub const column_transfer = @import("column_transfer_impl");
 pub const advanceLengthSlot = column_transfer.advanceLength;
 pub const reserveTransferColumn = column_transfer.reserveOne;
 pub const copyTransferRange = column_transfer.copyRange;

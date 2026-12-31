@@ -83,22 +83,14 @@ function isTokenChar(b: u8): bool {
 
 function isManagedHeader(name: u8[]): bool {
     const host = eqlIgnoreAsciiCase({ left: name, right: "host".bytes })
-
-    const content_len = eqlIgnoreAsciiCase({
-        left: name,
-        right: "content-length".bytes
-    })
+    const content_len = eqlIgnoreAsciiCase({ left: name, right: "content-length".bytes })
 
     const transfer_enc = eqlIgnoreAsciiCase({
         left: name,
         right: "transfer-encoding".bytes
     })
 
-    const connection = eqlIgnoreAsciiCase({
-        left: name,
-        right: "connection".bytes
-    })
-
+    const connection = eqlIgnoreAsciiCase({ left: name, right: "connection".bytes })
     const expect = eqlIgnoreAsciiCase({ left: name, right: "expect".bytes })
     const upgrade = eqlIgnoreAsciiCase({ left: name, right: "upgrade".bytes })
 

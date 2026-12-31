@@ -1,0 +1,30 @@
+import pushTransition from "./push_transition"
+
+import type { ExploreState } from "./model"
+
+export type Input = { initial_key: string, max_states: u64, max_depth: u64 }
+
+export type Output = ExploreState
+
+export default function initExplore(in: Input): Output {
+    const visited: Set<string> = Set.empty()
+
+    const initial: ExploreState = {
+        visited,
+        queue_keys: [],
+        queue_depths: [],
+        queue_traces: [],
+        head: 0,
+        max_states: in.max_states,
+        max_depth: in.max_depth,
+        violation: null,
+        truncated: false
+    }
+
+    return pushTransition({
+        state: initial,
+        next_key: in.initial_key,
+        depth: 0,
+        trace: ""
+    })
+}

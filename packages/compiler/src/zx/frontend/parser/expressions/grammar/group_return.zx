@@ -1,4 +1,4 @@
-import { Symbol } from "@/zx/frontend/lexer"
+import { Symbol } from "@frontend/lexer"
 
 import { consume, fail, Phase } from "../state"
 
@@ -12,26 +12,26 @@ export default function (in: Input): Output {
     const start = in.frame.start
 
     if (in.state.control.token.symbol != Symbol.CloseParen) {
-        return fail({
-            state: in.state,
-            code: "syntax",
-            message: ")"
-        })
+        return fail({ state: in.state, code: "syntax", message: ")" })
     }
 
     const depth = in.frame.depth
+    const result = in.state.control.result
+    const end = in.state.control.token.span.end
+    const inner = in.state.tree.nodes[result]
+
+    const nodes = in.state.tree.nodes.with(
+        result,
+        { ...inner, parenthesized: true, outer_span: { start, end } }
+    )
 
     return consume({
         state: {
             prepared: in.state.prepared,
-            tree: in.state.tree,
+            tree: { ...in.state.tree, nodes },
             types: in.state.types,
             frames: in.state.frames,
-            control: {
-                ...in.state.control,
-                depth: depth,
-                primary_start: start
-            }
+            control: { ...in.state.control, depth: depth, primary_start: start }
         },
         phase: Phase.Postfix
     })

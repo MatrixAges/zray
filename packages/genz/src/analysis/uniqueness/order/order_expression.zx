@@ -1,11 +1,14 @@
+import prefix expr_decode from "core/expression_table/decode"
+
 import { isAlignedSliceMutation, mutatesFirstArg } from "core/expression_table"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeOptional from "core/expression_table/decode/optional"
-import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import {
     BinaryOperator,
     ExpressionKind
 } from "core/expression_table/kinds"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeOptional from "@expr_decode/optional"
+import decodeSystemOpKind from "@expr_decode/system_op_kind"
 
 import { collections, control } from "./expression"
 import { Action, Role } from "./model"
@@ -33,6 +36,7 @@ export default function (in: Input): Output {
         ExpressionKind.Length => table.lhs[payload],
         ExpressionKind.Field => table.lhs[payload],
         ExpressionKind.TupleField => table.lhs[payload],
+        ExpressionKind.MutRef => table.lhs[payload],
         ExpressionKind.Call => table.extra[lhs + 1],
         ExpressionKind.Unary => table.lhs[payload],
         ExpressionKind.UnionValue => decodeOptional(table.rhs[payload]),
@@ -53,6 +57,7 @@ export default function (in: Input): Output {
                     ExpressionKind.Some => Role.flow,
                     ExpressionKind.Length => Role.observe,
                     ExpressionKind.Unary => Role.observe,
+                    ExpressionKind.MutRef => Role.observe,
                     ExpressionKind.Call => Role.argument,
                     ExpressionKind.UnionValue => Role.member,
                     _ => Role.use
@@ -73,6 +78,62 @@ export default function (in: Input): Output {
                 action: Action.Operand,
                 first: in.id,
                 second: table.lhs[payload],
+                role: Role.observe
+            })
+        })
+    }
+
+    if (kind == ExpressionKind.MutWrite) {
+        return batch({
+            first: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.rhs[payload],
+                role: Role.use
+            }),
+            second: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.lhs[payload],
+                role: Role.observe
+            })
+        })
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        if (table.rhs[payload].is_zero) {
+            return batch({
+                first: push({
+                    action: Action.Operand,
+                    first: in.id,
+                    second: table.extra[lhs],
+                    role: Role.observe
+                })
+            })
+        }
+
+        const default_val = decodeOptional(table.extra[lhs + 2])
+
+        return batch({
+            first: match {
+                default_val.is_not_null => push({
+                    action: Action.Operand,
+                    first: in.id,
+                    second: default_val,
+                    role: Role.use
+                }),
+                _ => null
+            },
+            second: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.extra[lhs + 1],
+                role: Role.observe
+            }),
+            third: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.extra[lhs],
                 role: Role.observe
             })
         })
@@ -133,8 +194,6 @@ export default function (in: Input): Output {
             return batch({})
         }
 
-        // AlignedSlice mutations require unique in-place ownership (Role.use);
-        // handle-mutating ops (PageRegionWrite/PageRegionSetByte) mutate via OS handle as Role.observe.
         const first_role = match {
             isAlignedSliceMutation(op_kind) => Role.use,
             mutatesFirstArg(op_kind) => Role.observe,
@@ -169,11 +228,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const resolved = {
-        ...in,
-        kind,
-        payload
-    }
+    const resolved = { ...in, kind, payload }
 
     return match kind {
         ExpressionKind.List => collections(resolved),

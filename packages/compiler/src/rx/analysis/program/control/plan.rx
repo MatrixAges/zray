@@ -18,26 +18,17 @@
     <If on={$ctx.place.status == Control.Status.Ready && $in.capture.is_not_null}>
         <Call
             fn="capture_request"
-            in={[
-                $in.capture,
-                $ctx.place.layout
-            ]}
+            in={[$in.capture, $ctx.place.layout]}
         />
 
         <Call module="../capture/bind" />
 
         <Return
-            value={{
-                ...$ctx.place,
-                capture: $ctx.bind
-            }}
+            value={{ ...$ctx.place, capture: $ctx.bind }}
         />
     </If>
 
     <Return
-        value={{
-            ...$ctx.place,
-            capture: null
-        }}
+        value={{ ...$ctx.place, capture: null }}
     />
 </Module>

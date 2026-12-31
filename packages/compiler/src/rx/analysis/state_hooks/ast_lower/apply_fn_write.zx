@@ -4,8 +4,8 @@ import { CallMode, EmitStmt } from "./model"
 import stmtEmit from "./stmt_emit"
 import writeSetter from "./write_setter"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { Span } from "@frontend/lexer"
+import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { WritePlan } from "../apply_model"
 import type { Analyzed } from "../model"
 import type { AstBuf, ExprRef } from "./model"
@@ -40,20 +40,17 @@ export default function (in: Input): Output {
     if (wc.is_dispatch) {
         const next_curs = copy(in.curs).with(u, { base_name: cur_name, field_name: "" })
 
-        const emit_shared =
-            wp.shared_payload_var.is_not_empty &&
-            !in.emitted_shared.includes(wp.shared_payload_var)
+        const emit_shared = (
+            - wp.shared_payload_var.is_not_empty
+            - and !in.emitted_shared.includes(wp.shared_payload_var)
+        )
 
         const shared_res = match {
-            emit_shared => emitSharedConst(in.buf, {
-                name: wp.shared_payload_var,
-                val: wc.arg_node.or_zero,
-                span
-            }),
-            _ => {
-                buf: in.buf,
-                stmts: empty_u
-            }
+            emit_shared => emitSharedConst(
+                in.buf,
+                { name: wp.shared_payload_var, val: wc.arg_node.or_zero, span }
+            ),
+            _ => { buf: in.buf, stmts: empty_u }
         }
 
         const next_shared = match {
@@ -99,10 +96,7 @@ export default function (in: Input): Output {
             mode: CallMode.Lambda,
             span
         }),
-        _ => {
-            buf: in.buf,
-            id: arg_idx
-        }
+        _ => { buf: in.buf, id: arg_idx }
     }
 
     const arg_opt: u64? = prep_arg.id
@@ -133,15 +127,8 @@ export default function (in: Input): Output {
 
 function emitSharedConst(
     buf: AstBuf,
-    spec: {
-        name: string,
-        val: u64,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    stmts: u64[]
-} {
+    spec: { name: string, val: u64, span: Span }
+): { buf: AstBuf, stmts: u64[] } {
     const empty_u: u64[] = []
 
     const cs = stmtEmit({
@@ -153,8 +140,5 @@ function emitSharedConst(
         span: spec.span
     })
 
-    return {
-        buf: cs.buf,
-        stmts: [cs.id]
-    }
+    return { buf: cs.buf, stmts: [cs.id] }
 }

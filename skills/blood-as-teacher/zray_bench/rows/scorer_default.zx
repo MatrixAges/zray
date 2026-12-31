@@ -1,0 +1,12 @@
+export type Input = {
+    acc: u64,
+    x: u64
+}
+
+export type Output = u64
+
+export default function score(in: Input): Output {
+    const t = ((in.acc ^ (in.x *% 0x9e3779b97f4a7c15)) +% 0x517cc1b727220a95)
+
+    return (t ^ (t >> 27)) *% 0x94d049bb133111eb
+}

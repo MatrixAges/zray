@@ -1,21 +1,21 @@
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeOptional from "core/expression_table/decode/optional"
+import prefix expr_decode from "core/expression_table/decode"
+
 import {
     ExpressionKind,
     BinaryOperator,
     CollectionKind
 } from "core/expression_table/kinds"
 
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeOptional from "@expr_decode/optional"
+
 import { layoutRepresented as represented } from "../types"
 import escape from "./escape"
 
 import type { Input as Layout } from "./model"
 
-export type Input = {
-    input: Layout,
-    index: u64
-}
+export type Input = { input: Layout, index: u64 }
 
 export type Output = bool
 
@@ -105,17 +105,21 @@ export default function (in: Input): Output {
             const kinds = in.input.expressions.kinds
 
             if (
-                kinds[left] == ExpressionKind.None ||
-                    kinds[right] == ExpressionKind.None
+                - kinds[left] == ExpressionKind.None
+                - or kinds[right] == ExpressionKind.None
             ) {
                 return true
             }
         }
 
-        return !represented({
+        if (represented({
             types: in.input.types,
             id: in.input.expressions.types[left]
-        }) && !represented({
+        })) {
+            return false
+        }
+
+        return !represented({
             types: in.input.types,
             id: in.input.expressions.types[right]
         })
@@ -133,7 +137,11 @@ export default function (in: Input): Output {
                 .extra[in.input.expressions.lhs[in.index]]
         }
 
-        return subject.is_null || !represented({
+        if (subject.is_null) {
+            return true
+        }
+
+        return !represented({
             types: in.input.types,
             id: in.input.expressions.types[subject]
         })

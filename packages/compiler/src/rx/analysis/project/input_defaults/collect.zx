@@ -9,18 +9,12 @@ import type { Collected } from "./model"
 
 export type Input = [Collected, u32[]]
 
-export type Output = {
-    default_inputs: u32[],
-    default_type: u32
-}
+export type Output = { default_inputs: u32[], default_type: u32 }
 
 export default function (in: Input): Output {
     const [collected, parents] = in
 
-    const initial = indexReferences([
-        collected,
-        parents
-    ])
+    const initial = indexReferences([collected, parents])
 
     const { edges, fixed, inputs } = initial.columns
 
@@ -28,10 +22,7 @@ export default function (in: Input): Output {
 
     const protected_root: u32? = match {
         protected.is_null => null,
-        _ => representative({
-            parents,
-            value: protected
-        })
+        _ => representative({ parents, value: protected })
     }
 
     const out: u32[] = []
@@ -51,10 +42,7 @@ export default function (in: Input): Output {
 
             if (!fixed[index]) {
                 const value = inputs[index]
-                const root = representative({
-                    parents,
-                    value
-                })
+                const root = representative({ parents, value })
 
                 if (state.marked.is_empty) {
                     const result = referenced({
@@ -65,10 +53,7 @@ export default function (in: Input): Output {
                         found: false
                     })
 
-                    if (!result.found && !seenRoot([
-                        state.roots,
-                        root
-                    ])) {
+                    if (!result.found && !seenRoot([state.roots, root])) {
                         state.out = state.out.push(value).value
                         state.roots = state.roots.push(root).value
                     }
@@ -80,9 +65,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            default_inputs: state.out,
-            default_type: scalar_void
-        })
+        return: state => ({ default_inputs: state.out, default_type: scalar_void })
     })
 }

@@ -1,0 +1,42 @@
+import { binary } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import ctzU32 from "./ctz_u32"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Output = { b_expr: u32, ms_next: u32 }
+
+export type Input = { g: u32, ms: u32 }
+
+export default function probeBit(
+    mut ctx: Context,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const ctz_val = ctzU32(ctx, symbols, spec.ms)
+
+    const b_expr = binary(
+        ctx,
+        O.Add,
+        spec.g,
+        ctz_val
+    )
+
+    const ms_sub = binary(
+        ctx,
+        O.WrapSub,
+        spec.ms,
+        symbols.one
+    )
+
+    const ms_next = binary(
+        ctx,
+        O.BitAnd,
+        spec.ms,
+        ms_sub
+    )
+
+    return { b_expr, ms_next }
+}

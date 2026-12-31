@@ -1,0 +1,27 @@
+import type { CircularBuffer } from "./model"
+
+export default function push<T>(mut buf: CircularBuffer<T>, item: T): T? {
+    const cap = buf.capacity
+
+    if (cap.is_zero) {
+        return null
+    }
+
+    const head = buf.head
+
+    if (buf.count == cap) {
+        const evicted = buf.items[head]
+
+        buf.items[head] = item
+        buf.head = (head + 1) % cap
+
+        return evicted
+    }
+
+    const idx = (head + buf.count) % cap
+
+    buf.items[idx] = item
+    buf.count += 1
+
+    return null
+}

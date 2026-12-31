@@ -1,0 +1,213 @@
+import integers from "std:integer"
+
+import {
+    address,
+    assignment,
+    binary,
+    expressionStatement,
+    identifier,
+    integer,
+    unreachable
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { bindConst, blockStmts, ifStmt, stmtPos } from "@runtime_ast/mut"
+
+import { selection } from "../ast"
+import emitDecodeCallExpr from "./decode_call_expr"
+
+import type { ArmSpec, State, Symbols } from "../model"
+import type { StructPlan, TypeGroup } from "./decode_struct_plan"
+
+export type GroupBody = { start: u32, count: u32, expr: u32 }
+
+export default function (mut s: State, syms: Symbols, plan: StructPlan): GroupBody[] {
+    const init_bodies: GroupBody[] = []
+
+    const res = loop({ i: 0, out: init_bodies, st: s }, {
+        while: cur => cur.i < plan.groups.length,
+        next: cur => {
+            cur.out = cur.out.push(prepareGroupBody(
+                mut cur.st,
+                syms,
+                plan,
+                plan.groups[cur.i]
+            )).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res.st
+
+    return res.out
+}
+
+function prepareGroupBody(
+    mut s: State,
+    syms: Symbols,
+    plan: StructPlan,
+    grp: TypeGroup
+): GroupBody {
+    const p_addr = address(s.rt.context, syms.p_id)
+
+    const depth_next = binary(
+        s.rt.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const dec_expr = emitDecodeCallExpr(
+        s,
+        syms,
+        { type_id: grp.type_id, at_ptr: p_addr, depth_expr: depth_next }
+    )
+
+    const bools_id = identifier(s.rt.context, "j_bools".bytes)
+    const hit_id = identifier(s.rt.context, "j_hit".bytes)
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+
+    if (grp.is_bool) {
+        if (grp.slots.is_single) {
+            const fld = plan.fields[grp.slots[0]]
+            const set_bit = stmtPos(s.rt.context)
+
+            assignment(s.rt.context, bools_id, binary(
+                s.rt.context,
+                O.BitOr,
+                bools_id,
+                integer(s.rt.context, integers.shiftLeft(1, fld.bool_bit))
+            ))
+
+            const blk_start = stmtPos(s.rt.context)
+
+            ifStmt(
+                s.rt.context,
+                { condition: dec_expr, yes_start: set_bit, yes_count: 1 }
+            )
+
+            const blk_count = stmtPos(s.rt.context) - blk_start
+
+            return {
+                start: set_bit,
+                count: 1,
+                expr: blockStmts(
+                    s.rt.context,
+                    { label: "", start: blk_start, count: blk_count }
+                )
+            }
+        }
+
+        const init_bool_arms: ArmSpec[] = []
+
+        const res_bool = loop({ i: 0, out: init_bool_arms, st: s }, {
+            while: cur => cur.i < grp.slots.length,
+            next: cur => {
+                const fld = plan.fields[grp.slots[cur.i]]
+
+                cur.out = cur.out.push({
+                    value: integer(mut cur.st.rt.context, fld.slot),
+                    result: integer(
+                        mut cur.st.rt.context,
+                        integers.shiftLeft(1, fld.bool_bit)
+                    )
+                }).value
+                cur.i += 1
+            },
+            return: cur => cur
+        })
+
+        s = res_bool.st
+
+        const arms = res_bool.out.push({ result: unreachable(s.rt.context) }).value
+        const bit_sel = selection(s, hit_id, arms)
+        const set_bits = stmtPos(s.rt.context)
+
+        assignment(s.rt.context, bools_id, binary(
+            s.rt.context,
+            O.BitOr,
+            bools_id,
+            bit_sel
+        ))
+
+        const blk_start = stmtPos(s.rt.context)
+
+        ifStmt(s.rt.context, { condition: dec_expr, yes_start: set_bits, yes_count: 1 })
+
+        const blk_count = stmtPos(s.rt.context) - blk_start
+
+        return {
+            start: set_bits,
+            count: 1,
+            expr: blockStmts(
+                s.rt.context,
+                { label: "", start: blk_start, count: blk_count }
+            )
+        }
+    }
+
+    if (grp.slots.is_single) {
+        const fld = plan.fields[grp.slots[0]]
+        const blk_start = stmtPos(s.rt.context)
+
+        assignment(s.rt.context, identifier(s.rt.context, fld.var_name.bytes), dec_expr)
+
+        const blk_count = stmtPos(s.rt.context) - blk_start
+
+        return {
+            start: 0,
+            count: 0,
+            expr: blockStmts(
+                s.rt.context,
+                { label: "", start: blk_start, count: blk_count }
+            )
+        }
+    }
+
+    const init_slot_arms: ArmSpec[] = []
+
+    const res_slot = loop({ i: 0, out: init_slot_arms, st: s }, {
+        while: cur => cur.i < grp.slots.length,
+        next: cur => {
+            const fld = plan.fields[grp.slots[cur.i]]
+            const arm_start = stmtPos(cur.st.rt.context)
+
+            assignment(
+                mut cur.st.rt.context,
+                identifier(mut cur.st.rt.context, fld.var_name.bytes),
+                v_id
+            )
+            const arm_count = stmtPos(cur.st.rt.context) - arm_start
+
+            cur.out = cur.out.push({
+                value: integer(mut cur.st.rt.context, fld.slot),
+                result: blockStmts(
+                    mut cur.st.rt.context,
+                    { label: "", start: arm_start, count: arm_count }
+                )
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_slot.st
+
+    const arms = res_slot.out.push({ result: unreachable(s.rt.context) }).value
+    const store_sel = selection(s, hit_id, arms)
+    const blk_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_v", value: dec_expr })
+    expressionStatement(s.rt.context, store_sel)
+
+    const blk_count = stmtPos(s.rt.context) - blk_start
+
+    return {
+        start: 0,
+        count: 0,
+        expr: blockStmts(
+            s.rt.context,
+            { label: "", start: blk_start, count: blk_count }
+        )
+    }
+}

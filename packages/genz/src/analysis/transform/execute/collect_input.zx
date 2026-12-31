@@ -1,6 +1,6 @@
 import type { Input as Bases } from "@/ast/context"
 import type { Publish as Output } from "../collect/model"
-import type { Collection } from "./model"
+import type { SavedCollection as Collection } from "./run_model"
 import type { Output as Range } from "./span"
 import type { Output as Stored } from "./store_collection_model"
 
@@ -9,6 +9,7 @@ export type Input = [
     Stored,
     Bases,
     u8[],
+    bool,
     u8[],
     Range,
     Range
@@ -20,6 +21,7 @@ export default function (in: Input): Output {
         stored,
         bases,
         capture,
+        capture_reference,
         name,
         element,
         outer
@@ -31,6 +33,7 @@ export default function (in: Input): Output {
         ...stored.pick("result", "value", "index"),
         bases,
         capture,
+        capture_reference,
         name,
         element_start: element.start,
         element_count: element.count,

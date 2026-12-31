@@ -6,47 +6,26 @@ import type { Input, Plan } from "./model"
 
 export type Output = Plan
 
-export type StackItem = {
-    id: u32,
-    expanded: bool
-}
+export type StackItem = { id: u32, expanded: bool }
 
 export default function (in: Input): Output {
     const order: u32[] = []
 
-    const stack: StackItem[] = [{
-        id: in.root,
-        expanded: false
-    }]
+    const stack: StackItem[] = [{ id: in.root, expanded: false }]
 
-    const result = loop({
-        source: in,
-        order,
-        stack
-    }, {
+    const result = loop({ source: in, order, stack }, {
         while: current => current.stack.is_not_empty,
         next: current => {
             const top_idx = current.stack.length - 1
             const top = current.stack[top_idx]
             const index: u64 = top.id
-            const cached = match {
-                index < current.source.cached.length => current.source.cached[index],
-                _ => max_u32
+            const in_cache = match {
+                index < current.source.cached.length =>
+                    current.source.cached[index] != max_u32,
+                _ => hasSparseId(current.source.sparse_ids, top.id)
             }
 
-            const already_ordered = cached != max_u32 || loop({
-                items: current.order,
-                target: top.id,
-                pos: 0,
-                found: false
-            }, {
-                while: scan => !scan.found && scan.pos < scan.items.length,
-                next: scan => {
-                    scan.found = scan.items[scan.pos] == scan.target
-                    scan.pos += 1
-                },
-                return: scan => scan.found
-            })
+            const already_ordered = in_cache || current.order.includes(top.id)
 
             if (already_ordered) {
                 current.stack = current.stack.pop().value
@@ -68,7 +47,14 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                if (unary_dep) {
+                const is_generic = (
+                    - target == Kind.TypeParam
+                    - or target == Kind.TypeTemplate
+                )
+
+                if (is_generic) {
+                    current.stack = current.stack.pop().value
+                } else if (unary_dep) {
                     current.stack[top_idx].expanded = true
                     current.stack = current.stack.push({
                         id: current.source.types.first[index],
@@ -91,9 +77,25 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        source: in,
-        order: result.order,
-        child: 0
+    return { source: in, order: result.order, child: 0 }
+}
+
+function hasSparseId(ids: u32[]?, target: u32): bool {
+    if (ids.is_null) {
+        return false
     }
+
+    return loop({
+        items: ids,
+        target,
+        pos: 0,
+        found: false
+    }, {
+        while: scan => !scan.found && scan.pos < scan.items.length,
+        next: scan => {
+            scan.found = scan.items[scan.pos] == scan.target
+            scan.pos += 1
+        },
+        return: scan => scan.found
+    })
 }

@@ -12,10 +12,7 @@ export default function (in: Input): Output {
         name: resultOwner(in.source.scratch).bytes
     })
 
-    const frontier = boolean({
-        state: allocator.state,
-        value: false
-    })
+    const frontier = boolean({ state: allocator.state, value: false })
 
     const callee = target({
         context: frontier.state,
@@ -37,16 +34,9 @@ export default function (in: Input): Output {
     })
 
     const buffer = bind({
-        state: {
-            context: value.state,
-            body: in.body
-        },
+        state: { context: value.state, body: in.body },
         value: value.id
     })
 
-    return {
-        ...in,
-        ...buffer.state,
-        root: buffer.id
-    }
+    return { ...in, ...buffer.state, root: buffer.id }
 }

@@ -4,16 +4,13 @@
     <Args in={M.AttrLoop} out={M.AttrLoop} />
 
     <Call
-        module="@/rx/analysis/expression/parse_attr/run"
+        module="^analysis/expression/parse_attr/run"
         in={$in.raw_attrs[$in.idx]}
     />
 
     <Call
         fn="push_attr"
-        in={{
-            state: $in,
-            parsed: $ctx.run
-        }}
+        in={{ state: $in, parsed: $ctx.run }}
     />
 
     <Return value={$ctx.push_attr} />

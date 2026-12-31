@@ -10,20 +10,13 @@ import uint from "./uint"
 
 import type { Cursor as Input } from "./model"
 
-export type Output = {
-    after: u64,
-    value?: u8[],
-    error_name?: string
-}
+export type Output = { after: u64, value?: u8[], error_name?: string }
 
 export default function (in: Input): Output {
     const next = peek(in)
 
     if (next.kind == Kind.Text) {
-        const text = token({
-            source: in.source,
-            offset: next.offset
-        })
+        const text = token({ source: in.source, offset: next.offset })
 
         return {
             after: text.after,
@@ -33,10 +26,7 @@ export default function (in: Input): Output {
     }
 
     if (next.kind != Kind.OpenArray) {
-        return {
-            after: next.offset,
-            error_name: tokenProblem(next.kind)
-        }
+        return { after: next.offset, error_name: tokenProblem(next.kind) }
     }
 
     const empty: u8[] = []

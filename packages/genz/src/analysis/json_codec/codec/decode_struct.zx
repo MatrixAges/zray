@@ -1,0 +1,332 @@
+import integers from "std:integer"
+
+import {
+    assignment,
+    binary,
+    dereference,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    bindVar,
+    callId,
+    errBlock,
+    ifStmt,
+    objectValues,
+    stmtPos,
+    textLit
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+import emitFieldLocals from "./decode_struct_locals"
+import buildStructPlan from "./decode_struct_plan"
+import emitLayer1Block from "./emit_layer1"
+import { typeFnName } from "./names"
+import prepareLayer1 from "./prepare_layer1"
+import prepareLayer2 from "./prepare_layer2"
+
+import type { State, Symbols } from "../model"
+import type { StructPlan } from "./decode_struct_plan"
+import type { Layer1Plan } from "./prepare_layer1"
+
+export default function emitDecodeStruct(
+    mut s: State,
+    syms: Symbols,
+    type_id: u32
+): void {
+    const plan = buildStructPlan({
+        types: s.source.types,
+        abi_types: s.source.abi_types,
+        type_id
+    })
+
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const p_id = syms.p_id
+    const done_id = identifier(s.rt.context, "j_done".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+    const n_fields = plan.fields.length
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
+    const eof_err = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const type_err = errBlock(s.rt.context, "IncorrectType")
+    const miss_err = errBlock(s.rt.context, "MissingField")
+
+    const all_optional = match {
+        n_fields.is_zero => true,
+        plan.pack_bools => plan.req_mask.is_zero,
+        _ => plan.req_words.every(w => w.is_zero)
+    }
+
+    const empty_close_start = stmtPos(s.rt.context)
+
+    if (!all_optional) {
+        result(s.rt.context, textLit(s.rt.context, K.ErrorValue, "MissingField"))
+    } else {
+        assignment(s.rt.context, at_deref, binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        ))
+
+        result(s.rt.context, buildEmptyStructLit(s, syms, plan))
+    }
+
+    const l1_plan: Layer1Plan? = match {
+        plan.pack_bools && n_fields.is_positive => prepareLayer1(s, syms, plan),
+        _ => null
+    }
+
+    const l2_plan = prepareLayer2(s, syms, plan)
+
+    const l1_blk: u32? = match {
+        l1_plan.is_not_null => emitLayer1Block(s, syms, l1_plan),
+        _ => null
+    }
+
+    const body_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            syms.depth_id,
+            integer(s.rt.context, 128)
+        ),
+        yes_start: depth_err,
+        yes_count: 1
+    })
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 123)
+        ),
+        yes_start: type_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    const empty_close_count: u32 = all_optional ? 2 : 1
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 125)
+        ),
+        yes_start: empty_close_start,
+        yes_count: empty_close_count
+    })
+
+    emitFieldLocals(s, syms, plan)
+
+    if (l1_blk.is_not_null) {
+        bindVar(
+            s.rt.context,
+            { name: "j_done", type_expr: syms.bool_prim, value: syms.no }
+        )
+
+        expressionStatement(s.rt.context, l1_blk)
+
+        ifStmt(
+            s.rt.context,
+            {
+                condition: unary(s.rt.context, U.Not, done_id),
+                yes_start: l2_plan.start,
+                yes_count: l2_plan.count
+            }
+        )
+    } else {
+        ifStmt(
+            s.rt.context,
+            { condition: syms.yes, yes_start: l2_plan.start, yes_count: l2_plan.count }
+        )
+    }
+
+    if (n_fields.is_not_zero) {
+        emitRequiredChecks(s, plan, miss_err)
+    }
+
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, buildResultStructLit(s, syms, plan))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: typeFnName({ prefix: "dec", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: codecErrUnion(s, plan.type_expr, true),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}
+
+function emitRequiredChecks(mut s: State, plan: StructPlan, miss_err: u32): void {
+    const seen_id = identifier(s.rt.context, "j_seen".bytes)
+
+    if (plan.pack_bools) {
+        if (plan.req_mask.is_not_zero) {
+            const mask_lit = integer(s.rt.context, plan.req_mask)
+
+            ifStmt(s.rt.context, {
+                condition: binary(
+                    s.rt.context,
+                    O.NotEqual,
+                    binary(
+                        s.rt.context,
+                        O.BitAnd,
+                        seen_id,
+                        mask_lit
+                    ),
+                    mask_lit
+                ),
+                yes_start: miss_err,
+                yes_count: 1
+            })
+        }
+
+        return
+    }
+
+    s = loop({ w: 0, st: s }, {
+        while: cur => cur.w < plan.req_words.length,
+        next: cur => {
+            const mask = plan.req_words[cur.w]
+
+            if (mask.is_not_zero) {
+                const mask_lit = integer(mut cur.st.rt.context, mask)
+
+                const word_val = subscript(
+                    mut cur.st.rt.context,
+                    seen_id,
+                    integer(mut cur.st.rt.context, cur.w)
+                )
+
+                ifStmt(mut cur.st.rt.context, {
+                    condition: binary(
+                        mut cur.st.rt.context,
+                        O.NotEqual,
+                        binary(
+                            mut cur.st.rt.context,
+                            O.BitAnd,
+                            word_val,
+                            mask_lit
+                        ),
+                        mask_lit
+                    ),
+                    yes_start: miss_err,
+                    yes_count: 1
+                })
+            }
+
+            cur.w += 1
+        },
+        return: cur => cur.st
+    })
+}
+
+function buildEmptyStructLit(mut s: State, syms: Symbols, plan: StructPlan): u32 {
+    if (plan.fields.is_empty) {
+        return syms.empty_obj
+    }
+
+    const names = plan.fields.map(f => f.name.bytes).value
+    const vals = Array.filled(plan.fields.length, syms.null_val)
+
+    return objectValues(s.rt, { names, values: vals, type_expr: plan.type_expr })
+}
+
+function buildResultStructLit(mut s: State, syms: Symbols, plan: StructPlan): u32 {
+    if (plan.fields.is_empty) {
+        return syms.empty_obj
+    }
+
+    const bools_id = identifier(s.rt.context, "j_bools".bytes)
+    const names = plan.fields.map(f => f.name.bytes).value
+    const init_vals: u32[] = []
+
+    const res_vals = loop({ i: 0, out: init_vals, st: s }, {
+        while: cur => cur.i < plan.fields.length,
+        next: cur => {
+            const fld = plan.fields[cur.i]
+
+            const expr = match {
+                fld.is_bool => binary(
+                    mut cur.st.rt.context,
+                    O.NotEqual,
+                    binary(
+                        mut cur.st.rt.context,
+                        O.BitAnd,
+                        bools_id,
+                        integer(
+                            mut cur.st.rt.context,
+                            integers.shiftLeft(1, fld.bool_bit)
+                        )
+                    ),
+                    syms.zero
+                ),
+                _ => identifier(mut cur.st.rt.context, fld.var_name.bytes)
+            }
+
+            cur.out = cur.out.push(expr).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_vals.st
+
+    return objectValues(s.rt, { names, values: res_vals.out, type_expr: plan.type_expr })
+}

@@ -2,6 +2,10 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 const Module = struct {
+    bootstrap: bool = false,
+    bundle: bool = false,
+    internal: bool = false,
+    internal_exports: []const []const u8 = &.{},
     specifier: []const u8,
     kind: []const u8 = "interface",
     path: []const u8 = "",
@@ -44,8 +48,18 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
     const src_files = b.addWriteFiles();
     var entries: std.ArrayList(Entry) = .empty;
     var source_modules: std.ArrayList(Module) = .empty;
+    var restricted: std.ArrayList([]const u8) = .empty;
+    var owners: std.ArrayList([]const u8) = .empty;
+    var names: std.ArrayList([]const u8) = .empty;
 
     for (modules, 0..) |module, index| {
+        if (module.internal) try restricted.append(b.allocator, module.specifier);
+
+        for (module.internal_exports) |name| {
+            try owners.append(b.allocator, module.specifier);
+            try names.append(b.allocator, name);
+        }
+
         if (std.mem.eql(u8, module.kind, "source")) {
             try source_modules.append(b.allocator, module);
 
@@ -82,37 +96,31 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
 
         try collected_modules.append(b.allocator, collected);
 
-        if (std.mem.eql(u8, module.specifier, "std:cli") or
-            std.mem.eql(u8, module.specifier, "std:path") or
-            std.mem.eql(u8, module.specifier, "std:crypto") or
-            std.mem.eql(u8, module.specifier, "std:crypto/blake3") or
-            std.mem.eql(u8, module.specifier, "std:float") or
-            std.mem.eql(u8, module.specifier, "std:encoding") or
-            std.mem.eql(u8, module.specifier, "std:integer") or
-            std.mem.eql(u8, module.specifier, "std:string") or
-            std.mem.eql(u8, module.specifier, "std:bytes") or
-            std.mem.eql(u8, module.specifier, "std:utf") or
-            std.mem.eql(u8, module.specifier, "std:url") or
-            std.mem.eql(u8, module.specifier, "std:os") or
-            std.mem.eql(u8, module.specifier, "std:time") or
-            std.mem.eql(u8, module.specifier, "std:process") or
-            std.mem.eql(u8, module.specifier, "std:child_process") or
-            std.mem.eql(u8, module.specifier, "std:fs") or
-            std.mem.eql(u8, module.specifier, "std:http"))
-        {
+        if (module.bootstrap) {
             try bootstrap_modules.append(b.allocator, collected);
         }
     }
 
     if (bootstrap_modules.items.len == 0) return error.MissingBootstrapStdModule;
 
+    const visibility = b.addOptions();
+
+    visibility.addOption([]const []const u8, "modules", restricted.items);
+    visibility.addOption([]const []const u8, "owners", owners.items);
+    visibility.addOption([]const []const u8, "names", names.items);
+
+    _ = src_files.addCopyFile(visibility.getOutput(), "visibility.zig");
+
     var catalog: std.Io.Writer.Allocating = .init(b.allocator);
 
     try catalog.writer.writeAll(
+        \\pub const visibility = @import("visibility.zig");
         \\pub const ModuleMeta = struct {
         \\    specifier: []const u8,
         \\    module: []const u8,
         \\    implementation_path: []const u8,
+        \\    bundle: bool,
+        \\    deps_mask: u64,
         \\};
         \\pub const Entry = struct {
         \\    path: []const u8,
@@ -141,6 +149,7 @@ const CollectedModule = struct {
     specifier: []const u8,
     module_entry: []const u8,
     impl_root: []const u8,
+    bundle: bool,
     files: []const CollectedFile,
 };
 
@@ -198,8 +207,45 @@ fn collectSourceModule(
         .specifier = module.specifier,
         .module_entry = b.fmt("std/{s}", .{module.entry}),
         .impl_root = b.fmt("std/{s}", .{module.root}),
+        .bundle = module.bundle,
         .files = files,
     };
+}
+
+fn computeDepsMasks(allocator: std.mem.Allocator, modules: []const CollectedModule) ![]u64 {
+    if (modules.len > 64) return error.TooManyStdModules;
+
+    const masks = try allocator.alloc(u64, modules.len);
+
+    for (modules, 0..) |module, i| {
+        var mask: u64 = @as(u64, 1) << @intCast(i);
+
+        for (module.files) |file| {
+            var lines = std.mem.splitScalar(u8, file.bytes, '\n');
+
+            while (lines.next()) |line| {
+                const trimmed = std.mem.trimStart(u8, line, " \t\r");
+
+                if (std.mem.startsWith(u8, trimmed, "//")) continue;
+
+                var pos: usize = 0;
+
+                while (std.mem.indexOfPos(u8, trimmed, pos, "\"std:")) |idx| {
+                    const end = std.mem.indexOfScalarPos(u8, trimmed, idx + 1, '"') orelse break;
+
+                    for (modules, 0..) |other, j| if (std.mem.eql(u8, trimmed[idx + 1 .. end], other.specifier)) { mask |= @as(u64, 1) << @intCast(j); };
+
+                    pos = end + 1;
+                }
+            }
+        }
+
+        masks[i] = mask;
+    }
+
+    for (0..modules.len) |k| for (masks) |*m| if ((m.* & (@as(u64, 1) << @intCast(k))) != 0) { m.* |= masks[k]; };
+
+    return masks;
 }
 
 fn writeCatalogNamespace(
@@ -212,6 +258,7 @@ fn writeCatalogNamespace(
 ) !void {
     if (collected_modules.len > std.math.maxInt(u16)) return error.CatalogOverflow;
 
+    const masks = try computeDepsMasks(b.allocator, collected_modules);
     var bundle: std.ArrayList(u8) = .empty;
 
     try catalog.print(
@@ -221,13 +268,15 @@ fn writeCatalogNamespace(
         \\
     , .{ namespace_name, bundle_name });
 
-    for (collected_modules) |module| {
+    for (collected_modules, masks) |module, deps_mask| {
         try catalog.print(
-            "        .{{ .specifier = \"{f}\", .module = \"{f}\", .implementation_path = \"{f}\" }},\n",
+            "        .{{ .specifier = \"{f}\", .module = \"{f}\", .implementation_path = \"{f}\", .bundle = {}, .deps_mask = 0x{x} }},\n",
             .{
                 std.zig.fmtString(module.specifier),
                 std.zig.fmtString(module.module_entry),
                 std.zig.fmtString(module.impl_root),
+                module.bundle,
+                deps_mask,
             },
         );
     }

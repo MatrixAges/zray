@@ -1,0 +1,39 @@
+import { missing } from "../fsm"
+
+import type { ReachTracker, MutationReport } from "../fsm"
+import type { DiffReport, SuiteOutput } from "./model"
+
+export type Input = {
+    suite: string,
+    diff: DiffReport,
+    reach: ReachTracker,
+    mutations: MutationReport,
+    replay_token: string
+}
+
+export type Output = SuiteOutput
+
+export default function buildSuiteOutput(in: Input): Output {
+    const absent = missing(in.reach)
+
+    const ok = (
+        - in.diff.ok
+        - and absent.is_empty
+        - and in.mutations.ok
+    )
+
+    const failure = in.diff.first_failure
+
+    return {
+        suite: in.suite,
+        ok,
+        cases: in.diff.cases,
+        reach_ok: absent.is_empty,
+        missing_tags: absent,
+        mutations_caught: in.mutations.caught,
+        mutations_total: in.mutations.total,
+        escaped_mutations: in.mutations.escaped,
+        replay_token: in.replay_token,
+        failure_detail: failure.is_not_null ? failure.detail : ""
+    }
+}

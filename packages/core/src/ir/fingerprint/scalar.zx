@@ -21,13 +21,7 @@ export default function (in: Input): Output {
     }
 
     if (wide) {
-        return writeU64({
-            output: [],
-            value: decodeU64({
-                lo: lhs,
-                hi: rhs
-            })
-        })
+        return writeU64({ output: [], value: decodeU64({ lo: lhs, hi: rhs }) })
     }
 
     return match kind {
@@ -37,12 +31,7 @@ export default function (in: Input): Output {
             output: [],
             value: expressions.strings[lhs]
         }),
-        ExpressionKind.Boolean => [
-            lhs.is_not_zero ? 1 : 0
-        ],
-        _ => writeU64({
-            output: [],
-            value: lhs
-        })
+        ExpressionKind.Boolean => [lhs.is_not_zero ? 1 : 0],
+        _ => writeU64({ output: [], value: lhs })
     }
 }

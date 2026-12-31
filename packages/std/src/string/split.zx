@@ -22,18 +22,12 @@ export default function split(in: Input): Output {
 
             if (hit.is_null) {
                 s.out = s.out.appendAssumeCapacity(
-                    hay.slice(
-                        s.pos,
-                        hay.length
-                    ).unsafe_utf8_string
+                    hay.slice(s.pos, hay.length).unsafe_utf8_string
                 )
                 s.more = false
             } else {
                 s.out = s.out.appendAssumeCapacity(
-                    hay.slice(
-                        s.pos,
-                        hit
-                    ).unsafe_utf8_string
+                    hay.slice(s.pos, hit).unsafe_utf8_string
                 )
                 s.pos = hit + sep.length
             }

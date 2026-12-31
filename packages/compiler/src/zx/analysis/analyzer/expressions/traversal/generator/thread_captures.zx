@@ -1,8 +1,8 @@
-import { ensure } from "@/zx/analysis/analyzer/captures"
-import { reference } from "@/zx/analysis/analyzer/collections/building"
+import { ensure } from "^analyzer/captures"
+import { reference } from "^analyzer/collections/building"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { GeneratorFrame } from "./state/model"
 
 export type Input = {
@@ -37,21 +37,22 @@ export default function (in: Input): Output {
         idx: 0
     }, {
         while: cur =>
-            cur.idx < cur.sources.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.idx < cur.sources.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const raw_src = cur.sources[cur.idx]
             const target = cur.targets[cur.idx]
 
             const threaded = match {
                 cur.loop_frames.is_not_empty =>
-                    loop({
-                        state: cur.state,
-                        sym: raw_src,
-                        pos: 0
-                    }, {
+                    loop({ state: cur.state, sym: raw_src, pos: 0 }, {
                         while: l =>
-                            l.pos < cur.loop_frames.length &&
-                            l.state.diagnostic.message.is_empty,
+                            (
+                                - l.pos < cur.loop_frames.length
+                                - and l.state.diagnostic.message.is_empty
+                            ),
                         next: l => {
                             const ensured = ensure({
                                 state: l.state,
@@ -64,15 +65,9 @@ export default function (in: Input): Output {
                             l.sym = ensured.symbol
                             l.pos += 1
                         },
-                        return: l => ({
-                            state: l.state,
-                            sym: l.sym
-                        })
+                        return: l => ({ state: l.state, sym: l.sym })
                     }),
-                _ => {
-                    state: cur.state,
-                    sym: raw_src
-                }
+                _ => { state: cur.state, sym: raw_src }
             }
 
             const ref_val = reference({

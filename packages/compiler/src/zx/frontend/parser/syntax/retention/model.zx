@@ -2,16 +2,9 @@ import type { BlockTree } from "../../body"
 import type { ExprTree } from "../../expressions/state"
 import type { TypeTree } from "../../types"
 
-export type RowLayout = {
-    stride: u64,
-    padding: u64
-}
+export type RowLayout = { stride: u64, padding: u64 }
 
-export type TypeRows = {
-    nodes: RowLayout,
-    fields: RowLayout,
-    extra_data: RowLayout
-}
+export type TypeRows = { nodes: RowLayout, fields: RowLayout, extra_data: RowLayout }
 
 export type ExpressionRows = {
     nodes: RowLayout,
@@ -46,6 +39,7 @@ export type ExpressionLayout = {
 
 export type ProgramLayout = ExpressionLayout & {
     imports: RowLayout,
+    prefixes: RowLayout,
     import_names: RowLayout,
     import_sources: RowLayout,
     declarations: RowLayout,
@@ -54,20 +48,13 @@ export type ProgramLayout = ExpressionLayout & {
     member_types: RowLayout,
     contracts: RowLayout,
     private_functions: RowLayout,
-    private_parameters: RowLayout
+    private_parameters: RowLayout,
+    type_params: RowLayout,
+    default_parameters: RowLayout
 }
 
-export type TypeInput = {
-    tree: TypeTree,
-    layout: TypeRows
-}
+export type TypeInput = { tree: TypeTree, layout: TypeRows }
 
-export type ExpressionInput = {
-    tree: ExprTree,
-    layout: ExpressionRows
-}
+export type ExpressionInput = { tree: ExprTree, layout: ExpressionRows }
 
-export type BlockInput = {
-    tree: BlockTree,
-    layout: BlockRows
-}
+export type BlockInput = { tree: BlockTree, layout: BlockRows }

@@ -30,10 +30,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const bia_fn = identifier({
-        state: in.context,
-        name: "buildInvokeArg"
-    })
+    const bia_fn = identifier({ state: in.context, name: "buildInvokeArg" })
 
     const arg_built = call({
         state: bia_fn.state,
@@ -47,22 +44,13 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const av_id = identifier({
-        state: arg_built.state,
-        name: "arg_val"
-    })
+    const av_id = identifier({ state: arg_built.state, name: "arg_val" })
 
-    const av_addr = address({
-        state: av_id.state,
-        value: av_id.id
-    })
+    const av_addr = address({ state: av_id.state, value: av_id.id })
 
     const ta_t = standardField({
         state: av_addr.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
     const ta_init = invoke({
@@ -72,20 +60,11 @@ export default function (in: Input): Output {
         arguments: [in.dst_id]
     })
 
-    const ta_id = identifier({
-        state: ta_init.state,
-        name: "tmp_arena"
-    })
+    const ta_id = identifier({ state: ta_init.state, name: "tmp_arena" })
 
-    const ta_addr = address({
-        state: ta_id.state,
-        value: ta_id.id
-    })
+    const ta_addr = address({ state: ta_id.state, value: ta_id.id })
 
-    const cr_fn = identifier({
-        state: ta_addr.state,
-        name: "callReducerFn"
-    })
+    const cr_fn = identifier({ state: ta_addr.state, name: "callReducerFn" })
 
     const call_arena_ptr = call({
         state: cr_fn.state,

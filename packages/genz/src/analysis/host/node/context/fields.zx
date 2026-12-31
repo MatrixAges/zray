@@ -40,83 +40,34 @@ import {
 import type { AstState as Input, AstState as Output } from "../../tree"
 
 export default function (in: Input): Output {
-    const arena = path({
-        state: in.context,
-        path: [
-            std_name,
-            heap_name,
-            arena_type
-        ]
-    })
+    const arena = path({ state: in.context, path: [std_name, heap_name, arena_type] })
 
-    const state = path({
-        state: arena.state,
-        path: [state_name]
-    })
+    const state = path({ state: arena.state, path: [state_name] })
 
-    const env = path({
-        state: state.state,
-        path: [
-            api_name,
-            env_type
-        ]
-    })
+    const env = path({ state: state.state, path: [api_name, env_type] })
 
-    const count = primitive({
-        state: env.state,
-        value: P.Usize
-    })
+    const count = primitive({ state: env.state, value: P.Usize })
+    const flag = primitive({ state: count.state, value: P.Bool })
 
-    const flag = primitive({
-        state: count.state,
-        value: P.Bool
-    })
+    const task = path({ state: flag.state, path: [task_name] })
 
-    const task = path({
-        state: flag.state,
-        path: [task_name]
-    })
-
-    const pointed = pointer({
-        state: task.state,
-        value: task.id
-    })
+    const pointed = pointer({ state: task.state, value: task.id })
 
     const nullable = optional({
-        state: {
-            ...in,
-            context: pointed.state
-        },
+        state: { ...in, context: pointed.state },
         value: pointed.id
     })
 
     const missing = undefinedValue(nullable.state.context)
 
-    const one = integer({
-        state: missing.state,
-        value: 1
-    })
-
-    const no = boolean({
-        state: one.state,
-        value: false
-    })
+    const one = integer({ state: missing.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
 
     const nil = nullValue(no.state)
 
-    const cache = path({
-        state: nil.state,
-        path: [
-            api_name,
-            cache_type
-        ]
-    })
+    const cache = path({ state: nil.state, path: [api_name, cache_type] })
 
-    const empty_object = object({
-        state: cache.state,
-        first: 0,
-        count: 0
-    })
+    const empty_object = object({ state: cache.state, first: 0, count: 0 })
 
     const names = [
         arena_name,
@@ -163,13 +114,7 @@ export default function (in: Input): Output {
         nil.id
     ]
 
-    return loop({
-        state: {
-            ...nullable.state,
-            context: empty_object.state
-        },
-        index: 0
-    }, {
+    return loop({ state: { ...nullable.state, context: empty_object.state }, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const members = append({
@@ -185,9 +130,7 @@ export default function (in: Input): Output {
                 members,
                 declarations.tags: current.state.declarations.tags.push(D.Field).value,
                 declarations.offsets: current.state.declarations.offsets.push(
-                    integers.narrow(
-                        current.index
-                    )
+                    integers.narrow(current.index)
                 ).value
             }
             current.index += 1

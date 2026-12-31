@@ -1,0 +1,17 @@
+import has from "./has"
+
+import type { SparseSet } from "./model"
+
+export default function add(mut ss: SparseSet, value: u32): bool {
+    if (value >= ss.capacity || has(ss, value)) {
+        return false
+    }
+
+    const slot = ss.count
+
+    ss.dense[slot] = value
+    ss.sparse[value] = slot
+    ss.count += 1
+
+    return true
+}

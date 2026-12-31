@@ -1,0 +1,214 @@
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
+
+import exclusiveMutOrigin from "./exclusive_mut_origin"
+import { OriginQuery } from "./exclusive_mut_origin"
+import hoistableCow from "./hoistable_cow"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { ProgramEnv } from "@/analysis/lower_state"
+import type { Graph } from "./exclusive_mut_birth_step"
+import type { ParamWork, SiteReq } from "./exclusive_mut_origin"
+import type { BodyMemo } from "./mut_memo"
+
+export type { ParamWork, SiteReq } from "./exclusive_mut_origin"
+
+export type Input = {
+    env: ProgramEnv,
+    table: Expressions,
+    sym: u32,
+    field_path: u32[]
+}
+
+export type Output = bool
+
+export default function exclusiveMutParam(mut memo: BodyMemo, req: Input): Output {
+    const { env, table, sym, field_path } = req
+
+    if (env.extra.is_empty || field_path.length > 3) {
+        return false
+    }
+
+    const ex = env.extra[0]
+    const ok_env = ex.active_function.is_not_null && ex.active_control.is_not_null
+    const ok_fns = ex.functions.is_not_null && ex.internal_functions.is_not_null
+    const ok_idx = env.caller_index.is_not_null && env.caller_index.single_target.is_null
+    const ready0 = ok_env && ok_fns && ok_idx
+
+    if (!ready0) {
+        return false
+    }
+
+    const fn_id = ex.active_function
+    const ctrl0 = ex.active_control
+    const fns = ex.functions
+    const c_idx = env.caller_index
+    const internal = ex.internal_functions
+
+    const pq = OriginQuery.ParamOf({ fns, body: [table, ctrl0], who: [fn_id, sym] })
+    const p0 = exclusiveMutOrigin(mut memo, pq).param
+
+    if (p0.is_null) {
+        return false
+    }
+
+    if (!hoistableCow(mut memo, {
+        table,
+        sym,
+        field_path,
+        control: ctrl0,
+        functions: fns,
+        owner: fn_id,
+        allow_single_write: true,
+        ignore_capture: true
+    })) {
+        return false
+    }
+
+    const start: ParamWork = { fn_id, param: p0, path: copy(field_path) }
+    const init_visited: ParamWork[] = [{ fn_id, param: p0, path: copy(field_path) }]
+    const entry: [Expressions?, Control?] = [ex.entry_expressions, ex.entry_control]
+    const g: Graph = [fns, entry]
+    const init_st = { work: [start], visited: init_visited, ok: true }
+
+    const done = loop({ st: init_st, memo }, {
+        while: s => s.st.ok && s.st.work.is_not_empty,
+        next: s => {
+            const [rest_w, w] = s.st.work.pop()
+
+            s.st.work = rest_w
+
+            if (w.is_null) {
+                s.st.ok = false
+            } else {
+                const wi: u64 = w.fn_id
+                const ext = fns.externals
+                const ok_fn = wi < internal.length && internal[wi] && wi < ext.length
+                const ec = c_idx.entry_calls
+                const ok_ci = wi < ec.length && wi + 1 < c_idx.offsets.length
+                const has_entry = ok_ci && ec[wi]
+                const es: u64 = ok_ci ? c_idx.offsets[wi] : 0
+                const ee: u64 = ok_ci ? c_idx.offsets[wi + 1] : 0
+                const need_entry = has_entry && entry.value.is_null
+                const has_caller = has_entry || es < ee
+                const live = ok_fn && ok_ci && ext[wi].is_null
+                const ready = live && has_caller && !need_entry
+                const empty_w: ParamWork[] = []
+                const sr = match {
+                    ready => checkSite(mut s.memo, [g, w, w.fn_id]),
+                    _ => [false, 0, empty_w]
+                }
+                const er = match {
+                    !ready || !sr.first => [false, 0, empty_w],
+                    has_entry => checkSite(mut s.memo, [g, w, null]),
+                    _ => [true, 1, empty_w]
+                }
+
+                if (!er.first || er.second.is_zero) {
+                    s.st.ok = false
+                } else {
+                    const c_st = { work: s.st.work, visited: s.st.visited, q: sr.third }
+                    const c_run = { ci: es, ok: sr.first }
+                    const res = loop({ run: c_run, st: c_st, memo: s.memo }, {
+                        while: c => c.run.ok && (c.run.ci < ee || c.st.q.is_not_empty),
+                        next: c => {
+                            if (c.st.q.is_not_empty) {
+                                const [rest_q, it] = c.st.q.pop()
+
+                                c.st.q = rest_q
+
+                                if (it.is_null) {
+                                    c.run.ok = false
+                                } else if (!hasSeen(c.st.visited, it)) {
+                                    if (c.st.visited.length >= 32) {
+                                        c.run.ok = false
+                                    } else {
+                                        const dup = { ...it, path: copy(it.path) }
+
+                                        c.st.visited = c.st.visited.push(dup).value
+                                        c.st.work = c.st.work.push(it).value
+                                    }
+                                }
+                            } else {
+                                const ci_fn = c_idx.callers[c.run.ci]
+                                const cr = checkSite(mut c.memo, [g, w, ci_fn])
+
+                                c.run.ok = cr.first
+                                c.st.q = cr.third
+                                c.run.ci += 1
+                            }
+                        },
+                        return: c => c
+                    })
+
+                    s.st = { work: res.st.work, visited: res.st.visited, ok: res.run.ok }
+                    s.memo = res.memo
+                }
+            }
+        },
+        return: s => s
+    })
+
+    memo = done.memo
+
+    return done.st.ok
+}
+
+function hasSeen(visited: ParamWork[], item: ParamWork): bool {
+    return visited.some(v => {
+        const eq = cowCall(CowQuery.SamePath({ a: v.path, b: item.path })).same
+
+        return v.fn_id == item.fn_id && v.param == item.param && eq
+    })
+}
+
+function checkSite(mut memo: BodyMemo, req: SiteReq): [bool, u64, ParamWork[]] {
+    const [g, w, cfn] = req
+    const [fns, entry] = g
+
+    const t: Expressions? = cfn.is_not_null ? fns.expressions[cfn] : entry.value
+    const empty: ParamWork[] = []
+
+    if (t.is_null) {
+        return [false, 0, empty]
+    }
+
+    const tk = t.kinds
+    const ex = t.extra
+    const n = tk.length
+    const wid = w.fn_id
+    const init_st: [bool, [u64, ParamWork[]]] = [true, [0, empty]]
+
+    const res = loop({ row: 0, st: init_st, memo }, {
+        while: s => s.st.value && s.row < n,
+        next: s => {
+            const f: u64 = t.lhs[s.row]
+            const k = tk[s.row]
+            const is_c = k == Kind.Call && f + 1 < ex.length && ex[f] == wid
+
+            if (is_c) {
+                const cq = OriginQuery.CheckCall({
+                    site: [g, w, cfn],
+                    carg: ex[f + 1]
+                })
+                const orig = exclusiveMutOrigin(mut s.memo, cq)
+                const nw = orig.next_work
+                const next_q = match {
+                    nw.is_not_null => s.st.part.part.push(nw).value,
+                    _ => s.st.part.part
+                }
+
+                s.st = [orig.ok, [s.st.part.value + 1, next_q]]
+            }
+
+            s.row += 1
+        },
+        return: s => s
+    })
+
+    memo = res.memo
+
+    return [res.st.value, res.st.part.value, res.st.part.part]
+}

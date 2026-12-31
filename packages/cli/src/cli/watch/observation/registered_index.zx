@@ -7,10 +7,7 @@ import type { Path as Input } from "./registry"
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const index = get({
-        index: in.observation_index,
-        key: in.path.bytes
-    })
+    const index = get({ index: in.observation_index, key: in.path.bytes })
 
     return index.is_null ? null : index
 }

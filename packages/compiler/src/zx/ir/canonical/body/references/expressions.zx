@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const expression_count = expressions.kinds.length
     const symbol_count = symbols.names.length
 
-    return loop({
-        row: 0,
-        valid: true
-    }, {
+    return loop({ row: 0, valid: true }, {
         while: state => state.valid && state.row < expression_count,
         next: state => {
             const kind = expressions.kinds[state.row]
@@ -37,6 +34,8 @@ export default function (in: Input): Output {
                 ExpressionKind.TupleField => first < expression_count,
                 ExpressionKind.Index => first < expression_count,
                 ExpressionKind.Unary => first < expression_count,
+                ExpressionKind.MutRef => first < expression_count,
+                ExpressionKind.MutWrite => first < expression_count,
                 _ => true
             }
 
@@ -44,8 +43,12 @@ export default function (in: Input): Output {
                 ExpressionKind.Index => count < expression_count,
                 ExpressionKind.Conditional => count < expression_count,
                 ExpressionKind.ListUpdate => count < expression_count,
+                ExpressionKind.MutWrite => count < expression_count,
                 ExpressionKind.UnionValue =>
-                    count < expression_count || expressions.rhs[state.row] == none_id,
+                    (
+                        - count < expression_count
+                        - or expressions.rhs[state.row] == none_id
+                    ),
                 _ => true
             }
 
@@ -55,32 +58,23 @@ export default function (in: Input): Output {
                 ExpressionKind.Object => expressions.extra[first],
                 _ => 0
             }
-            const width = segmentWidth({
-                kind,
-                count,
-                evaluation
-            })
+            const width = segmentWidth({ kind, count, evaluation })
 
             if (state.valid && width.is_not_null) {
-                state.valid = loop({
-                    index: 0,
-                    valid: true
-                }, {
+                state.valid = loop({ index: 0, valid: true }, {
                     while: cell => cell.valid && cell.index < width,
                     next: cell => {
                         const value = expressions.extra[first + cell.index]
                         const id: u64 = value
 
-                        const role = segmentRole({
-                            kind,
-                            count,
-                            index: cell.index
-                        })
+                        const role = segmentRole({ kind, count, index: cell.index })
 
                         cell.valid = match role {
                             Role.Expression => id < expression_count,
-                            Role.OptionalExpression => value == none_id ||
-                                id < expression_count,
+                            Role.OptionalExpression => (
+                                - value == none_id
+                                - or id < expression_count
+                            ),
                             Role.Symbol => id < symbol_count,
                             Role.OptionalSymbol => value == none_id || id < symbol_count,
                             _ => true

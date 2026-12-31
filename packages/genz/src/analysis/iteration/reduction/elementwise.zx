@@ -1,0 +1,140 @@
+import {
+    type_id_u8,
+    type_id_u16,
+    type_id_u32,
+    type_id_u64,
+    type_id_i32,
+    type_id_i64
+} from "core/const"
+import binary from "core/expression_table/decode/binary_operator"
+import { BinaryOperator as Op, ExpressionKind as E } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import source from "../../bounds/source"
+import { Kind } from "./slice_index"
+import readSliceIndex from "./slice_index"
+import stateMember from "./state_member"
+
+import type { Check, Match } from "./slice_index"
+
+export type Input = { check: Check, id: u32, field: u32 }
+
+export type Output = Match?
+
+export default function (in: Input): Output {
+    const { check, id, field } = in
+    const { expressions, types, aliases, proven_bounds, bound, parameter } = check
+
+    const scope = { expressions, aliases, parameter }
+    const update_row: u64 = id
+    const target = expressions.rhs[update_row]
+    const dst_list_type = expressions.types[target]
+
+    if (
+        - !stateMember({ scope, value: target, field })
+        - or types.kinds[dst_list_type] != kind_list
+    ) {
+        return null
+    }
+
+    const elem_type = types.first[dst_list_type]
+
+    const scalar_ok = match elem_type {
+        type_id_u8 => true,
+        type_id_u16 => true,
+        type_id_u32 => true,
+        type_id_u64 => true,
+        type_id_i32 => true,
+        type_id_i64 => true,
+        _ => false
+    }
+
+    const update_proven = update_row < proven_bounds.length && proven_bounds[update_row]
+
+    if (!scalar_ok || !update_proven) {
+        return null
+    }
+
+    const lhs_off: u64 = expressions.lhs[update_row]
+    const update_idx = expressions.extra[lhs_off]
+    const raw_val = expressions.extra[lhs_off + 1]
+
+    if (!stateMember({ scope, value: update_idx, field: bound.index })) {
+        return null
+    }
+
+    const val_expr = source({ expressions, aliases, id: raw_val }).value
+
+    if (raw_val != val_expr && expressions.kinds[raw_val] != E.Reference) {
+        return null
+    }
+
+    const val_ok = (
+        - expressions.kinds[val_expr] == E.Binary
+        - and expressions.types[val_expr] == elem_type
+    )
+
+    if (!val_ok) {
+        return null
+    }
+
+    const bin_op = binary(expressions.rhs[val_expr])
+
+    const op_ok = match bin_op {
+        Op.BitAnd => true,
+        Op.BitOr => true,
+        Op.BitXor => true,
+        Op.WrapAdd => true,
+        Op.WrapSub => true,
+        Op.WrapMul => true,
+        _ => false
+    }
+
+    if (!op_ok) {
+        return null
+    }
+
+    const bin_off: u64 = expressions.lhs[val_expr]
+
+    const read_a = readSliceIndex({
+        check,
+        id: expressions.extra[bin_off]
+    })
+
+    const read_b = readSliceIndex({
+        check,
+        id: expressions.extra[bin_off + 1]
+    })
+
+    if (read_a.is_null || read_b.is_null) {
+        return null
+    }
+
+    const types_ok = read_a.element == elem_type && read_b.element == elem_type
+    const non_state = read_a.slice.symbol != parameter && read_b.slice.symbol != parameter
+
+    if (!types_ok || !non_state) {
+        return null
+    }
+
+    if (!read_a.proven || !read_b.proven) {
+        return null
+    }
+
+    return {
+        kind: Kind.Elementwise,
+        field,
+        element: elem_type,
+        accumulator: elem_type,
+        checked: false,
+        element_op: bin_op,
+        dst_list_type,
+        op_expr: id,
+        val_expr,
+        cmp_expr: null,
+        cmp_flipped: false,
+        read_a: read_a.index_id,
+        read_b: read_b.index_id,
+        same_bound_slice: false
+    }
+}

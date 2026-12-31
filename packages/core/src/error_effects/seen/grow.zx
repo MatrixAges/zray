@@ -10,20 +10,13 @@ export default function (in: Input): Output {
     const capacity = in.is_empty ? initial_capacity : in.length * capacity_growth
     const slots: u64[] = []
 
-    const empty = loop({
-        slots,
-        capacity
-    }, {
+    const empty = loop({ slots, capacity }, {
         while: current => current.slots.length < current.capacity,
         next: current => { current.slots = current.slots.push(0).value },
         return: state => state.slots
     })
 
-    return loop({
-        previous: in,
-        slots: empty,
-        index: 0
-    }, {
+    return loop({ previous: in, slots: empty, index: 0 }, {
         while: current => current.index < current.previous.length,
         next: current => {
             const key = current.previous[current.index]

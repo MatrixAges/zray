@@ -11,9 +11,9 @@ import tagged from "./tagged"
 import tuple from "./tuple"
 import vector from "./vector"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Name } from "^analysis/semantic/resolving/source"
+import type { Prepared } from "^analyzer/model"
 import type { Outcome } from "./model"
 
 export type Input = {
@@ -30,21 +30,12 @@ export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.target]
 
     const type_row = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: type_id
     })
 
     if (type_row.kind == Kind.Object) {
-        return {
-            handled: false,
-            result: {
-                state: in.state,
-                value: 0
-            }
-        }
+        return { handled: false, result: { state: in.state, value: 0 } }
     }
 
     const is_null_prop = in.name.text == "is_null" || in.name.text == "is_not_null"

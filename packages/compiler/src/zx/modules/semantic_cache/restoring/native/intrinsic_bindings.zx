@@ -1,9 +1,9 @@
 import strings from "std:string"
 import memory from "memory"
 
-import { readPorts } from "@/zx/modules/binding"
+import { readPorts } from "^modules/binding"
 
-import type { Output as Binding } from "@/zx/modules/native/publication"
+import type { Output as Binding } from "^modules/native/publication"
 import type { Rows } from "./bindings"
 
 export type Input = {
@@ -18,19 +18,13 @@ export type Output = Binding[]
 export default function (in: Input): Output {
     const { imports, start, mapping } = in
 
-    const ports = imports.omit("name", "namespace")
+    const ports = imports.omit("name", "namespace", "mut_mask")
 
-    return loop({
-        index: start,
-        members: copy(in.existing)
-    }, {
+    return loop({ index: start, members: copy(in.existing) }, {
         while: state => state.index < imports.count,
         next: state => {
             const index = state.index
-            const port = readPorts({
-                source: ports,
-                row: index
-            })
+            const port = readPorts({ source: ports, row: index })
 
             if (port.intrinsic.is_not_null) {
                 const name = memory.readTextColumn(imports.name, index, false).or_empty

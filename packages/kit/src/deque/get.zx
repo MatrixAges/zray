@@ -1,0 +1,11 @@
+import type { Deque } from "./model"
+
+export default function get<T>(dq: Deque<T>, index: u64): T? {
+    if (index >= dq.count) {
+        return null
+    }
+
+    const mask = dq.items.length - 1
+
+    return dq.items[(dq.head + index) & mask]
+}

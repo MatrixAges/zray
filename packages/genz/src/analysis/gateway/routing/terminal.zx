@@ -1,26 +1,19 @@
 import { binary, field, integer } from "@/ast/context"
-import { branch, open } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
+import { branch, open } from "@ast/statements/builder"
 
 import { allowed, length_name, methods, wildcard } from "../dispatch"
 
 import type { Group, State as Output, State } from "../dispatch"
 
-export type Input = {
-    state: State,
-    route_index: u64,
-    next_off: u64
-}
+export type Input = { state: State, route_index: u64, next_off: u64 }
 
 export default function (in: Input): Output {
     const route = in.state.source.routes[in.route_index]
     const scope = open(in.state.statements)
 
     const initial: Group = {
-        state: {
-            ...in.state,
-            statements: scope.state
-        },
+        state: { ...in.state, statements: scope.state },
         index: in.route_index,
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets,
@@ -38,10 +31,7 @@ export default function (in: Input): Output {
         name: length_name.bytes
     })
 
-    const target_len = integer({
-        state: path_len.state,
-        value: in.next_off
-    })
+    const target_len = integer({ state: path_len.state, value: in.next_off })
 
     const exact = binary({
         state: target_len.state,

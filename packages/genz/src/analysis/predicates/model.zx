@@ -1,14 +1,18 @@
 import type { TransformKind } from "core/expression_table/kinds"
-import type { State as Context } from "../../ast/context"
+import type { State as Context, Variables } from "../../ast/context"
 import type { ModelColumns as Expressions } from "../../ast/expressions"
 import type { Columns as Forms } from "../../ast/expressions/forms/model"
 import type { Columns as Statements } from "../../ast/statements"
+import type { FilterFuseMode } from "../collections/filter_fusion"
 
 export type Input = {
     source: u32,
     label: u8[],
     callback: u32,
     kind: TransformKind,
+    fused_filter?: FilterFuseMode,
+    counter_name?: u8[],
+    capture_reference?: bool,
     capture: u8[],
     outer_count: u64,
     element_count: u64,
@@ -19,7 +23,10 @@ export type Input = {
 export type State = {
     source: Input,
     context: Context,
-    identity: bool,
+    is_count: bool,
+    stop_value: bool,
+    compare_value: bool,
+    complete_value: bool,
     loop_start: u32,
     decision_start: u32,
     outer_start: u32,
@@ -35,6 +42,7 @@ export type Output = {
     stop: Statements,
     decision: Statements,
     main: Statements,
+    variables?: Variables,
     root: u32,
     valid: bool
 }

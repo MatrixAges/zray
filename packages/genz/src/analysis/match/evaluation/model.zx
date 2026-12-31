@@ -1,13 +1,10 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 import type { BinaryExpressions } from "../../expressions/evaluate/state/model"
 import type { Expressions as Labels } from "../../selection/labels"
 import type { Plan } from "../model"
 
 export type Input = Plan.Pick("operations", "first", "second") & {
-    frame: Lowering,
-    writer: AstWriter,
     binary_expressions: BinaryExpressions,
     labels: Labels,
     types: Table,
@@ -15,29 +12,20 @@ export type Input = Plan.Pick("operations", "first", "second") & {
 }
 
 export type Cursor = Input & {
+    reference_base: u64,
     index: u64,
-    values: u32[]
+    values: u32[],
+    at_literal: bool
 }
+
+export type Step = { emit: EmitState, cursor: Cursor }
 
 export { Operation } from "../model"
 
-export type Children = {
-    left: u32,
-    right?: u32,
-    layout: bool
-}
+export type Children = { left: u32, right?: u32, layout: bool }
 
-export type Resolved = {
-    left: u32,
-    right?: u32
-}
+export type Resolved = { left: u32, right?: u32 }
 
-export type Progress = {
-    cursor: Cursor,
-    resolved: Resolved
-}
+export type Progress = { emit: EmitState, cursor: Cursor, resolved: Resolved }
 
-export type Outcome = {
-    cursor: Cursor,
-    children?: Children
-}
+export type Outcome = { emit: EmitState, cursor: Cursor, children?: Children }

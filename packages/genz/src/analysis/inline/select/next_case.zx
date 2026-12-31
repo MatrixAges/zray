@@ -22,14 +22,14 @@ export default function (in: Input): Output {
         found: count
     }, {
         while: current =>
-            current.found == current.count && current.position < current.count,
+            (
+                - current.found == current.count
+                - and current.position < current.count
+            ),
         next: current => {
-            if (
-                (
-                    current.control.case_values[current.first +
-                        current.position].is_not_null
-                ) == current.valued
-            ) {
+            const case_index = current.first + current.position
+
+            if (current.control.case_values[case_index].is_not_null == current.valued) {
                 current.found = current.position
             }
 

@@ -130,11 +130,7 @@ export default function (in: Input): Output {
         })
 
         if (!eq.state.valid) {
-            return {
-                state: eq.state,
-                value: 0,
-                safe: 0
-            }
+            return { state: eq.state, value: 0, safe: 0 }
         }
 
         const val = match op == BinaryOperator.NotEqual {
@@ -146,10 +142,7 @@ export default function (in: Input): Output {
                 extra: 0,
                 origin
             }),
-            _ => {
-                builder: eq.state.builder,
-                id: eq.node
-            }
+            _ => { builder: eq.state.builder, id: eq.node }
         }
 
         const safe = binary({
@@ -168,11 +161,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...eq.state,
-                builder: safe.builder,
-                values: next_values
-            },
+            state: { ...eq.state, builder: safe.builder, values: next_values },
             value: vid,
             safe: safe.id
         }
@@ -204,11 +193,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const info = scalarInfo({
-            types,
-            type_id: left_type,
-            allow_enum: true
-        })
+        const info = scalarInfo({ types, type_id: left_type, allow_enum: true })
 
         if (!info.valid || info.is_void) {
             return {

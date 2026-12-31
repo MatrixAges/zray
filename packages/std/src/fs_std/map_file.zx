@@ -1,0 +1,12 @@
+import encoding from "std:encoding"
+import sysIo from "std:sys/io"
+
+export type Input = string
+
+export type Output = string
+
+export default function mapFile(in: Input): Output {
+    const bytes = sysIo.mapFile(in)
+
+    return encoding.decodeUtf8(bytes)
+}

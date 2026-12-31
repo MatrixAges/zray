@@ -1,0 +1,34 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+import tryValue from "./try_value"
+
+import type { Context } from "./model"
+
+export default function checked(mut ctx: Context, value: u32): u32 {
+    if (ctx.source.capture.is_null) {
+        return tryValue(ctx, value)
+    }
+
+    const offset = ctx.expressions.catch_value_value.length
+    const id = exprHeader(ctx, ExpressionsKind.CatchValue, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    const capture = ctx.source.capture
+
+    ctx.expressions.catch_value_value =
+        ctx.expressions.catch_value_value.push(value).value
+
+    ctx.expressions.catch_value_capture =
+        ctx.expressions.catch_value_capture.push(capture.name).value
+
+    ctx.expressions.catch_value_label =
+        ctx.expressions.catch_value_label.push(capture.label).value
+
+    ctx.expressions.catch_value_result =
+        ctx.expressions.catch_value_result.push(capture.failure).value
+
+    return id
+}

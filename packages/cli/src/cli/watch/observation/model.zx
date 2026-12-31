@@ -21,34 +21,19 @@ export type {
     Timestamp
 } from "snapshot_host"
 
-export type Reuse = {
-    path: string,
-    previous: VersionRequest
-}
+export type Reuse = { path: string, previous: VersionRequest }
 
 export type ProbeResult = Probe & ObservationResult.Pick("after")
 
-export type ClassifyInput = {
-    path: string,
-    started?: Timestamp
-}
+export type ClassifyInput = { path: string, started?: Timestamp }
 
 export type Probe = ObservationResult.Pick("kind", "tag", "failure")
 
-export type Classification = Probe & {
-    unchanged: bool
-}
+export type Classification = Probe & { unchanged: bool }
 
-export type Update = {
-    row: u64,
-    verified?: FileVersion
-}
+export type Update = { row: u64, verified?: FileVersion }
 
-export type ScanResult = {
-    same: bool,
-    updates: Update[],
-    failure?: u32
-}
+export type ScanResult = { same: bool, updates: Update[], failure?: u32 }
 
 export type ScanInput = {
     rows: Observation[],
@@ -57,15 +42,9 @@ export type ScanInput = {
     reuse_versions: bool
 }
 
-export type ScanRows = ScanInput.Pick("rows", "reuse_versions") & {
-    started?: Timestamp
-}
+export type ScanRows = ScanInput.Pick("rows", "reuse_versions") & { started?: Timestamp }
 
-export type ReadInput = {
-    path: string,
-    directory_entries: bool,
-    started?: Timestamp
-}
+export type ReadInput = { path: string, directory_entries: bool, started?: Timestamp }
 
 export type AddInput = {
     registration: ObservationContext,
@@ -82,10 +61,7 @@ export type AdmissionInput = {
     preload?: bool
 }
 
-export type AdmissionDecision = {
-    admission: Admission,
-    publication?: Publication
-}
+export type AdmissionDecision = { admission: Admission, publication?: Publication }
 
 export type RecordInput = {
     bytes: u8[],
@@ -95,16 +71,9 @@ export type RecordInput = {
     prior?: Fact
 }
 
-export type AddReading = {
-    slot: Slot,
-    directory_entries: bool,
-    backend_input: bool
-}
+export type AddReading = { slot: Slot, directory_entries: bool, backend_input: bool }
 
-export type CompareReading = AddReading & {
-    current: Fact,
-    prior: Fact
-}
+export type CompareReading = AddReading & { current: Fact, prior: Fact }
 
 export enum Admission {
     Unchanged,
@@ -112,25 +81,12 @@ export enum Admission {
     Upgrade
 }
 
-export type ScanRow = ScanRows & ScanResult & {
-    index: u64
-}
+export type ScanRow = ScanRows & ScanResult & { index: u64 }
 
-export type CompareRow = {
-    cursor: ScanRow,
-    reading: Reading,
-    same: bool
-}
+export type CompareRow = { cursor: ScanRow, reading: Reading, same: bool }
 
-export type Captured = {
-    rows: Observation[],
-    consistent: bool
-}
+export type Captured = { rows: Observation[], consistent: bool }
 
-export type Verification = Captured & {
-    versioned: bool
-}
+export type Verification = Captured & { versioned: bool }
 
-export type ContentInput = ReadInput & {
-    directory: bool
-}
+export type ContentInput = ReadInput & { directory: bool }

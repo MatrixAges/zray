@@ -2,11 +2,7 @@ import readU32 from "core/column_view/u32"
 
 import type { ReadColumn } from "memory"
 
-export type Input = {
-    roots: bool[],
-    constants: ReadColumn,
-    override?: u32[]
-}
+export type Input = { roots: bool[], constants: ReadColumn, override?: u32[] }
 
 export type Output = bool[]?
 
@@ -15,19 +11,12 @@ export default function (in: Input): Output {
 
     const count = in.roots.length
 
-    return loop({
-        row: 0,
-        valid: true,
-        roots: in.roots
-    }, {
+    return loop({ row: 0, valid: true, roots: in.roots }, {
         while: state => state.valid && state.row < constants.count,
         next: state => {
             const id = match {
                 in.override.is_not_null => in.override[state.row],
-                _ => readU32({
-                    ...constants,
-                    row: state.row
-                })
+                _ => readU32({ ...constants, row: state.row })
             }
             const index: u64 = id
 

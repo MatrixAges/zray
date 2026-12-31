@@ -6,10 +6,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const source = in.source
 
-    const target = identifier({
-        state: in.context,
-        name: source.accumulator
-    })
+    const target = identifier({ state: in.context, name: source.accumulator })
 
     const update = assignment({
         table: in.update,
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: {
-            ...declared,
-            valid: declared.valid && update.valid
-        },
+        context: { ...declared, valid: declared.valid && update.valid },
         update: update.table,
         accumulator: target.id
     }

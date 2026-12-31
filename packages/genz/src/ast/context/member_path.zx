@@ -2,20 +2,10 @@ import field from "./field"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    target: u32,
-    path: string[]
-}
+export type Input = { state: State, target: u32, path: string[] }
 
 export default function (in: Input): Output {
-    return loop({
-        node: {
-            state: in.state,
-            id: in.target
-        },
-        index: 0
-    }, {
+    return loop({ node: { state: in.state, id: in.target }, index: 0 }, {
         while: current => current.node.state.valid && current.index < in.path.length,
         next: current => {
             current.node = field({

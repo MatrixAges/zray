@@ -4,11 +4,7 @@ import { free } from "./const"
 
 import type { Search as Output } from "./model"
 
-export type Input = {
-    metadata: u8[],
-    keys: u32[],
-    key: u32
-}
+export type Input = { metadata: u8[], keys: u32[], key: u32 }
 
 export default function (in: Input): Output {
     const capacity = in.metadata.length
@@ -42,10 +38,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            slot: state.slot,
-            found: state.found,
-            tag
-        })
+        return: state => ({ slot: state.slot, found: state.found, tag })
     })
 }

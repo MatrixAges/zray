@@ -1,19 +1,17 @@
-import { Role } from "@/rx/dependency_graph/reference/model"
-import { next } from "@/rx/dependency_graph/reference/tree"
+import prefix dep_ref from "@/rx/dependency_graph/reference"
+
+import { Role } from "@dep_ref/model"
+import { next } from "@dep_ref/tree"
 
 import { role_call, role_dependency, role_type_import } from "./const"
 import { Kind as DeliveryKind } from "./send"
 import deliver from "./xml"
 
-import type { Cursor } from "@/rx/dependency_graph/reference/tree"
+import type { Cursor } from "@dep_ref/tree"
 import type { Scan, Xml } from "./model"
 import type { ReferenceDelivery } from "./send"
 
-export type Input = {
-    scan: Scan,
-    xml: Xml,
-    cursor: Cursor
-}
+export type Input = { scan: Scan, xml: Xml, cursor: Cursor }
 
 export type Output = ReferenceDelivery[]
 
@@ -22,18 +20,11 @@ export default function (in: Input): Output {
 
     const deliveries: ReferenceDelivery[] = []
 
-    return loop({
-        pending: cursor.pending,
-        done: false,
-        deliveries
-    }, {
+    return loop({ pending: cursor.pending, done: false, deliveries }, {
         while: state => !state.done,
         next: state => {
             const step = next({
-                cursor: {
-                    ...cursor,
-                    pending: state.pending
-                },
+                cursor: { ...cursor, pending: state.pending },
                 graph_only: false,
                 skip: 0
             })
@@ -61,8 +52,10 @@ export default function (in: Input): Output {
                 })
 
                 state.deliveries = state.deliveries.push(delivery).value
-                state.done = delivery.kind == DeliveryKind.Diagnostic ||
-                    delivery.kind == DeliveryKind.MissingStore
+                state.done = (
+                    - delivery.kind == DeliveryKind.Diagnostic
+                    - or delivery.kind == DeliveryKind.MissingStore
+                )
             }
         },
         return: state => state.deliveries

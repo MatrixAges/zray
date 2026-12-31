@@ -2,44 +2,33 @@
     <Type from="workflow" as="Workflow" />
     <Type from="model" as="Projection" />
     <Type from="diagnostic" as="Diagnostic" />
-    <Type from="../fields/view" as="Fields" />
-    <Type from="../object_closure/action" as="Objects" />
+    <Type from="../fields" as="Fields" />
+    <Type from="../object_closure" as="Objects" />
 
     <Args in={Workflow.ApplyInput} out={Workflow.StepOutcome} />
 
     <If
-        on={$in.state.phase == Workflow.Phase.Application ||
-            $in.state.phase == Workflow.Phase.ApplicationUnify}
+        on={(
+            - $in.state.phase == Workflow.Phase.Application
+            - or $in.state.phase == Workflow.Phase.ApplicationUnify
+        )}
     >
         <If on={$in.state.projected.is_not_null}>
             <Call
                 fn="application/request"
-                in={[
-                    {
-                        ...$in.selection,
-                        final: $in.final
-                    },
-                    $in.state.projected
-                ]}
+                in={[{ ...$in.selection, final: $in.final }, $in.state.projected]}
             />
 
             <Call
                 module="application/advance"
-                in={{
-                    request: $ctx.request,
-                    state: $in.state,
-                    reply: $in.reply
-                }}
+                in={{ request: $ctx.request, state: $in.state, reply: $in.reply }}
             />
 
             <If on={$ctx.advance.done}>
                 <Call fn="open_state" in={$in.state.row + 1} />
 
                 <Return
-                    value={{
-                        done: false,
-                        state: $ctx.open_state
-                    }}
+                    value={{ done: false, state: $ctx.open_state }}
                 />
             </If>
 
@@ -54,8 +43,10 @@
     </If>
 
     <If
-        on={$in.selection.mode != Fields.Mode.Inferred &&
-            $in.selection.mode != Fields.Mode.Declared}
+        on={(
+            - $in.selection.mode != Fields.Mode.Inferred
+            - and $in.selection.mode != Fields.Mode.Declared
+        )}
     >
         <Call fn="diagnostic" in={Diagnostic.Issue.Source} />
 
@@ -104,10 +95,7 @@
 
     <Call
         fn="project_input"
-        in={{
-            ...$in.selection,
-            final: $in.final
-        }}
+        in={{ ...$in.selection, final: $in.final }}
     />
 
     <Call module="project" />
@@ -134,18 +122,14 @@
     </If>
 
     <If
-        on={$ctx.project.status == Projection.Status.Ready &&
-            ($ctx.project.count.is_not_zero || $in.final)}
+        on={(
+            - $ctx.project.status == Projection.Status.Ready
+            - and ($ctx.project.count.is_not_zero || $in.final)
+        )}
     >
         <Call
             fn="application/request"
-            in={[
-                {
-                    ...$in.selection,
-                    final: $in.final
-                },
-                $ctx.project
-            ]}
+            in={[{ ...$in.selection, final: $in.final }, $ctx.project]}
         />
 
         <Call
@@ -166,10 +150,7 @@
             <Call fn="open_state" in={$in.state.row + 1} />
 
             <Return
-                value={{
-                    done: false,
-                    state: $ctx.open_state
-                }}
+                value={{ done: false, state: $ctx.open_state }}
             />
         </If>
 
@@ -185,9 +166,6 @@
     <Call fn="open_state" in={$in.state.row + 1} />
 
     <Return
-        value={{
-            done: false,
-            state: $ctx.open_state
-        }}
+        value={{ done: false, state: $ctx.open_state }}
     />
 </Module>

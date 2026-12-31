@@ -1,7 +1,6 @@
 import initial from "../../local/initial"
 
 import type { Prepared } from "../../model"
-import type { Signature } from "../../signature/model"
 import type { Types } from "../../types/state/model"
 import type { PredicateInput } from "./model"
 
@@ -20,22 +19,13 @@ export default function (in: Input): Output {
             source.indexed.declarations: [],
             source.native: match {
                 native.is_null => null,
-                _ => {
-                    ...native,
-                    declarations: []
-                }
+                _ => { ...native, declarations: [] }
             },
-            resolved: {
-                names: [],
-                ids: []
-            },
+            resolved: { names: [], ids: [] },
             aliases: in.aliases,
             visiting: []
         },
-        cache: {
-            names: [],
-            ids: []
-        }
+        cache: { names: [], ids: [] }
     }
 
     const diagnostic = {
@@ -45,16 +35,8 @@ export default function (in: Input): Output {
         end: 0
     }
 
-    const signature: Signature = {
-        types,
-        span: in.contract.span,
-        input_type: in.input_type,
-        output_type: 0,
-        diagnostic
-    }
-
     const local = initial({
-        signature,
+        signature: { output_type: 0, context_type: null, mut_mask: 0 },
         stores: {
             paths: [],
             types: [],

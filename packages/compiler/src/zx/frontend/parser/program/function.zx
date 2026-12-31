@@ -1,4 +1,5 @@
 import { Keyword, Kind, Symbol } from "../../lexer"
+import { parseTypeParams } from "../declarations"
 import { default_function_message } from "./const"
 
 import type { Diagnostic, Span } from "../../lexer"
@@ -12,6 +13,9 @@ export type Output = {
     generator: bool,
     present: bool,
     name?: Span,
+    type_params: Span[],
+    default_type_param_first: u64,
+    default_type_param_count: u64,
     diagnostic: Diagnostic
 }
 
@@ -19,6 +23,7 @@ export default function (in: Input): Output {
     const declarations_stage = in.declarations
     const tokens = declarations_stage.prefix.prepared.lexical.lexed.tokens
     const index = in.privates.index
+    const base_type_params = in.privates.type_params
 
     const token = match {
         index < tokens.length => tokens[index],
@@ -65,6 +70,9 @@ export default function (in: Input): Output {
             generator: false,
             present: false,
             name: null,
+            type_params: base_type_params,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
             diagnostic
         }
     }
@@ -73,10 +81,14 @@ export default function (in: Input): Output {
         const has_c_extern = in.privates.private_functions.some(item => item.c_extern)
         const has_privates = in.privates.private_functions.is_not_empty && !has_c_extern
 
-        const no_type_exports =
-            declarations_stage.declarations.declarations.is_empty &&
-            declarations_stage.constants.is_empty &&
-            !declarations_stage.prefix.imports.imports.some(item => item.exported)
+        const has_reexport =
+            declarations_stage.prefix.imports.imports.some(item => item.exported)
+
+        const no_type_exports = (
+            - declarations_stage.declarations.declarations.is_empty
+            - and declarations_stage.constants.is_empty
+            - and !has_reexport
+        )
 
         const empty_types = !has_c_extern && no_type_exports
 
@@ -86,6 +98,9 @@ export default function (in: Input): Output {
             generator: false,
             present: false,
             name: null,
+            type_params: base_type_params,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
             diagnostic:
                 match {
                     has_privates => {
@@ -106,10 +121,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const exported_private =
-        token.word == Keyword.Export &&
-        index + 1 < tokens.length &&
-        tokens[index + 1].word == Keyword.Function
+    const exported_private = (
+        - token.word == Keyword.Export
+        - and index + 1 < tokens.length
+        - and tokens[index + 1].word == Keyword.Function
+    )
 
     if (exported_private) {
         return {
@@ -118,6 +134,9 @@ export default function (in: Input): Output {
             generator: false,
             present: false,
             name: null,
+            type_params: base_type_params,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
             diagnostic: {
                 code: "contract",
                 start: token.span.start,
@@ -135,11 +154,16 @@ export default function (in: Input): Output {
     }
 
     if (async_fn) {
-        const has_fn =
-            index + 3 < tokens.length && tokens[index + 3].word == Keyword.Function
+        const has_fn = (
+            - index + 3 < tokens.length
+            - and tokens[index + 3].word == Keyword.Function
+        )
 
-        const has_star =
-            has_fn && index + 4 < tokens.length && tokens[index + 4].symbol == Symbol.Star
+        const has_star = (
+            - has_fn
+            - and index + 4 < tokens.length
+            - and tokens[index + 4].symbol == Symbol.Star
+        )
 
         const end = match {
             has_star => tokens[index + 4].span.end,
@@ -158,6 +182,9 @@ export default function (in: Input): Output {
             generator: false,
             present: false,
             name: null,
+            type_params: base_type_params,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
             diagnostic: {
                 code: "contract",
                 start: tokens[index + 2].span.start,
@@ -180,6 +207,9 @@ export default function (in: Input): Output {
             generator: false,
             present: false,
             name: null,
+            type_params: base_type_params,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
             diagnostic: {
                 code: "contract",
                 start: token.span.start,
@@ -198,6 +228,9 @@ export default function (in: Input): Output {
             generator: false,
             present: false,
             name: null,
+            type_params: base_type_params,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
             diagnostic: {
                 code: "syntax",
                 start: function_token.span.start,
@@ -216,6 +249,9 @@ export default function (in: Input): Output {
             generator: false,
             present: false,
             name: null,
+            type_params: base_type_params,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
             diagnostic: {
                 code: "contract",
                 start: function_token.span.start,
@@ -230,12 +266,81 @@ export default function (in: Input): Output {
     const named = slot < tokens.length && tokens[slot].kind == Kind.Identifier
     const name: Span? = named ? tokens[slot].span : null
 
+    const generic_unnamed = (
+        - !named
+        - and slot < tokens.length
+        - and tokens[slot].symbol == Symbol.Less
+    )
+
+    if (generic_unnamed) {
+        return {
+            index: slot,
+            start: token.span.start,
+            generator: false,
+            present: false,
+            name: null,
+            type_params: base_type_params,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
+            diagnostic: {
+                code: "contract",
+                start: tokens[slot].span.start,
+                end: tokens[slot].span.end,
+                message: "generic default export function must have a name"
+            }
+        }
+    }
+
+    const generic_named = (
+        - named
+        - and slot + 1 < tokens.length
+        - and tokens[slot + 1].symbol == Symbol.Less
+    )
+
+    if (generic_named) {
+        const parsed = parseTypeParams({
+            source: declarations_stage.prefix.prepared.source,
+            tokens,
+            start: slot + 1,
+            type_params: base_type_params
+        })
+
+        if (parsed.diagnostic.message.is_not_empty) {
+            return {
+                index: parsed.index,
+                start: token.span.start,
+                generator: false,
+                present: false,
+                name,
+                type_params: parsed.type_params,
+                default_type_param_first: 0,
+                default_type_param_count: 0,
+                diagnostic: parsed.diagnostic
+            }
+        }
+
+        return {
+            index: parsed.index,
+            start: token.span.start,
+            generator: false,
+            present: true,
+            name,
+            type_params: parsed.type_params,
+            default_type_param_first: parsed.first,
+            default_type_param_count: parsed.count,
+            diagnostic
+        }
+    }
+
     return {
         index: named ? slot + 1 : slot,
         start: token.span.start,
         generator: false,
         present: true,
         name,
+        type_params: base_type_params,
+        default_type_param_first: 0,
+        default_type_param_count: 0,
         diagnostic
     }
 }

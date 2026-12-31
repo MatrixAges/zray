@@ -4,9 +4,7 @@ import contains from "./contains"
 
 import type { Candidates, Input as Request } from "./model"
 
-export type Input = Request.Pick("modules", "scopes", "fallback") & {
-    scope?: u64
-}
+export type Input = Request.Pick("modules", "scopes", "fallback") & { scope?: u64 }
 
 export type Output = Candidates
 
@@ -60,14 +58,12 @@ export default function (in: Input): Output {
             }
             const index = external ? current.index - first : current.index
             const name = memory.readListText(source.specifiers, current.scope, index)
-            const identity =
-                memory.readListOptionalText(source.identities, current.scope, index) ??
-                name
+            const identity = (
+                - memory.readListOptionalText(source.identities, current.scope, index)
+                - coalesce name
+            )
 
-            if (contains({
-                modules: current.modules,
-                identity
-            })) {
+            if (contains({ modules: current.modules, identity })) {
                 current.names = current.names.push(name).value
                 current.identities = current.identities.push(identity).value
             }
@@ -76,8 +72,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        names: result.names,
-        identities: result.identities
-    }
+    return { names: result.names, identities: result.identities }
 }

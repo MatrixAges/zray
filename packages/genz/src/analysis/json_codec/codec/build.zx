@@ -1,0 +1,136 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { isJsonValue } from "../scan"
+import emitDecodeEnum from "./decode_enum"
+import emitDecodeFixedArray from "./decode_fixed_array"
+import emitDecodeJsonValue from "./decode_json_value"
+import emitDecodeList from "./decode_list"
+import emitDecodeMap from "./decode_map"
+import emitDecodeOptional from "./decode_optional"
+import emitDecodeRoot from "./decode_root"
+import emitDecodeStruct from "./decode_struct"
+import emitDecodeTaggedUnion from "./decode_tagged_union"
+import emitDecodeTuple from "./decode_tuple"
+import emitEncodeRoot from "./encode_root"
+import emitEncodeType from "./encode_value"
+import emitTryDecodeRoot from "./try_decode_root"
+
+import type { ScanResult, State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, scan: ScanResult): void {
+    emitDecoders(mut s, syms, scan.decode_types)
+
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < scan.decode_roots.length,
+        next: cur => {
+            emitDecodeRoot(mut cur.st, syms, scan.decode_roots[cur.i])
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < scan.try_decode_roots.length,
+        next: cur => {
+            emitTryDecodeRoot(mut cur.st, syms, scan.try_decode_roots[cur.i])
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < scan.encode_types.length,
+        next: cur => {
+            emitEncodeType(mut cur.st, syms, {
+                type_id: scan.encode_types[cur.i],
+                pretty: false
+            })
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < scan.pretty_types.length,
+        next: cur => {
+            emitEncodeType(mut cur.st, syms, {
+                type_id: scan.pretty_types[cur.i],
+                pretty: true
+            })
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < scan.encode_roots.length,
+        next: cur => {
+            emitEncodeRoot(mut cur.st, syms, {
+                type_id: scan.encode_roots[cur.i],
+                pretty: false
+            })
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < scan.encode_pretty_roots.length,
+        next: cur => {
+            emitEncodeRoot(mut cur.st, syms, {
+                type_id: scan.encode_pretty_roots[cur.i],
+                pretty: true
+            })
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+}
+
+function emitDecoders(mut s: State, syms: Symbols, ids: u32[]): void {
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < ids.length,
+        next: cur => {
+            const tid = ids[cur.i]
+            const idx: u64 = tid
+            const in_bounds = idx < cur.st.source.types.kinds.length
+
+            if (in_bounds) {
+                const k = kind(cur.st.source.types.kinds[idx])
+                const is_jv = (
+                    - k == Kind.TaggedUnion
+                    - and isJsonValue({ types: cur.st.source.types, id: tid })
+                )
+
+                switch (k) {
+                    case Kind.Optional:
+                        emitDecodeOptional(mut cur.st, syms, tid)
+                    case Kind.List:
+                        emitDecodeList(mut cur.st, syms, tid)
+                    case Kind.FixedArray:
+                        emitDecodeFixedArray(mut cur.st, syms, tid)
+                    case Kind.Tuple:
+                        emitDecodeTuple(mut cur.st, syms, tid)
+                    case Kind.Object:
+                        emitDecodeStruct(mut cur.st, syms, tid)
+                    case Kind.Enumeration:
+                        emitDecodeEnum(mut cur.st, syms, tid)
+                    case Kind.TaggedUnion:
+                        if (is_jv) {
+                            emitDecodeJsonValue(mut cur.st, syms, tid)
+                        } else {
+                            emitDecodeTaggedUnion(mut cur.st, syms, tid)
+                        }
+                    case Kind.Map:
+                        emitDecodeMap(mut cur.st, syms, tid)
+                    default:
+                        cur.i = cur.i
+                }
+            }
+
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+}

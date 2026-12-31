@@ -1,21 +1,18 @@
+export type { PrivateParameter } from "../header/model"
+
 import type { Diagnostic, Span, Token } from "../../lexer"
 import type { BlockTree } from "../body"
 import type { Constant } from "../constants/model"
 import type { Declaration } from "../declarations"
 import type { ExprTree } from "../expressions/state"
-import type { Contract } from "../header/model"
-import type { Import } from "../imports"
+import type { Contract, PrivateParameter } from "../header/model"
+import type { Import, Prefix } from "../imports"
 import type { TypeTree } from "../types"
 
 export type Tables = {
     types: TypeTree
     expressions: ExprTree
     blocks: BlockTree
-}
-
-export type PrivateParameter = {
-    name: Span
-    value: u64
 }
 
 export type PrivateFunction = {
@@ -28,12 +25,15 @@ export type PrivateFunction = {
     generator: bool
     before_default: bool
     c_extern: bool
+    type_param_first: u64
+    type_param_count: u64
 }
 
 export type Program = Tables & {
     tokens: Token[]
     comments: Span[]
     imports: Import[]
+    prefixes: Prefix[]
     import_names: Span[]
     import_sources: Span[]
     declarations: Declaration[]
@@ -43,7 +43,13 @@ export type Program = Tables & {
     contracts: Contract[]
     private_functions: PrivateFunction[]
     private_parameters: PrivateParameter[]
-    has_store: bool
+    type_params: Span[]
+    default_type_param_first: u64
+    default_type_param_count: u64
+    default_parameters: PrivateParameter[]
+    default_return_type: u64
+    context_name?: Span
+    context_pattern?: u64
     generator: bool
     generator_return_type?: u64
     function_start: u64

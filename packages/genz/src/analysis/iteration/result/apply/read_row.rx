@@ -3,7 +3,7 @@
 
     <Args in={Flow.ReadCursor} out={Flow.ReadCursor} />
 
-    <Call fn="read_id" in={$in} />
+    <Call fn="read_id" in={$in.omit("emit", "pending")} />
 
     <Call
         module="project"
@@ -20,10 +20,7 @@
 
     <Call
         module="finish_read"
-        in={{
-            cursor: $in,
-            result: $ctx.project
-        }}
+        in={{ cursor: $in.omit("emit", "pending"), result: $ctx.project }}
     />
 
     <Return value={$ctx.finish_read} />

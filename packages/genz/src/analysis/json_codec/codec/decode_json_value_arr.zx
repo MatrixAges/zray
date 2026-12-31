@@ -1,0 +1,232 @@
+import {
+    address,
+    assignment,
+    binary,
+    breakLoop,
+    builtin,
+    call,
+    dereference,
+    errdefer,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    tryValue,
+    tuple
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import {
+    bindVar,
+    callId,
+    errBlock,
+    ifStmt,
+    methodCall,
+    stdPath,
+    stmtPos,
+    textLit,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import type { State, Symbols } from "../model"
+
+export default function (
+    mut s: State,
+    syms: Symbols,
+    spec: { jv_ty: u32, fn_name: string }
+): { start: u32, count: u32 } {
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const p_id = syms.p_id
+    const p_addr = address(s.rt.context, p_id)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const depth_next = binary(
+        s.rt.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const empty_slice = address(s.rt.context, tuple(s.rt.context, []))
+
+    const arr_list_ty = call(
+        s.rt.context,
+        stdPath(s.rt.context, ["ArrayList"]),
+        [spec.jv_ty],
+        false
+    )
+
+    const arr_id = identifier(s.rt.context, "j_arr".bytes)
+    const eof_err = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
+    const tok_err = errBlock(s.rt.context, "UnexpectedToken")
+    const arr_empty = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, at_deref, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    result(
+        s.rt.context,
+        builtin(
+            s.rt.context,
+            B.UnionInit,
+            [spec.jv_ty, textLit(s.rt.context, K.String, "Array"), empty_slice]
+        )
+    )
+
+    const arr_brk = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    breakLoop(s.rt.context)
+
+    const arr_lp = stmtPos(s.rt.context)
+
+    const arr_item = tryValue(
+        s.rt.context,
+        callId(s.rt.context, spec.fn_name, [
+            syms.alloc_id,
+            syms.bytes_id,
+            p_addr,
+            depth_next
+        ])
+    )
+
+    expressionStatement(
+        s.rt.context,
+        tryValue(s.rt.context, methodCall(
+            s.rt.context,
+            arr_id,
+            "append",
+            [syms.alloc_id, arr_item]
+        ))
+    )
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 93)
+        ),
+        yes_start: arr_brk,
+        yes_count: 2
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 44)
+        ),
+        yes_start: tok_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    const arr_lp_count = stmtPos(s.rt.context) - arr_lp
+    const arr_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            syms.depth_id,
+            integer(s.rt.context, 128)
+        ),
+        yes_start: depth_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 93)
+        ),
+        yes_start: arr_empty,
+        yes_count: 2
+    })
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_arr",
+            type_expr: arr_list_ty,
+            value: textLit(s.rt.context, K.EnumLiteral, "empty")
+        }
+    )
+
+    errdefer(s.rt.context, methodCall(
+        s.rt.context,
+        arr_id,
+        "deinit",
+        [syms.alloc_id]
+    ))
+
+    whileStmt(
+        s.rt.context,
+        { condition: syms.yes, body_start: arr_lp, body_count: arr_lp_count }
+    )
+
+    assignment(s.rt.context, at_deref, p_id)
+
+    result(s.rt.context, builtin(s.rt.context, B.UnionInit, [
+        spec.jv_ty,
+        textLit(s.rt.context, K.String, "Array"),
+        tryValue(s.rt.context, methodCall(
+            s.rt.context,
+            arr_id,
+            "toOwnedSlice",
+            [syms.alloc_id]
+        ))
+    ]))
+
+    return { start: arr_start, count: stmtPos(s.rt.context) - arr_start }
+}

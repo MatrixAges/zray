@@ -60,11 +60,7 @@ export default function (in: Input): Output {
         }, base_state)
 
         if (!armed.valid) {
-            return {
-                state: armed.state,
-                local: in.local,
-                next: StepNext.Done(false)
-            }
+            return { state: armed.state, local: in.local, next: StepNext.Done(false) }
         }
 
         return visit({
@@ -85,11 +81,7 @@ export default function (in: Input): Output {
         }
 
         if (fallback.is_null) {
-            return {
-                state: base_state,
-                local: in.local,
-                next: StepNext.Done(true)
-            }
+            return { state: base_state, local: in.local, next: StepNext.Done(true) }
         }
 
         return visit({

@@ -1,7 +1,7 @@
 import encoding from "std:encoding"
 import readU64 from "core/column_view/u64"
 
-import { ImportKind } from "@/zx/frontend/parser/imports"
+import { ImportKind } from "@frontend/parser/imports"
 
 import type { ReadColumn } from "memory"
 import type {
@@ -37,16 +37,13 @@ export default function (in: Input): Output {
         while: s => s.idx < in.scanned.imports.length,
         next: s => {
             const imp = in.scanned.imports[s.idx]
-            const is_type =
-                imp.kind == ImportKind.TypeOnly ||
-                imp.kind == ImportKind.Enumeration
+            const is_type = (
+                - imp.kind == ImportKind.TypeOnly
+                - or imp.kind == ImportKind.Enumeration
+            )
 
             if (is_type) {
-                const edge_row = findEdge(
-                    in.edge_offsets,
-                    in.edge_count,
-                    imp.span.start
-                )
+                const edge_row = findEdge(in.edge_offsets, in.edge_count, imp.span.start)
 
                 if (edge_row.is_not_null) {
                     const slot_first = s.src_names.length
@@ -98,18 +95,10 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    return {
-        deps: res.deps,
-        src_names: res.src_names,
-        dst_names: res.dst_names
-    }
+    return { deps: res.deps, src_names: res.src_names, dst_names: res.dst_names }
 }
 
-function findEdge(
-    edge_offsets: ReadColumn,
-    edge_count: u64,
-    offset: u64
-): u64? {
+function findEdge(edge_offsets: ReadColumn, edge_count: u64, offset: u64): u64? {
     const found: u64? = null
 
     return loop({ row: 0, found }, {

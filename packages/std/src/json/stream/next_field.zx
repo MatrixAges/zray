@@ -1,0 +1,95 @@
+import encoding from "std:encoding"
+import simd from "std:simd"
+
+import streamReadString from "./read_string"
+import skipWsPos from "./skip_ws_pos"
+import stringHits8 from "./string_hits8"
+
+import type { StreamCursor, StreamField } from "./model"
+
+export default function streamNextField(
+    raw: u8[],
+    mut cur: StreamCursor,
+    started: bool
+): StreamField {
+    if (started) {
+        const pos = cur.pos
+        const compact = pos < raw.length && raw[pos] > ' '
+        const at = compact ? pos : skipWsPos(raw, pos)
+
+        if (at >= raw.length) {
+            cur.pos = at
+
+            throw error.UnexpectedEndOfInput
+        }
+
+        const separator = raw[at]
+
+        if (separator == '}') {
+            cur.pos = at + 1
+
+            return { found: false, key: "" }
+        }
+
+        if (separator != ',') {
+            cur.pos = at
+
+            throw error.UnexpectedToken
+        }
+
+        cur.pos = at + 1
+    }
+
+    const pos = cur.pos
+    const quoted = pos < raw.length && raw[pos] == '"'
+
+    if (quoted && pos + 11 <= raw.length) {
+        const start = pos + 1
+        const hits = stringHits8(simd.loadU64Le(raw, start))
+
+        if (hits.is_not_zero) {
+            const end = start + ((hits.trailing_zeros >> 3) & 7)
+            const compact = raw[end] == '"' && raw[end + 1] == ':'
+
+            if (compact && raw[end + 2] > ' ') {
+                cur.pos = end + 2
+
+                return {
+                    found: true,
+                    key: encoding.trustValidatedUtf8Slice(raw.slice(start, end))
+                }
+            }
+        }
+    }
+
+    const key = streamReadString(raw, mut cur)
+    const after_key = cur.pos
+    const immediate = after_key < raw.length && raw[after_key] == ':'
+    const colon = immediate ? after_key : skipWsPos(raw, after_key)
+
+    if (!immediate) {
+        if (colon >= raw.length) {
+            cur.pos = colon
+
+            throw error.UnexpectedEndOfInput
+        }
+
+        if (raw[colon] != ':') {
+            cur.pos = colon
+
+            throw error.UnexpectedToken
+        }
+    }
+
+    const next = colon + 1
+    const compact = next < raw.length && raw[next] > ' '
+    const value = compact ? next : skipWsPos(raw, next)
+
+    cur.pos = value
+
+    if (value >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return { found: true, key }
+}

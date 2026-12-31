@@ -1,0 +1,34 @@
+import { max_u32 } from "core/const"
+import { kind_list, kind_scalar, scalar_u8 } from "core/type_table/const"
+
+import { reaches } from "@/analysis/types/reachability"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = { types: Table, ret_type: u32, root_list_type: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { types, ret_type, root_list_type } = in
+
+    const ru: u64 = root_list_type
+    const r_list = ru < types.kinds.length && types.kinds[ru] == kind_list
+    const r_elem: u64 = r_list ? types.first[ru] : max_u32
+
+    const r_u8 = (
+        - r_elem < types.kinds.length
+        - and types.kinds[r_elem] == kind_scalar
+        - and types.first[r_elem] == scalar_u8
+    )
+
+    const aligned_elem: u32? = r_list ? types.first[ru] : null
+
+    return reaches({
+        types,
+        root: ret_type,
+        target: root_list_type,
+        match_u8_string: r_u8,
+        match_aligned_elem: aligned_elem
+    })
+}

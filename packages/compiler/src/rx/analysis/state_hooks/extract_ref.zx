@@ -1,12 +1,12 @@
 import encoding from "std:encoding"
 
-import { PatternKind } from "@/zx/frontend/parser/body"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
-import { TypeKind } from "@/zx/frontend/parser/types"
+import { PatternKind } from "@frontend/parser/body"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { TypeKind } from "@frontend/parser/types"
 
-import type { Statement } from "@/zx/frontend/parser/body"
-import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Statement } from "@frontend/parser/body"
+import type { ExprNode } from "@frontend/parser/expressions/state"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { DiagnosticOut } from "./model"
 import type { LocalRefHook, RefHook, RefImportMeta } from "./ref_model"
 
@@ -120,9 +120,11 @@ export default function (in: Input): Output {
             }
         }
 
-        const is_object_pat =
-            in.stmt.second.is_not_zero &&
-            in.program.blocks.names[in.stmt.second - 1].kind == PatternKind.Object
+        const is_object_pat = match in.stmt.second.is_not_zero {
+            true => in.program.blocks.names[in.stmt.second - 1].kind ==
+                PatternKind.Object,
+            _ => false
+        }
 
         if (!is_object_pat) {
             return {
@@ -158,39 +160,23 @@ export default function (in: Input): Output {
         encoding.sliceBytes(in.source, in.stmt.name.start, in.stmt.name.end)
 
     return {
-        hook: {
-            used_ref_slot: ensured.slot,
-            value_name,
-            stmt_idx: in.stmt_idx
-        },
+        hook: { used_ref_slot: ensured.slot, value_name, stmt_idx: in.stmt_idx },
         local_hook: no_local,
         used_refs: ensured.used_refs,
         diagnostic: null
     }
 }
 
-function ensureUsedRef(
-    used_refs: u64[],
-    ref_idx: u64
-): {
-    used_refs: u64[],
-    slot: u64
-} {
+function ensureUsedRef(used_refs: u64[], ref_idx: u64): { used_refs: u64[], slot: u64 } {
     const found = used_refs.findIndex(idx => idx == ref_idx)
 
     if (found.is_not_null) {
-        return {
-            used_refs: copy(used_refs),
-            slot: found
-        }
+        return { used_refs: copy(used_refs), slot: found }
     }
 
     const slot = used_refs.length
 
-    return {
-        used_refs: copy(used_refs).push(ref_idx).value,
-        slot
-    }
+    return { used_refs: copy(used_refs).push(ref_idx).value, slot }
 }
 
 function extractLocalRef(req: Input): Output {

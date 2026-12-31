@@ -1,42 +1,7 @@
-import bytes from "std:bytes"
-
-export type Input = string[]
-
-export type Output = string[]
-
-export default function (in: Input): Output {
-    if (in.length <= 1) {
-        return in
+export default function sortPaths(paths: string[]): string[] {
+    if (paths.length <= 1) {
+        return paths
     }
 
-    return loop({
-        i: 1,
-        items: in
-    }, {
-        while: s => s.i < s.items.length,
-        next: s => {
-            const key = s.items[s.i]
-            const key_bytes = key.bytes
-
-            const pos = loop({
-                j: s.i,
-                items: s.items
-            }, {
-                while: it =>
-                    it.j.is_positive &&
-                    bytes.lessThan(
-                        key_bytes,
-                        it.items[it.j - 1].bytes
-                    ),
-                next: it => {
-                    it.items = it.items.with(it.j, it.items[it.j - 1])
-                    it.j -= 1
-                }
-            })
-
-            s.items = pos.items.with(pos.j, key)
-            s.i += 1
-        },
-        return: s => s.items
-    })
+    return copy(paths).sort().value
 }

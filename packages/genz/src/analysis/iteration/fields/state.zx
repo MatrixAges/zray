@@ -40,20 +40,27 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Conditional) {
         const lhs_base: u64 = in.input.expressions.lhs[in.index]
 
-        return in.states[in.input.expressions.extra[lhs_base]] &&
-            in.states[in.input.expressions.extra[lhs_base + 1]]
+        return (
+            - in.states[in.input.expressions.extra[lhs_base]]
+            - and in.states[in.input.expressions.extra[lhs_base + 1]]
+        )
     }
 
     if (kind == ExpressionKind.Match) {
         const lhs_base: u64 = in.input.expressions.lhs[in.index]
         const rhs_count: u64 = in.input.expressions.rhs[in.index]
 
-        return in.states[in.input.expressions.extra[lhs_base + 1]] && all({
-            safe: in.states,
-            values: in.input.expressions.extra,
-            first: lhs_base + 2 + rhs_count,
-            count: in.input.expressions.rhs[in.index]
-        })
+        const cond_ok = in.states[in.input.expressions.extra[lhs_base + 1]]
+
+        return match cond_ok {
+            true => all({
+                safe: in.states,
+                values: in.input.expressions.extra,
+                first: lhs_base + 2 + rhs_count,
+                count: in.input.expressions.rhs[in.index]
+            }),
+            _ => false
+        }
     }
 
     if (kind == ExpressionKind.UnionMatch) {
@@ -63,12 +70,15 @@ export default function (in: Input): Output {
 
         const base = fallback.is_null || in.states[fallback]
 
-        return base && all({
-            safe: in.states,
-            values: in.input.expressions.extra,
-            first: lhs_base + 2 + 2 * rhs_count,
-            count: in.input.expressions.rhs[in.index]
-        })
+        return match base {
+            true => all({
+                safe: in.states,
+                values: in.input.expressions.extra,
+                first: lhs_base + 2 + 2 * rhs_count,
+                count: in.input.expressions.rhs[in.index]
+            }),
+            _ => false
+        }
     }
 
     if (kind != ExpressionKind.Object) {

@@ -1,0 +1,308 @@
+import process from "std:process"
+import time from "std:time"
+
+import dispatchExt from "./dispatch_ext"
+import allocChurnMixed from "./rows/alloc_churn_mixed"
+import astEnumFold from "./rows/ast_enum_fold"
+import buildAst from "./rows/build_ast"
+import buildForestData from "./rows/build_forest"
+import runForestLru from "./rows/forest_lru"
+import genMapKeys from "./rows/gen_map_keys"
+import genWords from "./rows/gen_words"
+import hashmap from "./rows/hashmap"
+import heapsort from "./rows/heapsort"
+import mapStrInsert from "./rows/map_str_insert"
+import particles from "./rows/particles"
+import strJoin from "./rows/str_join"
+import vecIndexWrite from "./rows/vec_index_write"
+import vecPushPop from "./rows/vec_push_pop"
+import vecSumI64 from "./rows/vec_sum"
+
+export type Input = void
+
+export type Output = void
+
+export default function (in: Input): Output {
+    const argv = process.argv()
+
+    if (argv.length < 2) {
+        throw error.MissingRowName
+    }
+
+    const name = argv[1]
+
+    if (name == "vec_sum_i64") {
+        const words = genWords(4000000)
+        const n0: u64 = 4000000 + (time.monotonicNs() >> 63)
+        const w = vecSumI64({ words, n: n0 })
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const rn: u64 = 4000000 + (t0 >> 63)
+                const ck = vecSumI64({ words, n: rn })
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "vec_index_write") {
+        const w = vecIndexWrite(4000000)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = vecIndexWrite(4000000)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "vec_push_pop") {
+        const w = vecPushPop(4000000)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = vecPushPop(4000000)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "heapsort") {
+        const w = heapsort(1048576)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = heapsort(1048576)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "particles") {
+        const w = particles({ n: 4096, steps: 20000 })
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = particles({ n: 4096, steps: 20000 })
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "hashmap") {
+        const w = hashmap(262144)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = hashmap(262144)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "ast_enum_fold") {
+        const forest = buildAst({ n_trees: 1000, tree_size: 100 })
+        const w = astEnumFold(forest)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = astEnumFold(forest)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "map_str_insert") {
+        const keys = genMapKeys(100000)
+        const w = mapStrInsert(keys)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = mapStrInsert(keys)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "str_join") {
+        const w = strJoin(200000)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = strJoin(200000)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "alloc_churn_mixed") {
+        const w = allocChurnMixed(200000)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = allocChurnMixed(200000)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    if (name == "forest_lru_64x64") {
+        const fd = buildForestData()
+        const w = runForestLru(fd)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = runForestLru(fd)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow(name, res.ck, res.times))
+
+        return
+    }
+
+    const ext_line = dispatchExt(name)
+
+    if (ext_line.is_not_null) {
+        process.writeStdoutText(ext_line)
+
+        return
+    }
+
+    throw error.UnknownRow
+}
+
+function formatRow(name: string, ck: u64, times: u64[]): string {
+    const sorted = copy(times).sort().value
+
+    return `ROW ${name} ${ck} ${sorted[2]} ${sorted[0]}\n`
+}

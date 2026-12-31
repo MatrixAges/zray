@@ -1,0 +1,38 @@
+export default function insertBounded(
+    hits: { node: u32, orig: u32, dist_sq: f64 }[],
+    entry: { node: u32, orig: u32, dist_sq: f64 },
+    k: u64
+): { node: u32, orig: u32, dist_sq: f64 }[] {
+    if (hits.length == k) {
+        const tail = hits[k - 1]
+
+        if (!isEarlier(entry, tail)) {
+            return hits
+        }
+    }
+
+    const base = hits.length < k ? hits.push(entry).value : hits.with(k - 1, entry)
+
+    return loop({ i: base.length - 1, arr: base }, {
+        while: s => s.i.is_positive && isEarlier(s.arr[s.i], s.arr[s.i - 1]),
+        next: s => {
+            const cur = s.arr[s.i]
+
+            s.arr[s.i] = s.arr[s.i - 1]
+            s.arr[s.i - 1] = cur
+            s.i -= 1
+        },
+        return: s => s.arr
+    })
+}
+
+function isEarlier(
+    left: { node: u32, orig: u32, dist_sq: f64 },
+    right: { node: u32, orig: u32, dist_sq: f64 }
+): bool {
+    if (left.dist_sq < right.dist_sq) {
+        return true
+    }
+
+    return left.dist_sq == right.dist_sq && left.orig < right.orig
+}

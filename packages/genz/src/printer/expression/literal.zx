@@ -20,7 +20,9 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        flags: 0,
+        prec: 0
     }
 
     const condition = (
@@ -48,42 +50,23 @@ export default function (in: Input): Output {
         const prefix = kind == ExpressionsKind.EnumLiteral ? Token.Dot : Token.ErrorValue
 
         return match {
-            kind == ExpressionsKind.EnumLiteral ||
-                kind == ExpressionsKind.ErrorValue => [
-                    {
-                        ...frame,
-                        token: prefix
-                    },
-                    leaf
-                ],
+            (
+                - kind == ExpressionsKind.EnumLiteral
+                - or kind == ExpressionsKind.ErrorValue
+            ) => [{ ...frame, token: prefix }, leaf],
             _ => [leaf]
         }
     }
 
     if (kind == ExpressionsKind.Integer || kind == ExpressionsKind.Float) {
-        const number: Frame = {
+        return [{
             ...frame,
-            action: Action.Integer,
+            action: kind == ExpressionsKind.Integer ? Action.Integer : Action.Float,
             number: match {
                 kind == ExpressionsKind.Integer => tree.integer[row],
                 _ => tree.float[row]
             }
-        }
-
-        return match {
-            kind == ExpressionsKind.Float => [
-                {
-                    ...frame,
-                    token: Token.FloatOpen
-                },
-                number,
-                {
-                    ...frame,
-                    token: Token.FloatClose
-                }
-            ],
-            _ => [number]
-        }
+        }]
     }
 
     return [{

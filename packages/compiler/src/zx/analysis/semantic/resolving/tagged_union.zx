@@ -56,11 +56,7 @@ export default function (in: Input): Output {
                 scratch.types: in.scratch.types.push(in.result).value,
                 scratch.names: in.scratch.names.push(previous.name.text).value
             },
-            frame: {
-                ...previous,
-                index: previous.index + 1,
-                waiting: false
-            }
+            frame: { ...previous, index: previous.index + 1, waiting: false }
         }),
         _ => in
     }
@@ -76,11 +72,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const stepped = loop({
-        state: initial_state,
-        done: false,
-        pushed_child: false
-    }, {
+    const stepped = loop({ state: initial_state, done: false, pushed_child: false }, {
         while: item => !item.done,
         next: item => {
             const top = current(item.state.frames)
@@ -96,11 +88,13 @@ export default function (in: Input): Output {
 
                 if (selected.is_null) {
                     item.done = true
-                } else if (contains({
-                    names: item.state.scratch.names,
-                    start: top.fields,
-                    name: selected.name.text
-                })) {
+                } else if (
+                    contains({
+                        names: item.state.scratch.names,
+                        start: top.fields,
+                        name: selected.name.text
+                    })
+                ) {
                     item.state = fail({
                         state: item.state,
                         code: "name",
@@ -114,38 +108,22 @@ export default function (in: Input): Output {
                             ...item.state,
                             scratch.types: item.state.scratch.types.push(0).value,
                             scratch.names:
-                                item.state.scratch.names.push(
-                                    selected.name.text
-                                ).value
+                                item.state.scratch.names.push(selected.name.text).value
                         },
-                        frame: {
-                            ...top,
-                            index: top.index + 1
-                        }
+                        frame: { ...top, index: top.index + 1 }
                     })
                 } else {
                     const waiting = replace({
                         state: item.state,
-                        frame: {
-                            ...top,
-                            name: selected.name,
-                            waiting: true
-                        }
+                        frame: { ...top, name: selected.name, waiting: true }
                     })
                     const child = frame({
                         operation: Operation.Node,
-                        name: {
-                            text: "",
-                            start: 0,
-                            end: 0
-                        },
+                        name: { text: "", start: 0, end: 0 },
                         reference: selected.value
                     })
 
-                    item.state = {
-                        ...waiting,
-                        frames: waiting.frames.push(child).value
-                    }
+                    item.state = { ...waiting, frames: waiting.frames.push(child).value }
                     item.pushed_child = true
                     item.done = true
                 }
@@ -177,10 +155,7 @@ export default function (in: Input): Output {
         second: 0,
         label: done_head.declaration.text,
         children: [],
-        fields: {
-            names,
-            types
-        },
+        fields: { names, types },
         names: []
     }
 
@@ -191,10 +166,7 @@ export default function (in: Input): Output {
             candidate,
             name: done_head.declaration
         }),
-        _ => construct({
-            state: resolved_state,
-            candidate
-        })
+        _ => construct({ state: resolved_state, candidate })
     }
 
     return {

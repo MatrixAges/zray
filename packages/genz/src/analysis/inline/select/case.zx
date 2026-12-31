@@ -38,10 +38,7 @@ export default function (in: Input): Output {
             return {
                 ...state,
                 frames: state.frames.concat([
-                    {
-                        ...in.frame,
-                        op: InlineOp.SwitchFinish
-                    },
+                    { ...in.frame, op: InlineOp.SwitchFinish },
                     start
                 ]).value
             }
@@ -50,10 +47,7 @@ export default function (in: Input): Output {
         return {
             ...state,
             stack: state.stack.push(in.frame.k - 1).value,
-            frames: state.frames.push({
-                ...in.frame,
-                op: InlineOp.SwitchFinish
-            }).value
+            frames: state.frames.push({ ...in.frame, op: InlineOp.SwitchFinish }).value
         }
     }
 
@@ -73,11 +67,7 @@ export default function (in: Input): Output {
     return {
         ...state,
         frames: state.frames.concat([
-            {
-                ...in.frame,
-                op: InlineOp.SwitchCaseBody,
-                n: index
-            },
+            { ...in.frame, op: InlineOp.SwitchCaseBody, n: index },
             start
         ]).value
     }

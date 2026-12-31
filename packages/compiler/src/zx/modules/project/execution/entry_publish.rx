@@ -26,10 +26,7 @@
 
             <Call
                 fn="entry_visibility"
-                in={[
-                    $in.linked_count,
-                    $ctx.entry_wrap
-                ]}
+                in={[$in.linked_count, $ctx.entry_wrap]}
             />
 
             <Return value={$ctx.entry_visibility} />
@@ -37,10 +34,7 @@
 
         <Call
             fn="entry_selected"
-            in={[
-                $in.linked_count,
-                $ctx.entry_selection.body
-            ]}
+            in={[$in.linked_count, $ctx.entry_selection.body]}
         />
 
         <Return value={$ctx.entry_selected} />
@@ -48,10 +42,7 @@
 
     <Call
         fn="../../forward_entry/recursive"
-        in={{
-            expressions: $in.original.call_rows,
-            candidate: $in.original.own
-        }}
+        in={{ expressions: $in.original.call_rows, candidate: $in.original.own }}
     />
 
     <If on={$ctx.recursive.is_not_null}>
@@ -67,10 +58,7 @@
 
         <Call
             fn="entry_visibility"
-            in={[
-                $in.linked_count,
-                $ctx.entry_wrap
-            ]}
+            in={[$in.linked_count, $ctx.entry_wrap]}
         />
 
         <Return value={$ctx.entry_visibility} />
@@ -78,10 +66,7 @@
 
     <Call
         fn="entry_visibility"
-        in={[
-            $in.original.type_only ? $in.linked_count : $in.linked_count - 1,
-            null
-        ]}
+        in={[$in.original.type_only ? $in.linked_count : $in.linked_count - 1, null]}
     />
 
     <Return value={$ctx.entry_visibility} />

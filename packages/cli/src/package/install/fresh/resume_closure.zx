@@ -1,23 +1,11 @@
 import type { Closure } from "../model"
 
-export type Input = [Closure, string]
-
-export type Output = Closure?
-
-export default function (in: Input): Output {
-    const [closure, directory] = in
+export default function resumeClosure(closure: Closure, directory: string): Closure? {
     const { progress } = closure
 
     if (progress.is_null) {
         return null
     }
 
-    return {
-        ...closure,
-        running: true,
-        progress: {
-            ...progress,
-            fetched: directory
-        }
-    }
+    return { ...closure, running: true, progress: { ...progress, fetched: directory } }
 }

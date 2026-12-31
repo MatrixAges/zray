@@ -1,0 +1,86 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { Kind } from "./body"
+
+import type { Match } from "./body"
+import type { Bound } from "./condition"
+import type { Input as Source, Plan } from "./model"
+import type { Operands } from "./operands"
+
+export type Input = [
+    Source,
+    Bound,
+    Match,
+    Operands
+]
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const [
+        source,
+        bound,
+        matched,
+        operands
+    ] = in
+
+    const fields = source.storage.fields
+
+    if (fields.is_not_null) {
+        if (fields.borrowed[bound.index] || fields.borrowed[matched.field]) {
+            return null
+        }
+    }
+
+    if (matched.kind == Kind.Elementwise) {
+        const dst_type: u64 = matched.dst_list_type
+
+        if (
+            - dst_type >= source.facts.selected.length
+            - or !source.facts.selected[dst_type]
+        ) {
+            return null
+        }
+    }
+
+    const first: u64 = source.facts.types.first[source.storage.type_id]
+    const names = source.facts.types.field_names
+
+    const op = matched.element_op
+    const no_op: Op? = null
+    const element_op = op.is_not_null ? mapElementOp(op, matched.cmp_flipped) : no_op
+
+    return {
+        state: source.storage.state,
+        index_name: names[first + bound.index].bytes,
+        target_name: names[first + matched.field].bytes,
+        kind: matched.kind,
+        element: matched.element,
+        accumulator: matched.accumulator,
+        checked: matched.checked,
+        element_op,
+        operands,
+        mark: source.update.mark,
+        tail_test: source.schedule.after_step ? source.update.condition : null
+    }
+}
+
+function mapElementOp(op: BinaryOperator, cmp_flipped: bool): Op? {
+    return match op {
+        BinaryOperator.BitAnd => Op.BitAnd,
+        BinaryOperator.BitOr => Op.BitOr,
+        BinaryOperator.BitXor => Op.BitXor,
+        BinaryOperator.WrapAdd => Op.WrapAdd,
+        BinaryOperator.WrapSub => Op.WrapSub,
+        BinaryOperator.WrapMul => Op.WrapMul,
+        BinaryOperator.Equal => Op.Equal,
+        BinaryOperator.NotEqual => Op.NotEqual,
+        BinaryOperator.Less => cmp_flipped ? Op.Greater : Op.Less,
+        BinaryOperator.LessEqual => cmp_flipped ? Op.GreaterEqual : Op.LessEqual,
+        BinaryOperator.Greater => cmp_flipped ? Op.Less : Op.Greater,
+        BinaryOperator.GreaterEqual => cmp_flipped ? Op.LessEqual : Op.GreaterEqual,
+        _ => null
+    }
+}

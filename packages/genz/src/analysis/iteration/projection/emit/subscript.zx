@@ -22,21 +22,11 @@ export default function (in: Input): Output {
 
     const checked = check(bound)
 
-    const failed = failure({
-        context: checked.context,
-        name: checked.error_name
-    })
+    const failed = failure({ context: checked.context, name: checked.error_name })
 
-    const projected = project({
-        state: checked,
-        failure: failed
-    })
+    const projected = project({ state: checked, failure: failed })
 
     const value = complete(projected)
 
-    return {
-        ...in.state,
-        context: value.state,
-        value: value.id
-    }
+    return { ...in.state, context: value.state, value: value.id }
 }

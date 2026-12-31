@@ -7,10 +7,7 @@ import { aggregate, children } from "./reachability"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    id: u32
-}
+export type Input = { types: Table, id: u32 }
 
 export type Output = bool
 
@@ -51,8 +48,8 @@ export default function (in: Input): Output {
             if (peeled_found) {
                 state.found = true
             } else if (
-                peeled_comp.is_not_null &&
-                    !state.seen.some(item => item == peeled_comp)
+                - peeled_comp.is_not_null
+                - and !state.seen.some(item => item == peeled_comp)
             ) {
                 const comp_id = peeled_comp
 
@@ -105,9 +102,11 @@ function peel(types: Table, start: u32): [bool, u32?] {
         composite: none
     }, {
         while: st =>
-            !st.done &&
-            st.cur < types.kinds.length &&
-            st.steps < types.kinds.length,
+            (
+                - !st.done
+                - and st.cur < types.kinds.length
+                - and st.steps < types.kinds.length
+            ),
         next: st => {
             const idx: u64 = st.cur
             const current = kind(types.kinds[idx])

@@ -16,22 +16,13 @@ export default function (in: Input): Output {
     const first = in.first.or_zero
     const end = first + in.count
 
-    return loop({
-        row: first,
-        items: empty
-    }, {
+    return loop({ row: first, items: empty }, {
         while: state => state.row < end,
         next: state => {
             state.items =
-                state.items.push(
-                    (
-                        memory.readTextColumn(
-                            in.modules,
-                            state.row,
-                            false
-                        ).or_empty
-                    )
-                ).value
+                state.items.push((
+                    memory.readTextColumn(in.modules, state.row, false).or_empty
+                )).value
             state.row += 1
         },
         return: state => state.items

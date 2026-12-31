@@ -1,0 +1,64 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, builtin, identifier, result } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function largeClass(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const total = identifier(s.context, "total")
+
+    const last = binary(
+        s.context,
+        O.Subtract,
+        total,
+        sym.one
+    )
+
+    const clz = builtin(s.context, B.Clz, [last])
+    const leading = builtin(s.context, B.As, [sym.usize_prim, clz])
+
+    const width = builtin(s.context, B.SizeOf, [sym.usize_prim])
+
+    const bits = binary(
+        s.context,
+        O.Multiply,
+        width,
+        sym.eight
+    )
+
+    const exponent = binary(
+        s.context,
+        O.Subtract,
+        bits,
+        leading
+    )
+
+    const cls = binary(
+        s.context,
+        O.Subtract,
+        exponent,
+        sym.large_shift
+    )
+
+    const body_start = stmtPos(s)
+
+    result(s.context, cls)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "largeClass",
+        params: [{ name: "total", value: sym.usize_prim }],
+        return_type: sym.usize_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

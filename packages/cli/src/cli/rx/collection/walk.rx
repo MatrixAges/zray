@@ -9,19 +9,13 @@
 
     <Call
         fn="pending_path"
-        in={{
-            work: $state.work,
-            index: $in.index
-        }}
+        in={{ work: $state.work, index: $in.index }}
     />
 
     <If on={$ctx.pending_path.is_not_null}>
         <Call
             fn="ops.resolvePathParts"
-            in={[
-                $in.root,
-                $in.index.is_zero ? $in.entry : $ctx.pending_path.path
-            ]}
+            in={[$in.root, $in.index.is_zero ? $in.entry : $ctx.pending_path.path]}
         />
 
         <Call fn="kind" />
@@ -66,17 +60,10 @@
 
     <Call
         fn="selected_records"
-        in={{
-            valid: true,
-            records: $state.records
-        }}
+        in={{ valid: true, records: $state.records }}
     />
 
     <Return
-        value={{
-            ...$in,
-            phase: Collection.Phase.Done,
-            records: $ctx.selected_records
-        }}
+        value={{ ...$in, phase: Collection.Phase.Done, records: $ctx.selected_records }}
     />
 </Module>

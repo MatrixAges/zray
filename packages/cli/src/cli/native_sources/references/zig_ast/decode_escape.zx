@@ -1,16 +1,8 @@
 import integers from "std:integer"
 
-export type Input = {
-    source: string,
-    idx: u64,
-    end: u64
-}
+export type Input = { source: string, idx: u64, end: u64 }
 
-export type Output = {
-    bytes: u8[],
-    next: u64,
-    invalid: bool
-}
+export type Output = { bytes: u8[], next: u64, invalid: bool }
 
 export default function (in: Input): Output {
     const empty_bytes: u8[] = []
@@ -18,11 +10,7 @@ export default function (in: Input): Output {
     const { source, idx, end } = in
 
     if (idx + 1 >= end) {
-        return {
-            bytes: empty_bytes,
-            next: idx,
-            invalid: true
-        }
+        return { bytes: empty_bytes, next: idx, invalid: true }
     }
 
     const esc = source[idx + 1]
@@ -31,40 +19,20 @@ export default function (in: Input): Output {
     if (esc == 'n') {
         const nl: u8 = 10
 
-        return {
-            bytes: [nl],
-            next: idx + 2,
-            invalid: false
-        }
+        return { bytes: [nl], next: idx + 2, invalid: false }
     } else if (esc == 'r') {
         const cr: u8 = 13
 
-        return {
-            bytes: [cr],
-            next: idx + 2,
-            invalid: false
-        }
+        return { bytes: [cr], next: idx + 2, invalid: false }
     } else if (esc == 't') {
         const tab: u8 = 9
 
-        return {
-            bytes: [tab],
-            next: idx + 2,
-            invalid: false
-        }
+        return { bytes: [tab], next: idx + 2, invalid: false }
     } else if (self_esc) {
-        return {
-            bytes: [esc],
-            next: idx + 2,
-            invalid: false
-        }
+        return { bytes: [esc], next: idx + 2, invalid: false }
     } else if (esc == 'x') {
         if (idx + 3 >= end) {
-            return {
-                bytes: empty_bytes,
-                next: idx,
-                invalid: true
-            }
+            return { bytes: empty_bytes, next: idx, invalid: true }
         }
 
         const a = source[idx + 2]
@@ -85,29 +53,17 @@ export default function (in: Input): Output {
         }
 
         if (hi >= 16 || lo >= 16) {
-            return {
-                bytes: empty_bytes,
-                next: idx,
-                invalid: true
-            }
+            return { bytes: empty_bytes, next: idx, invalid: true }
         }
 
         const byte: u8 = hi * 16 + lo
 
-        return {
-            bytes: [byte],
-            next: idx + 4,
-            invalid: false
-        }
+        return { bytes: [byte], next: idx + 4, invalid: false }
     } else if (esc == 'u') {
         const has_open = idx + 3 < end && source[idx + 2] == '{'
 
         if (!has_open) {
-            return {
-                bytes: empty_bytes,
-                next: idx,
-                invalid: true
-            }
+            return { bytes: empty_bytes, next: idx, invalid: true }
         }
 
         const zero_u64: u64 = 0
@@ -157,11 +113,7 @@ export default function (in: Input): Output {
         const ok_uni = valid_uni && in_range && !is_surr
 
         if (!ok_uni) {
-            return {
-                bytes: empty_bytes,
-                next: idx,
-                invalid: true
-            }
+            return { bytes: empty_bytes, next: idx, invalid: true }
         }
 
         const cp = u_scan.code
@@ -170,20 +122,13 @@ export default function (in: Input): Output {
         if (cp < 128) {
             const [err0, b0] = try integers.narrowByte(cp)
 
-            return {
-                bytes: [b0 ?? zero_u8],
-                next: u_scan.k + 1,
-                invalid: false
-            }
+            return { bytes: [b0 ?? zero_u8], next: u_scan.k + 1, invalid: false }
         } else if (cp < 2048) {
             const [err0, b0] = try integers.narrowByte(192 + (cp / 64))
             const [err1, b1] = try integers.narrowByte(128 + (cp % 64))
 
             return {
-                bytes: [
-                    b0 ?? zero_u8,
-                    b1 ?? zero_u8
-                ],
+                bytes: [b0 ?? zero_u8, b1 ?? zero_u8],
                 next: u_scan.k + 1,
                 invalid: false
             }
@@ -193,11 +138,7 @@ export default function (in: Input): Output {
             const [err2, b2] = try integers.narrowByte(128 + (cp % 64))
 
             return {
-                bytes: [
-                    b0 ?? zero_u8,
-                    b1 ?? zero_u8,
-                    b2 ?? zero_u8
-                ],
+                bytes: [b0 ?? zero_u8, b1 ?? zero_u8, b2 ?? zero_u8],
                 next: u_scan.k + 1,
                 invalid: false
             }
@@ -220,9 +161,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        bytes: empty_bytes,
-        next: idx,
-        invalid: true
-    }
+    return { bytes: empty_bytes, next: idx, invalid: true }
 }

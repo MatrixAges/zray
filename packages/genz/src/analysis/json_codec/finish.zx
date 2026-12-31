@@ -1,0 +1,56 @@
+import integers from "std:integer"
+
+import { addConst, containerType } from "@runtime_ast/mut"
+
+import type { JsonCodecExtra, Output, State } from "./model"
+
+export default function finish(mut s: State, json_decl_offset: u32): Output {
+    const declaration_start = integers.narrow(s.rt.declarations.tags.length)
+    const decls_start = s.source.declaration_base + json_decl_offset
+    const decls_count = declaration_start - json_decl_offset
+
+    const container = containerType(s.rt, { fields: [], decls_start, decls_count })
+
+    addConst(s.rt, { name: "json", value: container, exported: true })
+
+    const extra: JsonCodecExtra = {
+        optional_type: s.rt.extra.optional_type,
+        mutable_slice: s.rt.extra.mutable_slice,
+        many_pointer: s.rt.extra.many_pointer,
+        const_pointer: s.rt.extra.const_pointer,
+        tuple_type: s.rt.extra.tuple_type,
+        struct_type_start: s.rt.extra.struct_type_start,
+        struct_type_len: s.rt.extra.struct_type_len,
+        container_type_fields_start: s.rt.extra.container_type_fields_start,
+        container_type_fields_len: s.rt.extra.container_type_fields_len,
+        container_type_declarations_start:
+            s.rt.extra.container_type_declarations_start,
+        container_type_declarations_len:
+            s.rt.extra.container_type_declarations_len,
+        error_union_payload: s.rt.extra.error_union_payload,
+        error_union_errors: s.rt.extra.error_union_errors,
+        error_union_inferred: s.rt.extra.error_union_inferred,
+        error_set: s.extra.error_set,
+        return_value: s.extra.return_value,
+        selection_subject: s.extra.selection_subject,
+        selection_arms_start: s.extra.selection_arms_start,
+        selection_arms_len: s.extra.selection_arms_len,
+        catch_scope_value: s.extra.catch_scope_value,
+        catch_scope_capture: s.extra.catch_scope_capture,
+        catch_scope_body_start: s.extra.catch_scope_body_start,
+        catch_scope_body_len: s.extra.catch_scope_body_len
+    }
+
+    return {
+        context: s.rt.context,
+        statements: s.rt.context.statements,
+        variables: s.rt.context.variables,
+        fields: s.rt.fields,
+        declarations: s.rt.declarations,
+        extra,
+        arms: s.arms,
+        valid: s.rt.valid && s.rt.context.valid,
+        uses_allocator: true,
+        declaration_start
+    }
+}

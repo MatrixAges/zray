@@ -6,13 +6,15 @@ import {
     WalkPause
 } from "@/analysis/statements/traversal/execute"
 
-import type { Receipt } from "@/analysis/expressions/evaluate"
-import type { Input as StmtInput } from "@/analysis/statements/traversal/execute"
+import type {
+    Input as StmtInput
+} from "@/analysis/statements/traversal/execute"
+import type { Receipt } from "@expr_analysis/evaluate"
 import type { Input as Body, StatementsSource } from "../model"
 import type { StatementsSync, TransactionPlan } from "../phase"
 
 export type Input = {
-    source: Body,
+    source: Body.Omit("emit"),
     abi_state: bool,
     statements: StatementsSource,
     sync: StatementsSync,
@@ -45,11 +47,12 @@ export default function (in: Input): Output {
 
     const start: StmtInput = {
         context: {
-            frame: source.frame,
-            writer: source.writer,
             control: source.transaction.control,
             expressions: source.placement.expressions,
             types: source.placement.types,
+            slot_counts: statements.slot_counts,
+            slot_first: statements.slot_first,
+            transfers: statements.transfers,
             function_modes: statements.function_modes,
             function_inputs: source.error_source.functions.input_types,
             function_outputs: source.error_source.functions.output_types,
@@ -57,6 +60,7 @@ export default function (in: Input): Output {
             pending_name: source.transaction.name,
             references: {
                 modules: statements.modules,
+                shard_functions: statements.shard_functions,
                 self_function: source.selected_function,
                 local_regular: statements.local_regular
             },
@@ -117,7 +121,11 @@ export default function (in: Input): Output {
                         context.used: sync.used
                     },
                     stack: fw.stack,
-                    rows: fw.rows,
+                    rows: {
+                        ...fw.rows,
+                        context.names: sync.names,
+                        context.used: sync.used
+                    },
                     receipt
                 })
             },

@@ -1,0 +1,35 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = string[]
+
+export default function genDecimals(in: Input): Output {
+    const out: string[] = Array.withCapacity(in)
+    const salt: u64 = 0x9e3779b97f4a7c15
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < in,
+        next: s => {
+            const d: u64 = 1 + (mix(s.i ^ salt) % 19)
+            const lo = d == 1 ? 1 : pow10(d - 1)
+            const span = pow10(d) - lo
+            const v = lo + (mix(s.i) % span)
+
+            s.out = s.out.appendAssumeCapacity(`${v}`)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function pow10(d: u64): u64 {
+    return loop({ k: 0, p: 1 }, {
+        while: s => s.k < d,
+        next: s => {
+            s.p *= 10
+            s.k += 1
+        },
+        return: s => s.p
+    })
+}

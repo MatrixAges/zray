@@ -1,0 +1,37 @@
+import siftUp from "./sift_up"
+
+import type { HeapEntry, IndexedHeap } from "./model"
+
+export default function push<T>(mut heap: IndexedHeap<T>, priority: f64, value: T): u32 {
+    const pos = heap.entries.length.try_u32.or_zero
+    const slot = allocateSlot(heap, pos, value)
+    const entry: HeapEntry = { priority, slot }
+
+    heap.entries = heap.entries.push(entry).value
+
+    siftUp(heap, pos)
+
+    return slot
+}
+
+function allocateSlot<T>(mut heap: IndexedHeap<T>, pos: u32, value: T): u32 {
+    if (heap.free.is_not_empty) {
+        const [next_free, recycled] = heap.free.pop()
+
+        heap.free = next_free
+
+        if (recycled.is_not_null) {
+            heap.values[recycled] = value
+            heap.pos_by_slot[recycled] = pos
+
+            return recycled
+        }
+    }
+
+    const [next_pos, slot] = heap.pos_by_slot.append(pos)
+
+    heap.pos_by_slot = next_pos
+    heap.values = heap.values.push(value).value
+
+    return slot
+}

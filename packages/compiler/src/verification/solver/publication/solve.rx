@@ -16,11 +16,7 @@
 
         <Call
             module="../resolve"
-            in={{
-                proof: $ctx.prepare,
-                output: $in.output,
-                solved: $in.solved
-            }}
+            in={{ proof: $ctx.prepare, output: $in.output, solved: $in.solved }}
         />
 
         <Switch on={$ctx.resolve.verdict}>
@@ -28,61 +24,40 @@
                 <Call fn="proved" in={$ctx.prepare.path} />
 
                 <Return
-                    value={{
-                        proved: true,
-                        fragments: $ctx.proved
-                    }}
+                    value={{ proved: true, fragments: $ctx.proved }}
                 />
             </Case>
 
             <Case value={Solver.Verdict.Counterexample}>
                 <Call
                     fn="counterexample"
-                    in={{
-                        model: $ctx.resolve.model,
-                        bindings: $in.query.inputs
-                    }}
+                    in={{ model: $ctx.resolve.model, bindings: $in.query.inputs }}
                 />
 
                 <Return
-                    value={{
-                        proved: false,
-                        fragments: $ctx.counterexample
-                    }}
+                    value={{ proved: false, fragments: $ctx.counterexample }}
                 />
             </Case>
 
             <Case value={Solver.Verdict.Infeasible}>
                 <Call
                     fn="unproved"
-                    in={{
-                        text: $ctx.resolve.status,
-                        preconditions: true
-                    }}
+                    in={{ text: $ctx.resolve.status, preconditions: true }}
                 />
 
                 <Return
-                    value={{
-                        proved: false,
-                        fragments: $ctx.unproved
-                    }}
+                    value={{ proved: false, fragments: $ctx.unproved }}
                 />
             </Case>
 
             <Case value={Solver.Verdict.Unknown}>
                 <Call
                     fn="unproved"
-                    in={{
-                        text: $ctx.resolve.status,
-                        preconditions: false
-                    }}
+                    in={{ text: $ctx.resolve.status, preconditions: false }}
                 />
 
                 <Return
-                    value={{
-                        proved: false,
-                        fragments: $ctx.unproved
-                    }}
+                    value={{ proved: false, fragments: $ctx.unproved }}
                 />
             </Case>
         </Switch>
@@ -90,20 +65,13 @@
         <Call fn="failure" in={$ctx.resolve.verdict} />
 
         <Return
-            value={{
-                proved: false,
-                failure: $ctx.failure,
-                fragments: []
-            }}
+            value={{ proved: false, failure: $ctx.failure, fragments: [] }}
         />
     </If>
 
     <Call fn="unsupported" in={$in.diagnostic.or_empty} />
 
     <Return
-        value={{
-            proved: false,
-            fragments: $ctx.unsupported
-        }}
+        value={{ proved: false, fragments: $ctx.unsupported }}
     />
 </Module>

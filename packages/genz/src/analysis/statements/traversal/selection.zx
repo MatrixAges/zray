@@ -36,7 +36,10 @@ export default function (in: Input): Output {
     if (local.phase == Phase.Defaults) {
         const cursor = loop(local.case_cursor, {
             while: cursor =>
-                cursor < local.case_end && rows.case_values[cursor].is_not_null,
+                (
+                    - cursor < local.case_end
+                    - and rows.case_values[cursor].is_not_null
+                ),
             next: cursor => {
                 cursor += 1
             },

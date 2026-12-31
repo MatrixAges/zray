@@ -2,8 +2,8 @@ import type { Binding } from "core/native_module_table/model"
 import type {
     Plan,
     Target as TypeTarget
-} from "@/zx/analysis/semantic/merging/publication"
-import type { Row } from "@/zx/modules/artifact/materializing/publication"
+} from "@zx_analysis/semantic/merging/publication"
+import type { Row } from "^modules/artifact/materializing/publication"
 import type { Input as Planning, Result } from "../../model"
 import type { Input as Functions } from "../functions/batch_model"
 import type { Request as Interface, Plan as InterfacePlan } from "../interface"
@@ -14,28 +14,12 @@ export type Installation = {
     interface?: Interface.Omit("selection", "mapping"),
 }
 
-export type Request = {
-    plan: Planning,
-    installation: Installation
-}
+export type Request = { plan: Planning, installation: Installation }
 
-export type Prepared = {
-    types: Plan,
-    native_rows?: Binding[]
-}
+export type Prepared = { types: Plan, native_rows?: Binding[] }
 
-export type Execution = {
-    plan: Result,
-    publication?: Plan,
-    native_rows?: Binding[]
-}
+export type Execution = { plan: Result, publication?: Plan, native_rows?: Binding[] }
 
-export type Publication = {
-    installation: Installation,
-    plan: Result
-}
+export type Publication = { installation: Installation, plan: Result }
 
-export type Published = {
-    functions: Row[],
-    interface?: InterfacePlan
-}
+export type Published = { functions: Row[], interface?: InterfacePlan }

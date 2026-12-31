@@ -5,7 +5,7 @@ fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.bu
     if (!target.query.isNative()) return 0;
     if (optimize == .debug) return 64;
 
-    if (optimize == .safe or optimize == .small) {
+    if (optimize == .safe or optimize == .small or optimize == .fast) {
         const cpus: u32 = @intCast(std.Thread.getCpuCount() catch 4);
 
         return @min(@max(cpus, 4), 4);
@@ -18,7 +18,8 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const stage0 = b.option([]const u8, "stage0", "Pinned bootstrap generator executable") orelse "";
-    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
+    const prebuilt_zxc = b.option([]const u8, "zxc", "Reuse an existing prebuilt zxc executable instead of compiling zxc") orelse "";
+    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small/Fast, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = partitions });
     const module = compiler.module("compiler");
@@ -32,7 +33,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "cli_source", .module = cli_source },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -122,7 +123,17 @@ pub fn build(b: *std.Build) void {
     host.addImport("toolchain_cache", toolchain);
     cli_source.addImport("toolchain_host", toolchain);
 
-    const binary = @import("build/binary.zig").create(b, target, optimize, .{
+    const binary: @import("build/binary.zig").Binary = if (prebuilt_zxc.len != 0) blk: {
+        const resolved_zxc = if (std.fs.path.isAbsolute(prebuilt_zxc))
+            prebuilt_zxc
+        else cwd_blk: {
+            const cwd = std.process.currentPathAlloc(b.graph.io, b.allocator) catch @panic("unable to read the working directory");
+
+            break :cwd_blk std.fs.path.resolve(b.allocator, &.{ cwd, prebuilt_zxc }) catch @panic("OOM");
+        };
+
+        break :blk .{ .file = .{ .cwd_relative = resolved_zxc } };
+    } else @import("build/binary.zig").create(b, target, optimize, .{
         .host = host,
         .yaml = yaml,
         .cache_identity = cache_identity,
@@ -133,7 +144,26 @@ pub fn build(b: *std.Build) void {
 
     b.addNamedLazyPath("pkgs_index", pkgs_index);
     b.addNamedLazyPath("zxc", binary.path());
-    binary.install(b);
+
+    if (prebuilt_zxc.len == 0) binary.install(b);
+
+    const host_compiler = if (target.query.isNative()) null else b.dependency("compiler", .{ .target = b.graph.host, .optimize = optimize, .stage0 = stage0 });
+
+    const std_bundle_gen = b.addExecutable(.{ .name = "std-bundle-generator", .root_module = b.createModule(.{
+        .root_source_file = b.path("build/std_bundle/main.zig"),
+        .target = if (target.query.isNative()) target else b.graph.host,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{.{ .name = "compiler", .module = if (host_compiler) |hc| hc.module("compiler") else module }},
+    }) });
+
+    if (if (host_compiler) |hc| hc.builder.modules.get("generated_objects") else generated_objects) |objects| std_bundle_gen.root_module.addImport("zxc_generated_objects", objects);
+
+    const run_std_bundle = b.addRunArtifact(std_bundle_gen);
+    const std_bundle_file = run_std_bundle.addOutputFileArg("std.zxcir");
+
+    b.addNamedLazyPath("std_bundle", std_bundle_file);
+    b.getInstallStep().dependOn(&b.addInstallFile(std_bundle_file, "share/zxc/std.zxcir").step);
 
     const runtime_tests_module = b.createModule(.{ .root_source_file = b.path("tests/runtime/generated_test.zig"), .target = target, .optimize = optimize });
 
@@ -158,7 +188,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/runtime/generate_external.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = module }},
     }) });
 
@@ -188,23 +218,11 @@ pub fn build(b: *std.Build) void {
 
     runtime_tests_module.addImport("external", external);
 
-    const native_tests = b.addTest(.{
-        .filters = &.{"runtime: explicitly registered native function executes"},
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/runtime/generated_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "external", .module = external }},
-        }),
-    });
-
-    b.step("test-native-runtime", "Run the existing native invocation runtime case").dependOn(&b.addRunArtifact(native_tests).step);
-
     const store_generator = b.addExecutable(.{ .name = "store-generator", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/runtime/generate_store.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = module }},
     }) });
 

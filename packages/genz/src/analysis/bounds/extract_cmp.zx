@@ -1,0 +1,222 @@
+import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import cmpEmit from "./cmp_emit"
+import { CmpEmitAction } from "./cmp_emit"
+import resolveKey from "./key"
+import literal from "./literal"
+import { FactKind } from "./model"
+import source from "./source"
+import subtractionBound from "./subtraction_bound"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { CmpInput } from "./cmp_emit"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = CmpInput
+
+export type Output = Fact?
+
+export type LowerBound = {
+    value: u32,
+    length: u32,
+    strict: bool,
+    unequal: bool
+}
+
+export default function (in: Input): Output {
+    const { expressions, aliases, lhs, rhs, op, negated } = in
+
+    const direct = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
+    const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
+
+    const unequal = match negated {
+        true => op == BinaryOperator.Equal,
+        _ => op == BinaryOperator.NotEqual
+    }
+
+    if (!direct && !reverse) {
+        if (!unequal) {
+            return null
+        }
+
+        const first = expressions.kinds[lhs] == ExpressionKind.Integer
+
+        return lowerBound(expressions, aliases, {
+            value: first ? lhs : rhs,
+            length: first ? rhs : lhs,
+            strict: true,
+            unequal: true
+        })
+    }
+
+    const prep = cmpEmit(CmpEmitAction.Prepare(in)).prep
+
+    if (prep.is_null) {
+        return null
+    }
+
+    const base_key = match {
+        prep.add.is_not_null => resolveKey({ expressions, aliases, id: prep.add.base }),
+        _ => prep.lower.key
+    }
+
+    const use_base = prep.add.is_not_null && base_key.valid
+    const idx = use_base ? base_key : prep.lower.key
+    const amount: u64 = use_base ? prep.add.amount : 0
+
+    if (prep.strict && amount == max_u64) {
+        return null
+    }
+
+    const gap: u64 = prep.strict ? amount + 1 : amount
+
+    if (expressions.kinds[prep.lower.value] == ExpressionKind.Integer) {
+        const subtracted = subtractionBound({
+            expressions,
+            aliases,
+            outer: in.outer,
+            outer_index: in.outer_index,
+            local: in.local,
+            value: prep.lower.value,
+            diff: prep.upper.value,
+            strict: prep.strict
+        })
+
+        if (subtracted.is_not_null) {
+            return subtracted
+        }
+
+        return lowerBound(expressions, aliases, {
+            value: prep.lower.value,
+            length: prep.right,
+            strict: prep.strict,
+            unequal: false
+        })
+    }
+
+    if (!idx.valid) {
+        if (prep.add.is_null) {
+            return extractSumBound(
+                in,
+                { sum_id: prep.lower.value, upper: prep.upper, strict: prep.strict }
+            )
+        }
+
+        return null
+    }
+
+    const no_rhs: PathKey? = null
+
+    return cmpEmit(
+        CmpEmitAction.Emit({
+            input: in,
+            bound: {
+                idx,
+                rhs: no_rhs,
+                amount,
+                gap,
+                upper: prep.upper,
+                sum_bound: false
+            }
+        })
+    ).fact
+}
+
+function extractSumBound(
+    condition: CmpInput,
+    ctx: { sum_id: u32, upper: { key: PathKey, value: u32 }, strict: bool }
+): Fact? {
+    const { expressions, aliases } = condition
+    const { sum_id, upper, strict } = ctx
+
+    if (expressions.kinds[sum_id] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[sum_id]) != BinaryOperator.Add) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[sum_id]
+    const op1 = expressions.extra[first]
+    const op2 = expressions.extra[first + 1]
+
+    if (!isUnsigned(expressions.types[op1]) || !isUnsigned(expressions.types[op2])) {
+        return null
+    }
+
+    const s1 = source({ expressions, aliases, id: op1 })
+    const s2 = source({ expressions, aliases, id: op2 })
+
+    if (!s1.key.valid || !s2.key.valid) {
+        return null
+    }
+
+    const rhs_opt: PathKey? = s2.key
+
+    return cmpEmit(
+        CmpEmitAction.Emit({
+            input: condition,
+            bound: {
+                idx: s1.key,
+                rhs: rhs_opt,
+                amount: 0,
+                gap: strict ? 1 : 0,
+                upper,
+                sum_bound: true
+            }
+        })
+    ).fact
+}
+
+function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound): Fact? {
+    const constant = literal({ expressions, id: pair.value })
+
+    if (constant.is_null || !isUnsigned(expressions.types[pair.length])) {
+        return null
+    }
+
+    if (pair.unequal && constant.is_not_zero) {
+        return null
+    }
+
+    if (pair.strict && constant == max_u64) {
+        return null
+    }
+
+    const bound = source({ expressions, aliases, id: pair.length })
+
+    const length = expressions.kinds[bound.value] == ExpressionKind.Length
+
+    const key = match {
+        length => resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[bound.value]
+        }),
+        _ => bound.key
+    }
+
+    const amount: u64 = pair.strict ? constant + 1 : constant
+
+    if (!key.valid || amount.is_zero) {
+        return null
+    }
+
+    return {
+        kind: length ? FactKind.NonEmpty : FactKind.Positive,
+        idx: key,
+        rhs: {
+            valid: false,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        },
+        arr: key,
+        len: amount
+    }
+}

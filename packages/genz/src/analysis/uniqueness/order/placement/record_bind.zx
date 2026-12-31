@@ -1,0 +1,69 @@
+import integers from "std:integer"
+
+export enum BindKind {
+    Unset,
+    Expr,
+    Part,
+    Iter,
+    Multi
+}
+
+export type ExtraBind = {
+    sym: u32,
+    kind: BindKind,
+    expr: u32,
+    next: u32,
+    part_zero: bool
+}
+
+export type Bindings = {
+    kind: BindKind[],
+    expr: u32[],
+    next: u32[],
+    part_zero: bool[],
+    extra: ExtraBind[]
+}
+
+export type Spec = {
+    sym: u64,
+    kind: BindKind,
+    expr: u32,
+    next: u32,
+    part_zero: bool
+}
+
+export default function recordBind(mut b: Bindings, spec: Spec): void {
+    const cur_k = b.kind[spec.sym]
+
+    if (cur_k == BindKind.Multi) {
+        return
+    }
+
+    if (cur_k == BindKind.Unset) {
+        b.kind[spec.sym] = spec.kind
+        b.expr[spec.sym] = spec.expr
+        b.next[spec.sym] = spec.next
+        b.part_zero[spec.sym] = spec.part_zero
+
+        return
+    }
+
+    const same = (
+        - cur_k == spec.kind
+        - and b.expr[spec.sym] == spec.expr
+        - and b.next[spec.sym] == spec.next
+        - and b.part_zero[spec.sym] == spec.part_zero
+    )
+
+    if (same) {
+        return
+    }
+
+    b.extra = b.extra.push({
+        sym: integers.narrow(spec.sym),
+        kind: spec.kind,
+        expr: spec.expr,
+        next: spec.next,
+        part_zero: spec.part_zero
+    }).value
+}

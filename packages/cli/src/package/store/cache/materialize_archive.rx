@@ -10,9 +10,7 @@
 
     <If on={$ctx.location.status != Cache.Status.Ready}>
         <Return
-            value={{
-                status: $ctx.location.status
-            }}
+            value={{ status: $ctx.location.status }}
         />
     </If>
 
@@ -32,19 +30,12 @@
     <If on={$ctx.ensure.remote.is_not_null}>
         <Call
             module="transfer"
-            in={{
-                source: $in.source,
-                nonce: $in.nonce,
-                target: $ctx.ensure.remote
-            }}
+            in={{ source: $in.source, nonce: $in.nonce, target: $ctx.ensure.remote }}
         />
 
         <Call
             module="materialize"
-            in={{
-                acquired: $ctx.transfer,
-                package: $ctx.location.package
-            }}
+            in={{ acquired: $ctx.transfer, package: $ctx.location.package }}
         />
 
         <Return value={$ctx.materialize} />
@@ -52,10 +43,7 @@
 
     <Call
         module="materialize"
-        in={{
-            acquired: $ctx.ensure,
-            package: $ctx.location.package
-        }}
+        in={{ acquired: $ctx.ensure, package: $ctx.location.package }}
     />
 
     <Return value={$ctx.materialize} />

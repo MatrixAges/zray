@@ -1,35 +1,22 @@
 import { identifier, initialize as context, pointer, primitive } from "@/ast/context"
-import { create as declarations } from "@/ast/declarations/table"
 import { header } from "@/ast/expressions"
 import { empty as fields } from "@/ast/fields"
-import { initialize as statements } from "@/ast/statements/builder"
 import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
+import { create as declarations } from "@ast/declarations/table"
+import { initialize as statements } from "@ast/statements/builder"
 
 import { self_name, self_type_name } from "../lifecycle"
 
 import type { Policy } from "../lifecycle"
 import type { Input as Source, State as Output } from "./model"
 
-export type Input = {
-    source: Source,
-    policy: Policy
-}
+export type Input = { source: Source, policy: Policy }
 
 export default function (in: Input): Output {
-    const self = identifier({
-        state: context(in.source.bases),
-        name: self_name.bytes
-    })
+    const self = identifier({ state: context(in.source.bases), name: self_name.bytes })
 
-    const parent = identifier({
-        state: self.state,
-        name: self_type_name.bytes
-    })
-
-    const address = pointer({
-        state: parent.state,
-        value: parent.id
-    })
+    const parent = identifier({ state: self.state, name: self_type_name.bytes })
+    const address = pointer({ state: parent.state, value: parent.id })
 
     const const_self_hdr = header({
         ...address.state.expressions.pick("tags", "offsets"),

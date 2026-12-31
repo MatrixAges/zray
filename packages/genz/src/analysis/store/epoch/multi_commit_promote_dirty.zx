@@ -38,35 +38,29 @@ export default function (in: Input): Output {
     const nil = nullValue(bool_t.state)
     const alloc_t = standardField({ state: nil.state, path: ["mem", "Allocator"] })
 
-    const arena_t = standardField(
-        {
-            state: alloc_t.state,
-            path: [heap_name, arena_allocator_name]
-        }
-    )
+    const arena_t = standardField({
+        state: alloc_t.state,
+        path: [heap_name, arena_allocator_name]
+    })
 
     const map_t = identifier({ state: arena_t.state, name: ptr_forward_map_name.bytes })
     const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
 
-    const root_t = identifier(
-        { state: stats_t.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: stats_t.state,
+        name: published_root_type_name.bytes
+    })
 
-    const ca_t = identifier(
-        { state: root_t.state, name: counting_allocator_name.bytes }
-    )
-
+    const ca_t = identifier({ state: root_t.state, name: counting_allocator_name.bytes })
     const map_ptr = pointer({ state: ca_t.state, value: map_t.id })
     const stats_ptr = pointer({ state: map_ptr.state, value: stats_t.id })
     const root_ptr = pointer({ state: stats_ptr.state, value: root_t.id })
     const arena_ptr = pointer({ state: root_ptr.state, value: arena_t.id })
 
-    const s_arena = constPointer(
-        {
-            state: { ...in, context: arena_ptr.state },
-            value: arena_t.id
-        }
-    )
+    const s_arena = constPointer({
+        state: { ...in, context: arena_ptr.state },
+        value: arena_t.id
+    })
 
     const opt_extra = optionalType({ state: s_arena.state, value: s_arena.id })
     const ctx0 = opt_extra.state.context
@@ -83,57 +77,45 @@ export default function (in: Input): Output {
     const dirty_id = identifier({ state: nr_id.state, name: "dirty" })
     const sa_added_id = identifier({ state: dirty_id.state, name: "slot_added" })
 
-    const sa_arr = field(
-        {
-            state: sa_added_id.state,
-            target: in.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: sa_added_id.state,
+        target: in.self,
+        name: slice_arenas_field_name.bytes
+    })
 
     const prom_fn = identifier({ state: sa_arr.state, name: "promote" })
     const ssrc_fn = identifier({ state: prom_fn.state, name: "buildSliceSrcMulti" })
 
-    const ca_fn = identifier(
-        { state: ssrc_fn.state, name: counting_alloc_fn_name.bytes }
-    )
+    const ca_fn = identifier({ state: ssrc_fn.state, name: counting_alloc_fn_name.bytes })
 
     const prom_id = identifier({ state: ca_fn.state, name: "promoted" })
     const box_id = identifier({ state: prom_id.state, name: "created" })
     const ssrc_id = identifier({ state: box_id.state, name: "slice_src" })
     const ssrc_addr = address({ state: ssrc_id.state, value: ssrc_id.id })
 
-    const dirty_arr = fixedArray(
-        {
-            state: ssrc_addr.state,
-            length: count_lit.id,
-            element: c_bool.id
-        }
-    )
+    const dirty_arr = fixedArray({
+        state: ssrc_addr.state,
+        length: count_lit.id,
+        element: c_bool.id
+    })
 
-    const sa_arr_t = fixedArray(
-        {
-            state: dirty_arr.state,
-            length: count_lit.id,
-            element: c_usize.id
-        }
-    )
+    const sa_arr_t = fixedArray({
+        state: dirty_arr.state,
+        length: count_lit.id,
+        element: c_usize.id
+    })
 
-    const s_cdirty = constPointer(
-        {
-            state: { ...opt_extra.state, context: sa_arr_t.state },
-            value: dirty_arr.id
-        }
-    )
+    const s_cdirty = constPointer({
+        state: { ...opt_extra.state, context: sa_arr_t.state },
+        value: dirty_arr.id
+    })
 
     const sa_ptr = pointer({ state: s_cdirty.state.context, value: sa_arr_t.id })
 
-    const s_ret = fallibleType(
-        {
-            state: { ...s_cdirty.state, context: sa_ptr.state },
-            payload: in.unit
-        }
-    )
+    const s_ret = fallibleType({
+        state: { ...s_cdirty.state, context: sa_ptr.state },
+        payload: in.unit
+    })
 
     const st0 = s_ret.state
     const field_base = st0.source.bases.field_base

@@ -1,0 +1,211 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Definition, Role } from "../../model"
+import { func_escape } from "../../placement_const"
+import { Use } from "../../placement_observes"
+import isWithin from "../../placement_within"
+
+import type { Index, Input as LaneInput, SpinePair } from "./model"
+
+export type Input = { inp: LaneInput, idx: Index, iter: u64 }
+
+export type Output = SpinePair
+
+export default function (in: Input): Output {
+    const fail: SpinePair = { ok: false, init_obj: max_u32, step_obj: max_u32 }
+
+    if (!iterExternalOnly(in.inp, in.idx, in.iter)) {
+        return fail
+    }
+
+    const init_obj = findSpine(in.inp, in.idx, [in.iter, 0])
+
+    if (init_obj == max_u32) {
+        return fail
+    }
+
+    const step_obj = findSpine(in.inp, in.idx, [in.iter, 1])
+
+    if (step_obj == max_u32) {
+        return fail
+    }
+
+    return { ok: true, init_obj, step_obj }
+}
+
+function iterExternalOnly(inp: LaneInput, idx: Index, iter: u64): bool {
+    const { expressions: exprs } = inp.placement.source
+    const { edges, definitions } = inp.placement.order.graph
+    const { repeated } = inp.placement.order.nodes
+
+    const parents = inp.placement.order.graph.repeated.parent
+
+    return loop({ is_self: true, r: integers.narrow(iter), ok: true }, {
+        while: s => s.ok && s.r != max_u32,
+        next: s => {
+            const r: u64 = s.r
+            const bind: u64 = exprs.lhs[r]
+            const def_ok = (
+                - bind < definitions.kind.length
+                - and definitions.kind[bind] == Definition.Value
+            )
+            const alias_ok = !inp.crosses[r] && def_ok && inp.roots[r] != func_escape
+
+            if (!s.is_self && !alias_ok) {
+                s.ok = false
+            } else {
+                s.ok = loop({
+                    e: idx.out[0][r],
+                    ok: true
+                }, {
+                    while: w => w.ok && w.e != max_u32,
+                    next: w => {
+                        const p = edges.parent[w.e]
+                        const bind_ok = (
+                            - s.is_self
+                            - and edges.role[w.e] == Role.bind
+                            - and inp.uses[w.e] == Use.Read
+                        )
+                        const in_reg = match {
+                            p != max_u32 => isWithin({
+                                use_region: repeated[p],
+                                def_region: repeated[iter],
+                                parents
+                            }),
+                            _ => false
+                        }
+                        const proj_ok = (
+                            - in_reg
+                            - and exprs.kinds[p] == ExpressionKind.Field
+                            - and exprs.lhs[p] == r
+                            - and inp.uses[w.e] != Use.Escape
+                        )
+
+                        w.ok = bind_ok || proj_ok
+                        w.e = idx.out[1][w.e]
+                    },
+                    return: w => w.ok
+                })
+            }
+
+            s.r = s.is_self ? idx.alias[0][iter] : idx.alias[1][r]
+            s.is_self = false
+        },
+        return: s => s.ok
+    })
+}
+
+function findSpine(inp: LaneInput, idx: Index, target: [u64, u64]): u32 {
+    const [iter, is_step] = target
+    const { expressions: exprs } = inp.placement.source
+    const { edges, definitions } = inp.placement.order.graph
+    const { time } = inp.placement.order.nodes
+
+    const n = exprs.kinds.length
+    const start = exprs.extra[exprs.lhs[iter] + (is_step.is_not_zero ? 5 : 0)]
+    const init_nodes: u32[] = []
+
+    const w = loop({ cur: start, st: { hops: 0, nodes: init_nodes, done: false } }, {
+        while: s => !s.st.done && s.st.hops < 8,
+        next: s => {
+            const cu: u64 = s.cur
+            const k = cu < n ? exprs.kinds[cu] : ExpressionKind.Integer
+
+            if (k == ExpressionKind.Scope && exprs.lhs[cu] < exprs.extra.length) {
+                s.st.nodes = s.st.nodes.push(s.cur).value
+                s.cur = exprs.extra[exprs.lhs[cu]]
+                s.st.hops += 1
+            } else if (k == ExpressionKind.Reference) {
+                const bind: u64 = exprs.lhs[cu]
+                const ok_ref = (
+                    - inp.aliases[cu] != max_u32
+                    - and !inp.crosses[cu]
+                    - and inp.roots[cu] != func_escape
+                    - and bind < definitions.kind.length
+                    - and definitions.kind[bind] == Definition.Value
+                )
+
+                if (ok_ref) {
+                    s.st.nodes = s.st.nodes.push(s.cur).value
+                    s.cur = inp.aliases[cu]
+                    s.st.hops += 1
+                } else {
+                    s.st.done = true
+                }
+            } else {
+                s.st.done = true
+            }
+        }
+    })
+
+    const target_obj = w.cur
+    const obj: u64 = target_obj
+
+    const ok_obj = (
+        - obj < n
+        - and exprs.kinds[obj] == ExpressionKind.Object
+        - and exprs.lhs[obj] < exprs.extra.length
+        - and exprs.extra[exprs.lhs[obj]].is_zero
+        - and time[obj] != max_u32
+        - and inp.roots[obj] != func_escape
+        - and exprs.types[obj] == exprs.types[iter]
+    )
+
+    if (!ok_obj) {
+        return max_u32
+    }
+
+    const list = w.st.nodes.push(target_obj).value
+
+    const closed = loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < list.length,
+        next: s => {
+            s.ok = loop({
+                e: idx.out[0][list[s.i]],
+                ok: true
+            }, {
+                while: k => k.ok && k.e != max_u32,
+                next: k => {
+                    const p = edges.parent[k.e]
+
+                    if (edges.role[k.e] == Role.bind) {
+                        const sym: u64 = edges.index[k.e]
+                        const ok_bind = (
+                            - inp.uses[k.e] == Use.Read
+                            - and sym < idx.sym[0].length
+                        )
+
+                        if (!ok_bind) {
+                            k.ok = false
+                        } else {
+                            k.ok = loop({
+                                rr: idx.sym[0][sym],
+                                ok: true
+                            }, {
+                                while: q => q.ok && q.rr != max_u32,
+                                next: q => {
+                                    q.ok = q.rr != target_obj && list.includes(q.rr)
+                                    q.rr = idx.sym[1][q.rr]
+                                },
+                                return: q => q.ok
+                            })
+                        }
+                    } else {
+                        const in_spine = p != target_obj && list.includes(p)
+
+                        k.ok = p != max_u32 && (p == iter || in_spine)
+                    }
+
+                    k.e = idx.out[1][k.e]
+                },
+                return: k => k.ok
+            })
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    return closed ? target_obj : max_u32
+}

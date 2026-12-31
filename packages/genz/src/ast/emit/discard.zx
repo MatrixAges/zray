@@ -1,0 +1,14 @@
+import { StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { Context } from "./model"
+
+export default function discard(mut ctx: Context, value: u32): void {
+    const offset = ctx.statements.discard.length
+
+    if (!stmtHeader(ctx, StatementsKind.Discard, offset)) {
+        return
+    }
+
+    ctx.statements.discard = ctx.statements.discard.push(value).value
+}

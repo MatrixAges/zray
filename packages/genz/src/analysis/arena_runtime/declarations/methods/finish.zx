@@ -1,68 +1,98 @@
 import integers from "std:integer"
 
-import { containerType, stdPath } from "../ast"
+import { binary } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { containerType, stdPath } from "@runtime_ast/mut"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../model"
 
-export type Input = State
+export default function finish(mut s: RuntimeState, env: Env): u32 {
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
 
-export type Output = State
+    const bool_true = binary(
+        s.context,
+        O.Equal,
+        env.symbols.zero,
+        env.symbols.zero
+    )
 
-export default function (in: Input): Output {
-    const alloc_type = stdPath({
-        state: in,
-        parts: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const decls_count = (
+        - s.source.declaration_base
+        - add integers.narrow(s.declarations.tags.length)
+        - sub env.arena_decls_start
+    )
 
-    const s = alloc_type.state
-
-    const decls_count =
-        s.source.declaration_base +
-        integers.narrow(s.declarations.tags.length) -
-        s.arena_decls_start
-
-    const container = containerType({
-        state: s,
+    return containerType(s, {
         fields: [
+            { name: "child", value: alloc_type },
             {
-                name: "child",
-                value: alloc_type.id
+                name: "pool",
+                value: env.symbols.opt_this_ptr,
+                default_value: env.symbols.null_val
             },
             {
                 name: "first",
-                value: s.symbols.opt_chunk_ptr,
-                default_value: s.symbols.null_val
+                value: env.symbols.opt_chunk_ptr,
+                default_value: env.symbols.null_val
             },
             {
                 name: "current",
-                value: s.symbols.opt_chunk_ptr,
-                default_value: s.symbols.null_val
+                value: env.symbols.opt_chunk_ptr,
+                default_value: env.symbols.null_val
             },
             {
                 name: "end",
-                value: s.symbols.usize_prim,
-                default_value: s.symbols.zero
+                value: env.symbols.usize_prim,
+                default_value: env.symbols.zero
+            },
+            {
+                name: "slab_gen",
+                value: env.symbols.u64_prim,
+                default_value: env.symbols.zero
             },
             {
                 name: "inline_end",
-                value: s.symbols.usize_prim,
-                default_value: s.symbols.zero
+                value: env.symbols.usize_prim,
+                default_value: env.symbols.zero
             },
             {
                 name: "inline_buf",
-                value: s.symbols.inline_buf_type,
-                default_value: s.symbols.undef_val
+                value: env.symbols.inline_buf_type,
+                default_value: env.symbols.undef_val
+            },
+            {
+                name: "free_heads",
+                value: env.symbols.free_heads_type,
+                default_value: env.symbols.free_heads_default
+            },
+            {
+                name: "mapped_head",
+                value: env.symbols.opt_mapped_node_ptr,
+                default_value: env.symbols.null_val
+            },
+            {
+                name: "direct_head",
+                value: env.symbols.opt_large_node_ptr,
+                default_value: env.symbols.null_val
+            },
+            {
+                name: "large_cache",
+                value: env.symbols.large_cache_type,
+                default_value: env.symbols.undef_val
+            },
+            {
+                name: "large_cached_bytes",
+                value: env.symbols.usize_prim,
+                default_value: env.symbols.zero
+            },
+            {
+                name: "cache_large",
+                value: env.symbols.bool_prim,
+                default_value: bool_true
             }
         ],
-        decls_start: s.arena_decls_start,
+        decls_start: env.arena_decls_start,
         decls_count
     })
-
-    return {
-        ...container.state,
-        arena_container: container.id
-    }
 }

@@ -46,10 +46,7 @@ export default function (in: Input): Output {
     const count = c_syms.length / layout.symbol_size
     const init: RemappedContract[] = []
 
-    return loop({
-        row: 0,
-        out: init
-    }, {
+    return loop({ row: 0, out: init }, {
         while: state => state.row < count,
         next: state => {
             const s_bytes = memory.borrowU8Range(
@@ -65,22 +62,14 @@ export default function (in: Input): Output {
 
             state.out = state.out.push({
                 symbol_types: remapTypeBytes({
-                    raw: rowList({
-                        row: s_bytes,
-                        offset: layout.symbol_types,
-                        width: 4
-                    }),
+                    raw: rowList({ row: s_bytes, offset: layout.symbol_types, width: 4 }),
                     little_endian: layout.little_endian,
                     type_map,
                     t0,
                     before_t
                 }),
                 expr_types: remapTypeBytes({
-                    raw: rowList({
-                        row: e_bytes,
-                        offset: layout.expr_types,
-                        width: 4
-                    }),
+                    raw: rowList({ row: e_bytes, offset: layout.expr_types, width: 4 }),
                     little_endian: layout.little_endian,
                     type_map,
                     t0,

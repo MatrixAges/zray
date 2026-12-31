@@ -1,0 +1,18 @@
+import searchTopK from "./search_top_k"
+
+import type { FuzzyHit, FuzzyMap } from "./model"
+
+export default function getBest<V>(
+    fm: FuzzyMap<V>,
+    query: string,
+    max_dist: u32
+): FuzzyHit<V>? {
+    const hits = searchTopK(
+        fm,
+        query,
+        max_dist,
+        1
+    )
+
+    return hits.first
+}

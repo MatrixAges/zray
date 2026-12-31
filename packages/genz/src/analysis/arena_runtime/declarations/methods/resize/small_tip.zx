@@ -1,0 +1,147 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binding, branch, result } from "@/ast/emit"
+
+import { scrubBytes } from "../debug/hooks"
+import smallTipExprs from "./small_tip_exprs"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+import type { BaseExprs } from "./base_exprs"
+
+export type SmallTip = {
+    small_cond: u32,
+    small_start: u32,
+    small_count: u32,
+    bool_false: u32
+}
+
+export default function prepareSmallTip(
+    mut s: RuntimeState,
+    env: Env,
+    b: BaseExprs,
+    spans: { true_start: u32, true_count: u32, bool_false: u32 }
+): SmallTip {
+    const sym = env.symbols
+    const e = smallTipExprs(s.context, env, b)
+
+    const upd_start = stmtPos(s)
+
+    scrubBytes(
+        s.context,
+        env.debug.scrub,
+        e.verify_slice,
+        "rtVerifyScrubbed"
+    )
+
+    assignment(s.context, e.self_end, e.new_end)
+    result(s.context, e.bool_true)
+
+    const upd_count = stmtPos(s) - upd_start
+    const rel_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "rel_off", type_expr: sym.usize_prim, value: e.rel_off_expr }
+    )
+
+    branch(s.context, {
+        condition: e.fits_cond,
+        yes_start: upd_start,
+        yes_count: upd_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const rel_count = stmtPos(s) - rel_start
+    const chk_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "header", type_expr: sym.usize_prim, value: e.header_expr }
+    )
+
+    binding(s.context, { name: "raw", type_expr: sym.u8_many_ptr, value: e.raw_expr })
+
+    binding(
+        s.context,
+        { name: "base_addr", type_expr: sym.usize_prim, value: e.base_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "old_slot_size", type_expr: sym.usize_prim, value: e.old_slot_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "new_slot_size", type_expr: sym.usize_prim, value: e.new_slot_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "align_mask", type_expr: sym.usize_prim, value: e.align_mask }
+    )
+
+    binding(
+        s.context,
+        { name: "masked_addr", type_expr: sym.usize_prim, value: e.masked_addr }
+    )
+
+    branch(s.context, {
+        condition: e.bounds_cond,
+        yes_start: rel_start,
+        yes_count: rel_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const chk_count = stmtPos(s) - chk_start
+    const cur_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: e.self_cur,
+        yes_start: chk_start,
+        yes_count: chk_count,
+        no_start: 0,
+        no_count: 0,
+        capture: "chunk".bytes
+    })
+
+    const cur_count = stmtPos(s) - cur_start
+    const small_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "old_cls", type_expr: sym.usize_prim, value: e.old_cls_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "new_cls", type_expr: sym.usize_prim, value: e.new_cls_expr }
+    )
+
+    branch(s.context, {
+        condition: e.same_cls,
+        yes_start: spans.true_start,
+        yes_count: spans.true_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "flags", type_expr: sym.u8_prim, value: env.debug.flags })
+
+    branch(s.context, {
+        condition: e.can_grow_cond,
+        yes_start: cur_start,
+        yes_count: cur_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        small_cond: b.new_le_small,
+        small_start,
+        small_count: stmtPos(s) - small_start,
+        bool_false: spans.bool_false
+    }
+}

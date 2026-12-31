@@ -8,10 +8,7 @@ export type Input = {
     count: u64
 }
 
-export type Output = {
-    seen: Keys,
-    previous?: u64
-}
+export type Output = { seen: Keys, previous?: u64 }
 
 export default function (in: Input): Output {
     const { seen, key, secondary, row } = in
@@ -20,46 +17,26 @@ export default function (in: Input): Output {
 
     if (first.is_null) {
         const recorded: Keys = match {
-            secondary => ({
-                ...seen,
-                second: key,
-                second_row: row
-            }),
-            _ => ({
-                ...seen,
-                first: key,
-                first_row: row
-            })
+            secondary => ({ ...seen, second: key, second_row: row }),
+            _ => ({ ...seen, first: key, first_row: row })
         }
 
-        return {
-            seen: recorded,
-            previous: null
-        }
+        return { seen: recorded, previous: null }
     }
 
     if (first == key) {
-        return {
-            seen,
-            previous: secondary ? seen.second_row : seen.first_row
-        }
+        return { seen, previous: secondary ? seen.second_row : seen.first_row }
     }
 
     if (secondary) {
         const prev = seen.secondary.get(key)
 
         if (prev.is_not_null) {
-            return {
-                seen,
-                previous: prev
-            }
+            return { seen, previous: prev }
         }
 
         return {
-            seen: {
-                ...seen,
-                secondary: seen.secondary.set(key, row).value
-            },
+            seen: { ...seen, secondary: seen.secondary.set(key, row).value },
             previous: null
         }
     }
@@ -67,17 +44,11 @@ export default function (in: Input): Output {
     const prev = seen.primary.get(key)
 
     if (prev.is_not_null) {
-        return {
-            seen,
-            previous: prev
-        }
+        return { seen, previous: prev }
     }
 
     return {
-        seen: {
-            ...seen,
-            primary: seen.primary.set(key, row).value
-        },
+        seen: { ...seen, primary: seen.primary.set(key, row).value },
         previous: null
     }
 }

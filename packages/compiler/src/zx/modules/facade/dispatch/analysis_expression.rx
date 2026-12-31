@@ -12,14 +12,12 @@
         <Case value={Facade.Operation.ExpressionAnalysis}>
             <If on={$in.expression_analysis.is_not_null}>
                 <Call
-                    module="@/zx/analysis/expression_program/compile.rx"
+                    module="@zx_analysis/expression_program/compile.rx"
                     in={$in.expression_analysis}
                 />
 
                 <Return
-                    value={{
-                        expression_analysis: $ctx.compile
-                    }}
+                    value={{ expression_analysis: $ctx.compile }}
                 />
             </If>
         </Case>
@@ -27,14 +25,12 @@
         <Case value={Facade.Operation.NativeModules}>
             <If on={$in.native_modules.is_not_null}>
                 <Call
-                    module="@/zx/ir/canonical/native_modules_check.rx"
+                    module="@zx_ir/canonical/native_modules_check.rx"
                     in={$in.native_modules}
                 />
 
                 <Return
-                    value={{
-                        native_modules: $ctx.native_modules_check
-                    }}
+                    value={{ native_modules: $ctx.native_modules_check }}
                 />
             </If>
         </Case>
@@ -44,9 +40,7 @@
                 <Call fn="../../native_context/copy" in={$in.native_context_copy} />
 
                 <Return
-                    value={{
-                        native_context_copy: $ctx.copy
-                    }}
+                    value={{ native_context_copy: $ctx.copy }}
                 />
             </If>
         </Case>
@@ -56,9 +50,7 @@
                 <Call module="../../native/syntax.rx" in={$in.native_syntax} />
 
                 <Return
-                    value={{
-                        native_syntax: $ctx.syntax
-                    }}
+                    value={{ native_syntax: $ctx.syntax }}
                 />
             </If>
         </Case>

@@ -1,0 +1,24 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function strPush(in: Input): Output {
+    const empty: u8[] = []
+
+    return loop({ i: 0, sum: 0, buf: empty }, {
+        while: s => s.i < in,
+        next: s => {
+            s.buf = s.buf.concatText("abcdefgh").value
+
+            if (s.buf.length == 4096) {
+                const ch: u64 = s.buf[s.i & 4095]
+
+                s.sum = s.sum +% ch
+                s.buf = []
+            }
+
+            s.i += 1
+        },
+        return: s => s.sum ^ s.buf.length
+    })
+}

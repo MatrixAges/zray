@@ -16,23 +16,11 @@ export default function (in: Input): Output {
             pending: source_result
         }
 
-        return {
-            ...in,
-            special: {
-                ...special,
-                continuation: next_continuation
-            }
-        }
+        return { ...in, special: { ...special, continuation: next_continuation } }
     }
 
     if (continuation.is_not_null) {
-        return {
-            ...in,
-            continuation: {
-                ...continuation,
-                pending: source_result
-            }
-        }
+        return { ...in, continuation: { ...continuation, pending: source_result } }
     }
 
     return in

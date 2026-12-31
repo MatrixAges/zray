@@ -1,0 +1,80 @@
+import encoding from "std:encoding"
+
+export type Input = { data: u8[], document: string, mutant: bool }
+
+export type Output = { valid: bool, compact: string }
+
+export default function (in: Input): Output {
+    const data = in.document.bytes
+    const out: u8[] = Array.withCapacity(data.length)
+
+    const compact = loop({
+        i: 0,
+        quoted: false,
+        escaped: false,
+        out
+    }, {
+        while: s => s.i < data.length,
+        next: s => {
+            const b = data[s.i]
+            const space = b == ' ' || b == '\t'
+            const newline = b == '\r' || b == '\n'
+            const keep = s.quoted || !(space || newline)
+
+            if (keep) {
+                s.out = s.out.appendAssumeCapacity(b)
+            }
+
+            if (s.escaped) {
+                s.escaped = false
+            } else if (b == '"') {
+                s.quoted = !s.quoted
+            } else if (s.quoted && b == '\\') {
+                s.escaped = true
+            }
+
+            s.i += 1
+        },
+        return: s => encoding.trustValidatedUtf8Slice(s.out)
+    })
+
+    return { valid: validUtf8(in.data, in.mutant), compact }
+}
+
+function validUtf8(data: u8[], mutant: bool): bool {
+    return loop({
+        i: 0,
+        left: 0,
+        low: 128,
+        high: 191,
+        ok: true
+    }, {
+        while: s => s.ok && s.i < data.length,
+        next: s => {
+            const b = data[s.i]
+            s.i += 1
+
+            if (s.left.is_not_zero) {
+                s.ok = b >= s.low && b <= s.high
+                s.left -= 1
+                s.low = 128
+                s.high = 191
+            } else if (b >= 128) {
+                if (b < 194 || b > 244) {
+                    s.ok = mutant && b == 128
+                } else if (b < 224) {
+                    s.left = 1
+                } else if (b < 240) {
+                    s.left = 2
+                    s.low = b == 224 ? 160 : 128
+                    s.high = b == 237 ? 159 : 191
+                } else {
+                    s.left = 3
+                    s.low = b == 240 ? 144 : 128
+                    s.high = b == 244 ? 143 : 191
+                }
+            }
+        },
+        return: s => s.ok && s.left.is_zero
+    })
+}

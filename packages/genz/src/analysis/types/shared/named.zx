@@ -5,11 +5,7 @@ import { Mode } from "./model"
 import type { Expressions } from "../abi"
 import type { Input as Source, Step } from "./model"
 
-export type Input = {
-    table: Expressions,
-    source: Source,
-    step: Step
-}
+export type Input = { table: Expressions, source: Source, step: Step }
 
 export type Output = Expressions
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
 
     const state = stateName({
         names: in.source.abi.names,
-        key: stateKey({
-            keys: in.source.keys,
-            index
-        }),
+        key: stateKey({ keys: in.source.keys, index }),
         index
     })
 

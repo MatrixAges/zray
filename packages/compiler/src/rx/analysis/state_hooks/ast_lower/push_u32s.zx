@@ -1,17 +1,11 @@
 import integers from "std:integer"
 
-export type Input = {
-    arr: u32[],
-    vals: u64[]
-}
+export type Input = { arr: u32[], vals: u64[] }
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    return loop({
-        pos: 0,
-        out: copy(in.arr)
-    }, {
+    return loop({ pos: 0, out: copy(in.arr) }, {
         while: c => c.pos < in.vals.length,
         next: c => {
             const v: u32 = integers.narrow(in.vals[c.pos])

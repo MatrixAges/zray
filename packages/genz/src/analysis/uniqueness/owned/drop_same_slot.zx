@@ -1,0 +1,174 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    table: Expressions,
+    target: u32,
+    index: u32,
+    value: u32
+}
+
+export type Output = { ok: bool, modified: u32[] }
+
+export default function (in: Input): Output {
+    const { table, target, index, value } = in
+
+    const empty: u32[] = []
+
+    const unwrapped = irObject(
+        ObjectQuery.UnwrapScopes({ table, start: value, limit: 8 })
+    ).expr.or_zero
+
+    if (
+        - unwrapped >= table.kinds.length
+        - or table.kinds[unwrapped] != ExpressionKind.Object
+    ) {
+        return { ok: false, modified: empty }
+    }
+
+    const first: u64 = table.lhs[unwrapped]
+    const count: u64 = table.rhs[unwrapped]
+
+    return loop({ i: 0, modified: empty, preserved_any: false }, {
+        while: s => s.i < count,
+        next: s => {
+            const fid = table.extra[first + 1 + s.i]
+            const fval = table.extra[first + 1 + count + s.i]
+
+            if (isSameSlotField(
+                table,
+                target,
+                index,
+                fid,
+                fval
+            )) {
+                s.preserved_any = true
+            } else {
+                s.modified = s.modified.push(fval).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({ ok: s.preserved_any, modified: s.modified })
+    })
+}
+
+function isSameSlotField(
+    table: Expressions,
+    target: u32,
+    index: u32,
+    fid: u32,
+    fval: u32
+): bool {
+    const val = irObject(
+        ObjectQuery.UnwrapScopes({ table, start: fval, limit: 8 })
+    ).expr.or_zero
+
+    const valid_field = (
+        - val < table.kinds.length
+        - and table.kinds[val] == ExpressionKind.Field
+        - and table.rhs[val] == fid
+    )
+
+    if (!valid_field) {
+        return false
+    }
+
+    const slot_expr = loop({
+        cur: table.lhs[val],
+        depth: 0
+    }, {
+        while: s => s.depth < 8 && s.cur < table.kinds.length,
+        next: s => {
+            const k = table.kinds[s.cur]
+
+            if (k == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (k == ExpressionKind.Reference) {
+                const rhs = irLookup(
+                    LookupQuery.ScopeBindingRhs({
+                        table,
+                        sym: table.lhs[s.cur]
+                    })
+                ).expr
+
+                if (rhs.is_not_null) {
+                    s.cur = rhs
+                    s.depth += 1
+                } else {
+                    s.depth = 8
+                }
+            } else {
+                s.depth = 8
+            }
+        },
+        return: s => s.cur
+    })
+
+    if (
+        - slot_expr >= table.kinds.length
+        - or table.kinds[slot_expr] != ExpressionKind.Index
+    ) {
+        return false
+    }
+
+    return (
+        - sameRefOrNode(table, table.lhs[slot_expr], target)
+        - and sameRefOrNode(table, table.rhs[slot_expr], index)
+    )
+}
+
+function sameRefOrNode(table: Expressions, a: u32, b: u32): bool {
+    return loop({
+        ca: a,
+        cb: b,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.depth < 6,
+        next: s => {
+            const ua = irObject(
+                ObjectQuery.UnwrapScopes({ table, start: s.ca, limit: 8 })
+            ).expr.or_zero
+
+            const ub = irObject(
+                ObjectQuery.UnwrapScopes({ table, start: s.cb, limit: 8 })
+            ).expr.or_zero
+
+            if (ua == ub) {
+                s.ok = true
+                s.done = true
+            } else if (ua >= table.kinds.length || ub >= table.kinds.length) {
+                s.done = true
+            } else if (
+                - table.kinds[ua] == ExpressionKind.Reference
+                - and table.kinds[ub] == ExpressionKind.Reference
+            ) {
+                s.ok = table.lhs[ua] == table.lhs[ub]
+                s.done = true
+            } else {
+                const same_field_kind = (
+                    - table.kinds[ua] == ExpressionKind.Field
+                    - and table.kinds[ub] == ExpressionKind.Field
+                )
+
+                if (same_field_kind && table.rhs[ua] == table.rhs[ub]) {
+                    s.ca = table.lhs[ua]
+                    s.cb = table.lhs[ub]
+                    s.depth += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}

@@ -17,50 +17,73 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const max_fields: u32 = 7
-    const empty_mutated: bool[] = in.program.types.kinds.map(value => false).value
+    const empty_mutated: bool[] = Array.filled(in.program.types.kinds.length, false)
+    const empty_mut_owned: bool[] = Array.filled(in.program.types.kinds.length, false)
 
     const root_tables =
         [in.program.expressions].concat(in.program.contracts.expressions).value
 
-    const root_mutated = loop({
+    const root_scan = loop({
         tables: root_tables,
         mutated: empty_mutated,
+        mut_owned: empty_mut_owned,
         index: 0
     }, {
         while: state => state.index < state.tables.length,
         next: state => {
+            const expressions = state.tables[state.index]
+
             state.mutated = scanTable({
-                expressions: state.tables[state.index],
+                expressions,
                 grown: state.mutated,
                 include_iterations: false
             })
+            state.mut_owned = scanTable({
+                expressions,
+                grown: state.mut_owned,
+                include_iterations: false,
+                mut_only: true
+            })
             state.index += 1
         },
-        return: state => state.mutated
+        return: state => state.pick("mutated", "mut_owned")
     })
 
-    const has_list = loop({
+    const fn_scan = loop({
         functions: in.program.functions.expressions,
-        mutated: root_mutated,
+        mutated: root_scan.mutated,
+        mut_owned: root_scan.mut_owned,
         index: 0
     }, {
         while: state => state.index < state.functions.length,
         next: state => {
+            const expressions = state.functions[state.index]
+
             state.mutated = scanTable({
-                expressions: state.functions[state.index],
+                expressions,
                 grown: state.mutated,
                 include_iterations: false
             })
+            state.mut_owned = scanTable({
+                expressions,
+                grown: state.mut_owned,
+                include_iterations: false,
+                mut_only: true
+            })
             state.index += 1
         },
-        return: state => state.mutated
+        return: state => state.pick("mutated", "mut_owned")
     })
+
+    const has_list = fn_scan.mutated
+    const mut_owned = fn_scan.mut_owned
 
     const types = in.program.types
     const outputs = in.program.functions.output_types
     const visible = in.visible
     const small = in.small
-    const seen: u64[] = types.kinds.map(value => 0).value
+    const zero: u64 = 0
+    const seen: u64[] = Array.filled(types.kinds.length, zero)
     const total = outputs.length + 1
     const stack: u32[] = []
     const queue: u32[] = []
@@ -105,10 +128,10 @@ export default function (in: Input): Output {
                 const idx: u64 = child
                 const k = types.kinds[idx]
                 const n = types.second[idx]
+                const small_mutated = has_list[idx] && n <= max_fields
                 const keep = (
-                    - has_list[idx]
-                    - and kind(k) == Kind.Object
-                    - and n <= max_fields
+                    - kind(k) == Kind.Object
+                    - and (mut_owned[idx] || small_mutated)
                 )
 
                 if (!state.boxed[idx] && !keep) {
@@ -121,11 +144,7 @@ export default function (in: Input): Output {
                 const qid = state.queue[state.queue_pos]
 
                 state.queue_pos += 1
-                state.reached = children({
-                    types,
-                    id: qid,
-                    deep: true
-                })
+                state.reached = children({ types, id: qid, deep: true })
                 state.reached_step = 0
             } else if (state.stack.is_not_empty) {
                 const id = state.stack[state.stack.length - 1]
@@ -135,14 +154,19 @@ export default function (in: Input): Output {
                 state.stack = state.stack.pop().value
 
                 if (!state.boxed[idx] && !small[idx]) {
-                    const aggregate =
-                        node_kind == Kind.Object ||
-                        node_kind == Kind.Tuple
-                    const repeated =
-                        aggregate && state.seen[idx] == state.generation
+                    const aggregate = (
+                        - node_kind == Kind.Object
+                        - or node_kind == Kind.Tuple
+                    )
+                    const repeated = (
+                        - aggregate
+                        - and state.seen[idx] == state.generation
+                    )
                     const cycle_node = node_kind == Kind.TaggedUnion
-                    const revisited_union =
-                        cycle_node && state.seen[idx] == state.generation
+                    const revisited_union = (
+                        - cycle_node
+                        - and state.seen[idx] == state.generation
+                    )
 
                     const duplicate_object = (
                         - repeated
@@ -158,11 +182,7 @@ export default function (in: Input): Output {
                             state.seen[idx] = state.generation
                         }
 
-                        const next = children({
-                            types,
-                            id,
-                            deep: true
-                        })
+                        const next = children({ types, id, deep: true })
 
                         state.pending = next
                         state.pending_rem = next.length

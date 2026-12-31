@@ -5,17 +5,9 @@ import { fuse_route } from "../block/const"
 
 import type { Input } from "./model"
 
-export type Candidate = {
-    symbol: u32,
-    value: u32,
-    result: u32
-}
+export type Candidate = { symbol: u32, value: u32, result: u32 }
 
-export type Output = {
-    source?: u32,
-    is_error: bool,
-    candidate?: Candidate
-}
+export type Output = { source?: u32, is_error: bool, candidate?: Candidate }
 
 export default function (in: Input): Output {
     const { context, statement, route } = in
@@ -24,18 +16,16 @@ export default function (in: Input): Output {
     const payload: u64 = control.statement_payloads[statement]
     const source = control.results[payload]
 
-    const is_error = source.is_not_null &&
-        context.types.kinds[context.expressions.types[source]] == kind_error_set
+    const is_error = match {
+        source.is_null => false,
+        _ => context.types.kinds[context.expressions.types[source]] == kind_error_set
+    }
 
     const bits: u64 = route
     const fuse = !is_error && integers.andBits(bits, fuse_route).is_not_zero
 
     if (source.is_null || !fuse) {
-        return {
-            source,
-            is_error,
-            candidate: null
-        }
+        return { source, is_error, candidate: null }
     }
 
     const previous: u64 = control.statement_payloads[statement - 1]

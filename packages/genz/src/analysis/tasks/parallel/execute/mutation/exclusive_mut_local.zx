@@ -1,0 +1,62 @@
+import { irPeel, PeelQuery } from "@/analysis/ir"
+
+import exclusiveMutBirth from "./exclusive_mut_birth"
+import hoistableCow from "./hoistable_cow"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { ProgramEnv } from "@/analysis/lower_state"
+import type { BodyMemo } from "./mut_memo"
+
+export type Input = {
+    env: ProgramEnv,
+    table: Expressions,
+    sym: u32,
+    field_path: u32[]
+}
+
+export type Output = bool
+
+export default function exclusiveMutLocal(mut memo: BodyMemo, req: Input): Output {
+    if (req.env.extra.is_empty || req.field_path.length > 3) {
+        return false
+    }
+
+    const ex = req.env.extra[0]
+    const fns = ex.functions
+
+    if (fns.is_null) {
+        return false
+    }
+
+    const owner = ex.active_function
+    const ctrl: Control? = owner.is_not_null ? ex.active_control : ex.entry_control
+
+    const keep = hoistableCow(mut memo, {
+        table: req.table,
+        sym: req.sym,
+        field_path: req.field_path,
+        control: ctrl,
+        functions: fns,
+        owner,
+        allow_zero_writes: true,
+        ignore_capture: true
+    })
+
+    if (!keep) {
+        return false
+    }
+
+    const lb = irPeel(PeelQuery.LookupBinding({ table: req.table, ctrl, sym: req.sym }))
+    const bound: u32? = lb.destructure_pos.is_null ? lb.found_expr : null
+
+    return exclusiveMutBirth(mut memo, {
+        functions: fns,
+        entry_expressions: ex.entry_expressions,
+        entry_control: ex.entry_control,
+        owner,
+        bound,
+        iter_sym: req.sym,
+        field_path: req.field_path
+    })
+}

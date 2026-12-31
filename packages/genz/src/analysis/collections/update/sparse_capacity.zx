@@ -8,11 +8,7 @@ import type { Node as Output } from "@/ast/context"
 import type { Operands as Input } from "../../store/transaction"
 
 export default function (in: Input): Output {
-    const pointer = field({
-        state: in.context,
-        target: in.column,
-        name: "ptr"
-    })
+    const pointer = field({ state: in.context, target: in.column, name: "ptr" })
 
     const address = builtin({
         state: pointer.state,
@@ -20,13 +16,7 @@ export default function (in: Input): Output {
         arguments: [pointer.id]
     })
 
-    const key = tuple({
-        state: address.state,
-        values: [
-            in.slot,
-            address.id
-        ]
-    })
+    const key = tuple({ state: address.state, values: [in.slot, address.id] })
 
     const found = invoke({
         state: key.state,
@@ -35,10 +25,7 @@ export default function (in: Input): Output {
         arguments: [key.id]
     })
 
-    const missing = integer({
-        state: found.state,
-        value: 0
-    })
+    const missing = integer({ state: found.state, value: 0 })
 
     return binary({
         state: missing.state,

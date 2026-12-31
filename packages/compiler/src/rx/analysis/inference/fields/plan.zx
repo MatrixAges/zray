@@ -2,7 +2,7 @@ import { scalar_u64 } from "core/type_table/const"
 
 import {
     optional_only_message
-} from "@/zx/analysis/analyzer/expressions/projections/builtin"
+} from "@zx_analysis/analyzer/expressions/projections/builtin"
 
 import access from "./access"
 import builtin from "./builtin"
@@ -17,10 +17,7 @@ export type Output = Plan
 export default function (in: Input): Output {
     const { members } = in.site
 
-    const receiver: Receiver = {
-        ...in.site.receiver,
-        name: in.name
-    }
+    const receiver: Receiver = { ...in.site.receiver, name: in.name }
 
     const route = in.open ? Route.Open : access(receiver)
 
@@ -33,22 +30,14 @@ export default function (in: Input): Output {
             declared: route == Route.Declared
         })
 
-        const missing_null_check =
-            field.route == Route.MissingMember &&
-            (receiver.name == "is_null" || receiver.name == "is_not_null")
+        const is_null_prop = receiver.name == "is_null" || receiver.name == "is_not_null"
+        const missing_null_check = field.route == Route.MissingMember && is_null_prop
 
         if (missing_null_check) {
-            return {
-                route: Route.Reject,
-                value: 0,
-                message: optional_only_message
-            }
+            return { route: Route.Reject, value: 0, message: optional_only_message }
         }
 
-        return {
-            route: field.route,
-            value: field.value
-        }
+        return { route: field.route, value: field.value }
     }
 
     const fallback = builtin(receiver)
@@ -59,8 +48,5 @@ export default function (in: Input): Output {
 
     const length = route == Route.Length || route == Route.RequireList
 
-    return {
-        route,
-        value: length ? scalar_u64 : 0
-    }
+    return { route, value: length ? scalar_u64 : 0 }
 }

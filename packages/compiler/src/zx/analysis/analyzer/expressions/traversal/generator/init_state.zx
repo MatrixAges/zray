@@ -1,11 +1,11 @@
 import { max_u32 } from "core/const"
 
-import { integer, reference } from "@/zx/analysis/analyzer/collections/building"
+import { mark } from "@zx_ir/canonical/refinement/facts"
+import { integer, reference } from "^analyzer/collections/building"
 import {
     bindInternal,
     enter as enterScope
-} from "@/zx/analysis/analyzer/statements/scopes"
-import { mark } from "@/zx/ir/canonical/refinement/facts"
+} from "^analyzer/statements/scopes"
 
 import { Phase, Action } from "../model"
 import initAcc from "./init_acc"
@@ -14,7 +14,7 @@ import initEnterBody from "./init_enter_body"
 import { StageKind } from "./state/model"
 import switchModule from "./switch_module"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Prepared } from "^analyzer/model"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -27,31 +27,52 @@ export default function (in: Input): Output {
     const target_mod = base_frame.gen.module_idx
     const cur_mod = in.current_module
 
-    const need_swap =
-        target_mod.is_not_null && (cur_mod.is_null || cur_mod != target_mod)
+    const need_swap = (
+        - target_mod.is_not_null
+        - and (cur_mod.is_null || cur_mod != target_mod)
+    )
 
-    const consumer_mod: u32? = match need_swap {
-        true => match cur_mod.is_not_null {
-            true => cur_mod,
-            _ => max_u32
-        },
-        _ => null
-    }
+    const consumer_mod: u32? = need_swap ? (cur_mod ?? max_u32) : null
 
-    const w0 = match need_swap {
-        true => switchModule({
-            work: in,
-            target: target_mod
-        }),
+    const base_w0 = match {
+        (
+            - target_mod.is_not_null
+            - and (cur_mod.is_null || cur_mod != target_mod)
+        ) => switchModule({ work: in, target: target_mod }),
         _ => in
     }
 
-    const frame = match need_swap {
+    const alias_names = base_frame.generic_alias_names
+    const has_aliases = alias_names.is_not_null && alias_names.is_not_empty
+
+    const saved_alias_len: u64? = match has_aliases {
+        true => base_w0.state.types.context.aliases.names.length,
+        _ => null
+    }
+
+    const w0: Work = match has_aliases {
         true => {
-            ...w0.frames.generators[pos],
-            consumer_module: consumer_mod
+            ...base_w0,
+            state.types.context.aliases.names:
+                copy(base_w0.state.types.context.aliases.names)
+                .concat(alias_names.or_empty).value,
+            state.types.context.aliases.ids:
+                copy(base_w0.state.types.context.aliases.ids)
+                .concat(base_frame.generic_alias_ids.or_empty).value,
+            state.types.cache: { names: [], ids: [] }
         },
-        _ => w0.frames.generators[pos]
+        _ => base_w0
+    }
+
+    const cur_consumer = w0.frames.generators[pos].consumer_module
+
+    const frame = {
+        ...w0.frames.generators[pos],
+        consumer_module: match need_swap {
+            true => consumer_mod,
+            _ => cur_consumer
+        },
+        saved_alias_len
     }
 
     const acc = initAcc({
@@ -133,11 +154,7 @@ export default function (in: Input): Output {
             start: frame.span.start,
             end: frame.span.end
         }),
-        _ => {
-            state: done_init.state,
-            names: base_names,
-            values: base_values
-        }
+        _ => { state: done_init.state, names: base_names, values: base_values }
     }
 
     const fields_built = loop({
@@ -163,11 +180,7 @@ export default function (in: Input): Output {
                 cur.values = cur.values.push(ref.value).value
                 cur.take_pos += 1
             } else if (st.kind == StageKind.Enumerate) {
-                const z = integer({
-                    state: cur.state,
-                    value: 0,
-                    span: frame.span
-                })
+                const z = integer({ state: cur.state, value: 0, span: frame.span })
 
                 cur.state = z.state
                 cur.names = cur.names.push(st.field_name).value
@@ -217,10 +230,7 @@ function addIdxField(arg: {
     const z = integer({
         state: arg.state,
         value: 0,
-        span: {
-            start: arg.start,
-            end: arg.end
-        }
+        span: { start: arg.start, end: arg.end }
     })
 
     return {

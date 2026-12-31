@@ -10,11 +10,11 @@ import {
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { read } from "@/zx/analysis/analyzer/imports"
+import { read } from "^analyzer/imports"
 
 import { find } from "../../calls"
 
-import type { FunctionImports } from "@/zx/analysis/analyzer/context"
+import type { FunctionImports } from "^analyzer/context"
 import type { Delegate, Request } from "./model"
 
 export type Input = Request
@@ -45,8 +45,8 @@ export default function (in: Input): Output {
     }
 
     if (
-        child.kind != Kind.TaggedUnion ||
-            !strings.startsWith(label, cursor_state_prefix)
+        - child.kind != Kind.TaggedUnion
+        - or !strings.startsWith(label, cursor_state_prefix)
     ) {
         return invalid
     }
@@ -141,9 +141,11 @@ export default function (in: Input): Output {
 }
 
 function method(imports: FunctionImports, prefix: string, suffix: string): Method? {
-    const entry = find(
-        {imports, namespace: null, name: strings.join("", [prefix, suffix])}
-    )
+    const entry = find({
+        imports,
+        namespace: null,
+        name: strings.join("", [prefix, suffix])
+    })
 
     if (!entry.found) {
         return null

@@ -4,19 +4,12 @@ import { ascii_null } from "core/ascii/const"
 
 import { native_prefix } from "../const"
 
-export type Input = {
-    owner: string,
-    value: string
-}
+export type Input = { owner: string, value: string }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const parts = [
-        in.owner.bytes,
-        [ascii_null],
-        in.value.bytes
-    ]
+    const parts = [in.owner.bytes, [ascii_null], in.value.bytes]
 
     return parts
         -> crypto.sha256Parts(_)

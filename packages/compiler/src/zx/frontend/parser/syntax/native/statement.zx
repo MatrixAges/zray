@@ -3,21 +3,18 @@ import encoding from "std:encoding"
 import { PatternKind, StatementKind } from "../../body"
 import { Operator } from "../../expressions/prepare"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Tree } from "../../body"
 import type { Name } from "./names"
 
-export type Input = {
-    source: string,
-    blocks: Tree,
-    index: u64
-}
+export type Input = { source: string, blocks: Tree, index: u64 }
 
 export enum Kind {
     evaluate,
     state_update,
     constant,
     destructure,
+    mut_bind,
     branch,
     switch_stmt,
     store_set,
@@ -27,53 +24,30 @@ export enum Kind {
     throw_value
 }
 
-export type CaseRow = {
-    value?: u64,
-    body: u64,
-    span: Span
-}
+export type CaseRow = { value?: u64, body: u64, span: Span }
 
 export type Value = {
     kind: Kind,
     evaluate?: u64,
-    state_update?: {
-        target: u64,
-        value: u64,
-        operator?: Operator
-    },
-    constant?: {
+    state_update?: { target: u64, value: u64, operator?: Operator },
+    constant?: { name: Name, annotation?: u64, value: u64 },
+    destructure?: { names: Name[], pattern?: u64, value: u64 },
+    mut_bind?: {
         name: Name,
         annotation?: u64,
-        value: u64
+        place: u64,
+        default_value?: u64
     },
-    destructure?: {
-        names: Name[],
-        pattern?: u64,
-        value: u64
-    },
-    branch?: {
-        condition: u64,
-        yes: u64,
-        no?: u64
-    },
-    switch_stmt?: {
-        subject: u64,
-        cases: CaseRow[]
-    },
-    store_set?: {
-        target: u64,
-        value: u64
-    },
+    branch?: { condition: u64, yes: u64, no?: u64 },
+    switch_stmt?: { subject: u64, cases: CaseRow[] },
+    store_set?: { target: u64, value: u64 },
     result?: u64,
     yield_value?: u64,
     yield_all?: u64,
     throw_value?: u64
 }
 
-export type Output = {
-    span: Span,
-    value: Value
-}
+export type Output = { span: Span, value: Value }
 
 export default function (in: Input): Output {
     const { source, blocks } = in
@@ -100,13 +74,22 @@ export default function (in: Input): Output {
                 value: first
             }
         },
+        StatementKind.MutBind => {
+            kind: Kind.mut_bind,
+            mut_bind: {
+                name: {
+                    text: encoding.sliceBytes(source, name.start, name.end),
+                    span: name
+                },
+                annotation,
+                place: first,
+                default_value: second.is_zero ? null : second - 1
+            }
+        },
         StatementKind.Destructure => {
             kind: Kind.destructure,
             destructure: {
-                names: loop({
-                    pos: 0,
-                    rows: empty_names
-                }, {
+                names: loop({ pos: 0, rows: empty_names }, {
                     while: state => state.pos < node.count,
                     next: state => {
                         const name_id: u64 = blocks.extra_data[node.head + state.pos]
@@ -121,16 +104,9 @@ export default function (in: Input): Output {
                         const span = entry.span
 
                         const row: Name = match entry.kind {
-                            PatternKind.Hole => {
-                                text: "_",
-                                span: hole_span ?? span
-                            },
+                            PatternKind.Hole => { text: "_", span: hole_span ?? span },
                             _ => {
-                                text: encoding.sliceBytes(
-                                    source,
-                                    span.start,
-                                    span.end
-                                ),
+                                text: encoding.sliceBytes(source, span.start, span.end),
                                 span
                             }
                         }
@@ -148,18 +124,9 @@ export default function (in: Input): Output {
             kind: Kind.result,
             result: first.is_zero ? null : first - 1
         },
-        StatementKind.Throw => {
-            kind: Kind.throw_value,
-            throw_value: first - 1
-        },
-        StatementKind.Yield => {
-            kind: Kind.yield_value,
-            yield_value: first - 1
-        },
-        StatementKind.YieldAll => {
-            kind: Kind.yield_all,
-            yield_all: first - 1
-        },
+        StatementKind.Throw => { kind: Kind.throw_value, throw_value: first - 1 },
+        StatementKind.Yield => { kind: Kind.yield_value, yield_value: first - 1 },
+        StatementKind.YieldAll => { kind: Kind.yield_all, yield_all: first - 1 },
         StatementKind.Branch => {
             kind: Kind.branch,
             branch: {
@@ -172,10 +139,7 @@ export default function (in: Input): Output {
             kind: Kind.switch_stmt,
             switch_stmt: {
                 subject: first,
-                cases: loop({
-                    pos: 0,
-                    rows: empty_cases
-                }, {
+                cases: loop({ pos: 0, rows: empty_cases }, {
                     while: state => state.pos < node.count,
                     next: state => {
                         const case_id: u64 = blocks.extra_data[node.head + state.pos]
@@ -198,15 +162,9 @@ export default function (in: Input): Output {
         },
         StatementKind.StoreSet => {
             kind: Kind.store_set,
-            store_set: {
-                target: first,
-                value: second
-            }
+            store_set: { target: first, value: second }
         },
-        StatementKind.Evaluate => {
-            kind: Kind.evaluate,
-            evaluate: first
-        },
+        StatementKind.Evaluate => { kind: Kind.evaluate, evaluate: first },
         _ => {
             kind: Kind.state_update,
             state_update: {
@@ -217,8 +175,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        span: node.span,
-        value
-    }
+    return { span: node.span, value }
 }

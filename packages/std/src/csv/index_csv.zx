@@ -144,9 +144,7 @@ export default function indexCsv(in: Input): Output {
                                     ((valid_row_end >> (bit & 63)) & 1).is_not_zero
                                 const flag: u32 = is_row_end ? row_end_flag : 0
 
-                                w.out = w.out.appendAssumeCapacity(
-                                    (s.base +% bit) | flag
-                                )
+                                w.out = w.out.appendAssumeCapacity((s.base +% bit) | flag)
                                 w.bits = w.bits & (w.bits -% 1)
                             },
                             return: w => w.out

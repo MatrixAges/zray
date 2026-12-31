@@ -7,22 +7,16 @@ export type Input = {
     type_only: bool
 }
 
-export type Output = {
-    active: bool[],
-    callees: u32[][]
-}
+export type Output = { active: bool[], callees: u32[][] }
 
 export default function (in: Input): Output {
     if (in.roots.is_empty && in.type_only) {
-        return {
-            active: in.local,
-            callees: in.callees
-        }
+        return { active: in.local, callees: in.callees }
     }
 
     const empty_queue: u32[] = []
     const empty_edges: u32[] = []
-    const initial_seen = in.local.map(value => false).value
+    const initial_seen: bool[] = Array.filled(in.local.length, false)
 
     const seeded = loop({
         index: 0,
@@ -35,8 +29,10 @@ export default function (in: Input): Output {
             if (state.index < in.roots.length) {
                 const root = in.roots[state.index]
 
-                const valid_root =
-                    root < in.local.length && in.local[root]
+                const valid_root = (
+                    - root < in.local.length
+                    - and in.local[root]
+                )
                 const unvisited = valid_root && !state.seen[root]
 
                 if (unvisited) {
@@ -73,8 +69,10 @@ export default function (in: Input): Output {
             if (state.edge < edges.length) {
                 const target = edges[state.edge]
 
-                const valid_target =
-                    target < in.local.length && in.local[target]
+                const valid_target = (
+                    - target < in.local.length
+                    - and in.local[target]
+                )
                 const unvisited = valid_target && !state.seen[target]
 
                 if (unvisited) {
@@ -95,8 +93,5 @@ export default function (in: Input): Output {
         (edges, index) => reachable[index] ? edges : empty_edges
     ).value
 
-    return {
-        active: reachable,
-        callees
-    }
+    return { active: reachable, callees }
 }

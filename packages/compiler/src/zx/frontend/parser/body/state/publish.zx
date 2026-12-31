@@ -14,11 +14,7 @@ export type Output = State
 export default function (in: Input): Output {
     const popped = in.frames.pop()
 
-    const parent = popped[1] ?? frame({
-        kind: FrameKind.Root,
-        start: 0,
-        depth: 0
-    })
+    const parent = popped[1] ?? frame({ kind: FrameKind.Root, start: 0, depth: 0 })
 
     const phase = parent.phase
 
@@ -52,14 +48,8 @@ export default function (in: Input): Output {
 
         const next = match {
             parent.kind == FrameKind.Root => parent,
-            parent.phase == Phase.IfElse => {
-                ...parent,
-                second: result
-            },
-            _ => {
-                ...parent,
-                third: result + 1
-            }
+            parent.phase == Phase.IfElse => { ...parent, second: result },
+            _ => { ...parent, third: result + 1 }
         }
 
         const tree = {
@@ -103,14 +93,8 @@ export default function (in: Input): Output {
 
     const statement: Statement = {
         kind: in.frame.statement,
-        span: {
-            start,
-            end
-        },
-        name: {
-            start: in.frame.name.start,
-            end: in.frame.name.end
-        },
+        span: { start, end },
+        name: { start: in.frame.name.start, end: in.frame.name.end },
         annotation: in.frame.annotation,
         first: in.frame.first,
         second: in.frame.second,
@@ -148,25 +132,15 @@ export default function (in: Input): Output {
             tree: tree,
             frames: popped[0],
             suspended: in.suspended,
-            frame: {
-                ...parent,
-                third: block
-            },
-            control: {
-                ...in.control,
-                phase: Phase.Publish,
-                scratch: flushed.scratch
-            }
+            frame: { ...parent, third: block },
+            control: { ...in.control, phase: Phase.Publish, scratch: flushed.scratch }
         }
     }
 
     const count = parent.count + 1
     const scratch = flushed.scratch.push(integers.narrow(result)).value
 
-    const next = {
-        ...parent,
-        count: count
-    }
+    const next = { ...parent, count: count }
 
     const tree = {
         statements,
@@ -182,10 +156,6 @@ export default function (in: Input): Output {
         frames: popped[0],
         suspended: in.suspended,
         frame: next,
-        control: {
-            ...in.control,
-            phase,
-            scratch
-        }
+        control: { ...in.control, phase, scratch }
     }
 }

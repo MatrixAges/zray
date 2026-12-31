@@ -1,0 +1,130 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
+
+import countRefs from "./count_refs"
+import { FilterFuseMode } from "./model"
+
+import type { ExprRows, FusedFilter } from "./model"
+
+export type Input = { rows: ExprRows, id: u32 }
+
+export type Output = FusedFilter?
+
+export default function detectFusedFilter(in: Input): Output {
+    const { rows, id } = in
+
+    const idx: u64 = id
+
+    if (idx >= rows.kinds.length) {
+        return null
+    }
+
+    const kind = rows.kinds[idx]
+
+    if (kind == ExpressionKind.Length) {
+        return detectCount(rows, id)
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        return detectEmpty(rows, id)
+    }
+
+    return null
+}
+
+function detectCount(rows: ExprRows, len_id: u32): FusedFilter? {
+    const tf_id = rows.lhs[len_id]
+    const tf_idx: u64 = tf_id
+
+    if (tf_idx >= rows.kinds.length) {
+        return null
+    }
+
+    if (rows.kinds[tf_idx] != ExpressionKind.TupleField || rows.rhs[tf_idx].is_not_zero) {
+        return null
+    }
+
+    const filter_id = rows.lhs[tf_idx]
+    const filter_idx: u64 = filter_id
+
+    if (filter_idx >= rows.kinds.length) {
+        return null
+    }
+
+    if (rows.kinds[filter_idx] != ExpressionKind.Transform) {
+        return null
+    }
+
+    const extra_idx: u64 = rows.lhs[filter_idx]
+
+    if (decodeTransformKind(rows.extra[extra_idx]) != TransformKind.Filter) {
+        return null
+    }
+
+    if (countRefs({ rows, target: filter_id }) != 1) {
+        return null
+    }
+
+    if (countRefs({ rows, target: tf_id }) != 1) {
+        return null
+    }
+
+    return { filter_id, mode: FilterFuseMode.Count }
+}
+
+function detectEmpty(rows: ExprRows, bin_id: u32): FusedFilter? {
+    const op = decodeBinaryOperator(rows.rhs[bin_id])
+
+    const valid_op = match op {
+        BinaryOperator.Equal => true,
+        BinaryOperator.Greater => true,
+        BinaryOperator.NotEqual => true,
+        _ => false
+    }
+
+    if (!valid_op) {
+        return null
+    }
+
+    const base: u64 = rows.lhs[bin_id]
+    const left = rows.extra[base]
+    const right = rows.extra[base + 1]
+    const left_idx: u64 = left
+    const right_idx: u64 = right
+
+    if (left_idx >= rows.kinds.length || right_idx >= rows.kinds.length) {
+        return null
+    }
+
+    const right_is_zero = (
+        - rows.kinds[right_idx] == ExpressionKind.Integer
+        - and rows.lhs[right_idx].is_zero
+        - and rows.rhs[right_idx].is_zero
+    )
+
+    if (!right_is_zero || rows.kinds[left_idx] != ExpressionKind.Length) {
+        return null
+    }
+
+    if (countRefs({ rows, target: left }) != 1) {
+        return null
+    }
+
+    const inner = detectCount(rows, left)
+
+    if (inner.is_null) {
+        return null
+    }
+
+    const mode = match op {
+        BinaryOperator.Equal => FilterFuseMode.IsEmpty,
+        _ => FilterFuseMode.IsNotEmpty
+    }
+
+    return { filter_id: inner.filter_id, mode }
+}

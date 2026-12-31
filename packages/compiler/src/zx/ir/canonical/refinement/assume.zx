@@ -40,10 +40,7 @@ export default function (in: Input): Output {
             truths: in.state.truths.push(in.truth).value
         }
 
-    return loop({
-        state: initial,
-        expressions: in.expressions
-    }, {
+    return loop({ state: initial, expressions: in.expressions }, {
         while: current => current.state.conditions.is_not_empty,
         next: current => {
             const position = current.state.conditions.length - 1
@@ -81,12 +78,8 @@ export default function (in: Input): Output {
                         if (current.state.visits[slot] != current.state.epoch) {
                             current.state.visits[slot] = current.state.epoch
                             current.state.conditions =
-                                current.state.conditions.push(
-                                    predicate
-                                ).value
-                            current.state.truths = current.state.truths.push(
-                                truth
-                            ).value
+                                current.state.conditions.push(predicate).value
+                            current.state.truths = current.state.truths.push(truth).value
                         }
                     }
                 }
@@ -97,15 +90,14 @@ export default function (in: Input): Output {
                             .extra[expressions.lhs[payload]]
                     ).value
                 current.state.truths = current.state.truths.push(truth).value
-            } else if (
-                kind == ExpressionKind.Unary &&
-                    decodeUnaryOperator(expressions.rhs[payload]) == UnaryOperator.Not
-            ) {
-                current.state.conditions =
-                    current.state.conditions.push(
-                        expressions.lhs[payload]
-                    ).value
-                current.state.truths = current.state.truths.push(!truth).value
+            } else if (kind == ExpressionKind.Unary) {
+                if (decodeUnaryOperator(expressions.rhs[payload]) == UnaryOperator.Not) {
+                    current.state.conditions =
+                        current.state.conditions.push(
+                            expressions.lhs[payload]
+                        ).value
+                    current.state.truths = current.state.truths.push(!truth).value
+                }
             } else if (kind == ExpressionKind.Binary) {
                 const operator = decodeBinaryOperator(expressions.rhs[payload])
 

@@ -10,10 +10,7 @@ export type Input = {
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    return loop({
-        row: in.first,
-        mapping: in.mapping
-    }, {
+    return loop({ row: in.first, mapping: in.mapping }, {
         while: state => state.row < in.end,
         next: state => {
             state.mapping[state.row] = in.base + integers.narrow(state.row - in.first)

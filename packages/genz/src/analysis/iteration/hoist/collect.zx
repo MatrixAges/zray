@@ -1,0 +1,245 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import { children } from "@/analysis/ir"
+
+import matchCheck from "./match_check"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Env, HoistedCheck, ScopedRoot } from "./model"
+
+export type WalkItem = {
+    expr: u32,
+    base_limit: u64,
+    scoped_len: u64,
+    pop_to?: u64
+}
+
+export type Input = {
+    env: Env,
+    roots: ScopedRoot[],
+    idx_field: u32,
+    proven_bounds: bool[]
+}
+
+export type Output = { checks: HoistedCheck[], proven_rows: u32[] }
+
+export default function (in: Input): Output {
+    const { env, roots, idx_field, proven_bounds } = in
+    const { expressions } = env
+
+    const empty_checks: HoistedCheck[] = []
+    const empty_rows: u32[] = []
+    const empty_seen: u32[] = []
+    const empty_scoped: Alias[] = []
+    const no_pop: u64? = null
+
+    const init_stack: WalkItem[] = roots.map(r => ({
+        expr: r.expr,
+        base_limit: r.alias_limit,
+        scoped_len: 0,
+        pop_to: no_pop
+    })).value
+
+    return loop({
+        stack: init_stack,
+        scoped: empty_scoped,
+        seen: empty_seen,
+        checks: empty_checks,
+        proven_rows: empty_rows
+    }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const top = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop().value
+
+            if (top.pop_to.is_not_null) {
+                s.scoped = copy(s.scoped.slice(0, top.pop_to))
+            } else {
+                const cur = top.expr
+
+                if (!s.seen.includes(cur)) {
+                    s.seen = s.seen.push(cur).value
+
+                    const cur_kind = expressions.kinds[cur]
+                    const is_index = cur_kind == ExpressionKind.Index
+                    const is_list_update = cur_kind == ExpressionKind.ListUpdate
+
+                    if (is_index || is_list_update) {
+                        const already = cur < proven_bounds.length && proven_bounds[cur]
+
+                        if (!already) {
+                            const active_aliases = match s.scoped.is_empty {
+                                true => env.aliases,
+                                _ => copy(env.aliases.slice(0, top.base_limit))
+                                    .concat(s.scoped).value
+                            }
+                            const next_checks = matchCheck({
+                                env: { ...env, aliases: active_aliases },
+                                checks: s.checks,
+                                row: cur,
+                                idx_field,
+                                alias_limit: top.base_limit + top.scoped_len,
+                                is_list_update
+                            })
+
+                            if (next_checks.is_not_null) {
+                                s.checks = next_checks
+                                s.proven_rows = s.proven_rows.push(cur).value
+                            }
+                        }
+                    }
+
+                    if (cur_kind == ExpressionKind.Scope) {
+                        const step = buildScopeStep(
+                            expressions,
+                            cur,
+                            top.base_limit,
+                            s.scoped.length
+                        )
+
+                        s.scoped = s.scoped.concat(step.added).value
+                        s.stack = s.stack.concat(step.to_push).value
+                    } else {
+                        const kids = spineChildren(expressions, cur)
+
+                        if (kids.is_not_empty) {
+                            const kid_items = buildKidItems(
+                                kids,
+                                top.base_limit,
+                                top.scoped_len
+                            )
+
+                            s.stack = s.stack.concat(kid_items).value
+                        }
+                    }
+                }
+            }
+        },
+        return: s => ({ checks: s.checks, proven_rows: s.proven_rows })
+    })
+}
+
+function buildScopeStep(
+    expressions: Expressions,
+    cur: u32,
+    base_limit: u64,
+    saved: u64
+): { added: Alias[], to_push: WalkItem[] } {
+    const first: u64 = expressions.lhs[cur]
+    const scount: u64 = expressions.rhs[cur]
+    const empty_added: Alias[] = []
+    const empty_items: WalkItem[] = []
+    const no_pop: u64? = null
+
+    const built = loop({ b: 0, added: empty_added, items: empty_items }, {
+        while: s => s.b < scount,
+        next: s => {
+            const sym = decodeOptional(expressions.extra[first + 1 + s.b])
+            const val = expressions.extra[first + 1 + scount + s.b]
+
+            s.items = s.items.push({
+                expr: val,
+                base_limit,
+                scoped_len: saved + s.added.length,
+                pop_to: no_pop
+            }).value
+
+            if (sym.is_not_null) {
+                s.added = s.added.push({ symbol: sym, value: val }).value
+            }
+
+            s.b += 1
+        },
+        return: s => s
+    })
+
+    const head: WalkItem[] = [
+        {
+            expr: 0,
+            base_limit,
+            scoped_len: 0,
+            pop_to: saved
+        },
+        {
+            expr: expressions.extra[first],
+            base_limit,
+            scoped_len: saved + built.added.length,
+            pop_to: no_pop
+        }
+    ]
+
+    const to_push = loop({ i: built.items.length, out: head }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            s.i -= 1
+            s.out = s.out.push(built.items[s.i]).value
+        },
+        return: s => s.out
+    })
+
+    return { added: built.added, to_push }
+}
+
+function buildKidItems(kids: u32[], base_limit: u64, scoped_len: u64): WalkItem[] {
+    const no_pop: u64? = null
+    const empty_items: WalkItem[] = []
+
+    return loop({ out: empty_items, i: 0 }, {
+        while: s => s.i < kids.length,
+        next: s => {
+            s.out = s.out.push({
+                expr: kids[s.i],
+                base_limit,
+                scoped_len,
+                pop_to: no_pop
+            }).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function spineChildren(expressions: Expressions, id: u32): u32[] {
+    const kind = expressions.kinds[id]
+
+    const descend = match kind {
+        ExpressionKind.Scope => true,
+        ExpressionKind.Object => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Binary => true,
+        ExpressionKind.Unary => true,
+        ExpressionKind.MutWrite => true,
+        ExpressionKind.MutRef => true,
+        ExpressionKind.Index => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.ListUpdate => true,
+        ExpressionKind.Some => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.List => true,
+        _ => false
+    }
+
+    if (!descend) {
+        return []
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const op = decodeBinaryOperator(expressions.rhs[id])
+
+        const short_circuit = (
+            - op == BinaryOperator.LogicalAnd
+            - or op == BinaryOperator.LogicalOr
+            - or op == BinaryOperator.Coalesce
+        )
+
+        if (short_circuit) {
+            return [expressions.extra[expressions.lhs[id]]]
+        }
+    }
+
+    return children({ table: expressions, id })
+}

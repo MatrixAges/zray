@@ -1,0 +1,90 @@
+import csv from "std:csv"
+import { Quoting } from "std:csv"
+
+import fnvMix from "../fnv"
+
+import type { Options } from "std:csv"
+
+export type Input = { source: u8[], count_only: bool }
+
+export type Output = u64
+
+export default function runCsvBench(in: Input): Output {
+    const opts: Options = { delimiter: ',', quote: '"', strict_quotes: true }
+
+    if (in.count_only) {
+        const [err, idx] = try csv.indexCsv({ source: in.source, options: opts })
+
+        if (err.is_not_null) {
+            return 0xdeadbeef_deadbeef
+        }
+
+        const total_fields = idx.count
+        const header_rows: u64 = 1
+
+        if (idx.row_count > header_rows) {
+            const rows = idx.row_count
+
+            return fnvMix({ h: (rows *% 1000003) +% total_fields, v: rows })
+        }
+
+        return fnvMix({ h: (idx.row_count *% 1000003) +% total_fields, v: idx.row_count })
+    }
+
+    const [err, result] = try scanCsv(in.source, opts)
+
+    if (err.is_not_null) {
+        return 0xdeadbeef_deadbeef
+    }
+
+    return result
+}
+
+function scanCsv(source: u8[], opts: Options): u64 {
+    const scanner0 = csv.initScanner(source)
+
+    return loop({
+        scanner: scanner0,
+        fields: 0,
+        hash: 0xcbf29ce484222325,
+        bad: 0,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const step = csv.nextField(source, opts, mut s.scanner)
+
+            if (!step.has_field) {
+                s.done = true
+            } else {
+                const flen = step.end - step.start
+                const qkind: u64 = match step.quoting {
+                    Quoting.Plain => 0,
+                    Quoting.Quoted => 1,
+                    _ => 2
+                }
+
+                const h1 = fnvMix({ h: s.hash, v: flen })
+                const h2 = fnvMix({ h: h1, v: qkind })
+
+                s.fields += 1
+
+                if (step.row_end) {
+                    s.hash = fnvMix({ h: h2, v: step.row_fields })
+
+                    if (step.row_fields != 5) {
+                        s.bad += 1
+                    }
+                } else {
+                    s.hash = h2
+                }
+            }
+        },
+        return: s => {
+            const a = fnvMix({ h: s.hash, v: s.scanner.rows })
+            const b = fnvMix({ h: a, v: s.fields })
+
+            return fnvMix({ h: b, v: s.bad })
+        }
+    })
+}

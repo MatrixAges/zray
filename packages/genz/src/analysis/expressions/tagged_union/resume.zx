@@ -1,47 +1,45 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { scopeReferences } from "@/analysis/aggregate/execute"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
+import emptyForms from "@ast/expressions/forms/empty"
+import { emitPublish } from "@lower_state/emit"
 
 import { PendingState } from "../../tasks/parallel/execute/model"
 import emitDiscard from "./emit_discard"
 import emitSelection from "./emit_selection"
 import emitValue from "./emit_value"
 
+import type { EmitState } from "@lower_state/emit"
 import type { Dispatch } from "../../tasks/parallel/execute/model"
 import type { Cursor, MatchCursor } from "./model"
 
 export type Input = {
+    emit: EmitState,
     cursor: Cursor,
     value: u32,
     capture_unused: bool
 }
 
-export type Output = Dispatch
+export type Output = { emit: EmitState, dispatch: Dispatch.Omit("emit") }
 
 export default function (in: Input): Output {
-    const { cursor, value, capture_unused } = in
+    const { emit, cursor, value, capture_unused } = in
 
     if (cursor.value.is_not_null) {
+        const emitted = emitValue({ emit, cursor: cursor.value, payload: value })
+
         return {
-            expression: emitValue({
-                cursor: cursor.value,
-                payload: value
-            }),
-            uses_context: false,
-            uses_io: false
+            emit: emitted.emit,
+            dispatch: { expression: emitted.value, uses_context: false, uses_io: false }
         }
     }
 
     const active = cursor.match_cursor
 
     if (active.is_null) {
-        return {
-            uses_context: false,
-            uses_io: false
-        }
+        return { emit, dispatch: { uses_context: false, uses_io: false } }
     }
 
     if (active.subject.is_null) {
@@ -49,56 +47,64 @@ export default function (in: Input): Output {
 
         const next_cursor: MatchCursor = {
             ...active,
-            subject
+            subject,
+            reference_base: emit.lower.reference_storage.length
         }
 
         if (active.results.is_not_empty) {
             return {
-                pending: PendingState.TaggedUnion({
-                    match_cursor: next_cursor
-                }),
-                work: {
-                    expression: {
-                        id: active.results[0],
-                        layout: active.layout,
-                        capture_symbol: active.symbols[0]
-                    }
-                },
-                uses_context: false,
-                uses_io: false
+                emit,
+                dispatch: {
+                    pending: PendingState.TaggedUnion({ match_cursor: next_cursor }),
+                    work: {
+                        expression: {
+                            id: active.results[0],
+                            layout: active.layout,
+                            capture_symbol: active.symbols[0]
+                        }
+                    },
+                    uses_context: false,
+                    uses_io: false
+                }
             }
         }
 
         if (active.fallback.is_not_null) {
             return {
-                pending: PendingState.TaggedUnion({
-                    match_cursor: next_cursor
-                }),
-                work: {
-                    expression: {
-                        id: active.fallback,
-                        layout: active.layout
-                    }
-                },
-                uses_context: false,
-                uses_io: false
+                emit,
+                dispatch: {
+                    pending: PendingState.TaggedUnion({ match_cursor: next_cursor }),
+                    work: { expression: { id: active.fallback, layout: active.layout } },
+                    uses_context: false,
+                    uses_io: false
+                }
             }
         }
 
+        const emitted = emitSelection({
+            emit,
+            subject,
+            values: active.arm_values,
+            captures: active.arm_captures,
+            results: active.arm_results
+        })
+
         return {
-            expression: emitSelection({
-                writer: active.writer,
-                subject,
-                values: active.arm_values,
-                captures: active.arm_captures,
-                results: active.arm_results
-            }),
-            uses_context: false,
-            uses_io: false
+            emit: emitted.emit,
+            dispatch: { expression: emitted.value, uses_context: false, uses_io: false }
         }
     }
 
-    if (active.arm_index < active.results.length) {
+    const has_arm = active.arm_index < active.results.length
+
+    const scoped = scopeReferences({
+        emit,
+        value,
+        reference_base: active.reference_base,
+        result_id: has_arm ? active.results[active.arm_index] : active.fallback
+    })
+
+    if (has_arm) {
         const symbol = active.symbols[active.arm_index]
 
         const capture: u8[]? = match {
@@ -106,21 +112,23 @@ export default function (in: Input): Output {
             _ => active.names[symbol]
         }
 
-        const wrapped: u32 = match {
+        const discarded = match {
             capture.is_not_null && capture_unused => emitDiscard({
-                frame: active.frame,
-                writer: active.writer,
+                emit: scoped.emit,
                 name: capture,
-                result: value
+                result: scoped.value
             }),
-            _ => value
+            _ => scoped
         }
 
-        const enum_id = astExpressionCount(active.writer)
+        const after_discard = discarded.emit
+        const wrapped = discarded.value
 
-        const published = publishAstRows([
-            active.writer,
-            {
+        const enum_id = after_discard.log.expr_count
+
+        const published = emitPublish({
+            state: after_discard,
+            publication: {
                 expression: {
                     source: {
                         ...emptyExpressions({}),
@@ -134,7 +142,7 @@ export default function (in: Input): Output {
                     ownership: AstPayloadOwnership.BorrowingText
                 }
             }
-        ])
+        })
 
         const next_index = active.arm_index + 1
         const next_values = copy(active.arm_values).push(enum_id).value
@@ -143,6 +151,7 @@ export default function (in: Input): Output {
 
         const next_cursor: MatchCursor = {
             ...active,
+            reference_base: published.state.lower.reference_storage.length,
             arm_index: next_index,
             arm_values: next_values,
             arm_captures: next_captures,
@@ -151,59 +160,58 @@ export default function (in: Input): Output {
 
         if (next_index < active.results.length) {
             return {
-                pending: PendingState.TaggedUnion({
-                    match_cursor: next_cursor
-                }),
-                work: {
-                    expression: {
-                        id: active.results[next_index],
-                        layout: active.layout,
-                        capture_symbol: active.symbols[next_index]
-                    }
-                },
-                uses_context: false,
-                uses_io: false
+                emit: published.state,
+                dispatch: {
+                    pending: PendingState.TaggedUnion({ match_cursor: next_cursor }),
+                    work: {
+                        expression: {
+                            id: active.results[next_index],
+                            layout: active.layout,
+                            capture_symbol: active.symbols[next_index]
+                        }
+                    },
+                    uses_context: false,
+                    uses_io: false
+                }
             }
         }
 
         if (active.fallback.is_not_null) {
             return {
-                pending: PendingState.TaggedUnion({
-                    match_cursor: next_cursor
-                }),
-                work: {
-                    expression: {
-                        id: active.fallback,
-                        layout: active.layout
-                    }
-                },
-                uses_context: false,
-                uses_io: false
+                emit: published.state,
+                dispatch: {
+                    pending: PendingState.TaggedUnion({ match_cursor: next_cursor }),
+                    work: { expression: { id: active.fallback, layout: active.layout } },
+                    uses_context: false,
+                    uses_io: false
+                }
             }
         }
 
+        const emitted = emitSelection({
+            emit: published.state,
+            subject: active.subject,
+            values: next_values,
+            captures: next_captures,
+            results: next_results
+        })
+
         return {
-            expression: emitSelection({
-                writer: active.writer,
-                subject: active.subject,
-                values: next_values,
-                captures: next_captures,
-                results: next_results
-            }),
-            uses_context: false,
-            uses_io: false
+            emit: emitted.emit,
+            dispatch: { expression: emitted.value, uses_context: false, uses_io: false }
         }
     }
 
+    const emitted = emitSelection({
+        emit: scoped.emit,
+        subject: active.subject,
+        values: copy(active.arm_values).push(null).value,
+        captures: copy(active.arm_captures).push(null).value,
+        results: copy(active.arm_results).push(scoped.value).value
+    })
+
     return {
-        expression: emitSelection({
-            writer: active.writer,
-            subject: active.subject,
-            values: copy(active.arm_values).push(null).value,
-            captures: copy(active.arm_captures).push(null).value,
-            results: copy(active.arm_results).push(value).value
-        }),
-        uses_context: false,
-        uses_io: false
+        emit: emitted.emit,
+        dispatch: { expression: emitted.value, uses_context: false, uses_io: false }
     }
 }

@@ -1,13 +1,13 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import { LowerTerm } from "lowering_host"
 
+import { consumeMove } from "../../owned_ref"
 import { ReadAction, reference as readReference, removedOperand } from "../read"
 import requireRow from "../require_row"
 import prepareRead from "./read_request"
 
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { SpliceSource, Environment as References } from "../read"
 import type { NativeFunctions } from "./endianness"
@@ -15,8 +15,7 @@ import type { Selection } from "./read_request"
 import type { Expressions, RegularOutput, StoreFacts } from "./state/model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     conversion: Conversion,
     references: References,
     store: StoreFacts.Pick("queries", "active"),
@@ -35,30 +34,45 @@ export type Input = {
 export type Output = RegularOutput
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, types, id, kind, type_id } = in
+    const { expressions, id, kind } = in
 
     if (kind == ExpressionKind.Reference) {
         const symbol = expressions.lhs[id]
 
+        const read = readReference({
+            emit: in.emit,
+            environment: in.references,
+            symbol,
+            type_id: expressions.types[id],
+            iteration: false
+        })
+
+        const moved = consumeMove({
+            emit: read.emit,
+            expr_id: id,
+            symbol,
+            value: read.value
+        })
+
         return {
+            emit: moved.emit,
             used_symbol: symbol,
-            expression: readReference({
-                frame,
-                writer,
-                environment: in.references,
-                symbol,
-                type_id: expressions.types[id],
-                iteration: false
-            }),
+            expression: moved.value,
             uses_context: false,
             uses_io: false
         }
     }
 
+    return lowerNonReference(in)
+}
+
+function lowerNonReference(source: Input): Output {
+    const { emit, expressions, id, kind } = source
+
     if (kind == ExpressionKind.TupleField) {
         const removed = removedOperand({
             id,
-            splice: in.splice,
+            splice: source.splice,
             expressions: expressions.pick(
                 "kinds",
                 "lhs",
@@ -69,10 +83,8 @@ export default function (in: Input): Output {
 
         if (removed.is_not_null) {
             return {
-                term: {
-                    id: removed,
-                    operation: LowerTerm.RemovedCollection
-                },
+                emit,
+                term: { id: removed, operation: LowerTerm.RemovedCollection },
                 uses_context: false,
                 uses_io: false
             }
@@ -94,35 +106,12 @@ export default function (in: Input): Output {
 
     if (term.is_not_null) {
         return {
-            term: {
-                id,
-                operation: term
-            },
+            emit,
+            term: { id, operation: term },
             uses_context: false,
             uses_io: false
         }
     }
-
-    const read_base = prepareRead({
-        shared: in.conversion.shared,
-        ...in.pick(
-            "frame",
-            "writer",
-            "types",
-            "projection",
-            "splice",
-            "store",
-            "id",
-            "result_type"
-        ),
-        expressions: expressions.pick(
-            "kinds",
-            "types",
-            "lhs",
-            "extra",
-            "rhs"
-        )
-    })
 
     const action = match kind {
         ExpressionKind.Some => ReadAction.Wrap,
@@ -135,17 +124,43 @@ export default function (in: Input): Output {
 
     if (action == ReadAction.Empty) {
         return {
+            emit,
             expression: requireRow(null),
             uses_context: false,
             uses_io: false
         }
     }
 
+    const read_base = prepareRead({
+        shared: source.conversion.shared,
+        ...source.pick(
+            "emit",
+            "types",
+            "projection",
+            "splice",
+            "store",
+            "id",
+            "result_type"
+        ),
+        references: source.references.pick(
+            "names",
+            "state",
+            "public_value_output",
+            "abi_state",
+            "thread"
+        ),
+        expressions: expressions.pick(
+            "kinds",
+            "types",
+            "lhs",
+            "extra",
+            "rhs"
+        )
+    })
+
     return {
-        read: {
-            ...read_base,
-            action
-        },
+        emit: read_base.emit,
+        read: { ...read_base.omit("emit"), action },
         uses_context: false,
         uses_io: false
     }

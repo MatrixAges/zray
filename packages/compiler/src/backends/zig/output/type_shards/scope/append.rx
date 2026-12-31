@@ -5,19 +5,13 @@
 
     <Call
         module="../source/resolve"
-        in={{
-            raw: $in.signatures,
-            ast: $in.signatures_ast
-        }}
+        in={{ raw: $in.signatures, ast: $in.signatures_ast }}
     />
 
     <If on={$ctx.resolve.is_not_null}>
         <Call
             fn="group"
-            in={{
-                ...$in.omit("signatures", "signatures_ast"),
-                signatures: $ctx.resolve
-            }}
+            in={{ ...$in.omit("signatures", "signatures_ast"), signatures: $ctx.resolve }}
         />
 
         <Loop on={$in.valid && $in.row < $in.source_counts.length}>

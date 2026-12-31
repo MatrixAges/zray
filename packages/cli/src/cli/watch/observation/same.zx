@@ -16,7 +16,9 @@ export default function (in: Input): Output {
         FactKind.Missing => true,
         FactKind.Failed => left.tag == right.tag,
         FactKind.Other => left.tag == right.tag,
-        _ => bytes.equals(left.digest, right.digest) &&
-            left.physical_path == right.physical_path
+        _ => (
+            - bytes.equals(left.digest, right.digest)
+            - and left.physical_path == right.physical_path
+        )
     }
 }

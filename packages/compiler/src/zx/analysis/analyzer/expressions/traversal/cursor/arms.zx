@@ -1,10 +1,12 @@
+import prefix expr_append from "core/expression_table/append"
+
 import integers from "std:integer"
-import conditional from "core/expression_table/append/conditional"
-import scope from "core/expression_table/append/scope"
-import unionMatch from "core/expression_table/append/union_match"
 import { Ownership } from "core/symbol_table/model"
 
-import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
+import conditional from "@expr_append/conditional"
+import scope from "@expr_append/scope"
+import unionMatch from "@expr_append/union_match"
+import { reference, symbol } from "^analyzer/collections/building"
 
 import delegateOptional from "./delegate_optional"
 import complete from "./done"
@@ -14,8 +16,8 @@ import { Op } from "./model"
 import pack from "./pack"
 import unpack from "./unpack"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Result } from "../../model"
 import type { Output as Completion } from "./done"
 import type { Arm, Layout, Bindings } from "./model"
@@ -138,9 +140,7 @@ function collectDeclared(layout: Layout, count: u64): u32[] {
                 next: b => {
                     const sym = symbols[b.j]
 
-                    if (
-                        sym.is_not_null && !b.ids.some(existing => existing == sym)
-                    ) {
+                    if (sym.is_not_null && !b.ids.some(existing => existing == sym)) {
                         b.ids = b.ids.push(sym).value
                     }
 
@@ -218,11 +218,7 @@ function delegated(arg: Input, arm: Arm): Result {
 
     const selected = unionMatch({
         table: no.state.local.expressions,
-        metadata: {
-            type_id: layout.machine,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: layout.machine, span_start: span.start, span_end: span.end },
         subject: arm.value,
         fallback: null,
         variants: [0, 1],
@@ -332,11 +328,7 @@ function legacyDone(arg: Input): Completion {
 
     const scoped = scope({
         table: result.state.local.expressions,
-        metadata: {
-            type_id: layout.machine,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: layout.machine, span_start: span.start, span_end: span.end },
         result: result.value,
         symbols: [],
         values: [],

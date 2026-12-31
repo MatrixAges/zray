@@ -3,11 +3,7 @@ import { ownership } from "../signature"
 import type { LinkedSignatures } from "../native/signature/model"
 import type { Ports } from "../signature/ports/ports"
 
-export type Input = {
-    ports: Ports,
-    linked: LinkedSignatures,
-    id: u32
-}
+export type Input = { ports: Ports, linked: LinkedSignatures, id: u32 }
 
 export type Output = u64?
 
@@ -19,8 +15,14 @@ export default function (in: Input): Output {
     const same_input = ports.input_type == linked.input_types[row]
     const same_output = ports.output_type == linked.output_types[row]
     const same_owner = ownership(ports.ownership) == linked.ownership[row]
+    const same_mut = ports.mut_mask == linked.mut_masks[row]
 
-    const compatible = same_input && same_output && same_owner
+    const compatible = (
+        - same_input
+        - and same_output
+        - and same_owner
+        - and same_mut
+    )
 
     return compatible ? row : null
 }

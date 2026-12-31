@@ -1,0 +1,64 @@
+import bytes from "std:bytes"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    if (bytes.startsWithText(in, 0, "..1/")) {
+        const prefix: u8[] = "../"
+
+        return bytes.join("", [prefix, in.slice(4, in.length)])
+    }
+
+    if (bytes.startsWithText(in, 0, "..2/")) {
+        const prefix: u8[] = "../../"
+
+        return bytes.join("", [prefix, in.slice(4, in.length)])
+    }
+
+    return foldDeepRelative(in)
+}
+
+function foldDeepRelative(path: u8[]): u8[] {
+    const counted = loop({ pos: 0, count: 0 }, {
+        while: state =>
+            (
+                - state.pos + 3 <= path.length
+                - and bytes.startsWithText(path, state.pos, "../")
+            ),
+        next: state => {
+            state.count += 1
+            state.pos += 3
+        },
+        return: state => state
+    })
+
+    if (counted.count < 3 || counted.pos >= path.length) {
+        return path
+    }
+
+    const empty_digits: u8[] = []
+
+    const digits = loop({ value: counted.count, out: empty_digits }, {
+        while: state => state.value.is_positive,
+        next: state => {
+            const digit: u8 = '0' + (state.value % 10).trunc_u8
+
+            state.out = state.out.push(digit).value
+            state.value /= 10
+        },
+        return: state => state.out.reverse().value
+    })
+
+    const dots: u8[] = ".."
+    const slash: u8[] = "/"
+    const tail = path.slice(counted.pos, path.length)
+
+    return bytes.join("", [
+        dots,
+        digits,
+        slash,
+        tail
+    ])
+}

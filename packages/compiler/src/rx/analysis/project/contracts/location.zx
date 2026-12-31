@@ -1,19 +1,9 @@
-export type Input = {
-    expressions: string[],
-    ends: u64[],
-    offset: u64
-}
+export type Input = { expressions: string[], ends: u64[], offset: u64 }
 
-export type Output = {
-    entry: u64,
-    relative?: u64
-}
+export type Output = { entry: u64, relative?: u64 }
 
 export default function (in: Input): Output {
-    const entry = loop({
-        left: 0,
-        right: in.ends.length
-    }, {
+    const entry = loop({ left: 0, right: in.ends.length }, {
         while: state => state.left < state.right,
         next: state => {
             const middle = state.left + (state.right - state.left) / 2
@@ -28,10 +18,7 @@ export default function (in: Input): Output {
     })
 
     if (entry == in.ends.length) {
-        return {
-            entry: entry - 1,
-            relative: null
-        }
+        return { entry: entry - 1, relative: null }
     }
 
     const size = in.expressions[entry].length
@@ -42,8 +29,5 @@ export default function (in: Input): Output {
         _ => in.offset - start
     }
 
-    return {
-        entry,
-        relative
-    }
+    return { entry, relative }
 }

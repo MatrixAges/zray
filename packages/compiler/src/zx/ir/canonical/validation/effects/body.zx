@@ -4,10 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Table } from "core/type_table/model"
 import type { Unit, Context } from "../model"
 
-export type Input = {
-    context: Context,
-    unit: Unit
-}
+export type Input = { context: Context, unit: Unit }
 
 export type Output = bool
 
@@ -30,14 +27,12 @@ export default function (in: Input): Output {
     const functions = in.context.functions
 
     const context = {
-        types: {
-            base: in.context.table,
-            delta: empty
-        },
+        types: { base: in.context.table, delta: empty },
         functions: {
             input_types: functions.input_types,
             output_types: functions.output_types,
             ownership: functions.ownership,
+            mut_masks: functions.mut_masks,
             stores: functions.stores,
             expressions: functions.expressions,
             control: functions.control,
@@ -55,8 +50,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid &&
-            current.index < current.unit.body.expressions.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.unit.body.expressions.kinds.length
+            ),
         next: current => {
             const expressions = current.unit.body.expressions
             const kind = expressions.kinds[current.index]
@@ -96,24 +93,27 @@ export default function (in: Input): Output {
                 if (members.is_null) {
                     current.valid = false
                 } else {
-                    current.valid = members.length == count
+                    current.valid = members.length <= count
 
                     if (current.valid) {
+                        const allowed = table.names.slice(first, first + count)
+
                         current.valid = loop({
-                            names: table.names,
+                            allowed,
                             members,
-                            first,
                             index: 0,
                             valid: true
                         }, {
                             while: compared =>
-                                compared.valid &&
-                                compared.index < compared.members.length,
+                                (
+                                    - compared.valid
+                                    - and compared.index < compared.members.length
+                                ),
                             next: compared => {
                                 compared.valid =
-                                    compared.names[compared.first +
-                                        compared.index] ==
-                                    compared.members[compared.index]
+                                    compared.allowed.includes(
+                                        compared.members[compared.index]
+                                    )
                                 compared.index += 1
                             },
                             return: state => state.valid

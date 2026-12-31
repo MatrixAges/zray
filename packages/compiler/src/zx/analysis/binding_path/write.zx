@@ -13,10 +13,7 @@ export type Input = {
     force_render: bool
 }
 
-export type Path = {
-    text: string,
-    borrowed: bool
-}
+export type Path = { text: string, borrowed: bool }
 
 export type Output = Path?
 
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
             return null
         }
 
-        const range = layout({
-            nodes: in.nodes,
-            node: in.node
-        })
+        const range = layout({ nodes: in.nodes, node: in.node })
 
         if (range.is_null) {
             return null
@@ -52,11 +46,7 @@ export default function (in: Input): Output {
 
     const empty: string[] = []
 
-    const reversed = loop({
-        node: in.node,
-        parts: empty,
-        complete: false
-    }, {
+    const reversed = loop({ node: in.node, parts: empty, complete: false }, {
         while: state => !state.complete,
         next: state => {
             const node = in.nodes[state.node]
@@ -74,10 +64,7 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    const ordered = loop({
-        index: reversed.length,
-        parts: empty
-    }, {
+    const ordered = loop({ index: reversed.length, parts: empty }, {
         while: state => state.index.is_not_zero,
         next: state => {
             state.index -= 1
@@ -86,8 +73,5 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return {
-        text: strings.join(".", ordered),
-        borrowed: false
-    }
+    return { text: strings.join(".", ordered), borrowed: false }
 }

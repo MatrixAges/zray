@@ -3,29 +3,23 @@ import bytes from "std:bytes"
 import { sort_less, sort_greater, sort_equal } from "./const"
 
 import type { Demands } from "../demand/model"
-import type { Ordered as Output } from "./model"
 
-export type Input = {
-    paths: u8[][],
-    exports: Demands
-}
+export type Input = { paths: u8[][], exports: Demands }
+
+export type Output = u64[]
 
 export default function (in: Input): Output {
     const positions = in.exports.callees.map((callee, position) => position).value
 
-    const ordered = positions.sort(
-        (left, right) => match {
+    return positions.sort((left, right) => {
+        const left_path = in.paths[in.exports.callees[left]]
+        const right_path = in.paths[in.exports.callees[right]]
+        const is_less = bytes.lessThan(left_path, right_path)
+
+        return match {
             left == right => sort_equal,
-            bytes.lessThan(
-                in.paths[in.exports.callees[left]],
-                in.paths[in.exports.callees[right]]
-            ) => sort_less,
+            is_less => sort_less,
             _ => sort_greater
         }
-    ).value
-
-    return {
-        positions: ordered,
-        callees: ordered.map(position => in.exports.callees[position]).value
-    }
+    }).value
 }

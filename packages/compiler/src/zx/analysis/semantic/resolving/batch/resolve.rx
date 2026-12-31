@@ -7,37 +7,23 @@
 
     <Call
         fn="start"
-        in={{
-            ...$in,
-            grouping: $ctx.grouping
-        }}
+        in={{ ...$in, grouping: $ctx.grouping }}
     />
 
     <Call
         fn="fields"
-        in={{
-            fields: {
-                ...$in,
-                grouping: $ctx.grouping
-            },
-            state: $ctx.start
-        }}
+        in={{ fields: { ...$in, grouping: $ctx.grouping }, state: $ctx.start }}
     />
 
     <If on={$ctx.fields.diagnostic.message.is_not_empty}>
         <Return
-            value={{
-                diagnostic: $ctx.fields.diagnostic,
-                ids: []
-            }}
+            value={{ diagnostic: $ctx.fields.diagnostic, ids: [] }}
         />
     </If>
 
     <If on={$ctx.fields.delta.kinds.is_empty}>
         <Return
-            value={{
-                ids: $ctx.fields.ids
-            }}
+            value={{ ids: $ctx.fields.ids }}
         />
     </If>
 
@@ -54,9 +40,6 @@
     />
 
     <Return
-        value={{
-            ids: $ctx.fields.ids,
-            publication: $ctx.append
-        }}
+        value={{ ids: $ctx.fields.ids, publication: $ctx.append }}
     />
 </Module>

@@ -4,89 +4,173 @@ import { Kind } from "core/type_table/model"
 
 import type { Layout, Types } from "./model"
 
-export type Input = {
-    types: Types,
-    counts: u32[]
-}
+export type Input = { types: Types, counts: u32[] }
 
 export type Output = Layout
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
-    const offsets: u32[][] = []
-    const members: u32[][] = []
+    const offsets: u32[][] = Array.withCapacity(in.types.kinds.length)
+    const members: u32[][] = Array.withCapacity(in.types.kinds.length)
     const zero: u32 = 0
-    const unwrapped: u32[] = in.types.kinds.map(code => zero).value
+    const unwrapped: u32[] = Array.filled(in.types.kinds.length, zero)
 
     const result = loop({
         types: in.types,
         counts: in.counts,
-        empty,
         offsets,
         members,
         unwrapped,
-        index: 0
+        index: 0,
+        forward_opt: false
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
             const target = kind(current.types.kinds[current.index])
             const first: u64 = current.types.first[current.index]
-            const product = target == Kind.Object || target == Kind.Tuple ||
-                target == Kind.TaggedUnion
+            const product = (
+                - target == Kind.Object
+                - or target == Kind.Tuple
+                - or target == Kind.TaggedUnion
+            )
 
-            const count: u64 = match {
+            if (target == Kind.Optional && first >= current.index) {
+                current.forward_opt = true
+            }
+
+            const raw_count: u64 = match {
                 product => current.types.second[current.index],
                 _ => 0
             }
 
-            const values = loop({
-                types: current.types,
-                counts: current.counts,
-                object: target == Kind.Object || target == Kind.TaggedUnion,
-                tagged: target == Kind.TaggedUnion,
-                first,
-                count,
-                index: 0,
-                total: zero,
-                offsets: current.empty,
-                members: current.empty
-            }, {
-                while: member => member.index < member.count,
-                next: member => {
-                    const position = member.first + member.index
-                    const child =
-                        match {
-                            member.object => member.types.field_types[position],
-                            _ => member.types.children[position]
+            if (raw_count.is_zero) {
+                const blank_offsets: u32[] = []
+                const blank_members: u32[] = []
+
+                current.offsets = current.offsets.appendAssumeCapacity(blank_offsets)
+                current.members = current.members.appendAssumeCapacity(blank_members)
+            } else {
+                const zero_owner = current.counts[current.index].is_zero
+                const init_offsets: u32[] = Array.withCapacity(raw_count)
+                const init_members: u32[] = Array.withCapacity(raw_count)
+
+                const values = loop({
+                    types: current.types,
+                    counts: current.counts,
+                    object: target == Kind.Object || target == Kind.TaggedUnion,
+                    tagged: target == Kind.TaggedUnion,
+                    first,
+                    count: raw_count,
+                    index: 0,
+                    total: zero,
+                    offsets: init_offsets,
+                    members: init_members,
+                    aborted: false
+                }, {
+                    while: member => !member.aborted && member.index < member.count,
+                    next: member => {
+                        const position = member.first + member.index
+                        const child =
+                            match {
+                                member.object => member.types.field_types[position],
+                                _ => member.types.children[position]
+                            }
+                        const active = !member.tagged || child.is_not_zero
+                        const nonzero_child = (
+                            - active
+                            - and member.counts[child].is_not_zero
+                        )
+
+                        if (zero_owner && nonzero_child) {
+                            member.aborted = true
+                        } else {
+                            member.offsets =
+                                member.offsets.appendAssumeCapacity(member.total)
+                            member.members =
+                                member.members.appendAssumeCapacity(child)
+
+                            if (active) {
+                                member.total += member.counts[child]
+                            }
+
+                            member.index += 1
                         }
-
-                    member.offsets = member.offsets.push(member.total).value
-                    member.members = member.members.push(child).value
-
-                    if (!member.tagged || child.is_not_zero) {
-                        member.total += member.counts[child]
                     }
+                })
 
-                    member.index += 1
+                if (values.aborted) {
+                    const abort_offsets: u32[] = []
+                    const abort_members: u32[] = []
+
+                    current.offsets =
+                        current.offsets.appendAssumeCapacity(abort_offsets)
+                    current.members =
+                        current.members.appendAssumeCapacity(abort_members)
+                } else {
+                    current.offsets =
+                        current.offsets.appendAssumeCapacity(values.offsets)
+                    current.members =
+                        current.members.appendAssumeCapacity(values.members)
                 }
-            })
+            }
 
-            current.offsets = current.offsets.push(values.offsets).value
-            current.members = current.members.push(values.members).value
             current.unwrapped[current.index] =
                 match {
                     target == Kind.Optional => current.unwrapped[first],
-                    _ => integers.narrow(
-                        current.index
-                    )
+                    _ => integers.narrow(current.index)
                 }
             current.index += 1
         }
     })
 
+    const final_unwrapped = match {
+        !result.forward_opt => result.unwrapped,
+        _ => loop({
+            types: in.types,
+            unwrapped: result.unwrapped,
+            pass: 0,
+            changed: true
+        }, {
+            while: outer => outer.changed && outer.pass < outer.types.kinds.length,
+            next: outer => {
+                const step = loop({
+                    types: outer.types,
+                    unwrapped: outer.unwrapped,
+                    index: 0,
+                    changed: false
+                }, {
+                    while: inner => inner.index < inner.types.kinds.length,
+                    next: inner => {
+                        const target = kind(inner.types.kinds[inner.index])
+
+                        if (target == Kind.Optional) {
+                            const first: u64 = inner.types.first[inner.index]
+                            const next_unwrapped = inner.unwrapped[first]
+
+                            if (inner.unwrapped[inner.index] != next_unwrapped) {
+                                inner.unwrapped[inner.index] = next_unwrapped
+                                inner.changed = true
+                            }
+                        }
+
+                        inner.index += 1
+                    },
+                    return: inner => ({
+                        unwrapped: inner.unwrapped,
+                        changed: inner.changed
+                    })
+                })
+
+                outer.unwrapped = step.unwrapped
+                outer.changed = step.changed
+                outer.pass += 1
+            },
+            return: outer => outer.unwrapped
+        })
+    }
+
     return {
         offsets: result.offsets,
         members: result.members,
-        unwrapped: result.unwrapped
+        unwrapped: final_unwrapped
     }
 }

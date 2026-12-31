@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+
+import { ExprKind } from "@/syntax"
+
+import type { Span } from "@/source"
+import type { Context } from "./model"
+
+export type Input = { ctx: Context, row: u64, is_set: bool }
+
+export type Output = { receiver: Span, first_arg: Span }?
+
+export default function (in: Input): Output {
+    const { ctx, row, is_set } = in
+
+    const exprs = ctx.header.expressions
+    const nodes = exprs.nodes
+
+    if (row >= nodes.length) {
+        return null
+    }
+
+    const call = nodes[row]
+    const expected_count: u64 = is_set ? 2 : 1
+
+    if (call.kind != ExprKind.Call || call.count != expected_count) {
+        return null
+    }
+
+    if (call.head >= exprs.extra_data.length) {
+        return null
+    }
+
+    const callee = nodes[call.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return null
+    }
+
+    const target = is_set ? "set" : "get"
+
+    if (!bytes.equals(ctx.source.slice(callee.name.start, callee.name.end), target)) {
+        return null
+    }
+
+    return {
+        receiver: nodes[callee.first].span,
+        first_arg: nodes[exprs.extra_data[call.head]].span
+    }
+}

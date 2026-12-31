@@ -14,18 +14,10 @@ export type Input = {
     op_expr_id: u32
 }
 
-export type Output = {
-    found: bool,
-    name: string,
-    span_start: u64
-}
+export type Output = { found: bool, name: string, span_start: u64 }
 
 export default function (in: Input): Output {
-    const empty_out: Output = {
-        found: false,
-        name: "",
-        span_start: 0
-    }
+    const empty_out: Output = { found: false, name: "", span_start: 0 }
 
     const sc_idx: u64 = in.scope_expr
 
@@ -37,11 +29,7 @@ export default function (in: Input): Output {
     const b_count: u64 = in.expressions.rhs[sc_idx]
     const root_type = in.symbols.types[in.root_symbol]
 
-    return loop({
-        pos: 0,
-        related: [in.root_symbol],
-        result: empty_out
-    }, {
+    return loop({ pos: 0, related: [in.root_symbol], result: empty_out }, {
         while: s => !s.result.found && s.pos < b_count,
         next: s => {
             const sym = decodeOptional(in.expressions.extra[sc_first + 1 + s.pos])
@@ -49,21 +37,22 @@ export default function (in: Input): Output {
             if (sym.is_not_null) {
                 const val = in.expressions.extra[sc_first + 1 + b_count + s.pos]
                 const v_idx: u64 = val
-                const is_obj_step =
-                    in.root_field.is_not_null &&
-                    in.expressions.kinds[v_idx] == ExpressionKind.Object &&
-                    in.expressions.types[v_idx] == root_type
+                const is_obj_step = (
+                    - in.root_field.is_not_null
+                    - and in.expressions.kinds[v_idx] == ExpressionKind.Object
+                    - and in.expressions.types[v_idx] == root_type
+                )
 
                 if (is_obj_step) {
                     s.related = s.related.push(sym).value
                 } else if (val != in.op_expr_id) {
-                    const base_idx = loop({
-                        cur: v_idx,
-                        unwrapping: true
-                    }, {
-                        while: u =>
-                            u.unwrapping &&
-                            in.expressions.kinds[u.cur] == ExpressionKind.ListOperation,
+                    const base_idx = loop({ cur: v_idx, unwrapping: true }, {
+                        while: u => match u.unwrapping {
+                            true =>
+                                in.expressions.kinds[u.cur] ==
+                                ExpressionKind.ListOperation,
+                            _ => false
+                        },
                         next: u => {
                             const f: u64 = in.expressions.lhs[u.cur]
                             const ck = decodeCollectionKind(in.expressions.extra[f])
@@ -80,11 +69,8 @@ export default function (in: Input): Output {
                     const b_kind = in.expressions.kinds[base_idx]
 
                     const aliases = match b_kind {
-                        ExpressionKind.Reference =>
-                            in.root_field.is_null && loop({
-                                r: 0,
-                                hit: false
-                            }, {
+                        ExpressionKind.Reference => match in.root_field.is_null {
+                            true => loop({ r: 0, hit: false }, {
                                 while: c => !c.hit && c.r < s.related.length,
                                 next: c => {
                                     c.hit =
@@ -93,14 +79,13 @@ export default function (in: Input): Output {
                                 },
                                 return: c => c.hit
                             }),
+                            _ => false
+                        },
                         ExpressionKind.Field => match {
-                            in.root_field.is_not_null &&
-                                in.expressions.rhs[base_idx] == in.root_field =>
-                                fieldAliasesRelated(
-                                    in.expressions,
-                                    base_idx,
-                                    s.related
-                                ),
+                            (
+                                - in.root_field.is_not_null
+                                - and in.expressions.rhs[base_idx] == in.root_field
+                            ) => fieldAliasesRelated(in.expressions, base_idx, s.related),
                             _ => false
                         },
                         _ => false
@@ -137,15 +122,12 @@ function fieldAliasesRelated(
 ): bool {
     const target_idx: u64 = expressions.lhs[base_idx]
 
-    return loop({
-        target_idx,
-        r: 0,
-        hit: false
-    }, {
-        while: c =>
-            !c.hit &&
-            expressions.kinds[c.target_idx] == ExpressionKind.Reference &&
-            c.r < related.length,
+    return loop({ target_idx, r: 0, hit: false }, {
+        while: c => match {
+            c.hit => false,
+            c.r >= related.length => false,
+            _ => expressions.kinds[c.target_idx] == ExpressionKind.Reference
+        },
         next: c => {
             c.hit = related[c.r] == expressions.lhs[c.target_idx]
             c.r += 1

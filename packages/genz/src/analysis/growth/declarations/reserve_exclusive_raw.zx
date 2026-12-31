@@ -1,168 +1,106 @@
-import integers from "std:integer"
-
+import { binary, builtin, emptyObject, identifier, text } from "@/ast/emit"
 import {
-    binary,
-    builtin,
-    emptyObject,
-    identifier
-} from "@/ast/context"
-import { binding, guard } from "@/ast/statements/builder"
-import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as F
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
 } from "@/printer/model"
 
-import { head } from "../../state/list"
-import {
-    cap_name,
-    elem_align_name,
-    elem_size_name,
-    len_name,
-    ptr_name
-} from "./const"
+import { cold_hint } from "../../intrinsics/index"
+import { cap_name, elem_align_name, elem_size_name, len_name, ptr_name } from "./const"
+import listHead from "./list_head"
 import grow from "./reserve_buffer"
 import capacity from "./reserve_capacity"
+import { binding, evaluate, guard } from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const { symbols } = in
+export default function reserveExclusiveRaw(mut s: GrowthState, syms: Symbols): void {
+    const ptr = identifier(s.context, ptr_name.bytes)
+    const len = identifier(s.context, len_name.bytes)
+    const cap = identifier(s.context, cap_name.bytes)
+    const elem_size = identifier(s.context, elem_size_name.bytes)
+    const elem_align = identifier(s.context, elem_align_name.bytes)
 
-    const ptr = identifier({
-        state: in.context,
-        name: ptr_name.bytes
-    })
+    const cold = text(s.context, K.EnumLiteral, cold_hint.bytes)
 
-    const len = identifier({
-        state: ptr.state,
-        name: len_name.bytes
-    })
+    const hint = builtin(s.context, F.BranchHint, [cold])
 
-    const cap = identifier({
-        state: len.state,
-        name: cap_name.bytes
-    })
+    evaluate(s, hint, false)
 
-    const elem_size = identifier({
-        state: cap.state,
-        name: elem_size_name.bytes
-    })
-
-    const elem_align = identifier({
-        state: elem_size.state,
-        name: elem_align_name.bytes
-    })
-
-    const needed = builtin({
-        state: elem_align.state,
-        name: F.Max,
-        arguments: [
-            symbols.count,
-            symbols.minimum
-        ]
-    })
+    const needed = builtin(s.context, F.Max, [syms.count, syms.minimum])
 
     const needed_name = "needed"
 
-    const needed_binding = binding({
-        state: in.statements,
+    binding(s, {
+        synthetic: constant_temp,
         name: needed_name,
-        value: needed.id,
+        value: needed,
         mutable: false
     })
 
-    const needed_id = identifier({
-        state: needed.state,
-        name: needed_name
-    })
+    const needed_id = identifier(s.context, needed_name)
 
-    const has_cap = binary({
-        state: needed_id.state,
-        operator: B.NotEqual,
-        left: cap.id,
-        right: symbols.zero
-    })
+    const has_cap = binary(
+        s.context,
+        B.NotEqual,
+        cap,
+        syms.zero
+    )
 
-    const fits = binary({
-        state: has_cap.state,
-        operator: B.LessEqual,
-        left: needed_id.id,
-        right: cap.id
-    })
+    const fits = binary(
+        s.context,
+        B.LessEqual,
+        needed_id,
+        cap
+    )
 
-    const reuse = binary({
-        state: fits.state,
-        operator: B.LogicalAnd,
-        left: has_cap.id,
-        right: fits.id
-    })
+    const reuse = binary(
+        s.context,
+        B.LogicalAnd,
+        has_cap,
+        fits
+    )
 
-    const reused_slice = head({
-        context: reuse.state,
-        fields: in.fields,
-        first: in.context.source.field_base + integers.narrow(in.fields.name.length),
-        ptr: ptr.id,
-        len: symbols.count,
-        cap: cap.id
-    })
+    const reused_slice = listHead(
+        s,
+        ptr,
+        syms.count,
+        cap
+    )
 
-    const reused = guard({
-        state: needed_binding,
-        condition: reuse.id,
-        value: reused_slice.root
-    })
+    guard(s, reuse, reused_slice)
 
-    const empty = binary({
-        state: reused_slice.context,
-        operator: B.Equal,
-        left: needed_id.id,
-        right: symbols.zero
-    })
+    const empty = binary(
+        s.context,
+        B.Equal,
+        needed_id,
+        syms.zero
+    )
 
-    const empty_value = emptyObject(empty.state)
+    const empty_value = emptyObject(s.context)
 
-    const nonempty = guard({
-        state: reused,
-        condition: empty.id,
-        value: empty_value.id
-    })
+    guard(s, empty, empty_value)
 
-    const grown = capacity({
-        state: {
-            ...in,
-            context: empty_value.state,
-            statements: nonempty,
-            fields: reused_slice.fields
-        },
-        cap: cap.id,
-        needed: needed_id.id
-    })
+    const grown = capacity(s, syms, { cap, needed: needed_id, elem_size })
 
     const new_cap_name = "new_cap"
 
-    const growing = binding({
-        state: grown.state.statements,
+    binding(s, {
+        synthetic: constant_temp,
         name: new_cap_name,
-        value: grown.id,
+        value: grown,
         mutable: false
     })
 
-    const new_cap = identifier({
-        state: grown.state.context,
-        name: new_cap_name
-    })
+    const new_cap = identifier(s.context, new_cap_name)
 
-    return grow({
-        state: {
-            ...grown.state,
-            context: new_cap.state,
-            statements: growing
-        },
-        ptr: ptr.id,
-        len: len.id,
-        cap: cap.id,
-        new_cap: new_cap.id,
-        elem_size: elem_size.id,
-        elem_align: elem_align.id
+    grow(s, syms, {
+        ptr,
+        len,
+        cap,
+        new_cap,
+        elem_size,
+        elem_align
     })
 }

@@ -56,10 +56,10 @@ for (const spec of types) {
         {
             name: 'nested',
             input: `{ left?: ${spec.type}, right?: ${spec.type}, fallback: ${spec.type} }`,
-            expression: 'in.left ?? (in.right ?? in.fallback)'
+            expression: 'in.left ?? in.right ?? in.fallback'
         },
         {
-            name: 'index',
+            name: 'subscript',
             input: `{ left?: ${spec.type}
  items: ${spec.type}[]
  index: u64 }`,
@@ -115,17 +115,24 @@ for (const spec of types) {
         writeCatalog(base + '.jsonl', [direct, nested, indexed][index])
     }
 
+    const peer_type = spec.type === 'string' ? 'f64' : 'string'
+
     for (const [name, expression] of Object.entries({
         nonoptional_head: 'in.fallback ?? in.fallback',
         optional_fallback: 'in.left ?? in.right',
         null_fallback: 'in.left ?? null',
-        unparenthesized_chain: 'in.left ?? in.right ?? in.fallback'
+        heterogeneous_chain: 'in.left ?? in.right ?? in.fallback'
     })) {
         if (spec.name === 'boolean' && name !== 'null_fallback') continue
 
+        const case_input =
+            name === 'heterogeneous_chain'
+                ? `{ left?: ${spec.type}, right?: ${peer_type}, fallback: ${spec.type} }`
+                : layouts[1].input
+
         frontend.push({
             id: `language/types/coalesce_values/${spec.name}/${name}`,
-            source: program({ input: layouts[1].input, output: spec.type, expression }),
+            source: program({ input: case_input, output: spec.type, expression }),
             phase: 'analyze',
             diagnostic: 'type_mismatch'
         })

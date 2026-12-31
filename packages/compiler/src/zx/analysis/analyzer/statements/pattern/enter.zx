@@ -2,7 +2,7 @@ import { scalar_string } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { PatternKind } from "@/zx/frontend/parser/body"
+import { PatternKind } from "@frontend/parser/body"
 
 import bind from "./bind"
 import reusable from "./reusable"
@@ -22,26 +22,17 @@ export default function (in: Input): Output {
             temporary: false
         })
 
-        return {
-            ...bound.work,
-            frames: bound.work.frames.pop().value
-        }
+        return { ...bound.work, frames: bound.work.frames.pop().value }
     }
 
     if (node.kind == PatternKind.Hole) {
-        return {
-            ...in,
-            frames: in.frames.pop().value
-        }
+        return { ...in, frames: in.frames.pop().value }
     }
 
     const type_id = in.state.local.expressions.types[frame.value]
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: type_id
     })
 
@@ -49,16 +40,24 @@ export default function (in: Input): Output {
 
     const valid = match {
         sequence =>
-            target.kind == Kind.List || target.kind == Kind.Tuple ||
-            type_id == scalar_string,
+            (
+                - target.kind == Kind.List
+                - or target.kind == Kind.Tuple
+                - or type_id == scalar_string
+            ),
         _ =>
-            target.kind == Kind.Object || target.kind == Kind.List ||
-            type_id == scalar_string
+            (
+                - target.kind == Kind.Object
+                - or target.kind == Kind.List
+                - or type_id == scalar_string
+            )
     }
 
-    const excessive =
-        sequence && target.kind == Kind.Tuple &&
-        node.count > target.second
+    const excessive = (
+        - sequence
+        - and target.kind == Kind.Tuple
+        - and node.count > target.second
+    )
 
     if (!valid || excessive) {
         return {
@@ -77,14 +76,13 @@ export default function (in: Input): Output {
         }
     }
 
+    const is_reusable = reusable({
+        expressions: in.state.local.expressions,
+        value: frame.value
+    })
+
     const saved = match {
-        reusable({
-            expressions: in.state.local.expressions,
-            value: frame.value
-        }) => ({
-            work: in,
-            value: frame.value
-        }),
+        is_reusable => ({ work: in, value: frame.value }),
         _ => bind({
             work: in,
             node: frame.node,
@@ -95,10 +93,7 @@ export default function (in: Input): Output {
 
     const empty: u64[] = []
 
-    const order = loop({
-        index: 0,
-        values: empty
-    }, {
+    const order = loop({ index: 0, values: empty }, {
         while: state => state.index < node.count,
         next: state => {
             state.values = state.values.push(

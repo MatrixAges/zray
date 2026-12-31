@@ -4,15 +4,9 @@ import { grp_pipe, grp_rparen } from "./parser_const"
 
 import type { NodeAdded, ParserState } from "./parser_model"
 
-export type Input = {
-    op: u8,
-    state: ParserState
-}
+export type Input = { op: u8, state: ParserState }
 
-export type Output = {
-    st: ParserState,
-    root_id: u32
-}
+export type Output = { st: ParserState, root_id: u32 }
 
 export default function stepGroup(in: Input): Output {
     if (in.op == grp_pipe) {
@@ -44,10 +38,7 @@ function flushConcat(st: ParserState): NodeAdded {
     if (count == 1) {
         const single = st.stacks.item_stack[start]
 
-        return {
-            st: withItemStack(st, st.stacks.item_stack.pop().value),
-            id: single
-        }
+        return { st: withItemStack(st, st.stacks.item_stack.pop().value), id: single }
     }
 
     const res = appendRange(st.stacks.item_stack, st.ast.children, start)
@@ -74,10 +65,7 @@ function flushAlt(st: ParserState): NodeAdded {
     if (count == 1) {
         const single = st.stacks.branch_stack[start]
 
-        return {
-            st: withBranchStack(st, st.stacks.branch_stack.pop().value),
-            id: single
-        }
+        return { st: withBranchStack(st, st.stacks.branch_stack.pop().value), id: single }
     }
 
     const res = appendRange(st.stacks.branch_stack, st.ast.children, start)
@@ -96,11 +84,11 @@ function flushAlt(st: ParserState): NodeAdded {
     })
 }
 
-function appendRange(src: u32[], dst: u32[], start: u64): {
+function appendRange(
     src: u32[],
     dst: u32[],
-    child_start: u32
-} {
+    start: u64
+): { src: u32[], dst: u32[], child_start: u32 } {
     const child_start = dst.length.try_u32.or_zero
 
     const pushed = loop({ idx: start, src, dst }, {

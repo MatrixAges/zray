@@ -1,0 +1,69 @@
+import { irPeel, PeelQuery } from "@/analysis/ir"
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { CowTarget } from "./hoistable_cow_call"
+
+export type Input = {
+    body: [Expressions, Control?],
+    meta: [u32?, bool],
+    site: [u32, u32, u32[]]
+}
+
+export type Output = { ok: bool, target?: CowTarget }
+
+export default function mutProjectTarget(in: Input): Output {
+    const [table, ctrl] = in.body
+    const [owner, allow_alias] = in.meta
+    const [row, sym, path] = in.site
+
+    const lhs_idx: u64 = table.lhs[row]
+
+    if (lhs_idx >= table.extra.length) {
+        return { ok: false, target: null }
+    }
+
+    const base = table.extra[lhs_idx]
+
+    const ml = irPeel(PeelQuery.MatchPrefix({
+        table,
+        ctrl,
+        raw_id: base,
+        target: [sym, path, true]
+    })).opt_u32
+
+    if (ml.is_null) {
+        return { ok: true, target: null }
+    }
+
+    if (!allow_alias || table.rhs[row].is_not_zero) {
+        return { ok: false, target: null }
+    }
+
+    const psym = findProjectSymbol(table, ctrl, row)
+
+    if (psym.is_null) {
+        return { ok: false, target: null }
+    }
+
+    const off: u64 = ml
+    const rem = copy(path.slice(off, path.length))
+
+    return { ok: true, target: { fn_id: owner, sym: psym, path: rem } }
+}
+
+function findProjectSymbol(table: Expressions, ctrl: Control?, row: u32): u32? {
+    const sym = irLookup(
+        LookupQuery.ScopeBindingByRhs({ table, control: ctrl, rhs: row })
+    ).expr
+
+    if (sym.is_null) {
+        return null
+    }
+
+    const lb = irPeel(PeelQuery.LookupBinding({ table, ctrl, sym }))
+    const unique = lb.destructure_pos.is_null && lb.found_expr == row
+
+    return unique ? sym : null
+}

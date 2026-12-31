@@ -11,11 +11,7 @@ import { Phase } from "./model"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    depth: u64,
-    previous_sibling: u64
-}
+export type Input = { state: State, depth: u64, previous_sibling: u64 }
 
 export type Output = State
 
@@ -23,19 +19,13 @@ export default function (in: Input): Output {
     const state_in = in.state
 
     if (in.depth >= max_nesting_depth) {
-        return fail({
-            state: state_in,
-            message: nesting_limit
-        })
+        return fail({ state: state_in, message: nesting_limit })
     }
 
     const offset = state_in.control.location.offset
 
     if (offset == state_in.source.length || state_in.source[offset] != ascii_less_than) {
-        return fail({
-            state: state_in,
-            message: unexpected_token
-        })
+        return fail({ state: state_in, message: unexpected_token })
     }
 
     const location = {
@@ -44,33 +34,21 @@ export default function (in: Input): Output {
         column: state_in.control.location.column
     }
 
-    const parsed = name({
-        source: state_in.source,
-        offset: offset + 1
-    })
+    const parsed = name({ source: state_in.source, offset: offset + 1 })
 
     const end = parsed.end
 
-    const state = advance({
-        state: state_in,
-        count: end - offset
-    })
+    const state = advance({ state: state_in, count: end - offset })
 
     if (parsed.message != no_diagnostic) {
-        return fail({
-            state,
-            message: parsed.message
-        })
+        return fail({ state, message: parsed.message })
     }
 
     return {
         source: state.source,
         tree: state.tree,
         frame: {
-            name: {
-                start: offset + 1,
-                end
-            },
+            name: { start: offset + 1, end },
             location,
             attribute_start: state.tree.attributes.length,
             attribute_count: 0,
@@ -80,9 +58,6 @@ export default function (in: Input): Output {
             text_count: 0,
             previous_sibling: in.previous_sibling
         },
-        control: {
-            ...state.control,
-            phase: Phase.Attributes
-        }
+        control: { ...state.control, phase: Phase.Attributes }
     }
 }

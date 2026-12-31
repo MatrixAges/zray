@@ -8,15 +8,9 @@ import empty from "./empty"
 import type { Emit as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const initial = empty({
-        fallback: in.fallback
-    })
+    const initial = empty({ fallback: in.fallback })
 
-    const built = loop({
-        ...initial.nodes,
-        root: initial.root,
-        index: 0
-    }, {
+    const built = loop({ ...initial.nodes, root: initial.root, index: 0 }, {
         while: state => state.index < in.count,
         next: state => {
             const first = state.index * request_stride

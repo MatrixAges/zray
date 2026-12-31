@@ -1,0 +1,23 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+
+    <Args in={Driver.EntryDriverInput} out={Driver.DriverOutput} />
+
+    <Call fn="entry_init" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="entry_step" />
+    </Loop>
+
+    <Call
+        fn="finish_driver"
+        in={{
+            ...$ctx.entry_step.pick("emit", "valid"),
+            shard_functions: $in.program.shard_functions,
+            modules: null,
+            id: null
+        }}
+    />
+
+    <Return value={$ctx.finish_driver} />
+</Module>

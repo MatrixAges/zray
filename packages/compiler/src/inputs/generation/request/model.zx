@@ -1,5 +1,5 @@
-import type { History } from "@/rx/analysis/project/history/resident/exact"
-import type { Row as InterfaceRow } from "../../collection/interface/publish"
+import type { History } from "@rx_analysis/project/history/resident/exact"
+import type { Row as InterfaceRow } from "../../collection/interface"
 import type { Document } from "../../fingerprint/model"
 import type { Time } from "../../snapshot"
 import type { Snapshot } from "../../snapshot/records/model"
@@ -17,7 +17,7 @@ import type { Fields as PackageFields } from "./packages"
 import type { GenerationInterface, GenerationRoot, ObservedRoot } from "./paths"
 import type { Fields as RootFields } from "./roots"
 
-export type { History } from "@/rx/analysis/project/history/resident/exact"
+export type { History } from "@rx_analysis/project/history/resident/exact"
 
 export enum Phase {
     Done,
@@ -43,11 +43,7 @@ export type Input = {
     now: Time
 }
 
-export type Current = {
-    stamp_path: string,
-    enabled: bool,
-    digest?: u8[]
-}
+export type Current = { stamp_path: string, enabled: bool, digest?: u8[] }
 
 export type Root = GenerationRoot
 
@@ -61,16 +57,9 @@ export type Observe =
         "cwd",
         "now"
     ) &
-    {
-        roots: GenerationRoot[],
-        interfaces: GenerationInterface[]
-    }
+    { roots: GenerationRoot[], interfaces: GenerationInterface[] }
 
-export type ObserveStep = {
-    roots: GenerationRoot[],
-    row: u64,
-    observed: ObservedRoot[]
-}
+export type ObserveStep = { roots: GenerationRoot[], row: u64, observed: ObservedRoot[] }
 
 export type Observation = {
     enabled: bool,
@@ -85,31 +74,15 @@ export type Analysis = {
     fingerprints: Fingerprints
 }
 
-export type Analyze = Analysis & {
-    history: History,
-    packages: PackageFields
-}
+export type Analyze = Analysis & { history: History, packages: PackageFields }
 
-export type Load = {
-    roots: GenerationRoot[],
-    observed: Observation
-}
+export type Load = { roots: GenerationRoot[], observed: Observation }
 
-export type LoadStep = {
-    load: Load,
-    row: u64
-}
+export type LoadStep = { load: Load, row: u64 }
 
-export type RootPlanStep = {
-    load: Load,
-    row: u64,
-    reads: Read[]
-}
+export type RootPlanStep = { load: Load, row: u64, reads: Read[] }
 
-export type CatalogStage = {
-    observed: Observation,
-    batches: Document[][]
-}
+export type CatalogStage = { observed: Observation, batches: Document[][] }
 
 export type PlanStage = {
     observed: Observation,

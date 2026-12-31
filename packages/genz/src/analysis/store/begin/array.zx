@@ -3,19 +3,12 @@ import { ExpressionsPrimitive } from "@/printer/model"
 
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    slots: u32[]
-}
+export type Input = { state: State, slots: u32[] }
 
 export default function (in: Input): Output {
     const values: u32[] = []
 
-    const entries = loop({
-        state: in.state,
-        values,
-        index: 0
-    }, {
+    const entries = loop({ state: in.state, values, index: 0 }, {
         while: current => current.index < in.slots.length,
         next: current => {
             const value = integer({
@@ -29,14 +22,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const element = primitive({
-        state: entries.state,
-        value: ExpressionsPrimitive.U32
-    })
+    const element = primitive({ state: entries.state, value: ExpressionsPrimitive.U32 })
 
-    return array({
-        state: element.state,
-        element: element.id,
-        values: entries.values
-    })
+    return array({ state: element.state, element: element.id, values: entries.values })
 }

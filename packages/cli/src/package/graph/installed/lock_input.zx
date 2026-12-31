@@ -3,16 +3,9 @@ import { maximum_bytes } from "../../install"
 import type { ObservationContext } from "snapshot_host"
 import type { Observed } from "../../manifest/input/model"
 
-export type Input = [ObservationContext?, string]
-
-export type Output = Observed
-
-export default function (in: Input): Output {
-    const [registration, path] = in
-
-    return {
-        registration,
-        path,
-        limit: maximum_bytes
-    }
+export default function lockInput(
+    registration: ObservationContext?,
+    path: string
+): Observed {
+    return { registration, path, limit: maximum_bytes }
 }

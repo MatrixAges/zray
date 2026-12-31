@@ -1,0 +1,110 @@
+import { StatementKind } from "core/control_table/model"
+
+import { child } from "../../consumer"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    control: Control,
+    slice: u32,
+    branch: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { control, branch } = in
+
+    const yes = control.branch_yes[branch]
+
+    const branch_dup = control.branch_yes.some((block, i) => i != branch && block == yes)
+
+    const shared = (
+        - branch_dup
+        - or control.branch_no.includes(yes)
+        - or control.case_bodies.includes(yes)
+    )
+
+    if (shared || control.block_count[yes].is_zero) {
+        return false
+    }
+
+    const first: u64 = control.block_first[yes]
+    const end = first + control.block_count[yes]
+    const uses = dependents(in.expressions, in.slice)
+
+    return loop({ row: 0, found: false, outside: false }, {
+        while: s => !s.outside && s.row < control.statement_kinds.length,
+        next: s => {
+            if (usesSlice(control, s.row, uses)) {
+                s.found = true
+                s.outside = s.row < first || s.row >= end
+            }
+
+            s.row += 1
+        },
+        return: s => s.found && !s.outside
+    })
+}
+
+function dependents(table: Expressions, slice: u32): bool[] {
+    const seen: bool[] = Array.filled(table.kinds.length, false)
+    const start: u64 = slice
+
+    return loop({ id: start, index: 0, seen }, {
+        while: s => s.id < table.kinds.length,
+        next: s => {
+            const item = child({ table, id: s.id, index: s.index })
+
+            const marked = s.id == slice || (item.is_not_null && s.seen[item])
+
+            if (marked || item.is_null) {
+                s.seen[s.id] = marked
+                s.id += 1
+                s.index = 0
+            } else {
+                s.index += 1
+            }
+        },
+        return: s => s.seen
+    })
+}
+
+function usesSlice(control: Control, row: u64, uses: bool[]): bool {
+    const kind = control.statement_kinds[row]
+    const payload = control.statement_payloads[row]
+
+    if (kind == StatementKind.Parallel) {
+        const first: u64 = control.parallel_first[payload]
+        const end = first + control.parallel_count[payload]
+
+        return control.parallel_values.slice(first, end).some(value => uses[value])
+    }
+
+    if (kind == StatementKind.Switch) {
+        const first: u64 = control.selection_first[payload]
+        const end = first + control.selection_count[payload]
+        const cases = control.case_values.slice(first, end)
+
+        return (
+            - uses[control.selection_subjects[payload]]
+            - or cases.some(value => value.is_not_null && uses[value])
+        )
+    }
+
+    const value: u32? = match kind {
+        StatementKind.Evaluate => control.evaluations[payload],
+        StatementKind.Constant => control.constant_values[payload],
+        StatementKind.MutBind => control.mut_bind_values[payload],
+        StatementKind.Destructure => control.destructure_values[payload],
+        StatementKind.Branch => control.branch_conditions[payload],
+        StatementKind.StoreSet => control.setter_values[payload],
+        StatementKind.Result => control.results[payload],
+        StatementKind.Parallel => null,
+        StatementKind.Switch => null
+    }
+
+    return value.is_not_null && uses[value]
+}

@@ -1,6 +1,6 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import emptyForms from "@/ast/expressions/forms/empty"
+import emptyForms from "@ast/expressions/forms/empty"
 
 import type { AstPublication as Output } from "@/ast/rows"
 import type { Output as Input } from "../model"
@@ -9,10 +9,7 @@ export default function (in: Input): Output {
     return {
         expression: {
             source: in.expressions,
-            forms: {
-                ...emptyForms({}),
-                ...in.forms
-            },
+            forms: { ...emptyForms({}), ...in.forms },
             ownership: AstPayloadOwnership.BorrowingText
         }
     }

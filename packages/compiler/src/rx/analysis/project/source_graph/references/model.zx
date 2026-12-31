@@ -1,6 +1,7 @@
-import type { Layout } from "@/rx/syntax/tree/layout"
-import type { Import } from "@/zx/frontend/parser/imports"
-import type { Registry } from "@/zx/modules/semantic_cache/discovery/find"
+import type { Import } from "@frontend/parser/imports"
+import type { Layout } from "@rx_syntax/tree/layout"
+import type { LocalPrefix, PathPrefix } from "@zx_modules/path"
+import type { Registry } from "@zx_modules/semantic_cache/discovery/find"
 import type { Registration } from "./registered"
 import type { Input as Route } from "./route"
 import type { ReferenceDelivery } from "./send"
@@ -20,28 +21,21 @@ export type References = {
     count: u64
 }
 
-export type Owner = {
-    path: string,
-    root: string
-}
+export type Owner = { path: string, root: string }
 
 export type Scan = Route.Pick("packages", "package_prefixes") & {
     internal?: Registry,
     registration?: Registration,
     owner?: Owner,
     intrinsic?: string,
-    discover: bool
+    discover: bool,
+    path_prefixes?: PathPrefix[],
+    local_prefixes?: LocalPrefix[]
 }
 
-export type Xml = Route.Pick("directory", "root") & {
-    owner: string,
-    layout: Layout
-}
+export type Xml = Route.Pick("directory", "root") & { owner: string, layout: Layout }
 
-export type Imports = {
-    source: string,
-    rows: Import[]
-}
+export type Imports = { source: string, rows: Import[], prefixes?: LocalPrefix[] }
 
 export type Input = {
     scan: Scan,

@@ -13,14 +13,8 @@ export type Output = Cursor
 export default function (in: Input): Output {
     const [cursor, candidate] = in
 
-    if (!compatible({
-        actual: candidate.names,
-        expected: cursor.expected
-    })) {
-        return {
-            ...cursor,
-            status: Status.InvalidInitializer
-        }
+    if (!compatible({ actual: candidate.names, expected: cursor.expected })) {
+        return { ...cursor, status: Status.InvalidInitializer }
     }
 
     const claimed = claim({

@@ -1,92 +1,61 @@
 import integers from "std:integer"
 
-import { result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { result } from "@/ast/emit"
+import { addFn } from "@runtime_ast/mut"
 
 import { map_type_name, set_type_name } from "../../types/abi"
-import { addFn, stmtPos } from "./ast"
 
-import type { State, Output as Result } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { ContainerIds, Symbols, Output } from "./model"
 
-export type Input = State
+export default function publish(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    ids: ContainerIds
+): Output {
+    const map_body_start = stmtPos(s)
 
-export type Output = Result
+    result(s.context, ids.map_container)
 
-export default function (in: Input): Output {
-    const map_body_start = stmtPos(in)
+    const map_body_count = stmtPos(s) - map_body_start
 
-    const map_ret = result({
-        state: in.context,
-        value: in.map_container
-    })
+    const set_body_start = stmtPos(s)
 
-    const after_map_body: State = {
-        ...in,
-        context: map_ret,
-        valid: in.valid && map_ret.valid
-    }
+    result(s.context, ids.set_container)
 
-    const map_body_count = stmtPos(after_map_body) - map_body_start
-    const set_body_start = stmtPos(after_map_body)
+    const set_body_count = stmtPos(s) - set_body_start
+    const declaration_start = integers.narrow(s.declarations.tags.length)
 
-    const set_ret = result({
-        state: after_map_body.context,
-        value: after_map_body.set_container
-    })
-
-    const after_set_body: State = {
-        ...after_map_body,
-        context: set_ret,
-        valid: after_map_body.valid && set_ret.valid
-    }
-
-    const set_body_count = stmtPos(after_set_body) - set_body_start
-    const declaration_start = integers.narrow(after_set_body.declarations.tags.length)
-
-    const after_map = addFn({
-        state: after_set_body,
+    addFn(s, {
         name: map_type_name,
         params: [
-            {
-                name: "K",
-                value: after_set_body.symbols.type_prim,
-                comptime_parameter: true
-            },
-            {
-                name: "V",
-                value: after_set_body.symbols.type_prim,
-                comptime_parameter: true
-            }
+            { name: "K", value: symbols.type_prim, comptime_parameter: true },
+            { name: "V", value: symbols.type_prim, comptime_parameter: true }
         ],
-        return_type: after_set_body.symbols.type_prim,
+        return_type: symbols.type_prim,
         body_start: map_body_start,
         body_count: map_body_count,
         exported: true
     })
 
-    const after_set = addFn({
-        state: after_map,
+    addFn(s, {
         name: set_type_name,
-        params: [
-            {
-                name: "K",
-                value: after_map.symbols.type_prim,
-                comptime_parameter: true
-            }
-        ],
-        return_type: after_map.symbols.type_prim,
+        params: [{ name: "K", value: symbols.type_prim, comptime_parameter: true }],
+        return_type: symbols.type_prim,
         body_start: set_body_start,
         body_count: set_body_count,
         exported: true
     })
 
     return {
-        context: after_set.context,
-        statements: after_set.context.statements,
-        variables: after_set.context.variables,
-        fields: after_set.fields,
-        declarations: after_set.declarations,
-        extra: after_set.extra,
-        valid: after_set.valid && after_set.context.valid,
+        context: s.context,
+        statements: s.context.statements,
+        variables: s.context.variables,
+        fields: s.fields,
+        declarations: s.declarations,
+        extra: s.extra,
+        valid: s.valid && s.context.valid,
         uses_allocator: false,
         declaration_start
     }

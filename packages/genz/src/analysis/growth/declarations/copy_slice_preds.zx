@@ -6,24 +6,21 @@ import {
     comptime as comptimeExpr,
     emptyObject,
     field,
-    identifier,
-    importPath,
-    standard_name
-} from "@/ast/context"
+    identifier
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
 } from "@/printer/model"
+import { stdPath } from "@runtime_ast/mut"
 
 import { is_plain_data_name } from "../const"
 import { idx_name, src_name, writable_name } from "./const"
 
-import type { State } from "./model"
-
-export type Input = State
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "./model"
 
 export type Output = {
-    state: State,
     src_id: u32,
     writable_id: u32,
     idx_id: u32,
@@ -34,116 +31,71 @@ export type Output = {
     c_scalar: u32
 }
 
-export default function (in: Input): Output {
-    const { symbols } = in
+export default function copySlicePreds(mut ctx: Context, syms: Symbols): Output {
+    const t_id = syms.element
 
-    const t_id = symbols.element
+    const src = identifier(ctx, src_name.bytes)
+    const writable = identifier(ctx, writable_name.bytes)
+    const idx = identifier(ctx, idx_name.bytes)
+    const buf_id = identifier(ctx, "buf")
 
-    const src = identifier({
-        state: in.context,
-        name: src_name.bytes
-    })
+    const src_len = field(ctx, src, "len")
 
-    const writable = identifier({
-        state: src.state,
-        name: writable_name.bytes
-    })
+    const is_empty = binary(
+        ctx,
+        B.Equal,
+        src_len,
+        syms.zero
+    )
 
-    const idx = identifier({
-        state: writable.state,
-        name: idx_name.bytes
-    })
+    const empty_obj = emptyObject(ctx)
 
-    const buf_id = identifier({
-        state: idx.state,
-        name: "buf"
-    })
+    const empty_slice = address(ctx, empty_obj)
 
-    const src_len = field({
-        state: buf_id.state,
-        target: src.id,
-        name: "len"
-    })
+    const plain_fn = identifier(ctx, is_plain_data_name.bytes)
 
-    const is_empty = binary({
-        state: src_len.state,
-        operator: B.Equal,
-        left: src_len.id,
-        right: symbols.zero
-    })
+    const is_plain = call(
+        ctx,
+        plain_fn,
+        [t_id],
+        false
+    )
 
-    const empty_obj = emptyObject(is_empty.state)
+    const src_ty = builtin(ctx, F.TypeOf, [src])
 
-    const empty_slice = address({
-        state: empty_obj.state,
-        value: empty_obj.id
-    })
+    const elem_fn = stdPath(ctx, ["meta", "Elem"])
 
-    const plain_fn = identifier({
-        state: empty_slice.state,
-        name: is_plain_data_name.bytes
-    })
+    const src_elem_ty = call(
+        ctx,
+        elem_fn,
+        [src_ty],
+        false
+    )
 
-    const is_plain = call({
-        state: plain_fn.state,
-        callee: plain_fn.id,
-        arguments: [t_id],
-        fallible: false
-    })
+    const same_elem = binary(
+        ctx,
+        B.Equal,
+        src_elem_ty,
+        t_id
+    )
 
-    const src_ty = builtin({
-        state: is_plain.state,
-        name: F.TypeOf,
-        arguments: [src.id]
-    })
+    const fast_cond = binary(
+        ctx,
+        B.LogicalAnd,
+        is_plain,
+        same_elem
+    )
 
-    const elem_fn = importPath({
-        state: src_ty.state,
-        module: standard_name,
-        path: [
-            "meta",
-            "Elem"
-        ]
-    })
-
-    const src_elem_ty = call({
-        state: elem_fn.state,
-        callee: elem_fn.id,
-        arguments: [src_ty.id],
-        fallible: false
-    })
-
-    const same_elem = binary({
-        state: src_elem_ty.state,
-        operator: B.Equal,
-        left: src_elem_ty.id,
-        right: t_id
-    })
-
-    const fast_cond = binary({
-        state: same_elem.state,
-        operator: B.LogicalAnd,
-        left: is_plain.id,
-        right: same_elem.id
-    })
-
-    const c_scalar = comptimeExpr({
-        state: fast_cond.state,
-        value: fast_cond.id
-    })
+    const c_scalar = comptimeExpr(ctx, fast_cond)
 
     return {
-        state: {
-            ...in,
-            context: c_scalar.state
-        },
-        src_id: src.id,
-        writable_id: writable.id,
-        idx_id: idx.id,
-        buf_id: buf_id.id,
-        src_len: src_len.id,
-        is_empty: is_empty.id,
-        empty_slice: empty_slice.id,
-        c_scalar: c_scalar.id
+        src_id: src,
+        writable_id: writable,
+        idx_id: idx,
+        buf_id,
+        src_len,
+        is_empty,
+        empty_slice,
+        c_scalar
     }
 }

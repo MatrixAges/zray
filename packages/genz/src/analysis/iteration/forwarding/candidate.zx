@@ -9,19 +9,15 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const table = in.source.expressions
 
-    const resolved = loop({
-        id: in.body,
-        valid: true
-    }, {
-        while: state => state.valid &&
-            table.kinds[state.id] == ExpressionKind.Scope,
+    const resolved = loop({ id: in.body, valid: true }, {
+        while: state => (
+            - state.valid
+            - and table.kinds[state.id] == ExpressionKind.Scope
+        ),
         next: state => {
             const payload: u64 = state.id
 
-            const next = scope({
-                table,
-                payload
-            })
+            const next = scope({ table, payload })
 
             if (next.is_null) {
                 state.valid = false
@@ -47,7 +43,8 @@ export default function (in: Input): Output {
     const output = in.source.function_outputs[callee]
 
     if (
-        !in.value_functions[callee] || in.source.function_inputs[callee] != output
+        - !in.value_functions[callee]
+        - or in.source.function_inputs[callee] != output
     ) {
         return null
     }

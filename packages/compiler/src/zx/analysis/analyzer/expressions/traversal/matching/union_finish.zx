@@ -1,7 +1,7 @@
 import append from "core/expression_table/append/union_match"
 import { scalar_void } from "core/type_table/const"
 
-import { restore } from "@/zx/ir/canonical/refinement/facts"
+import { restore } from "@zx_ir/canonical/refinement/facts"
 
 import { isDiverging } from "../../divergence"
 import { Phase } from "../model"
@@ -9,10 +9,7 @@ import retypeArms from "./retype_arms"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    fallback?: u32
-}
+export type Input = { work: Work, fallback?: u32 }
 
 export type Output = Work
 
@@ -24,29 +21,19 @@ export default function (in: Input): Output {
 
     const fb = in.fallback
 
-    const fb_concrete =
-        fb.is_not_null &&
-        !isDiverging({
-            expressions: work.state.local.expressions,
-            id: fb
-        })
+    const fb_concrete = match {
+        fb.is_null => false,
+        _ => !isDiverging({ expressions: work.state.local.expressions, id: fb })
+    }
 
     const empty_type: u32? = null
 
-    const first_concrete = loop({
-        index: 0,
-        found: empty_type
-    }, {
+    const first_concrete = loop({ index: 0, found: empty_type }, {
         while: state => state.found.is_null && state.index < frame.results.length,
         next: state => {
             const arm_id = frame.results[state.index]
 
-            if (
-                !isDiverging({
-                    expressions: work.state.local.expressions,
-                    id: arm_id
-                })
-            ) {
+            if (!isDiverging({ expressions: work.state.local.expressions, id: arm_id })) {
                 state.found = work.state.local.expressions.types[arm_id]
             }
 
@@ -56,7 +43,7 @@ export default function (in: Input): Output {
     })
 
     const type_id: u32 = match {
-        fb_concrete => work.state.local.expressions.types[fb],
+        fb_concrete && fb.is_not_null => work.state.local.expressions.types[fb],
         frame.expected.is_not_null => frame.expected,
         first_concrete.is_not_null => first_concrete,
         _ => scalar_void
@@ -71,11 +58,7 @@ export default function (in: Input): Output {
 
     const result = append({
         table: patched,
-        metadata: {
-            type_id,
-            span_start: node.span.start,
-            span_end: node.span.end
-        },
+        metadata: { type_id, span_start: node.span.start, span_end: node.span.end },
         subject: frame.subject.or_zero,
         fallback: fb,
         variants: frame.variants,

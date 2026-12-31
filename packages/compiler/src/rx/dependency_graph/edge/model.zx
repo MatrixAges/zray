@@ -1,7 +1,8 @@
 import type { Table } from "core/bytes/index"
 import type { ReadColumn } from "memory"
 import type { IndirectTextColumn } from "memory/columns"
-import type { Rows as Packages } from "@/zx/modules/project/target"
+import type { LocalPrefix, PathPrefix } from "@zx_modules/path"
+import type { Rows as Packages } from "@zx_modules/project/target"
 import type { Issue } from "../model"
 
 export type Registry = Table
@@ -25,15 +26,19 @@ export type Indexed = {
 export type Input = {
     directory: u8[],
     alias_root: string,
+    from?: string,
     reference: string,
     package_allowed: bool,
     packages: Packages,
     package_prefixes: Packages,
+    path_prefixes?: PathPrefix[],
+    local_prefixes?: LocalPrefix[],
     registry: Registry
 }
 
 export type Output = {
     included: bool,
     target: u64,
-    issue: Issue
+    issue: Issue,
+    issue_message?: string
 }

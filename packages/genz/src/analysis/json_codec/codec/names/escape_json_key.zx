@@ -1,0 +1,42 @@
+export type Input = string
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+    const hex = "0123456789abcdef".bytes
+
+    const init_out: u8[] = []
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const b = raw[s.i]
+
+            if (b == '"' || b == '\\') {
+                s.out = s.out.push('\\').value.push(b).value
+            } else if (b == '\x08') {
+                s.out = s.out.concat("\\b".bytes).value
+            } else if (b == '\x0c') {
+                s.out = s.out.concat("\\f".bytes).value
+            } else if (b == '\n') {
+                s.out = s.out.concat("\\n".bytes).value
+            } else if (b == '\r') {
+                s.out = s.out.concat("\\r".bytes).value
+            } else if (b == '\t') {
+                s.out = s.out.concat("\\t".bytes).value
+            } else if (b < 32) {
+                const v: u64 = b
+                const hi = hex[v / 16]
+                const lo = hex[v % 16]
+
+                s.out = s.out.concat("\\u00".bytes).value.push(hi).value.push(lo).value
+            } else {
+                s.out = s.out.push(b).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

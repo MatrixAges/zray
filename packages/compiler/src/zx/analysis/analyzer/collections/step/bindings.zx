@@ -1,4 +1,6 @@
 import appendIndex from "core/expression_table/append/subscript"
+import appendUnary from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 import row from "core/type_table/row"
 
@@ -8,7 +10,7 @@ import { TransformOp } from "../model"
 import captureBindings from "./capture_bindings"
 import parameterBindings from "./parameter_bindings"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../../model"
 import type { Callback, Bindings } from "../model"
 
@@ -17,7 +19,9 @@ export type Input = {
     kind: TransformOp,
     parameter: u32,
     callback: Callback,
-    span: Span
+    span: Span,
+    umbra_op?: UnaryOperator,
+    umbra_list_type?: u32
 }
 
 export type Output = {
@@ -32,11 +36,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const current = reference({
-        state: in.state,
-        symbol: in.parameter,
-        span: in.span
-    })
+    const current = reference({ state: in.state, symbol: in.parameter, span: in.span })
 
     const source = field({
         expressions: current.state.local.expressions,
@@ -47,11 +47,7 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: current.state.diagnostic,
         target: current.value,
-        name: {
-            text: "source",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "source", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -64,11 +60,7 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: source.diagnostic,
         target: current.value,
-        name: {
-            text: "index",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "index", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -81,30 +73,42 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: index.diagnostic,
         target: current.value,
-        name: {
-            text: "result",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "result", start: in.span.start, end: in.span.end },
         span: in.span
     })
+
+    const list_type_id = in.umbra_list_type ?? previous.expressions.types[source.value]
 
     const element_type = row({
         tables: {
             base: current.state.types.context.base,
             delta: current.state.types.delta
         },
-        id: previous.expressions.types[source.value]
+        id: list_type_id
     }).first
 
+    const idx_target = match {
+        in.umbra_op.is_not_null => appendUnary({
+            table: previous.expressions,
+            metadata: {
+                type_id: list_type_id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: in.umbra_op,
+            operand: source.value
+        }),
+        _ => { table: previous.expressions, id: source.value }
+    }
+
     const element = appendIndex({
-        table: previous.expressions,
+        table: idx_target.table,
         metadata: {
             type_id: element_type,
             span_start: in.span.start,
             span_end: in.span.end
         },
-        target: source.value,
+        target: idx_target.id,
         index: index.value
     })
 
@@ -147,11 +151,7 @@ export default function (in: Input): Output {
             facts: item.state.local.refinement.facts,
             diagnostic: item.state.diagnostic,
             target: current.value,
-            name: {
-                text: "captures",
-                start: in.span.start,
-                end: in.span.end
-            },
+            name: { text: "captures", start: in.span.start, end: in.span.end },
             span: in.span
         })
     }
@@ -177,11 +177,7 @@ export default function (in: Input): Output {
             index.value,
             source.value
         ],
-        _ => [
-            item.value,
-            index.value,
-            source.value
-        ]
+        _ => [item.value, index.value, source.value]
     }
 
     const parameters = parameterBindings({

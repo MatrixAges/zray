@@ -4,13 +4,10 @@ import textArray from "./text_array"
 
 import type { YamlExternalImplementation } from "package_workspace_host"
 
-export type Input = [YamlExternalImplementation, string]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [entry, indent] = in
-
+export default function renderImplementation(
+    entry: YamlExternalImplementation,
+    indent: string
+): string {
     const child = `${indent}  `
 
     const allocator_argument = entry.allocator_argument ? "true" : "false"
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
     const fallible = entry.fallible ? "true" : "false"
     const concurrent = entry.concurrent ? "true" : "false"
 
-    const errors = textArray([
-        entry.errors,
-        child
-    ])
+    const errors = textArray([entry.errors, child])
 
     const fields = [
         `"module": ${text([entry.module, child])}`,
@@ -37,8 +31,5 @@ export default function (in: Input): Output {
         `"concurrent": ${concurrent}`
     ]
 
-    return object([
-        fields,
-        indent
-    ])
+    return object([fields, indent])
 }

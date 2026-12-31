@@ -1,0 +1,19 @@
+import linkHead from "./link_head"
+import unlink from "./unlink"
+
+import type { LruCache } from "./model"
+
+export default function get<K, V>(mut cache: LruCache<K, V>, key: K): V? {
+    const slot = cache.index.get(key)
+
+    if (slot.is_null) {
+        return null
+    }
+
+    if (cache.head != slot) {
+        unlink(cache, slot)
+        linkHead(cache, slot)
+    }
+
+    return cache.values[slot]
+}

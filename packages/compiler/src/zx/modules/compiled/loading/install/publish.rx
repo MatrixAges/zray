@@ -5,16 +5,15 @@
 
     <Call
         module="../functions/batch"
-        in={{
-            ...$in.installation.functions,
-            mapping: $in.plan.functions
-        }}
+        in={{ ...$in.installation.functions, mapping: $in.plan.functions }}
     />
 
     <If on={$in.installation.interface.is_not_null}>
         <If
-            on={$in.installation.interface.exports.count.is_not_zero ||
-                $in.installation.interface.initializers.count.is_not_zero}
+            on={(
+                - $in.installation.interface.exports.count.is_not_zero
+                - or $in.installation.interface.initializers.count.is_not_zero
+            )}
         >
             <Call
                 module="../interface/materialize"
@@ -26,17 +25,12 @@
             />
 
             <Return
-                value={{
-                    functions: $ctx.batch,
-                    interface: $ctx.materialize
-                }}
+                value={{ functions: $ctx.batch, interface: $ctx.materialize }}
             />
         </If>
     </If>
 
     <Return
-        value={{
-            functions: $ctx.batch
-        }}
+        value={{ functions: $ctx.batch }}
     />
 </Module>

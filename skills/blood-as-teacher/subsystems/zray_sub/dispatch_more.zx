@@ -1,0 +1,66 @@
+import fs from "std:fs"
+import process from "std:process"
+import time from "std:time"
+
+import { runBrc10m, runJsonGharchive, runZoektBench } from "./rows"
+
+export type Input = { name: string, arg2: string, arg3: string }
+
+export type Output = void
+
+export default function dispatchMore(in: Input): Output {
+    if (in.name == "zoekt_0" || in.name == "zoekt_10") {
+        const corpus = fs.readFile({ path: in.arg2, max_bytes: 67108864 })
+        const workload = fs.readFile({ path: in.arg3, max_bytes: 1048576 })
+        const rounds: u64 = in.name == "zoekt_0" ? 0 : 10
+
+        const total_hits = runZoektBench({ corpus, workload, rounds })
+
+        if (total_hits == u64.max) {
+            throw error.ImpossibleHits
+        }
+
+        return
+    }
+
+    if (in.name == "brc_10m_single" || in.name == "brc_10m_par") {
+        const data = fs.mapFileBytes(in.arg2)
+        const parallel = in.name == "brc_10m_par"
+
+        process.writeStdoutText(runBrc10m({ data, parallel }))
+
+        return
+    }
+
+    if (in.name == "json_gharchive_events") {
+        const text = fs.readText({ path: in.arg2, max_bytes: 67108864 })
+        const warm = runJsonGharchive(text)
+        const times0: u64[] = []
+        const zero_u64: u64 = 0
+
+        const res = loop({ r: zero_u64, ck: warm, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = runJsonGharchive(text)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        const sorted = res.times.sort().value
+        const mid = sorted.length / 2
+
+        process.writeStdoutText(
+            `ROW json_gharchive_events ${res.ck} ${sorted[mid]} ${sorted[0]} 0\n`
+        )
+
+        return
+    }
+
+    throw error.UnknownSubRow
+}

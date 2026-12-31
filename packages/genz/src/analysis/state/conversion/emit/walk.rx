@@ -9,8 +9,10 @@
             in={{
                 ...$in,
                 running:
-                    $in.state.index < $in.source.plan.events.length &&
-                    $in.state.context.valid
+                    (
+                        - $in.state.index < $in.source.plan.events.length
+                        - and $in.state.context.valid
+                    )
             }}
         />
     </Loop>

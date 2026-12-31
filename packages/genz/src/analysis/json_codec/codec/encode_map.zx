@@ -1,0 +1,231 @@
+import {
+    address,
+    assignment,
+    binary,
+    builtin,
+    conditional,
+    dereference,
+    field,
+    identifier,
+    integer,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    bindConst,
+    bindVar,
+    errBlock,
+    ifStmt,
+    methodCall,
+    stmtPos,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import emitPut from "./emit_put"
+import { PutOp } from "./emit_put"
+import emitEncodeStmt from "./encode_stmt"
+import { typeFnName } from "./names"
+
+import type { FieldSpec, State, Symbols } from "../model"
+
+export default function emitEncodeMap(
+    mut s: State,
+    syms: Symbols,
+    spec: { type_id: u32, pretty: bool }
+): void {
+    const types = s.source.types
+    const idx: u64 = spec.type_id
+    const val_id_ty = types.second[idx]
+    const ty_expr = s.source.abi_types[idx]
+    const i_id = identifier(s.rt.context, "j_i".bytes)
+    const ind_id = identifier(s.rt.context, "j_indent".bytes)
+    const key_ptr_id = identifier(s.rt.context, "j_key".bytes)
+    const item_id = identifier(s.rt.context, "j_item".bytes)
+    const key_deref = dereference(s.rt.context, key_ptr_id)
+
+    const map_len =
+        asType(
+            s.rt.context,
+            syms.usize_prim,
+            field(s.rt.context, syms.val_id, "len".bytes)
+        )
+
+    const depth_next = binary(
+        s.rt.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const k_expr = conditional(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            builtin(s.rt.context, B.TypeOf, [key_deref]),
+            syms.u8_const_slice
+        ),
+        yes: key_deref,
+        no: methodCall(
+            s.rt.context,
+            key_ptr_id,
+            "asSlice",
+            []
+        )
+    })
+
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
+    const empty_ret = stmtPos(s.rt.context)
+
+    emitPut(mut s, syms, PutOp.RetSlice("{}".bytes))
+
+    const comma_start = stmtPos(s.rt.context)
+
+    emitPut(mut s, syms, PutOp.Byte(','))
+
+    const lp_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Greater,
+            i_id,
+            syms.zero
+        ),
+        yes_start: comma_start,
+        yes_count: 1
+    })
+
+    if (spec.pretty) {
+        emitPut(mut s, syms, PutOp.Indent(depth_next))
+    }
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_key",
+            value: address(
+                s.rt.context,
+                subscript(
+                    s.rt.context,
+                    field(s.rt.context, syms.val_id, "keys".bytes),
+                    i_id
+                )
+            )
+        }
+    )
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_item",
+            value: methodCall(
+                s.rt.context,
+                syms.val_id,
+                "valAt",
+                [i_id]
+            )
+        }
+    )
+
+    emitPut(mut s, syms, PutOp.Method({ name: "writeString", arg: k_expr }))
+
+    if (spec.pretty) {
+        emitPut(mut s, syms, PutOp.Slice(": ".bytes))
+    } else {
+        emitPut(mut s, syms, PutOp.Byte(':'))
+    }
+
+    emitEncodeStmt(mut s, syms, {
+        type_id: val_id_ty,
+        val_expr: item_id,
+        buf_ptr: syms.buf_id,
+        depth_expr: depth_next,
+        pretty: spec.pretty,
+        indent_expr: spec.pretty ? ind_id : null
+    })
+
+    assignment(s.rt.context, i_id, binary(
+        s.rt.context,
+        O.Add,
+        i_id,
+        syms.one
+    ))
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const body_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            syms.depth_id,
+            integer(s.rt.context, 128)
+        ),
+        yes_start: depth_err,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            map_len,
+            syms.zero
+        ),
+        yes_start: empty_ret,
+        yes_count: 1
+    })
+
+    emitPut(mut s, syms, PutOp.Byte('{'))
+    bindVar(s.rt.context, { name: "j_i", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Less,
+            i_id,
+            map_len
+        ),
+        body_start: lp_start,
+        body_count: lp_count
+    })
+
+    if (spec.pretty) {
+        emitPut(mut s, syms, PutOp.Indent(syms.depth_id))
+    }
+
+    emitPut(mut s, syms, PutOp.RetByte('}'))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    const params: FieldSpec[] = match {
+        spec.pretty => [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_buf", value: syms.enc_buf_ptr },
+            { name: "j_val", value: ty_expr },
+            { name: "j_depth", value: syms.usize_prim },
+            { name: "j_indent", value: syms.u8_prim }
+        ],
+        _ => [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_buf", value: syms.enc_buf_ptr },
+            { name: "j_val", value: ty_expr },
+            { name: "j_depth", value: syms.usize_prim }
+        ]
+    }
+
+    addFn(s.rt, {
+        name: typeFnName({ prefix: spec.pretty ? "encPretty" : "enc", id: spec.type_id }),
+        params,
+        return_type: syms.encode_err_id,
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

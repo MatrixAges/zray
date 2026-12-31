@@ -4,18 +4,18 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { bind as refine } from "@/zx/ir/canonical/refinement"
+import { bind as refine } from "@zx_ir/canonical/refinement"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
-import { name as readName } from "../../../source"
-import { NameKind } from "../../../source/state/model"
 import { order as blockOrder } from "../../blocks"
 import { flat, pad, scopes as pattern } from "../../pattern"
 import bind from "../bind"
 import bindingName from "../binding_name"
 import temporary from "../temporary"
 
-import type { Source } from "../../../expressions"
-import type { Prepared } from "../../../model"
+import type { Source } from "^analyzer/expressions"
+import type { Prepared } from "^analyzer/model"
 import type { Scopes } from "../model"
 
 export type Input = {
@@ -26,18 +26,12 @@ export type Input = {
     value: u32
 }
 
-export type Output = {
-    state: Prepared,
-    scopes: Scopes
-}
+export type Output = { state: Prepared, scopes: Scopes }
 
 export default function (in: Input): Output {
     const statement = in.source.blocks.statements[in.statement]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const target = row({
         tables,
@@ -45,18 +39,17 @@ export default function (in: Input): Output {
     })
 
     if (statement.second.is_not_zero) {
-        const simple = flat({
-            source: in.source,
-            root: statement.second - 1
-        })
+        const simple = flat({ source: in.source, root: statement.second - 1 })
 
         const captured =
             in.state.local.expressions.kinds[in.value] ==
             ExpressionKind.Capture
 
-        const complete =
-            simple && target.kind == Kind.Tuple &&
-            statement.count <= target.second
+        const complete = (
+            - simple
+            - and target.kind == Kind.Tuple
+            - and statement.count <= target.second
+        )
 
         if (captured && !simple) {
             return {
@@ -109,22 +102,14 @@ export default function (in: Input): Output {
         count: statement.count
     })
 
-    const saved = temporary({
-        scopes: in.scopes,
-        local: in.state.local,
-        value: in.value
-    })
+    const saved = temporary({ scopes: in.scopes, local: in.state.local, value: in.value })
 
     const initial_symbols: u32?[] = []
     const start = in.scopes.frames[in.scopes.frames.length - 1].active_mark
     const first: u64 = target.first
 
     const result = loop({
-        state: {
-            ...in.state,
-            local: saved.local,
-            diagnostic: saved.diagnostic
-        },
+        state: { ...in.state, local: saved.local, diagnostic: saved.diagnostic },
         scopes: saved.scopes,
         source: in.source,
         types: table.children,
@@ -136,8 +121,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.order.length &&
-            current.state.diagnostic.message.is_empty,
+            (
+                - current.index < current.order.length
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const name = readName({
                 source: current.source,
@@ -169,10 +156,7 @@ export default function (in: Input): Output {
                     })
                     const bound = bind({
                         scopes: current.scopes,
-                        local: {
-                            ...current.state.local,
-                            expressions: item.table
-                        },
+                        local: { ...current.state.local, expressions: item.table },
                         name,
                         value: item.id,
                         scope_start: current.start
@@ -190,16 +174,10 @@ export default function (in: Input): Output {
     })
 
     if (result.state.diagnostic.message.is_not_empty) {
-        return {
-            state: result.state,
-            scopes: result.scopes
-        }
+        return { state: result.state, scopes: result.scopes }
     }
 
-    const symbols = pad({
-        values: result.symbols,
-        count: target.second
-    })
+    const symbols = pad({ values: result.symbols, count: target.second })
 
     const err = symbols.length == 2 ? symbols[0] : null
     const value = symbols.length == 2 ? symbols[1] : null
@@ -217,10 +195,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        state: {
-            ...result.state,
-            local.refinement.facts: facts
-        },
+        state: { ...result.state, local.refinement.facts: facts },
         scopes: result.scopes
     }
 }

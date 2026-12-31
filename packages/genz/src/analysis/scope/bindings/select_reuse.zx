@@ -1,9 +1,6 @@
 import type { Binding, Change, Input as Scope } from "./model"
 
-export type Input = {
-    source: Scope,
-    binding: Binding
-}
+export type Input = { source: Scope, binding: Binding }
 
 export type Output = Change?
 
@@ -21,9 +18,10 @@ export default function (in: Input): Output {
     const type_id = candidates.types[row]
     const type_index: u64 = type_id
 
-    const pruned =
-        type_index < in.source.element_storage.length &&
-        in.source.element_storage[type_index]
+    const pruned = (
+        - type_index < in.source.element_storage.length
+        - and in.source.element_storage[type_index]
+    )
 
     return {
         previous,
@@ -32,6 +30,8 @@ export default function (in: Input): Output {
         type_id,
         field: candidates.field_indices[row],
         value: candidates.field_values[row],
+        extra_fields: candidates.extra_fields[row],
+        extra_values: candidates.extra_values[row],
         clear_origin: !pruned
     }
 }

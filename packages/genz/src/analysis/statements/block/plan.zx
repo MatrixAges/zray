@@ -9,6 +9,7 @@ import {
     destructure_operation,
     evaluate_operation,
     fuse_route,
+    mut_bind_operation,
     parallel_operation,
     return_operation,
     store_route,
@@ -25,11 +26,7 @@ export default function (in: Input): Output {
     const stores = in.mode == StoreMode.orchestration && in.store_count.is_not_zero
     const empty: u8[] = []
 
-    return loop({
-        index: 0,
-        previous_store: false,
-        routes: empty
-    }, {
+    return loop({ index: 0, previous_store: false, routes: empty }, {
         while: state => state.index < in.count,
         next: state => {
             const row = in.first + state.index
@@ -38,6 +35,7 @@ export default function (in: Input): Output {
 
             const node: u32? = match statement {
                 StatementKind.Constant => control.constant_values[payload],
+                StatementKind.MutBind => control.mut_bind_values[payload],
                 StatementKind.Evaluate => control.evaluations[payload],
                 _ => null
             }
@@ -47,8 +45,10 @@ export default function (in: Input): Output {
                 _ => ExpressionKind.Unit
             }
 
-            const store_candidate = expression == ExpressionKind.StoreGet ||
-                expression == ExpressionKind.Call
+            const store_candidate = (
+                - expression == ExpressionKind.StoreGet
+                - or expression == ExpressionKind.Call
+            )
             const begin = stores && !state.previous_store && store_candidate
             const type_id: u32? = match {
                 statement == StatementKind.Constant && node.is_not_null =>
@@ -56,20 +56,26 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            const task = type_id.is_not_null &&
-                values.type_kinds[type_id] == kind_task
+            const task = (
+                - type_id.is_not_null
+                - and values.type_kinds[type_id] == kind_task
+            )
 
-            const tail = statement == StatementKind.Result &&
-                state.index + 1 == in.count
+            const tail = (
+                - statement == StatementKind.Result
+                - and state.index + 1 == in.count
+            )
 
             const result: u32? = match {
                 tail && state.index.is_not_zero => control.results[payload],
                 _ => null
             }
 
-            const fuse = result.is_not_null &&
-                control.statement_kinds[row - 1] == StatementKind.Constant &&
-                values.type_kinds[values.types[result]] != kind_error_set
+            const fuse = (
+                - result.is_not_null
+                - and control.statement_kinds[row - 1] == StatementKind.Constant
+                - and values.type_kinds[values.types[result]] != kind_error_set
+            )
 
             const stacked = match {
                 statement == StatementKind.Constant && !task => lookup({
@@ -88,6 +94,7 @@ export default function (in: Input): Output {
             const operation = match statement {
                 StatementKind.Evaluate => evaluate_operation,
                 StatementKind.Constant => bind_operation,
+                StatementKind.MutBind => mut_bind_operation,
                 StatementKind.Parallel => parallel_operation,
                 StatementKind.Destructure => destructure_operation,
                 StatementKind.StoreSet => write_operation,

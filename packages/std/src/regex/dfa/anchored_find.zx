@@ -9,10 +9,7 @@ export type Input = {
     start: u64
 }
 
-export type Output = {
-    end?: u64,
-    steps: u64
-}
+export type Output = { end?: u64, steps: u64 }
 
 export default function anchoredFindEnd(in: Input): Output {
     const stride = in.num_classes
@@ -63,8 +60,5 @@ export default function anchoredFindEnd(in: Input): Output {
 
     const steps = res.done ? res.steps : text.length - start
 
-    return {
-        end: res.last_accept,
-        steps
-    }
+    return { end: res.last_accept, steps }
 }

@@ -13,11 +13,7 @@ export default function (in: Input): Output {
     const wanted = in.name.bytes
     const count = in.seen.names.length
 
-    const existing = loop({
-        index: 0,
-        found: false,
-        first: ""
-    }, {
+    const existing = loop({ index: 0, found: false, first: "" }, {
         while: row => !row.found && row.index < count,
         next: row => {
             const current = in.seen.names[row.index].bytes

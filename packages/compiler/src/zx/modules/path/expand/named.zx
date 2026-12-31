@@ -1,0 +1,102 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import escapesPrefix from "./escapes_prefix"
+import { ExpandKind } from "./model"
+import stripSlashes from "./strip_slashes"
+import validName from "./valid_name"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const raw = in.path.bytes
+    const slash = bytes.indexOfScalar(raw, 0, '/')
+
+    if (slash.is_null || slash < 2) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; expected @<name>/<subpath>"
+        }
+    }
+
+    const key_name = encoding.sliceBytes(in.path, 1, slash)
+
+    if (!validName(key_name)) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; expected @[a-zA-Z0-9_-]+/<subpath>"
+        }
+    }
+
+    const key = encoding.sliceBytes(in.path, 0, slash)
+    const tail = encoding.sliceBytes(in.path, slash + 1, raw.length)
+    const tail_bytes = tail.bytes
+
+    if (tail_bytes.is_empty || tail_bytes[0] == '/') {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; subpath must be non-empty and relative"
+        }
+    }
+
+    if (bytes.count(tail_bytes, '\\').is_not_zero) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; backslashes are not allowed"
+        }
+    }
+
+    if (escapesPrefix(tail_bytes)) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; subpath escapes prefix root"
+        }
+    }
+
+    const empty_target: string? = null
+
+    const target: string? = loop({ pos: 0, found: empty_target }, {
+        while: s => s.found.is_null && s.pos < in.prefixes.length,
+        next: s => {
+            if (in.prefixes[s.pos].name == key) {
+                s.found = in.prefixes[s.pos].target
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+
+    if (target.is_null) {
+        const bare_name = encoding.sliceBytes(key, 1, key.length)
+
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue:
+                `unknown path prefix "${key}"; declare it in pkg.yaml prefixes or file-level prefix (use "~${bare_name}/..." for scoped packages)`
+        }
+    }
+
+    const trimmed_target = stripSlashes({
+        text: target,
+        leading_dot_slash: true,
+        trailing_slash: true,
+        preserve_root: false
+    })
+
+    const is_root_target = trimmed_target.is_empty || trimmed_target == "."
+
+    const resolved = match {
+        is_root_target => tail,
+        _ => strings.join("/", [trimmed_target, tail])
+    }
+
+    return { kind: ExpandKind.RootRelative, path: resolved, issue: null }
+}

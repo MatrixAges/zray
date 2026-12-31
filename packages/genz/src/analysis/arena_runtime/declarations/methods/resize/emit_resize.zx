@@ -1,119 +1,241 @@
-import { binding, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    builtin,
+    field,
+    result,
+    slice,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import { addFn, methodCall } from "@runtime_ast/mut"
 
-import { addFn, branchStmt, stmtPos } from "../../ast"
+import inlineFast from "./inline_fast"
+import prepareSmallTip from "./small_tip"
 
-import type { State } from "../../model"
-import type { Output as BaseExprs } from "./base_exprs"
-import type { Output as BodyFirst } from "./body_first"
-import type { Output as GrowExprs } from "./grow_exprs"
-import type { Output as Spans } from "./spans"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+import type { BaseExprs } from "./base_exprs"
 
-export type Input = {
-    base: BaseExprs,
-    grow: GrowExprs,
-    spans: Spans,
-    first: BodyFirst
-}
+export default function emitResize(mut s: RuntimeState, env: Env, b: BaseExprs): void {
+    const sym = env.symbols
 
-export type Output = State
+    const bool_false = binary(
+        s.context,
+        O.NotEqual,
+        sym.zero,
+        sym.zero
+    )
 
-export default function (in: Input): Output {
-    const b = in.base
-    const gr = in.grow
-    const sp = in.spans
-    const s_after_fc = in.first.state
-    const sym = s_after_fc.symbols
+    const bool_true = binary(
+        s.context,
+        O.Equal,
+        sym.zero,
+        sym.zero
+    )
 
-    const g0 = binding({
-        state: s_after_fc.context,
-        name: "required",
-        type_expr: sym.usize_prim,
-        value: gr.req_expr
-    })
+    const self_child = field(s.context, sym.self_id, "child")
+    const mem_ptr_int = builtin(s.context, B.IntFromPtr, [b.mem_ptr])
+    const node_ptr_int = builtin(s.context, B.IntFromPtr, [b.node_alloc_ptr])
 
-    const g1 = binding({
-        state: g0,
-        name: "grown",
-        type_expr: sym.usize_prim,
-        value: gr.grown_expr
-    })
+    const node_hdr_off = binary(
+        s.context,
+        O.Subtract,
+        mem_ptr_int,
+        node_ptr_int
+    )
 
-    const g2 = binding({
-        state: g1,
-        name: "target",
-        type_expr: sym.usize_prim,
-        value: gr.target_expr
-    })
+    const raw_slice = slice(
+        s.context,
+        { target: b.node_alloc_ptr, start: sym.zero, end: b.node_alloc_len }
+    )
 
-    const g3 = binding({
-        state: g2,
-        name: "chunk_align",
-        value: b.chunk_align
-    })
+    const raw_resize = methodCall(
+        s.context,
+        self_child,
+        "rawResize",
+        [
+            raw_slice,
+            b.node_alloc_align,
+            b.new_total_id,
+            b.ret_addr_id
+        ]
+    )
 
-    const s_g: State = {
-        ...s_after_fc,
-        context: g3,
-        valid: s_after_fc.valid && g3.valid
-    }
+    const resize_failed = unary(s.context, U.Not, raw_resize)
+    const inl = inlineFast(s, sym, b)
 
-    const s_after_gt = branchStmt({
-        state: s_g,
-        condition: gr.grow_target_call,
-        yes_start: sp.gt_start,
-        yes_count: sp.gt_count,
+    const false_start = stmtPos(s)
+
+    result(s.context, bool_false)
+
+    const false_count = stmtPos(s) - false_start
+    const zero_start = stmtPos(s)
+
+    result(s.context, b.new_len_eq_zero)
+
+    const zero_count = stmtPos(s) - zero_start
+    const true_start = stmtPos(s)
+
+    result(s.context, bool_true)
+
+    const true_count = stmtPos(s) - true_start
+
+    const tip = prepareSmallTip(
+        s,
+        env,
+        b,
+        { true_start, true_count, bool_false }
+    )
+
+    const lg_resize_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "node", type_expr: sym.large_node_ptr, value: b.node_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "hdr_off", type_expr: sym.usize_prim, value: node_hdr_off }
+    )
+
+    binding(
+        s.context,
+        { name: "max_usize", type_expr: sym.usize_prim, value: b.max_usize_expr }
+    )
+
+    branch(s.context, {
+        condition: b.overflow_cond,
+        yes_start: false_start,
+        yes_count: false_count,
         no_start: 0,
         no_count: 0
     })
 
-    const s_after_gr = branchStmt({
-        state: s_after_gt,
-        condition: gr.try_req_cond,
-        yes_start: sp.gr_start,
-        yes_count: sp.gr_count,
+    binding(
+        s.context,
+        { name: "new_total", type_expr: sym.usize_prim, value: b.new_total_expr }
+    )
+
+    branch(s.context, {
+        condition: b.fits_slab,
+        yes_start: true_start,
+        yes_count: true_count,
         no_start: 0,
         no_count: 0
     })
 
-    const r_end_ctx = result({
-        state: s_after_gr.context,
-        value: b.bool_false
+    branch(s.context, {
+        condition: b.in_slab_range,
+        yes_start: false_start,
+        yes_count: false_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const s_resize: State = {
-        ...s_after_gr,
-        context: r_end_ctx,
-        valid: s_after_gr.valid && r_end_ctx.valid
-    }
+    branch(s.context, {
+        condition: resize_failed,
+        yes_start: false_start,
+        yes_count: false_count,
+        no_start: 0,
+        no_count: 0
+    })
 
-    return addFn({
-        state: s_resize,
+    assignment(s.context, b.node_alloc_len, b.new_total_id)
+    result(s.context, bool_true)
+
+    const lg_resize_count = stmtPos(s) - lg_resize_start
+    const lg_branch_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: b.new_is_large,
+        yes_start: lg_resize_start,
+        yes_count: lg_resize_count,
+        no_start: false_start,
+        no_count: false_count
+    })
+
+    const lg_branch_count = stmtPos(s) - lg_branch_start
+    const fn_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: b.len_eq_zero,
+        yes_start: zero_start,
+        yes_count: zero_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "self", type_expr: sym.this_ptr, value: b.ptr_cast_self })
+
+    binding(
+        s.context,
+        { name: "inline_slice", type_expr: sym.u8_mut_slice, value: inl.inline_buf_addr }
+    )
+
+    binding(
+        s.context,
+        { name: "inline_base", type_expr: sym.usize_prim, value: inl.inline_base_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "mem_addr", type_expr: sym.usize_prim, value: inl.mem_addr_expr }
+    )
+
+    branch(s.context, {
+        condition: inl.in_inline,
+        yes_start: inl.yes_start,
+        yes_count: inl.yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(
+        s.context,
+        { name: "align_bytes", type_expr: sym.usize_prim, value: b.align_bytes_expr }
+    )
+
+    branch(s.context, {
+        condition: b.is_large,
+        yes_start: lg_branch_start,
+        yes_count: lg_branch_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: tip.small_cond,
+        yes_start: tip.small_start,
+        yes_count: tip.small_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, tip.bool_false)
+
+    const body_count = stmtPos(s) - fn_start
+
+    addFn(s, {
         name: "resize",
         params: [
-            {
-                name: "context",
-                value: sym.anyopaque_ptr
-            },
-            {
-                name: "memory",
-                value: sym.u8_mut_slice
-            },
-            {
-                name: "alignment",
-                value: b.align_type
-            },
-            {
-                name: "new_len",
-                value: sym.usize_prim
-            },
-            {
-                name: "ret_addr",
-                value: sym.usize_prim
-            }
+            { name: "context", value: sym.anyopaque_ptr },
+            { name: "memory", value: sym.u8_mut_slice },
+            { name: "alignment", value: sym.align_type },
+            { name: "new_len", value: sym.usize_prim },
+            { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.bool_prim,
-        body_start: in.first.r_start,
-        body_count: stmtPos(s_resize) - in.first.r_start,
+        body_start: fn_start,
+        body_count: body_count,
         exported: false
     })
 }

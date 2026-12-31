@@ -5,25 +5,15 @@
 
     <Call
         fn="parallel"
-        in={{
-            writer: $in.writer,
-            count: $in.count
-        }}
+        in={{ writer: $in.writer, count: $in.count }}
     />
 
     <Call
         fn="publish_bindings"
-        in={{
-            writer: $in.writer,
-            first: $in.first,
-            count: $in.count
-        }}
+        in={$in.omit("writer")}
     />
 
     <Return
-        value={{
-            statement: $ctx.parallel,
-            bindings: $ctx.publish_bindings
-        }}
+        value={{ statement: $ctx.parallel, bindings: $ctx.publish_bindings }}
     />
 </Module>

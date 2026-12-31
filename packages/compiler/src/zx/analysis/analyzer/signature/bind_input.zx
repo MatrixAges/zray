@@ -1,0 +1,43 @@
+import { append as bind, markMut } from "../bindings"
+
+import type { Diagnostic } from "../../semantic/resolving"
+import type { Local } from "../local"
+import type { Signature } from "./model"
+
+export type Input = { local: Local, signature: Signature }
+
+export type Output = { local: Local, diagnostic: Diagnostic }
+
+export default function (in: Input): Output {
+    const params = in.signature.params
+    const single = params.is_single
+
+    const bound_name = single ? params[0].name : "in"
+    const bound_span = single ? params[0].span : in.signature.span
+
+    const bound = bind({
+        local: in.local,
+        name: { text: bound_name, start: bound_span.start, end: bound_span.end },
+        type_id: in.signature.input_type,
+        scope_start: 0
+    })
+
+    if (bound.diagnostic.message.is_not_empty) {
+        return { local: bound.local, diagnostic: bound.diagnostic }
+    }
+
+    const sym0_mut = single && (in.signature.mut_mask & 1).is_not_zero
+
+    const marked = markMut({ local: bound.local, symbol: 0, is_mut: sym0_mut })
+
+    return {
+        local: {
+            ...marked,
+            param_count: params.length,
+            param_mut_mask: in.signature.mut_mask,
+            default_params: params,
+            self_mut_mask: in.signature.mut_mask
+        },
+        diagnostic: bound.diagnostic
+    }
+}

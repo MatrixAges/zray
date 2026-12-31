@@ -16,8 +16,8 @@ export type Output = State
 
 export default function (in: Input): Output {
     if (
-        in.control.phase == Phase.TupleItem &&
-            in.control.token.symbol == Symbol.CloseBracket
+        - in.control.phase == Phase.TupleItem
+        - and in.control.token.symbol == Symbol.CloseBracket
     ) {
         return close(in)
     }
@@ -34,10 +34,7 @@ export default function (in: Input): Output {
         return open({
             state: in,
             kind: TypeKind.Object,
-            name: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
             phase: Phase.Field
         })
     }
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
         return open({
             state: in,
             kind: TypeKind.Tuple,
-            name: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
             phase: Phase.TupleItem
         })
     }
@@ -63,8 +57,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const application = in.frames.is_not_empty &&
-        in.frames[in.frames.length - 1].kind == TypeKind.Application
+    const application = (
+        - in.frames.is_not_empty
+        - and in.frames[in.frames.length - 1].kind == TypeKind.Application
+    )
 
     if (in.control.token.kind == Kind.Number && application) {
         const argument = addNode({
@@ -76,40 +72,20 @@ export default function (in: Input): Output {
             count: 0
         })
 
-        return consume({
-            state: argument,
-            phase: Phase.NumberEnd
-        })
+        return consume({ state: argument, phase: Phase.NumberEnd })
     }
 
     if (in.control.token.kind != Kind.Identifier) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected an identifier"
-        })
+        return fail({ state: in, code: "syntax", message: "expected an identifier" })
     }
 
-    const name = {
-        start: in.control.token.span.start,
-        end: in.control.token.span.end
-    }
+    const name = { start: in.control.token.span.start, end: in.control.token.span.end }
 
     const state = {
         tree: in.tree,
         frames: in.frames,
-        control: {
-            ...in.control,
-            name,
-            member: {
-                start: 0,
-                end: 0
-            }
-        }
+        control: { ...in.control, name, member: { start: 0, end: 0 } }
     }
 
-    return consume({
-        state: state,
-        phase: Phase.Name
-    })
+    return consume({ state: state, phase: Phase.Name })
 }

@@ -1,0 +1,16 @@
+import integers from "std:integer"
+
+import { word_radix } from "@/analysis/node_headers/block"
+
+import type { Span } from "./model"
+
+export type Input = u64
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    return {
+        start: integers.narrow(in / word_radix),
+        len: integers.narrow(in % word_radix)
+    }
+}

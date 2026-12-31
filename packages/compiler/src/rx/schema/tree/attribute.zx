@@ -6,14 +6,9 @@ import attributeRow from "./attribute_row"
 
 import type { Visit } from "./model"
 
-export type Input = Visit & {
-    key: string
-}
+export type Input = Visit & { key: string }
 
-export type Output = {
-    value: string,
-    expression: bool
-}?
+export type Output = { value: string, expression: bool }?
 
 export default function (in: Input): Output {
     const { node, tree, key } = in
@@ -21,11 +16,7 @@ export default function (in: Input): Output {
     const layout = tree.layout
 
     if (layout.is_not_null) {
-        const row = attributeRow({
-            layout,
-            node: node.rows,
-            key
-        })
+        const row = attributeRow({ layout, node: node.rows, key })
 
         if (row.is_null) {
             return null
@@ -48,10 +39,7 @@ export default function (in: Input): Output {
     const end = parent.attribute_start + parent.attribute_count
     const found: Output = null
 
-    return loop({
-        row: parent.attribute_start,
-        found
-    }, {
+    return loop({ row: parent.attribute_start, found }, {
         while: state => state.found.is_null && state.row < end,
         next: state => {
             const row = tree.attributes[state.row]

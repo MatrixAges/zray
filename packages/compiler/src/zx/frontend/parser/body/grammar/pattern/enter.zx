@@ -1,6 +1,6 @@
 import { max_nesting_depth } from "core/const"
 
-import { Symbol } from "@/zx/frontend/lexer"
+import { Symbol } from "@frontend/lexer"
 
 import { FrameKind, PatternKind, StatementKind, Phase } from "../../model"
 import { consume, fail, frame } from "../../state"
@@ -20,10 +20,7 @@ export default function (in: Input): Output {
 
     const parent = match in.frame.kind {
         FrameKind.Pattern => in.frame,
-        _ => ({
-            ...in.frame,
-            statement: StatementKind.Destructure
-        })
+        _ => ({ ...in.frame, statement: StatementKind.Destructure })
     }
 
     const initial = frame({

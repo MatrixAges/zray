@@ -4,38 +4,24 @@ import nativeKey from "../identity/key/native_key"
 import type { Modules } from "core/native_module_table/model"
 import type { Bindings } from "core/type_table/nominal"
 
-export type Input = {
-    instance: string,
-    origins: Bindings,
-    modules: Modules
-}
+export type Input = { instance: string, origins: Bindings, modules: Modules }
 
 export type Output = Bindings
 
 export default function (in: Input): Output {
     const owners: string[] = []
 
-    const values = loop({
-        input: in,
-        owners,
-        index: 0
-    }, {
+    const values = loop({ input: in, owners, index: 0 }, {
         while: current => current.index < current.input.origins.ids.length,
         next: current => {
             const owner = current.input.origins.owners[current.index]
 
-            const request = {
-                instance: current.input.instance,
-                value: owner
-            }
+            const request = { instance: current.input.instance, value: owner }
             const rebound =
                 match {
                     current.input.origins.kinds[current.index].is_zero =>
                         standard(owner) ? owner : scope(request),
-                    _ => nativeKey({
-                        ...request,
-                        modules: current.input.modules
-                    })
+                    _ => nativeKey({ ...request, modules: current.input.modules })
                 }
 
             current.owners = current.owners.push(rebound).value
@@ -44,8 +30,5 @@ export default function (in: Input): Output {
         return: state => state.owners
     })
 
-    return {
-        ...in.origins,
-        owners: values
-    }
+    return { ...in.origins, owners: values }
 }

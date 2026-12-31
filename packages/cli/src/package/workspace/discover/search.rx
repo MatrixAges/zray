@@ -9,11 +9,7 @@
 
     <If on={$ctx.step.selected.is_not_null || $ctx.step.diagnostic.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                ...$ctx.step,
-                running: false
-            }}
+            value={{ ...$in, ...$ctx.step, running: false }}
         />
     </If>
 
@@ -21,10 +17,7 @@
 
     <If on={$ctx.parent.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                directory: $ctx.parent
-            }}
+            value={{ ...$in, directory: $ctx.parent }}
         />
     </If>
 
@@ -34,19 +27,13 @@
         <Return
             value={{
                 ...$in,
-                selected: {
-                    path: $ctx.current.path,
-                    known: $ctx.current
-                },
+                selected: { path: $ctx.current.path, known: $ctx.current },
                 running: false
             }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            running: false
-        }}
+        value={{ ...$in, running: false }}
     />
 </Module>

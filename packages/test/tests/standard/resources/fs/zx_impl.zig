@@ -23,14 +23,26 @@ fn invoke(arena: *std.heap.ArenaAllocator, io: std.Io, op: u8, path: []const u8,
     return if (@typeInfo(@TypeOf(raw)) == .pointer) raw.* else raw;
 }
 
-pub fn readText(allocator: Allocator, io: std.Io, input: ReadTextInput) ![]u8 {
+fn read(allocator: Allocator, io: std.Io, op: u8, path: []const u8, max_bytes: u64) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    const out = try invoke(&arena, io, 0, input.path, input.max_bytes, "");
+    const out = try invoke(&arena, io, op, path, max_bytes, "");
 
-    return allocator.dupe(u8, out.text);
+    return allocator.dupe(u8, out.data);
+}
+
+pub fn readText(allocator: Allocator, io: std.Io, input: ReadTextInput) ![]u8 {
+    return read(allocator, io, 0, input.path, input.max_bytes);
+}
+
+pub fn mapFile(allocator: Allocator, io: std.Io, path: []const u8) ![]u8 {
+    return read(allocator, io, 3, path, 0);
+}
+
+pub fn mapFileBytes(allocator: Allocator, io: std.Io, path: []const u8) ![]u8 {
+    return read(allocator, io, 4, path, 0);
 }
 
 pub fn writeText(io: std.Io, input: WriteTextInput) !void {

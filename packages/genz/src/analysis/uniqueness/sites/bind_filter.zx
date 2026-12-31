@@ -51,8 +51,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const is_field =
-        kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+    const is_field = (
+        - kind == ExpressionKind.Field
+        - or kind == ExpressionKind.TupleField
+    )
 
     if (is_field && source.expressions.lhs[parent_idx] == in.target) {
         const pf = in.walk.consumers.first[parent_idx]
@@ -64,10 +66,7 @@ export default function (in: Input): Output {
 
         const window = projectedRange({
             source,
-            frame: {
-                ...in.frame,
-                node: in.target
-            },
+            frame: { ...in.frame, node: in.target },
             member: source.expressions.rhs[parent_idx]
         })
 

@@ -4,10 +4,7 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    payload: u32
-}
+export type Input = { expressions: Expressions, payload: u32 }
 
 export type Output = bool
 
@@ -26,9 +23,12 @@ export default function (in: Input): Output {
     const first: u64 = expressions.lhs[payload] + 2
     const start: u64 = expressions.extra[first]
 
-    return expressions.kinds[start] == ExpressionKind.Integer &&
-        decodeU64({
-            lo: expressions.lhs[start],
-            hi: expressions.rhs[start]
-        }).is_zero
+    if (expressions.kinds[start] != ExpressionKind.Integer) {
+        return false
+    }
+
+    return decodeU64({
+        lo: expressions.lhs[start],
+        hi: expressions.rhs[start]
+    }).is_zero
 }

@@ -1,12 +1,12 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
-import { commitFunctionDeclaration } from "@/ast/builder/commit"
-import { astCounts, astOrigin } from "@/ast/builder/state"
 import { functionValue as buildFunction } from "@/ast/declarations"
+import { commitFunctionDeclaration } from "@ast/builder/commit"
+import { astCounts, astOrigin } from "@ast/builder/state"
 
-import type { AstState } from "@/ast/builder/state"
 import type { Columns as Fields } from "@/ast/fields"
+import type { AstState } from "@ast/builder/state"
 import type { BodySpan, FunctionOutput as Output } from "./workflow"
 
 export type Input = {
@@ -27,10 +27,7 @@ export default function (in: Input): Output {
     const count = in.parameters.name.length
 
     if (origin.field_base + count > max_u32) {
-        return {
-            ast: in.ast,
-            valid: false
-        }
+        return { ast: in.ast, valid: false }
     }
 
     const inlined = (
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
     })
 
     if (!fn_rows.valid) {
-        return {
-            ast: in.ast,
-            valid: false
-        }
+        return { ast: in.ast, valid: false }
     }
 
     const next = commitFunctionDeclaration({
@@ -67,8 +61,5 @@ export default function (in: Input): Output {
         functions: fn_rows.table
     })
 
-    return {
-        ast: next,
-        valid: true
-    }
+    return { ast: next, valid: true }
 }

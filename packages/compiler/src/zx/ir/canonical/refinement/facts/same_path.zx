@@ -2,11 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    left: u32,
-    right: u32
-}
+export type Input = { expressions: Expressions, left: u32, right: u32 }
 
 export type Output = bool
 
@@ -20,8 +16,8 @@ export default function (in: Input): Output {
     }
 
     if (
-        expressions.kinds[left] != ExpressionKind.Field ||
-            expressions.kinds[right] != ExpressionKind.Field
+        - expressions.kinds[left] != ExpressionKind.Field
+        - or expressions.kinds[right] != ExpressionKind.Field
     ) {
         return false
     }
@@ -36,12 +32,15 @@ export default function (in: Input): Output {
         equal: false
     }, {
         while: current =>
-            current.active && current.left_remaining.is_not_zero &&
-            current.right_remaining.is_not_zero,
+            (
+                - current.active
+                - and current.left_remaining.is_not_zero
+                - and current.right_remaining.is_not_zero
+            ),
         next: current => {
             if (
-                current.left >= current.expressions.kinds.length ||
-                    current.right >= current.expressions.kinds.length
+                - current.left >= current.expressions.kinds.length
+                - or current.right >= current.expressions.kinds.length
             ) {
                 current.active = false
             } else {
@@ -59,8 +58,8 @@ export default function (in: Input): Output {
                     current.right = current.expressions.lhs[right_payload]
                     current.right_remaining -= 1
                 } else if (
-                    left_kind == ExpressionKind.Reference &&
-                        right_kind == ExpressionKind.Reference
+                    - left_kind == ExpressionKind.Reference
+                    - and right_kind == ExpressionKind.Reference
                 ) {
                     current.equal =
                         current.expressions.lhs[left_payload] ==

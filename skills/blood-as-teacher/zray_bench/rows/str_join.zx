@@ -1,0 +1,51 @@
+import strings from "std:string"
+
+import fold from "../fold"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function strJoin(in: Input): Output {
+    const parts0: string[] = Array.withCapacity(8)
+
+    const parts = loop({ i: 0, xs: parts0 }, {
+        while: s => s.i < 8,
+        next: s => {
+            s.xs = s.xs.appendAssumeCapacity(`part${s.i}`)
+            s.i += 1
+        },
+        return: s => s.xs
+    })
+
+    const seps0: string[] = Array.withCapacity(64)
+
+    const seps = loop({ i: 0, xs: seps0 }, {
+        while: s => s.i < 64,
+        next: s => {
+            s.xs = s.xs.appendAssumeCapacity(`,${s.i}`)
+            s.i += 1
+        },
+        return: s => s.xs
+    })
+
+    return loop({ i: 0, h: 0xcbf29ce484222325 }, {
+        while: s => s.i < in,
+        next: s => {
+            const joined = strings.join(seps[s.i & 63], parts)
+            const bs = joined.bytes
+            const h1 = fold({ acc: s.h, x: bs.length ^ s.i })
+
+            s.h = loop({ bi: 0, acc: h1 }, {
+                while: b => b.bi < bs.length,
+                next: b => {
+                    b.acc = fold({ acc: b.acc, x: bs[b.bi] })
+                    b.bi += 1
+                },
+                return: b => b.acc
+            })
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}

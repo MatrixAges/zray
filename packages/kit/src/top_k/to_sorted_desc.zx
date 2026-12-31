@@ -1,0 +1,41 @@
+import type { TopK, TopKEntry, TopKItem } from "./model"
+
+export default function toSortedDesc<T>(tk: TopK<T>): TopKItem<T>[] {
+    if (tk.entries.is_empty) {
+        return []
+    }
+
+    const sorted = copy(tk.entries).sort((left, right) => compareDesc(left, right)).value
+    const out: TopKItem<T>[] = Array.withCapacity(sorted.length)
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < sorted.length,
+        next: s => {
+            const entry = sorted[s.i]
+            const val = tk.values[entry.slot]
+
+            if (val.is_not_null) {
+                s.out = s.out.push({ score: entry.score, value: val }).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function compareDesc(left: TopKEntry, right: TopKEntry): i64 {
+    if (left.score > right.score) {
+        return -1
+    }
+
+    if (left.score < right.score) {
+        return 1
+    }
+
+    if (left.seq < right.seq) {
+        return -1
+    }
+
+    return left.seq > right.seq ? 1 : 0
+}

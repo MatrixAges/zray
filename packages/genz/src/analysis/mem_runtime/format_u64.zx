@@ -1,0 +1,247 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    branchIf,
+    builtin,
+    comptime,
+    fixedArray,
+    identifier,
+    integer,
+    pointer,
+    result,
+    slice,
+    subscript,
+    unary,
+    variable
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsUnaryOperator as UnaryOp
+} from "@/printer/model"
+import { addFn, callId } from "@runtime_ast/mut"
+
+import { foldBranches, sliceChunk } from "./ast"
+import formatU64Ctz from "./format_u64_ctz"
+import formatU64Wide from "./format_u64_wide"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchArm } from "./ast"
+import type { Symbols } from "./model"
+
+export default function formatU64(mut s: RuntimeState, syms: Symbols): void {
+    const buf_id = identifier(s.context, "buf".bytes)
+    const val_id = identifier(s.context, "value".bytes)
+    const neg_id = identifier(s.context, "neg".bytes)
+    const start_id = identifier(s.context, "start".bytes)
+
+    const k23 = integer(s.context, 23)
+    const twenty_four = integer(s.context, 24)
+    const forty_five = integer(s.context, 45)
+    const forty_eight = integer(s.context, 48)
+    const buf_arr_ty = fixedArray(s.context, twenty_four, syms.u8_prim)
+    const buf_ptr_ty = pointer(s.context, buf_arr_ty)
+
+    const not_simd = comptime(s.context, unary(s.context, UnaryOp.Not, syms.use_simd_id))
+    const scalar_call = callId(s.context, "formatU64Scalar", [buf_id, val_id, neg_id])
+    const fallback_start = stmtPos(s)
+
+    result(s.context, scalar_call)
+
+    const wide_arms = formatU64Wide(s, syms)
+    const low8_arm = emitLow8Arm(s, syms)
+    const two_arm = emitTwoDigitsArm(s, syms)
+
+    const else_val = binary(
+        s.context,
+        Op.Add,
+        forty_eight,
+        builtin(
+            s.context,
+            Fn.As,
+            [syms.u8_prim, builtin(s.context, Fn.Truncate, [val_id])]
+        )
+    )
+
+    const else_start = stmtPos(s)
+
+    assignment(s.context, subscript(s.context, buf_id, k23), else_val)
+    assignment(s.context, start_id, k23)
+
+    const else_count = stmtPos(s) - else_start
+    const arms = wide_arms.push(low8_arm).value.push(two_arm).value
+
+    const branches = foldBranches(
+        s,
+        arms,
+        else_start,
+        else_count
+    )
+
+    const neg_start = stmtPos(s)
+
+    assignment(
+        s.context,
+        start_id,
+        binary(
+            s.context,
+            Op.Subtract,
+            start_id,
+            syms.one
+        )
+    )
+
+    assignment(s.context, subscript(s.context, buf_id, start_id), forty_five)
+
+    const neg_count = stmtPos(s) - neg_start
+
+    const ret_slice = slice(
+        s.context,
+        { target: buf_id, start: start_id, end: twenty_four }
+    )
+
+    const body_start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        not_simd,
+        fallback_start,
+        1
+    )
+
+    variable(
+        s.context,
+        { name: "start", type_expr: syms.usize_prim, value: syms.undef_val }
+    )
+
+    branch(s.context, branches)
+
+    branchIf(
+        s.context,
+        neg_id,
+        neg_start,
+        neg_count
+    )
+
+    result(s.context, ret_slice)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "formatU64",
+        params: [
+            { name: "buf", value: buf_ptr_ty },
+            { name: "value", value: syms.u64_prim },
+            { name: "neg", value: syms.bool_prim }
+        ],
+        return_type: syms.u8_const_slice,
+        body_start,
+        body_count,
+        exported: false
+    })
+}
+
+function emitLow8Arm(mut s: RuntimeState, syms: Symbols): BranchArm {
+    const buf_id = identifier(s.context, "buf".bytes)
+    const val_id = identifier(s.context, "value".bytes)
+    const w_id = identifier(s.context, "w".bytes)
+    const hundred = integer(s.context, 100)
+
+    const cond = binary(
+        s.context,
+        Op.GreaterEqual,
+        val_id,
+        hundred
+    )
+
+    const w_expr = callId(
+        s.context,
+        "swarPack8",
+        [builtin(s.context, Fn.IntCast, [val_id])]
+    )
+
+    const dst8 = sliceChunk(
+        s.context,
+        {
+            zero: syms.zero,
+            target: buf_id,
+            offset: syms.sixteen,
+            len: syms.eight
+        }
+    )
+
+    const first = stmtPos(s)
+
+    binding(s.context, { name: "w", value: w_expr })
+    assignment(s.context, dst8, builtin(s.context, Fn.BitCast, [w_id]))
+
+    formatU64Ctz(
+        s,
+        syms,
+        w_id,
+        16
+    )
+
+    return { cond, first, count: stmtPos(s) - first }
+}
+
+function emitTwoDigitsArm(mut s: RuntimeState, syms: Symbols): BranchArm {
+    const digits2_id = identifier(s.context, "digits2".bytes)
+    const buf_id = identifier(s.context, "buf".bytes)
+    const val_id = identifier(s.context, "value".bytes)
+    const start_id = identifier(s.context, "start".bytes)
+    const idx_id = identifier(s.context, "idx".bytes)
+    const ten = integer(s.context, 10)
+    const k22 = integer(s.context, 22)
+    const k23 = integer(s.context, 23)
+
+    const cond = binary(
+        s.context,
+        Op.GreaterEqual,
+        val_id,
+        ten
+    )
+
+    const v_usize = builtin(
+        s.context,
+        Fn.As,
+        [syms.usize_prim, builtin(s.context, Fn.IntCast, [val_id])]
+    )
+
+    const idx_expr = binary(
+        s.context,
+        Op.Multiply,
+        v_usize,
+        syms.two
+    )
+
+    const idx_p1 = binary(
+        s.context,
+        Op.Add,
+        idx_id,
+        syms.one
+    )
+
+    const first = stmtPos(s)
+
+    binding(s.context, { name: "idx", type_expr: syms.usize_prim, value: idx_expr })
+
+    assignment(
+        s.context,
+        subscript(s.context, buf_id, k22),
+        subscript(s.context, digits2_id, idx_id)
+    )
+
+    assignment(
+        s.context,
+        subscript(s.context, buf_id, k23),
+        subscript(s.context, digits2_id, idx_p1)
+    )
+
+    assignment(s.context, start_id, k22)
+
+    return { cond, first, count: stmtPos(s) - first }
+}

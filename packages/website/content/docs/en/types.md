@@ -29,20 +29,20 @@ Choose widths at boundaries deliberately. Existing integer variables do not impl
 
 ### Shape structured data
 
-```typescript
+```zx
 export type Input = {
-  amount: u64
-  label?: string
-  adjustments: u64[]
+    amount: u64
+    label?: string
+    adjustments: u64[]
 }
 
 export type Output = {
-  amount: u64
-  label: string
+    amount: u64
+    label: string
 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount, label: in.label ?? 'untitled' }
+    return { amount: in.amount, label: in.label ?? "untitled" }
 }
 ```
 
@@ -53,6 +53,10 @@ Write nullable object fields as `name?: T`. Standalone nullable type expressions
 Integer division truncates toward zero. Remainders follow the dividend's sign. Invalid arithmetic is a runtime failure rather than a JavaScript-style coercion or an automatically recovered value. Validate business preconditions before performing operations that can fail.
 
 `&&`, `||`, `??`, and conditional expressions short-circuit. String equality compares bytes. Do not assume structural deep equality for lists or objects.
+
+Do not mix `&&` and `||` without parentheses (just as `??`, bitwise, and arithmetic operators require explicit grouping): write `a || (b && c)` or `(a && b) || c`, extract named `const` bindings, or split terms into a vertical `condition` list.
+
+Keep inline `&&` / `||` expressions on one line (`<= 3` logical terms normally, `<= 2` directly inside `if (...)`). Whenever a multi-term logical expression wraps across lines—including wrapping after `=`, `:`, `=>`, `return`, or `if (`—use a vertical `condition` list `( - a - and/or b )` instead, keeping each bullet item on one line within **60 columns** (flatten longer items into separate named bindings). Single-term comparisons or calls that wrap and single-line items inside multiline array or call arguments remain valid.
 
 ### Keep names predictable
 

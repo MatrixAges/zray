@@ -11,19 +11,20 @@ export default function (in: Input): Output {
     const source = in.source
     const position: u64 = in.value
 
-    const owned: Output = {
-        borrowed: false,
-        resource: Resource.None
-    }
+    const owned: Output = { borrowed: false, resource: Resource.None }
 
     if (in.phase == Resource.None) {
         const type_id: u64 = source.symbol_types[in.symbol]
 
-        if (source.active && query({
-            value: source.queries[type_id],
-            property: Property.Represented
-        })) {
-            return owned
+        if (source.active) {
+            const is_represented = query({
+                value: source.queries[type_id],
+                property: Property.Represented
+            })
+
+            if (is_represented) {
+                return owned
+            }
         }
 
         const target = source.expressions.kinds[position]
@@ -34,8 +35,10 @@ export default function (in: Input): Output {
 
             return {
                 ...owned,
-                borrowed: source.externals[callee].is_not_null ||
-                    !source.constructed_outputs[callee]
+                borrowed: (
+                    - source.externals[callee].is_not_null
+                    - or !source.constructed_outputs[callee]
+                )
             }
         }
 
@@ -43,14 +46,17 @@ export default function (in: Input): Output {
             return owned
         }
 
-        if (!source.active || inputProjection({
+        if (!source.active) {
+            return { ...owned, borrowed: true }
+        }
+
+        const is_input_proj = inputProjection({
             expressions: source.expressions,
             value: in.value
-        })) {
-            return {
-                ...owned,
-                borrowed: true
-            }
+        })
+
+        if (is_input_proj) {
+            return { ...owned, borrowed: true }
         }
     }
 
@@ -58,27 +64,18 @@ export default function (in: Input): Output {
         const aliases = in.cache.aliases
 
         if (aliases.is_null) {
-            return {
-                ...owned,
-                resource: Resource.Aliases
-            }
+            return { ...owned, resource: Resource.Aliases }
         }
 
         if (aliases[position]) {
-            return {
-                ...owned,
-                borrowed: true
-            }
+            return { ...owned, borrowed: true }
         }
     }
 
     const projected = in.cache.projected
 
     if (projected.is_null) {
-        return {
-            ...owned,
-            resource: Resource.Projections
-        }
+        return { ...owned, resource: Resource.Projections }
     }
 
     return {

@@ -30,28 +30,15 @@ export default function (in: Input): Output {
     const fields = in.state.source.object_names
 
     if (field.is_null || fields.is_null) {
-        return {
-            ...in.state,
-            context: expression({
-                state: context,
-                value: result.id
-            })
-        }
+        return { ...in.state, context: expression({ state: context, value: result.id }) }
     }
 
     const name = in.state.source.values[in.index]
     const field_name = fields[field].bytes
 
-    const bound = binding({
-        state: context,
-        name,
-        value: result.id
-    })
+    const bound = binding({ state: context, name, value: result.id })
 
-    const reference = identifier({
-        state: bound,
-        name
-    })
+    const reference = identifier({ state: bound, name })
 
     return {
         ...in.state,

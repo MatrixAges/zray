@@ -1,0 +1,25 @@
+import { binding, field, slice } from "@/ast/emit"
+
+import scrubBytes from "./scrub_bytes"
+
+import type { Context } from "@/ast/emit"
+import type { Env } from "^declarations/model"
+
+export default function scrubInline(mut ctx: Context, env: Env): void {
+    binding(
+        ctx,
+        { name: "flags", type_expr: env.symbols.u8_prim, value: env.debug.flags }
+    )
+
+    const buf = field(ctx, env.symbols.self_id, "inline_buf")
+    const end = field(ctx, env.symbols.self_id, "inline_end")
+
+    const bytes = slice(ctx, { target: buf, start: env.symbols.zero, end })
+
+    scrubBytes(
+        ctx,
+        env.debug.scrub,
+        bytes,
+        "rtScrubSlice"
+    )
+}

@@ -1,0 +1,59 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, binding, identifier, integer, result } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function swarMix(mut s: RuntimeState, symbols: Symbols): void {
+    const x_id = identifier(s.context, "x")
+    const prod_id = identifier(s.context, "prod")
+    const s32 = integer(s.context, 32)
+    const mul_c = integer(s.context, 15074714826152931221)
+
+    const prod_expr = binary(
+        s.context,
+        O.WrapMul,
+        x_id,
+        mul_c
+    )
+
+    const hi = binary(
+        s.context,
+        O.ShiftRight,
+        prod_id,
+        s32
+    )
+
+    const lo = binary(
+        s.context,
+        O.ShiftLeft,
+        prod_id,
+        s32
+    )
+
+    const rot = binary(
+        s.context,
+        O.BitOr,
+        hi,
+        lo
+    )
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "prod", value: prod_expr })
+    result(s.context, rot)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "swarMix",
+        params: [{ name: "x", value: symbols.u64_prim }],
+        return_type: symbols.u64_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

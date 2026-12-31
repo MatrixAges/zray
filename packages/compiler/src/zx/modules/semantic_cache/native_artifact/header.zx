@@ -6,22 +6,13 @@ import { local_module } from "./const"
 import type { Owner } from "../../native/publication"
 import type { Declaration } from "../restoring/native"
 
-export type Input = Declaration.Pick("path", "namespace") & {
-    key: string
-}
+export type Input = Declaration.Pick("path", "namespace") & { key: string }
 
-export type Output = {
-    key: string,
-    owner: Owner
-}
+export type Output = { key: string, owner: Owner }
 
 export default function (in: Input): Output {
     return {
         key: strings.copy(in.key),
-        owner: own({
-            path: in.path,
-            namespace: in.namespace,
-            module: local_module
-        })
+        owner: own({ path: in.path, namespace: in.namespace, module: local_module })
     }
 }

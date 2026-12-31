@@ -1,0 +1,159 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    builtin,
+    dereference,
+    identifier,
+    integer,
+    primitive,
+    result,
+    slice,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+import { addFn, asType, wrapper } from "@runtime_ast/mut"
+
+import { isAarch64 } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function matchByte(mut s: RuntimeState, symbols: Symbols): void {
+    const u16_prim = primitive(s.context, P.U16)
+    const four = integer(s.context, 4)
+    const eight = integer(s.context, 8)
+    const sixteen = integer(s.context, 16)
+    const n255 = integer(s.context, 255)
+    const lane_mask_c = integer(s.context, 1229782938247303441)
+    const unsigned_tag = text(s.context, K.EnumLiteral, "unsigned")
+    const u4_ty = builtin(s.context, B.Int, [unsigned_tag, four])
+    const vec16_u8 = builtin(s.context, B.Vector, [sixteen, symbols.u8_prim])
+    const vec8_u16 = builtin(s.context, B.Vector, [eight, u16_prim])
+    const vec8_u8 = builtin(s.context, B.Vector, [eight, symbols.u8_prim])
+    const vec8_u4 = builtin(s.context, B.Vector, [eight, u4_ty])
+    const ctrl_ty = wrapper(s, K.ManyPointer, symbols.u8_prim)
+    const ctrl_id = identifier(s.context, "ctrl")
+    const g_id = identifier(s.context, "g")
+    const byte_id = identifier(s.context, "byte")
+    const group_id = identifier(s.context, "group")
+    const eq_id = identifier(s.context, "eq")
+    const narrow_id = identifier(s.context, "narrow")
+
+    const ptr_off = binary(
+        s.context,
+        O.Add,
+        ctrl_id,
+        g_id
+    )
+
+    const slc = slice(s.context, { target: ptr_off, start: symbols.zero, end: sixteen })
+    const deref = dereference(s.context, slc)
+    const splat_b0 = builtin(s.context, B.Splat, [byte_id])
+    const splat_vec0 = asType(s.context, vec16_u8, splat_b0)
+
+    const eq_pred0 = binary(
+        s.context,
+        O.Equal,
+        group_id,
+        splat_vec0
+    )
+
+    const splat_255_b = builtin(s.context, B.Splat, [n255])
+    const splat_255 = asType(s.context, vec16_u8, splat_255_b)
+    const splat_0_b = builtin(s.context, B.Splat, [symbols.zero])
+    const splat_0 = asType(s.context, vec16_u8, splat_0_b)
+
+    const eq_select = builtin(s.context, B.Select, [
+        symbols.u8_prim,
+        eq_pred0,
+        splat_255,
+        splat_0
+    ])
+
+    const eq_u16_cast = builtin(s.context, B.BitCast, [eq_id])
+    const eq_u16x8 = asType(s.context, vec8_u16, eq_u16_cast)
+    const splat_4_b = builtin(s.context, B.Splat, [four])
+    const splat_4 = asType(s.context, vec8_u4, splat_4_b)
+
+    const shifted_u16 = binary(
+        s.context,
+        O.ShiftRight,
+        eq_u16x8,
+        splat_4
+    )
+
+    const narrow_trunc = builtin(s.context, B.Truncate, [shifted_u16])
+    const narrow_cast = builtin(s.context, B.BitCast, [narrow_id])
+    const narrow_u64 = asType(s.context, symbols.u64_prim, narrow_cast)
+
+    const arm_mask = binary(
+        s.context,
+        O.BitAnd,
+        narrow_u64,
+        lane_mask_c
+    )
+
+    const splat_b1 = builtin(s.context, B.Splat, [byte_id])
+    const splat_vec1 = asType(s.context, vec16_u8, splat_b1)
+
+    const eq_pred1 = binary(
+        s.context,
+        O.Equal,
+        group_id,
+        splat_vec1
+    )
+
+    const mask_u16_cast = builtin(s.context, B.BitCast, [eq_pred1])
+    const mask_u16 = asType(s.context, u16_prim, mask_u16_cast)
+    const mask_u64 = asType(s.context, symbols.u64_prim, mask_u16)
+    const is_arm = isAarch64(s.context)
+
+    const arm_start = stmtPos(s)
+
+    binding(s.context, { name: "eq", type_expr: vec16_u8, value: eq_select })
+    binding(s.context, { name: "narrow", type_expr: vec8_u8, value: narrow_trunc })
+    result(s.context, arm_mask)
+
+    const arm_count = stmtPos(s) - arm_start
+
+    const other_start = stmtPos(s)
+
+    result(s.context, mask_u64)
+
+    const other_count = stmtPos(s) - other_start
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "group", type_expr: vec16_u8, value: deref })
+
+    branch(s.context, {
+        condition: is_arm,
+        yes_start: arm_start,
+        yes_count: arm_count,
+        no_start: other_start,
+        no_count: other_count
+    })
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "matchByte",
+        params: [
+            { name: "ctrl", value: ctrl_ty },
+            { name: "g", value: symbols.u32_prim },
+            { name: "byte", value: symbols.u8_prim }
+        ],
+        return_type: symbols.u64_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

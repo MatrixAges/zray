@@ -1,20 +1,13 @@
-import { fail } from "@/zx/analysis/semantic/resolving"
+import { fail } from "@zx_analysis/semantic/resolving"
 
 import node from "./node"
 
-import type { State } from "@/zx/analysis/semantic/resolving"
-import type { Function, Parameter } from "@/zx/frontend/parser/native/model"
+import type { Function, Parameter } from "@frontend/parser/native/model"
+import type { State } from "@zx_analysis/semantic/resolving"
 
-export type Input = {
-    state: State,
-    declaration: Function,
-    parameters: Parameter[]
-}
+export type Input = { state: State, declaration: Function, parameters: Parameter[] }
 
-export type Output = {
-    resolution: State,
-    types: u32[]
-}
+export type Output = { resolution: State, types: u32[] }
 
 export default function (in: Input): Output {
     const types: u32[] = []
@@ -27,18 +20,20 @@ export default function (in: Input): Output {
         types
     }, {
         while: current =>
-            current.index < current.declaration.count &&
-            current.resolution.diagnostic.message.is_empty,
+            (
+                - current.index < current.declaration.count
+                - and current.resolution.diagnostic.message.is_empty
+            ),
         next: current => {
+            const index = current.declaration.first_parameter + current.index
             const resolved = node({
                 state: current.resolution,
-                index:
-                    current
-                    .parameters[current.declaration.first_parameter +
-                        current.index].value
+                index: current.parameters[index].value
             })
-            const invalid =
-                resolved.diagnostic.message.is_empty && resolved.result.is_zero
+            const invalid = (
+                - resolved.diagnostic.message.is_empty
+                - and resolved.result.is_zero
+            )
 
             current.resolution = match {
                 invalid => fail({
@@ -58,8 +53,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        resolution: result.resolution,
-        types: result.types
-    }
+    return { resolution: result.resolution, types: result.types }
 }

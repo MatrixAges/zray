@@ -1,0 +1,33 @@
+import ancestor from "./ancestor"
+import { ExpandKind } from "./model"
+import named from "./named"
+import numeric from "./numeric"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const raw = in.path.bytes
+
+    if (raw.is_empty) {
+        return { kind: ExpandKind.Unchanged, path: in.path, issue: null }
+    }
+
+    const is_at_prefix = raw[0] == '@' && (raw.is_single || raw[1] != '/')
+
+    if (is_at_prefix) {
+        return named(in)
+    }
+
+    const is_dots = raw.length >= 3 && raw[0] == '.' && raw[1] == '.'
+    const is_numeric_parent = is_dots && raw[2] >= '0' && raw[2] <= '9'
+
+    if (is_numeric_parent) {
+        return numeric(in)
+    }
+
+    if (raw[0] == '^') {
+        return ancestor(in)
+    }
+
+    return { kind: ExpandKind.Unchanged, path: in.path, issue: null }
+}

@@ -7,10 +7,7 @@
     <If on={$in.library.is_not_null}>
         <If on={$in.library.members.count != $in.facade_count}>
             <Return
-                value={{
-                    status: Bindings.Status.InvalidModule,
-                    invalid_route: false
-                }}
+                value={{ status: Bindings.Status.InvalidModule, invalid_route: false }}
             />
         </If>
 
@@ -18,19 +15,13 @@
 
         <If on={$ctx.build.status != Bindings.Status.Valid}>
             <Return
-                value={{
-                    status: $ctx.build.status,
-                    invalid_route: false
-                }}
+                value={{ status: $ctx.build.status, invalid_route: false }}
             />
         </If>
 
         <Call
             module="publish"
-            in={[
-                $in,
-                $ctx.build
-            ]}
+            in={[$in, $ctx.build]}
         />
 
         <Return value={$ctx.publish} />
@@ -38,10 +29,7 @@
 
     <Call
         module="publish"
-        in={[
-            $in,
-            null
-        ]}
+        in={[$in, null]}
     />
 
     <Return value={$ctx.publish} />

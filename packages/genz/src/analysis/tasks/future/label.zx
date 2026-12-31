@@ -8,15 +8,9 @@ export enum Kind {
     Value
 }
 
-export type Input = {
-    serial: u64,
-    kind: Kind
-}
+export type Input = { serial: u64, kind: Kind }
 
-export type Output = {
-    serial: u64,
-    name: u8[]
-}
+export type Output = { serial: u64, name: u8[] }
 
 export default function (in: Input): Output {
     const prefix = match in.kind {
@@ -25,8 +19,5 @@ export default function (in: Input): Output {
         _ => value_prefix
     }
 
-    return fresh({
-        serial: in.serial,
-        prefix
-    })
+    return fresh({ serial: in.serial, prefix })
 }

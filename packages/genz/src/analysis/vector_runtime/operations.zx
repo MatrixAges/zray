@@ -1,17 +1,15 @@
-import { binary } from "@/ast/context"
+import integers from "std:integer"
+import { max_u32 } from "core/const"
 
-import choose from "./choose"
+import { ExpressionsBinaryOperator, ExpressionsKind } from "@/printer/model"
 
-import type { State, Node as Output } from "@/ast/context"
-import type { ExpressionsBinaryOperator } from "@/printer/model"
+import type { Context } from "@/ast/emit"
+import type { ModelColumns as Expressions } from "@/ast/expressions"
+import type { Columns as Forms } from "@ast/expressions/forms/model"
 
-export type Operation = {
-    name: string,
-    operator: ExpressionsBinaryOperator
-}
+export type Operation = { name: string, operator: ExpressionsBinaryOperator }
 
-export type Input = {
-    state: State,
+export type OperationsSpec = {
     op: u32,
     left: u32,
     right: u32,
@@ -19,32 +17,206 @@ export type Input = {
     operations: Operation[]
 }
 
-export default function (in: Input): Output {
-    return loop({
-        node: { state: in.state, id: in.fallback },
+export default function (mut ctx: Context, spec: OperationsSpec): u32 {
+    const base = ctx.source.expression_base
+
+    const res = loop({
+        exprs: ctx.expressions,
+        forms: ctx.forms,
+        valid: ctx.valid,
+        id: spec.fallback,
         index: 0
     }, {
-        while: current => current.index < in.operations.length,
-        next: current => {
-            const operation = in.operations[current.index]
-            const fallback = current.node.id
-            current.index += 1
+        while: cur => cur.index < spec.operations.length,
+        next: cur => {
+            const operation = spec.operations[cur.index]
+            const fallback = cur.id
 
-            const value = binary({
-                state: current.node.state,
-                operator: operation.operator,
-                left: in.left,
-                right: in.right
-            })
+            cur.index += 1
 
-            current.node = choose({
-                state: value.state,
-                op: in.op,
-                name: operation.name,
-                yes: value.id,
-                no: fallback
-            })
+            const next_id = stepOperation(
+                mut cur.exprs,
+                mut cur.forms,
+                base,
+                {
+                    op: spec.op,
+                    left: spec.left,
+                    right: spec.right,
+                    fallback,
+                    item: operation
+                }
+            )
+
+            if (next_id.is_null) {
+                cur.valid = false
+                cur.id = 0
+            } else {
+                cur.id = next_id
+            }
         },
-        return: current => current.node
+        return: cur => cur.pick(
+            "exprs",
+            "forms",
+            "valid",
+            "id"
+        )
     })
+
+    ctx.expressions = res.exprs
+    ctx.forms = res.forms
+    ctx.valid = res.valid
+
+    return res.id
+}
+
+function stepOperation(
+    mut exprs: Expressions,
+    mut forms: Forms,
+    base: u32,
+    step: {
+        op: u32,
+        left: u32,
+        right: u32,
+        fallback: u32,
+        item: Operation
+    }
+): u32? {
+    const value = pushBinary(
+        exprs,
+        base,
+        step.item.operator,
+        step.left,
+        step.right
+    )
+
+    if (value.is_null) {
+        return null
+    }
+
+    const tag = pushEnumLiteral(
+        exprs,
+        forms,
+        base,
+        step.item.name.bytes
+    )
+
+    if (tag.is_null) {
+        return null
+    }
+
+    const test = pushBinary(
+        exprs,
+        base,
+        ExpressionsBinaryOperator.Equal,
+        step.op,
+        tag
+    )
+
+    if (test.is_null) {
+        return null
+    }
+
+    return pushConditional(
+        exprs,
+        forms,
+        base,
+        { cond: test, yes: value, no: step.fallback }
+    )
+}
+
+function pushHeader(
+    mut exprs: Expressions,
+    base: u32,
+    kind: ExpressionsKind,
+    offset: u64
+): u32? {
+    const id = base + exprs.tags.length
+
+    if (id >= max_u32) {
+        return null
+    }
+
+    exprs.tags = exprs.tags.push(kind).value
+    exprs.offsets = exprs.offsets.push(integers.narrow(offset)).value
+
+    return integers.narrow(id)
+}
+
+function pushBinary(
+    mut exprs: Expressions,
+    base: u32,
+    operator: ExpressionsBinaryOperator,
+    left: u32,
+    right: u32
+): u32? {
+    const offset = exprs.binary_operator.length
+
+    const id = pushHeader(
+        exprs,
+        base,
+        ExpressionsKind.Binary,
+        offset
+    )
+
+    if (id.is_null) {
+        return null
+    }
+
+    exprs.binary_operator = exprs.binary_operator.push(operator).value
+    exprs.binary_left = exprs.binary_left.push(left).value
+    exprs.binary_right = exprs.binary_right.push(right).value
+
+    return id
+}
+
+function pushEnumLiteral(
+    mut exprs: Expressions,
+    mut forms: Forms,
+    base: u32,
+    name: u8[]
+): u32? {
+    const offset = forms.enum_literal.length
+
+    const id = pushHeader(
+        exprs,
+        base,
+        ExpressionsKind.EnumLiteral,
+        offset
+    )
+
+    if (id.is_null) {
+        return null
+    }
+
+    forms.enum_literal = forms.enum_literal.push(name).value
+
+    return id
+}
+
+function pushConditional(
+    mut exprs: Expressions,
+    mut forms: Forms,
+    base: u32,
+    arms: { cond: u32, yes: u32, no: u32 }
+): u32? {
+    const offset = forms.conditional_condition.length
+
+    const id = pushHeader(
+        exprs,
+        base,
+        ExpressionsKind.Conditional,
+        offset
+    )
+
+    if (id.is_null) {
+        return null
+    }
+
+    forms.conditional_condition = forms.conditional_condition.push(arms.cond).value
+    forms.conditional_yes = forms.conditional_yes.push(arms.yes).value
+    forms.conditional_no = forms.conditional_no.push(arms.no).value
+    forms.conditional_capture = forms.conditional_capture.push(null).value
+    forms.conditional_error_capture = forms.conditional_error_capture.push(null).value
+
+    return id
 }

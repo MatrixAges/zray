@@ -1,0 +1,109 @@
+import { max_u64 } from "core/const"
+
+import loopDecreasing from "./loop_decreasing"
+import collectUpdates from "./loop_scalar_updates"
+import { UpdateAction } from "./loop_scalar_updates"
+import upperBound from "./upper_bound"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Leaf } from "./loop_leaves"
+import type { FieldUpdate } from "./loop_scalar_updates"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type { FieldUpdate } from "./loop_scalar_updates"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    param: u32,
+    cond_param?: u32,
+    body: u32,
+    field: u32,
+    leaves: Leaf[],
+    init_val: u32
+}
+
+export type Output = { ub?: u64, dec_arr?: PathKey }
+
+export default function (in: Input): Output {
+    const none_u64: u64? = null
+    const none_key: PathKey? = null
+
+    const collected = collectUpdates(
+        UpdateAction.Collect({
+            expressions: in.expressions,
+            param: in.param,
+            field: in.field,
+            leaves: in.leaves
+        })
+    )
+
+    if (!collected.valid || collected.updates.is_empty) {
+        return { ub: none_u64, dec_arr: none_key }
+    }
+
+    const ub = checkConstUpper(
+        {
+            expressions: in.expressions,
+            aliases: in.aliases,
+            facts: in.facts,
+            index: in.index
+        },
+        { init_val: in.init_val, updates: collected.updates }
+    )
+
+    const dec_arr = loopDecreasing({
+        expressions: in.expressions,
+        aliases: in.aliases,
+        facts: in.facts,
+        index: in.index,
+        param: in.param,
+        cond_param: in.cond_param,
+        body: in.body,
+        field: in.field,
+        init_val: in.init_val,
+        updates: collected.updates
+    })
+
+    return { ub, dec_arr }
+}
+
+function checkConstUpper(
+    ctx: {
+        expressions: Expressions,
+        aliases: Alias[],
+        facts: Fact[],
+        index?: FactIndex
+    },
+    vals: { init_val: u32, updates: FieldUpdate[] }
+): u64? {
+    const init_ub = upperBound({ ...ctx, root: vals.init_val })
+
+    if (init_ub.is_null || init_ub.bound == max_u64) {
+        return null
+    }
+
+    const res = loop({ pos: 0, valid: true, max_u: init_ub.bound }, {
+        while: s => s.valid && s.pos < vals.updates.length,
+        next: s => {
+            const u = vals.updates[s.pos]
+            const ub = upperBound({ ...ctx, aliases: u.aliases, root: u.expr })
+
+            if (ub.is_null || ub.bound == max_u64) {
+                s.valid = false
+            } else {
+                if (ub.bound > s.max_u) {
+                    s.max_u = ub.bound
+                }
+
+                s.pos += 1
+            }
+        },
+        return: s => ({ valid: s.valid, max_u: s.max_u })
+    })
+
+    return res.valid ? res.max_u : null
+}

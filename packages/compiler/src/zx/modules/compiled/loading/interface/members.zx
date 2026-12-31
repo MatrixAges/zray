@@ -1,7 +1,8 @@
 import integers from "std:integer"
+import { readU32 as readListU32 } from "core/column_view/list"
 import memory from "memory"
 
-import type { Row } from "@/zx/modules/link/source/members"
+import type { Row } from "^modules/link/source/members"
 import type { MemberStep as Input } from "./publication"
 
 export type Output = Row[]
@@ -11,16 +12,14 @@ export default function (in: Input): Output {
 
     const rows: Row[] = []
 
-    return loop({
-        index: 0,
-        rows
-    }, {
+    return loop({ index: 0, rows }, {
         while: state => state.index < in.count,
         next: state => {
             const index = state.index
             const id = memory.readListOptionalU32(source.ids, row, index)
             const input = memory.readListOptionalU32(source.inputs, row, index)
             const output = memory.readListOptionalU32(source.outputs, row, index)
+            const mut_mask = readListU32({ column: source.mut_masks, row, member: index })
 
             state.rows = state.rows.push({
                 name: memory.readListText(source.names, row, index),
@@ -30,6 +29,7 @@ export default function (in: Input): Output {
                 },
                 input_type: input.is_null ? null : mapping[input],
                 output_type: output.is_null ? null : mapping[output],
+                mut_mask,
                 intrinsic: memory.readColumnOptionalU8(in.intrinsics, index)
             }).value
             state.index += 1

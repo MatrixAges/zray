@@ -1,17 +1,14 @@
 import bytes from "std:bytes"
 
-import { Kind, Symbol } from "@/zx/frontend/lexer"
+import { Kind, Symbol } from "@frontend/lexer"
 
 import { ListenerTargetKind } from "./model"
 import parseRunLambda from "./parse_listener_run"
 
-import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
-import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
+import type { Diagnostic, Span, Token } from "@frontend/lexer"
+import type { PreparedInput } from "^parser/expressions/prepare"
 
-export type Input = {
-    prepared: PreparedInput,
-    index: u64
-}
+export type Input = { prepared: PreparedInput, index: u64 }
 
 export type Output = {
     index: u64,
@@ -160,11 +157,7 @@ export default function (in: Input): Output {
     }
 }
 
-function parseOnTarget(
-    source: u8[],
-    tokens: Token[],
-    start: u64
-): {
+function parseOnTarget(source: u8[], tokens: Token[], start: u64): {
     kind: ListenerTargetKind,
     root: Span,
     member?: Span,
@@ -221,13 +214,20 @@ function parseOnTarget(
     const tok3 = tokenAt(tokens, start + 3)
     const tok4 = tokenAt(tokens, start + 4)
 
-    const tok2_is_act = tok2.kind == Kind.Identifier &&
-        bytes.equals(source.slice(tok2.span.start, tok2.span.end), "actions")
+    const is_act = bytes.equals(source.slice(tok2.span.start, tok2.span.end), "actions")
+
+    const tok2_is_act = (
+        - tok2.kind == Kind.Identifier
+        - and is_act
+    )
 
     const tok4_ident = tok4.kind == Kind.Identifier
 
-    const valid_slice_action =
-        tok2_is_act && tok3.symbol == Symbol.Dot && tok4_ident
+    const valid_slice_action = (
+        - tok2_is_act
+        - and tok3.symbol == Symbol.Dot
+        - and tok4_ident
+    )
 
     if (!valid_slice_action) {
         return {
@@ -281,10 +281,7 @@ function checkSep(tokens: Token[], index: u64): { next: u64, diag: Diagnostic } 
         return { next: index, diag: diagAt("syntax", sep.span, "expected }") }
     }
 
-    return {
-        next: index,
-        diag: diagAt("syntax", sep.span, "expected ',', newline or }")
-    }
+    return { next: index, diag: diagAt("syntax", sep.span, "expected ',', newline or }") }
 }
 
 function tokenAt(tokens: Token[], index: u64): Token {

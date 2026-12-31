@@ -5,10 +5,7 @@
 
     <Call
         module="prepare_indexed"
-        in={[
-            $in.preparation,
-            $in.base_index
-        ]}
+        in={[$in.preparation, $in.base_index]}
     />
 
     <If on={$ctx.prepare_indexed.is_not_null}>
@@ -51,17 +48,11 @@
         </If>
 
         <Return
-            value={{
-                status: $ctx.prepare_indexed.status,
-                mapping: []
-            }}
+            value={{ status: $ctx.prepare_indexed.status, mapping: [] }}
         />
     </If>
 
     <Return
-        value={{
-            status: Merge.Status.Invalid,
-            mapping: []
-        }}
+        value={{ status: Merge.Status.Invalid, mapping: [] }}
     />
 </Module>

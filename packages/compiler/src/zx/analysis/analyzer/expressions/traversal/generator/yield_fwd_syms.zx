@@ -2,26 +2,18 @@ import { Ownership } from "core/symbol_table/model"
 import { scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import { symbol } from "@/zx/analysis/analyzer/collections/building"
-import { construct } from "@/zx/analysis/analyzer/types"
+import { symbol } from "^analyzer/collections/building"
+import { construct } from "^analyzer/types"
 
 import { StageKind } from "./state/model"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Prepared } from "^analyzer/model"
 import type { StageWrapper } from "./state/model"
 import type { StagePair } from "./yield_wrap_stage"
 
-export type Input = {
-    state: Prepared,
-    v0_sym: u32,
-    wrappers: StageWrapper[]
-}
+export type Input = { state: Prepared, v0_sym: u32, wrappers: StageWrapper[] }
 
-export type Output = {
-    state: Prepared,
-    cur_sym: u32,
-    pairs: StagePair[]
-}
+export type Output = { state: Prepared, cur_sym: u32, pairs: StagePair[] }
 
 export default function (in: Input): Output {
     const empty_pairs: StagePair[] = []
@@ -61,10 +53,7 @@ export default function (in: Input): Output {
                         second: 0,
                         label: "",
                         children: [scalar_u64, in_ty],
-                        fields: {
-                            names: [],
-                            types: []
-                        },
+                        fields: { names: [], types: [] },
                         names: []
                     },
                     span: w.span
@@ -82,16 +71,9 @@ export default function (in: Input): Output {
                 cur.cur_sym = e_sym.symbol
             }
 
-            cur.pairs = cur.pairs.push({
-                in_sym,
-                out_sym: cur.cur_sym
-            }).value
+            cur.pairs = cur.pairs.push({ in_sym, out_sym: cur.cur_sym }).value
             cur.idx += 1
         },
-        return: cur => ({
-            state: cur.state,
-            cur_sym: cur.cur_sym,
-            pairs: cur.pairs
-        })
+        return: cur => ({ state: cur.state, cur_sym: cur.cur_sym, pairs: cur.pairs })
     })
 }

@@ -1,31 +1,24 @@
 import encoding from "std:encoding"
 
-import { StatementKind } from "@/zx/frontend/parser/body"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { StatementKind } from "@frontend/parser/body"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import pushBranchWork from "./apply_captures_branch"
 import { WorkKind } from "./model"
 import pushBlock from "./push_block"
 import pushExprChildren from "./push_expr_children"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { WorkItem } from "./model"
 
-export type Input = {
-    source: string,
-    program: Program,
-    work: WorkItem[]
-}
+export type Input = { source: string, program: Program, work: WorkItem[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
 
-    return loop({
-        work: copy(in.work),
-        idents: empty_s
-    }, {
+    return loop({ work: copy(in.work), idents: empty_s }, {
         while: st => st.work.is_not_empty,
         next: st => {
             const [rest, item] = st.work.pop()
@@ -90,6 +83,15 @@ function stepBlock(work: WorkItem[], program: Program, stmt_idx: u64): WorkItem[
         }
 
         return work
+    }
+
+    if (k == StatementKind.MutBind) {
+        const w1 = match {
+            s.second.is_not_zero => pushExpr(work, s.second - 1),
+            _ => copy(work)
+        }
+
+        return s.first < program.expressions.nodes.length ? pushExpr(w1, s.first) : w1
     }
 
     if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {

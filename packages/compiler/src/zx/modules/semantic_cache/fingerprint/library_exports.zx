@@ -18,11 +18,7 @@ import type {
 import type { Exports, Initializers } from "../../compiled"
 import type { Chunk } from "../binary"
 
-export type Input = {
-    into: Chunk,
-    exports: Exports,
-    initializers: Initializers
-}
+export type Input = { into: Chunk, exports: Exports, initializers: Initializers }
 
 export type Output = Chunk
 
@@ -67,11 +63,7 @@ export default function (in: Input): Output {
             const c_count = memory.listLength(exports.constants.names, row)
             const m_count = memory.listLength(exports.members.names, row)
 
-            const t_res = loop({
-                idx: 0,
-                names: empty_names,
-                ids: empty_ids
-            }, {
+            const t_res = loop({ idx: 0, names: empty_names, ids: empty_ids }, {
                 while: s => s.idx < t_count,
                 next: s => {
                     const tn = memory.readListText(exports.type_names, row, s.idx)
@@ -108,30 +100,18 @@ export default function (in: Input): Output {
 
             const fn_bytes = match {
                 fn_id.is_null => [zero],
-                _ => bytes.concatAll([
-                    [one],
-                    bytes.encodeU32Le(fn_id)
-                ])
+                _ => bytes.concatAll([[one], bytes.encodeU32Le(fn_id)])
             }
 
             const base: Chunk = {
                 meta: state.chunk.meta
                     .push(fn_bytes).value
-                    .push(
-                        bytes.encodeU32Le(
-                            integer.narrow(
-                                t_count
-                            )
-                        )
-                    ).value,
+                    .push(bytes.encodeU32Le(integer.narrow(t_count))).value,
                 strings: state.chunk.strings.push(name).value.push(path).value,
                 cols: state.chunk.cols.push(bytes.encodeU32sLe(t_res.ids)).value
             }
 
-            const after_t = writeStrings({
-                into: base,
-                values: t_res.names
-            })
+            const after_t = writeStrings({ into: base, values: t_res.names })
 
             state.chunk = encodeSurfaceSide({
                 into: after_t,
@@ -155,29 +135,15 @@ export default function (in: Input): Output {
         while: state => state.row < initializers.count,
         next: state => {
             const ident = (
-                memory.readTextColumn(
-                    initializers.identities,
-                    state.row,
-                    false
-                ).or_empty
+                memory.readTextColumn(initializers.identities, state.row, false).or_empty
             )
-            const ver = readU32({
-                ...initializers.versions,
-                row: state.row
-            })
-            const fn_id = readU32({
-                ...initializers.functions,
-                row: state.row
-            })
+            const ver = readU32({ ...initializers.versions, row: state.row })
+            const fn_id = readU32({ ...initializers.functions, row: state.row })
 
             state.chunk = {
                 meta: state.chunk.meta
                     .push(bytes.encodeU32Le(ver)).value
-                    .push(
-                        bytes.encodeU32Le(
-                            fn_id
-                        )
-                    ).value,
+                    .push(bytes.encodeU32Le(fn_id)).value,
                 strings: state.chunk.strings.push(ident).value,
                 cols: state.chunk.cols
             }

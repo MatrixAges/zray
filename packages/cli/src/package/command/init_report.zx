@@ -8,13 +8,7 @@ export type Output = Report
 
 export default function (in: Input): Output {
     return match {
-        in.is_not_null => {
-            success: false,
-            diagnostic: `${manifest_name}: ${in}\n`
-        },
-        _ => {
-            success: true,
-            body: `Created ${manifest_name}\n`
-        }
+        in.is_not_null => { success: false, diagnostic: `${manifest_name}: ${in}\n` },
+        _ => { success: true, body: `Created ${manifest_name}\n` }
     }
 }

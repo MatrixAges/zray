@@ -1,0 +1,23 @@
+import type { AstLog, AstProjectionSnapshot } from "./model"
+
+export type Input = AstLog
+
+export type Output = AstProjectionSnapshot
+
+export default function (in: Input): Output {
+    const exprs = in.state.expressions.table
+    const fields = in.state.fields
+
+    return {
+        tags: exprs.tags,
+        offsets: exprs.offsets,
+        field_target: exprs.field_target,
+        builtin_name: exprs.builtin_name,
+        builtin_arguments: exprs.builtin_arguments,
+        object_fields_start: exprs.object_fields_start,
+        object_fields_len: exprs.object_fields_len,
+        tuple: exprs.tuple,
+        member_names: fields.name,
+        member_values: fields.value
+    }
+}

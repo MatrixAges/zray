@@ -4,11 +4,7 @@ import { Kind } from "core/type_table/model"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    source: Table,
-    index: u64,
-    delta: Table
-}
+export type Input = { source: Table, index: u64, delta: Table }
 
 export type Output = Table
 
@@ -20,21 +16,14 @@ export default function (in: Input): Output {
     const field_start = integers.narrow(delta.field_types.length)
     const zero_u32: u32 = 0
 
-    const pushed = loop({
-        ft: delta.field_types,
-        fn_names: delta.field_names,
-        k: 0
-    }, {
+    const pushed = loop({ ft: delta.field_types, fn_names: delta.field_names, k: 0 }, {
         while: s => s.k < src_count,
         next: s => {
             s.ft = s.ft.push(zero_u32).value
             s.fn_names = s.fn_names.push(source.field_names[src_first + s.k]).value
             s.k += 1
         },
-        return: s => ({
-            ft: s.ft,
-            fn_names: s.fn_names
-        })
+        return: s => ({ ft: s.ft, fn_names: s.fn_names })
     })
 
     const tag = kind(source.kinds[index])

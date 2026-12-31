@@ -1,0 +1,50 @@
+import { type_id_void } from "core/const"
+
+import type {
+    CapEmitEntry,
+    Input as PlanInput
+} from "./cap_rewrite_model"
+import type { EmitState, FnInfo } from "./emit_pctx_bridge"
+
+export type LowerState = { emit: EmitState, id_map_old: u32[], id_map_new: u32[] }
+
+export type Input = { src: PlanInput, entries: CapEmitEntry[], fn_id: u32 }
+
+export type Output = FnInfo
+
+export default function (in: Input): Output {
+    const { src, entries, fn_id } = in
+
+    const base_len = src.fn_files.length
+
+    if (fn_id < base_len) {
+        return {
+            stores: src.fn_stores[fn_id],
+            input_type: src.fn_inputs[fn_id],
+            output_type: src.fn_outputs[fn_id],
+            file_name: src.fn_files[fn_id]
+        }
+    }
+
+    const entry = entries[fn_id - base_len]
+
+    if (entry.clone.is_not_null) {
+        const cl = entry.clone
+
+        return {
+            stores: cl.stores,
+            input_type: src.fn_inputs[cl.orig_fn_id],
+            output_type: src.fn_outputs[cl.orig_fn_id],
+            file_name: `${src.fn_files[cl.orig_fn_id]}::__cap_${cl.new_fn_id}`
+        }
+    }
+
+    const syn = entry.synth
+
+    return {
+        stores: syn.is_not_null ? syn.stores : src.fn_stores[0],
+        input_type: syn.is_not_null ? syn.input_type : type_id_void,
+        output_type: syn.is_not_null ? syn.output_type : type_id_void,
+        file_name: syn.is_not_null ? syn.file_name : ""
+    }
+}

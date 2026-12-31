@@ -1,9 +1,4 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
-
 export type ValueCursor = {
-    frame: Lowering,
-    writer: AstWriter,
     type_id: u32,
     payload_type?: u32,
     variant_name: u8[],
@@ -12,8 +7,6 @@ export type ValueCursor = {
 }
 
 export type MatchCursor = {
-    frame: Lowering,
-    writer: AstWriter,
     layout: bool,
     names: u8[][],
     variant_names: u8[][],
@@ -21,13 +14,11 @@ export type MatchCursor = {
     results: u32[],
     fallback?: u32,
     subject?: u32,
+    reference_base: u64,
     arm_index: u64,
     arm_values: u32?[],
     arm_captures: u8[]?[],
     arm_results: u32[]
 }
 
-export type Cursor = {
-    value?: ValueCursor,
-    match_cursor?: MatchCursor
-}
+export type Cursor = { value?: ValueCursor, match_cursor?: MatchCursor }

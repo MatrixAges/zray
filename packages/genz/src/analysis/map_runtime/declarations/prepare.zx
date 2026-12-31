@@ -2,176 +2,87 @@ import {
     boolean,
     builtin,
     identifier,
-    initialize,
     integer,
     nullValue,
     primitive,
     unit
-} from "@/ast/context"
-import { create as makeDeclarations } from "@/ast/declarations/table"
-import { empty as makeFields } from "@/ast/fields"
+} from "@/ast/emit"
 import { ExpressionsBuiltinName, ExpressionsPrimitive as P } from "@/printer/model"
 
-import type { Input, State } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export type Output = State
+export default function prepare(mut s: RuntimeState): Symbols {
+    const k = identifier(s.context, "K")
+    const v = identifier(s.context, "V")
+    const stored_key = identifier(s.context, "StoredKey")
+    const keys_ptr_ty = identifier(s.context, "KeysPtr")
+    const vals_ptr_ty = identifier(s.context, "ValsPtr")
+    const val_cap_ptr_ty = identifier(s.context, "ValCapPtr")
+    const col_pair_ty = identifier(s.context, "ColPair")
+    const slice_entry_ty = identifier(s.context, "SliceEntry")
+    const has_key_payload_id = identifier(s.context, "has_key_payload")
+    const has_val_payload_id = identifier(s.context, "has_val_payload")
+    const has_slice_val_id = identifier(s.context, "has_slice_val")
+    const need_cached_hash_id = identifier(s.context, "need_cached_hash")
+    const is_str_key_id = identifier(s.context, "is_str_key")
+    const is_plain_scalar_val_id = identifier(s.context, "is_plain_scalar_val")
 
-export default function (in: Input): Output {
-    const start = initialize(in.bases)
+    const u8_prim = primitive(s.context, P.U8)
+    const u32_prim = primitive(s.context, P.U32)
+    const u64_prim = primitive(s.context, P.U64)
+    const usize_prim = primitive(s.context, P.Usize)
+    const bool_prim = primitive(s.context, P.Bool)
+    const type_prim = primitive(s.context, P.Type)
+    const void_prim = primitive(s.context, P.Void)
+    const anytype_prim = primitive(s.context, P.Anytype)
 
-    const k = identifier({
-        state: start,
-        name: "K"
-    })
+    const zero = integer(s.context, 0)
+    const one = integer(s.context, 1)
+    const two = integer(s.context, 2)
+    const three = integer(s.context, 3)
+    const yes = boolean(s.context, true)
+    const no = boolean(s.context, false)
+    const null_val = nullValue(s.context)
+    const unit_val = unit(s.context)
 
-    const v = identifier({
-        state: k.state,
-        name: "V"
-    })
-
-    const entry = identifier({
-        state: v.state,
-        name: "Entry"
-    })
-
-    const u8_prim = primitive({
-        state: entry.state,
-        value: P.U8
-    })
-
-    const u32_prim = primitive({
-        state: u8_prim.state,
-        value: P.U32
-    })
-
-    const u64_prim = primitive({
-        state: u32_prim.state,
-        value: P.U64
-    })
-
-    const usize_prim = primitive({
-        state: u64_prim.state,
-        value: P.Usize
-    })
-
-    const bool_prim = primitive({
-        state: usize_prim.state,
-        value: P.Bool
-    })
-
-    const type_prim = primitive({
-        state: bool_prim.state,
-        value: P.Type
-    })
-
-    const void_prim = primitive({
-        state: type_prim.state,
-        value: P.Void
-    })
-
-    const anytype_prim = primitive({
-        state: void_prim.state,
-        value: P.Anytype
-    })
-
-    const zero = integer({
-        state: anytype_prim.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const two = integer({
-        state: one.state,
-        value: 2
-    })
-
-    const three = integer({
-        state: two.state,
-        value: 3
-    })
-
-    const yes = boolean({
-        state: three.state,
-        value: true
-    })
-
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
-
-    const null_val = nullValue(no.state)
-    const unit_val = unit(null_val.state)
-
-    const allocator = identifier({
-        state: unit_val.state,
-        name: "allocator"
-    })
-
-    const self_id = identifier({
-        state: allocator.state,
-        name: "self"
-    })
-
-    const this_type = builtin({
-        state: self_id.state,
-        name: ExpressionsBuiltinName.This,
-        arguments: []
-    })
+    const allocator = identifier(s.context, "allocator")
+    const self_id = identifier(s.context, "self")
+    const this_type = builtin(s.context, ExpressionsBuiltinName.This, [])
 
     return {
-        source: in,
-        context: this_type.state,
-        fields: makeFields({}),
-        declarations: makeDeclarations({}),
-        extra: {
-            optional_type: [],
-            mutable_slice: [],
-            many_pointer: [],
-            const_pointer: [],
-            tuple_type: [],
-            struct_type_start: [],
-            struct_type_len: [],
-            container_type_fields_start: [],
-            container_type_fields_len: [],
-            container_type_declarations_start: [],
-            container_type_declarations_len: [],
-            error_union_payload: [],
-            error_union_errors: [],
-            error_union_inferred: []
-        },
-        symbols: {
-            k: k.id,
-            v: v.id,
-            entry: entry.id,
-            u8_prim: u8_prim.id,
-            u32_prim: u32_prim.id,
-            u64_prim: u64_prim.id,
-            usize_prim: usize_prim.id,
-            bool_prim: bool_prim.id,
-            type_prim: type_prim.id,
-            void_prim: void_prim.id,
-            anytype_prim: anytype_prim.id,
-            zero: zero.id,
-            one: one.id,
-            two: two.id,
-            three: three.id,
-            yes: yes.id,
-            no: no.id,
-            null_val: null_val.id,
-            unit_val: unit_val.id,
-            allocator: allocator.id,
-            self_id: self_id.id,
-            this_type: this_type.id
-        },
-        map_decls_start: 0,
-        map_decls_count: 0,
-        map_container: 0,
-        set_container: 0,
-        valid: this_type.state.valid
+        k,
+        v,
+        stored_key,
+        keys_ptr_ty,
+        vals_ptr_ty,
+        val_cap_ptr_ty,
+        col_pair_ty,
+        slice_entry_ty,
+        has_key_payload_id,
+        has_val_payload_id,
+        has_slice_val_id,
+        need_cached_hash_id,
+        is_str_key_id,
+        is_plain_scalar_val_id,
+        u8_prim,
+        u32_prim,
+        u64_prim,
+        usize_prim,
+        bool_prim,
+        type_prim,
+        void_prim,
+        anytype_prim,
+        zero,
+        one,
+        two,
+        three,
+        yes,
+        no,
+        null_val,
+        unit_val,
+        allocator,
+        self_id,
+        this_type
     }
 }

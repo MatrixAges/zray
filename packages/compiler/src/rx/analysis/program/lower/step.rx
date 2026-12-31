@@ -14,22 +14,14 @@
 
     <Call
         fn="../statements/traversal/write_input"
-        in={[
-            $ctx.select_block,
-            $in.req.base_functions,
-            $in.state.ctrl.reply
-        ]}
+        in={[$ctx.select_block, $in.req.base_functions, $in.state.ctrl.reply]}
     />
 
     <Call module="../statements/traversal/apply" />
 
     <Call
         fn="../statements/traversal/advance"
-        in={[
-            $ctx.select_block,
-            $in.req.base_functions,
-            $ctx.apply
-        ]}
+        in={[$ctx.select_block, $in.req.base_functions, $ctx.apply]}
     />
 
     <Call fn="unpack_advance" />
@@ -43,11 +35,7 @@
                     builder: $in.state.builder,
                     bindings: $in.state.bindings,
                     check_initializers: $in.state.check_initializers,
-                    ctrl: {
-                        reject: true,
-                        paused: false,
-                        mapping: []
-                    }
+                    ctrl: { reject: true, paused: false, mapping: [] }
                 }
             }}
         />
@@ -62,11 +50,7 @@
                             builder: $in.state.builder,
                             bindings: $in.state.bindings,
                             check_initializers: $in.state.check_initializers,
-                            ctrl: {
-                                reject: false,
-                                paused: false,
-                                mapping: []
-                            }
+                            ctrl: { reject: false, paused: false, mapping: [] }
                         }
                     }}
                 />
@@ -117,10 +101,7 @@
 
                             <Call
                                 fn="../statements/traversal/resume_scan"
-                                in={[
-                                    $ctx.unpack_advance.scan,
-                                    $ctx.fulfill.ctrl.reply
-                                ]}
+                                in={[$ctx.unpack_advance.scan, $ctx.fulfill.ctrl.reply]}
                             />
 
                             <Return

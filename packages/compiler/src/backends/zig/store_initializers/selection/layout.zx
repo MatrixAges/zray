@@ -2,10 +2,7 @@ import { Status } from "./model"
 
 import type { Sources, Selected, Output } from "./model"
 
-export type Input = {
-    sources: Sources,
-    selected: Selected
-}
+export type Input = { sources: Sources, selected: Selected }
 
 export default function (in: Input): Output {
     const { sources, selected } = in
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
     }
 
     if (!selected.valid) {
-        return {
-            ...failed,
-            status: Status.Invalid
-        }
+        return { ...failed, status: Status.Invalid }
     }
 
     if (owned > maximum - borrowed) {

@@ -1,16 +1,23 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
+import fs from "std:fs"
 import strings from "std:string"
 
 import { basename, parent } from "@/standard/path"
 
+import { maximum_source_bytes } from "../../sources/const"
+import parsePrefixes from "./parse_prefixes"
 import regular from "./regular"
+
+import type { PathPrefix } from "./model"
 
 export type Input = string
 
 export type Output = {
     primary: string,
-    secondary?: string
+    secondary?: string,
+    package_root?: string,
+    pkg_prefixes: PathPrefix[]
 }
 
 export default function (in: Input): Output {
@@ -19,12 +26,17 @@ export default function (in: Input): Output {
     const scan = loop({
         cursor: directory,
         src: "",
-        manifest: ""
+        manifest: "",
+        build_manifest: ""
     }, {
         while: s => s.cursor.is_not_empty && s.manifest.is_empty,
         next: s => {
             if (regular(`${s.cursor}/pkg.yaml`)) {
                 s.manifest = s.cursor
+            }
+
+            if (s.build_manifest.is_empty && regular(`${s.cursor}/build/pkg.yaml`)) {
+                s.build_manifest = s.cursor
             }
 
             if (s.src.is_empty && basename(s.cursor) == "src") {
@@ -38,6 +50,16 @@ export default function (in: Input): Output {
     if (scan.manifest.is_not_empty) {
         const root = scan.manifest
 
+        const [err, yaml] = try fs.readText({
+            path: `${root}/pkg.yaml`,
+            max_bytes: maximum_source_bytes
+        })
+
+        const pkg_prefixes: PathPrefix[] = match {
+            err.is_null => parsePrefixes(yaml),
+            _ => []
+        }
+
         const src = match root {
             "/" => "/src",
             _ => `${root}/src`
@@ -46,26 +68,48 @@ export default function (in: Input): Output {
         if (directory == src || strings.startsWith(directory, `${src}/`)) {
             return {
                 primary: src,
-                secondary: root
+                secondary: root,
+                package_root: root,
+                pkg_prefixes
             }
         }
 
-        return {
-            primary: root
-        }
+        return { primary: root, package_root: root, pkg_prefixes }
     }
 
-    if (scan.src.is_empty || scan.src == directory) {
-        return {
-            primary: directory
+    const empty_prefixes: PathPrefix[] = []
+
+    if (scan.build_manifest.is_not_empty) {
+        const [err, yaml] = try fs.readText({
+            path: `${scan.build_manifest}/build/pkg.yaml`,
+            max_bytes: maximum_source_bytes
+        })
+
+        const pkg_prefixes: PathPrefix[] = match {
+            err.is_null => parsePrefixes(yaml),
+            _ => empty_prefixes
         }
+
+        return srcOutput(directory, scan.src, pkg_prefixes)
     }
 
-    const start = scan.src.length + 1
+    return srcOutput(directory, scan.src, empty_prefixes)
+}
+
+function srcOutput(directory: string, src: string, pkg_prefixes: PathPrefix[]): Output {
+    if (src.is_empty || src == directory) {
+        const pkg_root: string? = src.is_empty ? null : src
+
+        return { primary: directory, package_root: pkg_root, pkg_prefixes }
+    }
+
+    const start = src.length + 1
     const end = bytes.indexOfText(directory.bytes, start, "/") ?? directory.length
 
     return {
-        primary: scan.src,
-        secondary: encoding.sliceBytes(directory, 0, end)
+        primary: src,
+        secondary: encoding.sliceBytes(directory, 0, end),
+        package_root: src,
+        pkg_prefixes
     }
 }

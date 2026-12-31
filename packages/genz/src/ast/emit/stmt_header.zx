@@ -1,0 +1,26 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { StatementsKind } from "../../printer/model"
+import type { Context } from "./model"
+
+export default function stmtHeader(
+    mut ctx: Context,
+    kind: StatementsKind,
+    offset: u64
+): bool {
+    const id = ctx.source.statement_base + ctx.statements.tags.length
+
+    if (id >= max_u32) {
+        ctx.valid = false
+
+        return false
+    }
+
+    ctx.statements.tags = ctx.statements.tags.push(kind).value
+
+    ctx.statements.offsets =
+        ctx.statements.offsets.push(integers.narrow(offset)).value
+
+    return true
+}

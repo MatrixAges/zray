@@ -1,0 +1,72 @@
+import integers from "std:integer"
+import { remapExpressions } from "core/control_table"
+import { ExpressionKind, remap } from "core/expression_table"
+
+import type { Control } from "core/control_table"
+import type { Expressions } from "core/expression_table"
+import type { InlinedClone, PctxConstArg } from "./cap_rewrite_model"
+
+export type Input = {
+    orig_body: Expressions,
+    rewritten_lhs: u32[],
+    rewritten_rhs: u32[],
+    rewritten_extra: u32[],
+    orig_control: Control,
+    pctx_slot: u64,
+    pctx_const: PctxConstArg
+}
+
+export type Output = {
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[],
+    inlined: InlinedClone
+}
+
+export default function (in: Input): Output {
+    const { pctx_const, orig_body, orig_control } = in
+
+    const is_pctx_get = orig_body.kinds.map((k, idx) =>
+        (
+            - k == ExpressionKind.StoreGet
+            - and orig_body.lhs[idx] == in.pctx_slot
+        )
+    ).value
+
+    const remapped = remap({
+        prefix: pctx_const.omit("result_expr"),
+        body: {
+            kinds: orig_body.kinds,
+            types: orig_body.types,
+            lhs: in.rewritten_lhs,
+            rhs: in.rewritten_rhs,
+            extra: in.rewritten_extra,
+            spans: orig_body.spans,
+            strings: orig_body.strings
+        },
+        replace_mask: is_pctx_get,
+        replace_expr: pctx_const.result_expr,
+        removed_store_slot: in.pctx_slot
+    })
+
+    const control = remapExpressions({
+        control: orig_control,
+        replace_mask: is_pctx_get,
+        offset: integers.narrow(pctx_const.kinds.length),
+        replace_expr: pctx_const.result_expr,
+        removed_store_slot: in.pctx_slot
+    })
+
+    return {
+        lhs: remapped.lhs,
+        rhs: remapped.rhs,
+        extra: remapped.extra,
+        inlined: {
+            kinds: remapped.kinds,
+            types: remapped.types,
+            spans: remapped.spans,
+            strings: remapped.strings,
+            control
+        }
+    }
+}

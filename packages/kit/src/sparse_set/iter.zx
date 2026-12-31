@@ -1,0 +1,11 @@
+import type { SparseSet } from "./model"
+
+export default function iter(ss: SparseSet): Seq<u32> {
+    loop({ i: 0 }, {
+        while: s => s.i < ss.count,
+        next: s => {
+            yield ss.dense[s.i]
+            s.i += 1
+        }
+    })
+}

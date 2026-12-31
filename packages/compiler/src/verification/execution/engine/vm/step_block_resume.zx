@@ -7,11 +7,7 @@ import setBinding from "./set_binding"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -31,10 +27,7 @@ export default function (in: Input): Output {
             block_returns: vm.block_returns.pop().value
         }
 
-        const next_rets = copy(f.returns).push({
-            path: f.text_a,
-            value: f.val_a
-        }).value
+        const next_rets = copy(f.returns).push({ path: f.text_a, value: f.val_a }).value
 
         return {
             ...vm1,
@@ -47,10 +40,7 @@ export default function (in: Input): Output {
 
     const got = vm.evals[vm.evals.length - 1]
 
-    const vm1: Vm = {
-        ...vm,
-        evals: vm.evals.pop().value
-    }
+    const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
     const g = guardPath({
         state: vm1.state,
@@ -61,19 +51,12 @@ export default function (in: Input): Output {
     })
 
     if (g.state.failed) {
-        return {
-            ...vm1,
-            state: g.state
-        }
+        return { ...vm1, state: g.state }
     }
 
     if (f.stage == 1) {
         const next_env = match f.flag {
-            true => setBinding({
-                env: copy(f.env),
-                sym: f.target,
-                val: got.value
-            }),
+            true => setBinding({ env: copy(f.env), sym: f.target, val: got.value }),
             _ => f.env
         }
 
@@ -96,10 +79,7 @@ export default function (in: Input): Output {
         const dcount: u64 = ctrl.destructure_count[f.count]
         const node = g.state.pool.nodes[got.value]
 
-        const next_env = loop({
-            i: 0,
-            env: copy(f.env)
-        }, {
+        const next_env = loop({ i: 0, env: copy(f.env) }, {
             while: s => s.i < dcount,
             next: s => {
                 const sym = ctrl.destructure_symbols[dfirst + s.i]
@@ -108,11 +88,7 @@ export default function (in: Input): Output {
                     const child =
                         g.state.pool.children[node.first + s.i]
 
-                    s.env = setBinding({
-                        env: s.env,
-                        sym,
-                        val: child
-                    })
+                    s.env = setBinding({ env: s.env, sym, val: child })
                 }
 
                 s.i += 1
@@ -135,10 +111,7 @@ export default function (in: Input): Output {
     }
 
     if (f.active.contracts.kinds.is_empty) {
-        const next_rets = copy(f.returns).push({
-            path: g.path,
-            value: got.value
-        }).value
+        const next_rets = copy(f.returns).push({ path: g.path, value: got.value }).value
 
         return {
             ...vm1,

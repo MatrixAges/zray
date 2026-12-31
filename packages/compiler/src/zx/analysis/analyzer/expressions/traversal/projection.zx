@@ -5,10 +5,10 @@ import { cursor_state_prefix, scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { Operator } from "@/zx/frontend/parser/expressions/prepare"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { Operator } from "@frontend/parser/expressions/prepare"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { containsOwnedRef } from "@zx_ownership/ir"
 
-import { combine } from "../../module/privates"
 import { name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
 import capture from "../capture"
@@ -24,10 +24,7 @@ import { Phase, Action } from "./model"
 
 import type { Work } from "./model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -50,13 +47,14 @@ export default function (in: Input): Output {
             .nodes[work.frames.singles[work.frames.singles.length - 1]]
 
         const result = match {
-            in.action == Action.CaptureValue || in.action == Action.PropagateValue =>
+            (
+                - in.action == Action.CaptureValue
+                - or in.action == Action.PropagateValue
+            ) =>
                 capture({
                     state: work.state,
-                    functions: combine({
-                        base: work.functions,
-                        extra: work.extra_functions
-                    }),
+                    functions: work.functions,
+                    extra_functions: work.extra_functions,
                     operand: work.value,
                     span: node.span,
                     propagate: in.action == Action.PropagateValue
@@ -83,22 +81,25 @@ export default function (in: Input): Output {
             .nodes[work.frames.singles[work.frames.singles.length - 1]]
 
         if (in.action == Action.Copy) {
-            const target = row({
-                tables: {
-                    base: work.state.types.context.base,
-                    delta: work.state.types.delta
-                },
-                id: work.state.local.expressions.types[work.value]
-            })
+            const tables = {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            }
 
-            const is_cursor =
-                target.kind == Kind.TaggedUnion &&
-                strings.startsWith(target.label, cursor_state_prefix)
+            const expr_type = work.state.local.expressions.types[work.value]
+            const target = row({ tables, id: expr_type })
+
+            const is_cursor = (
+                - target.kind == Kind.TaggedUnion
+                - and strings.startsWith(target.label, cursor_state_prefix)
+            )
+
+            const has_owned_ref = containsOwnedRef({ types: tables, id: expr_type })
 
             const non_copyable = match target.kind {
                 Kind.PageRegion => true,
                 Kind.Atomic => true,
-                _ => is_cursor
+                _ => is_cursor || has_owned_ref
             }
 
             if (non_copyable) {
@@ -107,12 +108,15 @@ export default function (in: Input): Output {
                     frames.singles: work.frames.singles.pop().value,
                     state.diagnostic: {
                         code: "ownership",
-                        message: match {
-                            target.kind == Kind.PageRegion =>
+                        message: match target.kind {
+                            Kind.PageRegion =>
                                 "PageRegion handles are affine and cannot be copied",
-                            target.kind == Kind.Atomic =>
-                                "Atomic handles cannot be copied",
-                            _ => "Cursor handles are affine and cannot be copied"
+                            Kind.Atomic => "Atomic handles cannot be copied",
+                            _ => match {
+                                is_cursor =>
+                                    "Cursor handles are affine and cannot be copied",
+                                _ => "owned ref handles are affine and cannot be copied"
+                            }
                         },
                         start: node.span.start,
                         end: node.span.end
@@ -194,24 +198,32 @@ export default function (in: Input): Output {
             span
         })
 
+        const is_unknown_field = strings.startsWith(
+            result.diagnostic.message,
+            "unknown object field"
+        )
+
+        const is_null_prop = (
+            - name.text == "is_null"
+            - or name.text == "is_not_null"
+        )
+
         const diagnostic = match {
-            strings.startsWith(result.diagnostic.message, "unknown object field") &&
-                (name.text == "is_null" || name.text == "is_not_null") => {
-                    code: type_code,
-                    message: optional_only_message,
-                    start: name.start,
-                    end: name.end
-                },
+            (
+                - is_unknown_field
+                - and is_null_prop
+            ) => {
+                code: type_code,
+                message: optional_only_message,
+                start: name.start,
+                end: name.end
+            },
             _ => result.diagnostic
         }
 
         return {
             ...work,
-            state: {
-                ...next_state,
-                local.expressions: result.expressions,
-                diagnostic
-            },
+            state: { ...next_state, local.expressions: result.expressions, diagnostic },
             value: result.value,
             frames.singles: work.frames.singles.pop().value
         }
@@ -243,10 +255,10 @@ export default function (in: Input): Output {
             expected: scalar_u64,
             phase: Phase.Evaluate,
             frames.actions: work.frames.actions.push(Action.IndexValue).value,
-            frames.indices: work.frames.indices.with(position, {
-                ...frame,
-                target: work.value
-            })
+            frames.indices: work.frames.indices.with(
+                position,
+                { ...frame, target: work.value }
+            )
         }
     }
 

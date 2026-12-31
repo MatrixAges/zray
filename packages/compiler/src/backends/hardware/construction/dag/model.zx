@@ -9,34 +9,15 @@ export const op_multiply: u8 = 5
 
 export const shift32_factor: u64 = 4294967296
 
-export type BuilderNode = {
-    node: Node,
-    origin?: NodeOrigin,
-    wide?: WideInt
-}
+export type BuilderNode = { node: Node, origin?: NodeOrigin, wide?: WideInt }
 
-export type Builder = {
-    nodes: BuilderNode[],
-    inputs: Port[],
-    table: Map<string, u32>
-}
+export type Builder = { nodes: BuilderNode[], inputs: Port[], table: Map<string, u32> }
 
-export type EmitResult = {
-    builder: Builder,
-    id: u32
-}
+export type EmitResult = { builder: Builder, id: u32 }
 
-export type SimplifyRewrite = {
-    op: Operator,
-    left: u32,
-    right: u32
-}
+export type SimplifyRewrite = { op: Operator, left: u32, right: u32 }
 
-export type SimplifyOutput = {
-    hit: bool,
-    result: EmitResult,
-    rewrite?: SimplifyRewrite
-}
+export type SimplifyOutput = { hit: bool, result: EmitResult, rewrite?: SimplifyRewrite }
 
 export enum UnaryKind {
     Invert,

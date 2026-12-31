@@ -1,28 +1,28 @@
 <Module>
     <Type from="model" as="SIMD" />
+    <Type from="@lower_state/emit" as="Emit" />
 
     <Args
         in={{
+            emit: Emit.EmitState,
             cursor: SIMD.Cursor,
             source: u32,
             element_type: u32,
             literals: SIMD.Literals,
-            value: u32?
+            value?: u32
         }}
         out={SIMD.Dispatch}
     />
 
     <Call
         fn="fill_literals"
-        in={{
-            cursor: $in.literals,
-            value: $in.value
-        }}
+        in={{ cursor: $in.literals, value: $in.value }}
     />
 
     <If on={$ctx.fill_literals.child.is_not_null}>
         <Return
             value={{
+                emit: $in.emit,
                 work: {
                     child: $ctx.fill_literals.child,
                     cursor: {
@@ -39,6 +39,7 @@
     <Call
         module="finish"
         in={{
+            emit: $in.emit,
             ...$in.cursor.pick("input", "analysis", "initial"),
             source: $in.source,
             element_type: $in.element_type,
@@ -47,8 +48,6 @@
     />
 
     <Return
-        value={{
-            root: $ctx.finish
-        }}
+        value={{ emit: $ctx.finish.emit, root: $ctx.finish.root }}
     />
 </Module>

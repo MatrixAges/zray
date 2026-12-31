@@ -1,18 +1,11 @@
-export type Input = {
-    bytes: u8[],
-    start: u32,
-    length: u32
-}
+export type Input = { bytes: u8[], start: u32, length: u32 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
     const value: u32 = 0
 
-    return loop({
-        i: in.start,
-        value
-    }, {
+    return loop({ i: in.start, value }, {
         while: s => s.i < in.start + in.length,
         next: s => {
             const byte = in.bytes[s.i]

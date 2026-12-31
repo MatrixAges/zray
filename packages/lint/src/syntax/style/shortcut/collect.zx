@@ -1,4 +1,5 @@
-import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind } from "@/syntax/model"
+
 import branch from "../branch"
 import children from "../children"
 import { Kind } from "../model"
@@ -6,7 +7,7 @@ import statement from "../statement"
 import checkNode from "./check_node"
 import nestedSpread from "./nested_spread"
 
-import type { Contract } from "../../../../zx/frontend/parser/header/model"
+import type { Contract } from "@/syntax/model"
 import type { Visit } from "../model"
 import type { Input, Output, ShortcutIssue } from "./model"
 
@@ -35,10 +36,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const with_contracts = loop({
-        remaining: contracts.length,
-        work: start
-    }, {
+    const with_contracts = loop({ remaining: contracts.length, work: start }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
@@ -55,10 +53,7 @@ export default function (in: Input): Output {
 
     const visits = match {
         header.is_null => with_contracts,
-        _ => loop({
-            remaining: header.private_functions.length,
-            work: with_contracts
-        }, {
+        _ => loop({ remaining: header.private_functions.length, work: with_contracts }, {
             while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
@@ -76,10 +71,7 @@ export default function (in: Input): Output {
 
     const issues: ShortcutIssue[] = []
 
-    return loop({
-        work: visits,
-        issues
-    }, {
+    return loop({ work: visits, issues }, {
         while: state => state.work.is_not_empty,
         next: state => {
             const [next_work, visit] = state.work.pop()
@@ -115,17 +107,32 @@ export default function (in: Input): Output {
                     state.work = state.work.push({
                         ...visit,
                         row: node.first,
-                        kind: prev_kind
+                        kind: prev_kind,
+                        mut_bind_rhs: null,
+                        match_arm_cond: null,
+                        check_slot_newline: null,
+                        in_logical_chain: null,
+                        in_branch_cond: null
                     }).value.push({
                         ...visit,
                         row: node.second,
-                        kind: Kind.Expression
+                        kind: Kind.Expression,
+                        mut_bind_rhs: null,
+                        match_arm_cond: null,
+                        check_slot_newline: null,
+                        in_logical_chain: null,
+                        in_branch_cond: null
                     }).value
                 } else {
                     const checked = checkNode({
                         body,
                         source,
-                        row: visit.row
+                        row: visit.row,
+                        mut_bind_rhs: visit.mut_bind_rhs,
+                        match_arm_cond: visit.match_arm_cond,
+                        check_slot_newline: visit.check_slot_newline,
+                        in_logical_chain: visit.in_logical_chain,
+                        in_branch_cond: visit.in_branch_cond
                     })
 
                     if (checked.issue.is_not_null) {

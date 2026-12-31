@@ -5,11 +5,7 @@ import scan from "./scan"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    table: Table,
-    id: u32,
-    native_references: bool
-}
+export type Input = { table: Table, id: u32, native_references: bool }
 
 export type Output = bool
 
@@ -44,10 +40,7 @@ export default function (in: Input): Output {
     }
 
     return scan({
-        tables: {
-            base: in.table,
-            delta: empty
-        },
+        tables: { base: in.table, delta: empty },
         first,
         limit: index + 1,
         native_references: in.native_references

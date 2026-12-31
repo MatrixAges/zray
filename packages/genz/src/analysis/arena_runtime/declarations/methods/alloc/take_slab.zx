@@ -1,0 +1,217 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    builtin,
+    expressionStatement,
+    field,
+    identifier,
+    invoke,
+    result,
+    slice,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { methodCall } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export type Ids = {
+    total_id: u32,
+    alloc_total_id: u32,
+    eff_align_id: u32,
+    hdr_off_id: u32
+}
+
+export type Output = { start: u32, count: u32 }
+
+export default function takeSlab(mut s: RuntimeState, env: Env, ids: Ids): Output {
+    const sym = env.symbols
+    const cls = identifier(s.context, "lcls")
+
+    const class_expr = invoke(
+        s.context,
+        ["largeClass"],
+        [ids.total_id],
+        false
+    )
+
+    const base = builtin(s.context, B.As, [sym.usize_prim, sym.base_slab])
+    const shift = builtin(s.context, B.Truncate, [cls])
+
+    const slot_total = binary(
+        s.context,
+        O.ShiftLeft,
+        base,
+        shift
+    )
+
+    const pool = field(s.context, sym.self_id, "pool")
+
+    const owner = binary(
+        s.context,
+        O.Coalesce,
+        pool,
+        sym.self_id
+    )
+
+    const cache_owner = identifier(s.context, "cache_owner")
+    const cache = field(s.context, cache_owner, "large_cache")
+    const head = subscript(s.context, cache, cls)
+    const bytes = field(s.context, cache_owner, "large_cached_bytes")
+    const cached = identifier(s.context, "cached")
+    const next = field(s.context, cached, "next")
+    const raw = field(s.context, cached, "alloc_ptr")
+    const len = field(s.context, cached, "alloc_len")
+
+    const remaining = binary(
+        s.context,
+        O.Subtract,
+        bytes,
+        len
+    )
+
+    const payload = binary(
+        s.context,
+        O.Add,
+        raw,
+        ids.hdr_off_id
+    )
+
+    const prepend = methodCall(
+        s.context,
+        sym.self_id,
+        "prependNode",
+        [
+            cached,
+            raw,
+            len,
+            ids.eff_align_id
+        ]
+    )
+
+    const child = field(s.context, sym.self_id, "child")
+    const evict_cls = identifier(s.context, "evict_cls")
+    const evict_head = subscript(s.context, cache, evict_cls)
+
+    const has_smaller_cls = binary(
+        s.context,
+        O.Less,
+        evict_cls,
+        cls
+    )
+
+    const next_evict_cls = binary(
+        s.context,
+        O.Add,
+        evict_cls,
+        sym.one
+    )
+
+    const cnode = identifier(s.context, "cnode")
+    const cnode_next = field(s.context, cnode, "next")
+    const cnode_ptr = field(s.context, cnode, "alloc_ptr")
+    const cnode_len = field(s.context, cnode, "alloc_len")
+    const cnode_align = field(s.context, cnode, "alloc_align")
+
+    const cnode_raw = slice(
+        s.context,
+        { target: cnode_ptr, start: sym.zero, end: cnode_len }
+    )
+
+    const cnode_remaining = binary(
+        s.context,
+        O.Subtract,
+        bytes,
+        cnode_len
+    )
+
+    const release = methodCall(
+        s.context,
+        child,
+        "rawFree",
+        [cnode_raw, cnode_align, sym.zero]
+    )
+
+    const hit_start = stmtPos(s)
+
+    assignment(s.context, head, next)
+    assignment(s.context, bytes, remaining)
+    expressionStatement(s.context, prepend)
+    result(s.context, payload)
+
+    const hit_count = stmtPos(s) - hit_start
+    const evict_node_start = stmtPos(s)
+
+    assignment(s.context, evict_head, cnode_next)
+    assignment(s.context, bytes, cnode_remaining)
+    expressionStatement(s.context, release)
+
+    const evict_node_count = stmtPos(s) - evict_node_start
+    const evict_cls_start = stmtPos(s)
+
+    whileLoop(s.context, {
+        condition: evict_head,
+        capture: "cnode".bytes,
+        body_start: evict_node_start,
+        body_count: evict_node_count
+    })
+
+    assignment(s.context, evict_cls, next_evict_cls)
+
+    const bytes_nz = binary(
+        s.context,
+        O.NotEqual,
+        bytes,
+        sym.zero
+    )
+
+    const evict_cls_count = stmtPos(s) - evict_cls_start
+    const lookup_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: head,
+        yes_start: hit_start,
+        yes_count: hit_count,
+        no_start: 0,
+        no_count: 0,
+        capture: "cached".bytes
+    })
+
+    variable(s.context, { name: "evict_cls", type_expr: sym.usize_prim, value: sym.zero })
+
+    whileLoop(
+        s.context,
+        {
+            condition: has_smaller_cls,
+            body_start: evict_cls_start,
+            body_count: evict_cls_count
+        }
+    )
+
+    const lookup_count = stmtPos(s) - lookup_start
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "cache_owner", value: owner })
+    binding(s.context, { name: "lcls", value: class_expr })
+
+    branch(s.context, {
+        condition: bytes_nz,
+        yes_start: lookup_start,
+        yes_count: lookup_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, ids.alloc_total_id, slot_total)
+
+    return { start, count: stmtPos(s) - start }
+}

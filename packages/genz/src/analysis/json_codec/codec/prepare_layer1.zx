@@ -1,0 +1,264 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import {
+    address,
+    assignment,
+    binary,
+    field,
+    identifier,
+    integer,
+    stmtHeader,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    StatementsKind
+} from "@/printer/model"
+import { bindConst, callId, ifStmt, stmtPos } from "@runtime_ast/mut"
+
+import emitDecodeCallExpr from "./decode_call_expr"
+import { escapeJsonKey } from "./names"
+import { emitWordMatchExpr } from "./word_match"
+
+import type { State, Symbols } from "../model"
+import type { FieldSlot, StructPlan } from "./decode_struct_plan"
+
+export type Layer1Step = { cond: u32, hit_start: u32, hit_count: u32 }
+
+export type Layer1Plan = {
+    brk_start: u32,
+    steps: Layer1Step[],
+    close_fast_start: u32,
+    close_ws_start: u32,
+    close_ws_count: u32
+}
+
+export default function (mut s: State, syms: Symbols, plan: StructPlan): Layer1Plan {
+    const p_id = syms.p_id
+    const ws_id = identifier(s.rt.context, "j_ws".bytes)
+    const done_id = identifier(s.rt.context, "j_done".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const brk_start = stmtPos(s.rt.context)
+    const brk_offset = s.rt.context.statements.break_value_label.length
+
+    if (stmtHeader(s.rt.context, StatementsKind.BreakValue, brk_offset)) {
+        s.rt.context.statements.break_value_label =
+            s.rt.context.statements.break_value_label.push("j_l1".bytes).value
+
+        s.rt.context.statements.break_value_value =
+            s.rt.context.statements.break_value_value.push(syms.unit_val).value
+    }
+
+    const init_steps: Layer1Step[] = []
+
+    const res_steps = loop({ idx: 0, out: init_steps, st: s }, {
+        while: cur => cur.idx < plan.fields.length,
+        next: cur => {
+            const fld = plan.fields[cur.idx]
+            const lit = buildPrefixLiteral(fld.name, cur.idx.is_zero)
+            const lit_len = lit.length
+
+            const avail = binary(
+                mut cur.st.rt.context,
+                O.GreaterEqual,
+                binary(
+                    mut cur.st.rt.context,
+                    O.Subtract,
+                    bytes_len,
+                    p_id
+                ),
+                integer(mut cur.st.rt.context, lit_len)
+            )
+
+            const word_ok = emitWordMatchExpr(
+                mut cur.st,
+                syms,
+                { slice_expr: syms.bytes_id, offset_expr: p_id, lit }
+            )
+
+            const step_cond = binary(
+                mut cur.st.rt.context,
+                O.LogicalAnd,
+                avail,
+                word_ok
+            )
+            const hit = emitLayer1Hit(
+                mut cur.st,
+                syms,
+                fld,
+                lit_len
+            )
+
+            cur.out = cur.out.push({
+                cond: step_cond,
+                hit_start: hit.start,
+                hit_count: hit.count
+            }).value
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_steps.st
+
+    const steps = res_steps.out
+    const close_fast_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    assignment(s.rt.context, done_id, syms.yes)
+
+    const close_ws_hit = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        ws_id,
+        syms.one
+    ))
+
+    assignment(s.rt.context, done_id, syms.yes)
+
+    const close_ws_start = stmtPos(s.rt.context)
+
+    bindConst(
+        s.rt.context,
+        { name: "j_ws", value: callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]) }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            binary(
+                s.rt.context,
+                O.Less,
+                ws_id,
+                bytes_len
+            ),
+            binary(
+                s.rt.context,
+                O.Equal,
+                subscript(s.rt.context, syms.bytes_id, ws_id),
+                integer(s.rt.context, 125)
+            )
+        ),
+        yes_start: close_ws_hit,
+        yes_count: 2
+    })
+
+    return {
+        brk_start,
+        steps,
+        close_fast_start,
+        close_ws_start,
+        close_ws_count: stmtPos(s.rt.context) - close_ws_start
+    }
+}
+
+function emitLayer1Hit(
+    mut s: State,
+    syms: Symbols,
+    fld: FieldSlot,
+    lit_len: u64
+): { start: u32, count: u32 } {
+    const p_id = syms.p_id
+    const seen_id = identifier(s.rt.context, "j_seen".bytes)
+    const bools_id = identifier(s.rt.context, "j_bools".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const p_addr = address(s.rt.context, p_id)
+
+    const depth_next = binary(
+        s.rt.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const sp_inc = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    const dec_expr = emitDecodeCallExpr(
+        s,
+        syms,
+        { type_id: fld.type_id, at_ptr: p_addr, depth_expr: depth_next }
+    )
+
+    const set_bool_bit = stmtPos(s.rt.context)
+
+    if (fld.is_bool) {
+        assignment(s.rt.context, bools_id, binary(
+            s.rt.context,
+            O.BitOr,
+            bools_id,
+            integer(s.rt.context, integers.shiftLeft(1, fld.bool_bit))
+        ))
+    }
+
+    const start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        integer(s.rt.context, lit_len)
+    ))
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            binary(
+                s.rt.context,
+                O.Less,
+                p_id,
+                bytes_len
+            ),
+            binary(
+                s.rt.context,
+                O.Equal,
+                subscript(s.rt.context, syms.bytes_id, p_id),
+                integer(s.rt.context, 32)
+            )
+        ),
+        yes_start: sp_inc,
+        yes_count: 1
+    })
+
+    if (fld.is_bool) {
+        ifStmt(
+            s.rt.context,
+            { condition: dec_expr, yes_start: set_bool_bit, yes_count: 1 }
+        )
+    } else {
+        assignment(s.rt.context, identifier(s.rt.context, fld.var_name.bytes), dec_expr)
+    }
+
+    assignment(s.rt.context, seen_id, binary(
+        s.rt.context,
+        O.BitOr,
+        seen_id,
+        integer(s.rt.context, integers.shiftLeft(1, fld.slot))
+    ))
+
+    return { start, count: stmtPos(s.rt.context) - start }
+}
+
+function buildPrefixLiteral(name: string, first: bool): u8[] {
+    const escaped = escapeJsonKey(name)
+    const head = first ? "\"".bytes : ",\"".bytes
+
+    return bytes.concatAll([head, escaped, "\":".bytes])
+}

@@ -1,4 +1,6 @@
-import read from "../../sites/read"
+import integers from "std:integer"
+
+import { Usage, read } from "../../sites/classify"
 
 import type { Body } from "./model"
 
@@ -12,12 +14,39 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { slot_first, states } = in.body.facts.usage
+    const { state_ref, packed_states } = in.body.facts.usage
 
-    const index = slot_first[in.root] + in.slot
+    const ref = state_ref[in.root]
 
-    return read({
-        state: states[index],
-        observe: in.observe
-    })
+    const state = match usageTag(ref, packed_states, in.slot) {
+        0 => Usage.Observed,
+        1 => Usage.Linear,
+        _ => Usage.Shared
+    }
+
+    return read({ state, observe: in.observe })
+}
+
+function usageTag(ref: u32, packed_states: u8[], slot: u32): u64 {
+    if (ref < 3) {
+        return ref
+    }
+
+    if (ref >= 2147483648) {
+        const lo = integers.andBits(integers.shiftRight(ref, 15), 32767)
+        const hi = integers.andBits(ref, 32767)
+
+        if (slot < lo || slot >= hi) {
+            return 0
+        }
+
+        const shared = integers.andBits(integers.shiftRight(ref, 30), 1)
+
+        return shared.is_not_zero ? 2 : 1
+    }
+
+    const byte = packed_states[(ref - 3) + (slot / 4)]
+    const shift = integers.narrowByte((slot % 4) * 2)
+
+    return integers.andBits(integers.shiftRight(byte, shift), 3)
 }

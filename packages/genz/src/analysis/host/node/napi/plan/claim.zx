@@ -3,10 +3,7 @@ import type { Visit as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const index: u64 = in.id
 
-    return loop({
-        state: in.state,
-        pending: true
-    }, {
+    return loop({ state: in.state, pending: true }, {
         while: current => current.pending,
         next: current => {
             if (in.incoming) {

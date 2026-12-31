@@ -20,26 +20,15 @@
 
     <Call
         fn="proof"
-        in={{
-            input: $in,
-            graph: $ctx.graph,
-            bindings: $ctx.bindings
-        }}
+        in={{ input: $in, graph: $ctx.graph, bindings: $ctx.bindings }}
     />
 
     <Call
         module="capacity/plan"
-        in={{
-            input: $in,
-            mutable: $ctx.proof.mutable
-        }}
+        in={{ input: $in, mutable: $ctx.proof.mutable }}
     />
 
     <Return
-        value={{
-            ...$ctx.graph.omit("seen"),
-            ...$ctx.proof,
-            capacities: $ctx.plan
-        }}
+        value={{ ...$ctx.graph.omit("seen"), ...$ctx.proof, capacities: $ctx.plan }}
     />
 </Module>

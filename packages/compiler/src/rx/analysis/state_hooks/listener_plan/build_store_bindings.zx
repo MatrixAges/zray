@@ -7,10 +7,7 @@ import type {
 export default function (in: Input): Output {
     const empty_rows: StoreBindingRow[] = []
 
-    const with_slices = loop({
-        rows: empty_rows,
-        slot: 0
-    }, {
+    const with_slices = loop({ rows: empty_rows, slot: 0 }, {
         while: st => st.slot < in.used_reads.length,
         next: st => {
             const read = in.used_reads[st.slot]
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
         return: st => st.rows
     })
 
-    const with_refs = loop({
-        rows: with_slices,
-        pos: 0
-    }, {
+    const with_refs = loop({ rows: with_slices, pos: 0 }, {
         while: st => st.pos < in.used_refs.length,
         next: st => {
             const idx = in.used_refs[st.pos]
@@ -56,10 +50,7 @@ export default function (in: Input): Output {
         return: st => st.rows
     })
 
-    const with_locals = loop({
-        rows: with_refs,
-        pos: 0
-    }, {
+    const with_locals = loop({ rows: with_refs, pos: 0 }, {
         while: st => st.pos < in.local_ref_paths.length,
         next: st => {
             st.rows = st.rows.push({
@@ -81,10 +72,7 @@ export default function (in: Input): Output {
 
     const empty_index: Map<string, u64> = Map.empty()
 
-    const initial_index = loop({
-        index: empty_index,
-        pos: 0
-    }, {
+    const initial_index = loop({ index: empty_index, pos: 0 }, {
         while: st => st.pos < with_locals.length,
         next: st => {
             const path = with_locals[st.pos].path

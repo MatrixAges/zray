@@ -1,6 +1,6 @@
-import type { Binding } from "@/rx/analysis/store/access"
-import type { Layout } from "@/rx/syntax/tree/layout"
-import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { ExprNode } from "@frontend/parser/expressions/state"
+import type { Layout } from "@rx_syntax/tree/layout"
+import type { Binding } from "^analysis/store/access"
 import type {
     Definition,
     Edge,
@@ -9,6 +9,12 @@ import type {
     Provider,
     Slice
 } from "./model"
+
+export enum ProviderScope {
+    None,
+    Enter,
+    Exit
+}
 
 export enum SyntheticKind {
     Dispatch,
@@ -41,6 +47,10 @@ export type OpenedSynthetic = {
     value?: OpenedAttr,
     value_is_string: bool,
     value_text: string,
+    scope?: OpenedAttr,
+    scope_value?: string,
+    ref_attr?: OpenedAttr,
+    ref_value?: string,
     context?: OpenedAttr,
     context_value?: string,
     capability?: OpenedAttr,
@@ -48,11 +58,12 @@ export type OpenedSynthetic = {
     with_attr?: OpenedAttr,
     with_loc_offset?: u64,
     with_val_offset?: u64,
+    args?: OpenedAttr,
     state?: OpenedAttr,
     state_value?: string
 }
 
-export type PrepareRequest = Provider.Pick("contexts", "roots") & {
+export type PrepareRequest = Provider.Pick("contexts", "roots", "refs") & {
     node: u8[],
     layout: Layout,
     little_endian: bool,
@@ -70,11 +81,7 @@ export type PrepareRequest = Provider.Pick("contexts", "roots") & {
     children: u8[]
 }
 
-export type SyntheticIssue = {
-    location: u8[],
-    code: string,
-    message: string
-}
+export type SyntheticIssue = { location: u8[], code: string, message: string }
 
 export type SyntheticArg = {
     value: string,
@@ -85,11 +92,7 @@ export type SyntheticArg = {
     check_getters: bool
 }
 
-export type SyntheticSetter = {
-    slot: u64,
-    identity: string,
-    state_type: u32
-}
+export type SyntheticSetter = { slot: u64, identity: string, state_type: u32 }
 
 export type PrepareOutcome = {
     issue?: SyntheticIssue,
@@ -106,11 +109,20 @@ export type PrepareOutcome = {
     reducer_slice?: u64,
     reducer_idx?: u64,
     emit_event?: string,
+    provider_scope: ProviderScope,
     provider_context?: string,
     provider_type?: u32,
     provider_capability?: string,
     provider_with_source?: u64,
-    provider_state_root?: string
+    provider_state_root?: string,
+    provider_ref?: string,
+    provider_ref_name?: string,
+    provider_ref_mode?: u8,
+    provider_ref_owned?: bool,
+    provider_ref_sync?: bool,
+    provider_ref_def?: u64,
+    provider_ref_local_idx?: u64,
+    provider_ref_dispose_fn?: u32
 }
 
 export type FinishInput = {

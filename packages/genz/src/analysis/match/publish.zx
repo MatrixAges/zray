@@ -1,28 +1,26 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { emitPublish } from "@lower_state/emit"
+
 import { empty as emptyExpressions } from "../../ast/expressions"
 import emptyForms from "../../ast/expressions/forms/empty"
-import { publish as publishAstRows } from "../../ast/rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@lower_state/emit"
 import type { Output as Emission } from "./model"
 
-export type Input = [AstWriter, Emission]
+export type Input = [EmitState, Emission]
 
-export type Output = u32
+export type Output = { emit: EmitState, root: u32 }
 
 export default function (in: Input): Output {
-    const [writer, emission] = in
+    const [emit, emission] = in
     const { nodes } = emission
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...nodes.pick("tags", "offsets")
-                },
+                source: { ...emptyExpressions({}), ...nodes.pick("tags", "offsets") },
                 forms: {
                     ...emptyForms({}),
                     ...nodes.omit(
@@ -46,7 +44,7 @@ export default function (in: Input): Output {
                 }
             }
         }
-    ])
+    })
 
-    return emission.root
+    return { emit: published.state, root: emission.root }
 }

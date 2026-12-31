@@ -3,11 +3,11 @@ import row from "./row"
 import type { Input, Plan as Output } from "./model"
 
 export default function (in: Input): Output {
-    const held: bool[][] = []
-    const text_held: bool[][] = []
-    const written: bool[][] = []
-    const read: bool[][] = []
-    const out_held: u32[][] = []
+    const held: bool[][] = Array.withCapacity(in.input_types.length)
+    const text_held: bool[][] = Array.withCapacity(in.input_types.length)
+    const written: bool[][] = Array.withCapacity(in.input_types.length)
+    const read: bool[][] = Array.withCapacity(in.input_types.length)
+    const out_held: u32[][] = Array.withCapacity(in.input_types.length)
 
     return loop({
         held,
@@ -29,11 +29,11 @@ export default function (in: Input): Output {
                 external: in.externals[state.index].is_not_null
             })
 
-            state.held = state.held.push(value.held).value
-            state.text_held = state.text_held.push(value.text_held).value
-            state.written = state.written.push(value.written).value
-            state.read = state.read.push(value.read).value
-            state.out_held = state.out_held.push(value.out_held).value
+            state.held = state.held.appendAssumeCapacity(value.held)
+            state.text_held = state.text_held.appendAssumeCapacity(value.text_held)
+            state.written = state.written.appendAssumeCapacity(value.written)
+            state.read = state.read.appendAssumeCapacity(value.read)
+            state.out_held = state.out_held.appendAssumeCapacity(value.out_held)
             state.index += 1
         },
         return: state => state.pick(

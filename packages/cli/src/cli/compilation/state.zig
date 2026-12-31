@@ -5,6 +5,7 @@ const Loaded = @import("../project.zig").Loaded;
 const Inputs = @import("watch_inputs").Inputs;
 const Libraries = @import("../library/inputs.zig");
 const sources = @import("../sources.zig");
+const std_bundle = @import("../std_bundle/root.zig");
 const toolchain = @import("toolchain_cache");
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const Dependencies = layouts.CompilationDependencies;
@@ -129,7 +130,43 @@ pub const State = struct {
     }
 };
 
+const profile = @import("../profile_cmd.zig");
+
+pub const Timing = struct {
+    pub const Phase = enum { load, analyze, emit, zig_build };
+    start: i96,
+    stats: ?layouts.SemanticCacheStats = null,
+    rx: bool = false,
+    ns: [4]i96 = @splat(0),
+    pub fn add(self: *Timing, phase: Phase, start: i96, end: i96) void {
+        self.ns[@intFromEnum(phase)] += end - start;
+    }
+    pub fn report(self: Timing, context: Context, analysis: []const u8, hits: u64, misses: u64) !void {
+        const total = profile.elapsedMs(self.start, profile.nowNs(context.io));
+        var phases: [4]profile.Phase = undefined;
+
+        for (&phases, self.ns, [_][]const u8{ "load", analysis, "emit", "zig_build" }) |*phase, ns, name| {
+            phase.* = .{ .name = name, .ms = profile.elapsedMs(0, ns) };
+        }
+
+        try profile.emitSelfProfile(context.allocator, context.stderr, "build", context.options.input, context.options.self_profile_json, total, hits, misses, &phases);
+    }
+};
+
 pub fn run(context: Context) !Status {
+    if (!context.options.self_profile and !context.options.self_profile_json) return runStages(context, null);
+
+    var timing = Timing{ .start = profile.nowNs(context.io) };
+    const status = try runStages(context, &timing);
+    const hits = if (timing.stats) |stats| stats.reused + stats.native_reused else 0;
+    const misses = if (timing.stats) |stats| stats.analyzed + stats.native_analyzed else 0;
+
+    if (!timing.rx) try timing.report(context, "analyze", hits, misses);
+
+    return status;
+}
+
+fn runStages(context: Context, timing: ?*Timing) !Status {
     var state: State = .{ .context = context };
     const emit = @import("emit.zig");
     const cache_digest = @import("cache_identity").digest();
@@ -156,6 +193,8 @@ pub fn run(context: Context) !Status {
     try cache_state.initialize();
 
     const result = while (true) {
+        const start = if (timing != null) profile.nowNs(context.io) else 0;
+
         const step = Entry.executeIn(allocator, request, context.io) catch |err| {
             if (request.stage != .Configuration) return err;
 
@@ -166,6 +205,13 @@ pub fn run(context: Context) !Status {
         if (step.statistics) |statistics| try context.stderr.writeAll(statistics);
 
         request.stage = step.status;
+
+        defer if (timing) |timer| timer.add(switch (step.status) {
+            .BuildModules => .zig_build,
+            .Analyze, .Verify => .analyze,
+            .EmitText, .EmitModules, .GenerationReport, .PublishText => .emit,
+            else => .load,
+        }, start, profile.nowNs(context.io));
 
         switch (step.status) {
             .ResolveEntry => request.input = try resolveEntry(&state, step.track_library orelse false),
@@ -204,6 +250,8 @@ pub fn run(context: Context) !Status {
 
                 request.cache_error = cache.error_name;
                 request.cache_stats = cache.stats;
+
+                if (timing) |timer| timer.stats = cache.stats;
             },
             .GenerationReport => request.generation_stats = try emit.finishCompilationGeneration(allocator, &state, settings.cache_stats),
             .ResolveToolchain => request.toolchain_error = try emit.resolveCompilationToolchain(&state),
@@ -225,6 +273,7 @@ pub fn run(context: Context) !Status {
         return reportOperationFailure(context, "configuration", err, false);
     };
 
+    if (timing) |timer| timer.rx = result.status == .RunRx;
     if (result.completed) |status| return status;
 
     return switch (result.status) {
@@ -258,8 +307,11 @@ fn resolveEntry(self: *State, track_library: bool) ![]const u8 {
 fn loadProject(self: *State) !Loaded {
     const context = &self.context;
     const options = &context.options;
+    var loaded = try @import("../project.zig").loadWithInputs(context.io, context.allocator, options.input, options.project, self.inputs());
 
-    return @import("../project.zig").loadWithInputs(context.io, context.allocator, options.input, options.project, self.inputs());
+    if (loaded.diagnostic == null) _ = try std_bundle.apply(context.io, context.allocator, &loaded.project, options.std_bundle, context.environment);
+
+    return loaded;
 }
 
 fn reportOperationFailure(context: Context, operation: []const u8, err: anyerror, flush: bool) !Status {
@@ -492,12 +544,14 @@ fn readDependencies(_: std.mem.Allocator, self: *State, source: []const u8, _: b
             }
         }
 
+        try std_bundle.ensureLoaded(context.io, &self.libraries.?, self.loaded.project, self.sources, &.{});
+
         self.loaded.project.compiled_libraries = self.libraries.?.libraries.items;
     }
 
     return .{
         .has_rx = detected.has_rx,
-        .has_compiled_libraries = !detected.has_rx and self.loaded.project.compiled_libraries.len != 0,
+        .has_compiled_libraries = !detected.has_rx and std_bundle.hasUserCompiled(self.loaded.project.compiled_libraries),
         .source_count = self.sources.len,
         .project_root = self.loaded.project.root_dir,
     };

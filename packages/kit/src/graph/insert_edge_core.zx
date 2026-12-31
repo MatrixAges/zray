@@ -1,0 +1,162 @@
+import { none_id } from "./model"
+
+import type { EdgeRecord, Graph } from "./model"
+
+export default function insertEdgeCore<K, N, E>(
+    mut g: Graph<K, N, E>,
+    spec: {
+        from_key: K,
+        to_key: K,
+        weight: f64,
+        attr: E,
+        directed: bool
+    }
+): u32 {
+    const from_opt = g.key_to_id.get(spec.from_key)
+
+    if (from_opt.is_null) {
+        return none_id
+    }
+
+    const to_opt = g.key_to_id.get(spec.to_key)
+
+    if (to_opt.is_null) {
+        return none_id
+    }
+
+    const u = from_opt
+    const v = to_opt
+
+    if (!g.allow_self_loops && u == v) {
+        return none_id
+    }
+
+    if (!g.allow_multi && hasMatchingEdge(g, { u, v, directed: spec.directed })) {
+        return none_id
+    }
+
+    const rec: EdgeRecord = {
+        from: u,
+        to: v,
+        weight: spec.weight,
+        directed: spec.directed,
+        active: true,
+        prev_out: none_id,
+        next_out: none_id,
+        prev_in: none_id,
+        next_in: none_id
+    }
+
+    const edge_id = allocateEdge(g, rec, spec.attr)
+
+    linkEdge(g, edge_id)
+
+    g.edge_count += 1
+
+    return edge_id
+}
+
+function hasMatchingEdge<K, N, E>(
+    g: Graph<K, N, E>,
+    query: { u: u32, v: u32, directed: bool }
+): bool {
+    const out_hit = loop({
+        cur: g.out_head[query.u],
+        found: false
+    }, {
+        while: s => !s.found && s.cur != none_id,
+        next: s => {
+            const e = g.edges[s.cur]
+            const match_edge = (
+                - e.active
+                - and e.directed == query.directed
+                - and e.to == query.v
+            )
+
+            if (match_edge) {
+                s.found = true
+            } else {
+                s.cur = e.next_out
+            }
+        },
+        return: s => s.found
+    })
+
+    if (out_hit || query.directed) {
+        return out_hit
+    }
+
+    return loop({
+        cur: g.in_head[query.u],
+        found: false
+    }, {
+        while: s => !s.found && s.cur != none_id,
+        next: s => {
+            const e = g.edges[s.cur]
+            const match_edge = (
+                - e.active
+                - and !e.directed
+                - and e.from == query.v
+            )
+
+            if (match_edge) {
+                s.found = true
+            } else {
+                s.cur = e.next_in
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function allocateEdge<K, N, E>(mut g: Graph<K, N, E>, rec: EdgeRecord, attr: E): u32 {
+    if (g.free_edges.is_not_empty) {
+        const [next_free, recycled] = g.free_edges.pop()
+
+        g.free_edges = next_free
+
+        if (recycled.is_not_null) {
+            g.edges[recycled] = rec
+            g.edge_attrs[recycled] = attr
+
+            return recycled
+        }
+    }
+
+    const [next_edges, id] = g.edges.append(rec)
+
+    g.edges = next_edges
+    g.edge_attrs = g.edge_attrs.push(attr).value
+
+    return id
+}
+
+function linkEdge<K, N, E>(mut g: Graph<K, N, E>, edge_id: u32): void {
+    const u = g.edges[edge_id].from
+    const v = g.edges[edge_id].to
+    const old_out_tail = g.out_tail[u]
+
+    g.edges[edge_id].prev_out = old_out_tail
+    g.edges[edge_id].next_out = none_id
+
+    if (old_out_tail == none_id) {
+        g.out_head[u] = edge_id
+    } else {
+        g.edges[old_out_tail].next_out = edge_id
+    }
+
+    g.out_tail[u] = edge_id
+
+    const old_in_tail = g.in_tail[v]
+
+    g.edges[edge_id].prev_in = old_in_tail
+    g.edges[edge_id].next_in = none_id
+
+    if (old_in_tail == none_id) {
+        g.in_head[v] = edge_id
+    } else {
+        g.edges[old_in_tail].next_in = edge_id
+    }
+
+    g.in_tail[v] = edge_id
+}

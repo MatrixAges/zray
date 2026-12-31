@@ -17,7 +17,7 @@ export const GROUPS: Array<{
     title: string
     sub: string
 }> = [
-    { field: 'to_zig', title: '编译到 .zig', sub: '冒烟 = smoke_stage1，红线 12s / 1200MB' },
+    { field: 'to_zig', title: '编译到 .zig', sub: '冒烟 = smoke_stage1，12s 红线 + RSS 历史曲线（稳态 ~330MB）' },
     { field: 'user_bin', title: '编译用户程序', sub: 'zxc build calc.zx → 可执行文件' },
     { field: 'boot_bin', title: '编译器自举', sub: '源码 → bin/zxc-bootstrap' },
     { field: 'bins', title: '产物体积', sub: '红线 13MB' }

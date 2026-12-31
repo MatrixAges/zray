@@ -6,11 +6,7 @@ import stale from "../stale"
 
 import type { Index } from "core/bytes/index"
 
-export type Input = {
-    files: string[],
-    index: Index,
-    preserve_fingerprint: bool
-}
+export type Input = { files: string[], index: Index, preserve_fingerprint: bool }
 
 export type Output = string[]
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
     const fingerprint = stamp_name.bytes
     const paths: string[] = []
 
-    return loop({
-        index: 0,
-        paths
-    }, {
+    return loop({ index: 0, paths }, {
         while: state => state.index < in.files.length,
         next: state => {
             const path = in.files[state.index]

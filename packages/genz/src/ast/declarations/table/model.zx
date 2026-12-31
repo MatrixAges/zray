@@ -1,6 +1,6 @@
 import type { DeclarationsKind } from "@/printer/model"
 import type { Columns as Functions } from "../function"
-import type { Columns as Constants, Constant } from "../model"
+import type { Constant } from "../model"
 
 export type Table = {
     tags: DeclarationsKind[],
@@ -9,6 +9,10 @@ export type Table = {
     constant_type_expr: u32?[],
     constant_value: u32[],
     constant_exported: bool[],
+    variable_name: u8[][],
+    variable_type_expr: u32?[],
+    variable_value: u32[],
+    variable_exported: bool[],
     function_name: u8[][],
     function_parameters_start: u32[],
     function_parameters_len: u32[],
@@ -22,30 +26,10 @@ export type Table = {
     function_calling_convention: u32?[]
 }
 
-export type Result = {
-    state: Table,
-    valid: bool
-}
+export type Result = { state: Table, valid: bool }
 
-export type ConstantInput = {
-    state: Table,
-    value: Constant
-}
+export type ConstantInput = { state: Table, value: Constant }
 
-export type ConstantBatch = {
-    state: Table,
-    source: Constants.Omit("tags"),
-    borrow_text: bool
-}
+export type Replacement = { state: Table, value: Constant, index: u64 }
 
-export type Replacement = {
-    state: Table,
-    value: Constant,
-    index: u64
-}
-
-export type FunctionInput = {
-    state: Table,
-    value: Functions,
-    parameter_base: u32
-}
+export type FunctionInput = { state: Table, value: Functions, parameter_base: u32 }

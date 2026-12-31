@@ -1,5 +1,5 @@
 import { address, optionalUnwrap as unwrap, path } from "@/ast/context"
-import { binding, evaluate } from "@/ast/statements/builder"
+import { binding, evaluate } from "@ast/statements/builder"
 
 import { invoke } from "../tree"
 import { request_name, current_name, prepare_name, failure_code } from "./const"
@@ -9,13 +9,7 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const prepare = invoke({
-        state: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-            },
-            extra: in.tree.extra
-        },
+        state: { ...in.tree, ast: { ...in.tree.ast }, extra: in.tree.extra },
         path: [prepare_name],
         arguments: [],
         fallible: false

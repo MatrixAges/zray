@@ -1,0 +1,180 @@
+import { precode_order } from "../tables.const"
+import refillSlow from "./bitreader"
+
+export type Input = {
+    src: u8[],
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64,
+    num_precode: u64,
+    pre_lens: u8[],
+    cl_counts: u32[],
+    cl_next: u32[],
+    cl_tbl: u16[]
+}
+
+export type Output = {
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64,
+    cl_mask: u64,
+    pre_lens: u8[],
+    cl_counts: u32[],
+    cl_next: u32[],
+    cl_tbl: u16[]
+}
+
+export default function buildPrecodeTable(in: Input): Output {
+    const { src, num_precode } = in
+
+    const sizes_ok = (
+        - in.pre_lens.length >= 32
+        - and in.cl_counts.length >= 8
+        - and in.cl_next.length >= 8
+        - and in.cl_tbl.length >= 128
+    )
+
+    if (!sizes_ok || num_precode > 19) {
+        throw error.InvalidDynamicBlockHeader
+    }
+
+    const reset = loop({ i: 0, pre_lens: in.pre_lens, cl_counts: in.cl_counts }, {
+        while: s => s.i < 19,
+        next: s => {
+            s.pre_lens[s.i] = 0
+
+            if (s.i < 8) {
+                s.cl_counts[s.i] = 0
+            }
+
+            s.i += 1
+        }
+    })
+
+    const pre = loop({
+        idx: 0,
+        in_pos: in.in_pos,
+        bitbuf: in.bitbuf,
+        bitsleft: in.bitsleft,
+        pre_lens: reset.pre_lens,
+        cl_counts: reset.cl_counts
+    }, {
+        while: s => s.idx < num_precode,
+        next: s => {
+            if (s.bitsleft < 3) {
+                const br = refillSlow({
+                    src,
+                    in_pos: s.in_pos,
+                    bitbuf: s.bitbuf,
+                    bitsleft: s.bitsleft
+                })
+
+                s.in_pos = br.in_pos
+                s.bitbuf = br.bitbuf
+                s.bitsleft = br.bitsleft
+
+                if (s.bitsleft < 3) {
+                    throw error.TruncatedInput
+                }
+            }
+
+            const cw = s.bitbuf & 7
+            const sym = precode_order[s.idx]
+
+            s.pre_lens[sym & 31] = cw.trunc_u8
+            s.cl_counts[cw & 7] += 1
+            s.bitbuf = s.bitbuf >> 3
+            s.bitsleft -= 3
+            s.idx += 1
+        }
+    })
+
+    const kraft = loop({
+        len: 1,
+        left: 1,
+        code_acc: 0,
+        max_cl: 1,
+        next: in.cl_next
+    }, {
+        while: s => s.len < 8,
+        next: s => {
+            const c = pre.cl_counts[s.len]
+            const doubled = s.left << 1
+
+            if (c > doubled) {
+                throw error.OversubscribedHuffmanTree
+            }
+
+            if (c.is_not_zero) {
+                s.max_cl = s.len
+            }
+
+            s.next[s.len] = s.code_acc.trunc_u32
+            s.left = doubled - c
+            s.code_acc = (s.code_acc + c) << 1
+            s.len += 1
+        }
+    })
+
+    if (kraft.left.is_not_zero) {
+        throw error.IncompleteHuffmanTree
+    }
+
+    const cl_size: u64 = 1 << (kraft.max_cl & 7)
+
+    if (cl_size > 128) {
+        throw error.InvalidDynamicBlockHeader
+    }
+
+    const cl_mask = (cl_size - 1) & 127
+
+    const cl_res = loop({ sym: 0, next: kraft.next, tbl: in.cl_tbl }, {
+        while: s => s.sym < 19,
+        next: s => {
+            const cw: u64 = pre.pre_lens[s.sym]
+
+            if (cw.is_not_zero) {
+                const c = s.next[cw & 7]
+
+                s.next[cw & 7] = c + 1
+
+                const ex = runExtra(s.sym)
+                const tb = cw + ex
+                const entry = (tb | (cw << 4) | (ex << 7) | (s.sym << 10)).trunc_u16
+                const start_at: u64 = c.bit_reverse >> ((32 - cw) & 31)
+                const stride: u64 = 1 << (cw & 7)
+
+                s.tbl = loop({ at: start_at, tbl: s.tbl }, {
+                    while: f => f.at < cl_size,
+                    next: f => {
+                        f.tbl[f.at] = entry
+                        f.at += stride
+                    },
+                    return: f => f.tbl
+                })
+            }
+
+            s.sym += 1
+        }
+    })
+
+    return {
+        in_pos: pre.in_pos,
+        bitbuf: pre.bitbuf,
+        bitsleft: pre.bitsleft,
+        cl_mask,
+        pre_lens: pre.pre_lens,
+        cl_counts: pre.cl_counts,
+        cl_next: cl_res.next,
+        cl_tbl: cl_res.tbl
+    }
+}
+
+function runExtra(sym: u64): u64 {
+    return match sym {
+        16 => 2,
+        17 => 3,
+        18 => 7,
+        _ => 0
+    }
+}

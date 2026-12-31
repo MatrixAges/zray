@@ -48,11 +48,7 @@ export default function (in: Input): Output {
                 _ => native_members[row - forwarded.count].name
             }
 
-            const inserted = claim({
-                index: state.index,
-                key: name.bytes,
-                value: 0
-            })
+            const inserted = claim({ index: state.index, key: name.bytes, value: 0 })
 
             if (inserted.previous.is_not_null) {
                 state.duplicate = duplicateMessage(name)

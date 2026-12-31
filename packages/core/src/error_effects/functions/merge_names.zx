@@ -1,9 +1,6 @@
 import add from "../add"
 
-export type Input = {
-    names: string[],
-    added: string[]
-}
+export type Input = { names: string[], added: string[] }
 
 export type Output = string[]
 
@@ -12,11 +9,7 @@ export default function (in: Input): Output {
         return in.names
     }
 
-    return loop({
-        names: in.names,
-        added: in.added,
-        index: 0
-    }, {
+    return loop({ names: in.names, added: in.added, index: 0 }, {
         while: current => current.index < current.added.length,
         next: current => {
             current.names = add({

@@ -1,14 +1,15 @@
+import type { ExpressionExtensions, FieldRows } from "ast_rows"
 import type { State as Context, Input as Bases, Variables } from "@/ast/context"
 import type {
     FunctionColumns as Functions,
     ModelColumns as Constants
 } from "@/ast/declarations"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
-import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Statements } from "@/ast/statements"
+import type { Columns as Forms } from "@ast/expressions/forms/model"
+import type { EmitState } from "@lower_state/emit"
 
-export type Input = {
-    writer: AstWriter,
+export type Source = {
     mapping: u32[],
     readable: bool[],
     store_count: u64,
@@ -16,6 +17,8 @@ export type Input = {
     bases: Bases,
     declaration_base: u32
 }
+
+export type Input = Source & { emit: EmitState }
 
 export type Extra = ExpressionExtensions.Pick(
     "optional_type",
@@ -29,7 +32,8 @@ export type Extra = ExpressionExtensions.Pick(
 )
 
 export type State = {
-    source: Input,
+    source: Source,
+    symbol_names: u8[][],
     context: Context,
     extra: Extra,
     fields: FieldRows,
@@ -44,15 +48,9 @@ export type Readable = {
     values: u32[]
 }
 
-export type Patched = {
-    readable: Readable,
-    patch: u32
-}
+export type Patched = { readable: Readable, patch: u32 }
 
-export type Node = {
-    state: State,
-    id: u32
-}
+export type Node = { state: State, id: u32 }
 
 export type Output = {
     expressions: Expressions,
@@ -67,5 +65,3 @@ export type Output = {
     serial: u64,
     valid: bool
 }
-
-import type { AstWriter, ExpressionExtensions, FieldRows } from "ast_rows"

@@ -7,10 +7,7 @@ export type Input = [Scan, (LabelView?)[]]
 export default function (in: Input): Output {
     const [initial, labels] = in
 
-    return loop({
-        scan: initial,
-        row: 0
-    }, {
+    return loop({ scan: initial, row: 0 }, {
         while: state => state.scan.failure.index.is_null && state.row < labels.length,
         next: state => {
             state.scan = scanStep([

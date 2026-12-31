@@ -1,11 +1,11 @@
-import { Operator } from "@/zx/frontend/parser/expressions/prepare"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { Operator } from "@frontend/parser/expressions/prepare"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import exprRef from "./expr_ref"
 import intern from "./intern"
 import pushU32s from "./push_u32s"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { AstBuf } from "./model"
 
 export type Input = {
@@ -16,10 +16,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
@@ -37,9 +34,12 @@ export default function (in: Input): Output {
 
     const fn_node = {
         condition_list: false,
+        expression_list: false,
         condition_terms: 0,
+        parenthesized: false,
         kind: ExprKind.Field,
         span: in.span,
+        outer_span: { start: 0, end: 0 },
         depth: 0,
         name: m.span,
         flag: false,
@@ -77,9 +77,12 @@ export default function (in: Input): Output {
 
     const call_node = {
         condition_list: false,
+        expression_list: false,
         condition_terms: 0,
+        parenthesized: false,
         kind: ExprKind.Call,
         span: in.span,
+        outer_span: { start: 0, end: 0 },
         depth: 0,
         name: { start: 0, end: 0 },
         flag: false,

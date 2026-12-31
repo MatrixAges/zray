@@ -5,10 +5,7 @@ import key from "./key"
 
 import type { Expressions } from "./model"
 
-export type Input = {
-    expressions: Expressions,
-    slots: u64[]
-}
+export type Input = { expressions: Expressions, slots: u64[] }
 
 export type Output = u64[]
 
@@ -20,18 +17,13 @@ export default function (in: Input): Output {
 
     const empty: u64[] = []
 
-    const initialized = loop({
-        slots: empty
-    }, {
+    const initialized = loop({ slots: empty }, {
         while: state => state.slots.length < capacity,
         next: state => { state.slots = state.slots.push(0).value },
         return: state => state.slots
     })
 
-    return loop({
-        slots: initialized,
-        index: 0
-    }, {
+    return loop({ slots: initialized, index: 0 }, {
         while: state => state.index < in.slots.length,
         next: state => {
             const stored = in.slots[state.index]
@@ -43,9 +35,7 @@ export default function (in: Input): Output {
                 })
                 const slots = state.slots
 
-                const position = loop({
-                    position: integers.hash(value.value) % capacity
-                }, {
+                const position = loop({ position: integers.hash(value.value) % capacity }, {
                     while: state => slots[state.position].is_not_zero,
                     next: state => { state.position = (state.position + 1) % capacity },
                     return: state => state.position

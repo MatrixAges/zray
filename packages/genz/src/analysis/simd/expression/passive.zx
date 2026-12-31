@@ -10,20 +10,13 @@ export type Output = bool
 export default function (in: Input): Output {
     const roots = [in.subject]
 
-    return loop({
-        source: in,
-        roots,
-        valid: true
-    }, {
+    return loop({ source: in, roots, valid: true }, {
         while: current => current.valid && current.roots.is_not_empty,
         next: current => {
             const subject = current.roots[current.roots.length - 1]
             current.roots = current.roots.pop().value
 
-            const id = resolve({
-                ...current.source,
-                subject
-            })
+            const id = resolve({ ...current.source, subject })
 
             const expressions = current.source.expressions
             const index: u64 = id
@@ -38,11 +31,7 @@ export default function (in: Input): Output {
                 const count: u64 = expressions.rhs[index]
 
                 current.roots = current.roots.concat(
-                    borrowU32Range(
-                        expressions.extra,
-                        first,
-                        count
-                    )
+                    borrowU32Range(expressions.extra, first, count)
                 ).value
             } else {
                 current.valid = match tag {

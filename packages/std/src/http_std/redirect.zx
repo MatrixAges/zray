@@ -67,11 +67,7 @@ export default function executeWithRedirects(in: Input): Output {
         while: s => !s.done,
         next: s => {
             const now_ns: u64 = has_budget ? sysIo.monotonicNs() : zero_u64
-            const hop_timeout = computeHopTimeout(
-                in.timeout_ms,
-                started_ns,
-                now_ns
-            )
+            const hop_timeout = computeHopTimeout(in.timeout_ms, started_ns, now_ns)
 
             const resp = sysHttp.request({
                 url: s.url,
@@ -122,11 +118,7 @@ function isRedirectStatus(status: u16): bool {
     )
 }
 
-function computeHopTimeout(
-    budget: u64?,
-    started_ns: u64,
-    now_ns: u64
-): u64? {
+function computeHopTimeout(budget: u64?, started_ns: u64, now_ns: u64): u64? {
     if (budget.is_null) {
         return null
     }

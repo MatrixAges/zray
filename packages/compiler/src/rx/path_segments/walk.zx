@@ -48,10 +48,7 @@ export default function (in: Input): Output {
     if (in.collect && spelling.is_not_null) {
         const ordered_text: string[] = []
 
-        const ordered = loop({
-            index: done.text_parts.length,
-            items: ordered_text
-        }, {
+        const ordered = loop({ index: done.text_parts.length, items: ordered_text }, {
             while: state => state.index.is_not_zero,
             next: state => {
                 state.index -= 1
@@ -62,27 +59,16 @@ export default function (in: Input): Output {
 
         const result = strings.join("", ordered)
 
-        return {
-            ...done,
-            text: result.bytes,
-            spelling: result
-        }
+        return { ...done, text: result.bytes, spelling: result }
     }
 
     if (!in.collect || done.parts.is_empty) {
-        return {
-            ...done,
-            text: [],
-            spelling: null
-        }
+        return { ...done, text: [], spelling: null }
     }
 
     const forward: u8[][] = []
 
-    const ordered = loop({
-        index: done.parts.length,
-        items: forward
-    }, {
+    const ordered = loop({ index: done.parts.length, items: forward }, {
         while: state => state.index.is_not_zero,
         next: state => {
             state.index -= 1
@@ -91,9 +77,5 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return {
-        ...done,
-        text: bytes.join([], ordered),
-        spelling: null
-    }
+    return { ...done, text: bytes.join([], ordered), spelling: null }
 }

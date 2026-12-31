@@ -21,13 +21,9 @@
     <If on={$in.plan.argument == Call.CallArgument.Borrow}>
         <Return
             value={{
-                plan: $in.plan,
-                work: {
-                    borrow: {
-                        mode: Borrow.Mode.Auto,
-                        id: $in.plan.operand
-                    }
-                }
+                emit: $in.plan.emit,
+                plan: $in.plan.omit("emit"),
+                work: { borrow: { mode: Borrow.Mode.Auto, id: $in.plan.operand } }
             }}
         />
     </If>
@@ -35,7 +31,8 @@
     <If on={$in.plan.inline_object}>
         <Return
             value={{
-                plan: $in.plan,
+                emit: $in.plan.emit,
+                plan: $in.plan.omit("emit"),
                 work: {
                     expression: {
                         id: $in.plan.operand,
@@ -50,14 +47,17 @@
 
     <Return
         value={{
-            plan: $in.plan,
+            emit: $in.plan.emit,
+            plan: $in.plan.omit("emit"),
             work: {
                 expression: {
                     id: $in.plan.operand,
                     layout: false,
                     object:
-                        $in.plan.tuple.is_null &&
-                        $in.plan.argument == Call.CallArgument.Stack,
+                        (
+                            - $in.plan.tuple.is_null
+                            - and $in.plan.argument == Call.CallArgument.Stack
+                        ),
                     tuple: $in.plan.tuple.is_not_null,
                     allow_pointer: $in.plan.already_pointer
                 }

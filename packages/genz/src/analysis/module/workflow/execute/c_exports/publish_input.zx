@@ -15,10 +15,7 @@ export default function (in: Input): Output {
             ownership: AstPayloadOwnership.Owned,
             details: match {
                 in.catch_extra.is_not_null => {
-                    extensions: {
-                        ...empty_ext,
-                        ...in.catch_extra
-                    }
+                    extensions: { ...empty_ext, ...in.catch_extra }
                 },
                 _ => null
             }
@@ -28,12 +25,7 @@ export default function (in: Input): Output {
             variables: in.variables,
             ownership: AstPayloadOwnership.Owned
         },
-        declaration: {
-            functions: in.declarations
-        },
-        module_span: {
-            span: in.span,
-            uses_allocator: null
-        }
+        declaration: { functions: in.declarations },
+        module_span: { span: in.span, uses_allocator: null }
     }
 }

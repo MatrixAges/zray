@@ -17,10 +17,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const empty_out: Output = {
-        valid: false,
-        private: false
-    }
+    const empty_out: Output = { valid: false, private: false }
 
     if (in.length < 2) {
         return empty_out
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
 
     const pkg_head: string[] = ["pkg"]
 
-    const parsed = parse({
-        spec: buildCliSpec(0),
-        argv: pkg_head.concat(in).value
-    })
+    const parsed = parse({ spec: buildCliSpec(0), argv: pkg_head.concat(in).value })
 
     return match parsed {
         ParseResult.Matched(ok) => matchedInit(ok),
@@ -50,32 +44,17 @@ export default function (in: Input): Output {
 }
 
 function matchedInit(ok: ParseSuccess): Output {
-    const name = getString({
-        success: ok,
-        name: "name"
-    })
+    const name = getString({ success: ok, name: "name" })
 
     if (ok.command_id != cmd_pkg_init || name.is_null) {
-        return {
-            valid: false,
-            private: false
-        }
+        return { valid: false, private: false }
     }
 
     return {
         valid: true,
-        private: getBool({
-            success: ok,
-            name: "private"
-        }),
+        private: getBool({ success: ok, name: "private" }),
         name,
-        version: getString({
-            success: ok,
-            name: "version"
-        }),
-        entry: getString({
-            success: ok,
-            name: "entry"
-        })
+        version: getString({ success: ok, name: "version" }),
+        entry: getString({ success: ok, name: "entry" })
     }
 }

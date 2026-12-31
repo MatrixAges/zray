@@ -2,12 +2,12 @@ import readByte from "core/column_view/byte"
 import key from "core/native_module_table/key"
 import memory from "memory"
 
-import { Status } from "@/zx/analysis/semantic/extracting/planning"
+import { Status } from "@zx_analysis/semantic/extracting/planning"
 
 import includeNative from "./native_include"
 
 import type { Modules } from "core/native_module_table/model"
-import type { Request, State } from "@/zx/analysis/semantic/extracting/planning"
+import type { Request, State } from "@zx_analysis/semantic/extracting/planning"
 import type { Dependencies, NativePlan } from "./model"
 
 export type Input = {
@@ -18,39 +18,29 @@ export type Input = {
     dependencies: Dependencies
 }
 
-export type Output = {
-    state: State,
-    natives: NativePlan
-}
+export type Output = { state: State, natives: NativePlan }
 
 export default function (in: Input): Output {
     const { request, modules, dependencies } = in
 
-    const result = loop({
-        plan: in.state,
-        natives: in.natives,
-        index: 0
-    }, {
+    const result = loop({ plan: in.state, natives: in.natives, index: 0 }, {
         while: current =>
-            current.plan.status == Status.Ready &&
-            current.index < dependencies.count,
+            (
+                - current.plan.status == Status.Ready
+                - and current.index < dependencies.count
+            ),
         next: current => {
             const row = current.index
-            const target = readByte({
-                column: dependencies.target_kind,
-                row
-            })
+            const target = readByte({ column: dependencies.target_kind, row })
 
             if (target == dependencies.native_kind) {
                 const identity =
                     memory.readTextColumn(dependencies.identity, row, true)
-                const name =
-                    identity ??
-                    (memory.readTextColumn(
-                        dependencies.specifier,
-                        row,
-                        false
-                    ).or_empty)
+                const specifier = dependencies.specifier
+                const name = (
+                    - identity
+                    - coalesce memory.readTextColumn(specifier, row, false).or_empty
+                )
 
                 const matched = loop({
                     plan: current.plan,
@@ -59,13 +49,12 @@ export default function (in: Input): Output {
                     found: false
                 }, {
                     while: registry =>
-                        registry.plan.status == Status.Ready &&
-                        registry.index < modules.specifiers.length,
+                        (
+                            - registry.plan.status == Status.Ready
+                            - and registry.index < modules.specifiers.length
+                        ),
                     next: registry => {
-                        if (key({
-                            modules,
-                            index: registry.index
-                        }) == name) {
+                        if (key({ modules, index: registry.index }) == name) {
                             const included = includeNative({
                                 request,
                                 state: registry.plan,
@@ -95,8 +84,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.plan,
-        natives: result.natives
-    }
+    return { state: result.plan, natives: result.natives }
 }

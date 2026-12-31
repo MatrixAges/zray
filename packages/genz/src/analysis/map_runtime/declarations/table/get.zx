@@ -1,148 +1,62 @@
-import { call, field, identifier, result, subscript } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { branch, identifier, result } from "@/ast/emit"
 import { ExpressionsKind } from "@/printer/model"
+import { addFn, methodCall, wrapper } from "@runtime_ast/mut"
 
-import { addFn, branchStmt, stmtPos, wrapper } from "../ast"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-import type { State } from "../model"
+export default function get(mut s: RuntimeState, symbols: Symbols): void {
+    const opt_v = wrapper(s, ExpressionsKind.OptionalType, symbols.v)
 
-export type Input = State
+    const key_id = identifier(s.context, "key")
+    const slot_id = identifier(s.context, "slot")
 
-export type Output = State
+    const entry_val = methodCall(
+        s.context,
+        symbols.self_id,
+        "valAt",
+        [slot_id]
+    )
 
-export default function (in: Input): Output {
-    const opt_v = wrapper({
-        state: in,
-        kind: ExpressionsKind.OptionalType,
-        value: in.symbols.v
-    })
+    const find_call = methodCall(
+        s.context,
+        symbols.self_id,
+        "findEntry",
+        [key_id]
+    )
 
-    const key_id = identifier({
-        state: opt_v.state.context,
-        name: "key"
-    })
+    const hit_start = stmtPos(s)
 
-    const b_id = identifier({
-        state: key_id.state,
-        name: "b"
-    })
+    result(s.context, entry_val)
 
-    const find_fn = field({
-        state: b_id.state,
-        target: opt_v.state.symbols.self_id,
-        name: "findBucket"
-    })
+    const hit_count = stmtPos(s) - hit_start
 
-    const hash_fn = identifier({
-        state: find_fn.state,
-        name: "hashKey"
-    })
+    const body_start = stmtPos(s)
 
-    const hash_call = call({
-        state: hash_fn.state,
-        callee: hash_fn.id,
-        arguments: [key_id.id],
-        fallible: false
-    })
-
-    const find_call = call({
-        state: hash_call.state,
-        callee: find_fn.id,
-        arguments: [
-            key_id.id,
-            hash_call.id
-        ],
-        fallible: false
-    })
-
-    const slots_fld = field({
-        state: find_call.state,
-        target: opt_v.state.symbols.self_id,
-        name: "slots"
-    })
-
-    const slot_val = subscript({
-        state: slots_fld.state,
-        target: slots_fld.id,
-        index: b_id.id
-    })
-
-    const entries_fld = field({
-        state: slot_val.state,
-        target: opt_v.state.symbols.self_id,
-        name: "entries"
-    })
-
-    const entry_at = subscript({
-        state: entries_fld.state,
-        target: entries_fld.id,
-        index: slot_val.id
-    })
-
-    const entry_val = field({
-        state: entry_at.state,
-        target: entry_at.id,
-        name: "val"
-    })
-
-    const s_pre = {
-        ...opt_v.state,
-        context: entry_val.state,
-        valid: opt_v.state.valid && entry_val.state.valid
-    }
-
-    const hit_start = stmtPos(s_pre)
-
-    const hit_ctx = result({
-        state: s_pre.context,
-        value: entry_val.id
-    })
-
-    const s_hit = {
-        ...s_pre,
-        context: hit_ctx,
-        valid: s_pre.valid && hit_ctx.valid
-    }
-
-    const hit_count = stmtPos(s_hit) - hit_start
-    const body_start = stmtPos(s_hit)
-
-    const s_br = branchStmt({
-        state: s_hit,
-        condition: find_call.id,
+    branch(s.context, {
+        condition: find_call,
         yes_start: hit_start,
         yes_count: hit_count,
         no_start: 0,
         no_count: 0,
-        capture: "b"
+        capture: "slot"
     })
 
-    const ret_null = result({
-        state: s_br.context,
-        value: s_br.symbols.null_val
-    })
+    result(s.context, symbols.null_val)
 
-    const s_body = {
-        ...s_br,
-        context: ret_null,
-        valid: s_br.valid && ret_null.valid
-    }
+    const body_count = stmtPos(s) - body_start
 
-    return addFn({
-        state: s_body,
+    addFn(s, {
         name: "get",
         params: [
-            {
-                name: "self",
-                value: in.symbols.this_type
-            },
-            {
-                name: "key",
-                value: in.symbols.k
-            }
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k }
         ],
-        return_type: opt_v.id,
+        return_type: opt_v,
         body_start,
-        body_count: stmtPos(s_body) - body_start,
+        body_count,
+        inlined: true,
         exported: true
     })
 }

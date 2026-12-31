@@ -52,31 +52,45 @@ function expectedValue(kind: string, input: Input) {
     }
 }
 
-for (const kind of ['value', 'index', 'all']) {
-    const field = kind === 'value' ? 'threshold' : kind === 'index' ? 'limit' : null
-    const type = kind === 'value' ? 'i64' : 'u64'
+function observerSource(kind: string, field: string | null): string {
+    const rows = kind === 'rows'
+    const item_type = rows ? 'i64[]' : 'i64'
+    const value = rows ? 'item[0]' : 'item'
+    const type = field === 'threshold' ? 'i64' : 'u64'
     const extra = field ? `, ${field}: ${type}` : ''
     const initial = field ? `, ${field}: in.${field}` : ''
     const retained = field ? `, ${field}: state.${field}` : ''
     const predicate =
-        kind === 'value' ? 'item > state.threshold' : kind === 'index' ? 'state.calls <= state.limit' : 'true'
-    const path = `${base}/${kind}/cases`
+        field === 'threshold' ? `${value} > state.threshold` : field === 'limit' ? 'state.calls <= state.limit' : 'true'
 
-    writeOutput(
-        `tests/${path}.zx`,
-        zxSource(`export type Input = { items: i64[]${extra} }
+    return zxSource(`export type Input = { items: ${item_type}[]${extra} }
 
 export type Output = { result: bool, calls: u64, visited: i64[]${extra} }
 
 export default function (in: Input): Output {
     const initial: Output = { result: true, calls: 0, visited: []${initial} }
 
-    return in.items.reduce((state, item) => state.result ? {
-        result: ${predicate}, calls: state.calls + 1, visited: state.visited.push(item)[0]${retained}
-    } : state, initial)[1]
+    return in.items.reduce((state, item) => next(state, item), initial).part
+}
+
+function next(state: Output, item: ${item_type}): Output {
+    if (!state.result) {
+        return state
+    }
+
+    return {
+        result: ${predicate}, calls: state.calls + 1, visited: state.visited.push(${value}).value${retained}
+    }
 }
 `)
-    )
+}
+
+for (const kind of ['value', 'index', 'all']) {
+    const field = kind === 'value' ? 'threshold' : kind === 'index' ? 'limit' : null
+    const path = `${base}/${kind}/cases`
+
+    writeOutput(`tests/${path}.zx`, observerSource(kind, field))
+
     const limits = kind === 'value' ? [-1, 0, 10, 11, 65535] : kind === 'index' ? [0, 1, 5, 9, 17] : [0]
     const rows = [
         ...samples.filter(sample => sample.kind === kind).map(sample => ({ name: sample.name, input: sample.input })),
@@ -98,22 +112,7 @@ export default function (in: Input): Output {
     )
 }
 
-writeOutput(
-    `tests/${base}/rows/cases.zx`,
-    zxSource(`export type Input = { items: i64[][], threshold: i64 }
-
-export type Output = { result: bool, calls: u64, visited: i64[], threshold: i64 }
-
-export default function (in: Input): Output {
-    const initial: Output = { result: true, calls: 0, visited: [], threshold: in.threshold }
-
-    return in.items.reduce((state, item) => state.result ? {
-        result: item[0] > state.threshold, calls: state.calls + 1,
-        visited: state.visited.push(item[0])[0], threshold: state.threshold
-    } : state, initial)[1]
-}
-`)
-)
+writeOutput(`tests/${base}/rows/cases.zx`, observerSource('rows', 'threshold'))
 
 const rows = [
     { name: 'empty', items: [], visited: [], result: true },

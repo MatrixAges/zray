@@ -1,7 +1,36 @@
-import type { State, FieldSpec } from "../map_runtime/declarations/model"
+import type { FieldSpec, Input as Origin } from "../runtime_ast"
 
-export type Symbols = {
-    rows: State,
+export type VectorNeeds = {
+    any: bool,
+    splat: bool,
+    load16: bool,
+    unary: bool,
+    binary: bool,
+    compare: bool,
+    eql: bool,
+    select: bool,
+    reduce: bool,
+    get: bool
+}
+
+export type Input = Origin & { needs: VectorNeeds }
+
+export type Base = {
+    needs: VectorNeeds,
+    v: u32,
+    u8_prim: u32,
+    u64_prim: u32,
+    usize_prim: u32,
+    bool_prim: u32,
+    type_prim: u32,
+    anytype_prim: u32,
+    zero: u32,
+    one: u32,
+    yes: u32,
+    no: u32
+}
+
+export type Symbols = Base & {
     llvm: u32,
     n: u32,
     t: u32,
@@ -12,8 +41,8 @@ export type Symbols = {
     left: u32,
     right: u32,
     cond: u32,
-    yes: u32,
-    no: u32,
+    yes_arg: u32,
+    no_arg: u32,
     item: u32,
     lhs: u32,
     rhs: u32,

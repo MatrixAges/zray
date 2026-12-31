@@ -2,9 +2,7 @@ import includes from "./includes"
 
 import type { Depths, Selection } from "./model"
 
-export type Input = Depths.Pick("values", "maximum") & {
-    selection: Selection
-}
+export type Input = Depths.Pick("values", "maximum") & { selection: Selection }
 
 export type Output = u64[]
 
@@ -12,11 +10,7 @@ export default function (in: Input): Output {
     const empty: u64[] = []
     const maximum: u64 = in.maximum
 
-    const initial = loop({
-        values: empty,
-        index: 0,
-        maximum
-    }, {
+    const initial = loop({ values: empty, index: 0, maximum }, {
         while: current => current.index <= current.maximum,
         next: current => {
             current.values = current.values.push(0).value
@@ -26,17 +20,10 @@ export default function (in: Input): Output {
 
     const selection = in.selection
 
-    return loop({
-        depths: in.values,
-        counts: initial.values,
-        index: 0
-    }, {
+    return loop({ depths: in.values, counts: initial.values, index: 0 }, {
         while: current => current.index < current.depths.length,
         next: current => {
-            if (includes({
-                ...selection,
-                index: current.index
-            })) {
+            if (includes({ ...selection, index: current.index })) {
                 const depth: u64 = current.depths[current.index]
 
                 current.counts[depth] += 1

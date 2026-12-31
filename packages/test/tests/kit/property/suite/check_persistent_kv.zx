@@ -1,0 +1,261 @@
+import {
+    canRedo,
+    canUndo,
+    clearHistory,
+    commit,
+    createHistory,
+    jumpTo,
+    redo,
+    timelineLength,
+    undo
+} from "kit/history"
+import {
+    beginBatch as mapBeginBatch,
+    commitBatch as mapCommitBatch,
+    createPool as createMapPool,
+    deleteKey as mapDeleteKey,
+    deleteMut as mapDeleteMut,
+    get as mapGet,
+    has as mapHas,
+    releaseSnap as mapReleaseSnap,
+    set as mapSet,
+    setMut as mapSetMut
+} from "kit/persistent_map"
+
+import { drawU8 } from "../src/verify"
+
+import type { History } from "kit/history"
+import type { HamtPool, MapSnap } from "kit/persistent_map"
+import type { Tape } from "../src/verify"
+
+export default function checkPersistentKv(tape: Tape, compact: bool): u64 {
+    const steps: u64 = compact ? 6 : 20
+    const map_ok = checkMapHistory(tape, steps)
+    const b32: u64 = map_ok ? 0x1_0000_0000 : 0
+    const b36: u64 = map_ok ? 0x10_0000_0000 : 0
+
+    return b32 | b36
+}
+
+function checkMapHistory(tape: Tape, steps: u64): bool {
+    const max_h: u32 = 5
+    const uni: u64 = 12
+    const no_val: u64? = null
+    const empty_ref: u64?[] = Array.filled(uni, no_val)
+    const pool0: HamtPool<u64, u64> = createMapPool()
+    const h0: History<MapSnap> = createHistory(copy(pool0.empty_snap), max_h)
+    const tl0: u64?[][] = [empty_ref]
+
+    const done = loop({
+        t: tape,
+        p: pool0,
+        h: h0,
+        tl: tl0,
+        cur: 0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const op = d1.value % 6
+
+            s.t = d2.next
+
+            if (op.is_zero || op == 1) {
+                const k: u64 = d2.value % uni
+                const d1_64: u64 = d1.value
+                const v: u64 = (d1_64 * 3) + s.i + 1
+                const nr_init = copy(s.tl[s.cur])
+
+                mut nr = nr_init
+
+                if (d1.value.is_even) {
+                    const next_snap = mapSet(
+                        mut s.p,
+                        s.h.present,
+                        k,
+                        v
+                    )
+                    const evicted = commit(mut s.h, next_snap)
+
+                    nr[k] = v
+                    s.p = releaseMapSnaps(s.p, evicted)
+                } else {
+                    const next_snap = mapDeleteKey(mut s.p, s.h.present, k)
+                    const evicted = commit(mut s.h, next_snap)
+
+                    nr[k] = null
+                    s.p = releaseMapSnaps(s.p, evicted)
+                }
+
+                s.tl = pushTimelineOpt(
+                    s.tl,
+                    s.cur,
+                    nr,
+                    max_h
+                )
+                s.cur = s.tl.length - 1
+            } else if (op == 2) {
+                const b_len = (d2.value % 4) + 3
+                const b0 = mapBeginBatch(mut s.p, s.h.present)
+                const ref_copy = copy(s.tl[s.cur])
+                const batched = loop({
+                    t: s.t,
+                    p: s.p,
+                    b: b0,
+                    r: ref_copy,
+                    j: 0
+                }, {
+                    while: x => x.j < b_len,
+                    next: x => {
+                        const dk = drawU8(x.t)
+                        const dv = drawU8(dk.next)
+                        const k: u64 = dk.value % uni
+                        const dv64: u64 = dv.value
+                        const v: u64 = dv64 + 1
+
+                        x.t = dv.next
+
+                        if (dk.value.is_even) {
+                            mapSetMut(
+                                mut x.p,
+                                mut x.b,
+                                k,
+                                v
+                            )
+                            x.r[k] = v
+                        } else {
+                            const removed = mapDeleteMut(mut x.p, mut x.b, k)
+
+                            if (removed || !removed) {
+                                x.r[k] = null
+                            }
+                        }
+
+                        x.j += 1
+                    },
+                    return: x => x
+                })
+
+                s.t = batched.t
+                s.p = batched.p
+
+                const next_snap = mapCommitBatch(mut s.p, batched.b)
+                const evicted = commit(mut s.h, next_snap)
+
+                s.p = releaseMapSnaps(s.p, evicted)
+                s.tl = pushTimelineOpt(
+                    s.tl,
+                    s.cur,
+                    batched.r,
+                    max_h
+                )
+                s.cur = s.tl.length - 1
+            } else if (op == 3) {
+                const ok_u = undo(mut s.h)
+
+                s.ok = ok_u == s.cur.is_positive
+
+                if (s.cur.is_positive) {
+                    s.cur -= 1
+                }
+            } else if (op == 4) {
+                const ok_r = redo(mut s.h)
+
+                s.ok = ok_r == (s.cur + 1 < s.tl.length)
+
+                if (s.cur + 1 < s.tl.length) {
+                    s.cur += 1
+                }
+            } else {
+                const idx = d2.value % s.tl.length
+                const ok_j = jumpTo(mut s.h, idx.trunc_u32)
+
+                s.ok = ok_j
+                s.cur = idx
+            }
+
+            if (s.ok) {
+                s.ok = verifyMapState(
+                    s.p,
+                    s.h,
+                    s.tl[s.cur],
+                    s.cur,
+                    s.tl.length
+                )
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    mut fin = done
+
+    const dropped = clearHistory(mut fin.h)
+    const present = copy(fin.h.present)
+    const p1 = releaseMapSnaps(fin.p, dropped)
+
+    mut p_end = p1
+
+    mapReleaseSnap(mut p_end, present)
+
+    return fin.ok && p_end.live_nodes.is_zero
+}
+
+function verifyMapState(
+    pool: HamtPool<u64, u64>,
+    h: History<MapSnap>,
+    ref: u64?[],
+    cur: u64,
+    tl_len: u64
+): bool {
+    const meta_ok = (
+        - canUndo(h) == cur.is_positive
+        - and canRedo(h) == (cur + 1 < tl_len)
+        - and timelineLength(h) == tl_len
+    )
+
+    return loop({ k: 0, count: 0, ok: meta_ok }, {
+        while: s => s.k < ref.length && s.ok,
+        next: s => {
+            const exp = ref[s.k]
+            const got = mapGet(pool, h.present, s.k)
+
+            if (exp.is_not_null) {
+                s.count += 1
+            }
+
+            s.ok = (
+                - mapHas(pool, h.present, s.k) == exp.is_not_null
+                - and got == exp
+            )
+            s.k += 1
+        },
+        return: s => s.ok && h.present.size == s.count
+    })
+}
+
+function releaseMapSnaps(pool: HamtPool<u64, u64>, snaps: MapSnap[]): HamtPool<u64, u64> {
+    return loop({ p: pool, i: 0 }, {
+        while: s => s.i < snaps.length,
+        next: s => {
+            mapReleaseSnap(mut s.p, snaps[s.i])
+            s.i += 1
+        },
+        return: s => s.p
+    })
+}
+
+function pushTimelineOpt(
+    tl: u64?[][],
+    cur: u64,
+    next: u64?[],
+    max_h: u32
+): u64?[][] {
+    const grown = tl.slice(0, cur + 1).push(next).value
+
+    return grown.length > max_h + 1 ? grown.tail : grown
+}

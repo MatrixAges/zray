@@ -2,33 +2,23 @@ import integers from "std:integer"
 
 import { field, object } from "@/ast/context"
 import { appendValues as append } from "@/ast/fields"
-import { assignment as assign } from "@/ast/statements/builder"
+import { assignment as assign } from "@ast/statements/builder"
 
 import prepare from "../../collections/update/sparse_prepare"
 
 import type { Columns as Fields } from "@/ast/fields"
 import type { Emit, LoweredColumn, Target } from "./sparse_model"
 
-export type State = Emit & Target & {
-    box: u32,
-    fields: Fields,
-    edits: u32[]
-}
+export type State = Emit & Target & { box: u32, fields: Fields, edits: u32[] }
 
-export type Input = {
-    state: State,
-    column: LoweredColumn
-}
+export type Input = { state: State, column: LoweredColumn }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const { state, column } = in
 
-    const prepared = prepare({
-        ...state.omit("box", "fields", "edits"),
-        edit: column
-    })
+    const prepared = prepare({ ...state.omit("box", "fields", "edits"), edit: column })
 
     const target = field({
         state: prepared.context,
@@ -61,8 +51,10 @@ export default function (in: Input): Output {
 
             const edit = object({
                 state: work.context,
-                first: work.context.source.field_base +
-                    integers.narrow(work.fields.name.length),
+                first: (
+                    - work.context.source.field_base
+                    - add integers.narrow(work.fields.name.length)
+                ),
                 count: integers.narrow(names.length)
             })
 
@@ -84,9 +76,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ...state,
-        statements: staged,
-        ...batch.omit("index")
-    }
+    return { ...state, statements: staged, ...batch.omit("index") }
 }

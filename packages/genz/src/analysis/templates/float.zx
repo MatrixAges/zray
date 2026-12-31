@@ -5,19 +5,12 @@ import { float_format, format_name, alloc_print_name } from "./const"
 
 import type { State, Node } from "../../ast/context"
 
-export type Input = {
-    state: State,
-    value: u32,
-    scratch?: bool
-}
+export type Input = { state: State, value: u32, scratch?: bool }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const allocator = identifier({
-        state: in.state,
-        name: resultOwner(in.scratch).bytes
-    })
+    const allocator = identifier({ state: in.state, name: resultOwner(in.scratch).bytes })
 
     const format = text({
         state: allocator.state,
@@ -25,22 +18,12 @@ export default function (in: Input): Output {
         value: float_format.bytes
     })
 
-    const arguments = tuple({
-        state: format.state,
-        values: [in.value]
-    })
+    const arguments = tuple({ state: format.state, values: [in.value] })
 
     return standard({
         state: arguments.state,
-        path: [
-            format_name,
-            alloc_print_name
-        ],
-        arguments: [
-            allocator.id,
-            format.id,
-            arguments.id
-        ],
+        path: [format_name, alloc_print_name],
+        arguments: [allocator.id, format.id, arguments.id],
         fallible: true
     })
 }

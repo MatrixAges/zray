@@ -6,7 +6,17 @@ import strings from "std:string"
 import { basename, parent, resolvePlatform } from "@/standard/path"
 
 import aliasRoots from "./alias_roots"
-import { memory_escape, std_boundary, zig_import, zx_import, zx_syntax } from "./const"
+import {
+    memory_escape,
+    prefix_decl,
+    prefix_invalid,
+    rx_import,
+    std_boundary,
+    unused_prefix,
+    zig_import,
+    zx_import,
+    zx_syntax
+} from "./const"
 
 import type { Output as Roots } from "./alias_roots"
 import type { Finding, Paths, PolicyRequest } from "./model"
@@ -25,6 +35,10 @@ export default function (in: Input): Output {
         memory_escape => true,
         zx_syntax => true,
         zx_import => in.parsed && !is_index,
+        rx_import => true,
+        prefix_decl => true,
+        unused_prefix => true,
+        prefix_invalid => true,
         _ => false
     })
 
@@ -32,6 +46,7 @@ export default function (in: Input): Output {
         return {
             directory: "",
             primary: "",
+            pkg_prefixes: [],
             is_index,
             in_core: false,
             in_std: false,
@@ -40,10 +55,7 @@ export default function (in: Input): Output {
     }
 
     const resolved = resolvePlatform([
-        [
-            strings.replaceAll(fs.realpath("."), "\\", "/"),
-            norm
-        ],
+        [strings.replaceAll(fs.realpath("."), "\\", "/"), norm],
         false
     ])
 
@@ -51,16 +63,11 @@ export default function (in: Input): Output {
     const directory = parent(absolute) ?? "/"
     const source = in.source.bytes
 
-    const aliases = in.items.some(item =>
-        isImport(item, is_index) &&
-        item.end > item.start + 2 && bytes.startsWithText(source, item.start + 1, "@/")
-    )
+    const aliases = in.items.some(item => needsAlias(item, is_index, source))
 
     const roots: Roots = match {
         aliases => aliasRoots(directory),
-        _ => {
-            primary: directory
-        }
+        _ => { primary: directory, pkg_prefixes: [] }
     }
 
     const prefixes = [
@@ -83,24 +90,62 @@ export default function (in: Input): Output {
         directory,
         primary: roots.primary,
         secondary: roots.secondary,
+        package_root: roots.package_root,
+        pkg_prefixes: roots.pkg_prefixes,
         is_index,
-        in_core:
-            in_std ||
-            prefixes.some(prefix => containsPackagePrefix(norm, absolute, prefix)),
+        in_core: match {
+            in_std => true,
+            _ => prefixes.some(prefix => containsPackagePrefix(norm, absolute, prefix))
+        },
         in_std,
-        atomic_allowed: allowed.some(path =>
-            strings.endsWith(absolute, path) ||
-            strings.endsWith(norm, encoding.sliceBytes(path, 1, path.length))
-        )
+        atomic_allowed: allowed.some(path => {
+            const hit = strings.endsWith(absolute, path)
+
+            return match {
+                hit => true,
+                _ => strings.endsWith(norm, encoding.sliceBytes(path, 1, path.length))
+            }
+        })
     }
 }
 
 function containsPackagePrefix(norm: string, absolute: string, prefix: string): bool {
-    return strings.indexOf(absolute, prefix).is_not_null ||
-        strings.indexOf(norm, prefix).is_not_null ||
-        strings.startsWith(norm, encoding.sliceBytes(prefix, 1, prefix.length))
+    if (strings.indexOf(absolute, prefix).is_not_null) {
+        return true
+    }
+
+    if (strings.indexOf(norm, prefix).is_not_null) {
+        return true
+    }
+
+    return strings.startsWith(norm, encoding.sliceBytes(prefix, 1, prefix.length))
 }
 
-function isImport(item: Finding, is_index: bool): bool {
-    return item.kind == zx_syntax || (item.kind == zx_import && !is_index)
+function needsAlias(item: Finding, is_index: bool, source: u8[]): bool {
+    if (item.kind == prefix_decl || item.kind == rx_import) {
+        return true
+    }
+
+    const is_zx = item.kind == zx_syntax || (item.kind == zx_import && !is_index)
+
+    if (!is_zx || item.end <= item.start + 2) {
+        return false
+    }
+
+    const pos = item.start + 1
+    const first = source[pos]
+
+    if (first == '@' || first == '^') {
+        return true
+    }
+
+    const starts_up = bytes.startsWithText(source, pos, "..")
+
+    const digit_ok = (
+        - item.end >= pos + 4
+        - and source[pos + 2] >= '1'
+        - and source[pos + 2] <= '9'
+    )
+
+    return starts_up && digit_ok
 }

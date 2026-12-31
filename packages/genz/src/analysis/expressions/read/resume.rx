@@ -5,26 +5,22 @@
 
     <Call
         fn="evaluate"
-        in={{
-            cursor: $in.receipt.cursor,
-            value: $in.receipt.value
-        }}
+        in={{ emit: $in.emit, cursor: $in.receipt.cursor, value: $in.receipt.value }}
     />
 
     <If on={$ctx.evaluate.convert == true && $ctx.evaluate.expression.is_not_null}>
         <Call
             module="finish_index"
             in={{
-                ...$in.receipt.cursor.source.pick("frame", "writer", "target_type"),
+                emit: $ctx.evaluate.emit,
+                target_type: $in.receipt.cursor.source.target_type,
                 conversion: $in.conversion,
                 root: $ctx.evaluate.expression
             }}
         />
 
         <Return
-            value={{
-                expression: $ctx.finish_index
-            }}
+            value={{ emit: $ctx.finish_index.emit, expression: $ctx.finish_index.value }}
         />
     </If>
 

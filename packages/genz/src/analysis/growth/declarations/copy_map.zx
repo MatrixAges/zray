@@ -1,121 +1,87 @@
-import {
-    assignment,
-    binding,
-    branch,
-    open,
-    result,
-    whileLoop
-} from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import complete from "./complete"
 import { idx_name } from "./const"
 import exprs from "./copy_map_exprs"
 import { Method } from "./model"
+import recordCopy from "./record_copy"
+import { assignment, binding, evaluate, guard, open, result, whileLoop } from "./stmt"
 
-import type { Loops, State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const e = exprs(in)
-    const st = e.state
+export default function copyMap(mut s: GrowthState, syms: Symbols): void {
+    const e = exprs(s, syms)
 
-    const { symbols } = st
+    guard(s, e.is_empty, e.empty_obj)
 
-    const empty_scope = open(st.statements)
+    recordCopy(s, syms, 4)
 
-    const empty_ret = result({
-        state: empty_scope.state,
-        value: e.empty_obj
-    })
-
-    const after_empty = branch({
-        scope: {
-            ...empty_scope,
-            state: empty_ret
-        },
-        condition: e.is_empty
-    })
-
-    const bind_n = binding({
-        state: after_empty,
+    binding(s, {
+        synthetic: constant_temp,
         name: "n",
-        type_expr: symbols.size,
+        type_expr: syms.size,
         value: e.n_expr,
         mutable: false
     })
 
-    const bind_entries = binding({
-        state: bind_n,
-        name: "new_entries",
-        value: e.try_entries,
+    binding(s, {
+        synthetic: constant_temp,
+        name: "new_cols",
+        value: e.try_cols,
         mutable: false
     })
 
-    const bind_idx = binding({
-        state: bind_entries,
+    binding(s, {
         name: idx_name.bytes,
-        type_expr: symbols.size,
-        value: symbols.zero,
+        type_expr: syms.size,
+        value: syms.zero,
         mutable: true
     })
 
-    const loop_scope = open(bind_idx)
+    const loop_scope = open(s)
 
-    const assign_entry = assignment({
-        state: loop_scope.state,
-        target: e.dest_slot,
-        value: e.copied_entry
-    })
+    evaluate(s, e.set_key_call, false)
+    evaluate(s, e.set_val_call, false)
+    assignment(s, e.idx_id, e.next_idx)
 
-    const step_idx = assignment({
-        state: assign_entry,
-        target: e.idx_id,
-        value: e.next_idx
-    })
+    whileLoop(s, loop_scope, e.lt_n)
 
-    const built_loop = whileLoop({
-        scope: {
-            ...loop_scope,
-            state: step_idx
-        },
-        columns: st.scopes.pick(
-            "while_loop_condition",
-            "while_loop_body_start",
-            "while_loop_body_len",
-            "while_loop_capture"
-        ),
-        condition: e.lt_n
-    })
+    evaluate(s, e.init_cols_call, false)
 
-    const bind_ctrl = binding({
-        state: built_loop.state,
-        name: "new_ctrl",
-        value: e.try_ctrl,
+    binding(s, {
+        synthetic: constant_temp,
+        name: "buckets",
+        type_expr: syms.size,
+        value: e.buckets_expr,
         mutable: false
     })
 
-    const bind_slots = binding({
-        state: bind_ctrl,
+    binding(s, {
+        synthetic: constant_temp,
+        name: "new_bucket_raw",
+        value: e.try_bucket_raw,
+        mutable: false
+    })
+
+    binding(s, {
+        synthetic: constant_temp,
         name: "new_slots",
-        value: e.try_slots,
+        type_expr: e.slots_type,
+        value: e.slots_expr,
         mutable: false
     })
 
-    const final_ret = result({
-        state: bind_slots,
-        value: e.res_obj
+    binding(s, {
+        synthetic: constant_temp,
+        name: "new_ctrl",
+        type_expr: e.ctrl_type,
+        value: e.ctrl_expr,
+        mutable: false
     })
 
-    const next_scopes: Loops = {
-        ...st.scopes,
-        ...built_loop.columns
-    }
+    evaluate(s, e.copy_slots, false)
+    evaluate(s, e.copy_ctrl, false)
+    result(s, e.res_obj)
 
-    return complete({
-        state: {
-            ...st,
-            statements: final_ret,
-            scopes: next_scopes
-        },
-        method: Method.CopyMap
-    })
+    complete(s, syms, Method.CopyMap)
 }

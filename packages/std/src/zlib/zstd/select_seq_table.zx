@@ -65,18 +65,12 @@ export default function selectSeqTable(in: Input): Output {
             max_accuracy_log: req.max_log
         })
 
-        return {
-            table: res.table,
-            next_offset: res.next_offset
-        }
+        return { table: res.table, next_offset: res.next_offset }
     }
 
     if (!req.has_prev) {
         throw error.RepeatModeFirst
     }
 
-    return {
-        table: req.prev,
-        next_offset: req.offset
-    }
+    return { table: req.prev, next_offset: req.offset }
 }

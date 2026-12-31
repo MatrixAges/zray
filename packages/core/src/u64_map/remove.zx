@@ -7,25 +7,13 @@ import type { Lookup as Input, RemoveResult as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.map.states.is_empty || in.map.count.is_zero) {
-        return {
-            map: in.map,
-            previous: null,
-            removed: false
-        }
+        return { map: in.map, previous: null, removed: false }
     }
 
-    const result = probe({
-        states: in.map.states,
-        keys: in.map.keys,
-        key: in.key
-    })
+    const result = probe({ states: in.map.states, keys: in.map.keys, key: in.key })
 
     if (!result.found) {
-        return {
-            map: in.map,
-            previous: null,
-            removed: false
-        }
+        return { map: in.map, previous: null, removed: false }
     }
 
     const { count, states, keys, values } = in.map
@@ -43,7 +31,10 @@ export default function (in: Input): Output {
         scan: integers.andBits(slot + 1, mask)
     }, {
         while: current =>
-            current.scan != slot && current.states[current.scan] != slot_free,
+            (
+                - current.scan != slot
+                - and current.states[current.scan] != slot_free
+            ),
         next: current => {
             const { hole, scan } = current
             const key = current.keys[scan]
@@ -68,9 +59,5 @@ export default function (in: Input): Output {
         })
     })
 
-    return {
-        map,
-        previous,
-        removed: true
-    }
+    return { map, previous, removed: true }
 }

@@ -1,0 +1,193 @@
+import integers from "std:integer"
+import { max_u64 } from "core/const"
+
+import checkSame from "./check_same"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { WitnessKind, no_fact } from "./witness_model"
+
+import type { FactIndex } from "./fact_index"
+import type { Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type VarCtx = {
+    expr_id: u32,
+    direct: bool,
+    aux_fact: u32,
+    allow_same: bool,
+    target_len: u64,
+    target_len_fact: u32,
+    target_same_fact: u32
+}
+
+export type Input = {
+    facts: Fact[],
+    index?: FactIndex,
+    via: Fact,
+    via_pos: u32,
+    target: PathKey,
+    needed: u64,
+    ctx: VarCtx
+}
+
+export type Output = Witness?
+
+export default function (in: Input): Output {
+    const { facts, index, via } = in
+
+    const limit = via.arr
+    const needed: u64 = in.needed > via.len ? in.needed - via.len : 0
+    const slack: u64 = via.len > in.needed ? via.len - in.needed : 0
+    const empty: Witness? = null
+
+    if (!limit.valid) {
+        return empty
+    }
+
+    if (index.is_not_null) {
+        const sym: u64 = limit.symbol
+        const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+        return loop({ slot: start, found: empty }, {
+            while: s => s.found.is_null && s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+
+                s.slot = index.prev_idx[pos]
+                s.found = matchLimitFact(in, {
+                    fact: facts[pos],
+                    pos: integers.narrow(pos),
+                    limit,
+                    needed,
+                    slack
+                })
+            },
+            return: s => s.found
+        })
+    }
+
+    return loop({ pos: facts.length, found: empty }, {
+        while: s => s.found.is_null && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            s.found = matchLimitFact(in, {
+                fact: facts[s.pos],
+                pos: integers.narrow(s.pos),
+                limit,
+                needed,
+                slack
+            })
+        },
+        return: s => s.found
+    })
+}
+
+function matchLimitFact(
+    input: Input,
+    req: {
+        fact: Fact,
+        pos: u32,
+        limit: PathKey,
+        needed: u64,
+        slack: u64
+    }
+): Witness? {
+    const { fact, pos, limit, needed, slack } = req
+
+    const ctx = input.ctx
+
+    if (!sameKey({ a: fact.idx, b: limit })) {
+        return null
+    }
+
+    const is_bound = fact.kind == FactKind.LessEqLen || fact.kind == FactKind.UpperBound
+
+    if (is_bound && fact.len >= needed) {
+        if (sameKey({ a: fact.arr, b: input.target })) {
+            return {
+                kind: WitnessKind.TransitiveVar,
+                expr_id: ctx.expr_id,
+                fact_a: input.via_pos,
+                fact_b: pos,
+                fact_c: ctx.aux_fact,
+                direct: ctx.direct
+            }
+        }
+
+        if (ctx.allow_same) {
+            const same_pos = checkSame({
+                facts: input.facts,
+                index: input.index,
+                a: fact.arr,
+                b: input.target
+            })
+
+            if (same_pos != no_fact) {
+                return {
+                    kind: WitnessKind.TransitiveVar,
+                    expr_id: ctx.expr_id,
+                    fact_a: input.via_pos,
+                    fact_b: pos,
+                    fact_c: same_pos,
+                    direct: ctx.direct
+                }
+            }
+        }
+    }
+
+    if (fact.kind == FactKind.LengthEqVar && needed.is_zero) {
+        if (sameKey({ a: fact.arr, b: input.target })) {
+            return {
+                kind: WitnessKind.TransitiveVar,
+                expr_id: ctx.expr_id,
+                fact_a: input.via_pos,
+                fact_b: pos,
+                fact_c: ctx.aux_fact,
+                direct: ctx.direct
+            }
+        }
+
+        if (ctx.allow_same) {
+            const same_pos = checkSame({
+                facts: input.facts,
+                index: input.index,
+                a: fact.arr,
+                b: input.target
+            })
+
+            if (same_pos != no_fact) {
+                return {
+                    kind: WitnessKind.TransitiveVar,
+                    expr_id: ctx.expr_id,
+                    fact_a: input.via_pos,
+                    fact_b: pos,
+                    fact_c: same_pos,
+                    direct: ctx.direct
+                }
+            }
+        }
+    }
+
+    const has_const = fact.kind == FactKind.LessConst && fact.len.is_positive
+    const clean_ctx = ctx.target_same_fact == no_fact && ctx.aux_fact == no_fact
+    const const_ok = has_const && ctx.target_len.is_positive && clean_ctx
+
+    if (const_ok) {
+        const max_lim = fact.len - 1
+
+        if (max_lim <= max_u64 - needed && ctx.target_len <= max_u64 - slack) {
+            if (max_lim + needed <= ctx.target_len + slack) {
+                return {
+                    kind: WitnessKind.TransitiveVar,
+                    expr_id: ctx.expr_id,
+                    fact_a: input.via_pos,
+                    fact_b: pos,
+                    fact_c: ctx.target_len_fact,
+                    direct: ctx.direct
+                }
+            }
+        }
+    }
+
+    return null
+}

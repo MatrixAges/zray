@@ -7,19 +7,13 @@
 
     <If on={!$ctx.identity}>
         <Return
-            value={{
-                ...$in.state,
-                status: Bindings.Status.InvalidModule
-            }}
+            value={{ ...$in.state, status: Bindings.Status.InvalidModule }}
         />
     </If>
 
     <Call
         fn="signature"
-        in={{
-            functions: $in.state.source.functions,
-            id: $in.member.function_id
-        }}
+        in={{ functions: $in.state.source.functions, id: $in.member.function_id }}
     />
 
     <If on={$ctx.signature.is_not_null}>
@@ -33,19 +27,13 @@
 
         <If on={$ctx.reference}>
             <Return
-                value={{
-                    ...$in.state,
-                    status: Bindings.Status.UnsupportedHostReference
-                }}
+                value={{ ...$in.state, status: Bindings.Status.UnsupportedHostReference }}
             />
         </If>
 
         <Call
             fn="stores"
-            in={{
-                state: $in.state,
-                stores: $ctx.signature.stores
-            }}
+            in={{ state: $in.state, stores: $ctx.signature.stores }}
         />
 
         <If on={$ctx.stores.status != Bindings.Status.Valid}>
@@ -67,9 +55,6 @@
     </If>
 
     <Return
-        value={{
-            ...$in.state,
-            status: Bindings.Status.InvalidModule
-        }}
+        value={{ ...$in.state, status: Bindings.Status.InvalidModule }}
     />
 </Module>

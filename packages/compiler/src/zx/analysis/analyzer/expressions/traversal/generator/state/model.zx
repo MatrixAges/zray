@@ -1,15 +1,12 @@
-import type { Complete } from "core/function_table/complete"
-import type { FunctionImports } from "@/zx/analysis/analyzer/context"
-import type { Context as ResolvingContext } from "@/zx/analysis/semantic/resolving"
-import type { Span } from "@/zx/frontend/lexer"
-import type { Mark } from "@/zx/ir/canonical/refinement/facts"
-import type { Source } from "../../../request"
+export type { GeneratorParam } from "^analyzer/local"
 
-export type GeneratorParam = {
-    name: string,
-    span: Span,
-    type_id: u32
-}
+import type { Complete } from "core/function_table/complete"
+import type { Span } from "@frontend/lexer"
+import type { Mark } from "@zx_ir/canonical/refinement/facts"
+import type { Context as ResolvingContext } from "^analysis/semantic/resolving"
+import type { FunctionImports } from "^analyzer/context"
+import type { GeneratorParam } from "^analyzer/local"
+import type { Source } from "^expressions/request"
 
 export type GeneratorInfo = {
     name: string,
@@ -162,7 +159,11 @@ export type GeneratorFrame = {
     active_gens: GeneratorInfo[],
     node_start: u64,
     loop_frames: u32[],
-    consumer_module?: u32
+    consumer_module?: u32,
+    outer_expected?: u32,
+    generic_alias_names?: string[],
+    generic_alias_ids?: u32[],
+    saved_alias_len?: u64
 }
 
 export type SavedScope = {

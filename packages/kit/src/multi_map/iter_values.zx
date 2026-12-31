@@ -1,0 +1,23 @@
+import { none_slot } from "./model"
+
+import type { MultiMap } from "./model"
+
+export default function iterValues<K, V>(mm: MultiMap<K, V>, key: K): Seq<V> {
+    const span = mm.spans.get(key)
+
+    if (span.is_not_null) {
+        loop({ cur: span.head }, {
+            while: s => s.cur != none_slot,
+            next: s => {
+                const val = mm.values[s.cur]
+                const next = mm.next_slot[s.cur]
+
+                if (val.is_not_null) {
+                    yield val
+                }
+
+                s.cur = next
+            }
+        })
+    }
+}

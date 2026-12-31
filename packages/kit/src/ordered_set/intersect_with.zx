@@ -1,0 +1,104 @@
+import add from "./add"
+import empty from "./empty"
+import has from "./has"
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedSet } from "./model"
+
+export default function intersectWith(a: OrderedSet, b: OrderedSet): OrderedSet {
+    const out = empty()
+
+    if (a.size <= b.size) {
+        addCommon(mut out, a, b)
+    } else {
+        addCommon(mut out, b, a)
+    }
+
+    return out
+}
+
+function addCommon(mut out: OrderedSet, small: OrderedSet, large: OrderedSet): void {
+    if (small.root == none_node || large.root == none_node) {
+        return
+    }
+
+    const stack_nodes: u32[] = []
+    const stack_idxs: u32[] = []
+
+    const seeded = pushLeftSpine(
+        small,
+        small.root,
+        { nodes: stack_nodes, idxs: stack_idxs }
+    )
+
+    loop({ nodes: seeded.nodes, idxs: seeded.idxs, added: 0 }, {
+        while: s => s.nodes.is_not_empty,
+        next: s => {
+            const [next_nodes, node_opt] = s.nodes.pop()
+            const [next_idxs, idx_opt] = s.idxs.pop()
+
+            s.nodes = next_nodes
+            s.idxs = next_idxs
+
+            if (node_opt.is_not_null && idx_opt.is_not_null) {
+                const node_wide: u64 = node_opt
+                const key = small.node_keys[node_wide * key_stride + idx_opt]
+
+                if (has(large, key) && add(out, key)) {
+                    s.added += 1
+                }
+
+                const meta = small.node_meta[node_opt]
+                const next_idx = idx_opt + 1
+
+                if (next_idx < meta.len) {
+                    s.nodes = s.nodes.push(node_opt).value
+                    s.idxs = s.idxs.push(next_idx).value
+                }
+
+                if (!meta.is_leaf) {
+                    const child = small
+                        .node_children[node_wide * child_stride + next_idx]
+                    const pushed = pushLeftSpine(
+                        small,
+                        child,
+                        { nodes: s.nodes, idxs: s.idxs }
+                    )
+
+                    s.nodes = pushed.nodes
+                    s.idxs = pushed.idxs
+                }
+            }
+        }
+    })
+}
+
+function pushLeftSpine(
+    src: OrderedSet,
+    start: u32,
+    stack: { nodes: u32[], idxs: u32[] }
+): { nodes: u32[], idxs: u32[] } {
+    const zero: u32 = 0
+
+    return loop({
+        cur: start,
+        nodes: stack.nodes,
+        idxs: stack.idxs,
+        done: false
+    }, {
+        while: s => !s.done && s.cur != none_node,
+        next: s => {
+            s.nodes = s.nodes.push(s.cur).value
+            s.idxs = s.idxs.push(zero).value
+
+            if (src.node_meta[s.cur].is_leaf) {
+                s.done = true
+            } else {
+                const cur_wide: u64 = s.cur
+
+                s.cur = src.node_children[cur_wide * child_stride]
+            }
+        },
+        return: s => ({ nodes: s.nodes, idxs: s.idxs })
+    })
+}

@@ -3,10 +3,7 @@ import integer from "std:integer"
 
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    values: u32[][]
-}
+export type Input = { into: Chunk, values: u32[][] }
 
 export type Output = Chunk
 
@@ -15,10 +12,7 @@ export default function (in: Input): Output {
         bytes.encodeU32Le(integer.narrow(in.values.length))
     ).value
 
-    const cols = loop({
-        index: 0,
-        items: in.into.cols
-    }, {
+    const cols = loop({ index: 0, items: in.into.cols }, {
         while: state => state.index < in.values.length,
         next: state => {
             state.items =
@@ -28,9 +22,5 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return {
-        meta,
-        strings: in.into.strings,
-        cols
-    }
+    return { meta, strings: in.into.strings, cols }
 }

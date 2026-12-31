@@ -3,10 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    table: Expressions,
-    id: u32
-}
+export type Input = { table: Expressions, id: u32 }
 
 export type Output = bool
 
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
 
     const pending: u32[] = [in.id]
 
-    return loop({
-        table: in.table,
-        pending,
-        valid: true
-    }, {
+    return loop({ table: in.table, pending, valid: true }, {
         while: current => current.valid && current.pending.is_not_empty,
         next: current => {
             const id: u64 = current.pending[current.pending.length - 1]
@@ -59,10 +52,14 @@ export default function (in: Input): Output {
                 const count: u64 = table.rhs[id]
                 const end = (table.lhs[id] + 1) + count
 
-                const bound =
-                    count.is_not_zero && table.kinds[position] == ExpressionKind.Reference
-                const same = bound && decodeOptional(table.extra[end - 1]) ==
-                    table.lhs[position]
+                const bound = (
+                    - count.is_not_zero
+                    - and table.kinds[position] == ExpressionKind.Reference
+                )
+                const same = (
+                    - bound
+                    - and decodeOptional(table.extra[end - 1]) == table.lhs[position]
+                )
                 const value = same ? table.extra[end - 1 + count] : result
 
                 current.pending = current.pending.push(value).value
@@ -125,10 +122,11 @@ export default function (in: Input): Output {
                     return: state => state.pending
                 })
             } else {
-                current.valid =
-                    kind == ExpressionKind.Object ||
-                    kind == ExpressionKind.Tuple ||
-                    kind == ExpressionKind.UnionValue
+                current.valid = (
+                    - kind == ExpressionKind.Object
+                    - or kind == ExpressionKind.Tuple
+                    - or kind == ExpressionKind.UnionValue
+                )
             }
         },
         return: state => state.valid

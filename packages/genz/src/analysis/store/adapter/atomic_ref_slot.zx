@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import {
     builtin,
@@ -26,37 +27,20 @@ export default function (in: Input): Output {
         return in
     }
 
-    const self = identifier({
-        state: state.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: state.context, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
-    const slot = identifier({
-        state: parent.state,
-        name: slot_parameter.bytes
-    })
+    const slot = identifier({ state: parent.state, name: slot_parameter.bytes })
+    const word = primitive({ state: slot.state, value: ExpressionsPrimitive.Usize })
 
-    const word = primitive({
-        state: slot.state,
-        value: ExpressionsPrimitive.Usize
-    })
+    const safe_mapping = state.source.mapping.map(
+        raw => (raw & pctx_local_slot_mask).is_not_zero ? 0 : raw
+    ).value
 
-    const mapping = slots({
-        state: word.state,
-        slots: state.source.mapping
-    })
+    const mapping = slots({ state: word.state, slots: safe_mapping })
 
-    const mapped = index({
-        state: mapping.state,
-        target: mapping.id,
-        index: slot.id
-    })
+    const mapped = index({ state: mapping.state, target: mapping.id, index: slot.id })
 
     const forwarded = invokeZx({
         state: mapped.state,
@@ -77,23 +61,25 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Anytype
     })
 
-    const body_start =
-        state.source.bases.statement_base +
-        integers.narrow(self_type.state.statements.tags.length)
+    const body_start = (
+        - state.source.bases.statement_base
+        - add integers.narrow(self_type.state.statements.tags.length)
+    )
 
-    const context = result({
-        state: self_type.state,
-        value: forwarded.id
-    })
+    const context = result({ state: self_type.state, value: forwarded.id })
 
     const declared = declaration({
         table: state.declarations,
         value: {
-            base: state.source.declaration_base +
-                integers.narrow(state.declarations.tags.length),
+            base: (
+                - state.source.declaration_base
+                - add integers.narrow(state.declarations.tags.length)
+            ),
             name: atomic_ref_method.bytes,
-            parameters_start: state.source.bases.field_base +
-                integers.narrow(state.fields.name.length),
+            parameters_start: (
+                - state.source.bases.field_base
+                - add integers.narrow(state.fields.name.length)
+            ),
             parameters_count: 2,
             return_type: ret_type.id,
             body_start,
@@ -109,21 +95,12 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...state,
-            context: {
-                ...context,
-                valid: context.valid && declared.valid
-            },
+            context: { ...context, valid: context.valid && declared.valid },
             declarations: declared.table,
             fields: appendFields({
                 table: state.fields,
-                names: [
-                    self_name.bytes,
-                    slot_parameter.bytes
-                ],
-                values: [
-                    self_type.id,
-                    word.id
-                ],
+                names: [self_name.bytes, slot_parameter.bytes],
+                values: [self_type.id, word.id],
                 comptime_parameter: 1
             })
         }

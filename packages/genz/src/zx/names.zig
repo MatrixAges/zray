@@ -1,11 +1,11 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const failure = @import("construction/publication.zig").failure;
+const failure = @import("render.zig").mapFacadeError;
 const Names = @import("modules.zig").Names;
 const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "StableNames", "stable_names");
 const Input = zx.facade.DerefOne(generated.Input);
-pub const Error = @import("lower.zig").Error || error{ MissingNominalOrigin, InvalidNominalOrigin };
+pub const Error = @import("render.zig").Error || error{ MissingNominalOrigin, InvalidNominalOrigin };
 pub const Capabilities = struct { io: []const bool, process: []const bool };
 
 pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, origins: anytype) Error!Names {

@@ -1,8 +1,7 @@
-import type { AstWriter, ExpressionRows, StatementRows } from "ast_rows"
+import type { ExpressionRows, StatementRows } from "ast_rows"
 import type { ExpressionsKind, StatementsKind } from "@/printer/model"
 
 export type Input = {
-    writer: AstWriter,
     name: u8[],
     value: u32,
     symbols: u32?[],
@@ -24,6 +23,7 @@ export type State = {
     statement_tags: StatementsKind[],
     statement_offsets: u32[],
     constant_name: u8[][],
+    constant_synthetic: u8[],
     constant_type_expr: u32?[],
     constant_value: u32[],
     constant_exported: bool[],
@@ -32,11 +32,7 @@ export type State = {
     valid: bool
 }
 
-export type Projection = {
-    state: State,
-    index: u64,
-    symbol: u32
-}
+export type Projection = { state: State, index: u64, symbol: u32 }
 
 export type Output = {
     expressions: ExpressionRows,

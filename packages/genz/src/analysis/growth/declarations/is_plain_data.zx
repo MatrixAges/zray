@@ -6,8 +6,7 @@ import {
     field,
     identifier,
     text
-} from "@/ast/context"
-import { close, elseBranch, open, result } from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -17,286 +16,189 @@ import {
 import { is_plain_data_name, is_plain_fields_name } from "../const"
 import complete from "./complete"
 import { Method } from "./model"
+import { close, elseBranch, open, result } from "./stmt"
 
-import type { State as Context } from "@/ast/context"
-import type { State as Input, State as Output } from "./model"
+import type { Context } from "@/ast/emit"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const { symbols } = in
+export default function isPlainData(mut s: GrowthState, syms: Symbols): void {
+    const t_id = syms.element
 
-    const t_id = symbols.element
+    const ti = builtin(s.context, F.TypeInfo, [t_id])
 
-    const ti = builtin({
-        state: in.context,
-        name: F.TypeInfo,
-        arguments: [t_id]
-    })
+    const int_tag = tagEquals(s.context, ti, "int")
+    const float_tag = tagEquals(s.context, ti, "float")
 
-    const scalar_tags = [
-        "int",
-        "float",
-        "bool",
-        "enum",
-        "void",
-        "error_set"
-    ]
+    const with_float = binary(
+        s.context,
+        B.LogicalOr,
+        int_tag,
+        float_tag
+    )
 
-    const first_scalar = tagEquals(ti.state, ti.id, scalar_tags[0])
+    const bool_tag = tagEquals(s.context, ti, "bool")
 
-    const is_scalar = loop({
-        state: first_scalar.state,
-        expr: first_scalar.id,
-        i: 1
-    }, {
-        while: s => s.i < scalar_tags.length,
-        next: s => {
-            const eq = tagEquals(s.state, ti.id, scalar_tags[s.i])
+    const with_bool = binary(
+        s.context,
+        B.LogicalOr,
+        with_float,
+        bool_tag
+    )
 
-            const combined = binary({
-                state: eq.state,
-                operator: B.LogicalOr,
-                left: s.expr,
-                right: eq.id
-            })
+    const enum_tag = tagEquals(s.context, ti, "enum")
 
-            s.state = combined.state
-            s.expr = combined.id
-            s.i += 1
-        },
-        return: s => ({
-            state: s.state,
-            id: s.expr
-        })
-    })
+    const with_enum = binary(
+        s.context,
+        B.LogicalOr,
+        with_bool,
+        enum_tag
+    )
 
-    const c_scalar = comptimeExpr({
-        state: is_scalar.state,
-        value: is_scalar.id
-    })
+    const void_tag = tagEquals(s.context, ti, "void")
 
-    const is_vec = tagEquals(c_scalar.state, ti.id, "vector")
+    const with_void = binary(
+        s.context,
+        B.LogicalOr,
+        with_enum,
+        void_tag
+    )
 
-    const c_vec = comptimeExpr({
-        state: is_vec.state,
-        value: is_vec.id
-    })
+    const error_set_tag = tagEquals(s.context, ti, "error_set")
 
-    const is_arr = tagEquals(c_vec.state, ti.id, "array")
+    const is_scalar = binary(
+        s.context,
+        B.LogicalOr,
+        with_void,
+        error_set_tag
+    )
 
-    const c_arr = comptimeExpr({
-        state: is_arr.state,
-        value: is_arr.id
-    })
+    const c_scalar = comptimeExpr(s.context, is_scalar)
 
-    const is_opt = tagEquals(c_arr.state, ti.id, "optional")
+    const is_vec = tagEquals(s.context, ti, "vector")
 
-    const c_opt = comptimeExpr({
-        state: is_opt.state,
-        value: is_opt.id
-    })
+    const c_vec = comptimeExpr(s.context, is_vec)
 
-    const is_struct = tagEquals(c_opt.state, ti.id, "struct")
-    const is_union = tagEquals(is_struct.state, ti.id, "union")
+    const is_arr = tagEquals(s.context, ti, "array")
 
-    const is_agg = binary({
-        state: is_union.state,
-        operator: B.LogicalOr,
-        left: is_struct.id,
-        right: is_union.id
-    })
+    const c_arr = comptimeExpr(s.context, is_arr)
 
-    const c_agg = comptimeExpr({
-        state: is_agg.state,
-        value: is_agg.id
-    })
+    const is_opt = tagEquals(s.context, ti, "optional")
 
-    const plain_fn = identifier({
-        state: c_agg.state,
-        name: is_plain_data_name.bytes
-    })
+    const c_opt = comptimeExpr(s.context, is_opt)
 
-    const fields_fn = identifier({
-        state: plain_fn.state,
-        name: is_plain_fields_name.bytes
-    })
+    const is_struct = tagEquals(s.context, ti, "struct")
+    const is_union = tagEquals(s.context, ti, "union")
 
-    const call_vec = childCall({
-        ctx: fields_fn.state,
-        ti: ti.id,
-        plain_fn: plain_fn.id,
-        variant: "vector"
-    })
+    const is_agg = binary(
+        s.context,
+        B.LogicalOr,
+        is_struct,
+        is_union
+    )
 
-    const call_arr = childCall({
-        ctx: call_vec.state,
-        ti: ti.id,
-        plain_fn: plain_fn.id,
-        variant: "array"
-    })
+    const c_agg = comptimeExpr(s.context, is_agg)
+    const plain_fn = identifier(s.context, is_plain_data_name.bytes)
+    const fields_fn = identifier(s.context, is_plain_fields_name.bytes)
 
-    const call_opt = childCall({
-        ctx: call_arr.state,
-        ti: ti.id,
-        plain_fn: plain_fn.id,
-        variant: "optional"
-    })
+    const call_vec = childCall(s.context, { ti, plain_fn, variant: "vector" })
+    const call_arr = childCall(s.context, { ti, plain_fn, variant: "array" })
+    const call_opt = childCall(s.context, { ti, plain_fn, variant: "optional" })
 
-    const call_agg = call({
-        state: call_opt.state,
-        callee: fields_fn.id,
-        arguments: [
-            t_id,
-            symbols.zero
-        ],
-        fallible: false
-    })
+    const call_agg = call(
+        s.context,
+        fields_fn,
+        [t_id, syms.zero],
+        false
+    )
 
-    const s1_scope = open(in.statements)
+    const s1_scope = open(s)
 
-    const s1_yes = close(result({
-        state: s1_scope.state,
-        value: symbols.yes
-    }))
+    result(s, syms.yes)
 
-    const s1_no_scope = {
-        ...s1_scope,
-        state: s1_yes.state
-    }
+    const s1_yes = close(s)
 
-    const s2_yes = close(result({
-        state: open(s1_no_scope.state).state,
-        value: call_vec.id
-    }))
+    result(s, call_vec)
 
-    const s2_no_scope = open(s2_yes.state)
+    const s2_yes = close(s)
+    const s2_no_scope = open(s)
 
-    const s3_yes = close(result({
-        state: open(s2_no_scope.state).state,
-        value: call_arr.id
-    }))
+    result(s, call_arr)
 
-    const s3_no_scope = open(s3_yes.state)
+    const s3_yes = close(s)
+    const s3_no_scope = open(s)
 
-    const s4_yes = close(result({
-        state: open(s3_no_scope.state).state,
-        value: call_opt.id
-    }))
+    result(s, call_opt)
 
-    const s4_no_scope = open(s4_yes.state)
+    const s4_yes = close(s)
+    const s4_no_scope = open(s)
 
-    const s5_yes = close(result({
-        state: open(s4_no_scope.state).state,
-        value: call_agg.id
-    }))
+    result(s, call_agg)
 
-    const s5_no_scope = open(s5_yes.state)
+    const s5_yes = close(s)
+    const s5_no_scope = open(s)
 
-    const s5_branch = elseBranch({
-        scope: {
-            ...s5_no_scope,
-            state: result({
-                state: s5_no_scope.state,
-                value: symbols.no
-            })
-        },
-        condition: c_agg.id,
-        yes_first: s5_yes.first,
-        yes_count: s5_yes.count
-    })
+    result(s, syms.no)
 
-    const s4_branch = elseBranch({
-        scope: {
-            ...s4_no_scope,
-            state: s5_branch
-        },
-        condition: c_opt.id,
-        yes_first: s4_yes.first,
-        yes_count: s4_yes.count
-    })
+    elseBranch(
+        s,
+        s5_no_scope,
+        c_agg,
+        s5_yes
+    )
 
-    const s3_branch = elseBranch({
-        scope: {
-            ...s3_no_scope,
-            state: s4_branch
-        },
-        condition: c_arr.id,
-        yes_first: s3_yes.first,
-        yes_count: s3_yes.count
-    })
+    elseBranch(
+        s,
+        s4_no_scope,
+        c_opt,
+        s4_yes
+    )
 
-    const s2_branch = elseBranch({
-        scope: {
-            ...s2_no_scope,
-            state: s3_branch
-        },
-        condition: c_vec.id,
-        yes_first: s2_yes.first,
-        yes_count: s2_yes.count
-    })
+    elseBranch(
+        s,
+        s3_no_scope,
+        c_arr,
+        s3_yes
+    )
 
-    const stmts = elseBranch({
-        scope: {
-            ...s1_no_scope,
-            state: s2_branch
-        },
-        condition: c_scalar.id,
-        yes_first: s1_yes.first,
-        yes_count: s1_yes.count
-    })
+    elseBranch(
+        s,
+        s2_no_scope,
+        c_vec,
+        s2_yes
+    )
 
-    return complete({
-        state: {
-            ...in,
-            context: call_agg.state,
-            statements: stmts
-        },
-        method: Method.IsPlainData
-    })
+    elseBranch(
+        s,
+        s1_scope,
+        c_scalar,
+        s1_yes
+    )
+
+    complete(s, syms, Method.IsPlainData)
 }
 
-function tagEquals(ctx: Context, ti: u32, name: string): {
-    state: Context,
-    id: u32
-} {
-    const lit = text({
-        state: ctx,
-        kind: K.EnumLiteral,
-        value: name.bytes
-    })
+function tagEquals(mut ctx: Context, ti: u32, name: string): u32 {
+    const lit = text(ctx, K.EnumLiteral, name.bytes)
 
-    return binary({
-        state: lit.state,
-        operator: B.Equal,
-        left: ti,
-        right: lit.id
-    })
+    return binary(
+        ctx,
+        B.Equal,
+        ti,
+        lit
+    )
 }
 
-function childCall(req: {
-    ctx: Context,
-    ti: u32,
-    plain_fn: u32,
-    variant: string
-}): {
-    state: Context,
-    id: u32
-} {
-    const info = field({
-        state: req.ctx,
-        target: req.ti,
-        name: req.variant.bytes
-    })
+function childCall(
+    mut ctx: Context,
+    req: { ti: u32, plain_fn: u32, variant: string }
+): u32 {
+    const info = field(ctx, req.ti, req.variant.bytes)
+    const child = field(ctx, info, "child")
 
-    const child = field({
-        state: info.state,
-        target: info.id,
-        name: "child"
-    })
-
-    return call({
-        state: child.state,
-        callee: req.plain_fn,
-        arguments: [child.id],
-        fallible: false
-    })
+    return call(
+        ctx,
+        req.plain_fn,
+        [child],
+        false
+    )
 }

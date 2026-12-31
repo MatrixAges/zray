@@ -1,15 +1,31 @@
 import { header } from "@/ast/statements"
 import { StatementsKind } from "@/printer/model"
 
+import emitReset from "./emit_reset"
 import snapshot from "./snapshot"
 
-import type { Pair as Input, State as Output } from "./model"
+import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value = snapshot({
-        state: in.state,
-        value: in.value
-    })
+    const value = snapshot({ state: in.state, value: in.value })
+
+    const resets = in.reset_fields
+
+    const in_range = (
+        - in.field_pos.is_not_null
+        - and resets.is_not_null
+        - and in.field_pos < resets.length
+    )
+
+    const can_reset = (
+        - in.active
+        - and in_range
+        - and resets[in.field_pos]
+    )
+
+    if (can_reset) {
+        return emitReset({ state: value.state, target: in.target, value: value.id })
+    }
 
     const row = header({
         ...value.state.assignments.pick("tags", "offsets"),
@@ -20,14 +36,12 @@ export default function (in: Input): Output {
 
     return {
         ...value.state,
-        assignments: {
-            tags: row.tags,
-            offsets: row.offsets,
-            assignment_target:
-                value.state.assignments.assignment_target.push(in.target).value,
-            assignment_value:
-                value.state.assignments.assignment_value.push(value.id).value
-        },
+        assignments.tags: row.tags,
+        assignments.offsets: row.offsets,
+        assignments.assignment_target:
+            value.state.assignments.assignment_target.push(in.target).value,
+        assignments.assignment_value:
+            value.state.assignments.assignment_value.push(value.id).value,
         valid: value.state.valid && row.valid
     }
 }

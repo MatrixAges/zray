@@ -2,10 +2,7 @@ import { same as sameArms } from "../arms"
 
 import type { Frame } from "../model"
 
-export type Input = {
-    frames: Frame[],
-    arm_pool: u32[]
-}
+export type Input = { frames: Frame[], arm_pool: u32[] }
 
 export type Output = Frame[]
 
@@ -48,16 +45,18 @@ export default function (in: Input): Output {
                         next: s => {
                             const existing = s.out[s.pos]
 
-                            const adjacent_or_overlap =
-                                existing.lo <= s.cand.hi &&
-                                s.cand.lo <= existing.hi
-                            const same_key =
-                                adjacent_or_overlap &&
-                                existing.delta == s.cand.delta &&
-                                existing.region == s.cand.region
-                            const matched =
-                                same_key &&
-                                sameArms({
+                            const adjacent_or_overlap = (
+                                - existing.lo <= s.cand.hi
+                                - and s.cand.lo <= existing.hi
+                            )
+                            const same_key = (
+                                - adjacent_or_overlap
+                                - and existing.delta == s.cand.delta
+                                - and existing.region == s.cand.region
+                            )
+                            const matched = match {
+                                !same_key => false,
+                                _ => sameArms({
                                     left_pool: s.arm_pool,
                                     left_first: existing.arm_first,
                                     left_count: existing.arms,
@@ -65,6 +64,7 @@ export default function (in: Input): Output {
                                     right_first: s.cand.arm_first,
                                     right_count: s.cand.arms
                                 })
+                            }
 
                             if (matched) {
                                 s.found = true
@@ -82,11 +82,7 @@ export default function (in: Input): Output {
                             cand.hi > existing.hi ? cand.hi : existing.hi
 
                         if (min_lo != existing.lo || max_hi != existing.hi) {
-                            cur.out[hit.pos] = {
-                                ...existing,
-                                lo: min_lo,
-                                hi: max_hi
-                            }
+                            cur.out[hit.pos] = { ...existing, lo: min_lo, hi: max_hi }
                             cur.grew = true
                         }
                     } else {
@@ -101,19 +97,18 @@ export default function (in: Input): Output {
 
             pass.frames = merged.out
             pass.scratch = prev
-            pass.changed =
-                merged.grew &&
-                merged.out.length > 1 &&
-                canMerge(merged.out, pass.arm_pool)
+            pass.changed = (
+                - merged.grew
+                - and merged.out.length > 1
+                - and canMerge(merged.out, pass.arm_pool)
+            )
         },
         return: pass => pass.frames
     })
 }
 
 function drainFrames (list: Frame[]): Frame[] {
-    return loop({
-        items: list
-    }, {
+    return loop({ items: list }, {
         while: s => s.items.is_not_empty,
         next: s => {
             s.items = s.items.pop().value
@@ -144,22 +139,25 @@ function canMerge (frames: Frame[], arm_pool: u32[]): bool {
                 next: inner => {
                     const b = inner.frames[inner.j]
                     const span = inner.a.lo <= b.hi && b.lo <= inner.a.hi
-                    const key =
-                        span &&
-                        inner.a.delta == b.delta &&
-                        inner.a.region == b.region
+                    const key = (
+                        - span
+                        - and inner.a.delta == b.delta
+                        - and inner.a.region == b.region
+                    )
 
-                    if (
-                        key &&
-                            sameArms({
-                                left_pool: inner.arm_pool,
-                                left_first: inner.a.arm_first,
-                                left_count: inner.a.arms,
-                                right_pool: inner.arm_pool,
-                                right_first: b.arm_first,
-                                right_count: b.arms
-                            })
-                    ) {
+                    const matched = match {
+                        !key => false,
+                        _ => sameArms({
+                            left_pool: inner.arm_pool,
+                            left_first: inner.a.arm_first,
+                            left_count: inner.a.arms,
+                            right_pool: inner.arm_pool,
+                            right_first: b.arm_first,
+                            right_count: b.arms
+                        })
+                    }
+
+                    if (matched) {
                         inner.hit = true
                     } else {
                         inner.j += 1

@@ -1,0 +1,104 @@
+import { len_base, len_extra } from "../tables.const"
+import { step_away } from "./const"
+
+import type { Code, LitState } from "./model"
+
+export type Lit1Req = {
+    lit_code: Code,
+    len: u64,
+    tmask: u64,
+    main_bits: u64,
+    has_sd: bool
+}
+
+export default function placeLit1(
+    mut lit: LitState,
+    mut totals: u8[],
+    mut steps: u64[],
+    req: Lit1Req
+): void {
+    const { lit_code, len, tmask, main_bits, has_sd } = req
+
+    if (len >= 16 || lit_code.first.length < 17) {
+        return
+    }
+
+    const lo: u64 = lit_code.first[len]
+    const hi: u64 = lit_code.first[len + 1]
+
+    if (lo >= hi) {
+        return
+    }
+
+    if (hi > lit_code.sorted.length || hi > lit_code.words.length) {
+        return
+    }
+
+    if (tmask >= totals.length || tmask >= steps.length) {
+        return
+    }
+
+    if (lit.sl_rev.length < 256 || lit.sl_b.length < 256) {
+        return
+    }
+
+    const sm_ok = (
+        - lit.sm_rev.length >= 16
+        - and lit.sm_lw.length >= 16
+        - and lit.sm_lex.length >= 16
+        - and lit.sm_lbase.length >= 16
+    )
+
+    if (!sm_ok) {
+        return
+    }
+
+    const one: u64 = 1
+    const shift63: u64 = 63 << 32
+    const away_part: u64 = step_away << 16
+    const len_part = len << 32
+
+    loop({ k: lo }, {
+        while: p => p.k < hi,
+        next: p => {
+            const sym: u64 = lit_code.sorted[p.k]
+            const rev: u64 = lit_code.words[p.k]
+            const ra = rev & tmask
+
+            if (sym < 256) {
+                if (len < lit.min_lit) {
+                    lit.min_lit = len
+                }
+
+                totals[ra] = len.trunc_u8
+                steps[ra] = sym | away_part | shift63 | (one << 40)
+
+                if (len + lit.min_lit <= main_bits && lit.sl_n < 256) {
+                    lit.sl_rev[lit.sl_n] = rev.trunc_u16
+                    lit.sl_b[lit.sl_n] = sym.trunc_u8
+                    lit.sl_n += 1
+                }
+            } else if (sym >= 257 && sym <= 285) {
+                const slot = sym - 257
+                const lbase: u64 = len_base[slot]
+                const lex: u64 = len_extra[slot]
+                const mask = (one << (lex & 15)) - 1
+
+                totals[ra] = (128 + len + lex).trunc_u8
+                steps[ra] = mask | (lbase << 16) | len_part
+
+                if (has_sd && lbase <= 32) {
+                    if (len + lex < main_bits && lit.sm_n < 16) {
+                        lit.sm_rev[lit.sm_n] = rev.trunc_u16
+                        lit.sm_lw[lit.sm_n] = len.trunc_u8
+                        lit.sm_lex[lit.sm_n] = lex.trunc_u8
+                        lit.sm_lbase[lit.sm_n] = lbase.trunc_u8
+                        lit.sm_n += 1
+                    }
+                }
+            }
+
+            p.k += 1
+        }
+    })
+}

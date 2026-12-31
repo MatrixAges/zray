@@ -1,31 +1,29 @@
 <Module>
     <Type from="model" as="Parallel" />
-    <Type from="@/analysis/expressions/fresh_name" as="Names" />
+    <Type from="@expr_analysis/fresh_name" as="Names" />
 
     <Args in={Parallel.Current} out={Parallel.Dispatch} />
 
     <If on={$in.cursor.running}>
         <Call
-            fn="@/analysis/expressions/fresh_name"
-            in={[
-                $in.source.writer,
-                Names.Role.Future
-            ]}
+            fn="@expr_analysis/fresh_name"
+            in={{ emit: $in.emit, role: Names.Role.Future }}
         />
 
         <Return
             value={{
+                emit: $ctx.fresh_name.emit,
                 uses_context: false,
                 uses_io: false,
                 pending: Parallel.PendingState.Parallel({
-                    ...$in,
-                    name: $ctx.fresh_name
+                    source: $in.source,
+                    cursor: $in.cursor,
+                    name: $ctx.fresh_name.name
                 }),
                 work: {
                     task: {
-                        writer: $in.source.writer,
                         task: $in.cursor.tasks[$in.cursor.row],
-                        name: $ctx.fresh_name,
+                        name: $ctx.fresh_name.name,
                         concurrent: true
                     }
                 }
@@ -36,6 +34,7 @@
     <Call
         module="lower"
         in={{
+            emit: $in.emit,
             source: $in.source,
             branches: $in.cursor.pick("futures", "sequence")
         }}
@@ -43,7 +42,8 @@
 
     <Return
         value={{
-            expression: $ctx.lower,
+            emit: $ctx.lower.emit,
+            expression: $ctx.lower.value,
             uses_context: false,
             uses_io: false
         }}

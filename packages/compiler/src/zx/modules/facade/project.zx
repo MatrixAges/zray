@@ -1,4 +1,16 @@
 import type {
+    Input as EffectsInput,
+    Output as EffectsOutput
+} from "@/library/interface/effects"
+import type {
+    Input as FirewallInput,
+    Output as FirewallOutput
+} from "@rx_analysis/context/firewall/model"
+import type {
+    Input as TestTierInput,
+    Output as TestTierOutput
+} from "@rx_analysis/context/test_tier"
+import type {
     Input as ProjectBindingDeliveryInput,
     Outcome
 } from "../binding/delivery/model"
@@ -17,6 +29,8 @@ import type {
 } from "../module_record/import_record"
 import type { Probe, Result } from "../parse_cache"
 import type {
+    LocalOutput as ExpandLocalPrefixOutput,
+    LocalRequest as ExpandLocalPrefixInput,
     RequestInput as ModulePathInput,
     RequestOutput as ModulePathOutput
 } from "../path"
@@ -44,21 +58,21 @@ import type {
     Output as StandardSourcesOutput
 } from "../standard_sources/model"
 
-export type ProjectImportDirectionResult = {
-    value: ProjectImportDirectionOutput
-}
+export type ProjectImportDirectionResult = { value: ProjectImportDirectionOutput }
 
-export type CompiledImportFindResult = {
-    value: CompiledImportFindOutput
-}
+export type CompiledImportFindResult = { value: CompiledImportFindOutput }
 
 export type Request = {
     specifier?: string,
     module_path?: ModulePathInput,
+    expand_local_prefix?: ExpandLocalPrefixInput,
     project_import_direction?: ProjectImportDirectionInput,
     project_file_resolution?: ProjectFileResolutionInput,
     project_package_admission?: PackageRequest,
     project_package_select?: ProjectPackageSelectInput,
+    capability_firewall?: FirewallInput,
+    test_tier?: TestTierInput,
+    library_export_effects?: EffectsInput,
     project_package_owner?: ProjectPackageOwnerInput,
     project_package_boundary?: ProjectPackageBoundaryInput,
     module_record_import?: ModuleRecordImportInput,
@@ -73,10 +87,14 @@ export type Request = {
 export type Response = {
     specifier?: Classification,
     module_path?: ModulePathOutput,
+    expand_local_prefix?: ExpandLocalPrefixOutput,
     project_import_direction?: ProjectImportDirectionResult,
     project_file_resolution?: ProjectFileResolutionOutput,
     project_package_admission?: PackageTarget,
     project_package_select?: ProjectPackageSelectOutput,
+    capability_firewall?: { violation: FirewallOutput },
+    test_tier?: TestTierOutput,
+    library_export_effects?: EffectsOutput,
     project_package_owner?: ProjectPackageOwnerOutput,
     project_package_boundary?: ProjectPackageBoundaryOutput,
     module_record_import?: ModuleRecordImportOutput,

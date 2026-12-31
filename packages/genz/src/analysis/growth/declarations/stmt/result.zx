@@ -1,0 +1,13 @@
+import { StatementsKind } from "@/printer/model"
+
+import header from "./header"
+
+import type { GrowthState } from "../model"
+
+export default function result(mut s: GrowthState, value: u32?): void {
+    const offset = s.statements.result.length
+
+    header(s, StatementsKind.Result, offset)
+
+    s.statements.result = s.statements.result.push(value).value
+}

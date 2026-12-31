@@ -1,0 +1,231 @@
+import { none_node } from "./model"
+
+import type { KdTree2d } from "./model"
+
+export default function build2d<T>(xs: f64[], ys: f64[], values: T[]): KdTree2d<T> {
+    if (xs.length != ys.length || xs.length != values.length) {
+        throw error.LengthMismatch
+    }
+
+    const n = xs.length
+
+    if (n.is_zero) {
+        return {
+            xs: [],
+            ys: [],
+            lefts: [],
+            rights: [],
+            axes: [],
+            orig_indices: [],
+            values: [],
+            root: none_node,
+            size: 0
+        }
+    }
+
+    const init_order: u32[] = Array.withCapacity(n)
+
+    const start_order = loop({ i: 0, order: init_order }, {
+        while: s => s.i < n,
+        next: s => {
+            s.order = s.order.appendAssumeCapacity(s.i.trunc_u32)
+            s.i += 1
+        },
+        return: s => s.order
+    })
+
+    const init_frames: {
+        parent: u32,
+        is_left: bool,
+        lo: u64,
+        hi: u64,
+        depth: u32
+    }[] = [{
+        parent: none_node,
+        is_left: false,
+        lo: 0,
+        hi: n,
+        depth: 0
+    }]
+
+    const init_xs: f64[] = Array.withCapacity(n)
+    const init_ys: f64[] = Array.withCapacity(n)
+    const init_lefts: u32[] = Array.withCapacity(n)
+    const init_rights: u32[] = Array.withCapacity(n)
+    const init_axes: u8[] = Array.withCapacity(n)
+    const init_orig: u32[] = Array.withCapacity(n)
+    const init_vals: T[] = Array.withCapacity(n)
+
+    return loop({
+        order: start_order,
+        frames: init_frames,
+        out_xs: init_xs,
+        out_ys: init_ys,
+        lefts: init_lefts,
+        rights: init_rights,
+        axes: init_axes,
+        orig_indices: init_orig,
+        out_vals: init_vals
+    }, {
+        while: s => s.frames.is_not_empty,
+        next: s => {
+            const [next_frames, frame] = s.frames.pop()
+
+            s.frames = next_frames
+
+            if (frame.is_not_null) {
+                const axis: u8 = (frame.depth & 1).trunc_u8
+                const mid = frame.lo + (frame.hi - frame.lo) / 2
+                const primary = axis.is_zero ? xs : ys
+
+                s.order = quickselect(
+                    s.order,
+                    primary,
+                    frame.lo,
+                    frame.hi,
+                    mid
+                )
+
+                const src = s.order[mid]
+                const node_id = s.out_xs.length.trunc_u32
+
+                s.out_xs = s.out_xs.appendAssumeCapacity(xs[src])
+                s.out_ys = s.out_ys.appendAssumeCapacity(ys[src])
+                s.lefts = s.lefts.appendAssumeCapacity(none_node)
+                s.rights = s.rights.appendAssumeCapacity(none_node)
+                s.axes = s.axes.appendAssumeCapacity(axis)
+                s.orig_indices = s.orig_indices.appendAssumeCapacity(src)
+                s.out_vals = s.out_vals.appendAssumeCapacity(values[src])
+
+                if (frame.parent != none_node) {
+                    if (frame.is_left) {
+                        s.lefts[frame.parent] = node_id
+                    } else {
+                        s.rights[frame.parent] = node_id
+                    }
+                }
+
+                if (mid + 1 < frame.hi) {
+                    s.frames = s.frames.push({
+                        parent: node_id,
+                        is_left: false,
+                        lo: mid + 1,
+                        hi: frame.hi,
+                        depth: frame.depth + 1
+                    }).value
+                }
+
+                if (frame.lo < mid) {
+                    s.frames = s.frames.push({
+                        parent: node_id,
+                        is_left: true,
+                        lo: frame.lo,
+                        hi: mid,
+                        depth: frame.depth + 1
+                    }).value
+                }
+            }
+        },
+        return: s => ({
+            xs: s.out_xs,
+            ys: s.out_ys,
+            lefts: s.lefts,
+            rights: s.rights,
+            axes: s.axes,
+            orig_indices: s.orig_indices,
+            values: s.out_vals,
+            root: 0,
+            size: n
+        })
+    })
+}
+
+function quickselect(
+    order: u32[],
+    coords: f64[],
+    lo: u64,
+    hi: u64,
+    target: u64
+): u32[] {
+    return loop({ cur_lo: lo, cur_hi: hi, arr: order }, {
+        while: s => s.cur_lo + 1 < s.cur_hi,
+        next: s => {
+            const last = s.cur_hi - 1
+            const mid = s.cur_lo + (s.cur_hi - s.cur_lo) / 2
+            const piv_pos = medianOfThree(
+                s.arr,
+                coords,
+                s.cur_lo,
+                mid,
+                last
+            )
+            const piv = s.arr[piv_pos]
+
+            s.arr[piv_pos] = s.arr[last]
+            s.arr[last] = piv
+
+            const part = loop({ j: s.cur_lo, store: s.cur_lo, arr: s.arr }, {
+                while: p => p.j < last,
+                next: p => {
+                    const cand = p.arr[p.j]
+
+                    if (lessPoint(coords, cand, piv)) {
+                        const tmp = p.arr[p.store]
+
+                        p.arr[p.store] = cand
+                        p.arr[p.j] = tmp
+                        p.store += 1
+                    }
+
+                    p.j += 1
+                },
+                return: p => ({ store: p.store, arr: p.arr })
+            })
+
+            s.arr = part.arr
+            s.arr[last] = s.arr[part.store]
+            s.arr[part.store] = piv
+
+            if (part.store == target) {
+                s.cur_lo = target
+                s.cur_hi = target
+            } else if (part.store < target) {
+                s.cur_lo = part.store + 1
+            } else {
+                s.cur_hi = part.store
+            }
+        },
+        return: s => s.arr
+    })
+}
+
+function medianOfThree(
+    arr: u32[],
+    coords: f64[],
+    a: u64,
+    b: u64,
+    c: u64
+): u64 {
+    const ab = lessPoint(coords, arr[a], arr[b])
+    const bc = lessPoint(coords, arr[b], arr[c])
+
+    if (ab == bc) {
+        return b
+    }
+
+    const ac = lessPoint(coords, arr[a], arr[c])
+
+    return ab == ac ? c : a
+}
+
+function lessPoint(coords: f64[], left: u32, right: u32): bool {
+    if (coords[left] < coords[right]) {
+        return true
+    }
+
+    if (coords[left] > coords[right]) {
+        return false
+    }
+
+    return left < right
+}

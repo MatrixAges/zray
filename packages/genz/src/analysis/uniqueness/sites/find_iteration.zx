@@ -1,0 +1,15 @@
+export type Input = { nodes: u32[], target: u32 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { nodes, target } = in
+
+    return loop({ index: 0 }, {
+        while: state => state.index < nodes.length && nodes[state.index] != target,
+        next: state => {
+            state.index += 1
+        },
+        return: state => state.index
+    })
+}

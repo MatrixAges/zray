@@ -1,36 +1,25 @@
-import standardImport from "@/analysis/module/standard"
 import {
     commitModuleDeclarations,
     commitModuleImportExpressions
-} from "@/ast/builder/commit"
-import { astOrigin, emptyState } from "@/ast/builder/state"
+} from "@ast/builder/commit"
+import { astOrigin, emptyState } from "@ast/builder/state"
+import standardImport from "^module/standard"
 
-import type { Output as Standard } from "@/analysis/module/model"
-import type { AstState } from "@/ast/builder/state"
+import type { AstState } from "@ast/builder/state"
+import type { Output as Standard } from "^module/model"
 
-export type Source = {
-    local: bool,
-    native_modules: string[]
-}
+export type Source = { local: bool, native_modules: string[] }
 
 export type Input = {}
 
-export type Output = {
-    ast: AstState,
-    standard: Standard,
-    valid: bool
-}
+export type Output = { ast: AstState, standard: Standard, valid: bool }
 
 export default function (in: Input): Output {
     const ast0 = emptyState({})
     const std_rows = standardImport(astOrigin(ast0))
 
     if (!std_rows.valid) {
-        return {
-            ast: ast0,
-            standard: std_rows,
-            valid: false
-        }
+        return { ast: ast0, standard: std_rows, valid: false }
     }
 
     const with_expr = commitModuleImportExpressions({
@@ -44,9 +33,5 @@ export default function (in: Input): Output {
         constants: std_rows.declarations
     })
 
-    return {
-        ast: ast1,
-        standard: std_rows,
-        valid: true
-    }
+    return { ast: ast1, standard: std_rows, valid: true }
 }

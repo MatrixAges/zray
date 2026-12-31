@@ -8,11 +8,7 @@ export type Output = Alias[]
 export default function (in: Input): Output {
     const aliases: Alias[] = []
 
-    return loop({
-        source: in,
-        aliases,
-        index: 0
-    }, {
+    return loop({ source: in, aliases, index: 0 }, {
         while: current => current.index < current.source.names.length,
         next: current => {
             const name = current.source.names[current.index]
@@ -27,7 +23,10 @@ export default function (in: Input): Output {
                 conflicting: false
             }, {
                 while: other =>
-                    !other.conflicting && other.index < other.source.names.length,
+                    (
+                        - !other.conflicting
+                        - and other.index < other.source.names.length
+                    ),
                 next: other => {
                     if (
                         bytes.equals(
@@ -47,10 +46,7 @@ export default function (in: Input): Output {
             })
 
             if (!matches.repeated && !matches.conflicting) {
-                current.aliases = current.aliases.push({
-                    name,
-                    identity
-                }).value
+                current.aliases = current.aliases.push({ name, identity }).value
             }
 
             current.index += 1

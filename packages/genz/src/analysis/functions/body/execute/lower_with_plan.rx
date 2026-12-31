@@ -8,27 +8,28 @@
         in={{
             expressions: $in.source.placement.expressions,
             control: $in.source.transaction.control,
-            root: $in.source.transaction.block
+            root: $in.source.transaction.block,
+            functions: $in.source.error_source.functions,
+            entry_expressions: $in.source.bounds_entry_expressions,
+            entry_control: $in.source.bounds_entry_control,
+            function_index: $in.source.selected_function,
+            internal_functions: $in.source.internal_functions,
+            caller_index: $in.source.emit.lower.env.caller_index,
+            types: $in.source.placement.types
         }}
     />
 
     <Call
         fn="error_request"
-        in={{
-            source: $in.source,
-            proven_bounds: $ctx.prove
-        }}
+        in={{ source: $in.source, proven_bounds: $ctx.prove }}
     />
 
     <Call fn="../../errors/query" />
 
     <If on={$in.source.prototype_only}>
         <Call
-            fn="@/analysis/types/has_atomic"
-            in={{
-                types: $in.source.placement.types,
-                id: $in.source.input_id
-            }}
+            fn="@/analysis/types.hasAtomic"
+            in={{ types: $in.source.placement.types, id: $in.source.input_id }}
         />
 
         <Call
@@ -36,10 +37,10 @@
             in={{
                 source: {
                     ...$in.source.pick(
-                        "frame",
-                        "writer",
+                        "emit",
                         "name",
                         "input_id",
+                        "mut_mask",
                         "output_id",
                         "store_count",
                         "exported",
@@ -51,7 +52,7 @@
                     ),
                     value: $in.value,
                     borrow_input: $in.borrow_input,
-                    has_atomic: $ctx.has_atomic,
+                    has_atomic: $ctx.hasAtomic,
                     tasks: $in.source.placement.tasks || $in.source.parallel,
                     abi_state: false,
                     state_active: null
@@ -62,17 +63,11 @@
 
         <Call
             fn="function_result"
-            in={[
-                $ctx.signature,
-                null,
-                false
-            ]}
+            in={[$ctx.signature.signature, null, false]}
         />
 
         <Return
-            value={{
-                result: $ctx.function_result
-            }}
+            value={{ emit: $ctx.signature.emit, result: $ctx.function_result }}
         />
     </If>
 
@@ -80,6 +75,7 @@
         fn="placement_request"
         in={{
             source: $in.source,
+            txn_sym: $in.tx_plan.txn_sym,
             state_active: $in.state_active,
             abi_state: $in.abi_state
         }}
@@ -99,15 +95,13 @@
 
     <Call
         fn="resolve_tx_plan"
-        in={{
-            plan: $in.tx_plan,
-            names: $ctx.prepare.names
-        }}
+        in={{ plan: $in.tx_plan, names: $ctx.prepare.names }}
     />
 
     <If on={$in.source.transaction.count.is_zero}>
         <Return
             value={{
+                emit: $in.source.emit,
                 state: {
                     stage: Phase.Stage.Contracts,
                     value: $in.value,
@@ -151,6 +145,7 @@
         <If on={$ctx.recognize.is_not_null}>
             <Return
                 value={{
+                    emit: $in.source.emit,
                     state: {
                         stage: Phase.Stage.Statements,
                         value: $in.value,
@@ -191,6 +186,7 @@
 
     <Return
         value={{
+            emit: $in.source.emit,
             state: {
                 stage: Phase.Stage.Statements,
                 value: $in.value,
@@ -199,11 +195,7 @@
                 borrow_input: $in.borrow_input,
                 errors: $ctx.query,
                 stmt: null,
-                effects: {
-                    uses_context: false,
-                    uses_parallel: false,
-                    uses_io: false
-                },
+                effects: { uses_context: false, uses_parallel: false, uses_io: false },
                 statements: 0,
                 contract_index: 0,
                 contract_spans: [],

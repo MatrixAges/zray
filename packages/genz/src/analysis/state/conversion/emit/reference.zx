@@ -18,18 +18,12 @@ export default function (in: Input): Output {
     })
 
     const assigned = assignment({
-        state: {
-            context: storage.context,
-            body: in.state.body
-        },
+        state: { context: storage.context, body: in.state.body },
         target: storage.root,
         value: in.state.nodes[in.node].result
     })
 
-    const result = address({
-        state: assigned.context,
-        value: storage.root
-    })
+    const result = address({ state: assigned.context, value: storage.root })
 
     return {
         ...in.state,

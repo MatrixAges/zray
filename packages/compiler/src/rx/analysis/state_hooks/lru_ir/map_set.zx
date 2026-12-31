@@ -1,24 +1,20 @@
-import collection from "core/expression_table/append/collection"
-import { ValueKind } from "core/expression_table/append/model"
-import objectExpr from "core/expression_table/append/object"
-import projection from "core/expression_table/append/projection"
-import unary from "core/expression_table/append/unary"
-import valueExpr from "core/expression_table/append/value"
+import prefix expr_append from "core/expression_table/append"
+
 import { CollectionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import collection from "@expr_append/collection"
+import { ValueKind } from "@expr_append/model"
+import objectExpr from "@expr_append/object"
+import projection from "@expr_append/projection"
+import unary from "@expr_append/unary"
+import valueExpr from "@expr_append/value"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Input as LruSpec } from "./model"
 
-export type Input = {
-    table: Expressions,
-    spec: LruSpec,
-    unique_map_opt?: u32
-}
+export type Input = { table: Expressions, spec: LruSpec, unique_map_opt?: u32 }
 
-export type Output = {
-    table: Expressions,
-    id: u32
-}
+export type Output = { table: Expressions, id: u32 }
 
 export default function (in: Input): Output {
     const { spec } = in
@@ -70,19 +66,15 @@ export default function (in: Input): Output {
     })
 }
 
-function resolveMapTarget(req: {
-    table: Expressions,
-    spec: LruSpec,
-    unique_map_opt?: u32
-}): {
-    table: Expressions,
-    id: u32
-} {
+function resolveMapTarget(
+    req: {
+        table: Expressions,
+        spec: LruSpec,
+        unique_map_opt?: u32
+    }
+): { table: Expressions, id: u32 } {
     if (req.unique_map_opt.is_not_null) {
-        return {
-            table: req.table,
-            id: req.unique_map_opt
-        }
+        return { table: req.table, id: req.unique_map_opt }
     }
 
     const st_r = valueExpr({

@@ -15,11 +15,7 @@ import type { Scan as Input, Section as Output } from "./model"
 export default function (in: Input): Output {
     const shortest = sha256_digest_width + word_width + byte_width
 
-    const records = vector({
-        source: in.source,
-        start: in.start,
-        width: shortest
-    })
+    const records = vector({ source: in.source, start: in.start, width: shortest })
 
     const initial: Output = {
         end: records.end.is_zero ? 0 : records.start,
@@ -30,10 +26,7 @@ export default function (in: Input): Output {
         flowed: []
     }
 
-    return loop({
-        section: initial,
-        remaining: records.count
-    }, {
+    return loop({ section: initial, remaining: records.count }, {
         while: state => state.section.end.is_not_zero && state.remaining.is_not_zero,
         next: state => {
             const start = state.section.end
@@ -83,11 +76,7 @@ export default function (in: Input): Output {
 
             if (state.section.end.is_not_zero) {
                 state.section.digests = state.section.digests.push(
-                    memory.borrowU8Range(
-                        in.source,
-                        start,
-                        sha256_digest_width
-                    )
+                    memory.borrowU8Range(in.source, start, sha256_digest_width)
                 ).value
             }
 

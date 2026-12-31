@@ -19,24 +19,14 @@ export type Rows = {
     dereference: u32[]
 }
 
-export type Output = {
-    rows: Rows,
-    root: u32,
-    valid: bool
-}
+export type Output = { rows: Rows, root: u32, valid: bool }
 
 export default function (in: Input): Output {
-    const direct = field({
-        target: in.target,
-        name: in.name
-    })
+    const direct = field({ target: in.target, name: in.name })
 
     if (!in.dereference || in.base > max_u32 - 2) {
         return {
-            rows: {
-                ...direct,
-                dereference: []
-            },
+            rows: { ...direct, dereference: [] },
             root: in.base,
             valid: !in.dereference && in.base < max_u32
         }
@@ -45,14 +35,8 @@ export default function (in: Input): Output {
     return {
         rows: {
             ...direct,
-            tags: [
-                ExpressionsKind.Field,
-                ExpressionsKind.Dereference
-            ],
-            offsets: [
-                0,
-                0
-            ],
+            tags: [ExpressionsKind.Field, ExpressionsKind.Dereference],
+            offsets: [0, 0],
             dereference: [in.base]
         },
         root: in.base + 1,

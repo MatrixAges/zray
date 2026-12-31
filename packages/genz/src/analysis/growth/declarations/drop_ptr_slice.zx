@@ -1,0 +1,86 @@
+import { constant_temp } from "@/printer/model"
+
+import exprs from "./drop_ptr_slice_exprs"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export type Input = {
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    c_ptr_slice: u32,
+    ptr_info_id: u32
+}
+
+export default function dropPtrSlice(
+    mut s: GrowthState,
+    syms: Symbols,
+    spec: Input
+): void {
+    const e = exprs(s.context, syms, spec.omit("c_ptr_slice"))
+
+    const yes_scope = open(s)
+    const len_nz_scope = open(s)
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: "Elem",
+        value: e.elem_expr,
+        mutable: false
+    })
+
+    const elem_scope = open(s)
+
+    binding(s, {
+        name: "ptr_slice_idx",
+        type_expr: syms.size,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const lp_scope = open(s)
+
+    evaluate(s, e.drop_elem, false)
+    assignment(s, e.idx_id, e.next_idx)
+
+    whileLoop(s, lp_scope, e.idx_lt)
+
+    branch(s, elem_scope, { condition: e.c_elem_nonplain })
+
+    const size_scope = open(s)
+    const has_arena_scope = open(s)
+    const vtable_scope = open(s)
+
+    evaluate(s, e.free_const, false)
+
+    const const_yes = close(s)
+    const no_free_scope = open(s)
+
+    evaluate(s, e.free_mut, false)
+
+    elseBranch(
+        s,
+        no_free_scope,
+        e.c_is_const,
+        const_yes
+    )
+
+    branch(s, vtable_scope, { condition: e.vt_eq })
+    branch(s, has_arena_scope, { condition: e.c_has_arena })
+    branch(s, size_scope, { condition: e.c_elem_nonzero })
+    branch(s, len_nz_scope, { condition: e.len_nz })
+
+    result(s, null)
+    branch(s, yes_scope, { condition: spec.c_ptr_slice })
+}

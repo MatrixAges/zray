@@ -5,17 +5,10 @@ import insert from "core/integer/wide_index/insert"
 
 import type { Demand as Output, Demand } from "./model"
 
-export type Input = {
-    state: Demand,
-    key: u64,
-    value: u8[]
-}
+export type Input = { state: Demand, key: u64, value: u8[] }
 
 export default function (in: Input): Output {
-    const inserted = insert({
-        index: in.state.index,
-        key: in.key
-    })
+    const inserted = insert({ index: in.state.index, key: in.key })
 
     const prepared = match {
         inserted.found => in.state,
@@ -26,10 +19,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const state = {
-        ...prepared,
-        index: inserted.index
-    }
+    const state = { ...prepared, index: inserted.index }
 
     const found = loop({
         node: state.first[inserted.position],

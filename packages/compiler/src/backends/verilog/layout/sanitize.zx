@@ -2,26 +2,17 @@ import encoding from "std:encoding"
 
 export type Input = string?
 
-export type Output = {
-    core_name: string,
-    kernel_name: string
-}
+export type Output = { core_name: string, kernel_name: string }
 
 export default function (in: Input): Output {
     if (in.is_null || in.is_empty) {
-        return {
-            core_name: "zxc_core",
-            kernel_name: "zxc_kernel"
-        }
+        return { core_name: "zxc_core", kernel_name: "zxc_kernel" }
     }
 
     const raw = in.bytes
     const init: u8[] = []
 
-    const cleaned = loop({
-        index: 0,
-        out: init
-    }, {
+    const cleaned = loop({ index: 0, out: init }, {
         while: s => s.index < raw.length,
         next: s => {
             const ch = raw[s.index]
@@ -46,9 +37,7 @@ export default function (in: Input): Output {
         return: s => s.out
     })
 
-    const trimmed = loop({
-        arr: cleaned
-    }, {
+    const trimmed = loop({ arr: cleaned }, {
         while: s => s.arr.is_not_empty && s.arr[s.arr.length - 1] == '_',
         next: s => {
             s.arr = s.arr.pop().value
@@ -57,16 +46,10 @@ export default function (in: Input): Output {
     })
 
     if (trimmed.is_empty) {
-        return {
-            core_name: "zxc_core",
-            kernel_name: "zxc_kernel"
-        }
+        return { core_name: "zxc_core", kernel_name: "zxc_kernel" }
     }
 
     const kernel_name = encoding.decodeUtf8(trimmed)
 
-    return {
-        core_name: `${kernel_name}_core`,
-        kernel_name
-    }
+    return { core_name: `${kernel_name}_core`, kernel_name }
 }

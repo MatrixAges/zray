@@ -1,0 +1,347 @@
+import {
+    address,
+    assignment,
+    binary,
+    breakLoop,
+    conditional,
+    continueLoop,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    subscript,
+    tryValue,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    bindConst,
+    bindVar,
+    callId,
+    errBlock,
+    ifElseStmt,
+    ifStmt,
+    stmtPos,
+    textLit,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import emitDupCheck from "./emit_dup_check"
+import emitLayer3Dispatch from "./emit_layer3_dispatch"
+import prepareEmptyLayer2 from "./prepare_layer2_empty"
+import prepareLayer3 from "./prepare_layer3"
+import { emitLengthSwitch } from "./word_match"
+
+import type { State, Symbols } from "../model"
+import type { Layer2Plan, StructPlan } from "./decode_struct_plan"
+
+export default function (mut s: State, syms: Symbols, plan: StructPlan): Layer2Plan {
+    const n_fields = plan.fields.length
+
+    if (n_fields.is_zero) {
+        return prepareEmptyLayer2(s, syms)
+    }
+
+    const p_id = syms.p_id
+    const first_id = identifier(s.rt.context, "j_first".bytes)
+    const klo_id = identifier(s.rt.context, "j_klo".bytes)
+    const klen_id = identifier(s.rt.context, "j_klen".bytes)
+    const kslice_id = identifier(s.rt.context, "j_kslice".bytes)
+    const plain_id = identifier(s.rt.context, "j_plain".bytes)
+    const span_id = identifier(s.rt.context, "j_span".bytes)
+    const kbase_id = identifier(s.rt.context, "j_kbase".bytes)
+    const hit_id = identifier(s.rt.context, "j_hit".bytes)
+    const seen_id = identifier(s.rt.context, "j_seen".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const p_addr = address(s.rt.context, p_id)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const depth_next = binary(
+        s.rt.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const tok_start = errBlock(s.rt.context, "UnexpectedToken")
+    const dup_start = errBlock(s.rt.context, "DuplicateField")
+    const brk_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    breakLoop(s.rt.context)
+
+    const not_first_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 125)
+        ),
+        yes_start: brk_start,
+        yes_count: 2
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 44)
+        ),
+        yes_start: tok_start,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    const not_first_count = stmtPos(s.rt.context) - not_first_start
+    const plain_yes_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, klo_id, field(s.rt.context, span_id, "lo".bytes))
+    assignment(s.rt.context, klen_id, field(s.rt.context, span_id, "len".bytes))
+
+    const plain_no_start = stmtPos(s.rt.context)
+
+    assignment(
+        s.rt.context,
+        kslice_id,
+        tryValue(
+            s.rt.context,
+            callId(
+                s.rt.context,
+                "readStringZeroCopy",
+                [syms.alloc_id, syms.bytes_id, p_addr]
+            )
+        )
+    )
+
+    assignment(s.rt.context, klen_id, field(s.rt.context, kslice_id, "len".bytes))
+    assignment(s.rt.context, plain_id, syms.no)
+
+    const skip_start = stmtPos(s.rt.context)
+
+    expressionStatement(
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            callId(s.rt.context, "skipValueAt", [syms.bytes_id, p_addr, depth_next])
+        )
+    )
+
+    continueLoop(s.rt.context)
+
+    const key_entries = plan.fields.map(
+        fld => ({ key: fld.name.bytes, slot: fld.slot })
+    ).value
+
+    const kbase_len = field(s.rt.context, kbase_id, "len".bytes)
+
+    const k_bounds = binary(
+        s.rt.context,
+        O.LogicalAnd,
+        binary(
+            s.rt.context,
+            O.LessEqual,
+            klo_id,
+            kbase_len
+        ),
+        binary(
+            s.rt.context,
+            O.GreaterEqual,
+            binary(
+                s.rt.context,
+                O.Subtract,
+                kbase_len,
+                klo_id
+            ),
+            klen_id
+        )
+    )
+
+    const sw_expr = emitLengthSwitch(s, syms, {
+        base_slice: kbase_id,
+        offset_expr: klo_id,
+        len_expr: klen_id,
+        keys: key_entries,
+        miss_expr: integer(s.rt.context, n_fields)
+    })
+
+    const hit_expr = conditional(
+        s.rt.context,
+        { condition: k_bounds, yes: sw_expr, no: integer(s.rt.context, n_fields) }
+    )
+
+    const layer3 = prepareLayer3(s, syms, plan)
+    const lp_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(
+        s.rt.context,
+        {
+            condition: unary(s.rt.context, U.Not, first_id),
+            yes_start: not_first_start,
+            yes_count: not_first_count
+        }
+    )
+
+    assignment(s.rt.context, first_id, syms.no)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 34)
+        ),
+        yes_start: tok_start,
+        yes_count: 1
+    })
+
+    bindVar(s.rt.context, { name: "j_klo", type_expr: syms.usize_prim, value: syms.zero })
+
+    bindVar(
+        s.rt.context,
+        { name: "j_klen", type_expr: syms.usize_prim, value: syms.zero }
+    )
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_kslice",
+            type_expr: syms.u8_const_slice,
+            value: textLit(s.rt.context, K.String, "")
+        }
+    )
+
+    bindVar(s.rt.context, { name: "j_plain", type_expr: syms.bool_prim, value: syms.yes })
+
+    ifElseStmt(s.rt.context, {
+        condition: tryValue(
+            s.rt.context,
+            callId(s.rt.context, "scanKeyPlain", [syms.bytes_id, p_addr])
+        ),
+        yes_start: plain_yes_start,
+        yes_count: 2,
+        no_start: plain_no_start,
+        no_count: 3,
+        capture: "j_span"
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 58)
+        ),
+        yes_start: tok_start,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_kbase",
+            type_expr: syms.u8_const_slice,
+            value: conditional(
+                s.rt.context,
+                { condition: plain_id, yes: syms.bytes_id, no: kslice_id }
+            )
+        }
+    )
+
+    bindConst(
+        s.rt.context,
+        { name: "j_hit", type_expr: syms.usize_prim, value: hit_expr }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            hit_id,
+            integer(s.rt.context, n_fields)
+        ),
+        yes_start: skip_start,
+        yes_count: 2
+    })
+
+    emitDupCheck(s, {
+        pack_bools: plan.pack_bools,
+        seen_id,
+        hit_id,
+        dup_start
+    })
+
+    emitLayer3Dispatch(s, syms, { plan, bodies: layer3 })
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const fb_start = stmtPos(s.rt.context)
+
+    const init_first = match {
+        plan.pack_bools => binary(
+            s.rt.context,
+            O.Equal,
+            seen_id,
+            syms.zero
+        ),
+        _ => syms.yes
+    }
+
+    bindVar(
+        s.rt.context,
+        { name: "j_first", type_expr: syms.bool_prim, value: init_first }
+    )
+
+    whileStmt(
+        s.rt.context,
+        { condition: syms.yes, body_start: lp_start, body_count: lp_count }
+    )
+
+    return { start: fb_start, count: stmtPos(s.rt.context) - fb_start }
+}

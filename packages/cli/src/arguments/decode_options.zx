@@ -30,6 +30,11 @@ export enum Backend {
     self_hosted
 }
 
+export enum ZigFormat {
+    compact,
+    readable
+}
+
 export enum Optimize {
     debug,
     safe,
@@ -45,36 +50,23 @@ export type Output = {
     host: Host,
     result: ResultMode,
     backend?: Backend,
+    zig_format: ZigFormat,
     optimize: Optimize
 }
 
 export default function (in: Input): Output {
-    const opt_str = getString({
-        success: in,
-        name: "optimize"
-    }) ?? "safe"
+    const opt_str = getString({ success: in, name: "optimize" }) ?? "safe"
 
     return {
-        config_kind: decodeConfigKind(getString({
-            success: in,
-            name: "kind"
-        }).or_empty),
-        mode: decodeMode(getString({
-            success: in,
-            name: "mode"
-        }).or_empty),
-        host: decodeHost(getString({
-            success: in,
-            name: "host"
-        }).or_empty),
-        result: decodeResult(getString({
-            success: in,
-            name: "result"
-        }).or_empty),
-        backend: decodeBackend(getString({
-            success: in,
-            name: "backend"
-        }).or_empty),
+        config_kind: decodeConfigKind(getString({ success: in, name: "kind" }).or_empty),
+        mode: decodeMode(getString({ success: in, name: "mode" }).or_empty),
+        host: decodeHost(getString({ success: in, name: "host" }).or_empty),
+        result: decodeResult(getString({ success: in, name: "result" }).or_empty),
+        backend: decodeBackend(getString({ success: in, name: "backend" }).or_empty),
+        zig_format: match getString({ success: in, name: "zig-format" }).or_empty {
+            "readable" => ZigFormat.readable,
+            _ => ZigFormat.compact
+        },
         optimize: decodeOptimize(opt_str)
     }
 }

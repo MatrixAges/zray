@@ -1,16 +1,19 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
 
 import collectAllocTypes from "./alloc_types"
+import buildSlots from "./build_slots"
 import collectProgramDefs from "./defs"
-import pushTypeSlots from "./push_slots"
+import buildCallIndex from "./index_calls"
+import scanCalls from "./scan_calls"
 import isHeapExpr from "./slot"
+import buildSlotCounts from "./slot_count"
 
 import type {
-    CheckUnitInput,
+    CallSites,
+    ExprQuery,
     HeapProvenance,
-    ProgramDefs,
-    ProvenanceInput
+    ProvenanceInput,
+    RejectedInput
 } from "./model"
 
 export type Input = ProvenanceInput
@@ -18,7 +21,7 @@ export type Input = ProvenanceInput
 export type Output = HeapProvenance
 
 export default function (in: Input): Output {
-    const { program, local, values } = in
+    const { program } = in
 
     const alloc_types = collectAllocTypes({ program })
 
@@ -26,303 +29,239 @@ export default function (in: Input): Output {
         return { heap_first: [], heap_flags: [] }
     }
 
+    const slot_counts = buildSlotCounts({ types: program.types })
     const n = program.functions.expressions.length
 
-    const program_defs = collectProgramDefs({
-        program,
-        local,
-        values,
-        entry_value: in.entry_value
+    const source = in.pick(
+        "program",
+        "local",
+        "values",
+        "entry_value"
+    )
+
+    const initial = buildSlots({
+        arg: in,
+        calls: scanCalls(source),
+        alloc_types,
+        slot_counts
     })
 
-    const initial = buildSlots(in, program_defs, alloc_types)
+    const { heap_first } = initial
 
     if (initial.heap_flags.is_empty) {
-        return initial
+        return { heap_first: copy(heap_first), heap_flags: [] }
     }
 
-    const no_fn: u32? = null
-    const no_slot: u64? = null
+    const tables = program.functions.expressions
+    const calls = buildCallIndex({ ...source, heap_first })
 
-    return loop({ flags: initial.heap_flags, changed: true, pass: 0 }, {
+    const dirty = copy(calls.has_work)
+    const root_dirty = in.entry_value && calls.root_call_targets.is_not_empty
+
+    const { root_defs, active_defs } = collectProgramDefs({
+        program,
+        root_active: root_dirty,
+        active_fns: calls.active_fns
+    })
+
+    return loop({
+        flags: initial.heap_flags,
+        dirty,
+        root_dirty,
+        changed: true,
+        pass: 0
+    }, {
         while: s => s.changed && s.pass < 64,
         next: s => {
-            s.changed = false
+            const pass = loop({
+                flags: s.flags,
+                dirty: s.dirty,
+                root_dirty: s.root_dirty,
+                changed: false,
+                i: 0
+            }, {
+                while: u => u.i <= calls.active_fns.length,
+                next: u => {
+                    const root = u.i.is_zero
+                    const f: u64 = root ? n : calls.active_fns[u.i - 1]
+                    const pending = root ? u.root_dirty : u.dirty[f]
 
-            if (in.entry_value) {
-                const root_cleared = checkUnit({
-                    program,
-                    exprs: program.expressions,
-                    fdefs: program_defs.root_defs,
-                    current_fn: no_fn,
-                    out_slot_fn: no_slot,
-                    enabled: true,
-                    heap_first: initial.heap_first,
-                    flags: s.flags
-                })
-
-                if (root_cleared.is_not_empty) {
-                    const applied_root = loop({
-                        flags: s.flags,
-                        changed: false,
-                        i: 0
-                    }, {
-                        while: a => a.i < root_cleared.length,
-                        next: a => {
-                            const pos: u64 = root_cleared[a.i]
-
-                            if (pos < a.flags.length && a.flags[pos]) {
-                                a.flags[pos] = false
-                                a.changed = true
-                            }
-
-                            a.i += 1
+                    if (pending) {
+                        if (root) {
+                            u.root_dirty = false
+                        } else {
+                            u.dirty[f] = false
                         }
-                    })
 
-                    s.flags = applied_root.flags
-                    s.changed = applied_root.changed
-                }
-            }
-
-            const fn_res = loop({ flags: s.flags, changed: s.changed, f: 0 }, {
-                while: fs => fs.f < n,
-                next: fs => {
-                    const f = fs.f
-                    const external = program.functions.externals[f].is_not_null
-                    const enabled = local[f] && values[f] && !external
-
-                    if (enabled) {
-                        const unit_cleared = checkUnit({
-                            program,
-                            exprs: program.functions.expressions[f],
-                            fdefs: program_defs.fn_defs[f],
-                            current_fn: integers.narrow(f),
-                            out_slot_fn: f,
-                            enabled: true,
-                            heap_first: initial.heap_first,
-                            flags: fs.flags
-                        })
-
-                        if (unit_cleared.is_not_empty) {
-                            const applied = loop({
-                                flags: fs.flags,
-                                changed: fs.changed,
-                                i: 0
-                            }, {
-                                while: a => a.i < unit_cleared.length,
-                                next: a => {
-                                    const pos: u64 = unit_cleared[a.i]
-
-                                    if (
-                                        pos < a.flags.length && a.flags[pos]
-                                    ) {
-                                        a.flags[pos] = false
-                                        a.changed = true
-                                    }
-
-                                    a.i += 1
-                                }
-                            })
-
-                            fs.flags = applied.flags
-                            fs.changed = applied.changed
-                        }
-                    }
-
-                    fs.f += 1
-                }
-            })
-
-            s.flags = fn_res.flags
-            s.changed = fn_res.changed
-            s.pass += 1
-        },
-        return: s => ({ heap_first: initial.heap_first, heap_flags: s.flags })
-    })
-}
-
-function buildSlots(
-    arg: Input,
-    defs: ProgramDefs,
-    alloc_types: bool[]
-): HeapProvenance {
-    const { program, boundaries, local, values, selected } = arg
-
-    const n = program.functions.expressions.length
-    const empty_first: u32[] = []
-    const empty_flags: bool[] = []
-
-    return loop({ first: empty_first, flags: empty_flags, side: 0 }, {
-        while: os => os.side < 2,
-        next: os => {
-            const is_output = os.side == 1
-
-            const side_res = loop({ first: os.first, flags: os.flags, f: 0 }, {
-                while: s => s.f < n,
-                next: s => {
-                    const f = s.f
-                    const fn_id = integers.narrow(f)
-                    const external = program.functions.externals[f].is_not_null
-                    const fn_ok = !external && local[f] && values[f]
-                    const extra_ok = match {
-                        !fn_ok => false,
-                        is_output => defs.fn_defs[f].returns.is_not_empty,
-                        _ => !boundaries.exported.some(id => id == fn_id) &&
-                            defs.called[f] &&
-                            !defs.poisoned[f]
-                    }
-                    const row_ok = fn_ok && extra_ok
-
-                    s.first = s.first.push(integers.narrow(s.flags.length)).value
-
-                    if (row_ok) {
-                        const type_id = match {
-                            is_output => program.functions.output_types[f],
-                            _ => program.functions.input_types[f]
-                        }
-                        const row_flags = pushTypeSlots({
+                        const defs = root ? root_defs : active_defs[u.i - 1]
+                        const table = root ? program.expressions : tables[f]
+                        const current_fn: u32? = root ? null : integers.narrow(f)
+                        const query: ExprQuery.Omit("target", "slot") = {
+                            table,
                             types: program.types,
-                            type_id,
-                            ok_fn: true,
-                            selected,
-                            alloc_types,
-                            depth: 0
-                        })
-
-                        if (row_flags.is_not_empty) {
-                            s.flags = s.flags.concat(row_flags).value
-                        }
-                    }
-
-                    s.f += 1
-                }
-            })
-
-            os.first = side_res.first
-            os.flags = side_res.flags
-            os.side += 1
-        },
-        return: os => ({
-            heap_first: os.first.push(integers.narrow(os.flags.length)).value,
-            heap_flags: os.flags
-        })
-    })
-}
-
-function checkUnit(arg: CheckUnitInput): u32[] {
-    if (!arg.enabled) {
-        const empty_ret: u32[] = []
-
-        return empty_ret
-    }
-
-    const { program, exprs, fdefs, heap_first, flags } = arg
-
-    const n = program.functions.expressions.length
-    const cleared_init: u32[] = []
-    const zero_r: u64 = 0
-
-    const call_cleared = loop({ cleared: cleared_init, r: zero_r }, {
-        while: s => s.r < exprs.kinds.length,
-        next: s => {
-            if (exprs.kinds[s.r] == ExpressionKind.Call) {
-                const base: u64 = exprs.lhs[s.r]
-                const callee: u64 = exprs.extra[base]
-
-                if (callee < n) {
-                    const start: u64 = heap_first[callee]
-                    const end: u64 = heap_first[callee + 1]
-                    const target = exprs.extra[base + 1]
-
-                    const slot_res = loop({ cleared: s.cleared, pos: start }, {
-                        while: ps => ps.pos < end,
-                        next: ps => {
-                            if (ps.pos < flags.length && flags[ps.pos]) {
-                                const slot = integers.narrow(ps.pos - start)
-                                const ok = isHeapExpr({
-                                    table: exprs,
-                                    types: program.types,
-                                    def_kind: fdefs.def_kind,
-                                    def_value: fdefs.def_value,
-                                    def_index: fdefs.def_index,
-                                    input_types: program.functions.input_types,
-                                    output_types: program.functions.output_types,
-                                    heap_first,
-                                    heap_flags: flags,
-                                    current_fn: arg.current_fn,
-                                    target,
-                                    slot
-                                })
-
-                                if (!ok) {
-                                    ps.cleared =
-                                        ps.cleared.push(
-                                            integers.narrow(
-                                                ps.pos
-                                            )
-                                        ).value
-                                }
-                            }
-
-                            ps.pos += 1
-                        }
-                    })
-
-                    s.cleared = slot_res.cleared
-                }
-            }
-
-            s.r += 1
-        },
-        return: s => s.cleared
-    })
-
-    if (arg.out_slot_fn.is_null) {
-        return call_cleared
-    }
-
-    const f = arg.out_slot_fn
-    const start: u64 = heap_first[n + f]
-    const end: u64 = heap_first[n + f + 1]
-
-    if (start >= end) {
-        return call_cleared
-    }
-
-    return loop({ cleared: call_cleared, pos: start }, {
-        while: s => s.pos < end,
-        next: s => {
-            if (s.pos < flags.length && flags[s.pos]) {
-                const slot = integers.narrow(s.pos - start)
-                const check_res = loop({ ok: true, ti: 0 }, {
-                    while: t => t.ok && t.ti < fdefs.returns.length,
-                    next: t => {
-                        t.ok = isHeapExpr({
-                            table: exprs,
-                            types: program.types,
-                            def_kind: fdefs.def_kind,
-                            def_value: fdefs.def_value,
-                            def_index: fdefs.def_index,
+                            slot_counts,
+                            def_kind: defs.def_kind,
+                            def_value: defs.def_value,
+                            def_index: defs.def_index,
                             input_types: program.functions.input_types,
                             output_types: program.functions.output_types,
                             heap_first,
-                            heap_flags: flags,
-                            current_fn: arg.current_fn,
-                            target: fdefs.returns[t.ti],
-                            slot
-                        })
-                        t.ti += 1
-                    }
-                })
+                            heap_flags: u.flags,
+                            current_fn
+                        }
+                        const sites: CallSites = match {
+                            root => ({
+                                targets: calls.root_call_targets,
+                                callees: calls.root_call_callees,
+                                start: 0,
+                                end: calls.root_call_targets.length
+                            }),
+                            _ => ({
+                                targets: calls.fn_call_targets,
+                                callees: calls.fn_call_callees,
+                                start: calls.fn_call_first[f],
+                                end: calls.fn_call_first[f + 1]
+                            })
+                        }
 
-                if (!check_res.ok) {
-                    s.cleared = s.cleared.push(integers.narrow(s.pos)).value
+                        const inputs = rejectedInputs(query, sites)
+                        const outputs = rejectedOutputs(query, defs.returns, n)
+
+                        const applied = loop({ flags: u.flags, dirty: u.dirty, j: 0 }, {
+                            while: a => a.j < inputs.length,
+                            next: a => {
+                                const { pos, callee } = inputs[a.j]
+
+                                a.flags[pos] = false
+
+                                if (calls.has_work[callee]) {
+                                    a.dirty[callee] = true
+                                }
+
+                                a.j += 1
+                            }
+                        })
+
+                        u.flags = applied.flags
+                        u.dirty = applied.dirty
+                        const any_change = inputs.is_not_empty || outputs.is_not_empty
+
+                        u.changed = u.changed || any_change
+
+                        if (outputs.is_not_empty) {
+                            u.flags = loop({ flags: u.flags, j: 0 }, {
+                                while: a => a.j < outputs.length,
+                                next: a => {
+                                    a.flags[outputs[a.j]] = false
+                                    a.j += 1
+                                },
+                                return: a => a.flags
+                            })
+
+                            if (calls.root_calls_callee[f]) {
+                                u.root_dirty = true
+                            }
+
+                            u.dirty = loop({
+                                dirty: u.dirty,
+                                j: calls.rev_first[f]
+                            }, {
+                                while: a => a.j < calls.rev_first[f + 1],
+                                next: a => {
+                                    a.dirty[calls.rev_callers[a.j]] = true
+                                    a.j += 1
+                                },
+                                return: a => a.dirty
+                            })
+                        }
+                    }
+
+                    u.i += 1
+                }
+            })
+
+            s.flags = pass.flags
+            s.dirty = pass.dirty
+            s.root_dirty = pass.root_dirty
+            s.changed = pass.changed
+            s.pass += 1
+        },
+        return: s => match {
+            s.changed => ({ heap_first: [], heap_flags: [] }),
+            _ => ({ heap_first: copy(heap_first), heap_flags: copy(s.flags) })
+        }
+    })
+}
+
+function rejectedInputs(
+    query: ExprQuery.Omit("target", "slot"),
+    sites: CallSites
+): RejectedInput[] {
+    const empty: RejectedInput[] = []
+
+    const { heap_first, heap_flags } = query
+
+    return loop({ rejected: empty, i: sites.start }, {
+        while: s => s.i < sites.end,
+        next: s => {
+            const callee = sites.callees[s.i]
+            const target = sites.targets[s.i]
+            const start = heap_first[callee]
+            const end = heap_first[callee + 1]
+
+            s.rejected = loop({ rejected: s.rejected, pos: start }, {
+                while: p => p.pos < end,
+                next: p => {
+                    const pos = p.pos
+
+                    if (heap_flags[pos]) {
+                        const slot = pos - start
+
+                        if (!isHeapExpr({ ...query, target, slot })) {
+                            p.rejected = p.rejected.push({ pos, callee }).value
+                        }
+                    }
+
+                    p.pos += 1
+                },
+                return: p => p.rejected
+            })
+
+            s.i += 1
+        },
+        return: s => s.rejected
+    })
+}
+
+function rejectedOutputs(
+    query: ExprQuery.Omit("target", "slot"),
+    returns: u32[],
+    n: u64
+): u32[] {
+    const empty: u32[] = []
+
+    if (query.current_fn.is_null) {
+        return empty
+    }
+
+    const row = n + query.current_fn
+    const start = query.heap_first[row]
+    const end = query.heap_first[row + 1]
+
+    return loop({ rejected: empty, pos: start }, {
+        while: s => s.pos < end,
+        next: s => {
+            if (query.heap_flags[s.pos]) {
+                const slot = s.pos - start
+                const ok = returns.every(target => isHeapExpr({ ...query, target, slot }))
+
+                if (!ok) {
+                    s.rejected = s.rejected.push(s.pos).value
                 }
             }
 
             s.pos += 1
         },
-        return: s => s.cleared
+        return: s => s.rejected
     })
 }

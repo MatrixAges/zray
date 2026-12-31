@@ -5,30 +5,20 @@ import { Anonymous, publish } from "../../zx/modules/link/source/members"
 import type { Row } from "../../zx/modules/link/source/members"
 import type { Input as Library } from "./model"
 
-export type Input = Library & {
-    rows: Row[]
-}
+export type Input = Library & { rows: Row[] }
 
 export type Output = Row[]?
 
 export default function (in: Input): Output {
     const { records, members, public_members } = in
 
-    return loop({
-        row: 0,
-        rows: in.rows,
-        valid: true
-    }, {
+    return loop({ row: 0, rows: in.rows, valid: true }, {
         while: state => state.valid && state.row < records.count,
         next: state => {
             const row = state.row
 
             if (
-                (memory.readTextColumn(
-                    records.paths,
-                    row,
-                    false
-                ).or_empty) ==
+                (memory.readTextColumn(records.paths, row, false).or_empty) ==
                     records.entry_path
             ) {
                 const result = publish({

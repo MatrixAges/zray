@@ -1,0 +1,82 @@
+import integers from "std:integer"
+
+import {
+    builtin,
+    constSlice,
+    field,
+    fixedArray,
+    identifier,
+    integer,
+    text,
+    tuple
+} from "@/ast/emit"
+import { ExpressionsBuiltinName as B, ExpressionsKind as K } from "@/printer/model"
+import { addConst, asType, containerType, wrapper } from "@runtime_ast/mut"
+
+import buildUmbraEql from "./umbra_eql"
+import buildFromSlice from "./umbra_from_slice"
+import buildUmbraMethods from "./umbra_methods"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function umbraStr(mut s: RuntimeState, symbols: Symbols): u32 {
+    const str_slice_ty = constSlice(s.context, symbols.u8_prim)
+    const empty_str = text(s.context, K.String, "")
+    const empty_slice = asType(s.context, str_slice_ty, empty_str)
+    const empty_ptr = field(s.context, empty_slice, "ptr")
+    const str_ptr_expr = builtin(s.context, B.TypeOf, [empty_ptr])
+    const str_ptr_id = identifier(s.context, "StrPtr")
+    const eight = integer(s.context, 8)
+    const sixteen = integer(s.context, 16)
+    const words_ty = fixedArray(s.context, symbols.two, symbols.u64_prim)
+    const bytes8_ty = fixedArray(s.context, eight, symbols.u8_prim)
+    const bytes16_ty = fixedArray(s.context, sixteen, symbols.u8_prim)
+    const bytes16_ptr_ty = wrapper(s, K.ConstPointer, bytes16_ty)
+
+    const self_cptr = wrapper(s, K.ConstPointer, symbols.this_type)
+
+    const zero8 = tuple(s.context, [
+        symbols.zero,
+        symbols.zero,
+        symbols.zero,
+        symbols.zero,
+        symbols.zero,
+        symbols.zero,
+        symbols.zero,
+        symbols.zero
+    ])
+
+    const decls_start =
+        s.source.declaration_base + integers.narrow(s.declarations.tags.length)
+
+    addConst(s, {
+        name: "is_umbra_str",
+        type_expr: symbols.bool_prim,
+        value: symbols.yes,
+        exported: true
+    })
+
+    addConst(s, { name: "StrPtr", value: str_ptr_expr, exported: false })
+
+    buildFromSlice(s, symbols, { bytes8_ty, zero8 })
+    buildUmbraEql(s, symbols, str_ptr_id)
+
+    buildUmbraMethods(s, symbols, {
+        str_ptr_id,
+        str_slice_ty,
+        self_cptr,
+        bytes16_ptr_ty
+    })
+
+    const decls_count = (
+        - s.source.declaration_base
+        - add integers.narrow(s.declarations.tags.length)
+        - sub decls_start
+    )
+
+    return containerType(
+        s,
+        { fields: [{ name: "words", value: words_ty }], decls_start, decls_count }
+    )
+}

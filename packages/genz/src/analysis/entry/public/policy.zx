@@ -29,13 +29,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const represented_input = read({
-        value: in.input_query,
-        property: Property.Represented
-    }) || read({
-        value: in.input_query,
-        property: Property.InlineRows
-    })
+    const rep_input = read({ value: in.input_query, property: Property.Represented })
+    const inline_rows = read({ value: in.input_query, property: Property.InlineRows })
+    const represented_input = rep_input || inline_rows
 
     const represented_output = read({
         value: in.output_query,

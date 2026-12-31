@@ -1,0 +1,67 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    importPath,
+    integer
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
+
+import { branch, evaluate, open } from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export default function recordCopy(
+    mut s: GrowthState,
+    syms: Symbols,
+    tag_value: u64
+): void {
+    const items_id = syms.items
+    const zero_id = syms.zero
+
+    const builtin_module = importPath(s.context, "builtin".bytes)
+    const flag = field(s.context, builtin_module, "is_test")
+
+    const test = comptimeExpr(s.context, flag)
+    const callee = identifier(s.context, "recordCopy")
+    const tag = integer(s.context, tag_value)
+
+    const address = builtin(s.context, ExpressionsBuiltinName.ReturnAddress, [])
+
+    const record = call(
+        s.context,
+        callee,
+        [tag, address],
+        false
+    )
+
+    if (tag_value == 1) {
+        const length = field(s.context, items_id, "len")
+
+        const nonempty = binary(
+            s.context,
+            ExpressionsBinaryOperator.Greater,
+            length,
+            zero_id
+        )
+
+        const scope = open(s)
+        const inner = open(s)
+
+        evaluate(s, record, false)
+
+        branch(s, inner, { condition: nonempty })
+
+        branch(s, scope, { condition: test })
+
+        return
+    }
+
+    const scope = open(s)
+
+    evaluate(s, record, false)
+    branch(s, scope, { condition: test })
+}

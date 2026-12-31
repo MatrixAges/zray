@@ -1,0 +1,121 @@
+import { collectionKind, unaryOperator } from "core/expression_table/decode"
+import {
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import heapSource from "../collections/update/heap_source"
+import staticList from "../static_list/candidate"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = { types: Table, table: Expressions, id: u32 }
+
+export type Output = { valid: bool, allocated: bool, previous?: u32 }
+
+export default function (in: Input): Output {
+    const { types, table, id } = in
+
+    const row: u64 = id
+    const k = table.kinds[row]
+    const no_prev: u32? = null
+
+    if (k == ExpressionKind.List) {
+        const count: u64 = table.rhs[row]
+
+        if (count.is_zero) {
+            return { valid: true, allocated: false, previous: no_prev }
+        }
+
+        const heap = !staticList({
+            types,
+            kinds: table.kinds,
+            lhs: table.lhs,
+            rhs: table.rhs,
+            type_id: table.types[row],
+            items: table.extra,
+            first_item: table.lhs[row],
+            item_count: count
+        })
+
+        return { valid: heap, allocated: heap, previous: no_prev }
+    }
+
+    if (k == ExpressionKind.Unary) {
+        const uop = unaryOperator(table.rhs[row])
+        const alloc = uop == UnaryOperator.ArrayWithCapacity || uop == UnaryOperator.Copy
+
+        return { valid: alloc, allocated: alloc, previous: no_prev }
+    }
+
+    if (k == ExpressionKind.ListOperation) {
+        return listOpLeaf(types, table, row)
+    }
+
+    const source = heapSource([
+        table.pick(
+            "kinds",
+            "types",
+            "lhs",
+            "rhs",
+            "extra"
+        ),
+        id
+    ])
+
+    return {
+        valid: source.allocated,
+        allocated: source.allocated,
+        previous: source.previous
+    }
+}
+
+function listOpLeaf(types: Table, table: Expressions, row: u64): Output {
+    const base: u64 = table.lhs[row]
+    const no_prev: u32? = null
+
+    if (base + 1 >= table.extra.length) {
+        return { valid: false, allocated: false, previous: no_prev }
+    }
+
+    const prev = table.extra[base + 1]
+    const prev_row: u64 = prev
+
+    const ok_list = (
+        - prev_row < table.types.length
+        - and table.types[prev_row] < types.kinds.length
+        - and kind(types.kinds[table.types[prev_row]]) == Kind.List
+    )
+
+    if (!ok_list) {
+        return { valid: false, allocated: false, previous: no_prev }
+    }
+
+    return match collectionKind(table.extra[base]) {
+        CollectionKind.Push => { valid: true, allocated: true, previous: no_prev },
+        CollectionKind.Append => { valid: true, allocated: true, previous: no_prev },
+        CollectionKind.Pop => { valid: false, allocated: false, previous: prev },
+        CollectionKind.Reverse => { valid: false, allocated: false, previous: prev },
+        CollectionKind.Sort => { valid: false, allocated: false, previous: prev },
+        CollectionKind.AppendAssumeCapacity => {
+            valid: false,
+            allocated: false,
+            previous: prev
+        },
+        CollectionKind.AppendSliceAssumeCapacity => {
+            valid: false,
+            allocated: false,
+            previous: prev
+        },
+        CollectionKind.AssumeCapacitySlice => {
+            valid: false,
+            allocated: false,
+            previous: prev
+        },
+        _ => { valid: false, allocated: false, previous: no_prev }
+    }
+}

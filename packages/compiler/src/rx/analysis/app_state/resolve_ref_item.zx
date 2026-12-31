@@ -1,13 +1,13 @@
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { frame, Operation, run } from "@/zx/analysis/semantic/resolving"
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { frame, Operation, run } from "@zx_analysis/semantic/resolving"
+import { text } from "@zx_analysis/semantic/resolving/source"
 
 import findDisposeImport from "./find_dispose_import"
 
-import type { State } from "@/zx/analysis/semantic/resolving"
-import type { Output as Parsed, RefDecl } from "@/zx/frontend/parser/app_state/model"
+import type { Output as Parsed, RefDecl } from "@frontend/parser/app_state/model"
+import type { State } from "@zx_analysis/semantic/resolving"
 import type { PreparedRef } from "./model"
 
 export type Input = {
@@ -20,10 +20,7 @@ export type Input = {
     name: string
 }
 
-export type Output = {
-    state: State,
-    item?: PreparedRef
-}
+export type Output = { state: State, item?: PreparedRef }
 
 export default function (in: Input): Output {
     const { owner, source, parsed, decl, export_name, name } = in
@@ -61,7 +58,9 @@ export default function (in: Input): Output {
             }
         }
 
-        if (!decl.has_options && !info.first.is_zero) {
+        const is_owned = (info.second & 1).is_not_zero
+
+        if (!decl.has_options && is_owned) {
             return {
                 state: errState(st0, {
                     code: "contract",
@@ -73,7 +72,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (decl.has_options && info.first.is_zero) {
+        if (decl.has_options && !is_owned) {
             return {
                 state: errState(st0, {
                     code: "contract",
@@ -158,10 +157,7 @@ function resolveNode(state: State, node_index: u64): State {
         reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }
 
 function errState(state: State, diag: {

@@ -24,19 +24,13 @@ export default function (in: Input): Output {
 
     const whole = match {
         source[first] == '0' => first + 1,
-        _ => digits({
-            source,
-            offset: first
-        })
+        _ => digits({ source, offset: first })
     }
 
     const has_fraction = whole < source.length && source[whole] == '.'
 
     const fraction = match {
-        has_fraction => digits({
-            source,
-            offset: whole + 1
-        }),
+        has_fraction => digits({ source, offset: whole + 1 }),
         _ => whole
     }
 
@@ -56,24 +50,13 @@ export default function (in: Input): Output {
     const exponent = signed ? mark + 1 : mark
 
     const after = match {
-        has_exponent => digits({
-            source,
-            offset: exponent
-        }),
+        has_exponent => digits({ source, offset: exponent }),
         _ => fraction
     }
 
     if (has_exponent && after == exponent) {
-        return {
-            kind: after == source.length ? Kind.End : Kind.Invalid,
-            text: "",
-            after
-        }
+        return { kind: after == source.length ? Kind.End : Kind.Invalid, text: "", after }
     }
 
-    return {
-        kind: Kind.Number,
-        text: encoding.sliceBytes(source, offset, after),
-        after
-    }
+    return { kind: Kind.Number, text: encoding.sliceBytes(source, offset, after), after }
 }

@@ -1,14 +1,14 @@
 import encoding from "std:encoding"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import ensureUsedSlice from "./ensure_used_slice"
 import extractLocalState from "./extract_local_state"
 import hookDestructure from "./hook_destructure"
 
-import type { Statement } from "@/zx/frontend/parser/body"
-import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Statement } from "@frontend/parser/body"
+import type { ExprNode, ExprTree } from "@frontend/parser/expressions/state"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { LocalStateHook } from "./local_state_model"
 import type {
     DiagnosticOut,
@@ -160,11 +160,7 @@ function isGlobalSliceRoot(req: {
     shadows: string[],
     state_imports: StateImportMeta[]
 }): bool {
-    return loop({
-        cur: req.expr_idx,
-        done: false,
-        result: false
-    }, {
+    return loop({ cur: req.expr_idx, done: false, result: false }, {
         while: st => !st.done,
         next: st => {
             const node = req.expressions.nodes[st.cur]
@@ -173,9 +169,10 @@ function isGlobalSliceRoot(req: {
                 const name =
                     encoding.sliceBytes(req.source, node.span.start, node.span.end)
 
-                st.result =
-                    !req.shadows.includes(name) &&
-                    req.state_imports.some(item => item.local_name == name)
+                st.result = (
+                    - !req.shadows.includes(name)
+                    - and req.state_imports.some(item => item.local_name == name)
+                )
                 st.done = true
             } else if (node.kind == ExprKind.Field) {
                 st.cur = node.first
@@ -193,11 +190,7 @@ function parseSliceTarget(req: {
     expr_idx: u64,
     shadows: string[],
     state_imports: StateImportMeta[]
-}): {
-    slice_index: u64,
-    field_path: string[],
-    diagnostic?: DiagnosticOut
-} {
+}): { slice_index: u64, field_path: string[], diagnostic?: DiagnosticOut } {
     const empty_fields: string[] = []
     const no_diag: DiagnosticOut? = null
 
@@ -234,11 +227,7 @@ function parseSliceTarget(req: {
                 }
             } else if (node.kind == ExprKind.Field) {
                 st.fields = st.fields.push(
-                    encoding.sliceBytes(
-                        req.source,
-                        node.name.start,
-                        node.name.end
-                    )
+                    encoding.sliceBytes(req.source, node.name.start, node.name.end)
                 ).value
                 st.cur = node.first
             } else {

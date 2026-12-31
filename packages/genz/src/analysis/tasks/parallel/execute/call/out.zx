@@ -3,10 +3,7 @@ import { PendingState } from "../model"
 import type { Execution } from "@/analysis/invocation/execution/model"
 import type { Dispatch } from "../model"
 
-export type Input = {
-    outcome: Execution,
-    borrowed: bool
-}
+export type Input = { outcome: Execution, borrowed: bool }
 
 export type Output = Dispatch
 
@@ -15,6 +12,7 @@ export default function (in: Input): Output {
 
     if (out.work.is_not_null && out.plan.is_not_null) {
         return {
+            emit: out.emit,
             uses_context: false,
             uses_io: false,
             work: out.work,
@@ -27,6 +25,7 @@ export default function (in: Input): Output {
 
         if (in.borrowed) {
             return {
+                emit: out.emit,
                 uses_context: inv.uses_context,
                 uses_io: false,
                 converted: inv.value
@@ -34,14 +33,12 @@ export default function (in: Input): Output {
         }
 
         return {
+            emit: out.emit,
             uses_context: inv.uses_context,
             uses_io: false,
             expression: inv.value.root
         }
     }
 
-    return {
-        uses_context: false,
-        uses_io: false
-    }
+    return { emit: out.emit, uses_context: false, uses_io: false }
 }

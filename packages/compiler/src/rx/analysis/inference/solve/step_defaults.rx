@@ -25,7 +25,7 @@
                     },
                     type_construction: false,
                     code: "unsupported",
-                    message: "type inference nesting exceeds 256 levels",
+                    message: "type inference nesting exceeds 128 levels",
                     node: $ctx.create.depth_origin
                 }}
             />
@@ -57,26 +57,21 @@
                     phase: Solve.Phase.InferDefaultsPropagate,
                     classes_state: null,
                     classes: $ctx.create.created,
-                    merge: {
-                        next: 0,
-                        value: 0,
-                        remaining: 0
-                    }
+                    merge: { next: 0, value: 0, remaining: 0 }
                 }
             }}
         />
     </If>
 
     <If
-        on={$in.outcome.cursor.phase != Solve.Phase.InferDefaultsIndexes &&
-            $in.outcome.cursor.classes.is_not_null}
+        on={(
+            - $in.outcome.cursor.phase != Solve.Phase.InferDefaultsIndexes
+            - and $in.outcome.cursor.classes.is_not_null
+        )}
     >
         <Call
             module="step_default_apply"
-            in={{
-                ...$in,
-                classes: $in.outcome.cursor.classes
-            }}
+            in={{ ...$in, classes: $in.outcome.cursor.classes }}
         />
 
         <Return value={$ctx.step_default_apply} />
@@ -89,10 +84,7 @@
     <If on={$ctx.defaults.is_not_null}>
         <Call
             fn="span_site"
-            in={[
-                $ctx.defaults.site.spans,
-                $ctx.defaults.site.row
-            ]}
+            in={[$ctx.defaults.site.spans, $ctx.defaults.site.row]}
         />
 
         <Return
@@ -107,17 +99,15 @@
                     next: 0
                 },
                 unify: {
-                    items: [
-                        {
-                            left: $ctx.defaults.target,
-                            right: $ctx.defaults.value,
-                            left_wrap: Solve.WrapLeft.ListPayload,
-                            right_wrap: Solve.WrapRight.None,
-                            layers: 0,
-                            site: $ctx.span_site,
-                            unify: true
-                        }
-                    ]
+                    items: [{
+                        left: $ctx.defaults.target,
+                        right: $ctx.defaults.value,
+                        left_wrap: Solve.WrapLeft.ListPayload,
+                        right_wrap: Solve.WrapRight.None,
+                        layers: 0,
+                        site: $ctx.span_site,
+                        unify: true
+                    }]
                 }
             }}
         />

@@ -1,0 +1,9 @@
+import branchCols from "./branch_cols"
+
+import type { BranchSpec, Context } from "./model"
+
+export default function branch(mut ctx: Context, spec: BranchSpec): void {
+    if (!branchCols(mut ctx.statements, ctx.source.statement_base, spec)) {
+        ctx.valid = false
+    }
+}

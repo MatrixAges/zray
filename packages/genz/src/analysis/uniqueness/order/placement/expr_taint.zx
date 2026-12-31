@@ -1,0 +1,313 @@
+import prefix expr_decode from "core/expression_table/decode"
+
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeOptional from "@expr_decode/optional"
+import decodeTransformKind from "@expr_decode/transform_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
+
+import valueFree from "./value_free"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export const taint_none: u8 = 0
+
+export const taint_buf: u8 = 1
+
+export const taint_inner: u8 = 2
+
+export const taint_agg_buf: u8 = 4
+
+export const taint_all: u8 = 7
+
+export type Input = {
+    types: Table,
+    exprs: Expressions,
+    row: u64,
+    expr_taint: u8[],
+    sym_taint: u8[]
+}
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    const { types, exprs, row, expr_taint, sym_taint } = in
+
+    if (valueFree({
+        types,
+        id: exprs.types[row]
+    })) {
+        return taint_none
+    }
+
+    const buf_free = valueFree({
+        types,
+        id: exprs.types[row],
+        allow_string: true
+    })
+
+    const raw_taint = computeRawTaint({
+        exprs,
+        row,
+        expr_taint,
+        sym_taint
+    })
+
+    return buf_free ? (raw_taint & taint_inner) : raw_taint
+}
+
+function computeRawTaint(arg: {
+    exprs: Expressions,
+    row: u64,
+    expr_taint: u8[],
+    sym_taint: u8[]
+}): u8 {
+    const { exprs, row, expr_taint, sym_taint } = arg
+
+    const kind = exprs.kinds[row]
+    const lhs: u64 = exprs.lhs[row]
+    const rhs: u64 = exprs.rhs[row]
+    const extra = exprs.extra
+
+    switch (kind) {
+        case ExpressionKind.Reference:
+            return lhs < sym_taint.length ? sym_taint[lhs] : taint_all
+        case ExpressionKind.Unary:
+            const un_op = decodeUnaryOperator(exprs.rhs[row])
+            const operand = expr_taint[lhs]
+
+            return match un_op {
+                UnaryOperator.ArrayWithCapacity => taint_none,
+                UnaryOperator.Copy => operand & taint_inner,
+                _ => operand
+            }
+        case ExpressionKind.Binary:
+            const bin_op = decodeBinaryOperator(exprs.rhs[row])
+            const left = expr_taint[extra[lhs]]
+            const right = expr_taint[extra[lhs + 1]]
+
+            return match bin_op {
+                BinaryOperator.ArrayFilled => aggregateTaint(right),
+                _ => left | right
+            }
+        case ExpressionKind.Field:
+            return projectTaint(expr_taint[lhs])
+        case ExpressionKind.Index:
+            return projectTaint(expr_taint[lhs])
+        case ExpressionKind.TupleField:
+            const target = expr_taint[lhs]
+
+            if (rhs.is_zero && exprs.kinds[lhs] == ExpressionKind.ListOperation) {
+                return target
+            }
+
+            return projectTaint(target)
+        case ExpressionKind.OptionalValue:
+            return expr_taint[lhs]
+        case ExpressionKind.Some:
+            return expr_taint[lhs]
+        case ExpressionKind.Capture:
+            return expr_taint[lhs]
+        case ExpressionKind.MutRef:
+            return expr_taint[lhs]
+        case ExpressionKind.UnionValue:
+            const payload = decodeOptional(exprs.rhs[row])
+
+            return payload.is_not_null ? expr_taint[payload] : taint_none
+        case ExpressionKind.Scope:
+            return expr_taint[extra[lhs]]
+        case ExpressionKind.Conditional:
+            return expr_taint[extra[lhs]] | expr_taint[extra[lhs + 1]]
+        case ExpressionKind.Match:
+            const fallback = expr_taint[extra[lhs + 1]]
+
+            return fallback | orRange(
+                expr_taint,
+                extra,
+                lhs + 2 + rhs,
+                rhs
+            )
+        case ExpressionKind.UnionMatch:
+            const fb = decodeOptional(extra[lhs + 1])
+            const base = fb.is_not_null ? expr_taint[fb] : taint_none
+
+            return base | orRange(
+                expr_taint,
+                extra,
+                lhs + 2 + 2 * rhs,
+                rhs
+            )
+        case ExpressionKind.Object:
+            return aggregateTaint(orRange(
+                expr_taint,
+                extra,
+                lhs + 1 + rhs,
+                rhs
+            ))
+        case ExpressionKind.Tuple:
+            return aggregateTaint(orRange(
+                expr_taint,
+                extra,
+                lhs,
+                rhs
+            ))
+        case ExpressionKind.List:
+            return match {
+                rhs.is_zero => taint_none,
+                _ => aggregateTaint(orRange(
+                    expr_taint,
+                    extra,
+                    lhs,
+                    rhs
+                ))
+            }
+        case ExpressionKind.Map:
+            return aggregateTaint(orRange(
+                expr_taint,
+                extra,
+                lhs,
+                2 * rhs
+            ))
+        case ExpressionKind.ListOperation:
+            const op = decodeCollectionKind(extra[lhs])
+            const recv_t = expr_taint[extra[lhs + 1]]
+
+            const args_t = orRange(
+                expr_taint,
+                extra,
+                lhs + 2,
+                rhs
+            )
+
+            return listOpTaint(op, recv_t, args_t)
+        case ExpressionKind.ListUpdate:
+            const recv_u = expr_taint[rhs]
+            const val_u = expr_taint[extra[lhs + 1]]
+            const buf_bits_u: u8 = taint_buf | taint_agg_buf
+            const elem_agg = (val_u & buf_bits_u).is_not_zero ? taint_agg_buf : taint_none
+            const base_u = (recv_u & buf_bits_u) | elem_agg
+
+            return base_u | anyToInner(recv_u | val_u)
+        case ExpressionKind.Call:
+            const call_arg = expr_taint[extra[lhs + 1]]
+            const arg_has_buf = (call_arg & (taint_buf | taint_agg_buf)).is_not_zero
+
+            return match {
+                call_arg.is_zero => taint_none,
+                arg_has_buf => taint_all,
+                _ => taint_inner
+            }
+        case ExpressionKind.Transform:
+            const t_kind = decodeTransformKind(extra[lhs])
+            const src_t = expr_taint[extra[lhs + 1]]
+            const body_t = expr_taint[extra[lhs + 2]]
+            const init_opt = decodeOptional(extra[lhs + 3])
+            const init_t = init_opt.is_not_null ? expr_taint[init_opt] : taint_none
+            const all_t = src_t | body_t | init_t
+            const buf_bits_t: u8 = taint_buf | taint_agg_buf
+
+            return match t_kind {
+                TransformKind.ParallelMap => taint_all,
+                TransformKind.Sort => (src_t & buf_bits_t) | anyToInner(all_t),
+                TransformKind.Filter => (src_t & buf_bits_t) | anyToInner(all_t),
+                TransformKind.Map => aggregateTaint(body_t) | anyToInner(src_t | init_t),
+                _ => all_t.is_zero ? taint_none : taint_all
+            }
+        case ExpressionKind.Iteration:
+            return expr_taint[extra[lhs]] | expr_taint[extra[lhs + 5]]
+        case ExpressionKind.Template:
+            return taint_none
+        case ExpressionKind.Integer:
+            return taint_none
+        case ExpressionKind.NegativeInteger:
+            return taint_none
+        case ExpressionKind.Float:
+            return taint_none
+        case ExpressionKind.String:
+            return taint_none
+        case ExpressionKind.Boolean:
+            return taint_none
+        case ExpressionKind.None:
+            return taint_none
+        case ExpressionKind.Unit:
+            return taint_none
+        case ExpressionKind.EnumValue:
+            return taint_none
+        case ExpressionKind.ErrorValue:
+            return taint_none
+        case ExpressionKind.Length:
+            return taint_none
+        default:
+            return taint_all
+    }
+}
+
+function aggregateTaint(value: u8): u8 {
+    if (value.is_zero) {
+        return taint_none
+    }
+
+    const has_buf = (value & (taint_buf | taint_agg_buf)).is_not_zero
+
+    return has_buf ? (taint_inner | taint_agg_buf) : taint_inner
+}
+
+function projectTaint(owner_taint: u8): u8 {
+    if (owner_taint.is_zero) {
+        return taint_none
+    }
+
+    const has_buf = (owner_taint & (taint_buf | taint_agg_buf)).is_not_zero
+
+    return has_buf ? taint_all : taint_inner
+}
+
+function anyToInner(value: u8): u8 {
+    return value.is_zero ? taint_none : taint_inner
+}
+
+function orRange(
+    expr_taint: u8[],
+    extra: u32[],
+    first: u64,
+    count: u64
+): u8 {
+    return loop({ i: 0, acc: taint_none }, {
+        while: s => s.i < count && s.acc != taint_all,
+        next: s => {
+            s.acc = s.acc | expr_taint[extra[first + s.i]]
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function listOpTaint(op: CollectionKind, recv_t: u8, args_t: u8): u8 {
+    const all = recv_t | args_t
+    const buf_bits: u8 = taint_buf | taint_agg_buf
+    const has_arg_buf = (args_t & buf_bits).is_not_zero
+    const arg_agg = has_arg_buf ? taint_agg_buf : taint_none
+
+    return match op {
+        CollectionKind.Slice => recv_t,
+        CollectionKind.Pop => recv_t,
+        CollectionKind.Reverse => recv_t,
+        CollectionKind.Sort => recv_t,
+        CollectionKind.MapDelete => recv_t,
+        CollectionKind.SetDelete => recv_t,
+        CollectionKind.AssumeCapacitySlice => recv_t,
+        CollectionKind.MapGet => projectTaint(recv_t),
+        CollectionKind.MapHas => taint_none,
+        CollectionKind.SetHas => taint_none,
+        _ => (recv_t & buf_bits) | arg_agg | anyToInner(all)
+    }
+}

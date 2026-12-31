@@ -8,7 +8,7 @@ export type Output = Depths
 
 export default function (in: Input): Output {
     const zero: u32 = 0
-    const values: u32[] = in.externals.map(module => zero).value
+    const values: u32[] = Array.filled(in.externals.length, 0)
 
     const result = loop({
         functions: in,
@@ -17,8 +17,10 @@ export default function (in: Input): Output {
         maximum: zero,
         ordered: true
     }, {
-        while: current => current.ordered &&
-            current.index < current.functions.externals.length,
+        while: current => (
+            - current.ordered
+            - and current.index < current.functions.externals.length
+        ),
         next: current => {
             if (current.functions.externals[current.index].is_null) {
                 const value = depth({
@@ -42,9 +44,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        values: result.values,
-        maximum: result.maximum,
-        ordered: result.ordered
-    }
+    return { values: result.values, maximum: result.maximum, ordered: result.ordered }
 }

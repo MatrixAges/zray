@@ -7,6 +7,7 @@ import type { Source, Name, Reference } from "./source"
 export enum Operation {
     Name,
     FinishName,
+    FinishGeneric,
     Node,
     Wrap,
     Tuple,
@@ -14,19 +15,13 @@ export enum Operation {
     TaggedUnion,
     Select,
     Intersect,
-    Map
+    Map,
+    Instantiate
 }
 
-export type Cache = {
-    names: string[],
-    ids: u32[]
-}
+export type Cache = { names: string[], ids: u32[] }
 
-export type AliasGroup = {
-    names: ListColumn,
-    ids: ListColumn,
-    owner: u64
-}
+export type AliasGroup = { names: ListColumn, ids: ListColumn, owner: u64 }
 
 export type Aliases = {
     group?: AliasGroup,
@@ -50,7 +45,8 @@ export type Context = {
     resolved: Cache,
     aliases: Aliases,
     visiting: string[],
-    native_interface: bool
+    native_interface: bool,
+    type_params: string[]
 }
 
 export type Frame = {
@@ -76,13 +72,11 @@ export type Frame = {
     align_start: u64
     shell_id?: u32
     c_extern_label: string
+    allow_template: bool
+    template_id: u32
 }
 
-export type Scratch = {
-    types: u32[],
-    names: string[],
-    alignments: u32[]
-}
+export type Scratch = { types: u32[], names: string[], alignments: u32[] }
 
 export type State = {
     context: Context

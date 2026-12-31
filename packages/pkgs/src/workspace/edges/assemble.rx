@@ -8,10 +8,7 @@
 
     <If on={$ctx.build.status != Edges.Status.Valid}>
         <Return
-            value={{
-                ...$ctx.build.pick("owner", "edge", "status"),
-                edges: []
-            }}
+            value={{ ...$ctx.build.pick("owner", "edge", "status"), edges: [] }}
         />
     </If>
 
@@ -19,11 +16,7 @@
 
     <Call
         fn="../../graph/walk_flat"
-        in={{
-            edges: $ctx.targets,
-            offsets: $ctx.build.offsets,
-            count: $in.count
-        }}
+        in={{ edges: $ctx.targets, offsets: $ctx.build.offsets, count: $in.count }}
     />
 
     <Switch on={$ctx.walk_flat.status}>

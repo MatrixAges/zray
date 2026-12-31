@@ -36,10 +36,7 @@ export type Input = {
     file: string
 }
 
-export type Output = {
-    state: State,
-    eval: Eval
-}
+export type Output = { state: State, eval: Eval }
 
 export default function (in: Input): Output {
     const { state, exprs, types, row, left, right, file } = in
@@ -95,14 +92,8 @@ export default function (in: Input): Output {
         width,
         signed,
         comparable,
-        left: {
-            value: ltext,
-            safe: left.safe
-        },
-        right: {
-            value: rtext,
-            safe: right.safe
-        }
+        left: { value: ltext, safe: left.safe },
+        right: { value: rtext, safe: right.safe }
     }
 
     const fam = scalarFamily(operands)
@@ -175,11 +166,7 @@ export default function (in: Input): Output {
 
     const op = scalarOperation(operands)
 
-    const applied = applyScalar({
-        left: operands.left,
-        right: operands.right,
-        name: op
-    })
+    const applied = applyScalar({ left: operands.left, right: operands.right, name: op })
 
     const ops_safe = scalarConjoin({
         left: operands.left.safe,

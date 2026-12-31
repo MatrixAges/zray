@@ -1,0 +1,17 @@
+import type { FenwickTreeF64 } from "./model"
+
+export default function addF64(mut ft: FenwickTreeF64, index: u64, delta: f64): void {
+    if (index >= ft.len) {
+        return
+    }
+
+    const start: u64 = index + 1
+
+    loop({ idx: start }, {
+        while: s => s.idx <= ft.len,
+        next: s => {
+            ft.tree[s.idx] += delta
+            s.idx += s.idx & (0 -% s.idx)
+        }
+    })
+}

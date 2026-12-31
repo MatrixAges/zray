@@ -8,11 +8,7 @@ import skipWs from "./skip_ws"
 
 import type { ContainerState } from "./model"
 
-export type Input = {
-    src: u8[],
-    top_idx: u64,
-    state: ContainerState
-}
+export type Input = { src: u8[], top_idx: u64, state: ContainerState }
 
 export type Output = ContainerState
 
@@ -27,40 +23,23 @@ export default function (in: Input): Output {
     )
 
     if (is_spread) {
-        const t_start = skipWs({
-            src,
-            start: state.pos + 3
-        })
+        const t_start = skipWs({ src, start: state.pos + 3 })
 
         if (t_start >= src.length) {
-            return {
-                ...state,
-                ok: false
-            }
+            return { ...state, ok: false }
         }
 
         const tc = src[t_start]
         const spread_head = tc == '$' || (tc >= 'A' && tc <= 'Z')
 
         if (!spread_head) {
-            return {
-                ...state,
-                ok: false
-            }
+            return { ...state, ok: false }
         }
 
-        const atom = parseAtom({
-            src,
-            start: t_start,
-            nodes: state.nodes
-        })
+        const atom = parseAtom({ src, start: t_start, nodes: state.nodes })
 
         if (!atom.ok) {
-            return {
-                ...state,
-                ok: false,
-                nodes: atom.nodes
-            }
+            return { ...state, ok: false, nodes: atom.nodes }
         }
 
         const top = state.frames[top_idx]
@@ -98,39 +77,21 @@ export default function (in: Input): Output {
     const valid_key = isIdentStart(kc) && kc != '$'
 
     if (!valid_key) {
-        return {
-            ...state,
-            ok: false
-        }
+        return { ...state, ok: false }
     }
 
-    const key_end = scanIdent({
-        src,
-        start: state.pos
-    })
+    const key_end = scanIdent({ src, start: state.pos })
 
-    const colon = skipWs({
-        src,
-        start: key_end
-    })
+    const colon = skipWs({ src, start: key_end })
 
     if (colon >= src.length || src[colon] != ':') {
-        return {
-            ...state,
-            ok: false
-        }
+        return { ...state, ok: false }
     }
 
-    const val_start = skipWs({
-        src,
-        start: colon + 1
-    })
+    const val_start = skipWs({ src, start: colon + 1 })
 
     if (val_start >= src.length) {
-        return {
-            ...state,
-            ok: false
-        }
+        return { ...state, ok: false }
     }
 
     if (src[val_start] == '{' || src[val_start] == '[') {
@@ -143,28 +104,13 @@ export default function (in: Input): Output {
             pending_end: key_end
         }).value
 
-        return openChild({
-            src,
-            open_pos: val_start,
-            state: {
-                ...state,
-                frames
-            }
-        })
+        return openChild({ src, open_pos: val_start, state: { ...state, frames } })
     }
 
-    const expr = parseExpr({
-        src,
-        start: val_start,
-        nodes: state.nodes
-    })
+    const expr = parseExpr({ src, start: val_start, nodes: state.nodes })
 
     if (!expr.ok) {
-        return {
-            ...state,
-            ok: false,
-            nodes: expr.nodes
-        }
+        return { ...state, ok: false, nodes: expr.nodes }
     }
 
     const top = state.frames[top_idx]
@@ -172,10 +118,7 @@ export default function (in: Input): Output {
     const next_max = depth > top.max_depth ? depth : top.max_depth
 
     const [fields, row] = state.fields.append({
-        name: {
-            start: state.pos,
-            end: key_end
-        },
+        name: { start: state.pos, end: key_end },
         value: expr.root,
         spread: false
     })

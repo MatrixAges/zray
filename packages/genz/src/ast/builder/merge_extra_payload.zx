@@ -1,15 +1,19 @@
-import type { ArenaExtra, GrowthExtra, MapExtra, MergedExpressions } from "./model"
+import type {
+    ArenaExtra,
+    GrowthExtra,
+    JsonCodecExtra,
+    MapExtra,
+    MergedExpressions
+} from "./model"
 
 export enum ExtraPayload {
     Growth(GrowthExtra),
     Map(MapExtra),
-    Arena(ArenaExtra)
+    Arena(ArenaExtra),
+    JsonCodec(JsonCodecExtra)
 }
 
-export type Input = {
-    table: MergedExpressions,
-    extra: ExtraPayload
-}
+export type Input = { table: MergedExpressions, extra: ExtraPayload }
 
 export type Output = MergedExpressions
 
@@ -17,7 +21,8 @@ export default function (in: Input): Output {
     return match in.extra {
         ExtraPayload.Growth(g) => mergeGrowth(in.table, g),
         ExtraPayload.Map(m) => mergeMap(in.table, m),
-        ExtraPayload.Arena(a) => mergeArena(in.table, a)
+        ExtraPayload.Arena(a) => mergeArena(in.table, a),
+        ExtraPayload.JsonCodec(j) => mergeJsonCodec(in.table, j)
     }
 }
 
@@ -111,5 +116,53 @@ function mergeArena(acc: MergedExpressions, extra: ArenaExtra): MergedExpression
             acc.container_type_declarations_len.concat(
                 extra.container_type_declarations_len
             ).value
+    }
+}
+
+function mergeJsonCodec(
+    acc: MergedExpressions,
+    extra: JsonCodecExtra
+): MergedExpressions {
+    return {
+        ...acc,
+        optional_type: acc.optional_type.concat(extra.optional_type).value,
+        mutable_slice: acc.mutable_slice.concat(extra.mutable_slice).value,
+        many_pointer: acc.many_pointer.concat(extra.many_pointer).value,
+        const_pointer: acc.const_pointer.concat(extra.const_pointer).value,
+        tuple_type: acc.tuple_type.concat(extra.tuple_type).value,
+        struct_type_start: acc.struct_type_start.concat(extra.struct_type_start).value,
+        struct_type_len: acc.struct_type_len.concat(extra.struct_type_len).value,
+        container_type_fields_start:
+            acc.container_type_fields_start.concat(
+                extra.container_type_fields_start
+            ).value,
+        container_type_fields_len:
+            acc.container_type_fields_len.concat(extra.container_type_fields_len).value,
+        container_type_declarations_start:
+            acc.container_type_declarations_start.concat(
+                extra.container_type_declarations_start
+            ).value,
+        container_type_declarations_len:
+            acc.container_type_declarations_len.concat(
+                extra.container_type_declarations_len
+            ).value,
+        error_union_payload:
+            acc.error_union_payload.concat(extra.error_union_payload).value,
+        error_union_errors: acc.error_union_errors.concat(extra.error_union_errors).value,
+        error_union_inferred:
+            acc.error_union_inferred.concat(extra.error_union_inferred).value,
+        error_set: acc.error_set.concat(extra.error_set).value,
+        return_value: acc.return_value.concat(extra.return_value).value,
+        selection_subject: acc.selection_subject.concat(extra.selection_subject).value,
+        selection_arms_start:
+            acc.selection_arms_start.concat(extra.selection_arms_start).value,
+        selection_arms_len: acc.selection_arms_len.concat(extra.selection_arms_len).value,
+        catch_scope_value: acc.catch_scope_value.concat(extra.catch_scope_value).value,
+        catch_scope_capture:
+            acc.catch_scope_capture.concat(extra.catch_scope_capture).value,
+        catch_scope_body_start:
+            acc.catch_scope_body_start.concat(extra.catch_scope_body_start).value,
+        catch_scope_body_len:
+            acc.catch_scope_body_len.concat(extra.catch_scope_body_len).value
     }
 }

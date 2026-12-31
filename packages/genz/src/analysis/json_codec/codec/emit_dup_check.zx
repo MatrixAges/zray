@@ -1,0 +1,134 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    identifier,
+    integer,
+    primitive,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+import { asType, bindConst, ifStmt } from "@runtime_ast/mut"
+
+import type { State } from "../model"
+
+export default function (
+    mut s: State,
+    spec: {
+        pack_bools: bool,
+        seen_id: u32,
+        hit_id: u32,
+        dup_start: u32
+    }
+): void {
+    const bit_id = identifier(s.rt.context, "j_bit".bytes)
+    const u64_ty = primitive(s.rt.context, P.U64)
+    const u6_ty = primitive(s.rt.context, P.U6)
+    const usize_ty = primitive(s.rt.context, P.Usize)
+
+    if (spec.pack_bools) {
+        const sh_amt = asType(
+            s.rt.context,
+            u6_ty,
+            builtin(s.rt.context, B.IntCast, [spec.hit_id])
+        )
+
+        bindConst(s.rt.context, {
+            name: "j_bit",
+            type_expr: u64_ty,
+            value: binary(
+                s.rt.context,
+                O.ShiftLeft,
+                asType(s.rt.context, u64_ty, integer(s.rt.context, 1)),
+                sh_amt
+            )
+        })
+
+        ifStmt(s.rt.context, {
+            condition: binary(
+                s.rt.context,
+                O.NotEqual,
+                binary(
+                    s.rt.context,
+                    O.BitAnd,
+                    spec.seen_id,
+                    bit_id
+                ),
+                integer(s.rt.context, 0)
+            ),
+            yes_start: spec.dup_start,
+            yes_count: 1
+        })
+
+        assignment(s.rt.context, spec.seen_id, binary(
+            s.rt.context,
+            O.BitOr,
+            spec.seen_id,
+            bit_id
+        ))
+    } else {
+        const w_id = identifier(s.rt.context, "j_w".bytes)
+
+        bindConst(s.rt.context, {
+            name: "j_w",
+            type_expr: usize_ty,
+            value: binary(
+                s.rt.context,
+                O.ShiftRight,
+                spec.hit_id,
+                integer(s.rt.context, 6)
+            )
+        })
+
+        const low6 = asType(
+            s.rt.context,
+            u6_ty,
+            builtin(s.rt.context, B.IntCast, [binary(
+                s.rt.context,
+                O.BitAnd,
+                spec.hit_id,
+                integer(s.rt.context, 63)
+            )])
+        )
+
+        bindConst(s.rt.context, {
+            name: "j_bit",
+            type_expr: u64_ty,
+            value: binary(
+                s.rt.context,
+                O.ShiftLeft,
+                asType(s.rt.context, u64_ty, integer(s.rt.context, 1)),
+                low6
+            )
+        })
+
+        const word_slot = subscript(s.rt.context, spec.seen_id, w_id)
+
+        ifStmt(s.rt.context, {
+            condition: binary(
+                s.rt.context,
+                O.NotEqual,
+                binary(
+                    s.rt.context,
+                    O.BitAnd,
+                    word_slot,
+                    bit_id
+                ),
+                integer(s.rt.context, 0)
+            ),
+            yes_start: spec.dup_start,
+            yes_count: 1
+        })
+
+        assignment(s.rt.context, word_slot, binary(
+            s.rt.context,
+            O.BitOr,
+            word_slot,
+            bit_id
+        ))
+    }
+}

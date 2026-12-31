@@ -10,11 +10,7 @@ import blockFrame from "./block_frame"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -27,10 +23,7 @@ export default function (in: Input): Output {
     if (f.stage == 5) {
         const got = vm.evals[vm.evals.length - 1]
 
-        const vm1: Vm = {
-            ...vm,
-            evals: vm.evals.pop().value
-        }
+        const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
         const cond_s =
             vm1.state.pool.nodes[got.value].scalar ?? smt_false
@@ -44,18 +37,12 @@ export default function (in: Input): Output {
         })
 
         if (g.state.failed) {
-            return {
-                ...vm1,
-                state: g.state
-            }
+            return { ...vm1, state: g.state }
         }
 
         const yes_g = defineTerm({
             state: g.state,
-            expression: conjoin({
-                left: g.path,
-                right: cond_s
-            }),
+            expression: conjoin({ left: g.path, right: cond_s }),
             file: f.active.file_name,
             start: 0,
             end: 0
@@ -104,10 +91,7 @@ export default function (in: Input): Output {
     if (f.stage == 6) {
         const no_g = defineTerm({
             state: vm1.state,
-            expression: exclude({
-                left: f.text_b,
-                right: f.text_a
-            }),
+            expression: exclude({ left: f.text_b, right: f.text_a }),
             file: f.active.file_name,
             start: 0,
             end: 0
@@ -144,10 +128,7 @@ export default function (in: Input): Output {
 
     const comb = defineTerm({
         state: vm1.state,
-        expression: disjoin({
-            left: f.safe_a,
-            right: b_path
-        }),
+        expression: disjoin({ left: f.safe_a, right: b_path }),
         file: f.active.file_name,
         start: 0,
         end: 0

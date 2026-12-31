@@ -1,0 +1,15 @@
+import type { Cursor as Input } from "./sequence_run_model"
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const item = in.source.items[in.source.first_item + in.index]
+
+    if (in.raw_bytes_element) {
+        const item_idx: u64 = item
+
+        return in.source.expression_lhs[item_idx]
+    }
+
+    return item
+}

@@ -1,0 +1,84 @@
+import invalidNumber from "./invalid_number"
+
+import type { ParsedNumber } from "./model"
+
+export type Input = [u8[], u64, bool]
+
+export type Output = ParsedNumber
+
+export default function matchSpecial(in: Input): Output {
+    const raw = in[0]
+    const start = in[1]
+    const negative = in[2]
+    const rem = raw.length - start
+
+    const is_inf = (
+        - rem == 3
+        - and (raw[start] | 32) == 'i'
+        - and (raw[start + 1] | 32) == 'n'
+        - and (raw[start + 2] | 32) == 'f'
+    )
+
+    if (is_inf) {
+        return {
+            valid: true,
+            special: true,
+            special_bits: negative ? 1 : 0,
+            hex: false,
+            negative,
+            many_digits: false,
+            mantissa: 0,
+            exponent: 0,
+            body_start: start
+        }
+    }
+
+    const is_infinity = (
+        - rem == 8
+        - and (raw[start] | 32) == 'i'
+        - and (raw[start + 1] | 32) == 'n'
+        - and (raw[start + 2] | 32) == 'f'
+        - and (raw[start + 3] | 32) == 'i'
+        - and (raw[start + 4] | 32) == 'n'
+        - and (raw[start + 5] | 32) == 'i'
+        - and (raw[start + 6] | 32) == 't'
+        - and (raw[start + 7] | 32) == 'y'
+    )
+
+    if (is_infinity) {
+        return {
+            valid: true,
+            special: true,
+            special_bits: negative ? 1 : 0,
+            hex: false,
+            negative,
+            many_digits: false,
+            mantissa: 0,
+            exponent: 0,
+            body_start: start
+        }
+    }
+
+    const is_nan = (
+        - rem == 3
+        - and (raw[start] | 32) == 'n'
+        - and (raw[start + 1] | 32) == 'a'
+        - and (raw[start + 2] | 32) == 'n'
+    )
+
+    if (is_nan) {
+        return {
+            valid: true,
+            special: true,
+            special_bits: 2,
+            hex: false,
+            negative: false,
+            many_digits: false,
+            mantissa: 0,
+            exponent: 0,
+            body_start: start
+        }
+    }
+
+    return invalidNumber(0)
+}

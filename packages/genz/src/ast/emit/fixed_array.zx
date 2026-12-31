@@ -1,0 +1,21 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function fixedArray(mut ctx: Context, length: u32, element: u32): u32 {
+    const offset = ctx.forms.fixed_array_type_length.length
+    const id = exprHeader(ctx, ExpressionsKind.FixedArrayType, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.fixed_array_type_length =
+        ctx.forms.fixed_array_type_length.push(length).value
+
+    ctx.forms.fixed_array_type_element =
+        ctx.forms.fixed_array_type_element.push(element).value
+
+    return id
+}

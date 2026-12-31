@@ -3,11 +3,7 @@ import { header } from "../statements"
 
 import type { StateBody } from "./model"
 
-export type Input = {
-    state: StateBody,
-    value: u32,
-    discard: bool
-}
+export type Input = { state: StateBody, value: u32, discard: bool }
 
 export type Output = StateBody
 
@@ -40,11 +36,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        context: {
-            ...context,
-            statements,
-            valid: context.valid && result.valid
-        },
+        context: { ...context, statements, valid: context.valid && result.valid },
         body: result.pick("tags", "offsets")
     }
 }

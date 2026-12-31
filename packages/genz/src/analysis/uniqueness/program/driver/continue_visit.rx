@@ -36,8 +36,10 @@
         value={{
             request: {
                 step: Effect.Step.FinishRound,
-                publish: $in.cursor.kind == Effect.Kind.Plan &&
-                    $in.cursor.outcome != Driver.Outcome.Exhausted
+                publish: (
+                    - $in.cursor.kind == Effect.Kind.Plan
+                    - and $in.cursor.outcome != Driver.Outcome.Exhausted
+                )
             },
             visit: $in.cursor
         }}

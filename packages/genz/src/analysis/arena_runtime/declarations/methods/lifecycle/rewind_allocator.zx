@@ -1,95 +1,228 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    assignment,
+    binary,
+    branch,
+    expressionStatement,
+    field,
+    identifier,
+    optionalUnwrap,
+    result
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import {
+    addConst,
+    addFn,
+    fieldsOf,
+    methodCall,
+    objectValues,
+    stdPath
+} from "@runtime_ast/mut"
 import {
     reset_method_name,
     rewind_method_name
-} from "@/analysis/arena_runtime/const"
-import {
-    address,
-    expressionStatement as expression,
-    identifier,
-    result
-} from "@/ast/context"
+} from "^arena_runtime/const"
 
-import { addFn, methodCall, objectValues, stdPath, stmtPos } from "../../ast"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-import type { State } from "../../model"
+export default function rewindAllocator(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
 
-export type Input = State
+    const reset_call = methodCall(
+        s.context,
+        sym.self_id,
+        reset_method_name,
+        [sym.rewind_limit]
+    )
 
-export type Output = State
+    const self_fields = fieldsOf(s.context, sym.self_id, [
+        "mapped_head",
+        "direct_head",
+        "first",
+        "free_heads",
+        "current",
+        "end",
+        "inline_end"
+    ])
 
-export default function (in: Input): Output {
-    const reset_call = methodCall({
-        state: in,
-        target: in.symbols.self_id,
-        member: reset_method_name,
-        arguments: [in.symbols.rewind_limit]
+    const self_mapped = self_fields[0]
+    const self_direct = self_fields[1]
+    const self_first = self_fields[2]
+    const self_free_heads = self_fields[3]
+    const self_current = self_fields[4]
+    const self_end = self_fields[5]
+    const self_inline_end = self_fields[6]
+
+    const slab_inactive = binary(
+        s.context,
+        O.Equal,
+        sym.slab_gen,
+        sym.zero
+    )
+
+    const no_mapped = binary(
+        s.context,
+        O.Equal,
+        self_mapped,
+        sym.null_val
+    )
+
+    const no_direct = binary(
+        s.context,
+        O.Equal,
+        self_direct,
+        sym.null_val
+    )
+
+    const first_null = binary(
+        s.context,
+        O.Equal,
+        self_first,
+        sym.null_val
+    )
+
+    const first_val = optionalUnwrap(s.context, self_first)
+    const first_next = field(s.context, first_val, "next")
+    const first_size = field(s.context, first_val, "size")
+
+    const single_next = binary(
+        s.context,
+        O.Equal,
+        first_next,
+        sym.null_val
+    )
+
+    const within_rewind = binary(
+        s.context,
+        O.LessEqual,
+        first_size,
+        sym.rewind_limit
+    )
+
+    const single_small = binary(
+        s.context,
+        O.LogicalAnd,
+        single_next,
+        within_rewind
+    )
+
+    const chunks_fast = binary(
+        s.context,
+        O.LogicalOr,
+        first_null,
+        single_small
+    )
+
+    const fast_a = binary(
+        s.context,
+        O.LogicalAnd,
+        env.debug.disabled,
+        slab_inactive
+    )
+
+    const fast_b = binary(
+        s.context,
+        O.LogicalAnd,
+        fast_a,
+        no_mapped
+    )
+
+    const fast_c = binary(
+        s.context,
+        O.LogicalAnd,
+        fast_b,
+        no_direct
+    )
+
+    const fast_cond = binary(
+        s.context,
+        O.LogicalAnd,
+        fast_c,
+        chunks_fast
+    )
+
+    const inline_nz = binary(
+        s.context,
+        O.NotEqual,
+        self_inline_end,
+        sym.zero
+    )
+
+    const clear_inline_start = stmtPos(s)
+
+    assignment(s.context, self_inline_end, sym.zero)
+
+    const clear_inline_count = stmtPos(s) - clear_inline_start
+    const inline_only_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: inline_nz,
+        yes_start: clear_inline_start,
+        yes_count: clear_inline_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const s_pre = reset_call.state
-    const rw_start = stmtPos(s_pre)
+    const inline_only_count = stmtPos(s) - inline_only_start
+    const chunk_fast_start = stmtPos(s)
 
-    const rw_ctx = expression({
-        state: s_pre.context,
-        value: reset_call.id
+    assignment(s.context, self_free_heads, sym.free_heads_default)
+    assignment(s.context, self_current, self_first)
+    assignment(s.context, self_end, sym.zero)
+    assignment(s.context, self_inline_end, sym.zero)
+
+    const chunk_fast_count = stmtPos(s) - chunk_fast_start
+    const yes_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: first_null,
+        yes_start: inline_only_start,
+        yes_count: inline_only_count,
+        no_start: chunk_fast_start,
+        no_count: chunk_fast_count
     })
 
-    const s_rw: State = {
-        ...s_pre,
-        context: rw_ctx,
-        valid: s_pre.valid && rw_ctx.valid
-    }
+    const yes_count = stmtPos(s) - yes_start
+    const no_start = stmtPos(s)
 
-    const s4 = addFn({
-        state: s_rw,
+    expressionStatement(s.context, reset_call)
+
+    const no_count = stmtPos(s) - no_start
+    const rw_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: fast_cond,
+        yes_start,
+        yes_count,
+        no_start,
+        no_count
+    })
+
+    const body_count = stmtPos(s) - rw_start
+
+    const exported = s.source.exported
+
+    addFn(s, {
         name: rewind_method_name,
-        params: [
-            {
-                name: "self",
-                value: s_rw.symbols.this_ptr
-            }
-        ],
-        return_type: s_rw.symbols.void_prim,
+        params: [{ name: "self", value: sym.this_ptr }],
+        return_type: sym.void_prim,
         body_start: rw_start,
-        body_count: stmtPos(s_rw) - rw_start,
-        exported: s_rw.source.exported
+        body_count: body_count,
+        inlined: true,
+        exported
     })
 
-    const alloc_type = stdPath({
-        state: s4,
-        parts: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+    const vtable_type = stdPath(s.context, ["mem", "Allocator", "VTable"])
 
-    const fn_alloc = identifier({
-        state: alloc_type.state.context,
-        name: "alloc"
-    })
+    const fn_alloc = identifier(s.context, "alloc")
+    const fn_resize = identifier(s.context, "resize")
+    const fn_remap = identifier(s.context, "remap")
+    const fn_free = identifier(s.context, "free")
 
-    const fn_resize = identifier({
-        state: fn_alloc.state,
-        name: "resize"
-    })
-
-    const fn_remap = identifier({
-        state: fn_resize.state,
-        name: "remap"
-    })
-
-    const fn_free = identifier({
-        state: fn_remap.state,
-        name: "free"
-    })
-
-    const s_vt_pre: State = {
-        ...alloc_type.state,
-        context: fn_free.state,
-        valid: alloc_type.state.valid && fn_free.state.valid
-    }
-
-    const vtable_obj = objectValues({
-        state: s_vt_pre,
+    const vtable_obj = objectValues(s, {
         names: [
             "alloc",
             "resize",
@@ -97,59 +230,41 @@ export default function (in: Input): Output {
             "free"
         ],
         values: [
-            fn_alloc.id,
-            fn_resize.id,
-            fn_remap.id,
-            fn_free.id
+            fn_alloc,
+            fn_resize,
+            fn_remap,
+            fn_free
         ]
     })
 
-    const vtable_ref = address({
-        state: vtable_obj.state.context,
-        value: vtable_obj.id
+    addConst(s, {
+        name: "vtable",
+        value: vtable_obj,
+        type_expr: vtable_type,
+        exported: true
     })
 
-    const alloc_ret = objectValues({
-        state: {
-            ...vtable_obj.state,
-            context: vtable_ref.state,
-            valid: vtable_obj.state.valid && vtable_ref.state.valid
-        },
-        names: [
-            "ptr",
-            "vtable"
-        ],
-        values: [
-            in.symbols.self_id,
-            vtable_ref.id
-        ]
-    })
+    const vtable_id = identifier(s.context, "vtable")
+    const vtable_ref = address(s.context, vtable_id)
 
-    const a_start = stmtPos(alloc_ret.state)
+    const alloc_ret = objectValues(
+        s,
+        { names: ["ptr", "vtable"], values: [sym.self_id, vtable_ref] }
+    )
 
-    const a_ret_stmt = result({
-        state: alloc_ret.state.context,
-        value: alloc_ret.id
-    })
+    const a_start = stmtPos(s)
 
-    const s_alloc_fn: State = {
-        ...alloc_ret.state,
-        context: a_ret_stmt,
-        valid: alloc_ret.state.valid && a_ret_stmt.valid
-    }
+    result(s.context, alloc_ret)
 
-    return addFn({
-        state: s_alloc_fn,
+    const a_count = stmtPos(s) - a_start
+
+    addFn(s, {
         name: "allocator",
-        params: [
-            {
-                name: "self",
-                value: in.symbols.this_ptr
-            }
-        ],
-        return_type: alloc_type.id,
+        params: [{ name: "self", value: sym.this_ptr }],
+        return_type: alloc_type,
         body_start: a_start,
-        body_count: stmtPos(s_alloc_fn) - a_start,
-        exported: in.source.exported
+        body_count: a_count,
+        inlined: true,
+        exported
     })
 }

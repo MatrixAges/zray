@@ -32,9 +32,11 @@ export default function (in: Input): Output {
 
     const table = source.expressions
 
-    const unchanged = source.in_place_state.is_not_null &&
-        table.kinds[source.result] == ExpressionKind.Reference &&
-        table.lhs[source.result] == source.in_place_state
+    const unchanged = (
+        - source.in_place_state.is_not_null
+        - and table.kinds[source.result] == ExpressionKind.Reference
+        - and table.lhs[source.result] == source.in_place_state
+    )
 
     const in_place = unchanged || (aliases.is_not_null && aliases.in_place_loop_state)
 
@@ -46,6 +48,8 @@ export default function (in: Input): Output {
             "borrowed_symbols",
             "mutable_symbols",
             "allow_borrow_input",
+            "allow_plain_input",
+            "allow_thread_input",
             "in_place_state"
         ),
         selection: {

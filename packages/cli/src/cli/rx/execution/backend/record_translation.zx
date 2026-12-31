@@ -17,10 +17,7 @@ export default function (in: Input): Output {
     const [_, set_history] = useState(history)
 
     if (!in.succeeded) {
-        const next: TranslationHistory = {
-            ...in.history,
-            pending: in.response
-        }
+        const next: TranslationHistory = { ...in.history, pending: in.response }
 
         set_history(next)
     } else if (in.observed) {

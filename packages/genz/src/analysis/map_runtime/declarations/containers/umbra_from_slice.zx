@@ -1,0 +1,348 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    builtin,
+    constSlice,
+    dereference,
+    field,
+    identifier,
+    integer,
+    primitive,
+    result,
+    slice,
+    subscript,
+    tuple,
+    variable
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+import { addFn, asType, objectValues } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Input = { bytes8_ty: u32, zero8: u32 }
+
+export default function buildFromSlice(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): void {
+    const str_ty = constSlice(s.context, symbols.u8_prim)
+    const u6_ty = primitive(s.context, P.U6)
+
+    const s_id = identifier(s.context, "s")
+    const n_id = identifier(s.context, "n")
+    const buf_id = identifier(s.context, "buf")
+    const s_len = field(s.context, s_id, "len")
+    const s_ptr = field(s.context, s_id, "ptr")
+
+    const four = integer(s.context, 4)
+    const five = integer(s.context, 5)
+    const six = integer(s.context, 6)
+    const eight = integer(s.context, 8)
+    const twelve = integer(s.context, 12)
+    const n32 = integer(s.context, 32)
+
+    const n_eq0 = binary(
+        s.context,
+        O.Equal,
+        n_id,
+        symbols.zero
+    )
+
+    const n_gt12 = binary(
+        s.context,
+        O.Greater,
+        n_id,
+        twelve
+    )
+
+    const n_ge8 = binary(
+        s.context,
+        O.GreaterEqual,
+        n_id,
+        eight
+    )
+
+    const n_ge4 = binary(
+        s.context,
+        O.GreaterEqual,
+        n_id,
+        four
+    )
+
+    const n_ge2 = binary(
+        s.context,
+        O.GreaterEqual,
+        n_id,
+        symbols.two
+    )
+
+    const n_eq3 = binary(
+        s.context,
+        O.Equal,
+        n_id,
+        symbols.three
+    )
+
+    const p4_slice = slice(s.context, { target: s_ptr, start: symbols.zero, end: four })
+    const p4_deref = dereference(s.context, p4_slice)
+    const p4_cast = builtin(s.context, B.BitCast, [p4_deref])
+    const p4_u32 = asType(s.context, symbols.u32_prim, p4_cast)
+    const p4_u64 = asType(s.context, symbols.u64_prim, p4_u32)
+
+    const p4_hi = binary(
+        s.context,
+        O.ShiftLeft,
+        p4_u64,
+        n32
+    )
+
+    const n_cast = builtin(s.context, B.IntCast, [n_id])
+    const n_u32 = asType(s.context, symbols.u32_prim, n_cast)
+    const n_u64 = asType(s.context, symbols.u64_prim, n_u32)
+
+    const w0_p4 = binary(
+        s.context,
+        O.BitOr,
+        n_u64,
+        p4_hi
+    )
+
+    const ptr_int = builtin(s.context, B.IntFromPtr, [s_ptr])
+    const w1_ptr = asType(s.context, symbols.u64_prim, ptr_int)
+
+    const off8 = binary(
+        s.context,
+        O.Subtract,
+        n_id,
+        eight
+    )
+
+    const ptr8 = binary(
+        s.context,
+        O.Add,
+        s_ptr,
+        off8
+    )
+
+    const slc8 = slice(s.context, { target: ptr8, start: symbols.zero, end: eight })
+    const dr8 = dereference(s.context, slc8)
+    const bc8 = builtin(s.context, B.BitCast, [dr8])
+    const last8 = asType(s.context, symbols.u64_prim, bc8)
+
+    const rem8 = binary(
+        s.context,
+        O.Subtract,
+        twelve,
+        n_id
+    )
+
+    const bits8 = binary(
+        s.context,
+        O.ShiftLeft,
+        rem8,
+        symbols.three
+    )
+
+    const sh8_cast = builtin(s.context, B.IntCast, [bits8])
+    const sh8 = asType(s.context, u6_ty, sh8_cast)
+
+    const tail8 = binary(
+        s.context,
+        O.ShiftRight,
+        last8,
+        sh8
+    )
+
+    const off4 = binary(
+        s.context,
+        O.Subtract,
+        n_id,
+        four
+    )
+
+    const ptr4 = binary(
+        s.context,
+        O.Add,
+        s_ptr,
+        off4
+    )
+
+    const slc4 = slice(s.context, { target: ptr4, start: symbols.zero, end: four })
+    const dr4 = dereference(s.context, slc4)
+    const bc4 = builtin(s.context, B.BitCast, [dr4])
+    const last4_u32 = asType(s.context, symbols.u32_prim, bc4)
+    const last4 = asType(s.context, symbols.u64_prim, last4_u32)
+
+    const rem4 = binary(
+        s.context,
+        O.Subtract,
+        eight,
+        n_id
+    )
+
+    const bits4 = binary(
+        s.context,
+        O.ShiftLeft,
+        rem4,
+        symbols.three
+    )
+
+    const sh4_cast = builtin(s.context, B.IntCast, [bits4])
+    const sh4 = asType(s.context, u6_ty, sh4_cast)
+
+    const tail4 = binary(
+        s.context,
+        O.ShiftRight,
+        last4,
+        sh4
+    )
+
+    const bc_buf = builtin(s.context, B.BitCast, [buf_id])
+    const buf_u64 = asType(s.context, symbols.u64_prim, bc_buf)
+
+    const w0_le3 = binary(
+        s.context,
+        O.BitOr,
+        n_u64,
+        buf_u64
+    )
+
+    const ret_empty = wordsObject(s, symbols.zero, symbols.zero)
+    const ret_long = wordsObject(s, w0_p4, w1_ptr)
+    const ret_ge8 = wordsObject(s, w0_p4, tail8)
+    const ret_ge4 = wordsObject(s, w0_p4, tail4)
+    const ret_short = wordsObject(s, w0_le3, symbols.zero)
+
+    const empty_start = stmtPos(s)
+
+    result(s.context, ret_empty)
+
+    const empty_count = stmtPos(s) - empty_start
+
+    const long_start = stmtPos(s)
+
+    result(s.context, ret_long)
+
+    const long_count = stmtPos(s) - long_start
+
+    const ge8_start = stmtPos(s)
+
+    result(s.context, ret_ge8)
+
+    const ge8_count = stmtPos(s) - ge8_start
+
+    const ge4_start = stmtPos(s)
+
+    result(s.context, ret_ge4)
+
+    const ge4_count = stmtPos(s) - ge4_start
+
+    const set5_start = stmtPos(s)
+
+    assignment(
+        s.context,
+        subscript(s.context, buf_id, five),
+        subscript(s.context, s_ptr, symbols.one)
+    )
+
+    const set5_count = stmtPos(s) - set5_start
+
+    const set6_start = stmtPos(s)
+
+    assignment(
+        s.context,
+        subscript(s.context, buf_id, six),
+        subscript(s.context, s_ptr, symbols.two)
+    )
+
+    const set6_count = stmtPos(s) - set6_start
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "n", value: s_len })
+
+    branch(s.context, {
+        condition: n_eq0,
+        yes_start: empty_start,
+        yes_count: empty_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: n_gt12,
+        yes_start: long_start,
+        yes_count: long_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: n_ge8,
+        yes_start: ge8_start,
+        yes_count: ge8_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: n_ge4,
+        yes_start: ge4_start,
+        yes_count: ge4_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    variable(s.context, { name: "buf", type_expr: spec.bytes8_ty, value: spec.zero8 })
+
+    assignment(
+        s.context,
+        subscript(s.context, buf_id, four),
+        subscript(s.context, s_ptr, symbols.zero)
+    )
+
+    branch(s.context, {
+        condition: n_ge2,
+        yes_start: set5_start,
+        yes_count: set5_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: n_eq3,
+        yes_start: set6_start,
+        yes_count: set6_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, ret_short)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "fromSlice",
+        params: [{ name: "s", value: str_ty }],
+        return_type: symbols.this_type,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function wordsObject(mut s: RuntimeState, w0: u32, w1: u32): u32 {
+    const arr = tuple(s.context, [w0, w1])
+
+    return objectValues(s, { names: ["words"], values: [arr] })
+}

@@ -1,0 +1,96 @@
+import integers from "std:integer"
+
+import { addConst, structType } from "@runtime_ast/mut"
+
+import { errorSet } from "../ast"
+import emitEncBuf from "./enc_buf"
+import emitHexHelpers from "./hex"
+import emitKeyScanPlain from "./key_scan"
+import emitParseI64 from "./parse_i64"
+import emitParseScalars from "./parse_scalars"
+import emitParseU64 from "./parse_u64"
+import prepare from "./prepare"
+import emitScalarFloats from "./scalars_float"
+import emitSkipNumber from "./skip_number"
+import emitSkipString from "./skip_string"
+import emitSkipValueAt from "./skip_value"
+import emitStringDecode from "./string_decode"
+import emitStringEscape from "./string_escape"
+import emitStringScan from "./string_scan"
+import emitWsHelpers from "./ws"
+
+import type { State, Symbols } from "../model"
+
+export default function (
+    mut s: State,
+    needs: { decode: bool, encode: bool }
+): { syms: Symbols, json_decl_offset: u32 } {
+    const syms = prepare(s)
+
+    const enc_buf_expr: u32? = match {
+        needs.encode => emitEncBuf(s, syms),
+        _ => null
+    }
+
+    const json_decl_offset = integers.narrow(s.rt.declarations.tags.length)
+
+    if (needs.decode) {
+        const decode_err_expr = errorSet(s, [
+            "OutOfMemory",
+            "DepthLimitExceeded",
+            "DuplicateField",
+            "IncorrectType",
+            "IntegerOverflow",
+            "InvalidJson",
+            "InvalidUnicodeEscape",
+            "MissingField",
+            "UnexpectedEndOfInput",
+            "UnexpectedToken"
+        ])
+
+        addConst(
+            s.rt,
+            { name: "JsonDecodeError", value: decode_err_expr, exported: true }
+        )
+
+        const key_span_expr = structType(
+            s.rt,
+            [
+                { name: "lo", value: syms.usize_prim },
+                { name: "len", value: syms.usize_prim }
+            ]
+        )
+
+        addConst(s.rt, { name: "KeySpan", value: key_span_expr, exported: false })
+
+        emitWsHelpers(s, syms)
+        emitHexHelpers(s, syms)
+        emitStringScan(s, syms)
+        emitKeyScanPlain(s, syms)
+        emitStringEscape(s, syms)
+        emitStringDecode(s, syms)
+        emitSkipString(s, syms)
+        emitSkipNumber(s, syms)
+        emitSkipValueAt(s, syms)
+        emitParseScalars(s, syms)
+        emitParseU64(s, syms)
+        emitParseI64(s, syms)
+        emitScalarFloats(s, syms)
+    }
+
+    if (enc_buf_expr.is_not_null) {
+        const encode_err_expr = errorSet(
+            s,
+            ["OutOfMemory", "DepthLimitExceeded", "NonFiniteNumber"]
+        )
+
+        addConst(
+            s.rt,
+            { name: "JsonEncodeError", value: encode_err_expr, exported: true }
+        )
+
+        addConst(s.rt, { name: "EncBuf", value: enc_buf_expr, exported: true })
+    }
+
+    return { syms, json_decl_offset }
+}

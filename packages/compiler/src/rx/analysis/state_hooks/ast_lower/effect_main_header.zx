@@ -1,14 +1,14 @@
-import { ImportKind } from "@/zx/frontend/parser/imports"
-import { TypeKind } from "@/zx/frontend/parser/types"
+import { ImportKind } from "@frontend/parser/imports"
+import { TypeKind } from "@frontend/parser/types"
 
 import intern from "./intern"
 import pushU32s from "./push_u32s"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { Declaration } from "@/zx/frontend/parser/declarations"
-import type { Import } from "@/zx/frontend/parser/imports"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { TypeTree } from "@/zx/frontend/parser/types"
+import type { Span } from "@frontend/lexer"
+import type { Declaration } from "@frontend/parser/declarations"
+import type { Import } from "@frontend/parser/imports"
+import type { Program } from "@frontend/parser/syntax/model"
+import type { TypeTree } from "@frontend/parser/types"
 import type { AtomPool, TypeFieldArg } from "./model"
 
 export type Input = {
@@ -48,7 +48,10 @@ export default function (in: Input): Output {
     }, {
         while: c => c.pos < aliases.length,
         next: c => {
-            const r = intern({ pool: c.pool, text: aliases[c.pos] })
+            const r = intern({
+                pool: c.pool,
+                text: aliases[c.pos]
+            })
 
             c.pool = r.pool
             c.names = c.names.push(r.span).value
@@ -82,6 +85,8 @@ export default function (in: Input): Output {
         c_extern: false,
         capability: false,
         hook: false,
+        type_param_first: 0,
+        type_param_count: 0,
         value: out_type_res.id,
         first: 0,
         count: 0
@@ -101,11 +106,7 @@ function buildNamedType(
     pool_in: AtomPool,
     types: TypeTree,
     name: string
-): {
-    pool: AtomPool,
-    types: TypeTree,
-    id: u64
-} {
+): { pool: AtomPool, types: TypeTree, id: u64 } {
     const r = intern({ pool: pool_in, text: name })
     const id = types.nodes.length
 
@@ -128,11 +129,7 @@ function buildNamedType(
 function buildWrappedObjType(
     pool_in: AtomPool,
     types: TypeTree
-): {
-    pool: AtomPool,
-    types: TypeTree,
-    id: u64
-} {
+): { pool: AtomPool, types: TypeTree, id: u64 } {
     const flds: TypeFieldArg[] = [
         { name: "__out", type_name: "__ZxEffOut" },
         { name: "__env", type_name: "__ZxEffEnv" }
@@ -200,10 +197,7 @@ function buildWrappedObjType(
 function dropOutputDecl(source: string, decls: Declaration[]): Declaration[] {
     const empty_d: Declaration[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_d
-    }, {
+    return loop({ pos: 0, out: empty_d }, {
         while: st => st.pos < decls.length,
         next: st => {
             const d = decls[st.pos]

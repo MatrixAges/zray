@@ -2,11 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    subject: u32,
-    symbol: u32
-}
+export type Input = { expressions: Expressions, subject: u32, symbol: u32 }
 
 export type Output = u32?
 
@@ -20,8 +16,8 @@ export default function (in: Input): Output {
     const target: u64 = in.expressions.lhs[subject]
 
     if (
-        in.expressions.kinds[target] != ExpressionKind.Reference ||
-            in.expressions.lhs[target] != in.symbol
+        - in.expressions.kinds[target] != ExpressionKind.Reference
+        - or in.expressions.lhs[target] != in.symbol
     ) {
         return null
     }

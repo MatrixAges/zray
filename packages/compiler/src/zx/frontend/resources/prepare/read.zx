@@ -11,14 +11,7 @@ export default function (in: Input): Output {
         references: input.references,
         path: memory.readTextColumn(sources.paths, index, false).or_empty,
         source:
-            memory.readTextColumn(
-                sources.contents,
-                index,
-                false
-            ).or_empty.bytes,
-        templates: {
-            ...templates,
-            source: index
-        }
+            memory.readTextColumn(sources.contents, index, false).or_empty.bytes,
+        templates: { ...templates, source: index }
     }
 }

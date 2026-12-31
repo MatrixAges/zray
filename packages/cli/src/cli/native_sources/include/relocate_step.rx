@@ -28,10 +28,7 @@
         <If on={$ctx.find}>
             <Call
                 module="../resources/discover"
-                in={{
-                    registration: $in.registration,
-                    root: $ctx.target.absolute
-                }}
+                in={{ registration: $in.registration, root: $ctx.target.absolute }}
             />
 
             <If on={!$ctx.discover.supported}>
@@ -46,19 +43,12 @@
 
             <Call
                 fn="all_seen"
-                in={{
-                    root: $in.root,
-                    files: $ctx.discover.paths,
-                    seen: $in.seen
-                }}
+                in={{ root: $in.root, files: $ctx.discover.paths, seen: $in.seen }}
             />
 
             <If on={!$ctx.all_seen}>
                 <Return
-                    value={{
-                        ...$in,
-                        valid: false
-                    }}
+                    value={{ ...$in, valid: false }}
                 />
             </If>
 
@@ -77,10 +67,7 @@
 
     <Call
         fn="append"
-        in={{
-            step: $in,
-            absolute: $ctx.target.absolute
-        }}
+        in={{ step: $in, absolute: $ctx.target.absolute }}
     />
 
     <Return value={$ctx.append} />

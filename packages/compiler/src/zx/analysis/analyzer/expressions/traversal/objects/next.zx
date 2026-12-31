@@ -2,8 +2,8 @@ import bytes from "std:bytes"
 import { ascii_dot } from "core/ascii/const"
 import row from "core/type_table/row"
 
-import { name as readName } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
 import { finish, nestedExpected } from "../../objects"
 import { Phase, Action } from "../model"
@@ -16,12 +16,21 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const frame = in.frames.objects[in.frames.objects.length - 1]
+    const names = in.frames.object_entry_names
+    const values = in.frames.object_entry_values
+
+    const entries = {
+        names: names.slice(frame.entry_start, names.length),
+        values: values.slice(frame.entry_start, values.length)
+    }
 
     if (frame.index == frame.fields.length) {
+        const evaluation = in.frames.object_evaluations
+
         const result = finish({
             state: in.state,
-            entries: frame.entries,
-            evaluation: frame.evaluation,
+            entries,
+            evaluation: evaluation.slice(frame.eval_start, evaluation.length),
             hint: frame.hint,
             spread_hint: frame.spread_hint,
             span: in.source.tree.nodes[frame.node].span
@@ -32,7 +41,10 @@ export default function (in: Input): Output {
             state: result.state,
             value: result.value,
             phase: Phase.Complete,
-            frames.objects: in.frames.objects.pop().value
+            frames.objects: in.frames.objects.pop().value,
+            frames.object_entry_names: names.slice(0, frame.entry_start),
+            frames.object_entry_values: values.slice(0, frame.entry_start),
+            frames.object_evaluations: evaluation.slice(0, frame.eval_start)
         }
     }
 
@@ -61,22 +73,16 @@ export default function (in: Input): Output {
     if (bytes.indexOfScalar(name.text.bytes, 0, ascii_dot).is_not_null) {
         const nested = nestedExpected({
             state: in.state,
-            entries: frame.entries,
+            entries,
             hint,
             name
         })
 
         if (nested.diagnostic.message.is_not_empty) {
-            return {
-                ...work,
-                state.diagnostic: nested.diagnostic
-            }
+            return { ...work, state.diagnostic: nested.diagnostic }
         }
 
-        return {
-            ...work,
-            expected: nested.expected
-        }
+        return { ...work, expected: nested.expected }
     }
 
     if (hint.is_null) {
@@ -87,8 +93,10 @@ export default function (in: Input): Output {
                 index: 0
             }, {
                 while: current =>
-                    current.index < current.names.length &&
-                    current.names[current.index] != current.name,
+                    (
+                        - current.index < current.names.length
+                        - and current.names[current.index] != current.name
+                    ),
                 next: current => { current.index += 1 }
             })
 
@@ -103,15 +111,9 @@ export default function (in: Input): Output {
         return work
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: hint
-    })
+    const target = row({ tables, id: hint })
 
     const table = target.delta ? tables.delta : tables.base
     const first: u64 = target.first
@@ -125,8 +127,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count &&
-            current.names[current.first + current.index] != current.name,
+            (
+                - current.index < current.count
+                - and current.names[current.first + current.index] != current.name
+            ),
         next: current => { current.index += 1 }
     })
 

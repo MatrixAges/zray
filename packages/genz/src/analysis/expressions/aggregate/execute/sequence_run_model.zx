@@ -1,41 +1,52 @@
 import type { StatementSpan } from "ast_rows"
-import type { Source as Conversion } from "@/analysis/state/conversion/prepare/model"
+import type { EmitState } from "@lower_state/emit"
+import type { Source as Conversion } from "@state_analysis/conversion/prepare/model"
 import type { Input as Sequence, Output as Operands } from "./sequence_source"
 
 export { ExpressionKind } from "core/expression_table/kinds"
 
 export { Result } from "@/analysis/aggregate/sequence"
-export { default as staticCandidate } from "@/analysis/static_list/candidate"
+
+export type TemplateContext = {
+    id: u32,
+    shared_types: bool,
+    expression_strings: string[]
+}
 
 export type Input = Sequence & {
+    emit: EmitState,
     conversion: Conversion,
-    element_storage: bool[]
+    element_storage: bool[],
+    state_elements: bool[],
+    template_ctx?: TemplateContext
 }
 
 export type Evaluation = {
     source: Operands,
     static_list: bool,
+    raw_bytes_element: bool,
     index: u64,
     values: u32[],
     spans: StatementSpan[]
 }
 
 export type Cursor = Evaluation & {
-    conversion: Conversion
+    conversion: Conversion,
+    template_ctx?: TemplateContext
 }
 
-export type Operand = {
-    cursor: Evaluation,
-    value: u32
-}
+export type NextInput = { emit: EmitState, cursor: Cursor }
 
-export type Progress = {
-    cursor: Cursor,
-    value: u32
-}
+export type Operand = { emit: EmitState, cursor: Evaluation, value: u32 }
+
+export type OperandOutput = { emit: EmitState, cursor: Evaluation }
+
+export type Progress = { emit: EmitState, cursor: Cursor, value: u32 }
 
 export type Dispatch = {
+    emit: EmitState,
     progress?: Cursor,
     expression?: u32,
-    child?: u32
+    child?: u32,
+    used_scratch?: bool
 }

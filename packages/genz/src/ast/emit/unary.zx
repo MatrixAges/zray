@@ -1,0 +1,25 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { ExpressionsUnaryOperator } from "../../printer/model"
+import type { Context } from "./model"
+
+export default function unary(
+    mut ctx: Context,
+    operator: ExpressionsUnaryOperator,
+    operand: u32
+): u32 {
+    const offset = ctx.expressions.unary_operator.length
+    const id = exprHeader(ctx, ExpressionsKind.Unary, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.unary_operator =
+        ctx.expressions.unary_operator.push(operator).value
+
+    ctx.expressions.unary_operand = ctx.expressions.unary_operand.push(operand).value
+
+    return id
+}

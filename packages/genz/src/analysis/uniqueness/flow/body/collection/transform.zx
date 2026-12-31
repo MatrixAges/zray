@@ -33,10 +33,7 @@ export default function (in: Input): Output {
         const queue = push({
             queue: in.state.queue,
             first: body.prepared.first,
-            point: {
-                node: initial,
-                slot: in.point.slot
-            }
+            point: { node: initial, slot: in.point.slot }
         })
 
         return {
@@ -69,10 +66,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot: buffer_slot
-                }
+                point: { node: target, slot: buffer_slot }
             })
         }
     }
@@ -82,10 +76,7 @@ export default function (in: Input): Output {
     const filter_contents = contents && is_filter
 
     const condition = match {
-        filter_contents => nested({
-            body,
-            node: target
-        }),
+        filter_contents => nested({ body, node: target }),
         _ => false
     }
 
@@ -95,10 +86,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot: buffer_slot
-                }
+                point: { node: target, slot: buffer_slot }
             })
         }
     }

@@ -11,15 +11,9 @@ export enum Status {
     InvalidInitializer
 }
 
-export type ModuleNames = {
-    names: TextColumn,
-    count: u64
-}
+export type ModuleNames = { names: TextColumn, count: u64 }
 
-export type Availability = ModuleNames & {
-    valid_ir: bool,
-    store_count: u64
-}
+export type Availability = ModuleNames & { valid_ir: bool, store_count: u64 }
 
 export type Input = {
     stores: Stores,
@@ -43,16 +37,8 @@ export type Output = {
     ref_init_process: bool[]
 }
 
-export type Prepared = Input.Omit("initializers") & {
-    initializers: Indexed
-}
+export type Prepared = Input.Omit("initializers") & { initializers: Indexed }
 
-export type State = {
-    source: Prepared,
-    result: Output
-}
+export type State = { source: Prepared, result: Output }
 
-export type Item = {
-    state: State,
-    index: u64
-}
+export type Item = { state: State, index: u64 }

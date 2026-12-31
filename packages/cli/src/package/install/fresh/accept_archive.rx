@@ -1,7 +1,7 @@
 <Module>
     <Type from="../model" as="Installation" />
     <Type from="model" as="Fresh" />
-    <Type from="../../../package_rules/install/archive/verify" as="Identity" />
+    <Type from="package_rules/install/archive/verify" as="Identity" />
 
     <Args in={Fresh.CachedArchive} out={Installation.ArchiveOutcome} />
 
@@ -9,7 +9,7 @@
     <State from="lock" as="lock" />
 
     <Call
-        fn="../../../package_rules/install/archive/verify"
+        fn="package_rules/install/archive/verify"
         in={{
             name: $in.manifest.name,
             version: $in.manifest.version,
@@ -21,17 +21,13 @@
 
     <If on={$ctx.verify == Identity.Status.PackageArchiveIdentityMismatch}>
         <Return
-            value={{
-                status: Installation.Status.PackageArchiveIdentityMismatch
-            }}
+            value={{ status: Installation.Status.PackageArchiveIdentityMismatch }}
         />
     </If>
 
     <If on={$ctx.verify == Identity.Status.ArchiveContainsWorkspace}>
         <Return
-            value={{
-                status: Installation.Status.ArchiveContainsWorkspace
-            }}
+            value={{ status: Installation.Status.ArchiveContainsWorkspace }}
         />
     </If>
 
@@ -49,10 +45,7 @@
 
     <Call
         fn="remember_archive"
-        in={{
-            entries: $state.cache.entries,
-            release: $in.release
-        }}
+        in={{ entries: $state.cache.entries, release: $in.release }}
     />
 
     <Return

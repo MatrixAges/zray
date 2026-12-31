@@ -9,37 +9,24 @@
 
         <If on={$ctx.branch == Consumer.Branch.None}>
             <Return
-                value={{
-                    decision: Execution.Decision.None,
-                    retry: false
-                }}
+                value={{ decision: Execution.Decision.None, retry: false }}
             />
         </If>
 
         <If on={$ctx.branch == Consumer.Branch.Scalar}>
             <Call
                 fn="../projection"
-                in={[
-                    $in.facts.table,
-                    $in.facts.symbol,
-                    $in.facts.result
-                ]}
+                in={[$in.facts.table, $in.facts.symbol, $in.facts.result]}
             />
 
             <If on={$ctx.projection}>
                 <Return
-                    value={{
-                        decision: Execution.Decision.Scalar,
-                        retry: false
-                    }}
+                    value={{ decision: Execution.Decision.Scalar, retry: false }}
                 />
             </If>
 
             <Return
-                value={{
-                    decision: Execution.Decision.None,
-                    retry: false
-                }}
+                value={{ decision: Execution.Decision.None, retry: false }}
             />
         </If>
 
@@ -49,47 +36,30 @@
 
         <If on={$ctx.analyze.valid}>
             <Return
-                value={{
-                    decision: Execution.Decision.Layout,
-                    retry: true
-                }}
+                value={{ decision: Execution.Decision.Layout, retry: true }}
             />
         </If>
     </If>
 
     <Call
         fn="../decision/fallback"
-        in={[
-            $in.facts.types,
-            $in.facts.table,
-            $in.facts.result
-        ]}
+        in={[$in.facts.types, $in.facts.table, $in.facts.result]}
     />
 
     <If on={$ctx.fallback}>
         <Call
             fn="../projection"
-            in={[
-                $in.facts.table,
-                $in.facts.symbol,
-                $in.facts.result
-            ]}
+            in={[$in.facts.table, $in.facts.symbol, $in.facts.result]}
         />
 
         <If on={$ctx.projection}>
             <Return
-                value={{
-                    decision: Execution.Decision.Layout,
-                    retry: false
-                }}
+                value={{ decision: Execution.Decision.Layout, retry: false }}
             />
         </If>
     </If>
 
     <Return
-        value={{
-            decision: Execution.Decision.None,
-            retry: false
-        }}
+        value={{ decision: Execution.Decision.None, retry: false }}
     />
 </Module>

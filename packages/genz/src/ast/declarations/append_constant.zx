@@ -4,17 +4,11 @@ import { DeclarationsKind } from "../../printer/model"
 
 import type { Columns, Constant, Result as Output } from "./model"
 
-export type Input = {
-    table: Columns,
-    value: Constant
-}
+export type Input = { table: Columns, value: Constant }
 
 export default function (in: Input): Output {
     if (in.table.tags.length >= max_u32) {
-        return {
-            table: in.table,
-            valid: false
-        }
+        return { table: in.table, valid: false }
     }
 
     const [constant_name, name_off] = in.table.constant_name.append(in.value.name)

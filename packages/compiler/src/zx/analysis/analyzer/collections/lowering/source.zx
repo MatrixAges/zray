@@ -1,6 +1,11 @@
+import { type_id_string, type_id_void } from "core/const"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
+import row from "core/type_table/row"
 
 import { reference, symbol } from "../building"
+import { TransformOp } from "../model"
 
 import type { Prepared } from "../../model"
 import type { Options, Bindings } from "../model"
@@ -10,28 +15,44 @@ export type Input = Options
 export type Output = {
     state: Prepared,
     source: u32,
-    bindings: Bindings
+    bindings: Bindings,
+    umbra_op?: UnaryOperator,
+    umbra_list_type?: u32
 }
 
 export default function (in: Input): Output {
+    const umbra = detectUmbraDirect(in)
+    const target_id = umbra.is_not_null ? umbra.inner : in.target
+
+    const base_state = match {
+        umbra.is_not_null => tombstoneTarget(in.state, in.target),
+        _ => in.state
+    }
+
     const source = symbol({
-        state: in.state,
+        state: base_state,
         name: "$collection_source",
-        type_id: in.state.local.expressions.types[in.target],
+        type_id: base_state.local.expressions.types[target_id],
         ownership: Ownership.Copy,
         span: in.span
     })
 
-    const value = reference({
-        state: source.state,
-        symbol: source.symbol,
-        span: in.span
-    })
+    const value = reference({ state: source.state, symbol: source.symbol, span: in.span })
 
     const bindings: Bindings = {
         symbols: [source.symbol],
-        values: [in.target],
+        values: [target_id],
         borrows: [true]
+    }
+
+    const umbra_op: UnaryOperator? = match {
+        umbra.is_not_null => umbra.op,
+        _ => null
+    }
+
+    const umbra_list_type: u32? = match {
+        umbra.is_not_null => umbra.list_type,
+        _ => null
     }
 
     const ignored = in.ignored
@@ -40,7 +61,9 @@ export default function (in: Input): Output {
         return {
             state: value.state,
             source: value.value,
-            bindings
+            bindings,
+            umbra_op,
+            umbra_list_type
         }
     }
 
@@ -54,7 +77,9 @@ export default function (in: Input): Output {
                 symbols: bindings.symbols.push(null).value,
                 values: bindings.values.push(ignored).value,
                 borrows: bindings.borrows.push(true).value
-            }
+            },
+            umbra_op,
+            umbra_list_type
         }
     }
 
@@ -73,6 +98,75 @@ export default function (in: Input): Output {
             symbols: bindings.symbols.push(argument.symbol).value,
             values: bindings.values.push(ignored).value,
             borrows: bindings.borrows.push(true).value
+        },
+        umbra_op,
+        umbra_list_type
+    }
+}
+
+function detectUmbraDirect(
+    req: Input
+): { inner: u32, op: UnaryOperator, list_type: u32 }? {
+    if (req.callback.parameters.length > 2) {
+        return null
+    }
+
+    if (req.kind == TransformOp.Reduce && req.initial.is_null) {
+        return null
+    }
+
+    const returns_source = match {
+        !req.tuple_result => false,
+        req.kind == TransformOp.Reduce => req.projection != 1,
+        _ => req.projection.is_null || req.projection.is_not_zero
+    }
+
+    if (returns_source) {
+        return null
+    }
+
+    const exprs = req.state.local.expressions
+    const idx: u64 = req.target
+
+    if (idx >= exprs.kinds.length || exprs.kinds[idx] != ExpressionKind.Unary) {
+        return null
+    }
+
+    const op = decodeUnaryOperator(exprs.rhs[idx])
+
+    if (op != UnaryOperator.MapKeys && op != UnaryOperator.SetValues) {
+        return null
+    }
+
+    const list_type = exprs.types[idx]
+
+    const elem_type = row({
+        tables: { base: req.state.types.context.base, delta: req.state.types.delta },
+        id: list_type
+    }).first
+
+    if (elem_type != type_id_string) {
+        return null
+    }
+
+    return {
+        inner: exprs.lhs[idx],
+        op,
+        list_type
+    }
+}
+
+function tombstoneTarget(state: Prepared, target: u32): Prepared {
+    const exprs = state.local.expressions
+
+    return {
+        ...state,
+        local.expressions: {
+            ...exprs,
+            kinds: exprs.kinds.with(target, ExpressionKind.Unit),
+            types: exprs.types.with(target, type_id_void),
+            lhs: exprs.lhs.with(target, 0),
+            rhs: exprs.rhs.with(target, 0)
         }
     }
 }

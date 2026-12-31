@@ -1,23 +1,25 @@
+import prefix expr_append from "core/expression_table/append"
+
 import integers from "std:integer"
 import { type_id_string, type_id_u64 } from "core/const"
-import { ValueKind } from "core/expression_table/append/model"
-import project from "core/expression_table/append/projection"
-import append from "core/expression_table/append/value"
 import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { ValueKind } from "@expr_append/model"
+import project from "@expr_append/projection"
+import append from "@expr_append/value"
 import {
     containsValue as contains,
     unionVariant
-} from "@/zx/ir/canonical/refinement/facts"
+} from "@zx_ir/canonical/refinement/facts"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Tables } from "core/type_table/model"
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
-import type { Span } from "@/zx/frontend/lexer"
-import type { Facts } from "@/zx/ir/canonical/refinement/facts"
+import type { Span } from "@frontend/lexer"
+import type { Facts } from "@zx_ir/canonical/refinement/facts"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+import type { Name } from "^analysis/semantic/resolving/source"
 
 export type Input = {
     expressions: Expressions,
@@ -29,23 +31,18 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    expressions: Expressions,
-    diagnostic: Diagnostic,
-    value: u32
-}
+export type Output = { expressions: Expressions, diagnostic: Diagnostic, value: u32 }
 
 export default function (in: Input): Output {
     const type_id = in.expressions.types[in.target]
     const tables = in.tables
 
-    const target = row({
-        tables,
-        id: type_id
-    })
+    const target = row({ tables, id: type_id })
 
-    const is_system_len =
-        target.kind == Kind.AlignedSlice || target.kind == Kind.PageRegion
+    const is_system_len = (
+        - target.kind == Kind.AlignedSlice
+        - or target.kind == Kind.PageRegion
+    )
 
     const has_length = match target.kind {
         Kind.List => true,
@@ -58,8 +55,10 @@ export default function (in: Input): Output {
 
     const has_size = target.kind == Kind.Map || target.kind == Kind.Set
 
-    const len_name =
-        in.name.text == "length" || (is_system_len && in.name.text == "len")
+    const len_name = (
+        - in.name.text == "length"
+        - or (is_system_len && in.name.text == "len")
+    )
 
     const is_length = has_length && len_name
 
@@ -77,11 +76,7 @@ export default function (in: Input): Output {
             value: in.target
         })
 
-        return {
-            expressions: result.table,
-            diagnostic: in.diagnostic,
-            value: result.id
-        }
+        return { expressions: result.table, diagnostic: in.diagnostic, value: result.id }
     }
 
     if (target.kind != Kind.Object && target.kind != Kind.TaggedUnion) {
@@ -109,8 +104,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count &&
-            current.names[current.first + current.index] != current.name,
+            (
+                - current.index < current.count
+                - and current.names[current.first + current.index] != current.name
+            ),
         next: current => { current.index += 1 }
     })
 
@@ -121,10 +118,11 @@ export default function (in: Input): Output {
             value: in.target
         })
 
-        const matches_active =
-            active_variant.is_not_null &&
-            found.index < found.count &&
-            integers.narrow(found.index) == active_variant
+        const matches_active = (
+            - active_variant.is_not_null
+            - and found.index < found.count
+            - and integers.narrow(found.index) == active_variant
+        )
 
         if (!matches_active) {
             return {
@@ -185,12 +183,13 @@ export default function (in: Input): Output {
         id: table.field_types[found.first + found.index]
     })
 
+    const has_fact = match {
+        field.kind != Kind.Optional => false,
+        _ => contains({ facts: in.facts, expressions: result.table, value: result.id })
+    }
+
     const refined = match {
-        field.kind == Kind.Optional && contains({
-            facts: in.facts,
-            expressions: result.table,
-            value: result.id
-        }) => append({
+        has_fact => append({
             table: result.table,
             metadata: {
                 type_id: field.first,
@@ -203,9 +202,5 @@ export default function (in: Input): Output {
         _ => result
     }
 
-    return {
-        expressions: refined.table,
-        diagnostic: in.diagnostic,
-        value: refined.id
-    }
+    return { expressions: refined.table, diagnostic: in.diagnostic, value: refined.id }
 }

@@ -29,20 +29,20 @@ ZX는 Zig를 생성하기 전에 구체적인 타입을 부여합니다. JavaScr
 
 ### 구조화된 데이터 정의
 
-```typescript
+```zx
 export type Input = {
-  amount: u64
-  label?: string
-  adjustments: u64[]
+    amount: u64
+    label?: string
+    adjustments: u64[]
 }
 
 export type Output = {
-  amount: u64
-  label: string
+    amount: u64
+    label: string
 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount, label: in.label ?? 'untitled' }
+    return { amount: in.amount, label: in.label ?? "untitled" }
 }
 ```
 
@@ -53,6 +53,10 @@ null을 허용하는 객체 필드는 `name?: T`로 통일합니다. 독립적�
 정수 나눗셈은 0 방향으로 버림합니다. 나머지의 부호는 피제수를 따릅니다. 유효하지 않은 산술은 런타임 실패가 되며, JavaScript식 형 변환이나 자동 복구 값으로 처리되지 않습니다. 실패할 수 있는 연산 전에 비즈니스 전제조건을 검증하세요.
 
 `&&`, `||`, `??`, 조건 표현식은 단락 평가합니다. 문자열 동등성은 바이트를 비교합니다. 리스트나 객체에 구조적 깊은 동등성 비교가 있다고 가정하지 마세요.
+
+`&&`와 `||`는 괄호 없이 섞어 쓸 수 없습니다(`??`, 비트 연산, 산술 연산과 같은 규칙입니다). `a || (b && c)`나 `(a && b) || c`처럼 명시적 괄호를 쓰거나, 이름 있는 `const` 바인딩 또는 세로 `condition` 리스트 항목으로 분리하세요.
+
+인라인 `&&` / `||` 표현식은 한 줄에 유지하세요(일반적으로 논리 항 최대 3개, `if (...)` 직접 조건은 최대 2개). 여러 논리 항이 포함된 표현식이 줄바꿈되는 경우(`=`, `:`, `=>`, `return`, `if (` 뒤에서 줄바꿈하는 경우 포함) 세로 `condition` 리스트 `( - a - and/or b )`를 사용하고, 각 항목은 **60컬럼** 이내의 한 줄로 작성하세요(더 긴 항목은 별도의 이름 있는 바인딩으로 평탄화합니다). 단일 항 비교·호출의 줄바꿈과 여러 줄 배열·호출 인수 안의 한 줄 항목은 계속 허용됩니다.
 
 ### 예측 가능한 이름 사용
 

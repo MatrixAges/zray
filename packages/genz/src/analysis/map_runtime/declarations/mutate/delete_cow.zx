@@ -1,109 +1,80 @@
-import { assignment, identifier } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, field, identifier } from "@/ast/emit"
 
-import { stmtPos } from "../ast"
 import cowClone from "./cow_clone"
 import mapObject from "./map_object"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { Env } from "./env"
 
-export type Input = {
-    env: Env,
-    state: State
-}
-
 export type Output = {
-    state: State,
     excl_yes_start: u32,
     excl_yes_count: u32,
     excl_no_start: u32,
     excl_no_count: u32
 }
 
-export default function (in: Input): Output {
-    const { env } = in
-    const { symbols } = env.state
+export default function deleteCow(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): Output {
+    const new_cols_id = identifier(s.context, "new_cols")
+    const new_ctrl_id = identifier(s.context, "new_ctrl")
+    const new_slots_id = identifier(s.context, "new_slots")
+    const new_cols_keys = field(s.context, new_cols_id, "keys")
+    const new_cols_vals = field(s.context, new_cols_id, "vals")
 
-    const new_entries_id = identifier({
-        state: in.state.context,
-        name: "new_entries"
-    })
+    const excl_yes_start = stmtPos(s)
 
-    const new_ctrl_id = identifier({
-        state: new_entries_id.state,
-        name: "new_ctrl"
-    })
+    assignment(s.context, env.res_id, symbols.self_id)
 
-    const new_slots_id = identifier({
-        state: new_ctrl_id.state,
-        name: "new_slots"
-    })
+    const excl_yes_count = stmtPos(s) - excl_yes_start
 
-    const excl_yes_start = stmtPos({
-        ...in.state,
-        context: new_slots_id.state
-    })
-
-    const yes_stmt = assignment({
-        state: new_slots_id.state,
-        target: env.res_id,
-        value: symbols.self_id
-    })
-
-    const excl_yes_count =
-        stmtPos({
-            ...in.state,
-            context: yes_stmt
-        }) - excl_yes_start
-
-    const cow_res_obj = mapObject({
-        state: {
-            ...in.state,
-            context: yes_stmt
-        },
-        entries_buf: new_entries_id.id,
+    const cow_res_obj = mapObject(s, {
+        keys_ptr: new_cols_keys,
+        vals_ptr: new_cols_vals,
         len: env.self_len,
         cap: env.self_len,
-        ctrl_buf: new_ctrl_id.id,
-        slots_buf: new_slots_id.id,
-        bucket_mask: env.self_mask
+        ctrl_ptr: new_ctrl_id,
+        slots_ptr: new_slots_id,
+        bucket_mask: env.self_mask,
+        growth_left: env.self_growth_left
     })
 
-    const excl_no_start = stmtPos(cow_res_obj.state)
+    const excl_no_start = stmtPos(s)
 
-    const cloned = cowClone({
-        state: cow_res_obj.state,
-        entries_name: "new_entries",
-        ctrl_name: "new_ctrl",
-        slots_name: "new_slots",
-        entries_id: new_entries_id.id,
-        ctrl_id: new_ctrl_id.id,
-        slots_id: new_slots_id.id,
+    cowClone(s, symbols, {
+        names: {
+            cols: "new_cols",
+            raw: "new_raw",
+            ctrl: "new_ctrl",
+            slots: "new_slots"
+        },
+        ids: {
+            cols_keys: new_cols_keys,
+            cols_vals: new_cols_vals,
+            ctrl: new_ctrl_id,
+            slots: new_slots_id
+        },
         bucket_count: env.bcount_id,
-        alloc_fn: env.alloc_fn,
-        self_entries: env.self_entries,
-        self_ctrl: env.self_ctrl,
-        self_slots: env.self_slots,
-        self_len: env.self_len
+        self_fields: {
+            keys: env.self_keys,
+            vals: env.self_vals,
+            cap: env.self_cap,
+            ctrl: env.self_ctrl,
+            slots: env.self_slots,
+            len: env.self_len
+        }
     })
 
-    const no_assign = assignment({
-        state: cloned.context,
-        target: env.res_id,
-        value: cow_res_obj.id
-    })
-
-    const done: State = {
-        ...cloned,
-        context: no_assign,
-        valid: cloned.valid && no_assign.valid
-    }
+    assignment(s.context, env.res_id, cow_res_obj)
 
     return {
-        state: done,
         excl_yes_start,
         excl_yes_count,
         excl_no_start,
-        excl_no_count: stmtPos(done) - excl_no_start
+        excl_no_count: stmtPos(s) - excl_no_start
     }
 }

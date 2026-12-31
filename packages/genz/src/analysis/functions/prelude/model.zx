@@ -1,24 +1,20 @@
-import type { AstWriter } from "ast_rows"
 import type { StoreMode } from "core/function_table/complete"
 import type { Input as Bases, State as Context, Variables } from "@/ast/context"
 import type { ModelColumns as Declarations } from "@/ast/declarations"
 import type { Columns as Fields } from "@/ast/fields"
 import type {
     ExpressionsBinaryOperator,
-    ExpressionsKind,
     ExpressionsBuiltinName,
+    ExpressionsKind,
     StatementsKind
 } from "@/printer/model"
+import type { EmitState } from "@lower_state/emit"
 
-export type TaskInput = {
-    exported: bool,
-    uses_allocator: bool,
-    tasks: bool
-}
+export type TaskInput = { exported: bool, uses_allocator: bool, tasks: bool }
 
-export type TaskRequest = TaskInput & {
-    writer: AstWriter
-}
+export type TaskRequest = TaskInput & { emit: EmitState }
+
+export type TaskOutput = { emit: EmitState, task_type?: u32 }
 
 export type Input = {
     exported: bool,
@@ -34,6 +30,7 @@ export type Input = {
     uses_process: bool,
     uses_context: bool,
     used_input: bool,
+    unused_params: u8[][],
     store_count: u64,
     store_mode: StoreMode,
     task_type?: u32,
@@ -60,6 +57,7 @@ export type Expressions = {
     field_target: u32[],
     field_name: u8[][],
     call_callee: u32[],
+    call_kind: u8[],
     call_arguments: u32[][],
     binary_operator: ExpressionsBinaryOperator[],
     binary_left: u32[],
@@ -88,6 +86,7 @@ export type Statements = {
     expression: u32[],
     discard: u32[],
     constant_name: u8[][],
+    constant_synthetic: u8[],
     constant_type_expr: u32?[],
     constant_value: u32[],
     constant_exported: bool[],
@@ -100,13 +99,13 @@ export type Output = {
     fields: Fields,
     declarations: Declarations,
     uses_io: bool,
+    uses_allocator: bool,
     valid: bool
 }
 
-export type Request = Input.Omit("bases", "task_type") & {
-    writer: AstWriter
-}
+export type Request = Input.Omit("bases", "task_type") & { emit: EmitState }
 
-export type Published = Output.Pick("declarations", "uses_io") & {
+export type Published = Output.Pick("declarations", "uses_io", "uses_allocator") & {
+    emit: EmitState,
     span: u64
 }

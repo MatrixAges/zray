@@ -1,0 +1,158 @@
+import prefix expr_decode from "core/expression_table/decode"
+
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    SystemOpKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import {
+    kind_aligned_slice,
+    kind_fixed_array,
+    kind_list,
+    kind_scalar,
+    kind_vector,
+    scalar_string
+} from "core/type_table/const"
+
+import {
+    isFusedFilterTransform,
+    isTier1UmbraView
+} from "@/analysis/collections/filter_fusion"
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeSystemOpKind from "@expr_decode/system_op_kind"
+import decodeTransformKind from "@expr_decode/transform_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
+
+import staticCandidate from "../../static_list/candidate"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = [Table, Expressions, u64]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [types, exprs, row] = in
+
+    const kind = exprs.kinds[row]
+
+    return match kind {
+        ExpressionKind.ListOperation => match decodeCollectionKind(
+            exprs.extra[exprs.lhs[row]]
+        ) {
+            CollectionKind.Slice => exprs.rhs[row] != 2,
+            CollectionKind.MapGet => false,
+            CollectionKind.MapHas => false,
+            CollectionKind.SetHas => false,
+            _ => true
+        },
+        ExpressionKind.Transform => match decodeTransformKind(
+            exprs.extra[exprs.lhs[row]]
+        ) {
+            TransformKind.Map => true,
+            TransformKind.Filter => !isFusedFilterTransform({
+                rows: exprs.pick(
+                    "kinds",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                ),
+                filter_id: row.trunc_u32
+            }),
+            TransformKind.Sort => true,
+            TransformKind.ParallelMap => true,
+            _ => false
+        },
+        ExpressionKind.Template => match {
+            exprs.rhs[row] > 1 => true,
+            exprs.rhs[row] == 1 =>
+                exprs.kinds[exprs.extra[exprs.lhs[row]]] != ExpressionKind.String,
+            _ => false
+        },
+        ExpressionKind.List => match {
+            types.kinds[exprs.types[row]] == kind_fixed_array => false,
+            types.kinds[exprs.types[row]] == kind_vector => false,
+            exprs.rhs[row].is_zero => false,
+            _ => !staticCandidate({
+                type_id: exprs.types[row],
+                types,
+                items: exprs.extra,
+                first_item: exprs.lhs[row],
+                item_count: exprs.rhs[row],
+                kinds: exprs.kinds,
+                lhs: exprs.lhs,
+                rhs: exprs.rhs
+            })
+        },
+        ExpressionKind.ListUpdate =>
+            (
+                - types.kinds[exprs.types[row]] != kind_fixed_array
+                - and types.kinds[exprs.types[row]] != kind_aligned_slice
+            ),
+        ExpressionKind.Map => exprs.rhs[row].is_positive,
+        ExpressionKind.MutProject => exprs.rhs[row].is_not_zero,
+        ExpressionKind.StoreGet => true,
+        ExpressionKind.Task => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.Parallel => true,
+        ExpressionKind.Unary => match decodeUnaryOperator(exprs.rhs[row]) {
+            UnaryOperator.Copy => true,
+            UnaryOperator.ArrayWithCapacity => true,
+            UnaryOperator.MapKeys => allocatingUmbraView(types, exprs, row),
+            UnaryOperator.SetValues => allocatingUmbraView(types, exprs, row),
+            _ => false
+        },
+        ExpressionKind.Binary =>
+            decodeBinaryOperator(exprs.rhs[row]) == BinaryOperator.ArrayFilled,
+        ExpressionKind.SystemOp => match decodeSystemOpKind(
+            exprs.extra[exprs.lhs[row]]
+        ) {
+            SystemOpKind.AlignedSliceAlloc => true,
+            SystemOpKind.PageRegionMap => true,
+            SystemOpKind.FixedArrayToArray => true,
+            SystemOpKind.JsonDecode => true,
+            SystemOpKind.JsonTryDecode => true,
+            SystemOpKind.JsonEncode => true,
+            SystemOpKind.JsonEncodePretty => true,
+            _ => false
+        },
+        _ => false
+    }
+}
+
+function allocatingUmbraView(types: Table, exprs: Expressions, row: u64): bool {
+    if (!isStringList(types, exprs.types[row])) {
+        return false
+    }
+
+    return !isTier1UmbraView({
+        rows: exprs.pick(
+            "kinds",
+            "lhs",
+            "rhs",
+            "extra"
+        ),
+        unary_id: row.trunc_u32
+    })
+}
+
+function isStringList(types: Table, type_id: u32): bool {
+    const tid: u64 = type_id
+
+    if (tid >= types.kinds.length || types.kinds[tid] != kind_list) {
+        return false
+    }
+
+    const elem: u64 = types.first[tid]
+
+    return (
+        - elem < types.kinds.length
+        - and types.kinds[elem] == kind_scalar
+        - and types.first[elem] == scalar_string
+    )
+}

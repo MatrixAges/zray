@@ -21,9 +21,9 @@ export default function (in: Input): Output {
     const resume = e.resume
 
     const prior: Outcome? = match {
-        resume.is_not_null && resume.state.pending.is_not_null =>
-            match resume.state.pending {
-                PendingState.Transform(value) => value,
+        resume.is_not_null && resume.pending.is_not_null =>
+            match resume.pending {
+                PendingState.Transform(value) => value.outcome,
                 _ => null
             },
         _ => null
@@ -66,13 +66,13 @@ export default function (in: Input): Output {
     return {
         source: {
             ast: {
-                writer: e.writer,
-                lower: e.frame,
+                emit: e.emit,
                 elements: {
                     types: e.types,
                     active: e.store.active,
                     selected: e.projection.selected,
-                    element_storage: e.projection.element_storage
+                    element_storage: e.projection.element_storage,
+                    state_elements: e.projection.state_elements
                 },
                 conversion: e.conversion,
                 names: e.references.names,
@@ -89,22 +89,18 @@ export default function (in: Input): Output {
                         control: s.control,
                         root: s.root,
                         stores: e.store.count.is_not_zero,
-                        worker_writer: s.worker_writer,
                         worker_conversion: s.worker_conversion,
                         worker_names: s.worker_names,
-                        worker_used: s.worker_used,
                         worker_state_active: s.worker_state_active
                     }
                 },
             expressions: t.expressions,
-            facts: {
-                symbol_types: t.symbol_types,
-                queries: e.store.queries
-            },
+            facts: { symbol_types: t.symbol_types, queries: e.store.queries },
             index: e.references.state,
             parameters: t.parameters,
             kind: t.kind,
-            id: e.id,
+            fused_filter: t.fused_filter,
+            id: t.filter_id ?? e.id,
             target: t.target,
             reusable: t.reusable,
             scratch: t.scratch,

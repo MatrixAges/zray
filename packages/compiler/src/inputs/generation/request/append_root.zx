@@ -1,10 +1,7 @@
 import type { ObserveStep } from "./model"
 import type { GenerationPath } from "./paths"
 
-export type Input = {
-    step: ObserveStep,
-    files: GenerationPath[]
-}
+export type Input = { step: ObserveStep, files: GenerationPath[] }
 
 export type Output = ObserveStep
 
@@ -14,8 +11,6 @@ export default function (in: Input): Output {
     return {
         roots: step.roots,
         row: step.row + 1,
-        observed: step.observed.push({
-            files
-        }).value
+        observed: step.observed.push({ files }).value
     }
 }

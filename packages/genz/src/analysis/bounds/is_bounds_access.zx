@@ -1,0 +1,64 @@
+import { type_id_string } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
+
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
+
+export type Input = { expressions: Expressions, row: u64, types?: Types }
+
+export type Output = { access: bool, slice: bool, pair_call: bool }
+
+export default function (in: Input): Output {
+    const { expressions, row } = in
+
+    const kind = expressions.kinds[row]
+
+    if (kind == ExpressionKind.Index || kind == ExpressionKind.ListUpdate) {
+        return { access: true, slice: false, pair_call: false }
+    }
+
+    if (kind == ExpressionKind.ListOperation) {
+        const first: u64 = expressions.lhs[row]
+        const len_two = expressions.rhs[row] == 2
+        const not_str = expressions.types[row] != type_id_string
+        const ck = decodeCollectionKind(expressions.extra[first])
+        const slice = len_two && not_str && ck == CollectionKind.Slice
+
+        return { access: slice, slice, pair_call: false }
+    }
+
+    if (kind == ExpressionKind.Call) {
+        if (in.types.is_not_null) {
+            if (!isVectorType(in.types, expressions.types[row])) {
+                return { access: false, slice: false, pair_call: false }
+            }
+        }
+
+        const first: u64 = expressions.lhs[row]
+        const operand: u64 = expressions.extra[first + 1]
+
+        if (
+            - expressions.kinds[operand] == ExpressionKind.Tuple
+            - and expressions.rhs[operand] == 2
+        ) {
+            const items: u64 = expressions.lhs[operand]
+            const pair_call = isUnsigned(expressions.types[expressions.extra[items + 1]])
+
+            return { access: pair_call, slice: false, pair_call }
+        }
+
+        return { access: false, slice: false, pair_call: false }
+    }
+
+    return { access: false, slice: false, pair_call: false }
+}
+
+function isVectorType(types: Types, id: u32): bool {
+    const row: u64 = id
+
+    return row < types.kinds.length && types.kinds[row] == kind_vector
+}

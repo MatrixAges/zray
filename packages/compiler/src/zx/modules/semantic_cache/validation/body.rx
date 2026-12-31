@@ -4,7 +4,7 @@
     <Args in={Cache.Function} out={bool} />
 
     <Call
-        module="@/zx/ir/canonical/body/structure"
+        module="@zx_ir/canonical/body/structure"
         in={$in.pick("body", "max_offset")}
     />
 
@@ -13,11 +13,8 @@
     </If>
 
     <Call
-        module="@/zx/ir/canonical/contract_tables_check"
-        in={[
-            $in.contracts,
-            $in.max_offset
-        ]}
+        module="@zx_ir/canonical/contract_tables_check"
+        in={[$in.contracts, $in.max_offset]}
     />
 
     <Return value={$ctx.contract_tables_check} />

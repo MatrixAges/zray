@@ -1,14 +1,11 @@
 import integers from "std:integer"
 
-import { builtin, field, result, slice } from "@/ast/context"
+import { initialize } from "@/ast/context"
+import { builtin, field, result, slice } from "@/ast/emit"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
-import {
-    addConst,
-    addFn,
-    containerType,
-    stmtPos
-} from "../map_runtime/declarations/ast"
+import { emptyState, stmtPos } from "../runtime_ast"
+import { addConst, addFn, containerType } from "../runtime_ast/mut"
 import emitCommit from "./emit_commit"
 import emitMap from "./emit_map"
 import emitRelease from "./emit_release"
@@ -16,113 +13,79 @@ import emitSetByte from "./emit_set_byte"
 import emitWrite from "./emit_write"
 import prepare from "./prepare"
 
-import type { Input, Output, State } from "../map_runtime/declarations/model"
+import type { Input, Output, State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export default function (in: Input): Output {
-    const p = prepare(in)
-    const after_map = emitMap({ state: p.state, syms: p })
-    const after_commit = emitCommit({ state: after_map, syms: p })
-    const after_release = emitRelease({ state: after_commit, syms: p })
-    const after_write = emitWrite({ state: after_release, syms: p })
-    const after_set_byte = emitSetByte({ state: after_write, syms: p })
+    const s = emptyState({ source: in, context: initialize(in.bases) })
+    const p = prepare(mut s)
 
-    const syms = after_set_byte.symbols
-    const len_start = stmtPos(after_set_byte)
+    emitMap(mut s, p)
+    emitCommit(mut s, p)
+    emitRelease(mut s, p)
+    emitWrite(mut s, p)
+    emitSetByte(mut s, p)
 
-    const len_fld = field({
-        state: after_set_byte.context,
-        target: p.self_id,
-        name: "length".bytes
-    })
+    const len_start = stmtPos(s)
+    const len_fld = field(mut s.context, p.self_id, "length".bytes)
+    const len_cast = builtin(mut s.context, B.IntCast, [len_fld])
 
-    const len_cast = builtin({
-        state: len_fld.state,
-        name: B.IntCast,
-        arguments: [len_fld.id]
-    })
+    result(mut s.context, len_cast)
 
-    const len_ret = result({ state: len_cast.state, value: len_cast.id })
-
-    const after_len = addFn({
-        state: { ...after_set_byte, context: len_ret },
+    addFn(mut s, {
         name: "len",
         params: [{ name: "self", value: p.page_region_id }],
-        return_type: syms.u64_prim,
+        return_type: p.u64_prim,
         body_start: len_start,
         body_count: 1,
         exported: true
     })
 
-    const after_as = emitAlignedSlice(after_len, p, "asAlignedSlice")
-    const after_into = emitAlignedSlice(after_as, p, "intoAlignedSlice")
+    emitAlignedSlice(mut s, p, "asAlignedSlice")
+    emitAlignedSlice(mut s, p, "intoAlignedSlice")
 
-    const declaration_start = integers.narrow(after_into.declarations.tags.length)
+    const declaration_start = integers.narrow(s.declarations.tags.length)
+    const decls_start = s.source.declaration_base
 
-    const container = containerType({
-        state: after_into,
-        fields: [
-            { name: "ptr", value: p.u8_many },
-            { name: "length", value: syms.usize_prim }
-        ],
-        decls_start: after_into.source.declaration_base,
-        decls_count: declaration_start
-    })
+    const container = containerType(
+        mut s,
+        {
+            fields: [
+                { name: "ptr", value: p.u8_many },
+                { name: "length", value: p.usize_prim }
+            ],
+            decls_start,
+            decls_count: declaration_start
+        }
+    )
 
-    const done = addConst({
-        state: container.state,
-        name: "PageRegion",
-        value: container.id,
-        exported: true
-    })
+    addConst(mut s, { name: "PageRegion", value: container, exported: true })
 
     return {
-        ...done.pick(
+        ...s.pick(
             "context",
             "fields",
             "declarations",
             "extra"
         ),
-        statements: done.context.statements,
-        variables: done.context.variables,
+        statements: s.context.statements,
+        variables: s.context.variables,
         declaration_start,
         uses_allocator: false,
-        valid: done.valid && done.context.valid
+        valid: s.valid && s.context.valid
     }
 }
 
-function emitAlignedSlice(state: State, p: Prepared, name: string): State {
-    const start = stmtPos(state)
+function emitAlignedSlice(mut s: State, p: Prepared, name: string): void {
+    const start = stmtPos(s)
+    const ptr_fld = field(s.context, p.self_id, "ptr".bytes)
+    const len_fld = field(s.context, p.self_id, "length".bytes)
+    const full_slice = slice(s.context, { target: ptr_fld, start: p.zero, end: len_fld })
+    const aligned = builtin(s.context, B.AlignCast, [full_slice])
 
-    const ptr_fld = field({
-        state: state.context,
-        target: p.self_id,
-        name: "ptr".bytes
-    })
+    result(s.context, aligned)
 
-    const len_fld = field({
-        state: ptr_fld.state,
-        target: p.self_id,
-        name: "length".bytes
-    })
-
-    const full_slice = slice({
-        state: len_fld.state,
-        target: ptr_fld.id,
-        start: state.symbols.zero,
-        end: len_fld.id
-    })
-
-    const aligned = builtin({
-        state: full_slice.state,
-        name: B.AlignCast,
-        arguments: [full_slice.id]
-    })
-
-    const ret = result({ state: aligned.state, value: aligned.id })
-
-    return addFn({
-        state: { ...state, context: ret },
+    addFn(mut s, {
         name,
         params: [{ name: "self", value: p.page_region_id }],
         return_type: p.u8_aligned_slice,

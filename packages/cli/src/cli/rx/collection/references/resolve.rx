@@ -8,10 +8,7 @@
             <Task name="unresolved" out={$ctx.reject}>
                 <Call
                     module="reject"
-                    in={{
-                        walk: $in,
-                        message: $in.reference_target.diagnostic
-                    }}
+                    in={{ walk: $in, message: $in.reference_target.diagnostic }}
                 />
             </Task>
 
@@ -25,9 +22,15 @@
                 fn="../compiled_reference_issue"
                 in={{
                     type_import:
-                        $in.reference_owner.is_not_null && $ctx.current.type_import,
+                        (
+                            - $in.reference_owner.is_not_null
+                            - and $ctx.current.type_import
+                        ),
                     module_call:
-                        $in.reference_owner.is_not_null && $ctx.current.module_call,
+                        (
+                            - $in.reference_owner.is_not_null
+                            - and $ctx.current.module_call
+                        ),
                     executable: $in.reference_target.executable
                 }}
             />
@@ -35,10 +38,7 @@
             <If on={$ctx.compiled_reference_issue.is_not_null}>
                 <Call
                     module="reject"
-                    in={{
-                        walk: $in,
-                        message: $ctx.compiled_reference_issue
-                    }}
+                    in={{ walk: $in, message: $ctx.compiled_reference_issue }}
                 />
 
                 <Return value={$ctx.reject} />
@@ -47,19 +47,13 @@
 
         <Call
             module="commit"
-            in={{
-                ...$in,
-                selected_reference: $in.reference_target.path
-            }}
+            in={{ ...$in, selected_reference: $in.reference_target.path }}
         />
 
         <Return value={$ctx.commit} />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Collection.Phase.Done
-        }}
+        value={{ ...$in, phase: Collection.Phase.Done }}
     />
 </Module>

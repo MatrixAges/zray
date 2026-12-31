@@ -1,17 +1,13 @@
-import { assignment, binary, binding } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, binding, branch } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, inlineRange, stmtPos } from "../../ast"
+import inlineRange from "../inline_range"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../../model"
 
-export type Input = {
-    state: State,
-    mem_len: u32
-}
-
-export type Output = {
-    state: State,
+export type InlineFast = {
     inline_buf_addr: u32,
     inline_base_expr: u32,
     in_inline: u32,
@@ -19,81 +15,55 @@ export type Output = {
     yes_count: u32
 }
 
-export default function (in: Input): Output {
-    const r = inlineRange({
-        state: in.state,
-        with_bounds: true
-    })
+export default function inlineFast(
+    mut s: RuntimeState,
+    sym: Symbols,
+    mem_len: u32
+): InlineFast {
+    const r = inlineRange(s.context, sym, true)
 
-    const sym = r.state.symbols
+    const len_nz = binary(
+        s.context,
+        O.NotEqual,
+        mem_len,
+        sym.zero
+    )
 
-    const len_nz = binary({
-        state: r.state.context,
-        operator: O.NotEqual,
-        left: in.mem_len,
-        right: sym.zero
-    })
+    const inline_alloc_end = binary(
+        s.context,
+        O.Add,
+        r.inline_start_id,
+        mem_len
+    )
 
-    const inline_alloc_end = binary({
-        state: len_nz.state,
-        operator: O.Add,
-        left: r.inline_start_id,
-        right: in.mem_len
-    })
+    const eq_inline_end = binary(
+        s.context,
+        O.Equal,
+        inline_alloc_end,
+        r.self_inline_end
+    )
 
-    const eq_inline_end = binary({
-        state: inline_alloc_end.state,
-        operator: O.Equal,
-        left: inline_alloc_end.id,
-        right: r.self_inline_end
-    })
+    const rewind_cond = binary(
+        s.context,
+        O.LogicalAnd,
+        len_nz,
+        eq_inline_end
+    )
 
-    const rewind_cond = binary({
-        state: eq_inline_end.state,
-        operator: O.LogicalAnd,
-        left: len_nz.id,
-        right: eq_inline_end.id
-    })
+    const rw_start = stmtPos(s)
 
-    const s_prep: State = {
-        ...r.state,
-        context: rewind_cond.state,
-        valid: r.state.valid && rewind_cond.state.valid
-    }
+    assignment(s.context, r.self_inline_end, r.inline_start_id)
 
-    const rw_start = stmtPos(s_prep)
+    const rw_count = stmtPos(s) - rw_start
+    const yes_start = stmtPos(s)
 
-    const rw0 = assignment({
-        state: s_prep.context,
-        target: r.self_inline_end,
-        value: r.inline_start_id
-    })
+    binding(
+        s.context,
+        { name: "inline_start", type_expr: sym.usize_prim, value: r.inline_start_expr }
+    )
 
-    const s_rw: State = {
-        ...s_prep,
-        context: rw0,
-        valid: s_prep.valid && rw0.valid
-    }
-
-    const rw_count = stmtPos(s_rw) - rw_start
-    const yes_start = stmtPos(s_rw)
-
-    const y0 = binding({
-        state: s_rw.context,
-        name: "inline_start",
-        type_expr: sym.usize_prim,
-        value: r.inline_start_expr
-    })
-
-    const s_y0: State = {
-        ...s_rw,
-        context: y0,
-        valid: s_rw.valid && y0.valid
-    }
-
-    const s_yes = branchStmt({
-        state: s_y0,
-        condition: rewind_cond.id,
+    branch(s.context, {
+        condition: rewind_cond,
         yes_start: rw_start,
         yes_count: rw_count,
         no_start: 0,
@@ -101,11 +71,10 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: s_yes,
         inline_buf_addr: r.inline_buf_addr,
         inline_base_expr: r.inline_base_expr,
         in_inline: r.in_inline,
         yes_start,
-        yes_count: stmtPos(s_yes) - yes_start
+        yes_count: stmtPos(s) - yes_start
     }
 }

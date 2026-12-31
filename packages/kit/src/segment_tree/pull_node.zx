@@ -1,0 +1,14 @@
+import type { SegmentTree } from "./model"
+
+export default function pullNode(mut st: SegmentTree, node: u64): void {
+    const lc = node << 1
+    const rc = lc | 1
+    const lmin = st.min_val[lc]
+    const rmin = st.min_val[rc]
+    const lmax = st.max_val[lc]
+    const rmax = st.max_val[rc]
+
+    st.sum[node] = st.sum[lc] + st.sum[rc]
+    st.min_val[node] = lmin < rmin ? lmin : rmin
+    st.max_val[node] = lmax > rmax ? lmax : rmax
+}

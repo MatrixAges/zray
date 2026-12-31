@@ -1,0 +1,27 @@
+import reachability from "../firewall/reachability"
+import classify from "./classify"
+import digest from "./digest"
+
+import type { Input, Output } from "./model"
+
+export default function testTier(in: Input): Output {
+    const reachable = reachability({
+        bodies: in.functions.expressions,
+        entry: in.entry_expressions,
+        roots: in.entry_roots
+    })
+
+    const classified = classify({ base: in, reachable })
+    const hashes = digest({ base: in, reachable })
+
+    return {
+        tier: classified.tier,
+        cacheable: classified.cacheable,
+        transitive_ir_digest: hashes.transitive_ir_digest,
+        provider_bindings_digest: hashes.provider_bindings_digest,
+        capabilities: classified.capabilities,
+        has_os: classified.has_os,
+        has_state: classified.has_state,
+        has_ffi: classified.has_ffi
+    }
+}

@@ -1,0 +1,246 @@
+import {
+    assignment,
+    binary,
+    binding,
+    branchIf,
+    breakLoop,
+    builtin,
+    call,
+    deferExpression,
+    expressionStatement,
+    identifier,
+    result,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { stmtPos } from "../runtime_ast"
+import { addFn, callId, methodCall } from "../runtime_ast/mut"
+import { minExpr } from "./ast"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+import type { Pool } from "./prepare_pool"
+
+export default function emitDispatch(mut s: State, p: Prepared, pool: Pool): void {
+    const init = callId(s.context, "ensureInit", [])
+    const want = identifier(s.context, "want_workers")
+
+    const requested = binary(
+        s.context,
+        O.SaturatingSubtract,
+        want,
+        p.one
+    )
+
+    const count = minExpr(s.context, requested, pool.bg_count)
+    const bg = identifier(s.context, "bg")
+
+    const empty = binary(
+        s.context,
+        O.Equal,
+        bg,
+        p.zero
+    )
+
+    const claim = methodCall(
+        s.context,
+        pool.busy,
+        "cmpxchgStrong",
+        [
+            p.no,
+            p.yes,
+            pool.acquire,
+            pool.monotonic
+        ]
+    )
+
+    const occupied = binary(
+        s.context,
+        O.NotEqual,
+        claim,
+        p.null_val
+    )
+
+    const release = methodCall(
+        s.context,
+        pool.busy,
+        "store",
+        [p.no, pool.release]
+    )
+
+    const run = identifier(s.context, "run")
+
+    const caller = call(
+        s.context,
+        run,
+        [p.ctx_id, p.zero],
+        false
+    )
+
+    const total = builtin(s.context, B.IntCast, [bg])
+
+    const reset = methodCall(
+        s.context,
+        pool.pending,
+        "store",
+        [total, pool.release]
+    )
+
+    const epoch = methodCall(
+        s.context,
+        pool.epoch,
+        "load",
+        [pool.monotonic]
+    )
+
+    const advance = binary(
+        s.context,
+        O.WrapAdd,
+        epoch,
+        p.one
+    )
+
+    const publish = methodCall(
+        s.context,
+        pool.epoch,
+        "store",
+        [advance, pool.release]
+    )
+
+    const wake = methodCall(
+        s.context,
+        pool.io,
+        "futexWake",
+        [pool.word, pool.epoch_addr, p.one]
+    )
+
+    const selected = binary(
+        s.context,
+        O.LessEqual,
+        p.wid_id,
+        bg
+    )
+
+    const next_wid = binary(
+        s.context,
+        O.Add,
+        p.wid_id,
+        p.one
+    )
+
+    const wait = emitWait(s, p, pool)
+    const notify = stmtPos(s)
+
+    expressionStatement(s.context, publish)
+    expressionStatement(s.context, wake)
+    assignment(s.context, p.wid_id, next_wid)
+
+    const fallback = stmtPos(s)
+
+    result(s.context, p.no)
+
+    const start = stmtPos(s)
+
+    expressionStatement(s.context, init)
+    binding(s.context, { name: "bg", value: count })
+
+    branchIf(
+        s.context,
+        empty,
+        fallback,
+        1
+    )
+
+    branchIf(
+        s.context,
+        occupied,
+        fallback,
+        1
+    )
+
+    deferExpression(s.context, release)
+
+    assignment(s.context, pool.cur_fn, run)
+    assignment(s.context, pool.cur_ctx, p.ctx_id)
+    expressionStatement(s.context, reset)
+
+    variable(s.context, { name: "wid", type_expr: p.usize_prim, value: p.one })
+
+    whileLoop(
+        s.context,
+        { condition: selected, body_start: notify, body_count: fallback - notify }
+    )
+
+    expressionStatement(s.context, caller)
+
+    whileLoop(
+        s.context,
+        { condition: p.yes, body_start: wait.start, body_count: wait.count }
+    )
+
+    result(s.context, p.yes)
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "dispatch",
+        params: [
+            { name: "want_workers", value: p.usize_prim },
+            { name: "ctx", value: p.anyopaque_ptr },
+            { name: "run", value: pool.task }
+        ],
+        return_type: p.bool_prim,
+        body_start: start,
+        body_count,
+        exported: false
+    })
+}
+
+function emitWait(mut s: State, p: Prepared, pool: Pool): { start: u32, count: u32 } {
+    const load = methodCall(
+        s.context,
+        pool.pending,
+        "load",
+        [pool.acquire]
+    )
+
+    const remaining = identifier(s.context, "rem")
+
+    const complete = binary(
+        s.context,
+        O.Equal,
+        remaining,
+        p.zero
+    )
+
+    const wait = methodCall(
+        s.context,
+        pool.io,
+        "futexWaitUncancelable",
+        [pool.word, pool.pending_addr, remaining]
+    )
+
+    const done = stmtPos(s)
+
+    breakLoop(s.context)
+
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "rem", value: load })
+
+    branchIf(
+        s.context,
+        complete,
+        done,
+        1
+    )
+
+    expressionStatement(s.context, wait)
+
+    return { start, count: stmtPos(s) - start }
+}

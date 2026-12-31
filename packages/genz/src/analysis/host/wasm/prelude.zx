@@ -73,10 +73,7 @@ export default function (in: Input): Output {
         arguments: [state_path.id]
     })
 
-    const void_type = primitive({
-        state: imported_state.state,
-        value: P.Void
-    })
+    const void_type = primitive({ state: imported_state.state, value: P.Void })
 
     const state_type_node = in.source.stateful ? imported_state.id : void_type.id
 
@@ -93,9 +90,7 @@ export default function (in: Input): Output {
     const request_declared = constant({
         state: {
             ...state_declared,
-            tree.ast: {
-                ...state_declared.tree.ast,
-            },
+            tree.ast: { ...state_declared.tree.ast },
             tree.extra: state_declared.tree.extra
         },
         name: request_type,
@@ -104,9 +99,7 @@ export default function (in: Input): Output {
 
     return {
         ...request_declared,
-        tree.ast: {
-            ...request_declared.tree.ast,
-        },
+        tree.ast: { ...request_declared.tree.ast },
         tree.extra: request_declared.tree.extra
     }
 }

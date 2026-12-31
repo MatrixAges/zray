@@ -1,7 +1,4 @@
-export type Input = {
-    items: i64[],
-    seed: i64
-}
+export type Input = { items: i64[], seed: i64 }
 
 export type Output = {
     value: i64,
@@ -15,12 +12,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const initial: Output = {
-        value: in.seed,
-        visits: []
-    }
+    const initial: Output = { value: in.seed, visits: [] }
 
-    return in.items.reduce((state, item, index, source) => ({
+    return in.items.reduce((
+        state,
+        item,
+        index,
+        source
+    ) => ({
         value: item,
         visits: state.visits.push({
             previous: state.value,

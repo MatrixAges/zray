@@ -10,12 +10,9 @@ import type { PrivateFunction, PrivateParameter } from "../syntax/model"
 import type { DeclarationStage } from "./declarations/model"
 import type { State as PrivateState } from "./private"
 
-export type Input = DeclarationStage
+export type Input = DeclarationStage & { omit_bodies: bool }
 
-export type Output = {
-    declarations: DeclarationStage,
-    privates: PrivateState
-}
+export type Output = { declarations: DeclarationStage, privates: PrivateState }
 
 export default function (in: Input): Output {
     const lexical = in.prefix.prepared.lexical.lexed.diagnostic
@@ -36,21 +33,19 @@ export default function (in: Input): Output {
     const tokens = in.prefix.prepared.lexical.lexed.tokens
     const idx = in.declarations.control.index
 
-    const tok = tokenAt({
-        prepared: in.prefix.prepared,
-        index: idx
-    })
+    const tok = tokenAt({ prepared: in.prefix.prepared, index: idx })
 
-    const next = tokenAt({
-        prepared: in.prefix.prepared,
-        index: idx + 1
-    })
+    const next = tokenAt({ prepared: in.prefix.prepared, index: idx + 1 })
 
-    const is_extern = next.kind == Kind.Identifier &&
-        bytes.equals(
-            in.prefix.prepared.source.slice(next.span.start, next.span.end),
-            "extern"
-        )
+    const is_extern_word = bytes.equals(
+        in.prefix.prepared.source.slice(next.span.start, next.span.end),
+        "extern"
+    )
+
+    const is_extern = (
+        - next.kind == Kind.Identifier
+        - and is_extern_word
+    )
 
     const export_starts = next.word == Keyword.Function || is_extern
 
@@ -73,13 +68,14 @@ export default function (in: Input): Output {
         }
 
         return {
-            declarations: in,
+            declarations: in.omit("omit_bodies"),
             privates: {
                 types: copy(in.declarations.types),
                 expressions: emptyExprTree(),
                 blocks: emptyBlockTree(),
                 private_functions: empty_fns,
                 private_parameters: empty_params,
+                type_params: copy(in.declarations.type_params),
                 index: idx,
                 diagnostic: empty_diag
             }
@@ -88,18 +84,17 @@ export default function (in: Input): Output {
 
     const privates = parse({
         prepared: in.prefix.prepared,
+        omit_bodies: in.omit_bodies,
         types: copy(in.declarations.types),
         expressions: emptyExprTree(),
         blocks: emptyBlockTree(),
         private_functions: [],
         private_parameters: [],
+        type_params: copy(in.declarations.type_params),
         index: idx,
         before_default: true,
         enabled
     })
 
-    return {
-        declarations: in,
-        privates
-    }
+    return { declarations: in.omit("omit_bodies"), privates }
 }

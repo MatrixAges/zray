@@ -52,7 +52,7 @@ pub fn add(
             .root_source_file = b.path("tests/standard/regex/compile.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler.module("compiler") },
                 .{ .name = "rx", .module = compiler.module("rx") },

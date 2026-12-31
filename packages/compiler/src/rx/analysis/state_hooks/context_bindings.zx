@@ -1,0 +1,82 @@
+import encoding from "std:encoding"
+
+import { PatternKind } from "@frontend/parser/body"
+
+import type { Tree } from "@frontend/parser/body"
+import type { Program } from "@frontend/parser/syntax/model"
+
+export type Input = { source: string, program: Program }
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+
+    if (in.program.context_name.is_not_null) {
+        const sp = in.program.context_name
+        const txt = encoding.sliceBytes(in.source, sp.start, sp.end)
+
+        if (txt != "_") {
+            return [txt]
+        }
+
+        return empty
+    }
+
+    if (in.program.context_pattern.is_null) {
+        return empty
+    }
+
+    const start_stack: u64[] = [in.program.context_pattern]
+
+    return loop({ stack: start_stack, names: empty }, {
+        while: cur => cur.stack.is_not_empty,
+        next: cur => {
+            const [rest, pat_idx] = cur.stack.pop()
+
+            cur.stack = rest
+
+            if (pat_idx.is_not_null) {
+                const pat = in.program.blocks.names[pat_idx]
+
+                if (pat.kind == PatternKind.Name) {
+                    const txt =
+                        encoding.sliceBytes(in.source, pat.span.start, pat.span.end)
+
+                    if (txt != "_") {
+                        cur.names = cur.names.push(txt).value
+                    }
+                } else if (
+                    - pat.kind == PatternKind.Sequence
+                    - or pat.kind == PatternKind.Object
+                ) {
+                    cur.stack = pushChildren({
+                        stack: cur.stack,
+                        blocks: in.program.blocks,
+                        head: pat.head,
+                        count: pat.count
+                    })
+                }
+            }
+        },
+        return: cur => cur.names
+    })
+}
+
+function pushChildren(req: {
+    stack: u64[],
+    blocks: Tree,
+    head: u64,
+    count: u64
+}): u64[] {
+    return loop({ pos: 0, items: copy(req.stack) }, {
+        while: cur => cur.pos < req.count,
+        next: cur => {
+            const child_idx: u64 = req.blocks.extra_data[req.head + cur.pos]
+
+            cur.items = cur.items.push(child_idx).value
+            cur.pos += 1
+        },
+        return: cur => cur.items
+    })
+}

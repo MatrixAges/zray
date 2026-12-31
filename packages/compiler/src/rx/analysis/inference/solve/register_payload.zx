@@ -10,11 +10,7 @@ export default function (in: Input): Output {
     const [cursor, maybe_reg] = in
 
     if (maybe_reg.is_null) {
-        return {
-            running: true,
-            action: Action.Step,
-            cursor
-        }
+        return { running: true, action: Action.Step, cursor }
     }
 
     const reg = maybe_reg
@@ -25,14 +21,9 @@ export default function (in: Input): Output {
         cursor,
         register: {
             mode: RegisterMode.Payload,
-            types: [
-                reg.right
-            ],
+            types: [reg.right],
             budget: reg.budget,
-            site: {
-                source: SpanSource.Node,
-                row: reg.left
-            }
+            site: { source: SpanSource.Node, row: reg.left }
         }
     }
 }

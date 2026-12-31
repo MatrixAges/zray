@@ -14,10 +14,7 @@ export default function (in: Input): Output {
 
     const empty: u32?[] = []
 
-    const buckets = loop({
-        values: empty,
-        count: in.length * 2 + 1
-    }, {
+    const buckets = loop({ values: empty, count: in.length * 2 + 1 }, {
         while: current => current.values.length < current.count,
         next: current => { current.values = current.values.push(null).value },
         return: state => state.values

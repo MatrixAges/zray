@@ -1,11 +1,11 @@
-import type { Output as Facts } from "./model"
+import type { Output as Prepared, RetainedFacts } from "./model"
 
-export type Input = Facts
+export type Input = Prepared
 
-export type Output = Facts
+export type Output = RetainedFacts
 
 export default function (in: Input): Output {
-    const { definitions, nodes, regions, repeated, usage } = in
+    const { definitions, nodes, repeated, usage } = in
 
     return {
         definitions: {
@@ -14,19 +14,7 @@ export default function (in: Input): Output {
             index: copy(definitions.index),
             repeated: copy(definitions.repeated)
         },
-        nodes: {
-            time: copy(nodes.time),
-            finish: copy(nodes.finish),
-            region: copy(nodes.region),
-            repeated: copy(nodes.repeated)
-        },
-        regions: {
-            parent: copy(regions.parent),
-            fork: copy(regions.fork),
-            arm: copy(regions.arm),
-            depth: copy(regions.depth),
-            returns: copy(regions.returns)
-        },
+        nodes: { time: copy(nodes.time), repeated: copy(nodes.repeated) },
         repeated: {
             owner: copy(repeated.owner),
             parent: copy(repeated.parent),
@@ -34,14 +22,23 @@ export default function (in: Input): Output {
         },
         usage: {
             slot_first: copy(usage.slot_first),
-            states: copy(usage.states),
+            state_ref: copy(usage.state_ref),
+            packed_states: copy(usage.packed_states),
             iterations: {
+                nodes: copy(usage.iterations.nodes),
                 offset: copy(usage.iterations.offset),
                 length: copy(usage.iterations.length),
                 readonly: copy(usage.iterations.readonly)
             }
         },
         results: copy(in.results),
-        operations: copy(in.operations)
+        operations: copy(in.operations),
+        mut_targets: copy(in.mut_targets),
+        return_aliases: {
+            direct: copy(in.return_aliases.direct),
+            direct_calls: copy(in.return_aliases.direct_calls),
+            body_calls: copy(in.return_aliases.body_calls),
+            complex_nodes: copy(in.return_aliases.complex_nodes)
+        }
     }
 }

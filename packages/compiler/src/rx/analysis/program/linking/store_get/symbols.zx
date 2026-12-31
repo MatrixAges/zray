@@ -12,27 +12,18 @@ export default function (in: Input): Output {
     const { getters, span } = in
 
     const columns: Columns = {
-        names: {
-            values: [],
-            borrowed: false
-        },
+        names: { values: [], borrowed: false },
         types: [],
         span_start: [],
         span_end: []
     }
 
-    const rows = loop({
-        row: 0,
-        columns
-    }, {
+    const rows = loop({ row: 0, columns }, {
         while: state => state.row < getters.count,
         next: state => {
             const row = state.row
             const name = memory.readTextColumn(getters.names, row, false).or_empty
-            const type_id = readU32({
-                ...getters.types,
-                row
-            })
+            const type_id = readU32({ ...getters.types, row })
 
             state.columns.names.values = state.columns.names.values.push(name).value
             state.columns.types = state.columns.types.push(type_id).value
@@ -45,9 +36,6 @@ export default function (in: Input): Output {
 
     return {
         ...rows.columns,
-        ownership: fresh({
-            count: getters.count,
-            copy_tag: in.copy_tag
-        })
+        ownership: fresh({ count: getters.count, copy_tag: in.copy_tag })
     }
 }

@@ -51,20 +51,16 @@ pub fn build(b: *std.Build) void {
 
     b.installArtifact(baseline_exe);
 
+    const reactor_suite = b.path("../../../packages/test/tests/standard/gateway/reactor_test.zig");
+
     const test_mod = b.createModule(.{
-        .root_source_file = b.path("src/gateway_test.zig"),
+        .root_source_file = reactor_suite,
         .target = target,
         .optimize = optimize,
     });
 
-    test_mod.addImport("zxc_gateway", gateway_mod);
-
-    if (os_tag == .windows) {
-        test_mod.linkSystemLibrary("ws2_32", .{});
-        test_mod.linkSystemLibrary("kernel32", .{});
-    } else {
-        test_mod.link_libc = true;
-    }
+    test_mod.addImport("standard", std_dep.module("zxc_std"));
+    linkTests(test_mod, os_tag);
 
     const gateway_tests = b.addTest(.{
         .name = "gateway_test",
@@ -80,4 +76,41 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run production std.gateway cross-platform unit & loopback tests");
 
     test_step.dependOn(&run_gateway_tests.step);
+
+    if (os_tag == .linux or os_tag == .windows) {
+        const fallback = b.createModule(.{
+            .root_source_file = b.path("src/fallback.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+
+        fallback.addImport("zxc_gateway", gateway_mod);
+
+        const loopback = b.createModule(.{
+            .root_source_file = reactor_suite,
+            .target = target,
+            .optimize = optimize,
+        });
+
+        loopback.addImport("standard", fallback);
+        linkTests(loopback, os_tag);
+
+        const fallback_tests = b.addTest(.{
+            .name = "gateway_fallback_test",
+            .root_module = loopback,
+            .filters = &.{"Reactor(Http1Handler)"},
+        });
+
+        test_bin_step.dependOn(&b.addInstallArtifact(fallback_tests, .{}).step);
+        test_step.dependOn(&b.addRunArtifact(fallback_tests).step);
+    }
+}
+
+fn linkTests(module: *std.Build.Module, os: std.Target.Os.Tag) void {
+    if (os == .windows) {
+        module.linkSystemLibrary("ws2_32", .{});
+        module.linkSystemLibrary("kernel32", .{});
+    } else {
+        module.link_libc = true;
+    }
 }

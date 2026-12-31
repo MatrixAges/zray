@@ -3,11 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    subject: u32,
-    expected: u64
-}
+export type Input = { expressions: Expressions, subject: u32, expected: u64 }
 
 export type Output = bool
 
@@ -15,9 +11,12 @@ export default function (in: Input): Output {
     const subject: u64 = in.subject
     const expressions = in.expressions
 
-    return expressions.kinds[subject] == ExpressionKind.Integer &&
-        decodeU64({
-            lo: expressions.lhs[subject],
-            hi: expressions.rhs[subject]
-        }) == in.expected
+    if (expressions.kinds[subject] != ExpressionKind.Integer) {
+        return false
+    }
+
+    return decodeU64({
+        lo: expressions.lhs[subject],
+        hi: expressions.rhs[subject]
+    }) == in.expected
 }

@@ -40,7 +40,11 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        return safe[in.table.extra[offset + 1]] && all({
+        if (!safe[in.table.extra[offset + 1]]) {
+            return false
+        }
+
+        return all({
             safe,
             values: in.table.extra,
             first: offset + 2,
@@ -51,8 +55,11 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Call) {
         const callee: u64 = in.table.extra[offset]
 
-        return callee < in.allowed.length && in.allowed[callee] &&
-            safe[in.table.extra[offset + 1]]
+        return (
+            - callee < in.allowed.length
+            - and in.allowed[callee]
+            - and safe[in.table.extra[offset + 1]]
+        )
     }
 
     if (kind == ExpressionKind.Transform) {
@@ -77,33 +84,34 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Scope) {
+        if (!safe[in.table.extra[offset]]) {
+            return false
+        }
+
         return all({
             safe,
             values: in.table.extra,
-            first:
-                offset + 1 +
-                in.table.rhs[in.index],
+            first: offset + 1 + in.table.rhs[in.index],
             count: in.table.rhs[in.index]
-        }) &&
-            safe[in.table.extra[offset]]
+        })
     }
 
     if (kind == ExpressionKind.Object) {
+        const values_ok = all({
+            safe,
+            values: in.table.extra,
+            first: in.table.lhs[in.index] + 1 + 2 * in.table.rhs[in.index],
+            count: in.table.extra[offset]
+        })
+
+        if (!values_ok) {
+            return false
+        }
+
         return all({
             safe,
             values: in.table.extra,
-            first:
-                (
-                    in.table.lhs[in.index] + 1 + 2 * in.table.rhs[in.index]
-                ),
-            count:
-                in.table.extra[offset]
-        }) && all({
-            safe,
-            values: in.table.extra,
-            first:
-                offset + 1 +
-                in.table.rhs[in.index],
+            first: offset + 1 + in.table.rhs[in.index],
             count: in.table.rhs[in.index]
         })
     }
@@ -121,7 +129,11 @@ export default function (in: Input): Output {
 
         const ok_fallback = fallback.is_null || safe[fallback]
 
-        return ok_subject && ok_fallback && loop({
+        if (!ok_subject || !ok_fallback) {
+            return false
+        }
+
+        return loop({
             table: in.table,
             safe,
             index: first,
@@ -164,30 +176,36 @@ export default function (in: Input): Output {
         ExpressionKind.TupleField =>
             safe[offset],
         ExpressionKind.Index =>
-            safe[offset] &&
-            safe[in.table.rhs[in.index]],
+            (
+                - safe[offset]
+                - and safe[in.table.rhs[in.index]]
+            ),
         ExpressionKind.ListUpdate =>
-            safe[in.table.rhs[in.index]] &&
-            safe[in.table.extra[offset]] &&
-            safe[in.table.extra[offset + 1]],
+            (
+                - safe[in.table.rhs[in.index]]
+                - and safe[in.table.extra[offset]]
+                - and safe[in.table.extra[offset + 1]]
+            ),
         ExpressionKind.Unary =>
             safe[offset],
         ExpressionKind.Binary =>
-            safe[in.table.extra[offset]] &&
-            safe[in.table.extra[offset + 1]],
+            (
+                - safe[in.table.extra[offset]]
+                - and safe[in.table.extra[offset + 1]]
+            ),
         ExpressionKind.Conditional =>
-            safe[in.table.rhs[in.index]] &&
-            safe[in.table.extra[offset]] &&
-            safe[in.table.extra[offset + 1]],
+            (
+                - safe[in.table.rhs[in.index]]
+                - and safe[in.table.extra[offset]]
+                - and safe[in.table.extra[offset + 1]]
+            ),
         ExpressionKind.Iteration =>
-            safe[in.table.extra[offset]] &&
-            safe[in.table.extra[offset + 4]] &&
-            safe[in.table.extra[offset + 5]],
-        ExpressionKind.Match => selection({
-            table: in.table,
-            safe,
-            payload
-        }),
+            (
+                - safe[in.table.extra[offset]]
+                - and safe[in.table.extra[offset + 4]]
+                - and safe[in.table.extra[offset + 5]]
+            ),
+        ExpressionKind.Match => selection({ table: in.table, safe, payload }),
         _ => false
     }
 }

@@ -1,0 +1,78 @@
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = { keys: string[], ops: u64 }
+
+export type Output = u64
+
+export default function nestedMapVecMut(in: Input): Output {
+    const nkeys = in.keys.length
+    const m0: Map<string, u64[]> = Map.empty()
+
+    const built = loop({ i: 0, m: m0 }, {
+        while: s => s.i < in.ops,
+        next: s => {
+            const ki = mix(s.i) % nkeys
+            const val = mix(s.i +% 0x9e3779b9)
+            const k = in.keys[ki]
+            mut bucket = s.m.get(k) ?? []
+
+            bucket = bucket.push(val).value
+
+            if ((s.i & 7).is_zero) {
+                bucket[0] = bucket[0] +% val
+            }
+
+            s.i += 1
+        },
+        return: s => s.m
+    })
+
+    return loop({ k: 0, m: built, acc: 0xcbf29ce484222325 }, {
+        while: s => s.k < nkeys,
+        next: s => {
+            const key = in.keys[s.k]
+
+            if (s.m.has(key)) {
+                mut v = s.m.get(key) ?? []
+
+                v = v.sort().value
+
+                const sig = bucketSig(v)
+
+                s.acc = fold({ acc: s.acc, x: s.k ^ sig })
+            }
+
+            s.k += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function bucketSig(v: u64[]): u64 {
+    const vlen = v.length
+
+    const sum = loop({ j: 0, total: 0 }, {
+        while: p => p.j < vlen,
+        next: p => {
+            p.total = p.total +% v[p.j]
+            p.j += 1
+        },
+        return: p => p.total
+    })
+
+    const s0 = fold({
+        acc: vlen,
+        x: v[0]
+    })
+
+    const s1 = fold({
+        acc: s0,
+        x: v[vlen / 2]
+    })
+
+    return fold({
+        acc: s1,
+        x: v[vlen - 1] ^ sum
+    })
+}

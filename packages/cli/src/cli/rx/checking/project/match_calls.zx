@@ -16,26 +16,15 @@ export default function (in: Input): Output {
 
     const empty: MatchedCall[] = []
 
-    return loop({
-        edge: 0,
-        ref_end: references.count,
-        matched: empty
-    }, {
+    return loop({ edge: 0, ref_end: references.count, matched: empty }, {
         while: state => state.edge < edges.count,
         next: state => {
             const row = state.edge
 
-            const call = readByte({
-                column: edges.kinds,
-                row
-            }) == call_kind
+            const call = readByte({ column: edges.kinds, row }) == call_kind
 
             if (call) {
-                const picked = loop({
-                    cursor: state.ref_end,
-                    found: false,
-                    pos: 0
-                }, {
+                const picked = loop({ cursor: state.ref_end, found: false, pos: 0 }, {
                     while: step => !step.found && step.cursor.is_positive,
                     next: step => {
                         const last = step.cursor - 1
@@ -55,16 +44,10 @@ export default function (in: Input): Output {
                 state.ref_end = picked.cursor
 
                 if (picked.found) {
-                    const ref = readReference({
-                        references,
-                        index: picked.pos
-                    })
+                    const ref = readReference({ references, index: picked.pos })
 
                     if (ref.is_not_null) {
-                        const named = readBool({
-                            column: edges.named,
-                            row
-                        })
+                        const named = readBool({ column: edges.named, row })
                         const member = named ? callMember(ref.value) : null
 
                         state.matched = state.matched.push({

@@ -4,28 +4,19 @@ import {
     conditional,
     field,
     identifier,
+    invoke,
     optionalUnwrap
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
+import { methodCall, stdPath } from "@runtime_ast/mut"
 
-import { methodCall, stdPath } from "../../ast"
+import type { Context } from "@/ast/emit"
+import type { Env } from "../../model"
 
-import type { State } from "../../model"
-import type { Output as SearchLoop } from "./search"
-
-export type Input = {
-    search: SearchLoop,
-    header_id: u32,
-    len_id: u32,
-    ret_addr_id: u32,
-    align_bytes_id: u32
-}
-
-export type Output = {
-    state: State,
+export type GrowExprs = {
     tail_id: u32,
     maybe_id: u32,
     mem_id: u32,
@@ -43,185 +34,149 @@ export type Output = {
     raw_alloc: u32
 }
 
-export default function (in: Input): Output {
-    const s0 = in.search.state
-    const sym = s0.symbols
+export default function growExprs(
+    mut ctx: Context,
+    env: Env,
+    spec: {
+        header_id: u32,
+        len_id: u32,
+        ret_addr_id: u32,
+        align_bytes_id: u32
+    }
+): GrowExprs {
+    const sym = env.symbols
+    const debug = env.debug
 
-    const tail_id = identifier({
-        state: s0.context,
-        name: "tail"
-    })
+    const tail_id = identifier(ctx, "tail")
+    const prev_id = identifier(ctx, "prev_size")
+    const needed_id = identifier(ctx, "needed")
+    const grown_id = identifier(ctx, "grown")
+    const size_id = identifier(ctx, "size")
+    const total_id = identifier(ctx, "total")
+    const maybe_id = identifier(ctx, "maybe_mem")
+    const mem_id = identifier(ctx, "chunk_mem")
+    const chunk_id = identifier(ctx, "chunk")
+    const aligned_id = identifier(ctx, "aligned_addr")
+    const offset_id = identifier(ctx, "offset")
 
-    const prev_id = identifier({
-        state: tail_id.state,
-        name: "prev_size"
-    })
+    const tail_ne_null = binary(
+        ctx,
+        O.NotEqual,
+        tail_id,
+        sym.null_val
+    )
 
-    const needed_id = identifier({
-        state: prev_id.state,
-        name: "needed"
-    })
+    const unwrap_tail = optionalUnwrap(ctx, tail_id)
+    const tail_size = field(ctx, unwrap_tail, "size")
 
-    const grown_id = identifier({
-        state: needed_id.state,
-        name: "grown"
-    })
+    const prev_expr = conditional(
+        ctx,
+        { condition: tail_ne_null, yes: tail_size, no: sym.min_chunk }
+    )
 
-    const size_id = identifier({
-        state: grown_id.state,
-        name: "size"
-    })
+    const needed_expr = binary(
+        ctx,
+        O.SaturatingAdd,
+        spec.len_id,
+        spec.align_bytes_id
+    )
 
-    const total_id = identifier({
-        state: size_id.state,
-        name: "total"
-    })
+    const half_prev = builtin(ctx, B.DivTrunc, [prev_id, sym.two])
 
-    const maybe_id = identifier({
-        state: total_id.state,
-        name: "maybe_mem"
-    })
+    const grown_raw = binary(
+        ctx,
+        O.SaturatingAdd,
+        prev_id,
+        half_prev
+    )
 
-    const mem_id = identifier({
-        state: maybe_id.state,
-        name: "chunk_mem"
-    })
+    const lt_cap = binary(
+        ctx,
+        O.Less,
+        grown_raw,
+        sym.chunk_cap
+    )
 
-    const chunk_id = identifier({
-        state: mem_id.state,
-        name: "chunk"
-    })
+    const grown_expr = conditional(
+        ctx,
+        { condition: lt_cap, yes: grown_raw, no: sym.chunk_cap }
+    )
 
-    const aligned_id = identifier({
-        state: chunk_id.state,
-        name: "aligned_addr"
-    })
+    const size_expr = builtin(ctx, B.Max, [needed_id, grown_id])
 
-    const offset_id = identifier({
-        state: aligned_id.state,
-        name: "offset"
-    })
+    const total_expr = binary(
+        ctx,
+        O.SaturatingAdd,
+        spec.header_id,
+        size_id
+    )
 
-    const tail_ne_null = binary({
-        state: offset_id.state,
-        operator: O.NotEqual,
-        left: tail_id.id,
-        right: sym.null_val
-    })
+    const align_type = stdPath(ctx, ["mem", "Alignment"])
 
-    const unwrap_tail = optionalUnwrap({
-        state: tail_ne_null.state,
-        value: tail_id.id
-    })
+    const chunk_align = methodCall(
+        ctx,
+        align_type,
+        "fromByteUnits",
+        [sym.chunk_align]
+    )
 
-    const tail_size = field({
-        state: unwrap_tail.state,
-        target: unwrap_tail.id,
-        name: "size"
-    })
+    const self_child = field(ctx, sym.self_id, "child")
 
-    const prev_expr = conditional({
-        state: tail_size.state,
-        condition: tail_ne_null.id,
-        yes: tail_size.id,
-        no: sym.min_chunk
-    })
+    const raw_alloc = methodCall(
+        ctx,
+        self_child,
+        "rawAlloc",
+        [total_id, chunk_align, spec.ret_addr_id]
+    )
 
-    const needed_expr = binary({
-        state: prev_expr.state,
-        operator: O.SaturatingAdd,
-        left: in.len_id,
-        right: in.align_bytes_id
-    })
+    const size = conditional(
+        ctx,
+        { condition: debug.cache, yes: size_expr, no: needed_id }
+    )
 
-    const half_prev = builtin({
-        state: needed_expr.state,
-        name: B.DivTrunc,
-        arguments: [
-            prev_id.id,
-            sym.two
-        ]
-    })
+    const large = binary(
+        ctx,
+        O.GreaterEqual,
+        size_id,
+        debug.page
+    )
 
-    const grown_expr = binary({
-        state: half_prev.state,
-        operator: O.SaturatingAdd,
-        left: prev_id.id,
-        right: half_prev.id
-    })
+    const guard = binary(
+        ctx,
+        O.LogicalAnd,
+        debug.guard,
+        large
+    )
 
-    const size_expr = builtin({
-        state: grown_expr.state,
-        name: B.Max,
-        arguments: [
-            needed_id.id,
-            grown_id.id
-        ]
-    })
+    const guarded = invoke(
+        ctx,
+        ["rtAllocGuarded"],
+        [spec.header_id, size_id],
+        false
+    )
 
-    const total_expr = binary({
-        state: size_expr.state,
-        operator: O.SaturatingAdd,
-        left: in.header_id,
-        right: size_id.id
-    })
+    const choose = conditional(ctx, { condition: guard, yes: guarded, no: raw_alloc })
 
-    const align_type = stdPath({
-        state: {
-            ...s0,
-            context: total_expr.state,
-            valid: s0.valid && total_expr.state.valid
-        },
-        parts: [
-            "mem",
-            "Alignment"
-        ]
-    })
-
-    const chunk_align = methodCall({
-        state: align_type.state,
-        target: align_type.id,
-        member: "fromByteUnits",
-        arguments: [sym.chunk_align]
-    })
-
-    const self_child = field({
-        state: chunk_align.state.context,
-        target: sym.self_id,
-        name: "child"
-    })
-
-    const raw_alloc = methodCall({
-        state: {
-            ...chunk_align.state,
-            context: self_child.state,
-            valid: chunk_align.state.valid && self_child.state.valid
-        },
-        target: self_child.id,
-        member: "rawAlloc",
-        arguments: [
-            total_id.id,
-            chunk_align.id,
-            in.ret_addr_id
-        ]
-    })
+    const allocate = conditional(
+        ctx,
+        { condition: debug.guard_supported, yes: choose, no: raw_alloc }
+    )
 
     return {
-        state: raw_alloc.state,
-        tail_id: tail_id.id,
-        maybe_id: maybe_id.id,
-        mem_id: mem_id.id,
-        chunk_id: chunk_id.id,
-        aligned_id: aligned_id.id,
-        offset_id: offset_id.id,
-        size_id: size_id.id,
-        tail_ne_null: tail_ne_null.id,
-        unwrap_tail: unwrap_tail.id,
-        prev_expr: prev_expr.id,
-        needed_expr: needed_expr.id,
-        grown_expr: grown_expr.id,
-        size_expr: size_expr.id,
-        total_expr: total_expr.id,
-        raw_alloc: raw_alloc.id
+        tail_id,
+        maybe_id,
+        mem_id,
+        chunk_id,
+        aligned_id,
+        offset_id,
+        size_id,
+        tail_ne_null,
+        unwrap_tail,
+        prev_expr,
+        needed_expr,
+        grown_expr,
+        size_expr: size,
+        total_expr,
+        raw_alloc: allocate
     }
 }

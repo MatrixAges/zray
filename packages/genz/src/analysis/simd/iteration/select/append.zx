@@ -13,19 +13,12 @@ export type Input = {
     iteration: u64
 }
 
-export type Output = {
-    callback: u32,
-    parameter: u32
-}?
+export type Output = { callback: u32, parameter: u32 }?
 
 export default function (in: Input): Output {
     const expressions = in.expressions
 
-    const appended = member({
-        expressions,
-        subject: in.next,
-        field: in.result_index
-    })
+    const appended = member({ expressions, subject: in.next, field: in.result_index })
 
     if (appended.is_null) {
         return null
@@ -34,8 +27,8 @@ export default function (in: Input): Output {
     const appended_id: u64 = appended
 
     if (
-        expressions.kinds[appended_id] != ExpressionKind.TupleField ||
-            expressions.rhs[appended_id].is_not_zero
+        - expressions.kinds[appended_id] != ExpressionKind.TupleField
+        - or expressions.rhs[appended_id].is_not_zero
     ) {
         return null
     }
@@ -45,22 +38,28 @@ export default function (in: Input): Output {
 
     const parameter = expressions.extra[iteration_base + 2]
 
-    if (
-        expressions.kinds[push_id] != ExpressionKind.ListOperation ||
-            decodeCollectionKind(
-                expressions.extra[expressions.lhs[push_id]]
-            ) != CollectionKind.Push
-    ) {
+    if (expressions.kinds[push_id] != ExpressionKind.ListOperation) {
         return null
     }
 
     const push_base: u64 = expressions.lhs[push_id]
+    const push_kind = decodeCollectionKind(expressions.extra[push_base])
 
-    if (expressions.rhs[push_id] != 1 || field({
+    if (push_kind != CollectionKind.Push) {
+        return null
+    }
+
+    if (expressions.rhs[push_id] != 1) {
+        return null
+    }
+
+    const pushed_target = field({
         expressions,
         subject: expressions.extra[push_base + 1],
         symbol: parameter
-    }) != in.result_index) {
+    })
+
+    if (pushed_target != in.result_index) {
         return null
     }
 

@@ -1,0 +1,8 @@
+import type { BloomFilter } from "./model"
+
+export default function create(num_blocks: u64, k_hashes: u32): BloomFilter {
+    const safe_blocks = num_blocks.is_zero ? 1 : num_blocks
+    const words: u64[] = Array.filled(safe_blocks << 3, 0)
+
+    return { words, num_blocks: safe_blocks, k_hashes }
+}

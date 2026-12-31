@@ -4,11 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Context } from "../model"
 
-export type Input = {
-    expressions: Expressions,
-    context: Context,
-    subject: u32
-}
+export type Input = { expressions: Expressions, context: Context, subject: u32 }
 
 export type Output = u32
 
@@ -19,9 +15,10 @@ export default function (in: Input): Output {
         remaining: in.context.count,
         subject: in.subject
     }, {
-        while: current => current.remaining.is_positive &&
-            current.expressions.kinds[current.subject] ==
-            ExpressionKind.Reference,
+        while: c => (
+            - c.remaining.is_positive
+            - and c.expressions.kinds[c.subject] == ExpressionKind.Reference
+        ),
         next: current => {
             const found = loop({
                 expressions: current.expressions,

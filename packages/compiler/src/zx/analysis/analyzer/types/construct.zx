@@ -2,32 +2,19 @@ import { update } from "../../semantic/constructing"
 import { empty, prepare } from "../../semantic/types/hash_index"
 import { validateCandidate } from "../capability"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Candidate } from "../../semantic/types"
 import type { TypeHashIndex } from "../../semantic/types/hash_index"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    candidate: Candidate,
-    span: Span
-}
+export type Input = { state: Prepared, candidate: Candidate, span: Span }
 
-export type Output = {
-    state: Prepared,
-    id: u32
-}
+export type Output = { state: Prepared, id: u32 }
 
 export default function (in: Input): Output {
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    if (validateCandidate({
-        tables,
-        candidate: in.candidate
-    })) {
+    if (validateCandidate({ tables, candidate: in.candidate })) {
         return {
             state: {
                 ...in.state,
@@ -44,11 +31,10 @@ export default function (in: Input): Output {
     }
 
     const delta_index: TypeHashIndex? = match {
-        in.state.types.delta_index.is_not_null ||
-            in.state.types.delta.kinds.length >= 64 => prepare([
-                in.state.types.delta,
-                in.state.types.delta_index ?? empty({})
-            ]),
+        (
+            - in.state.types.delta_index.is_not_null
+            - or in.state.types.delta.kinds.length >= 64
+        ) => prepare([in.state.types.delta, in.state.types.delta_index ?? empty({})]),
         _ => null
     }
 

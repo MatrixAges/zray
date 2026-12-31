@@ -1,22 +1,14 @@
-import { binary, builtin, field, identifier, optionalUnwrap } from "@/ast/context"
+import { binary, builtin, field, identifier, optionalUnwrap } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
+import { methodCall } from "@runtime_ast/mut"
 
-import { methodCall } from "../../ast"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../../model"
 
-import type { State } from "../../model"
-
-export type Input = {
-    state: State,
-    header_id: u32,
-    align_id: u32,
-    len_id: u32
-}
-
-export type Output = {
-    state: State,
+export type SearchExprs = {
     cur_id: u32,
     tail_id: u32,
     end_id: u32,
@@ -32,165 +24,109 @@ export type Output = {
     fits: u32
 }
 
-export default function (in: Input): Output {
-    const s0 = in.state
-    const sym = s0.symbols
+export default function searchExprs(
+    mut ctx: Context,
+    sym: Symbols,
+    spec: { header_id: u32, align_id: u32, len_id: u32 }
+): SearchExprs {
+    const cur_id = identifier(ctx, "cur")
+    const tail_id = identifier(ctx, "tail")
+    const end_id = identifier(ctx, "end")
+    const chunk_id = identifier(ctx, "chunk")
+    const raw_id = identifier(ctx, "raw")
+    const aligned_id = identifier(ctx, "aligned_addr")
+    const offset_id = identifier(ctx, "offset")
+    const cap_id = identifier(ctx, "cap")
 
-    const cur_id = identifier({
-        state: s0.context,
-        name: "cur"
-    })
+    const cur_ne_null = binary(
+        ctx,
+        O.NotEqual,
+        cur_id,
+        sym.null_val
+    )
 
-    const tail_id = identifier({
-        state: cur_id.state,
-        name: "tail"
-    })
+    const unwrap_cur = optionalUnwrap(ctx, cur_id)
+    const cast_raw = builtin(ctx, B.PtrCast, [chunk_id])
+    const raw_int = builtin(ctx, B.IntFromPtr, [raw_id])
 
-    const end_id = identifier({
-        state: tail_id.state,
-        name: "end"
-    })
+    const base_addr = binary(
+        ctx,
+        O.Add,
+        raw_int,
+        spec.header_id
+    )
 
-    const chunk_id = identifier({
-        state: end_id.state,
-        name: "chunk"
-    })
+    const bump_addr = binary(
+        ctx,
+        O.Add,
+        base_addr,
+        end_id
+    )
 
-    const raw_id = identifier({
-        state: chunk_id.state,
-        name: "raw"
-    })
+    const fwd_call = methodCall(
+        ctx,
+        spec.align_id,
+        "forward",
+        [bump_addr]
+    )
 
-    const aligned_id = identifier({
-        state: raw_id.state,
-        name: "aligned_addr"
-    })
+    const off_expr = binary(
+        ctx,
+        O.Subtract,
+        aligned_id,
+        raw_int
+    )
 
-    const offset_id = identifier({
-        state: aligned_id.state,
-        name: "offset"
-    })
+    const chunk_size = field(ctx, chunk_id, "size")
 
-    const cap_id = identifier({
-        state: offset_id.state,
-        name: "cap"
-    })
+    const cap_expr = binary(
+        ctx,
+        O.Add,
+        spec.header_id,
+        chunk_size
+    )
 
-    const cur_ne_null = binary({
-        state: cap_id.state,
-        operator: O.NotEqual,
-        left: cur_id.id,
-        right: sym.null_val
-    })
+    const off_le_cap = binary(
+        ctx,
+        O.LessEqual,
+        offset_id,
+        cap_id
+    )
 
-    const unwrap_cur = optionalUnwrap({
-        state: cur_ne_null.state,
-        value: cur_id.id
-    })
+    const avail = binary(
+        ctx,
+        O.Subtract,
+        cap_id,
+        offset_id
+    )
 
-    const cast_raw = builtin({
-        state: unwrap_cur.state,
-        name: B.PtrCast,
-        arguments: [chunk_id.id]
-    })
+    const len_le_avail = binary(
+        ctx,
+        O.LessEqual,
+        spec.len_id,
+        avail
+    )
 
-    const raw_int = builtin({
-        state: cast_raw.state,
-        name: B.IntFromPtr,
-        arguments: [raw_id.id]
-    })
-
-    const base_addr = binary({
-        state: raw_int.state,
-        operator: O.Add,
-        left: raw_int.id,
-        right: in.header_id
-    })
-
-    const bump_addr = binary({
-        state: base_addr.state,
-        operator: O.Add,
-        left: base_addr.id,
-        right: end_id.id
-    })
-
-    const fwd_call = methodCall({
-        state: {
-            ...s0,
-            context: bump_addr.state,
-            valid: s0.valid && bump_addr.state.valid
-        },
-        target: in.align_id,
-        member: "forward",
-        arguments: [bump_addr.id]
-    })
-
-    const off_expr = binary({
-        state: fwd_call.state.context,
-        operator: O.Subtract,
-        left: aligned_id.id,
-        right: raw_int.id
-    })
-
-    const chunk_size = field({
-        state: off_expr.state,
-        target: chunk_id.id,
-        name: "size"
-    })
-
-    const cap_expr = binary({
-        state: chunk_size.state,
-        operator: O.Add,
-        left: in.header_id,
-        right: chunk_size.id
-    })
-
-    const off_le_cap = binary({
-        state: cap_expr.state,
-        operator: O.LessEqual,
-        left: offset_id.id,
-        right: cap_id.id
-    })
-
-    const avail = binary({
-        state: off_le_cap.state,
-        operator: O.Subtract,
-        left: cap_id.id,
-        right: offset_id.id
-    })
-
-    const len_le_avail = binary({
-        state: avail.state,
-        operator: O.LessEqual,
-        left: in.len_id,
-        right: avail.id
-    })
-
-    const fits = binary({
-        state: len_le_avail.state,
-        operator: O.LogicalAnd,
-        left: off_le_cap.id,
-        right: len_le_avail.id
-    })
+    const fits = binary(
+        ctx,
+        O.LogicalAnd,
+        off_le_cap,
+        len_le_avail
+    )
 
     return {
-        state: {
-            ...fwd_call.state,
-            context: fits.state,
-            valid: fwd_call.state.valid && fits.state.valid
-        },
-        cur_id: cur_id.id,
-        tail_id: tail_id.id,
-        end_id: end_id.id,
-        chunk_id: chunk_id.id,
-        raw_id: raw_id.id,
-        offset_id: offset_id.id,
-        cur_ne_null: cur_ne_null.id,
-        unwrap_cur: unwrap_cur.id,
-        cast_raw: cast_raw.id,
-        fwd_call: fwd_call.id,
-        off_expr: off_expr.id,
-        cap_expr: cap_expr.id,
-        fits: fits.id
+        cur_id,
+        tail_id,
+        end_id,
+        chunk_id,
+        raw_id,
+        offset_id,
+        cur_ne_null,
+        unwrap_cur,
+        cast_raw,
+        fwd_call,
+        off_expr,
+        cap_expr,
+        fits
     }
 }

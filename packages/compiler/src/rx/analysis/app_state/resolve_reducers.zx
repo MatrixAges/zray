@@ -1,12 +1,12 @@
-import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
-import { frame, Operation, run } from "@/zx/analysis/semantic/resolving"
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { contains as containsCapability } from "@zx_analysis/analyzer/capability"
+import { frame, Operation, run } from "@zx_analysis/semantic/resolving"
+import { text } from "@zx_analysis/semantic/resolving/source"
 
 import { AdapterReducerOp } from "./model"
 import unquote from "./unquote"
 
-import type { State } from "@/zx/analysis/semantic/resolving"
-import type { Reducer } from "@/zx/frontend/parser/app_state/model"
+import type { Reducer } from "@frontend/parser/app_state/model"
+import type { State } from "@zx_analysis/semantic/resolving"
 import type { AdapterTypes, PreparedReducer, ResolvedAdapter } from "./model"
 
 export type Input = {
@@ -16,23 +16,19 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    reducers: PreparedReducer[]
-}
+export type Output = { state: State, reducers: PreparedReducer[] }
 
 export default function (in: Input): Output {
     const { source, raw_reducers, adapters } = in
 
     const empty_reducers: PreparedReducer[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        reducers: empty_reducers
-    }, {
+    return loop({ state: copy(in.state), pos: 0, reducers: empty_reducers }, {
         while: cur =>
-            cur.pos < raw_reducers.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < raw_reducers.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const r = raw_reducers[cur.pos]
             const no_id: u32? = null
@@ -97,13 +93,18 @@ export default function (in: Input): Output {
                     const payload_type: u32? =
                         r.payload_type.is_not_null ? resolved_state.result : no_id
 
-                    if (payload_type.is_not_null && containsCapability({
-                        tables: {
-                            base: resolved_state.context.base,
-                            delta: resolved_state.delta
-                        },
-                        id: payload_type
-                    }).has_capability) {
+                    const has_cap = match {
+                        payload_type.is_null => false,
+                        _ => containsCapability({
+                            tables: {
+                                base: resolved_state.context.base,
+                                delta: resolved_state.delta
+                            },
+                            id: payload_type
+                        }).has_capability
+                    }
+
+                    if (has_cap) {
                         cur.state = {
                             ...resolved_state,
                             diagnostic: {
@@ -142,10 +143,7 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.state,
-            reducers: cur.reducers
-        })
+        return: cur => ({ state: cur.state, reducers: cur.reducers })
     })
 }
 
@@ -156,17 +154,14 @@ function resolveNode(state: State, node_index: u64): State {
         reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }
 
-function mapAdapterReducer(adapter: ResolvedAdapter, method: string): {
-    op?: AdapterReducerOp,
-    payload_param?: string,
-    payload_type?: u32
-} {
+function mapAdapterReducer(
+    adapter: ResolvedAdapter,
+    method:
+        string
+): { op?: AdapterReducerOp, payload_param?: string, payload_type?: u32 } {
     return match method {
         "addOne" => {
             op: AdapterReducerOp.AddOne,

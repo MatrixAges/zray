@@ -1,7 +1,7 @@
 import { Ownership } from "core/symbol_table/model"
 
 import type { Complete } from "core/function_table/complete"
-import type { FunctionColumns, Program } from "@/zx/ownership/ir"
+import type { FunctionColumns, Program } from "@zx_ownership/ir"
 import type { Functions } from "../functions"
 import type { Prepared } from "../model"
 
@@ -22,25 +22,28 @@ export default function (in: Input): Output {
         extra.is_not_null && extra.ownership.is_not_empty => match {
             in.state.local.self_function.is_not_null => {
                 ownership: copy(extra.ownership).push(Ownership.Borrowed).value,
-                stores: copy(extra.stores).push(in.state.local.stores).value
+                stores: copy(extra.stores).push(in.state.local.stores).value,
+                externals: copy(extra.externals).push(null).value,
+                external: extra.external
             },
             _ => {
                 ownership: extra.ownership,
-                stores: extra.stores
+                stores: extra.stores,
+                externals: extra.externals,
+                external: extra.external
             }
         },
         in.state.local.self_function.is_not_null => {
             ownership: [Ownership.Borrowed],
-            stores: [in.state.local.stores]
+            stores: [in.state.local.stores],
+            externals: [null],
+            external: in.functions.external
         },
         _ => null
     }
 
     return {
-        types: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        types: { base: in.state.types.context.base, delta: in.state.types.delta },
         symbols: in.state.local.symbols,
         expressions: in.state.local.expressions,
         control: in.state.local.control,
@@ -48,7 +51,9 @@ export default function (in: Input): Output {
         functions: {
             base: {
                 ownership: in.functions.ownership,
-                stores: in.functions.stores
+                stores: in.functions.stores,
+                externals: in.functions.externals,
+                external: in.functions.external
             },
             suffix
         },

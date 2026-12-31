@@ -10,20 +10,12 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: [
-                bytes.encodeU64Le(in.expressions.kinds.length)
-            ]
-        },
+        { index: start_index, parts: [bytes.encodeU64Le(in.expressions.kinds.length)] },
         {
             while: state => state.index < in.expressions.kinds.length,
             next: state => {
                 state.parts = state.parts.push(
-                    expression({
-                        content: in,
-                        index: state.index
-                    })
+                    expression({ content: in, index: state.index })
                 ).value
                 state.index += 1
             }

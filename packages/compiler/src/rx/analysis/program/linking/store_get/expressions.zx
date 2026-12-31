@@ -3,10 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Output as Symbols } from "../symbols"
 import type { ExpressionColumns as Output } from "./model"
 
-export type Input = {
-    symbols: Symbols,
-    slots: u32[]
-}
+export type Input = { symbols: Symbols, slots: u32[] }
 
 export default function (in: Input): Output {
     const spans: u64[] = []
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
         types,
         lhs: in.slots,
         rhs: types.map(type_id => zero).value,
-        spans: loop({
-            row: 0,
-            spans
-        }, {
+        spans: loop({ row: 0, spans }, {
             while: state => state.row < types.length,
             next: state => {
                 state.spans = state.spans

@@ -1,0 +1,177 @@
+import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import offset from "./offset"
+import source from "./source"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, PathKey } from "./model"
+
+export type OvSlot = { key: PathKey, bound: u64 }
+
+export type Overrides = { len: u8, items: FixedArray<OvSlot, 4> }
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    ov: Overrides,
+    cond_id: u32,
+    negated: bool
+}
+
+export type Output = Overrides
+
+export default function (in: Input): Output {
+    const { expressions, aliases, ov } = in
+
+    const entry = unwrapCondNot(
+        expressions,
+        aliases,
+        { id: in.cond_id, negated: in.negated }
+    )
+
+    const id = entry.id
+
+    if (expressions.kinds[id] != ExpressionKind.Binary) {
+        return ov
+    }
+
+    const op = decodeBinaryOperator(expressions.rhs[id])
+    const first: u64 = expressions.lhs[id]
+    const join_op = entry.negated ? BinaryOperator.LogicalOr : BinaryOperator.LogicalAnd
+    const joined = op == join_op
+    const count: u64 = joined ? 2 : 1
+
+    return loop({ pos: 0, ov }, {
+        while: s => s.pos < count,
+        next: s => {
+            const target = joined ? expressions.extra[first + s.pos] : id
+            const slot = extractSingle(
+                expressions,
+                aliases,
+                { id: target, negated: entry.negated }
+            )
+
+            if (slot.is_not_null) {
+                if (s.ov.len < s.ov.items.length) {
+                    s.ov.len += 1
+                }
+
+                s.ov.items[s.ov.len - 1] = slot
+            }
+
+            s.pos += 1
+        },
+        return: s => s.ov
+    })
+}
+
+function unwrapCondNot(
+    expressions: Expressions,
+    aliases: Alias[],
+    start: { id: u32, negated: bool }
+): { id: u32, negated: bool } {
+    return loop({ ...start, steps: 0 }, {
+        while: s => s.steps < 8,
+        next: s => {
+            const r = source({ expressions, aliases, id: s.id })
+
+            s.id = r.value
+
+            const is_unary = expressions.kinds[s.id] == ExpressionKind.Unary
+            const is_not_op =
+                decodeUnaryOperator(expressions.rhs[s.id]) == UnaryOperator.Not
+            const is_not = is_unary && is_not_op
+
+            if (is_not) {
+                s.id = expressions.lhs[s.id]
+                s.negated = !s.negated
+                s.steps += 1
+            } else {
+                s.steps = 8
+            }
+        },
+        return: s => ({ id: s.id, negated: s.negated })
+    })
+}
+
+function extractSingle(
+    expressions: Expressions,
+    aliases: Alias[],
+    target: { id: u32, negated: bool }
+): OvSlot? {
+    const entry = unwrapCondNot(expressions, aliases, target)
+    const id = entry.id
+
+    if (expressions.kinds[id] != ExpressionKind.Binary) {
+        return null
+    }
+
+    const op = decodeBinaryOperator(expressions.rhs[id])
+    const first: u64 = expressions.lhs[id]
+    const lhs = expressions.extra[first]
+    const rhs = expressions.extra[first + 1]
+
+    const direct = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
+    const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
+
+    if (!direct && !reverse) {
+        return null
+    }
+
+    const swap = reverse != entry.negated
+    const left = swap ? rhs : lhs
+    const right = swap ? lhs : rhs
+    const open = op == BinaryOperator.Less || op == BinaryOperator.Greater
+    const strict = open != entry.negated
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return null
+    }
+
+    const lower = source({ expressions, aliases, id: left })
+    const upper = source({ expressions, aliases, id: right })
+    const add = offset({ subtract: false, expressions, id: lower.value })
+
+    const idx = match {
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        _ => lower.key
+    }
+
+    const amount: u64 = add.is_not_null ? add.amount : 0
+    const strict_max = strict && amount == max_u64
+
+    if (!idx.valid || strict_max) {
+        return null
+    }
+
+    const limit = literal({ expressions, id: upper.value })
+
+    if (limit.is_null) {
+        return null
+    }
+
+    const bad_limit = (!strict && limit == max_u64) || amount > limit
+
+    if (bad_limit) {
+        return null
+    }
+
+    const bound: u64 = strict ? limit : limit + 1
+    const len = bound - amount
+
+    if (len.is_zero) {
+        return null
+    }
+
+    return { key: idx, bound: len - 1 }
+}

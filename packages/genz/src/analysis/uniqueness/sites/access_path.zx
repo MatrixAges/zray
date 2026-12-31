@@ -32,10 +32,7 @@ export default function (in: Input): Output {
     }
 }
 
-function isVoidAlignedSliceMutation(
-    expressions: Expressions,
-    parent: u32
-): bool {
+function isVoidAlignedSliceMutation(expressions: Expressions, parent: u32): bool {
     if (parent == max_u32) {
         return false
     }
@@ -43,8 +40,8 @@ function isVoidAlignedSliceMutation(
     const idx: u64 = parent
 
     if (
-        idx >= expressions.kinds.length ||
-            expressions.kinds[idx] != ExpressionKind.SystemOp
+        - idx >= expressions.kinds.length
+        - or expressions.kinds[idx] != ExpressionKind.SystemOp
     ) {
         return false
     }
@@ -58,11 +55,7 @@ function isVoidAlignedSliceMutation(
     return isAlignedSliceMutation(decodeSystemOpKind(expressions.extra[lhs]))
 }
 
-function matchesTargetPath(
-    expressions: Expressions,
-    consumer: u32,
-    target: u32
-): bool {
+function matchesTargetPath(expressions: Expressions, consumer: u32, target: u32): bool {
     if (sameAccessPath(expressions, consumer, target)) {
         return true
     }
@@ -91,10 +84,7 @@ function matchesTargetPath(
             return false
         }
 
-        return loop({
-            pos: 0,
-            found: false
-        }, {
+        return loop({ pos: 0, found: false }, {
             while: st => !st.found && st.pos < count,
             next: st => {
                 if (
@@ -135,10 +125,7 @@ function sameAccessPath(
             const li: u64 = st.left_cur
             const ri: u64 = st.right_cur
 
-            if (
-                li >= expressions.kinds.length ||
-                    ri >= expressions.kinds.length
-            ) {
+            if (li >= expressions.kinds.length || ri >= expressions.kinds.length) {
                 st.done = true
             } else if (expressions.kinds[li] == ExpressionKind.Scope) {
                 st.left_cur = expressions.extra[expressions.lhs[li]]
@@ -147,10 +134,9 @@ function sameAccessPath(
                 st.right_cur = expressions.extra[expressions.lhs[ri]]
                 st.steps += 1
             } else if (
-                expressions.kinds[li] == ExpressionKind.Index ||
-                    expressions.kinds[ri] == ExpressionKind.Index
+                - expressions.kinds[li] == ExpressionKind.Index
+                - or expressions.kinds[ri] == ExpressionKind.Index
             ) {
-                // Subscript paths cannot be proven equal from static AST paths alone.
                 st.done = true
             } else if (st.left_cur == st.right_cur) {
                 st.equal = true
@@ -159,16 +145,14 @@ function sameAccessPath(
                 const lk = expressions.kinds[li]
                 const rk = expressions.kinds[ri]
 
-                if (
-                    lk == ExpressionKind.Reference && rk == ExpressionKind.Reference
-                ) {
+                if (lk == ExpressionKind.Reference && rk == ExpressionKind.Reference) {
                     st.equal = expressions.lhs[li] == expressions.lhs[ri]
                     st.done = true
                 } else if (lk != rk) {
                     st.done = true
                 } else if (
-                    lk == ExpressionKind.Field ||
-                        lk == ExpressionKind.TupleField
+                    - lk == ExpressionKind.Field
+                    - or lk == ExpressionKind.TupleField
                 ) {
                     if (expressions.rhs[li] != expressions.rhs[ri]) {
                         st.done = true

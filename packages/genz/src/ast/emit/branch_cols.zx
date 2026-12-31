@@ -1,0 +1,38 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { StatementsKind } from "../../printer/model"
+
+import type { Columns as StatementColumns } from "../statements"
+import type { BranchSpec } from "./model"
+
+export default function branchCols(
+    mut stmts: StatementColumns,
+    base: u32,
+    spec: BranchSpec
+): bool {
+    const id = base + stmts.tags.length
+
+    if (id >= max_u32) {
+        return false
+    }
+
+    const offset = stmts.branch_condition.length
+
+    stmts.tags = stmts.tags.push(StatementsKind.Branch).value
+    stmts.offsets = stmts.offsets.push(integers.narrow(offset)).value
+
+    stmts.branch_condition = stmts.branch_condition.push(spec.condition).value
+    stmts.branch_yes_start = stmts.branch_yes_start.push(spec.yes_start).value
+    stmts.branch_yes_len = stmts.branch_yes_len.push(spec.yes_count).value
+    stmts.branch_no_start = stmts.branch_no_start.push(spec.no_start).value
+    stmts.branch_no_len = stmts.branch_no_len.push(spec.no_count).value
+
+    stmts.branch_capture = stmts.branch_capture.push(spec.capture).value
+    stmts.branch_capture_reference = stmts.branch_capture_reference.push(false).value
+
+    stmts.branch_error_capture =
+        stmts.branch_error_capture.push(spec.error_capture).value
+
+    return true
+}

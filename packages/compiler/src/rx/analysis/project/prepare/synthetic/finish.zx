@@ -1,4 +1,6 @@
-import { SyntheticKind } from "./prepare_model"
+import { RefProviderMode } from "^analysis/context"
+
+import { ProviderScope, SyntheticKind } from "./prepare_model"
 
 import type {
     FinishInput,
@@ -18,6 +20,12 @@ export default function (in: Input): Output {
 
     const empty_u8: u8[] = []
 
+    const provider_scope = match opened.scope_value.or_empty {
+        "enter" => ProviderScope.Enter,
+        "exit" => ProviderScope.Exit,
+        _ => ProviderScope.None
+    }
+
     if (plan.issue.is_not_null) {
         const issue = plan.issue
 
@@ -32,7 +40,8 @@ export default function (in: Input): Output {
             in_type: void_id,
             out_type: void_id,
             slice_identity: "",
-            slice_type: void_id
+            slice_type: void_id,
+            provider_scope: ProviderScope.None
         }
     }
 
@@ -105,7 +114,8 @@ export default function (in: Input): Output {
             reducer_idx: match {
                 target.is_not_null => target.reducer,
                 _ => null
-            }
+            },
+            provider_scope: ProviderScope.None
         }
     }
 
@@ -146,7 +156,62 @@ export default function (in: Input): Output {
             emit_event: match {
                 ev.is_not_null => ev.value,
                 _ => null
-            }
+            },
+            provider_scope: ProviderScope.None
+        }
+    }
+
+    if (plan.scope_exit.or_false) {
+        return {
+            fn_name: `__provider_exit_${call_index}`,
+            name_loc: opened.node_loc,
+            in_type: void_id,
+            out_type: void_id,
+            slice_identity: "",
+            slice_type: void_id,
+            provider_scope: ProviderScope.Exit,
+            provider_type: void_id
+        }
+    }
+
+    if (plan.ref_identity.is_not_null) {
+        const mode = plan.ref_mode ?? RefProviderMode.Init
+
+        const mode_num: u8 = match mode {
+            RefProviderMode.Value => 1,
+            RefProviderMode.Args => 2,
+            RefProviderMode.Init => 3
+        }
+
+        const ref_attr = opened.ref_attr
+
+        const in_type: u32 = match mode {
+            RefProviderMode.Init => void_id,
+            _ => plan.ref_arg_type ?? void_id
+        }
+
+        const out_type: u32 = plan.ref_value_type ?? void_id
+
+        return {
+            fn_name: `__provider_${call_index}`,
+            name_loc: match {
+                ref_attr.is_not_null => ref_attr.value_loc,
+                _ => opened.node_loc
+            },
+            arg: refArg(mode, opened),
+            in_type,
+            out_type,
+            slice_identity: "",
+            slice_type: void_id,
+            provider_scope,
+            provider_ref: plan.ref_identity,
+            provider_ref_name: plan.ref_name,
+            provider_ref_mode: mode_num,
+            provider_ref_owned: plan.ref_owned,
+            provider_ref_sync: plan.ref_sync,
+            provider_ref_def: plan.ref_def,
+            provider_ref_local_idx: plan.ref_local_idx,
+            provider_ref_dispose_fn: plan.ref_dispose_fn
         }
     }
 
@@ -184,16 +249,30 @@ export default function (in: Input): Output {
             },
             slice_identity: "",
             slice_type: void_id,
+            provider_scope,
             provider_context: plan.context,
             provider_type: plan.payload
         }
     }
 
     const cap = opened.capability
+    const args = opened.args
 
     const name_attr = match {
         cap.is_not_null => cap,
         _ => opened.state
+    }
+
+    const cap_arg: SyntheticArg? = match {
+        cap.is_not_null && args.is_not_null => {
+            value: args.value,
+            quote: false,
+            raw_attr: args.raw_attr,
+            value_loc: args.value_loc,
+            attach_input: false,
+            check_getters: true
+        },
+        _ => null
     }
 
     return {
@@ -202,10 +281,12 @@ export default function (in: Input): Output {
             name_attr.is_not_null => name_attr.value_loc,
             _ => opened.node_loc
         },
+        arg: cap_arg,
         in_type: void_id,
         out_type: void_id,
         slice_identity: "",
         slice_type: void_id,
+        provider_scope,
         provider_capability: match {
             cap.is_not_null => cap.value,
             _ => null
@@ -213,6 +294,27 @@ export default function (in: Input): Output {
         provider_type: void_id,
         provider_with_source: plan.source,
         provider_state_root: plan.root
+    }
+}
+
+function refArg(mode: RefProviderMode, opened: OpenedSynthetic): SyntheticArg? {
+    const attr: OpenedAttr? = match mode {
+        RefProviderMode.Value => opened.value,
+        RefProviderMode.Args => opened.args,
+        RefProviderMode.Init => null
+    }
+
+    if (attr.is_null) {
+        return null
+    }
+
+    return {
+        value: attr.value,
+        quote: false,
+        raw_attr: attr.raw_attr,
+        value_loc: attr.value_loc,
+        attach_input: true,
+        check_getters: true
     }
 }
 
@@ -227,9 +329,11 @@ function issueLocation(opened: OpenedSynthetic, attr_name: string): u8[] {
         "payload" => opened.payload,
         "event" => opened.event,
         "value" => opened.value,
+        "ref" => opened.ref_attr,
         "context" => opened.context,
         "capability" => opened.capability,
         "with" => opened.with_attr,
+        "args" => opened.args,
         "state" => opened.state,
         _ => null
     }

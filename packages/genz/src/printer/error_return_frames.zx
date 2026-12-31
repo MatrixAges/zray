@@ -4,9 +4,9 @@ import type { Frame } from "./model"
 
 export type Input = {
     frame: Frame,
-    expr_id: u32,
-    tag_num: u64,
-    terminated: bool
+    stack: Frame[],
+    direct: bool,
+    mode: u8
 }
 
 export type Output = Frame[]
@@ -17,130 +17,64 @@ export default function (in: Input): Output {
         action: Action.Text,
         token: Token.Empty,
         bytes: ByteSource.None,
-        id: in.expr_id,
+        flags: 0,
         count: 0,
-        index: 0,
-        number: in.tag_num
+        index: 0
     }
 
-    const tag: Frame = {
-        ...f,
-        action: Action.Integer
+    if (in.direct) {
+        return in.stack.push({ ...in.frame, action: Action.Expression }).value.push({
+            ...f,
+            token: Token.Space
+        }).value.push({ ...f, token: Token.Return }).value
     }
 
-    const expr: Frame = {
-        ...f,
-        action: Action.Expression
+    if (in.mode.is_not_zero) {
+        const open = in.mode == 2 ? Token.ZxAbiErrOpen : Token.ZxErrOpen
+
+        return in.stack.concat([
+            { ...f, token: Token.Close },
+            { ...f, action: Action.Expression },
+            { ...f, token: open },
+            { ...f, token: Token.Space },
+            { ...f, token: Token.Return }
+        ]).value
     }
 
-    const label: Frame = {
-        ...f,
-        token: Token.ErrorReturnBlock
-    }
-
-    const variable: Frame = {
-        ...f,
-        token: Token.ErrorReturnVar
-    }
-
-    const end: Frame = {
-        ...f,
-        token: Token.StatementEnd
-    }
+    const tag: Frame = { ...f, action: Action.Integer }
+    const expr: Frame = { ...f, action: Action.Expression }
+    const label: Frame = { ...f, token: Token.ErrorReturnBlock }
+    const variable: Frame = { ...f, token: Token.ErrorReturnVar }
+    const end: Frame = { ...f, token: Token.Semicolon }
 
     const frames: Frame[] = [
-        {
-            ...f,
-            token: Token.Return
-        },
-        {
-            ...f,
-            token: Token.Space
-        },
+        { ...f, token: Token.Return },
+        { ...f, token: Token.Space },
         label,
         tag,
-        {
-            ...f,
-            token: Token.Colon
-        },
-        {
-            ...f,
-            token: Token.BraceOpen
-        },
-        {
-            ...f,
-            token: Token.Space
-        },
-        {
-            ...f,
-            token: Token.VarPrefix
-        },
+        { ...f, token: Token.Colon },
+        { ...f, token: Token.BraceOpen },
+        { ...f, token: Token.Space },
+        { ...f, token: Token.VarPrefix },
         variable,
         tag,
-        {
-            ...f,
-            token: Token.Colon
-        },
-        {
-            ...f,
-            token: Token.Builtin
-        },
-        {
-            ...f,
-            token: Token.TypeOf
-        },
-        {
-            ...f,
-            token: Token.Open
-        },
-        expr,
-        {
-            ...f,
-            token: Token.Close
-        },
-        {
-            ...f,
-            token: Token.Assignment
-        },
+        { ...f, token: Token.Assignment },
         expr,
         end,
-        {
-            ...f,
-            token: Token.Discard
-        },
-        {
-            ...f,
-            token: Token.AddressOpen
-        },
+        { ...f, token: Token.Discard },
+        { ...f, token: Token.AddressOpen },
         variable,
         tag,
-        {
-            ...f,
-            token: Token.Close
-        },
         end,
-        {
-            ...f,
-            token: Token.BreakLabel
-        },
+        { ...f, token: Token.BreakLabel },
         label,
         tag,
-        {
-            ...f,
-            token: Token.Space
-        },
+        { ...f, token: Token.Space },
         variable,
         tag,
         end,
-        {
-            ...f,
-            token: Token.BraceClose
-        }
+        { ...f, token: Token.BraceClose }
     ]
 
-    if (in.terminated) {
-        return frames.push(end).value
-    }
-
-    return frames
+    return in.stack.concat(frames.reverse().value).value
 }

@@ -25,21 +25,12 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Scope) {
-        return batch({
-            first: push({
-                action: Action.Scope,
-                first: in.id,
-                second: 0
-            })
-        })
+        return batch({ first: push({ action: Action.Scope, first: in.id, second: 0 }) })
     }
 
     if (kind == ExpressionKind.Iteration) {
         return batch({
-            first: push({
-                action: Action.Iteration,
-                first: in.id
-            }),
+            first: push({ action: Action.Iteration, first: in.id }),
             second: push({
                 action: Action.Operand,
                 first: in.id,
@@ -78,10 +69,7 @@ export default function (in: Input): Output {
         }
 
         return batch({
-            first: push({
-                action: Action.Transform,
-                first: in.id
-            }),
+            first: push({ action: Action.Transform, first: in.id }),
             second: prepared,
             third: push({
                 action: Action.Operand,
@@ -94,10 +82,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Conditional) {
         return batch({
-            first: push({
-                action: Action.Conditional,
-                first: in.id
-            }),
+            first: push({ action: Action.Conditional, first: in.id }),
             second: push({
                 action: Action.Operand,
                 first: in.id,
@@ -134,10 +119,7 @@ export default function (in: Input): Output {
         }
 
         return batch({
-            first: push({
-                action: Action.Match,
-                first: in.id
-            }),
+            first: push({ action: Action.Match, first: in.id }),
             second: conditions,
             third: subject_frame
         })
@@ -145,10 +127,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.UnionMatch) {
         return batch({
-            first: push({
-                action: Action.UnionMatch,
-                first: in.id
-            }),
+            first: push({ action: Action.UnionMatch, first: in.id }),
             second: push({
                 action: Action.Operand,
                 first: in.id,

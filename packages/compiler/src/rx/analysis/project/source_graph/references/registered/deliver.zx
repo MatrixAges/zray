@@ -30,27 +30,16 @@ export default function (in: Input): Output {
     })
 
     if (edge.store_error) {
-        return send({
-            kind: Kind.MissingStore,
-            site,
-            value: store_owner
-        })
+        return send({ kind: Kind.MissingStore, site, value: store_owner })
     }
 
     if (!edge.ok) {
-        return send({
-            kind: Kind.Diagnostic,
-            site,
-            value: edge.message
-        })
+        return send({ kind: Kind.Diagnostic, site, value: edge.message })
     }
 
     return send({
         kind: Kind.RegisteredSource,
-        site: {
-            ...site,
-            role: store_owner.is_null ? site.role : role_store
-        },
+        site: { ...site, role: store_owner.is_null ? site.role : role_store },
         target: edge.target,
         named: edge.named
     })

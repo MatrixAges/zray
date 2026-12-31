@@ -1,6 +1,6 @@
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { Target } from "../../aggregate/binding"
+import type { EmitState } from "@lower_state/emit"
 import type {
     Exchange,
     Progress,
@@ -12,16 +12,12 @@ import type { Input as Publication } from "./publication"
 
 export { Mode } from "./model"
 
-export type Input = Target &
-    Literal.Pick(
-        "mode",
-        "types",
-        "type_id",
-        "field_indices"
-    ) & {
-        operands: u32[],
-        fields?: u32[]
-    }
+export type Input = Literal.Pick(
+    "mode",
+    "types",
+    "type_id",
+    "field_indices"
+) & { operands: u32[], fields?: u32[] }
 
 export type Columns = Expressions.Pick(
     "kinds",
@@ -31,53 +27,42 @@ export type Columns = Expressions.Pick(
     "extra"
 )
 
-export type Source = Target & {
-    types: Table,
-    expressions: Columns,
-    id: u32
-}
+export type Source = { types: Table, expressions: Columns, id: u32 }
 
-export type Prepared = {
-    literal: Input,
-    layout?: u32,
-    element: u32
-}
+export type Prepared = { literal: Input, layout?: u32, element: u32 }
+
+export type FieldWork = { evaluated: Result, cursor: Fields, child: u32 }
+
+export type FieldReceipt = { work: FieldWork, value: u32 }
 
 export type Request = {
+    emit: EmitState,
     source: Source,
     prepare?: Prepared,
     operands?: Progress,
     receipt?: FieldReceipt,
-    publication?: Publication.Omit("reads"),
+    publication?: Publication.Omit("emit", "reads"),
     reads?: u64[]
 }
 
 export type Output = {
+    emit: EmitState,
     root?: u32,
     prepare?: Prepared,
     operands?: Exchange,
     work?: FieldWork,
-    publication?: Publication.Omit("reads")
+    publication?: Publication.Omit("emit", "reads")
 }
 
 export type Finish = {
+    emit: EmitState,
     prepared: Prepared,
     evaluated: Result,
     field_values: u32[]
 }
 
-export type FieldWork = {
-    evaluated: Result,
-    cursor: Fields,
-    child: u32
-}
-
-export type FieldReceipt = {
-    work: FieldWork,
-    value: u32
-}
-
 export type FieldProgress = {
+    emit: EmitState,
     prepared: Prepared,
     evaluated: Result,
     cursor: Fields,

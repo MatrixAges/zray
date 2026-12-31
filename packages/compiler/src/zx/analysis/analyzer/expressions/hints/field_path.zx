@@ -2,7 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import { lookup } from "../../bindings"
 import { name as readName } from "../../source"
@@ -12,11 +12,7 @@ import pipelineSymbol from "./symbol"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64,
-    value: u64
-}
+export type Input = { context: Context, node: u64, value: u64 }
 
 export type Output = bool
 
@@ -97,11 +93,7 @@ export default function (in: Input): Output {
     const local = in.context.state.local
     const source = in.context.source
 
-    const binding = injected({
-        local,
-        source,
-        node: path.node
-    })
+    const binding = injected({ local, source, node: path.node })
 
     const symbol = match {
         in.context.pipeline.is_not_null => pipelineSymbol({
@@ -124,7 +116,8 @@ export default function (in: Input): Output {
         }
     }
 
-    return symbol.is_not_null &&
-        symbol ==
-        expressions.lhs[path.value]
+    return (
+        - symbol.is_not_null
+        - and symbol == expressions.lhs[path.value]
+    )
 }

@@ -7,8 +7,8 @@ import {
     method as invoke,
     primitive
 } from "@/ast/context"
-import { assignment, binding } from "@/ast/statements/builder"
-import { ExpressionsPrimitive as P } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive as P } from "@/printer/model"
+import { assignment, binding } from "@ast/statements/builder"
 
 import type { State } from "./model"
 
@@ -43,11 +43,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const dirty_lit = array({
-        state: zero.state,
-        element: bool_t.id,
-        values: pairs.b
-    })
+    const dirty_lit = array({ state: zero.state, element: bool_t.id, values: pairs.b })
 
     const slot_added_lit = array({
         state: dirty_lit.state,
@@ -66,6 +62,7 @@ export default function (in: Input): Output {
     const pr_d = dereference({ state: nr_d.state, value: in.prev_id })
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: s.statements,
         name: "next_root",
         type_expr: null,
@@ -91,9 +88,5 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    return {
-        ...s,
-        context: pr_d.state,
-        statements: s3
-    }
+    return { ...s, context: pr_d.state, statements: s3 }
 }

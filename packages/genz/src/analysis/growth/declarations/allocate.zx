@@ -12,9 +12,9 @@ import {
     method,
     path,
     slice
-} from "@/ast/context"
-import { binding, branch, evaluate, guard, open, result } from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
 } from "@/printer/model"
@@ -23,168 +23,110 @@ import { len_field } from "../../types/state"
 import complete from "./complete"
 import { minimum_capacity } from "./const"
 import { Method } from "./model"
+import { binding, branch, evaluate, guard, open, result } from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { Context } from "@/ast/emit"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const { symbols } = in
-
-    const required_expr = builtin({
-        state: in.context,
-        name: F.Max,
-        arguments: [
-            symbols.count,
-            symbols.minimum
-        ]
-    })
+export default function allocate(mut s: GrowthState, syms: Symbols, growing: bool): void {
+    const required_expr = match {
+        growing => builtin(s.context, F.Max, [syms.count, syms.minimum]),
+        _ => syms.count
+    }
 
     const required_name = "required"
 
-    const required_binding = binding({
-        state: in.statements,
+    binding(s, {
+        synthetic: constant_temp,
         name: required_name,
-        value: required_expr.id,
+        value: required_expr,
         mutable: false
     })
 
-    const required = identifier({
-        state: required_expr.state,
-        name: required_name
-    })
+    const required = identifier(s.context, required_name)
 
-    const empty = binary({
-        state: required.state,
-        operator: B.Equal,
-        left: required.id,
-        right: symbols.zero
-    })
+    const empty = binary(
+        s.context,
+        B.Equal,
+        required,
+        syms.zero
+    )
 
-    const empty_obj = emptyObject(empty.state)
+    const empty_obj = emptyObject(s.context)
 
-    const empty_slice = address({
-        state: empty_obj.state,
-        value: empty_obj.id
-    })
+    const empty_slice = address(s.context, empty_obj)
 
-    const nonempty = guard({
-        state: required_binding,
-        condition: empty.id,
-        value: empty_slice.id
-    })
+    guard(s, empty, empty_slice)
 
-    const minimum = integer({
-        state: empty_slice.state,
-        value: minimum_capacity
-    })
+    const capacity = match {
+        growing => growthCapacity(s.context, required, syms.exact),
+        _ => required
+    }
 
-    const grown = builtin({
-        state: minimum.state,
-        name: F.Max,
-        arguments: [
-            required.id,
-            minimum.id
-        ]
-    })
+    const unchecked = method(
+        s.context,
+        syms.allocator,
+        ["alloc"],
+        [syms.element, capacity]
+    )
 
-    const capacity = conditional({
-        state: grown.state,
-        condition: symbols.exact,
-        yes: required.id,
-        no: grown.id
-    })
-
-    const allocation = checked(method({
-        state: capacity.state,
-        target: symbols.allocator,
-        path: ["alloc"],
-        arguments: [
-            symbols.element,
-            capacity.id
-        ]
-    }))
+    const allocation = checked(s.context, unchecked)
 
     const name = "buffer"
 
-    const allocated = binding({
-        state: nonempty,
+    binding(s, {
+        synthetic: constant_temp,
         name,
-        value: allocation.id,
+        value: allocation,
         mutable: false
     })
 
-    const buffer = identifier({
-        state: allocation.state,
-        name
-    })
+    const buffer = identifier(s.context, name)
 
-    const length = field({
-        state: buffer.state,
-        target: symbols.items,
-        name: len_field.bytes
-    })
+    const length = field(s.context, syms.items, len_field.bytes)
 
-    const prefix = slice({
-        state: length.state,
-        target: buffer.id,
-        end: length.id
-    })
+    const prefix = slice(s.context, { target: buffer, end: length })
 
-    const mem_copy = path({
-        state: prefix.state,
-        path: [
-            "mem",
-            "copy"
-        ]
-    })
+    const args: u32[] = [prefix, syms.items]
 
-    const copy = call({
-        state: mem_copy.state,
-        callee: mem_copy.id,
-        arguments: [
-            prefix.id,
-            symbols.items
-        ],
-        fallible: false
-    })
+    const copy = match {
+        growing => copyPrefix(s.context, args),
+        _ => builtin(s.context, F.Memcpy, args)
+    }
 
-    const live = binary({
-        state: copy.state,
-        operator: B.NotEqual,
-        left: length.id,
-        right: symbols.zero
-    })
+    const live = binary(
+        s.context,
+        B.NotEqual,
+        length,
+        syms.zero
+    )
 
-    const copying = open(allocated)
+    const copying = open(s)
 
-    const copied = evaluate({
-        state: copying.state,
-        value: copy.id,
-        discard: false
-    })
+    evaluate(s, copy, false)
+    branch(s, copying, { condition: live })
 
-    const copied_prefix = branch({
-        scope: {
-            ...copying,
-            state: copied
-        },
-        condition: live.id
-    })
+    const items = slice(s.context, { target: buffer, end: syms.count })
 
-    const items = slice({
-        state: live.state,
-        target: buffer.id,
-        end: symbols.count
-    })
+    result(s, items)
+    complete(s, syms, growing ? Method.Allocate : Method.Reserve)
+}
 
-    return complete({
-        state: {
-            ...in,
-            context: items.state,
-            statements: result({
-                state: copied_prefix,
-                value: items.id
-            })
-        },
-        method: Method.Allocate
-    })
+function growthCapacity(mut ctx: Context, required: u32, exact: u32): u32 {
+    const minimum = integer(ctx, minimum_capacity)
+
+    const grown = builtin(ctx, F.Max, [required, minimum])
+
+    return conditional(ctx, { condition: exact, yes: required, no: grown })
+}
+
+function copyPrefix(mut ctx: Context, args: u32[]): u32 {
+    const mem_copy = path(ctx, ["mem", "copy"])
+
+    return call(
+        ctx,
+        mem_copy,
+        args,
+        false
+    )
 }

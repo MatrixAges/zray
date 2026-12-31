@@ -10,15 +10,9 @@ export type Columns = {
     selection_sources: u32[]
 }
 
-export type Normalize = {
-    columns: Columns,
-    parents: u32[],
-    readiness_keys: u32?[]
-}
+export type Normalize = { columns: Columns, parents: u32[], readiness_keys: u32?[] }
 
-export type SnapshotInput = Normalize & {
-    kinds: Kind[]
-}
+export type SnapshotInput = Normalize & { kinds: Kind[] }
 
 export type Normalized = {
     construction_count: u64,
@@ -29,7 +23,4 @@ export type Normalized = {
     sources: u64[]
 }
 
-export type Snapshot = Normalized.Omit("sources") & {
-    offsets: u64[],
-    dependents: u64[]
-}
+export type Snapshot = Normalized.Omit("sources") & { offsets: u64[], dependents: u64[] }

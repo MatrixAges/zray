@@ -31,3 +31,58 @@ export type BlockTailOutput = {
     out: u8[],
     cap: u64
 }
+
+export type FusedTables = { totals: u8[], steps: u64[] }
+
+export type FusedSpec = {
+    totals: u8[],
+    steps: u64[],
+    main_bits: u64,
+    back_bits: u64
+}
+
+export type Code = {
+    used: u32[],
+    first: u16[],
+    sorted: u16[],
+    words: u16[],
+    max_len: u8
+}
+
+export type ShortDist = {
+    first: u8[],
+    rev: u16[],
+    ex: u8[],
+    mask: u16[],
+    base: u16[],
+    count: u64
+}
+
+export type LitState = {
+    min_lit: u64,
+    sl_n: u64,
+    sm_n: u64,
+    sl_first: u16[],
+    sl_rev: u16[],
+    sl_b: u8[],
+    sm_rev: u16[],
+    sm_lw: u8[],
+    sm_lex: u8[],
+    sm_lbase: u8[]
+}
+
+export type DynScratch = {
+    totals: u8[],
+    steps: u64[],
+    lens: u8[],
+    lit_code: Code,
+    dist_code: Code,
+    pre_lens: u8[],
+    cl_counts: u32[],
+    cl_next: u32[],
+    cl_tbl: u16[],
+    counts: u32[],
+    offsets: u32[],
+    sd: ShortDist,
+    lit: LitState
+}

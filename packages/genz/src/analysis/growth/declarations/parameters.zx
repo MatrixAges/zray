@@ -1,10 +1,10 @@
 import integers from "std:integer"
 
-import { append as makeAppend } from "@/ast/fields"
-
+import appendField from "./append_field"
 import {
     t_name,
     allocator_name,
+    item_name,
     items_name,
     list_name,
     ptr_name,
@@ -22,193 +22,154 @@ import {
     dst_name,
     idx_name,
     out_name,
-    src_name
+    src_name,
+    value_name
 } from "./const"
 import { Method } from "./model"
 import parameterType from "./parameter_type"
 import makeResultType from "./result_type"
 
-import type { State } from "./model"
+import type { Signature } from "./append_function"
+import type { GrowthState, Symbols } from "./model"
 
-export type Input = {
-    state: State,
+export default function parameters(
+    mut s: GrowthState,
+    syms: Symbols,
     method: Method
-}
+): Signature {
+    const start = integers.narrow(s.fields.name.length)
+    const first = s.source.bases.field_base + start
 
-export type Output = {
-    state: State,
-    first: u32,
-    count: u32,
-    return_type: u32
-}
-
-export default function (in: Input): Output {
-    const source = in.state
-
-    const names = match in.method {
-        Method.SliceType => [t_name],
-        Method.Reserve => [
-            t_name,
-            allocator_name,
-            items_name,
-            count_name,
-            "_"
-        ],
-        Method.ReserveExclusive => [
-            t_name,
-            allocator_name,
-            list_name,
-            count_name,
-            frontier_name,
-            minimum_name
-        ],
-        Method.ReserveExclusiveRaw => [
-            allocator_name,
-            ptr_name,
-            len_name,
-            cap_name,
-            count_name,
-            minimum_name,
-            elem_size_name,
-            elem_align_name
-        ],
-        Method.Duplicate => [
-            t_name,
-            allocator_name,
-            items_name
-        ],
-        Method.Allocate => [
-            t_name,
-            allocator_name,
-            items_name,
-            count_name,
-            exact_name,
-            minimum_name
-        ],
-        Method.ConvertFields => [
-            dst_name,
-            idx_name,
-            out_name,
-            src_name
-        ],
-        Method.ConvertValue => [
-            dst_name,
-            src_name
-        ],
-        Method.Convert => [
-            dst_name,
-            src_name
-        ],
-        Method.IsPlainFields => [
-            t_name,
-            idx_name
-        ],
-        Method.IsPlainData => [t_name],
-        Method.CopySlice => [
-            t_name,
-            allocator_name,
-            src_name,
-            writable_name
-        ],
-        Method.CopySliceShallow => [
-            t_name,
-            allocator_name,
-            src_name,
-            writable_name
-        ],
-        Method.CopyFields => [
-            dst_name,
-            idx_name,
-            allocator_name,
-            out_name,
-            src_name,
-            writable_name
-        ],
-        Method.CopyUnion => [
-            dst_name,
-            idx_name,
-            allocator_name,
-            src_name,
-            writable_name
-        ],
-        Method.CopyMap => [
-            dst_name,
-            allocator_name,
-            src_name,
-            writable_name
-        ],
-        Method.Copy => [
-            dst_name,
-            allocator_name,
-            src_name,
-            writable_name
-        ],
-        Method.CopyShallow => [
-            dst_name,
-            allocator_name,
-            src_name,
-            writable_name
-        ],
-        _ => [
-            allocator_name,
-            target_name,
-            path_name,
-            exact_name,
-            writable_name
-        ]
+    const signature = match method {
+        Method.Convert => Method.ConvertValue,
+        Method.IsPlainData => Method.SliceType,
+        Method.DropUnion => Method.DropFields,
+        Method.CopySliceShallow => Method.CopySlice,
+        Method.Copy => Method.CopyMap,
+        Method.CopyShallow => Method.CopyMap,
+        _ => method
     }
 
-    const state = loop({
-        state: source,
-        index: 0
-    }, {
-        while: current => current.index < names.length,
-        next: current => {
-            const name = names[current.index]
-            const value = parameterType({
-                state: current.state,
-                name
-            })
+    switch (signature) {
+        case Method.SliceType:
+            parameter(s, syms, t_name)
+        case Method.RecordCopy:
+            parameter(s, syms, "tag")
+            parameter(s, syms, "ret_addr")
+        case Method.Reserve:
+            parameter(s, syms, t_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, items_name)
+            parameter(s, syms, count_name)
+            parameter(s, syms, "_")
+        case Method.ReserveExclusive:
+            parameter(s, syms, t_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, list_name)
+            parameter(s, syms, count_name)
+            parameter(s, syms, frontier_name)
+            parameter(s, syms, minimum_name)
+        case Method.PushExclusive:
+            parameter(s, syms, t_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, list_name)
+            parameter(s, syms, item_name)
+            parameter(s, syms, frontier_name)
+        case Method.ReserveExclusiveRaw:
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, ptr_name)
+            parameter(s, syms, len_name)
+            parameter(s, syms, cap_name)
+            parameter(s, syms, count_name)
+            parameter(s, syms, minimum_name)
+            parameter(s, syms, elem_size_name)
+            parameter(s, syms, elem_align_name)
+        case Method.Duplicate:
+            parameter(s, syms, t_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, items_name)
+        case Method.Allocate:
+            parameter(s, syms, t_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, items_name)
+            parameter(s, syms, count_name)
+            parameter(s, syms, exact_name)
+            parameter(s, syms, minimum_name)
+        case Method.ConvertFields:
+            parameter(s, syms, dst_name)
+            parameter(s, syms, idx_name)
+            parameter(s, syms, out_name)
+            parameter(s, syms, src_name)
+        case Method.ConvertValue:
+            parameter(s, syms, dst_name)
+            parameter(s, syms, src_name)
+        case Method.IsPlainFields:
+            parameter(s, syms, t_name)
+            parameter(s, syms, idx_name)
+        case Method.DropFields:
+            parameter(s, syms, t_name)
+            parameter(s, syms, idx_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, value_name)
+        case Method.Drop:
+            parameter(s, syms, t_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, value_name)
+        case Method.CopySlice:
+            parameter(s, syms, t_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, src_name)
+            parameter(s, syms, writable_name)
+        case Method.CopyFields:
+            parameter(s, syms, dst_name)
+            parameter(s, syms, idx_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, out_name)
+            parameter(s, syms, src_name)
+            parameter(s, syms, writable_name)
+        case Method.CopyUnion:
+            parameter(s, syms, dst_name)
+            parameter(s, syms, idx_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, src_name)
+            parameter(s, syms, writable_name)
+        case Method.CopyMap:
+            parameter(s, syms, dst_name)
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, src_name)
+            parameter(s, syms, writable_name)
+        case Method.CopyStats:
+            const stats_type = makeResultType(s, syms, method)
 
-            const is_comptime = match name {
-                t_name => true,
-                dst_name => true,
-                idx_name => true,
-                frontier_name => true,
-                "_" => true,
-                exact_name => true,
-                writable_name => true,
-                path_name => true,
-                _ => false
-            }
-
-            const fields = makeAppend({
-                table: current.state.fields,
-                name: name.bytes,
-                value: value.id,
-                comptime_parameter: is_comptime
-            })
-
-            current.state = {
-                ...value.state,
-                fields
-            }
-            current.index += 1
-        },
-        return: current => current.state
-    })
-
-    const result = makeResultType({
-        state,
-        method: in.method
-    })
-
-    return {
-        state: result.state,
-        first:
-            source.context.source.field_base +
-            integers.narrow(source.fields.name.length),
-        count: integers.narrow(names.length),
-        return_type: result.id
+            return { first, count: 0, return_type: stats_type }
+        default:
+            parameter(s, syms, allocator_name)
+            parameter(s, syms, target_name)
+            parameter(s, syms, path_name)
+            parameter(s, syms, exact_name)
+            parameter(s, syms, writable_name)
     }
+
+    const count = integers.narrow(s.fields.name.length) - start
+    const return_type = makeResultType(s, syms, method)
+
+    return { first, count, return_type }
+}
+
+function parameter(mut s: GrowthState, syms: Symbols, name: string): void {
+    const value = parameterType(s, syms, name)
+
+    const comptime_parameter = match name {
+        t_name => true,
+        dst_name => true,
+        idx_name => true,
+        frontier_name => true,
+        "_" => true,
+        exact_name => true,
+        writable_name => true,
+        path_name => true,
+        _ => false
+    }
+
+    appendField(s, { name, value, comptime_parameter })
 }

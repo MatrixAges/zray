@@ -1,0 +1,28 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { GrowthState } from "./model"
+
+export default function containerType(
+    mut s: GrowthState,
+    first: u32,
+    count: u32,
+    declarations: u32
+): u32 {
+    const offset = s.extra.container_type_fields_start.length
+    const id = exprHeader(s.context, ExpressionsKind.ContainerType, offset)
+
+    s.extra.container_type_fields_start =
+        s.extra.container_type_fields_start.push(first).value
+
+    s.extra.container_type_fields_len =
+        s.extra.container_type_fields_len.push(count).value
+
+    s.extra.container_type_declarations_start =
+        s.extra.container_type_declarations_start.push(s.source.declaration_base).value
+
+    s.extra.container_type_declarations_len =
+        s.extra.container_type_declarations_len.push(declarations).value
+
+    return id.or_zero
+}

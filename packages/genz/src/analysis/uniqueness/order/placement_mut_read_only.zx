@@ -1,0 +1,322 @@
+import { isAlignedSliceMutation, mutatesFirstArg } from "core/expression_table"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
+import { mut_multi_param_bit } from "core/function_table/const"
+import { kind_tuple } from "core/type_table/const"
+
+import analyzeParamTaint from "./placement/param_taint"
+import { taint_buf, valueFree } from "./placement/param_taint"
+import storageFree from "./placement_storage_free"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Source } from "./placement_model"
+
+export type Input = { source: Source, callee: u64, pass_through?: bool }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, callee } = in
+
+    const pass_through = in.pass_through.or_false
+
+    if (!isInternalPureFn(source, callee)) {
+        return false
+    }
+
+    if (!pass_through) {
+        if (callee >= source.functions.output_types.length) {
+            return false
+        }
+
+        if (!storageFree([
+            source.types,
+            source.functions.output_types[callee]
+        ])) {
+            return false
+        }
+    }
+
+    if (callee >= source.functions.mut_masks.length) {
+        return false
+    }
+
+    const mut_mask: u64 = source.functions.mut_masks[callee]
+
+    if (mut_mask < mut_multi_param_bit) {
+        return false
+    }
+
+    if (!pass_through && allNonMutParamsValueFree(source, callee, mut_mask)) {
+        return true
+    }
+
+    const queue_init: { fn_id: u64, depth: u8 }[] = [{ fn_id: callee, depth: 0 }]
+    const visited_init: u64[] = [callee]
+
+    return loop({
+        queue: queue_init,
+        visited: visited_init,
+        cursor: 0,
+        safe: true
+    }, {
+        while: s => s.safe && s.cursor < s.queue.length,
+        next: s => {
+            const entry = s.queue[s.cursor]
+
+            s.cursor += 1
+
+            const skip_mut_mask: u64 = match {
+                entry.fn_id < source.functions.mut_masks.length =>
+                    source.functions.mut_masks[entry.fn_id],
+                _ => 0
+            }
+
+            const expr_taint = analyzeParamTaint({
+                source,
+                fn_id: entry.fn_id,
+                skip_mut_mask
+            })
+
+            if (expr_taint.is_null) {
+                s.safe = false
+            } else {
+                const scan = scanFnExprs({
+                    source,
+                    exprs: source.functions.expressions[entry.fn_id],
+                    expr_taint,
+                    depth: entry.depth,
+                    allow_buf_update: pass_through,
+                    queue: s.queue,
+                    visited: s.visited
+                })
+
+                s.safe = scan.safe
+                s.queue = scan.queue
+                s.visited = scan.visited
+            }
+        },
+        return: s => s.safe
+    })
+}
+
+function allNonMutParamsValueFree(source: Source, callee: u64, mut_mask: u64): bool {
+    if (callee >= source.functions.input_types.length) {
+        return false
+    }
+
+    const in_ty: u64 = source.functions.input_types[callee]
+
+    const { types } = source
+
+    if (in_ty >= types.kinds.length || types.kinds[in_ty] != kind_tuple) {
+        return false
+    }
+
+    const first: u64 = types.first[in_ty]
+    const count: u64 = types.second[in_ty]
+
+    if (first > types.children.length || count > types.children.length - first) {
+        return false
+    }
+
+    return loop({ i: 0, all_free: true }, {
+        while: s => s.all_free && s.i < count,
+        next: s => {
+            const is_non_mut = s.i >= 31 || ((mut_mask >> s.i) & 1).is_zero
+            const param_id = types.children[first + s.i]
+
+            if (is_non_mut && !valueFree({ types, id: param_id })) {
+                s.all_free = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.all_free
+    })
+}
+
+function isInternalPureFn(source: Source, fn_id: u64): bool {
+    const not_ext = fn_id < source.externals.length && source.externals[fn_id].is_null
+    const in_flags = fn_id < source.pure.length && fn_id < source.local.length
+    const pure_or_local = in_flags && (source.pure[fn_id] || source.local[fn_id])
+    const has_body = fn_id < source.functions.expressions.length
+
+    return (
+        - not_ext
+        - and pure_or_local
+        - and has_body
+    )
+}
+
+function scanFnExprs(arg: {
+    source: Source,
+    exprs: Expressions,
+    expr_taint: u8[],
+    depth: u8,
+    allow_buf_update: bool,
+    queue: { fn_id: u64, depth: u8 }[],
+    visited: u64[]
+}): { safe: bool, queue: { fn_id: u64, depth: u8 }[], visited: u64[] } {
+    const { source, exprs, expr_taint } = arg
+
+    const max_bfs_depth: u8 = 4
+    const max_visited_fns: u64 = 16
+
+    return loop({
+        row: 0,
+        safe: true,
+        queue: arg.queue,
+        visited: arg.visited
+    }, {
+        while: sc => sc.safe && sc.row < exprs.kinds.length,
+        next: sc => {
+            const kind = exprs.kinds[sc.row]
+            const lhs: u64 = exprs.lhs[sc.row]
+            const rhs: u64 = exprs.rhs[sc.row]
+
+            const blocked_kind = match kind {
+                ExpressionKind.StoreGet => true,
+                ExpressionKind.Task => true,
+                ExpressionKind.AwaitTask => true,
+                ExpressionKind.CancelTask => true,
+                ExpressionKind.Parallel => true,
+                _ => false
+            }
+
+            if (blocked_kind) {
+                sc.safe = false
+            } else if (kind == ExpressionKind.MutWrite) {
+                if (expr_taint[lhs].is_not_zero || expr_taint[rhs].is_not_zero) {
+                    sc.safe = false
+                }
+            } else if (kind == ExpressionKind.MutProject) {
+                if (rhs.is_not_zero) {
+                    const def_opt = decodeOptional(exprs.extra[lhs + 2])
+
+                    if (def_opt.is_not_null && expr_taint[def_opt].is_not_zero) {
+                        sc.safe = false
+                    }
+                } else if (expr_taint[exprs.extra[lhs]].is_not_zero) {
+                    sc.safe = false
+                }
+            } else if (kind == ExpressionKind.MutRef) {
+                if (expr_taint[lhs].is_not_zero) {
+                    sc.safe = false
+                }
+            } else if (kind == ExpressionKind.ListUpdate) {
+                const buf_hit = (
+                    - !arg.allow_buf_update
+                    - and (expr_taint[rhs] & taint_buf).is_not_zero
+                )
+                const val_hit = expr_taint[exprs.extra[lhs + 1]].is_not_zero
+
+                if (buf_hit || val_hit) {
+                    sc.safe = false
+                }
+            } else if (kind == ExpressionKind.ListOperation) {
+                const op = decodeCollectionKind(exprs.extra[lhs])
+
+                if (!isReadOnlyListOp(op)) {
+                    const recv_hit = expr_taint[exprs.extra[lhs + 1]].is_not_zero
+                    const arg_hit = anyArgTainted(
+                        exprs.extra,
+                        expr_taint,
+                        lhs + 2,
+                        rhs
+                    )
+
+                    if (recv_hit || arg_hit) {
+                        sc.safe = false
+                    }
+                }
+            } else if (kind == ExpressionKind.Transform) {
+                const t_kind = decodeTransformKind(exprs.extra[lhs])
+
+                if (t_kind == TransformKind.ParallelMap) {
+                    sc.safe = false
+                } else if (expr_taint[exprs.extra[lhs + 1]].is_not_zero) {
+                    sc.safe = false
+                }
+            } else if (kind == ExpressionKind.SystemOp) {
+                const sys_op = decodeSystemOpKind(exprs.extra[lhs])
+                const muts = isAlignedSliceMutation(sys_op) || mutatesFirstArg(sys_op)
+                const arg_hit = anyArgTainted(
+                    exprs.extra,
+                    expr_taint,
+                    lhs + 2,
+                    rhs
+                )
+
+                if (muts && arg_hit) {
+                    sc.safe = false
+                }
+            } else if (kind == ExpressionKind.Call) {
+                const sub: u64 = exprs.extra[lhs]
+                const arg_id: u64 = exprs.extra[lhs + 1]
+
+                if (expr_taint[arg_id].is_not_zero) {
+                    if (rhs.is_not_zero || !isInternalPureFn(source, sub)) {
+                        sc.safe = false
+                    } else if (!sc.visited.includes(sub)) {
+                        const at_limit = (
+                            - arg.depth >= max_bfs_depth
+                            - or sc.visited.length >= max_visited_fns
+                        )
+
+                        if (at_limit) {
+                            sc.safe = false
+                        } else {
+                            sc.visited = sc.visited.push(sub).value
+                            sc.queue = sc.queue.push({
+                                fn_id: sub,
+                                depth: arg.depth + 1
+                            }).value
+                        }
+                    }
+                }
+            }
+
+            sc.row += 1
+        },
+        return: sc => sc.omit("row")
+    })
+}
+
+function isReadOnlyListOp(op: CollectionKind): bool {
+    return match op {
+        CollectionKind.Slice => true,
+        CollectionKind.MapGet => true,
+        CollectionKind.MapHas => true,
+        CollectionKind.SetHas => true,
+        CollectionKind.Pop => true,
+        CollectionKind.AssumeCapacitySlice => true,
+        _ => false
+    }
+}
+
+function anyArgTainted(
+    extra: u32[],
+    expr_taint: u8[],
+    first: u64,
+    count: u64
+): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < count,
+        next: s => {
+            if (expr_taint[extra[first + s.i]].is_not_zero) {
+                s.found = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}

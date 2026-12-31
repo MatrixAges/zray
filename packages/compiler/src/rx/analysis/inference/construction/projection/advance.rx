@@ -5,11 +5,7 @@
 
     <Call
         fn="../scan_sources"
-        in={[
-            $in.request.scan,
-            $in.state.keys,
-            $in.state.row
-        ]}
+        in={[$in.request.scan, $in.state.keys, $in.state.row]}
     />
 
     <If on={$ctx.scan_sources.row == $in.request.scan.names.length}>
@@ -24,29 +20,19 @@
                     keys: [],
                     spreads: []
                 },
-                result: {
-                    keys: $ctx.scan_sources.keys,
-                    spreads: $in.state.spreads
-                }
+                result: { keys: $ctx.scan_sources.keys, spreads: $in.state.spreads }
             }}
         />
 
         <Else>
             <Call
                 fn="cursor"
-                in={[
-                    $in.request,
-                    $ctx.scan_sources,
-                    []
-                ]}
+                in={[$in.request, $ctx.scan_sources, []]}
             />
 
             <Call
                 module="readiness"
-                in={{
-                    cursor: $ctx.cursor,
-                    reply_ready: $in.reply_ready
-                }}
+                in={{ cursor: $ctx.cursor, reply_ready: $in.reply_ready }}
             />
 
             <If on={$ctx.readiness.reject_message.is_not_null}>
@@ -62,10 +48,7 @@
                         },
                         reject_row: $ctx.scan_sources.row,
                         reject_message: $ctx.readiness.reject_message,
-                        result: {
-                            keys: [],
-                            spreads: []
-                        }
+                        result: { keys: [], spreads: [] }
                     }}
                 />
 
@@ -82,10 +65,7 @@
                                     spreads: $in.state.spreads
                                 },
                                 update: $ctx.readiness.update,
-                                result: {
-                                    keys: [],
-                                    spreads: []
-                                }
+                                result: { keys: [], spreads: [] }
                             }}
                         />
 
@@ -143,10 +123,7 @@
                                                 keys: $ctx.collect_keys,
                                                 spreads: $ctx.record
                                             },
-                                            result: {
-                                                keys: [],
-                                                spreads: []
-                                            }
+                                            result: { keys: [], spreads: [] }
                                         }}
                                     />
                                 </Else>

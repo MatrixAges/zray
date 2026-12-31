@@ -1,7 +1,7 @@
 import encoding from "std:encoding"
 import strings from "std:string"
 
-import { isCapability } from "@/zx/analysis/analyzer/capability"
+import { isCapability } from "@zx_analysis/analyzer/capability"
 
 import { DiagnosticCode } from "./model"
 import stepCapability from "./step_capability"
@@ -98,26 +98,25 @@ function hasAnyDecl(decls: DeclRow[]): bool {
     })
 }
 
-function resolveCapability(req: Input, decl: DeclRow, initial: CapabilityState):
-    CapabilityState {
-        return loop(initial, {
-            while: s => s.diagnostic.is_null && s.index < decl.count,
-            next: s => {
-                const next = stepCapability({
-                    request: req,
-                    decl,
-                    state: s
-                })
+function resolveCapability(
+    req: Input,
+    decl: DeclRow,
+    initial: CapabilityState
+): CapabilityState {
+    return loop(initial, {
+        while: s => s.diagnostic.is_null && s.index < decl.count,
+        next: s => {
+            const next = stepCapability({ request: req, decl, state: s })
 
-                s.seen = next.seen
-                s.capability_members = next.capability_members
-                s.file_updates = next.file_updates
-                s.diagnostic = next.diagnostic
-                s.index += 1
-            },
-            return: s => s
-        })
-    }
+            s.seen = next.seen
+            s.capability_members = next.capability_members
+            s.file_updates = next.file_updates
+            s.diagnostic = next.diagnostic
+            s.index += 1
+        },
+        return: s => s
+    })
+}
 
 function resolveHook(req: Input, decl: DeclRow): HookResult {
     const no_member: HookMember? = null
@@ -126,8 +125,10 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
     const cap_msg = "export hook must return a capability type"
     const bad_name = !strings.startsWith(hook_name, "use") || hook_name.length <= 3
 
-    const bad_node =
-        decl.value >= req.type_nodes.length || !req.type_nodes[decl.value].is_named
+    const bad_node = (
+        - decl.value >= req.type_nodes.length
+        - or !req.type_nodes[decl.value].is_named
+    )
 
     if (bad_name || bad_node) {
         const msg =
@@ -135,11 +136,7 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
 
         return {
             member: no_member,
-            diagnostic: {
-                code: DiagnosticCode.Contract,
-                span: decl.name,
-                message: msg
-            }
+            diagnostic: { code: DiagnosticCode.Contract, span: decl.name, message: msg }
         }
     }
 
@@ -158,16 +155,23 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
         names: []
     }
 
-    if (
-        tid.is_null ||
-            !isCapability({
-                tables: {
-                    base: req.type_table,
-                    delta: empty_table
-                },
-                id: tid
-            })
-    ) {
+    if (tid.is_null) {
+        return {
+            member: no_member,
+            diagnostic: {
+                code: DiagnosticCode.Contract,
+                span: decl.name,
+                message: cap_msg
+            }
+        }
+    }
+
+    const is_cap = isCapability({
+        tables: { base: req.type_table, delta: empty_table },
+        id: tid
+    })
+
+    if (!is_cap) {
         return {
             member: no_member,
             diagnostic: {

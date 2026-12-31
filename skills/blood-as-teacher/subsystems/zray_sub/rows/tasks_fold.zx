@@ -1,0 +1,74 @@
+import mix from "../mix"
+import emitTaskItem from "./tasks_item"
+
+import type { TaskObj } from "./tasks_item"
+
+export type Input = {
+    result: TaskObj[][],
+    verify: bool
+}
+
+export type Output = u64
+
+export default function foldTasksResult(in: Input): Output {
+    return in.verify ? verifyResult(in.result) : foldFast(in.result)
+}
+
+function foldFast(result: TaskObj[][]): u64 {
+    return loop({ r: 0, ck: 0 }, {
+        while: s => s.r < result.length,
+        next: s => {
+            const row = result[s.r]
+
+            s.ck = loop({ c: 0, acc: s.ck }, {
+                while: q => q.c < row.length,
+                next: q => {
+                    q.acc = mix(q.acc +% row[q.c].digest)
+                    q.c += 1
+                },
+                return: q => q.acc
+            })
+
+            s.r += 1
+        },
+        return: s => s.ck
+    })
+}
+
+function verifyResult(result: TaskObj[][]): u64 {
+    if (result.length != 32) {
+        return 0
+    }
+
+    return loop({ r: 0, ck: 0, ok: true }, {
+        while: s => s.ok && s.r < 32,
+        next: s => {
+            const row = result[s.r]
+
+            if (row.length != 128) {
+                s.ok = false
+            } else {
+                const sub = loop({ c: 0, acc: s.ck, ok: true }, {
+                    while: q => q.ok && q.c < 128,
+                    next: q => {
+                        const got = row[q.c]
+                        const exp = emitTaskItem((s.r * 128) + q.c)
+
+                        if (got.digest != exp.digest || got.bytes != exp.bytes) {
+                            q.ok = false
+                        } else {
+                            q.acc = mix(q.acc +% got.digest)
+                            q.c += 1
+                        }
+                    },
+                    return: q => ({ acc: q.acc, ok: q.ok })
+                })
+
+                s.ok = sub.ok
+                s.ck = sub.acc
+                s.r += 1
+            }
+        },
+        return: s => s.ok ? s.ck : 0
+    })
+}

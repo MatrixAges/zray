@@ -1,0 +1,48 @@
+import integers from "std:integer"
+
+import { ExpressionsKind, StatementsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+import stmtHeader from "./stmt_header"
+
+import type { BlockSpec, Context } from "./model"
+
+export default function block(mut ctx: Context, spec: BlockSpec): u32 {
+    if (spec.value.is_not_null && ctx.statements.tags.length == spec.first) {
+        return spec.value
+    }
+
+    if (spec.value.is_not_null) {
+        const break_offset = ctx.statements.break_value_label.length
+
+        if (stmtHeader(ctx, StatementsKind.BreakValue, break_offset)) {
+            ctx.statements.break_value_label =
+                ctx.statements.break_value_label.push(spec.label).value
+
+            ctx.statements.break_value_value =
+                ctx.statements.break_value_value.push(spec.value).value
+        }
+    }
+
+    const start = integers.narrow(ctx.source.statement_base + spec.first)
+    const count = integers.narrow(ctx.statements.tags.length - spec.first)
+    const offset = ctx.expressions.block_label.length
+    const id = exprHeader(ctx, ExpressionsKind.Block, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.block_label =
+        ctx.expressions.block_label.push(spec.label).value
+
+    ctx.expressions.block_synthetic =
+        ctx.expressions.block_synthetic.push(spec.synthetic.or_false).value
+
+    ctx.expressions.block_statements_start =
+        ctx.expressions.block_statements_start.push(start).value
+
+    ctx.expressions.block_statements_len =
+        ctx.expressions.block_statements_len.push(count).value
+
+    return id
+}

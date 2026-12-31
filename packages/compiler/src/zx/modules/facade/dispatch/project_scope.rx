@@ -6,6 +6,36 @@
     <Args in={Dispatch.ProjectScopeRequest} out={Result.ProjectScopeResponse} />
 
     <Switch on={$in.op}>
+        <Case value={Facade.Operation.CapabilityFirewall}>
+            <If on={$in.capability_firewall.is_not_null}>
+                <Call
+                    fn="@/rx/analysis/context/firewall/check"
+                    in={$in.capability_firewall}
+                />
+
+                <Return value={{ capability_firewall: { violation: $ctx.check } }} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.TestTier}>
+            <If on={$in.test_tier.is_not_null}>
+                <Call
+                    fn="@/rx/analysis/context/test_tier"
+                    in={$in.test_tier}
+                />
+
+                <Return value={{ test_tier: $ctx.test_tier }} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.LibraryExportEffects}>
+            <If on={$in.library_export_effects.is_not_null}>
+                <Call fn="@/library/interface/effects" in={$in.library_export_effects} />
+
+                <Return value={{ library_export_effects: $ctx.effects }} />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.ProjectPackageOwner}>
             <If on={$in.project_package_owner.is_not_null}>
                 <Call
@@ -14,9 +44,7 @@
                 />
 
                 <Return
-                    value={{
-                        project_package_owner: $ctx.owner
-                    }}
+                    value={{ project_package_owner: $ctx.owner }}
                 />
             </If>
         </Case>
@@ -29,9 +57,7 @@
                 />
 
                 <Return
-                    value={{
-                        project_package_boundary: $ctx.check
-                    }}
+                    value={{ project_package_boundary: $ctx.check }}
                 />
             </If>
         </Case>
@@ -44,9 +70,7 @@
                 />
 
                 <Return
-                    value={{
-                        module_record_import: $ctx.import_record
-                    }}
+                    value={{ module_record_import: $ctx.import_record }}
                 />
             </If>
         </Case>
@@ -59,9 +83,7 @@
                 />
 
                 <Return
-                    value={{
-                        compiled_import_resolution: $ctx.resolve
-                    }}
+                    value={{ compiled_import_resolution: $ctx.resolve }}
                 />
             </If>
         </Case>
@@ -74,9 +96,7 @@
                 />
 
                 <Return
-                    value={{
-                        standard_sources: $ctx.execute
-                    }}
+                    value={{ standard_sources: $ctx.execute }}
                 />
             </If>
         </Case>

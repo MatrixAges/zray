@@ -1,0 +1,62 @@
+import { emptyState } from "@/analysis/runtime_ast"
+import { initialize } from "@/ast/context"
+
+import { alloc, largeAlloc, largeClass, sizeClass } from "./methods/alloc"
+import { flags, guard, release, scrub } from "./methods/debug"
+import finish from "./methods/finish"
+import free from "./methods/free/free"
+import {
+    clearDirect,
+    clearLargeCache,
+    prependNode,
+    unlinkNode
+} from "./methods/large_node"
+import {
+    chunkInit,
+    deinit,
+    mappedNode,
+    reset,
+    rewindAllocator,
+    slabGen,
+    stdAllocator
+} from "./methods/lifecycle"
+import resize from "./methods/resize/resize"
+import prepare from "./prepare"
+import publish from "./publish"
+
+import type { Input as ModelInput, Output as ModelOutput } from "./model"
+
+export type Input = ModelInput
+
+export type Output = ModelOutput
+
+export default function build(in: Input): Output {
+    const s = emptyState({ source: in, context: initialize(in.bases) })
+    const env = prepare(mut s)
+
+    chunkInit(mut s, env)
+    mappedNode(mut s, env)
+    sizeClass(mut s, env)
+    largeClass(mut s, env)
+    clearDirect(mut s, env)
+    clearLargeCache(mut s, env)
+    unlinkNode(mut s, env)
+    prependNode(mut s, env)
+    largeAlloc(mut s, env)
+    slabGen(mut s, env)
+    deinit(mut s, env)
+    reset(mut s, env)
+    rewindAllocator(mut s, env)
+    alloc(mut s, env)
+    resize(mut s, env)
+    free(mut s, env)
+    flags(mut s, env)
+    scrub(mut s, env)
+    guard(mut s, env)
+    release(mut s, env)
+    stdAllocator(mut s, env)
+
+    const container = finish(mut s, env)
+
+    return publish(mut s, container)
+}

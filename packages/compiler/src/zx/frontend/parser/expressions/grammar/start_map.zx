@@ -2,21 +2,13 @@ import { consume, frame, Phase, FrameKind } from "../state"
 
 import type { ExprState } from "../state"
 
-export type Input = {
-    state: ExprState,
-    start: u64,
-    depth: u64
-}
+export type Input = { state: ExprState, start: u64, depth: u64 }
 
 export type Output = ExprState
 
 export default function (in: Input): Output {
     const continuation = {
-        ...frame({
-            kind: FrameKind.MapKey,
-            start: in.start,
-            depth: in.depth
-        }),
+        ...frame({ kind: FrameKind.MapKey, start: in.start, depth: in.depth }),
         head: in.state.control.scratch.length
     }
 

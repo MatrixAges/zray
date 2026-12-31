@@ -14,10 +14,7 @@ export type Input = {
     mask: u64
 }
 
-export type Output = {
-    slots: u32[],
-    inserted: bool
-}
+export type Output = { slots: u32[], inserted: bool }
 
 export default function (in: Input): Output {
     const { edges, name, row, edge, mask } = in
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
             } else {
                 const entry_index: u64 = entry
                 const previous = entry_index - 1
-                s.done = edgeName([
-                    edges,
-                    row,
-                    previous
-                ]) == name
+                s.done = edgeName([edges, row, previous]) == name
                 s.slot = integers.andBits(s.slot + 1, mask)
             }
         },

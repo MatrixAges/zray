@@ -1,4 +1,4 @@
-import { StatementsKind } from "@/printer/model"
+import { constant_temp, StatementsKind } from "@/printer/model"
 
 import { emit } from "../../binding"
 import { pending_name } from "../const"
@@ -16,6 +16,7 @@ export default function (in: Input): Output {
         forms: state.context.forms,
         fields: state.fields,
         statements: emit({
+            synthetic: constant_temp,
             kind,
             name: pending_name.bytes,
             type_expr: object.type_expr,

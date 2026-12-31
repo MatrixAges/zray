@@ -1,0 +1,143 @@
+import bytes from "std:bytes"
+
+import { ExprKind, Operator, StatementKind } from "@/syntax"
+
+import { sameText } from "../../generator/source"
+import jsonKeyUsage from "./json_key_usage"
+
+import type { Span } from "@/source"
+import type { ExprNode, ExprTree, Statement } from "@/syntax"
+import type { Context } from "./model"
+
+export type Input = { ctx: Context, scope: Span, doc: Span }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const ex = in.ctx.header.expressions
+    const ns = ex.nodes
+
+    return ns.some(n => isDocStaticMatch(
+        in,
+        ex,
+        ns,
+        n
+    ))
+}
+
+function isDocStaticMatch(
+    req: Input,
+    ex: ExprTree,
+    ns: ExprNode[],
+    n: ExprNode
+): bool {
+    const in_scope = n.span.start >= req.scope.start && n.span.end <= req.scope.end
+    const ok_n = n.kind == ExprKind.Match && in_scope && n.first.is_positive
+
+    if (!ok_n) {
+        return false
+    }
+
+    const sub = ns[n.first - 1]
+    const co = sub.kind == ExprKind.Binary && sub.operator == Operator.Coalesce
+    const root = co ? ns[sub.first] : sub
+
+    if (root.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    if (!sameText({ source: req.ctx.source, a: req.doc, b: root.span })) {
+        return false
+    }
+
+    return ex.extra_data.slice(n.head, n.head + n.count).some(
+        aid => isStaticArm(
+            req,
+            ex,
+            ns,
+            n.span,
+            aid
+        )
+    )
+}
+
+function isStaticArm(
+    req: Input,
+    ex: ExprTree,
+    ns: ExprNode[],
+    match_span: Span,
+    aid: u64
+): bool {
+    const arm = ex.arms[aid]
+
+    if (arm.condition >= ns.length) {
+        return false
+    }
+
+    const c = ns[arm.condition]
+
+    if (c.kind != ExprKind.Call || c.count != 1) {
+        return false
+    }
+
+    const ce = ns[c.first]
+    const sp = ce.kind == ExprKind.Identifier ? ce.span : ce.name
+    const ok_c = ce.kind == ExprKind.Identifier || ce.kind == ExprKind.Field
+    const ok_nm = ok_c && bytes.equals(req.ctx.source.slice(sp.start, sp.end), "Object")
+    const a = ns[ex.extra_data[c.head]]
+    const ok_a = a.kind == ExprKind.Identifier && req.ctx.source[a.span.start] != '_'
+
+    if (!ok_nm || !ok_a) {
+        return false
+    }
+
+    const res = ns[arm.result]
+
+    const res_is_id = (
+        - res.kind == ExprKind.Identifier
+        - and sameText({ source: req.ctx.source, a: a.span, b: res.span })
+    )
+
+    if (res_is_id) {
+        const fw = req.ctx.header.blocks.statements.some(
+            st => isBoundExtractStatic(
+                req,
+                ns,
+                match_span,
+                st
+            )
+        )
+
+        if (fw) {
+            return true
+        }
+    }
+
+    return jsonKeyUsage({ ctx: req.ctx, scope: res.span, mem: a.span })
+}
+
+function isBoundExtractStatic(
+    req: Input,
+    ns: ExprNode[],
+    match_span: Span,
+    st: Statement
+): bool {
+    const in_scope = st.span.start >= req.scope.start && st.span.end <= req.scope.end
+    const bad = st.kind != StatementKind.Constant || !in_scope || st.first >= ns.length
+
+    if (bad) {
+        return false
+    }
+
+    const rhs = ns[st.first]
+
+    if (rhs.span.start != match_span.start || rhs.span.end != match_span.end) {
+        return false
+    }
+
+    return jsonKeyUsage({
+        ctx: req.ctx,
+        scope: { start: st.span.end, end: req.scope.end },
+        mem: st.name
+    })
+}

@@ -65,10 +65,7 @@ export default function (in: Input): Output {
             origin
         })
 
-        const next_items = loop({
-            i: 0,
-            arr: empty_u32
-        }, {
+        const next_items = loop({ i: 0, arr: empty_u32 }, {
             while: p => p.i < f.items.length,
             next: p => {
                 p.arr = p.arr.push(
@@ -88,10 +85,7 @@ export default function (in: Input): Output {
             }
 
             return {
-                st: {
-                    ...st,
-                    builder: comb.builder
-                },
+                st: { ...st, builder: comb.builder },
                 stack: rest_stack
                     .push({
                         ...f,
@@ -109,10 +103,7 @@ export default function (in: Input): Output {
 
         const c_first = integers.narrow(st.children.length)
 
-        const children = loop({
-            i: 0,
-            arr: st.children
-        }, {
+        const children = loop({ i: 0, arr: st.children }, {
             while: p => p.i < next_items.length,
             next: p => {
                 p.arr = p.arr.push(next_items[p.i]).value
@@ -158,10 +149,7 @@ export default function (in: Input): Output {
     if (step < count) {
         const sym = program.expressions.extra[first + 1 + step]
 
-        const next_env = loop({
-            i: 0,
-            arr: empty_u32
-        }, {
+        const next_env = loop({ i: 0, arr: empty_u32 }, {
             while: p => p.i < st.env.length,
             next: p => {
                 const hit = sym != none_id && p.i == sym
@@ -180,17 +168,9 @@ export default function (in: Input): Output {
         }
 
         return {
-            st: {
-                ...st,
-                builder: comb.builder,
-                env: next_env
-            },
+            st: { ...st, builder: comb.builder, env: next_env },
             stack: rest_stack
-                .push({
-                    ...f,
-                    stage: f.stage + 1,
-                    safe_a: comb.id
-                })
+                .push({ ...f, stage: f.stage + 1, safe_a: comb.id })
                 .value
                 .push(childFrame(next_expr))
                 .value,
@@ -200,11 +180,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        st: {
-            ...st,
-            builder: comb.builder,
-            env: f.saved_env
-        },
+        st: { ...st, builder: comb.builder, env: f.saved_env },
         stack: rest_stack,
         res_vals: res_vals.push(c_val).value,
         res_safes: res_safes.push(comb.id).value

@@ -1,0 +1,73 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, branch, dereference, field, identifier } from "@/ast/emit"
+import { addFn, objectValues } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function prependNode(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+
+    const node_id = identifier(s.context, "node")
+    const raw_id = identifier(s.context, "raw")
+    const len_id = identifier(s.context, "alloc_len")
+    const align_id = identifier(s.context, "alloc_align")
+    const h_id = identifier(s.context, "h")
+    const h_prev = field(s.context, h_id, "prev")
+    const self_direct = field(s.context, sym.self_id, "direct_head")
+    const node_deref = dereference(s.context, node_id)
+
+    const node_init = objectValues(s, {
+        names: [
+            "prev",
+            "next",
+            "alloc_ptr",
+            "alloc_len",
+            "alloc_align"
+        ],
+        values: [
+            sym.null_val,
+            self_direct,
+            raw_id,
+            len_id,
+            align_id
+        ]
+    })
+
+    const y_start = stmtPos(s)
+
+    assignment(s.context, h_prev, node_id)
+
+    const y_count = stmtPos(s) - y_start
+    const fn_start = stmtPos(s)
+
+    assignment(s.context, node_deref, node_init)
+
+    branch(s.context, {
+        condition: self_direct,
+        yes_start: y_start,
+        yes_count: y_count,
+        no_start: 0,
+        no_count: 0,
+        capture: "h".bytes
+    })
+
+    assignment(s.context, self_direct, node_id)
+
+    const body_count = stmtPos(s) - fn_start
+
+    addFn(s, {
+        name: "prependNode",
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "node", value: sym.large_node_ptr },
+            { name: "raw", value: sym.u8_many_ptr },
+            { name: "alloc_len", value: sym.usize_prim },
+            { name: "alloc_align", value: sym.align_type }
+        ],
+        return_type: sym.void_prim,
+        body_start: fn_start,
+        body_count: body_count,
+        exported: false
+    })
+}

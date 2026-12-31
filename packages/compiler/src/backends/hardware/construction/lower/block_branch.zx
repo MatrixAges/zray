@@ -7,10 +7,7 @@ import type { Builder, EmitResult } from "../dag"
 import type { Program } from "../workflow/model"
 import type { BlockFrame, BlockRes, BlockWalk, State } from "./model"
 
-export type Input = {
-    program: Program,
-    walk: BlockWalk
-}
+export type Input = { program: Program, walk: BlockWalk }
 
 export type Output = BlockWalk
 
@@ -33,11 +30,7 @@ export default function (in: Input): Output {
     const [rest_stack, f] = stack.pop()
 
     if (f.is_null) {
-        return {
-            st,
-            stack: rest_stack,
-            results
-        }
+        return { st, stack: rest_stack, results }
     }
 
     const ctrl = program.control
@@ -54,11 +47,7 @@ export default function (in: Input): Output {
         })
 
         if (!c_res.state.valid) {
-            return {
-                st: c_res.state,
-                stack: rest_stack,
-                results
-            }
+            return { st: c_res.state, stack: rest_stack, results }
         }
 
         const cv = c_res.state.values[c_res.value]
@@ -75,10 +64,7 @@ export default function (in: Input): Output {
         const saved = copy(c_res.state.env)
 
         return {
-            st: {
-                ...c_res.state,
-                builder: t.builder
-            },
+            st: { ...c_res.state, builder: t.builder },
             stack: rest_stack
                 .push({
                     ...f,
@@ -104,22 +90,14 @@ export default function (in: Input): Output {
     const [rest_res, top_res] = results.pop()
 
     if (top_res.is_null) {
-        return {
-            st,
-            stack: rest_stack,
-            results: rest_res
-        }
+        return { st, stack: rest_stack, results: rest_res }
     }
 
     if (f.stage == 1) {
         const t = trueConst(st.builder)
 
         return {
-            st: {
-                ...st,
-                builder: t.builder,
-                env: f.saved_env
-            },
+            st: { ...st, builder: t.builder, env: f.saved_env },
             stack: rest_stack
                 .push({
                     ...f,
@@ -160,23 +138,11 @@ export default function (in: Input): Output {
 
         if (f.yes_ret && !top_res.returned) {
             return {
-                st: {
-                    ...st,
-                    env: top_res.env
-                },
+                st: { ...st, env: top_res.env },
                 stack: rest_stack
-                    .push({
-                        ...f,
-                        stage: 3
-                    })
+                    .push({ ...f, stage: 3 })
                     .value
-                    .push(
-                        childFrame(
-                            f.block_id,
-                            f.stmt + 1,
-                            top_res.safe
-                        )
-                    )
+                    .push(childFrame(f.block_id, f.stmt + 1, top_res.safe))
                     .value,
                 results: rest_res
             }
@@ -184,10 +150,7 @@ export default function (in: Input): Output {
 
         if (!f.yes_ret && top_res.returned) {
             return {
-                st: {
-                    ...st,
-                    env: f.yes_env
-                },
+                st: { ...st, env: f.yes_env },
                 stack: rest_stack
                     .push({
                         ...f,
@@ -196,13 +159,7 @@ export default function (in: Input): Output {
                         yes_safe: top_res.safe
                     })
                     .value
-                    .push(
-                        childFrame(
-                            f.block_id,
-                            f.stmt + 1,
-                            f.yes_safe
-                        )
-                    )
+                    .push(childFrame(f.block_id, f.stmt + 1, f.yes_safe))
                     .value,
                 results: rest_res
             }
@@ -225,11 +182,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...st,
-                builder: total.builder,
-                env: f.saved_env
-            },
+            st: { ...st, builder: total.builder, env: f.saved_env },
             stack: rest_stack.push({
                 ...f,
                 stmt: f.stmt + 1,
@@ -242,11 +195,7 @@ export default function (in: Input): Output {
 
     if (!top_res.returned) {
         return {
-            st: {
-                ...st,
-                valid: false,
-                message: "missing return on branch continuation"
-            },
+            st: { ...st, valid: false, message: "missing return on branch continuation" },
             stack: rest_stack,
             results: rest_res
         }
@@ -333,11 +282,7 @@ function muxReturned(a: MuxArg): BlockWalk {
     })
 
     return {
-        st: {
-            ...mv.state,
-            builder: total.builder,
-            env: a.saved_env
-        },
+        st: { ...mv.state, builder: total.builder, env: a.saved_env },
         stack: a.rest_stack,
         results: a.rest_res.push({
             returned: true,

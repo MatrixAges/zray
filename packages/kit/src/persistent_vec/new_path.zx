@@ -1,0 +1,25 @@
+import allocBranch from "./alloc_branch"
+
+import type { VecTriePool } from "./model"
+
+export default function newPath<T>(
+    mut pool: VecTriePool<T>,
+    level: u32,
+    leaf: u32,
+    tx: u32
+): u32 {
+    const zero_level: u32 = 0
+
+    return loop({ cur_level: zero_level, node: leaf }, {
+        while: st => st.cur_level < level,
+        next: st => {
+            const branch = allocBranch(pool, tx)
+            const b64: u64 = branch
+
+            pool.branch_children[b64 << 5] = st.node
+            st.node = branch
+            st.cur_level += 5
+        },
+        return: st => st.node
+    })
+}

@@ -1,0 +1,19 @@
+import resolve from "./resolve"
+
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string]
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const [fs, input] = in
+
+    const path = resolve(fs, input, false)
+
+    if (path == "/" || fs.dirs.has(path)) {
+        throw error.IsDir
+    }
+
+    return fs.mtimes.has(path) ? path : null
+}

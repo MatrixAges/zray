@@ -1,37 +1,15 @@
-import { binary, conditional } from "@/ast/context"
+import { binary, conditional } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import type { Node, State } from "../../map_runtime/declarations/model"
+import type { Context } from "@/ast/emit"
 
-export type Input = {
-    state: State,
-    left: u32,
-    right: u32
-}
+export default function minExpr(mut ctx: Context, left: u32, right: u32): u32 {
+    const lt = binary(
+        ctx,
+        Op.Less,
+        left,
+        right
+    )
 
-export type Output = Node
-
-export default function (in: Input): Output {
-    const lt = binary({
-        state: in.state.context,
-        operator: Op.Less,
-        left: in.left,
-        right: in.right
-    })
-
-    const cond = conditional({
-        state: lt.state,
-        condition: lt.id,
-        yes: in.left,
-        no: in.right
-    })
-
-    return {
-        id: cond.id,
-        state: {
-            ...in.state,
-            context: cond.state,
-            valid: in.state.valid && cond.state.valid
-        }
-    }
+    return conditional(ctx, { condition: lt, yes: left, no: right })
 }

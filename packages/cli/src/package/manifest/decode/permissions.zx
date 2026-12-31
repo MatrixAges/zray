@@ -1,0 +1,105 @@
+import {
+    field,
+    Field,
+    Mapping,
+    missing_dependency_version,
+    missing_grant_via,
+    unknown_dependency_field,
+    unknown_grant_field
+} from "../schema"
+import boolean from "./boolean"
+import { empty_text, mapping_size } from "./const"
+import issue from "./issue"
+import mapping from "./mapping"
+import nodeAt from "./node_at"
+import permissionList from "./permission_list"
+import text from "./text"
+
+import type { Diagnostic, Input as Value } from "./value"
+
+export type Input = Value & { kind: Mapping }
+
+export type Output = {
+    requirement: string,
+    via: string[],
+    caps?: string[],
+    allow_ffi?: bool,
+    problem?: Diagnostic
+}
+
+export type State = Output & { index: u64 }
+
+export default function (in: Input): Output {
+    const { document, node, kind } = in
+    const { pairs, problem } = mapping({ document, node })
+
+    const initial: State = {
+        index: 0,
+        requirement: empty_text,
+        via: [],
+        problem
+    }
+
+    const result = loop(initial, {
+        while: state => state.problem.is_null && state.index < pairs.length,
+        next: state => {
+            const key = nodeAt({
+                document,
+                id: pairs[state.index]
+            })
+            const item = nodeAt({
+                document,
+                id: pairs[state.index + 1]
+            })
+            const value = { document, node: item }
+            const selected = field({ mapping: kind, key: key.scalar.or_empty })
+
+            switch (selected) {
+                case Field.Version:
+                    const [parsed, failure] = text(value)
+
+                    state.requirement = parsed
+                    state.problem = failure
+                case Field.Via:
+                    const [parsed, failure] = permissionList({ ...value, via: true })
+
+                    state.via = parsed
+                    state.problem = failure
+                case Field.Caps:
+                    const [parsed, failure] = permissionList({ ...value, via: false })
+
+                    state.caps = parsed
+                    state.problem = failure
+                case Field.AllowFfi:
+                    const [parsed, failure] = boolean(value)
+
+                    state.allow_ffi = parsed
+                    state.problem = failure
+                default:
+                    const message = match kind {
+                        Mapping.Grant => unknown_grant_field,
+                        _ => unknown_dependency_field
+                    }
+
+                    state.problem = issue([key, message])
+            }
+
+            state.index += mapping_size
+        },
+        return: state => state.omit("index")
+    })
+
+    if (result.problem.is_not_null) {
+        return result
+    }
+
+    if (kind == Mapping.Dependency && result.requirement.is_empty) {
+        return { ...result, problem: issue([node, missing_dependency_version]) }
+    }
+
+    if (kind == Mapping.Grant && result.via.is_empty) {
+        return { ...result, problem: issue([node, missing_grant_via]) }
+    }
+
+    return result
+}

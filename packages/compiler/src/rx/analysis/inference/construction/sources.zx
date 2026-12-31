@@ -32,9 +32,7 @@ export type Output = {
     action: SpreadAction
 }
 
-export type Step = Output & {
-    keys: string[]
-}
+export type Step = Output & { keys: string[] }
 
 export default function (in: Input): Output {
     const { row } = in
@@ -53,10 +51,7 @@ export default function (in: Input): Output {
         value: in.values[row]
     })
 
-    const fields = shape({
-        columns: in.columns,
-        root
-    })
+    const fields = shape({ columns: in.columns, root })
 
     const action = spread({
         mode: fields.mode,

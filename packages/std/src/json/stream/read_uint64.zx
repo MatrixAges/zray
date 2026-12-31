@@ -1,0 +1,91 @@
+import skipWsPos from "./skip_ws_pos"
+
+import type { StreamCursor } from "./model"
+
+export default function streamReadUint64(raw: u8[], mut cur: StreamCursor): u64 {
+    const pos = cur.pos
+
+    if (pos < raw.length && raw[pos] <= ' ') {
+        cur.pos = skipWsPos(raw, pos)
+    }
+
+    const start = cur.pos
+
+    if (start >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const initial: u64 = raw[start] -% '0'
+
+    if (initial >= 10) {
+        throw error.IncorrectType
+    }
+
+    if (initial.is_zero && start + 1 < raw.length) {
+        if (raw[start + 1].is_digit) {
+            throw error.InvalidJson
+        }
+    }
+
+    const limit = raw.length - start > 19 ? start + 19 : raw.length
+
+    const digits = loop({ i: start + 1, n: initial, done: false }, {
+        while: s => s.i < limit && !s.done,
+        next: s => {
+            const d: u64 = raw[s.i] -% '0'
+
+            if (d < 10) {
+                s.n = s.n * 10 + d
+                s.i += 1
+            } else {
+                s.done = true
+            }
+        }
+    })
+
+    const extra = digits.i == limit && limit < raw.length && raw[limit].is_digit
+    const value = extra ? appendLast(digits.n, raw[limit]) : digits.n
+    const end = digits.i + extra.to_u64
+
+    if (end < raw.length) {
+        const byte = raw[end]
+
+        const separator = (
+            - byte == ','
+            - or byte == '}'
+            - or byte == ']'
+            - or byte == ' '
+            - or byte == '\t'
+            - or byte == '\n'
+            - or byte == '\r'
+        )
+
+        if (!separator) {
+            if (byte.is_digit) {
+                throw error.IntegerOverflow
+            }
+
+            const fractional = byte == '.' || byte == 'e' || byte == 'E'
+
+            if (fractional) {
+                throw error.IncorrectType
+            }
+
+            throw error.UnexpectedToken
+        }
+    }
+
+    cur.pos = end
+
+    return value
+}
+
+function appendLast(prefix: u64, byte: u8): u64 {
+    const digit: u64 = byte - '0'
+
+    if (prefix > (u64.max - digit) / 10) {
+        throw error.IntegerOverflow
+    }
+
+    return prefix * 10 + digit
+}

@@ -1,0 +1,15 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.Input} out={Driver.Output} />
+
+    <Call fn="init_loop" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="step" />
+    </Loop>
+
+    <Call fn="finalize_body" />
+
+    <Return value={$ctx.finalize_body} />
+</Module>

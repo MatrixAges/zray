@@ -8,20 +8,13 @@ export type Input = Sha512Ctx
 export type Output = Digest64
 
 export default function sha512Finish(in: Input): Output {
-    const padded = sha512PutByte({
-        buf: in.buf,
-        pos: in.used,
-        byte: 0x80
-    })
+    const padded = sha512PutByte({ buf: in.buf, pos: in.used, byte: 0x80 })
 
     const hi = in.total >> 61
     const lo = in.total << 3
 
     if (in.used >= 112) {
-        const mid = sha512Compress({
-            state: in.state,
-            block: padded
-        })
+        const mid = sha512Compress({ state: in.state, block: padded })
 
         return sha512Compress({
             state: mid,
@@ -46,12 +39,5 @@ export default function sha512Finish(in: Input): Output {
         })
     }
 
-    return sha512Compress({
-        state: in.state,
-        block: {
-            ...padded,
-            w14: hi,
-            w15: lo
-        }
-    })
+    return sha512Compress({ state: in.state, block: { ...padded, w14: hi, w15: lo } })
 }

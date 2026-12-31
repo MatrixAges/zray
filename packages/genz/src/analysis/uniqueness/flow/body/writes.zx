@@ -1,17 +1,23 @@
+import prefix expr_decode from "core/expression_table/decode"
+
 import integers from "std:integer"
 import { isAlignedSliceMutation } from "core/expression_table"
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
-import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     CollectionKind,
     ExpressionKind,
     TransformKind
 } from "core/expression_table/kinds"
+import decodeTypeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeSystemOpKind from "@expr_decode/system_op_kind"
+import decodeTransformKind from "@expr_decode/transform_kind"
+
+import { Definition, placeStep } from "../../order"
 import { buffer_slot } from "./const"
 
-import type { Input as FlowInput, Point } from "./model"
+import type { Body, Input as FlowInput, Point } from "./model"
 
 export type Input = FlowInput.Pick("body", "written")
 
@@ -20,10 +26,7 @@ export type Output = Point[]
 export default function (in: Input): Output {
     const roots: Point[] = []
 
-    return loop({
-        roots,
-        index: 0
-    }, {
+    return loop({ roots, index: 0 }, {
         while: state => state.index < in.body.expressions.kinds.length,
         next: state => {
             const expressions = in.body.expressions
@@ -33,7 +36,23 @@ export default function (in: Input): Output {
                 const payload = index
                 const kind = expressions.kinds[index]
 
-                if (kind == ExpressionKind.ListUpdate) {
+                const map_project = (
+                    - kind == ExpressionKind.MutProject
+                    - and expressions.rhs[index].is_not_zero
+                )
+
+                if (kind == ExpressionKind.MutWrite) {
+                    state.roots = mutWriteRoots({
+                        roots: state.roots,
+                        body: in.body,
+                        lhs: expressions.lhs[index]
+                    })
+                } else if (map_project) {
+                    state.roots = state.roots.push({
+                        node: expressions.extra[expressions.lhs[index]],
+                        slot: buffer_slot
+                    }).value
+                } else if (kind == ExpressionKind.ListUpdate) {
                     const target = expressions.rhs[index]
 
                     if (in.body.counts[expressions.types[target]].is_not_zero) {
@@ -112,10 +131,7 @@ export default function (in: Input): Output {
 
                     const values = in.written[callee]
 
-                    const loop_initial = {
-                        roots: state.roots,
-                        slot: 0
-                    }
+                    const loop_initial = { roots: state.roots, slot: 0 }
 
                     const loop_scope = {
                         values,
@@ -142,5 +158,95 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => state.roots
+    })
+}
+
+function mutWriteRoots(arg: { roots: Point[], body: Body, lhs: u32 }): Point[] {
+    const expressions = arg.body.expressions
+    const defs = arg.body.definitions
+
+    return loop({
+        roots: arg.roots,
+        cur: arg.lhs,
+        step: 0,
+        done: false
+    }, {
+        while: s => !s.done && s.step < 64,
+        next: s => {
+            const cur = s.cur
+            const kind = expressions.kinds[cur]
+
+            if (
+                - kind == ExpressionKind.MutProject
+                - and expressions.rhs[cur].is_not_zero
+            ) {
+                const container = expressions.extra[expressions.lhs[cur]]
+
+                if (arg.body.counts[expressions.types[container]].is_not_zero) {
+                    s.roots = s.roots.push({ node: container, slot: buffer_slot }).value
+                }
+
+                s.cur = container
+            } else {
+                const st = placeStep({
+                    expressions,
+                    node: cur,
+                    include_index_optional: true
+                })
+
+                if (st.next.is_not_null) {
+                    if (st.indexed) {
+                        const base = st.next
+                        const base_type = expressions.types[base]
+                        const unwrapped = arg.body.layout.unwrapped[base_type]
+                        const base_kind = decodeTypeKind(
+                            arg.body.type_kinds[unwrapped]
+                        )
+
+                        const list_or_aligned = (
+                            - base_kind == Kind.List
+                            - or base_kind == Kind.AlignedSlice
+                        )
+
+                        if (
+                            - list_or_aligned
+                            - and arg.body.counts[base_type].is_not_zero
+                        ) {
+                            s.roots = s.roots.push({
+                                node: base,
+                                slot: buffer_slot
+                            }).value
+                        }
+                    }
+
+                    s.cur = st.next
+                } else if (kind == ExpressionKind.Reference) {
+                    const sym: u64 = expressions.lhs[cur]
+
+                    if (sym < defs.kind.length) {
+                        const def_kind = defs.kind[sym]
+
+                        if (def_kind == Definition.Value || def_kind == Definition.Part) {
+                            const val = defs.value[sym]
+
+                            if (val.is_not_zero && val != cur) {
+                                s.cur = val
+                            } else {
+                                s.done = true
+                            }
+                        } else {
+                            s.done = true
+                        }
+                    } else {
+                        s.done = true
+                    }
+                } else {
+                    s.done = true
+                }
+            }
+
+            s.step += 1
+        },
+        return: s => s.roots
     })
 }

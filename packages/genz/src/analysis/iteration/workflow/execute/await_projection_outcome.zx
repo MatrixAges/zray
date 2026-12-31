@@ -1,26 +1,22 @@
 import { Continuation, ExitContinuation } from "./flow_model"
 
-import type { ProjectionWork } from "../../result/apply/model"
+import type { Suspended } from "../../result/apply/model"
 import type { Outcome, ProjectionDestination } from "./flow_model"
 
-export type Input = [ProjectionDestination, ProjectionWork]
+export type Input = [ProjectionDestination, Suspended]
 
 export type Output = Outcome
 
 export default function (in: Input): Output {
-    const [destination, pending] = in
+    const [destination, suspended] = in
+    const { emit, work } = suspended
 
     return {
+        emit,
         next: {
-            child: {
-                id: pending.id,
-                layout: pending.layout
-            },
+            child: { id: work.id, layout: work.layout },
             continuation: Continuation.Exit(
-                ExitContinuation.Projection({
-                    destination,
-                    pending
-                })
+                ExitContinuation.Projection({ destination, pending: work })
             )
         }
     }

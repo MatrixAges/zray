@@ -1,0 +1,102 @@
+import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import cmpEmit from "./cmp_emit"
+import { CmpEmitAction } from "./cmp_emit"
+import literal from "./literal"
+import source from "./source"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { CmpInput } from "./cmp_emit"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = CmpInput
+
+export type Output = Fact?
+
+export default function (in: Input): Output {
+    const prep = cmpEmit(CmpEmitAction.Prepare(in)).prep
+
+    if (prep.is_null) {
+        return null
+    }
+
+    const { expressions, aliases } = in
+
+    const scaled_id = match {
+        prep.add.is_not_null => source({ expressions, aliases, id: prep.add.base }).value,
+        _ => prep.lower.value
+    }
+
+    const amount: u64 = prep.add.is_not_null ? prep.add.amount : 0
+
+    if (prep.strict && amount == max_u64) {
+        return null
+    }
+
+    const idx = extractScaledVar(expressions, aliases, scaled_id)
+
+    if (!idx.valid) {
+        return null
+    }
+
+    const gap: u64 = prep.strict ? amount + 1 : amount
+    const no_rhs: PathKey? = null
+
+    return cmpEmit(
+        CmpEmitAction.Emit({
+            input: in,
+            bound: {
+                idx,
+                rhs: no_rhs,
+                amount,
+                gap,
+                upper: prep.upper,
+                sum_bound: false
+            }
+        })
+    ).fact
+}
+
+function extractScaledVar(expressions: Expressions, aliases: Alias[], id: u32): PathKey {
+    const empty: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    if (expressions.kinds[id] != ExpressionKind.Binary) {
+        return empty
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Multiply) {
+        return empty
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const ml = expressions.extra[first]
+    const mr = expressions.extra[first + 1]
+
+    if (!isUnsigned(expressions.types[ml]) || !isUnsigned(expressions.types[mr])) {
+        return empty
+    }
+
+    const lsrc = source({ expressions, aliases, id: ml })
+    const rsrc = source({ expressions, aliases, id: mr })
+    const kl = literal({ expressions, id: lsrc.value })
+    const kr = literal({ expressions, id: rsrc.value })
+
+    if (kl.is_not_null && kl.is_positive) {
+        return rsrc.key
+    }
+
+    if (kr.is_not_null && kr.is_positive) {
+        return lsrc.key
+    }
+
+    return empty
+}

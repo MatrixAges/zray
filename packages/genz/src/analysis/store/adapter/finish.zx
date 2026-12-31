@@ -3,7 +3,7 @@ import integers from "std:integer"
 import { fresh } from "@/ast"
 import { binding, block, identifier, object } from "@/ast/context"
 import { appendValues } from "@/ast/fields"
-import { retainText } from "@/ast/rows"
+import { constant_temp } from "@/printer/model"
 
 import { block_prefix, context_prefix } from "./const"
 import container from "./container"
@@ -11,26 +11,14 @@ import container from "./container"
 import type { Readable as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const writer = in.state.source.writer
+    const name = fresh({ serial: in.state.context.serial, prefix: context_prefix })
 
-    const name = fresh({
-        serial: in.state.context.serial,
-        prefix: context_prefix
-    })
+    const context_name = name.name
 
-    const context_name = retainText([
-        writer,
-        name.name
-    ])
-
-    const type_node = identifier({
-        state: in.state.context,
-        name: context_name
-    })
+    const type_node = identifier({ state: in.state.context, name: context_name })
 
     const values_first = integers.narrow(
-        in.state.source.bases.field_base +
-            in.state.fields.name.length
+        in.state.source.bases.field_base + in.state.fields.name.length
     )
 
     const values = appendValues({
@@ -46,33 +34,20 @@ export default function (in: Input): Output {
         count: integers.narrow(in.names.length)
     })
 
-    const label = fresh({
-        serial: name.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: name.serial, prefix: block_prefix })
 
-    const block_name = retainText([
-        writer,
-        label.name
-    ])
+    const block_name = label.name
 
     const fields_first = integers.narrow(
         in.state.source.bases.field_base + values.name.length
     )
 
-    const fields = appendValues({
-        table: values,
-        names: in.names,
-        values: in.types
-    })
+    const fields = appendValues({ table: values, names: in.names, values: in.types })
 
     const structure = container({
         state: {
             ...in.state,
-            context: {
-                ...result.state,
-                serial: label.serial
-            },
+            context: { ...result.state, serial: label.serial },
             fields
         },
         first: fields_first,
@@ -82,12 +57,14 @@ export default function (in: Input): Output {
     const first = structure.state.context.statements.tags.length
 
     const declared = binding({
+        synthetic: constant_temp,
         state: structure.state.context,
         name: context_name,
         value: structure.id
     })
 
     const output = block({
+        synthetic: true,
         state: declared,
         label: block_name,
         first,

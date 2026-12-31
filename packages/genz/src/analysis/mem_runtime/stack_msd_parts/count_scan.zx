@@ -1,0 +1,145 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, binding, field, identifier, subscript } from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { orderDigit } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type ScanResult = {
+    items_len: u32,
+    idx_lt_len: u32,
+    item_idx: u32,
+    idx_p1: u32,
+    unrolled: WhileSpec,
+    tail: WhileSpec
+}
+
+export default function countScan(
+    mut s: RuntimeState,
+    syms: Symbols,
+    mask_id: u32
+): ScanResult {
+    const items_len = field(s.context, syms.items, "len".bytes)
+
+    const idx_p4 = binary(
+        s.context,
+        Op.Add,
+        syms.idx,
+        syms.four
+    )
+
+    const idx_p4_le_len = binary(
+        s.context,
+        Op.LessEqual,
+        idx_p4,
+        items_len
+    )
+
+    const idx_lt_len = binary(
+        s.context,
+        Op.Less,
+        syms.idx,
+        items_len
+    )
+
+    const item_idx = subscript(s.context, syms.items, syms.idx)
+
+    const cnt_digit = orderDigit(
+        s,
+        syms,
+        { item: item_idx, shift: syms.shift, mask: mask_id }
+    )
+
+    const cnt_d = subscript(s.context, syms.counts, syms.d)
+
+    const cnt_p1 = binary(
+        s.context,
+        Op.Add,
+        cnt_d,
+        syms.one
+    )
+
+    const idx_p1 = binary(
+        s.context,
+        Op.Add,
+        syms.idx,
+        syms.one
+    )
+
+    const unroll_start = stmtPos(s)
+
+    emitCountLane(s, syms, { mask_id, d_name: "d0", offset: null })
+    emitCountLane(s, syms, { mask_id, d_name: "d1", offset: syms.one })
+    emitCountLane(s, syms, { mask_id, d_name: "d2", offset: syms.two })
+    emitCountLane(s, syms, { mask_id, d_name: "d3", offset: syms.three })
+
+    assignment(s.context, syms.idx, idx_p4)
+
+    const unroll_count = stmtPos(s) - unroll_start
+
+    const tail_start = stmtPos(s)
+
+    binding(s.context, { name: "d", type_expr: syms.usize_prim, value: cnt_digit })
+
+    assignment(s.context, cnt_d, cnt_p1)
+    assignment(s.context, syms.idx, idx_p1)
+
+    const tail_count = stmtPos(s) - tail_start
+
+    return {
+        items_len,
+        idx_lt_len,
+        item_idx,
+        idx_p1,
+        unrolled: {
+            condition: idx_p4_le_len,
+            body_start: unroll_start,
+            body_count: unroll_count
+        },
+        tail: { condition: idx_lt_len, body_start: tail_start, body_count: tail_count }
+    }
+}
+
+function emitCountLane(
+    mut s: RuntimeState,
+    syms: Symbols,
+    spec: { mask_id: u32, d_name: string, offset: u32? }
+): void {
+    const idx_expr = match {
+        spec.offset.is_not_null => binary(
+            s.context,
+            Op.Add,
+            syms.idx,
+            spec.offset
+        ),
+        _ => syms.idx
+    }
+
+    const item_k = subscript(s.context, syms.items, idx_expr)
+
+    const digit = orderDigit(
+        s,
+        syms,
+        { item: item_k, shift: syms.shift, mask: spec.mask_id }
+    )
+
+    const d_ref = identifier(s.context, spec.d_name.bytes)
+    const cnt_dk = subscript(s.context, syms.counts, d_ref)
+
+    const cnt_kp1 = binary(
+        s.context,
+        Op.Add,
+        cnt_dk,
+        syms.one
+    )
+
+    binding(
+        s.context,
+        { name: spec.d_name.bytes, type_expr: syms.usize_prim, value: digit }
+    )
+
+    assignment(s.context, cnt_dk, cnt_kp1)
+}

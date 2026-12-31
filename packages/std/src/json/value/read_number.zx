@@ -47,8 +47,10 @@ export default function readNumber(in: Input): Output {
     const spaces: u64 = 4294977024
     const next_b = digits.pos < limit ? raw[digits.pos] : 32
 
-    const valid_end = digits.pos == limit ||
-        (next_b <= 32 && ((spaces >> next_b) & 1).is_not_zero)
+    const valid_end = (
+        - digits.pos == limit
+        - or (next_b <= 32 && ((spaces >> next_b) & 1).is_not_zero)
+    )
 
     if (valid_end && length <= 18) {
         const n = digits.value

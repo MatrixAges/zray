@@ -1,14 +1,14 @@
 import type { Table } from "core/type_table/model"
 import type { State as Context } from "@/ast/context"
-import type { Table as Declarations } from "@/ast/declarations/table"
 import type { Columns as Fields } from "@/ast/fields"
+import type { Published, StatementsKind } from "@/printer/model"
+import type { Table as Declarations } from "@ast/declarations/table"
 import type {
     BreakValueColumns as Breaks,
     ForLoopColumns as Loops,
     State as Statements,
     ScopeColumns as Scopes
-} from "@/ast/statements/builder"
-import type { Published, StatementsKind } from "@/printer/model"
+} from "@ast/statements/builder"
 import type { Input as HostInput } from "../input"
 import type { State as JsonState } from "../json_codec/model"
 
@@ -41,11 +41,7 @@ export type State = {
     valid: bool
 }
 
-export type OutputInput = {
-    state: State,
-    types: Table,
-    output_type: u32
-}
+export type OutputInput = { state: State, types: Table, output_type: u32 }
 
 export type Gated = {
     state: State,
@@ -64,9 +60,6 @@ export type Prepared = {
     value: u32
 }
 
-export type Validated = {
-    prepared: Prepared,
-    checked: JsonState
-}
+export type Validated = { prepared: Prepared, checked: JsonState }
 
 export type Output = Published

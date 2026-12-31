@@ -5,10 +5,7 @@ import findOptionIndex from "./find_option_index"
 
 import type { CommandSpec, OptionSpec, ParseError } from "../model"
 
-export type Input = {
-    cmd_id: u64,
-    cmd: CommandSpec
-}
+export type Input = { cmd_id: u64, cmd: CommandSpec }
 
 export type Output = ParseError?
 
@@ -17,49 +14,33 @@ export default function (in: Input): Output {
     const rules = in.cmd.rules.or_empty
     const none_err: ParseError? = null
 
-    return loop({
-        index: 0,
-        issue: none_err
-    }, {
+    return loop({ index: 0, issue: none_err }, {
         while: s => s.issue.is_null && s.index < rules.length,
         next: s => {
             s.issue = match rules[s.index] {
                 OptionRule.Required(name) => match {
-                    findOptionIndex({
-                        opts,
-                        name
-                    }).is_null => schemaErr({
+                    findOptionIndex({ opts, name }).is_null => schemaErr({
                         cmd_id: in.cmd_id,
                         option: name,
-                        message: strings.concatAll(
-                            [
-                                "rule references unknown option '",
-                                name,
-                                "'"
-                            ]
-                        )
+                        message: strings.concatAll([
+                            "rule references unknown option '",
+                            name,
+                            "'"
+                        ])
                     }),
                     _ => none_err
                 },
                 OptionRule.Requires(req) => match {
-                    findOptionIndex({
-                        opts,
-                        name: req.option
-                    }).is_null => schemaErr({
+                    findOptionIndex({ opts, name: req.option }).is_null => schemaErr({
                         cmd_id: in.cmd_id,
                         option: req.option,
-                        message: strings.concatAll(
-                            [
-                                "rule references unknown option '",
-                                req.option,
-                                "'"
-                            ]
-                        )
+                        message: strings.concatAll([
+                            "rule references unknown option '",
+                            req.option,
+                            "'"
+                        ])
                     }),
-                    findOptionIndex({
-                        opts,
-                        name: req.dependency
-                    }).is_null => schemaErr({
+                    findOptionIndex({ opts, name: req.dependency }).is_null => schemaErr({
                         cmd_id: in.cmd_id,
                         option: req.dependency,
                         message: strings.concatAll([
@@ -71,33 +52,23 @@ export default function (in: Input): Output {
                     _ => none_err
                 },
                 OptionRule.Conflicts(conf) => match {
-                    findOptionIndex({
-                        opts,
-                        name: conf.left
-                    }).is_null => schemaErr({
+                    findOptionIndex({ opts, name: conf.left }).is_null => schemaErr({
                         cmd_id: in.cmd_id,
                         option: conf.left,
-                        message: strings.concatAll(
-                            [
-                                "rule references unknown option '",
-                                conf.left,
-                                "'"
-                            ]
-                        )
+                        message: strings.concatAll([
+                            "rule references unknown option '",
+                            conf.left,
+                            "'"
+                        ])
                     }),
-                    findOptionIndex({
-                        opts,
-                        name: conf.right
-                    }).is_null => schemaErr({
+                    findOptionIndex({ opts, name: conf.right }).is_null => schemaErr({
                         cmd_id: in.cmd_id,
                         option: conf.right,
-                        message: strings.concatAll(
-                            [
-                                "rule references unknown option '",
-                                conf.right,
-                                "'"
-                            ]
-                        )
+                        message: strings.concatAll([
+                            "rule references unknown option '",
+                            conf.right,
+                            "'"
+                        ])
                     }),
                     _ => none_err
                 },
@@ -132,30 +103,20 @@ function validateOneOfRule(cmd_id: u64, opts: OptionSpec[], names: string[]): Pa
             })
         }
 
-        return loop({
-            index: 0,
-            issue: none_err
-        }, {
+        return loop({ index: 0, issue: none_err }, {
             while: s => s.issue.is_null && s.index < names.length,
             next: s => {
                 const name = names[s.index]
 
-                if (
-                    findOptionIndex({
-                        opts,
-                        name
-                    }).is_null
-                ) {
+                if (findOptionIndex({ opts, name }).is_null) {
                     s.issue = schemaErr({
                         cmd_id,
                         option: name,
-                        message: strings.concatAll(
-                            [
-                                "rule references unknown option '",
-                                name,
-                                "'"
-                            ]
-                        )
+                        message: strings.concatAll([
+                            "rule references unknown option '",
+                            name,
+                            "'"
+                        ])
                     })
                 }
 

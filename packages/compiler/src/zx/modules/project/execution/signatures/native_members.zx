@@ -13,18 +13,11 @@ export default function (in: Input): Output {
 
     const members: Member[] = []
 
-    return loop({
-        row: 0,
-        members
-    }, {
+    return loop({ row: 0, members }, {
         while: state => state.row < native_bindings.count,
         next: state => {
             const index = state.row
-            const member = fromBinding({
-                facts: native_bindings.facts,
-                kinds,
-                index
-            })
+            const member = fromBinding({ facts: native_bindings.facts, kinds, index })
 
             if (member.is_not_null) {
                 state.members = state.members.push({

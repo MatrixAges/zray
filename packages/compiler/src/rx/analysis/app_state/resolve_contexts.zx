@@ -1,10 +1,10 @@
-import slotName from "@/rx/analysis/store/slot_name"
-import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
-import { frame, Operation, run } from "@/zx/analysis/semantic/resolving"
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { contains as containsCapability } from "@zx_analysis/analyzer/capability"
+import { frame, Operation, run } from "@zx_analysis/semantic/resolving"
+import { text } from "@zx_analysis/semantic/resolving/source"
+import slotName from "^analysis/store/slot_name"
 
-import type { State } from "@/zx/analysis/semantic/resolving"
-import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { Output as Parsed } from "@frontend/parser/app_state/model"
+import type { State } from "@zx_analysis/semantic/resolving"
 import type { PreparedContext, PreparedSelector } from "./model"
 import type { RawAction } from "./validate_extras"
 import type { ValidatedSlice } from "./validate_slices"
@@ -19,33 +19,26 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    contexts: PreparedContext[]
-}
+export type Output = { state: State, contexts: PreparedContext[] }
 
 export default function (in: Input): Output {
     const { owner, source, parsed, slices, raw_selectors, raw_actions } = in
 
     const empty_contexts: PreparedContext[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        contexts: empty_contexts
-    }, {
+    return loop({ state: copy(in.state), pos: 0, contexts: empty_contexts }, {
         while: cur =>
-            cur.pos < parsed.contexts.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < parsed.contexts.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const c = parsed.contexts[cur.pos]
             const no_name: string? = null
 
             const export_name: string? = match {
                 c.export_name.is_null => no_name,
-                _ => text({
-                    source,
-                    span: c.export_name
-                }).text
+                _ => text({ source, span: c.export_name }).text
             }
 
             const name = export_name ?? "default"
@@ -75,13 +68,15 @@ export default function (in: Input): Output {
                 cur.state = resolved
 
                 if (resolved.diagnostic.message.is_empty) {
-                    if (containsCapability({
-                        tables: {
-                            base: resolved.context.base,
-                            delta: resolved.delta
-                        },
-                        id: resolved.result
-                    }).has_capability) {
+                    if (
+                        containsCapability({
+                            tables: {
+                                base: resolved.context.base,
+                                delta: resolved.delta
+                            },
+                            id: resolved.result
+                        }).has_capability
+                    ) {
                         cur.state = {
                             ...resolved,
                             diagnostic: {
@@ -111,10 +106,7 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.state,
-            contexts: cur.contexts
-        })
+        return: cur => ({ state: cur.state, contexts: cur.contexts })
     })
 }
 
@@ -163,27 +155,18 @@ function hasCollision(req: {
         return true
     }
 
-    return parsed.adapter_selectors.some(asel =>
-        text({ source, span: asel.export_name }).text == name
+    return parsed.adapter_selectors.some(
+        asel =>
+            text({ source, span: asel.export_name }).text == name
     )
 }
 
 function resolveNode(state: State, node_index: u64): State {
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: node_index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }

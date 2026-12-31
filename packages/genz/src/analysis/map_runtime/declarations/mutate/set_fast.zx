@@ -1,0 +1,175 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binding,
+    branch,
+    breakLoop,
+    expressionStatement,
+    result,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { callId } from "@runtime_ast/mut"
+
+import { probeNext } from "../ast"
+import setFastExprs from "./set_fast_exprs"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type FastPlan = { fast_cond: u32, start: u32, count: u32 }
+
+export type Input = {
+    env: Env,
+    val_id: u32,
+    h_id: u32,
+    tag_id: u32,
+    gmask_id: u32,
+    g_id: u32,
+    step_id: u32,
+    ms_id: u32,
+    em_id: u32,
+    b_id: u32,
+    slot_id: u32,
+    prev_id: u32,
+    gmask_expr: u32,
+    hash_call: u32,
+    h2_call: u32,
+    init_g: u32,
+    match_tag: u32,
+    match_em: u32
+}
+
+export default function setFast(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): FastPlan {
+    const { env } = spec
+
+    const e = setFastExprs(s, symbols, {
+        env,
+        val_id: spec.val_id,
+        h_id: spec.h_id,
+        g_id: spec.g_id,
+        ms_id: spec.ms_id,
+        em_id: spec.em_id,
+        b_id: spec.b_id,
+        slot_id: spec.slot_id,
+        prev_id: spec.prev_id
+    })
+
+    const eql_hit_start = stmtPos(s)
+
+    binding(s.context, { name: "prev", type_expr: env.opt_v, value: e.entry_val })
+    expressionStatement(s.context, e.update_call)
+    result(s.context, e.hit_ret)
+
+    const eql_hit_count = stmtPos(s) - eql_hit_start
+
+    const ms_body_start = stmtPos(s)
+
+    binding(s.context, { name: "b", value: e.b_ms })
+    binding(s.context, { name: "slot", value: e.slot_at })
+
+    branch(s.context, {
+        condition: e.eql_call,
+        yes_start: eql_hit_start,
+        yes_count: eql_hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, spec.ms_id, e.ms_next)
+
+    const ms_body_count = stmtPos(s) - ms_body_start
+
+    const em_yes_start = stmtPos(s)
+
+    binding(s.context, { name: "b", value: e.b_em })
+    expressionStatement(s.context, e.set_key_call)
+    expressionStatement(s.context, e.set_val_call)
+    expressionStatement(s.context, e.set_hash_call)
+    expressionStatement(s.context, e.set_cap_call)
+    assignment(s.context, e.self_c_dst, spec.tag_id)
+    assignment(s.context, e.self_s_dst, env.self_len)
+    variable(s.context, { name: "res", value: symbols.self_id })
+    assignment(s.context, e.res_len, e.len_inc)
+    assignment(s.context, e.res_gl, e.gl_dec)
+    result(s.context, e.ins_ret)
+
+    const em_yes_count = stmtPos(s) - em_yes_start
+
+    const em_hit_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: e.has_room,
+        yes_start: em_yes_start,
+        yes_count: em_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    breakLoop(s.context)
+
+    const em_hit_count = stmtPos(s) - em_hit_start
+
+    const probe_body_start = stmtPos(s)
+
+    variable(
+        s.context,
+        { name: "ms", type_expr: symbols.u64_prim, value: spec.match_tag }
+    )
+
+    whileLoop(
+        s.context,
+        { condition: e.ms_nz, body_start: ms_body_start, body_count: ms_body_count }
+    )
+
+    binding(s.context, { name: "em", value: spec.match_em })
+
+    branch(s.context, {
+        condition: e.em_nz,
+        yes_start: em_hit_start,
+        yes_count: em_hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const next_probe = probeNext(
+        s,
+        { step: spec.step_id, g: spec.g_id, gmask: spec.gmask_id }
+    )
+
+    const to_sk = callId(s.context, "toStoredKey", [env.key_id])
+
+    const start = next_probe.start + next_probe.count
+
+    binding(s.context, { name: "sk", value: to_sk })
+    binding(s.context, { name: "h", value: spec.hash_call })
+    binding(s.context, { name: "tag", value: spec.h2_call })
+
+    binding(
+        s.context,
+        { name: "gmask", type_expr: symbols.u32_prim, value: spec.gmask_expr }
+    )
+
+    variable(s.context, { name: "g", type_expr: symbols.u32_prim, value: spec.init_g })
+
+    variable(
+        s.context,
+        { name: "step", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
+
+    whileLoop(
+        s.context,
+        {
+            condition: symbols.yes,
+            body_start: probe_body_start,
+            body_count: start - probe_body_start
+        }
+    )
+
+    return { fast_cond: e.fast_cond, start, count: stmtPos(s) - start }
+}

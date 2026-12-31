@@ -1,0 +1,21 @@
+import strings from "./strings"
+
+import type { YamlGrant } from "package_workspace_host"
+
+export default function sameGrants(left: YamlGrant[], right: YamlGrant[]): bool {
+    if (left.length != right.length) {
+        return false
+    }
+
+    return left.every((item, index) => {
+        const other = right[index]
+        const same_caps = strings(item.caps, other.caps)
+        const same_allow_ffi = item.allow_ffi == other.allow_ffi
+
+        return (
+            - strings(item.via, other.via)
+            - and same_caps
+            - and same_allow_ffi
+        )
+    })
+}

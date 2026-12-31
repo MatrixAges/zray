@@ -1,8 +1,8 @@
 import type { Shape as Input, Layout as Output } from "./model"
 
 export default function (in: Input): Output {
-    const input_first: u64[] = in.input_types.map(type_id => 0).value
-    const output_first: u64[] = in.output_types.map(type_id => 0).value
+    const input_first: u64[] = Array.filled(in.input_types.length, 0)
+    const output_first: u64[] = Array.filled(in.output_types.length, 0)
 
     const result = loop({
         index: 0,

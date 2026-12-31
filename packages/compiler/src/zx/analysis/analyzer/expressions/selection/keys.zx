@@ -1,6 +1,6 @@
 import { no_diagnostic } from "@/const"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
-import decode from "@/zx/frontend/string_literal/decode"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import decode from "@frontend/string_literal/decode"
 
 import { literal } from "../../source"
 import items from "../items"
@@ -11,19 +11,12 @@ import {
     name_code
 } from "./const"
 
-import type { Diagnostic } from "@/zx/frontend/lexer"
+import type { Diagnostic } from "@frontend/lexer"
 import type { Source } from "../request"
 
-export type Input = {
-    source: Source,
-    node: u64,
-    offset: u64
-}
+export type Input = { source: Source, node: u64, offset: u64 }
 
-export type Output = {
-    names: string[],
-    diagnostic: Diagnostic
-}
+export type Output = { names: string[], diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
@@ -63,7 +56,10 @@ export default function (in: Input): Output {
         diagnostic
     }, {
         while: current =>
-            current.index < current.values.length && current.diagnostic.message.is_empty,
+            (
+                - current.index < current.values.length
+                - and current.diagnostic.message.is_empty
+            ),
         next: current => {
             const id = current.values[current.index]
             const value = current.source.tree.nodes[id]
@@ -112,8 +108,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        names: result.names,
-        diagnostic: result.diagnostic
-    }
+    return { names: result.names, diagnostic: result.diagnostic }
 }

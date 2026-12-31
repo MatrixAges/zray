@@ -15,25 +15,16 @@ export default function (in: Input): Output {
     const count = rows.is_null ? source.specifiers.length : rows.length
     const empty: Binding[] = []
 
-    return loop({
-        index: 0,
-        published: empty
-    }, {
+    return loop({ index: 0, published: empty }, {
         while: current => current.index < count,
         next: current => {
             const row = rows.is_null ? current.index : rows[current.index]
 
-            const selected = binding({
-                source,
-                row
-            })
+            const selected = binding({ source, row })
 
             current.published = current.published.push({
                 ...selected,
-                ids: remap({
-                    values: selected.ids,
-                    mapping
-                })
+                ids: remap({ values: selected.ids, mapping })
             }).value
             current.index += 1
         },

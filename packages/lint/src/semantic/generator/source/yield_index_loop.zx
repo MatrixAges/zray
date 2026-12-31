@@ -1,11 +1,10 @@
-import { StatementKind } from "../../../../zx/frontend/parser/body/model"
-import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind, StatementKind } from "@/syntax"
+
 import sameText from "./same_text"
 import walkScope from "./walk_scope"
 
 import type { Span } from "@/source"
-import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
-import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { BlockTree, ExprTree } from "@/syntax"
 
 export type Input = {
     source: u8[],
@@ -32,10 +31,11 @@ export default function (in: Input): Output {
         next: st => {
             const s = blocks.statements[walked.stmts[st.i]]
 
-            const is_ctrl =
-                s.kind == StatementKind.Branch ||
-                s.kind == StatementKind.Switch ||
-                s.kind == StatementKind.YieldAll
+            const is_ctrl = (
+                - s.kind == StatementKind.Branch
+                - or s.kind == StatementKind.Switch
+                - or s.kind == StatementKind.YieldAll
+            )
 
             if (is_ctrl) {
                 st.disallowed = true
@@ -83,9 +83,8 @@ function isPlainIndexYield(arg: {
     const recv = exprs.nodes[node.first]
 
     if (
-        recv.kind != ExprKind.Identifier || !sameText(
-            { source, a: recv.span, b: target }
-        )
+        - recv.kind != ExprKind.Identifier
+        - or !sameText({ source, a: recv.span, b: target })
     ) {
         return false
     }

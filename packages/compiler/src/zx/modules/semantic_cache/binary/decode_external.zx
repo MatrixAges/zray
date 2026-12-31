@@ -9,10 +9,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    external: External
-}
+export type Output = { stream: Stream, external: External }
 
 export default function (in: Input): Output {
     const empty_errs: string[]? = null
@@ -24,26 +21,17 @@ export default function (in: Input): Output {
 
     const exp_res = match has_exp.value {
         true => readStr(has_params.stream),
-        _ => {
-            stream: has_params.stream,
-            value: ""
-        }
+        _ => { stream: has_params.stream, value: "" }
     }
 
     const errs_res = match has_errs.value {
         true => readStrs(exp_res.stream),
-        _ => {
-            stream: exp_res.stream,
-            values: []
-        }
+        _ => { stream: exp_res.stream, values: [] }
     }
 
     const params_res = match has_params.value {
         true => readOptStrs(errs_res.stream),
-        _ => {
-            stream: errs_res.stream,
-            values: []
-        }
+        _ => { stream: errs_res.stream, values: [] }
     }
 
     const export_name: string? = has_exp.value ? exp_res.value : null

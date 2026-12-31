@@ -8,27 +8,18 @@ import type { PreparedCommand } from "./model"
 
 export type Input = PreparedCommand
 
-export type Output = {
-    path: string,
-    source: string
-}
+export type Output = { path: string, source: string }
 
 export default function (in: Input): Output {
     const path = `${in.directory}${slash}${command_manifest}`
 
     if (in.arguments.is_empty) {
-        return {
-            path,
-            source: "[]"
-        }
+        return { path, source: "[]" }
     }
 
     const initial: string[] = []
 
-    const values = loop({
-        index: 0,
-        values: initial
-    }, {
+    const values = loop({ index: 0, values: initial }, {
         while: state => state.index < in.arguments.length,
         next: state => {
             const value = argument(in.arguments[state.index])
@@ -41,8 +32,5 @@ export default function (in: Input): Output {
 
     const joined = strings.join(",\n  ", values)
 
-    return {
-        path,
-        source: `[\n  ${joined}\n]`
-    }
+    return { path, source: `[\n  ${joined}\n]` }
 }

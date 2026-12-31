@@ -10,13 +10,12 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        source: in,
-        repeated: in.inner,
-        found: false
-    }, {
-        while: current => !current.found && current.repeated != max_u32 &&
-            current.repeated != current.source.outer,
+    return loop({ source: in, repeated: in.inner, found: false }, {
+        while: current => (
+            - !current.found
+            - and current.repeated != max_u32
+            - and current.repeated != current.source.outer
+        ),
         next: current => {
             const index: u64 = current.repeated
 

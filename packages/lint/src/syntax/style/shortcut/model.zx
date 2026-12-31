@@ -1,27 +1,22 @@
 import type { Span } from "@/source"
-import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type { Program } from "@/syntax/model"
 import type { Body } from "../../model"
 
-export type ShortcutIssue = {
-    span: Span,
-    message: string
-}
+export type ShortcutIssue = { span: Span, message: string }
 
-export type Input = {
-    source: u8[],
-    body?: Body,
-    header?: Program
-}
+export type Input = { source: u8[], body?: Body, header?: Program }
 
 export type Output = ShortcutIssue[]
 
 export type CheckInput = {
     body: Body,
     source: u8[],
-    row: u64
+    row: u64,
+    mut_bind_rhs?: bool,
+    match_arm_cond?: bool,
+    check_slot_newline?: bool,
+    in_logical_chain?: bool,
+    in_branch_cond?: bool
 }
 
-export type CheckResult = {
-    issue?: ShortcutIssue,
-    skip_children: bool
-}
+export type CheckResult = { issue?: ShortcutIssue, skip_children: bool }

@@ -1,0 +1,183 @@
+import {
+    emptyMax,
+    emptyMin,
+    peek as hpPeek,
+    pop as hpPop,
+    push as hpPush,
+    remove as hpRemove,
+    updatePriority
+} from "kit/heap"
+import { create as tkCreate, offer, peekMin, toSortedDesc } from "kit/top_k"
+
+import { drawU8 } from "../src/verify"
+
+import type { MaxHeap, MinHeap } from "kit/heap"
+import type { TopK } from "kit/top_k"
+import type { Tape } from "../src/verify"
+
+export default function checkContainersB(tape: Tape, steps: u64): u64 {
+    const b5 = checkHeap(tape, steps) ? 32 : 0
+    const b6 = checkTopK(tape, steps) ? 64 : 0
+
+    return b5 | b6
+}
+
+function checkHeap(tape: Tape, steps: u64): bool {
+    const min0: MinHeap<u64> = emptyMin()
+    const max0: MaxHeap<u64> = emptyMax()
+    const slots0: u32[] = []
+    const prios0: f64[] = []
+    const max_prios0: f64[] = []
+    const alive0: bool[] = []
+
+    const res = loop({
+        t: tape,
+        minh: min0,
+        maxh: max0,
+        slots: slots0,
+        prios: prios0,
+        max_prios: max_prios0,
+        alive: alive0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const op = d1.value % 3
+            const p: f64 = d2.value.to_f64
+
+            s.t = d2.next
+
+            if (op.is_zero || s.slots.is_empty) {
+                const item_idx = s.slots.length
+                const slot = hpPush(mut s.minh, p, item_idx)
+                const max_slot = hpPush(mut s.maxh, p, item_idx)
+
+                s.ok = max_slot <= s.i
+                s.slots = s.slots.push(slot).value
+                s.prios = s.prios.push(p).value
+                s.max_prios = s.max_prios.push(p).value
+                s.alive = s.alive.push(true).value
+            } else if (op == 1) {
+                const idx = d2.value % s.slots.length
+
+                if (s.alive[idx]) {
+                    s.ok = updatePriority(mut s.minh, s.slots[idx], p)
+                    s.prios[idx] = p
+                }
+            } else {
+                const idx = d2.value % s.slots.length
+
+                if (s.alive[idx]) {
+                    const removed = hpRemove(mut s.minh, s.slots[idx])
+
+                    s.alive[idx] = false
+                    s.ok = removed.is_not_null && removed.value == idx
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            minh: s.minh,
+            maxh: s.maxh,
+            prios: s.prios,
+            max_prios: s.max_prios,
+            alive: s.alive,
+            ok: s.ok
+        })
+    })
+
+    const exp_min0: f64[] = []
+
+    const exp_min = loop({ i: 0, out: exp_min0 }, {
+        while: s => s.i < res.prios.length,
+        next: s => {
+            if (res.alive[s.i]) {
+                s.out = s.out.push(res.prios[s.i]).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out.sort().value
+    })
+
+    const min_ok = loop({ h: res.minh, i: 0, ok: res.ok }, {
+        while: s => s.i < exp_min.length && s.ok,
+        next: s => {
+            const pk = hpPeek(s.h)
+            const pp = hpPop(mut s.h)
+
+            s.ok = (
+                - pk.is_not_null
+                - and pp.is_not_null
+                - and pk.priority == exp_min[s.i]
+                - and pp.priority == exp_min[s.i]
+            )
+            s.i += 1
+        },
+        return: s => s.ok && hpPeek(s.h).is_null
+    })
+
+    const exp_max = copy(res.max_prios).sort().value.reverse().value
+
+    return loop({ h: res.maxh, i: 0, ok: min_ok }, {
+        while: s => s.i < exp_max.length && s.ok,
+        next: s => {
+            const pp = hpPop(mut s.h)
+
+            s.ok = pp.is_not_null && pp.priority == exp_max[s.i]
+            s.i += 1
+        },
+        return: s => s.ok && hpPeek(s.h).is_null
+    })
+}
+
+function checkTopK(tape: Tape, steps: u64): bool {
+    const k: u32 = 3
+    const tk0: TopK<u64> = tkCreate(k)
+    const scores0: f64[] = []
+
+    const res = loop({
+        t: tape,
+        tk: tk0,
+        scores: scores0,
+        i: 0
+    }, {
+        while: s => s.i < steps,
+        next: s => {
+            const d = drawU8(s.t)
+            const score: f64 = d.value.to_f64
+
+            s.t = d.next
+            const offered = offer(mut s.tk, score, s.i)
+
+            if (offered || !offered) {
+                s.scores = s.scores.push(score).value
+            }
+            s.i += 1
+        },
+        return: s => ({ tk: s.tk, scores: s.scores })
+    })
+
+    const sorted_exp = copy(res.scores).sort().value.reverse().value
+    const want_len = sorted_exp.length < k ? sorted_exp.length : k
+    const actual = toSortedDesc(res.tk)
+    const min_item = peekMin(res.tk)
+
+    const min_ok = match want_len.is_zero {
+        true => min_item.is_null,
+        _ => min_item.is_not_null && min_item.score == sorted_exp[want_len - 1]
+    }
+
+    return loop({ i: 0, ok: actual.length == want_len && min_ok }, {
+        while: s => s.i < want_len && s.ok,
+        next: s => {
+            s.ok = actual[s.i].score == sorted_exp[s.i]
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}

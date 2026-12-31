@@ -1,12 +1,12 @@
 import scope from "core/expression_table/append/scope"
 
-import { borrow } from "@/zx/analysis/analyzer/statements/scopes"
-import { restore } from "@/zx/ir/canonical/refinement/facts"
+import { restore } from "@zx_ir/canonical/refinement/facts"
+import { borrow } from "^analyzer/statements/scopes"
 
 import { Phase } from "../model"
 
-import type { Local } from "@/zx/analysis/analyzer/local"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Local } from "^analyzer/local"
 import type { DraftFrame, Work } from "../model"
 
 export type Input = Work
@@ -41,10 +41,7 @@ function finishLocal(arg: {
     frame: DraftFrame,
     result_value: u32,
     span: Span
-}): {
-    local: Local,
-    value: u32
-} {
+}): { local: Local, value: u32 } {
     const result_type = arg.local.expressions.types[arg.result_value]
     const init_kind = arg.local.expressions.kinds[arg.frame.init_value]
     const sym_opt: u32? = arg.frame.symbol

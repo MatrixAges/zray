@@ -30,10 +30,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const regular = lookup({
-        ...splice.regular.omit("values"),
-        key: operand
-    })
+    const regular = lookup({ ...splice.regular.omit("values"), key: operand })
 
     if (regular.is_not_null) {
         return false
@@ -45,8 +42,5 @@ export default function (in: Input): Output {
         return true
     }
 
-    return lookup({
-        ...iteration.omit("values"),
-        key: operand
-    }).is_null
+    return lookup({ ...iteration.omit("values"), key: operand }).is_null
 }

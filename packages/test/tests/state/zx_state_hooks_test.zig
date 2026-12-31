@@ -1703,7 +1703,8 @@ test "S1f-1 generated State emits commitApplyMapped, CountingAllocator, sealPubl
         \\        try std.testing.expectEqual(@as(usize, 0), pub_root.store_0.items.cap);
         \\    }
         \\    try std.testing.expect(inArena(&state.slice_arenas[0].regions[state.slice_arenas[0].active], @intFromPtr(pub_root.store_0.items.ptr)));
-        \\    try std.testing.expect(inArena(&state.slice_arenas[0].regions[state.slice_arenas[0].active], @intFromPtr(pub_root.store_0.prices.entries)));
+        \\    try std.testing.expect(inArena(&state.slice_arenas[0].regions[state.slice_arenas[0].active], @intFromPtr(pub_root.store_0.prices.keys)));
+        \\    try std.testing.expect(inArena(&state.slice_arenas[0].regions[state.slice_arenas[0].active], @intFromPtr(pub_root.store_0.prices.vals)));
         \\
         \\    // Verify CountingAllocator errdefer dead_bytes accounting on failed commitApplyMapped
         \\    var req_err = state.request();

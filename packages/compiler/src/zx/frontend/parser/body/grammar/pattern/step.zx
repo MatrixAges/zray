@@ -1,4 +1,4 @@
-import { Kind, Symbol } from "@/zx/frontend/lexer"
+import { Kind, Symbol } from "@frontend/lexer"
 
 import { PatternKind, Phase } from "../../model"
 import { consume, expect, fail } from "../../state"
@@ -27,15 +27,14 @@ export default function (in: Input): Output {
         })
     }
 
-    const after_key = in.control.phase == Phase.PatternAfterKey ||
-        in.control.phase == Phase.PatternKeywordKey
+    const after_key = (
+        - in.control.phase == Phase.PatternAfterKey
+        - or in.control.phase == Phase.PatternKeywordKey
+    )
 
     if (after_key) {
         if (symbol == Symbol.Colon) {
-            return consume({
-                state: in,
-                phase: Phase.PatternName
-            })
+            return consume({ state: in, phase: Phase.PatternName })
         }
 
         if (in.control.phase == Phase.PatternKeywordKey) {
@@ -46,11 +45,7 @@ export default function (in: Input): Output {
             })
         }
 
-        return append({
-            state: in,
-            span: in.frame.name,
-            kind: PatternKind.Name
-        })
+        return append({ state: in, span: in.frame.name, kind: PatternKind.Name })
     }
 
     if (symbol == closing) {
@@ -67,11 +62,7 @@ export default function (in: Input): Output {
 
     if (!object && symbol == Symbol.Comma) {
         return consume({
-            state: append({
-                state: in,
-                span: token.span,
-                kind: PatternKind.Hole
-            }),
+            state: append({ state: in, span: token.span, kind: PatternKind.Hole }),
             phase: Phase.PatternName
         })
     }
@@ -82,33 +73,24 @@ export default function (in: Input): Output {
         }
     }
 
-    const property_keyword =
-        in.control.phase == Phase.PatternKey && token.kind == Kind.Keyword
+    const property_keyword = (
+        - in.control.phase == Phase.PatternKey
+        - and token.kind == Kind.Keyword
+    )
 
     if (token.kind != Kind.Identifier && !property_keyword) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected a binding name"
-        })
+        return fail({ state: in, code: "syntax", message: "expected a binding name" })
     }
 
     if (in.control.phase == Phase.PatternKey) {
         return consume({
-            state: {
-                ...in,
-                frame.name: token.span
-            },
+            state: { ...in, frame.name: token.span },
             phase: property_keyword ? Phase.PatternKeywordKey : Phase.PatternAfterKey
         })
     }
 
     return consume({
-        state: append({
-            state: in,
-            span: token.span,
-            kind: PatternKind.Name
-        }),
+        state: append({ state: in, span: token.span, kind: PatternKind.Name }),
         phase: Phase.PatternSeparator
     })
 }

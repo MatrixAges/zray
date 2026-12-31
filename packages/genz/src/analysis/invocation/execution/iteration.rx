@@ -7,6 +7,7 @@
         <Call
             module="convert"
             in={{
+                emit: $in.emit,
                 request: $in.resolved.prepared.iteration,
                 value: $in.resolved.result,
                 argument: $in.resolved.prepared.argument,
@@ -15,9 +16,7 @@
         />
 
         <Return
-            value={{
-                result: $ctx.convert
-            }}
+            value={{ emit: $ctx.convert.emit, result: $ctx.convert.omit("emit") }}
         />
     </If>
 
@@ -27,6 +26,7 @@
         <Call
             module="prepare_iteration"
             in={{
+                emit: $in.emit,
                 iteration: $ctx.iteration_call,
                 operand_value: $in.operand_value
             }}
@@ -34,14 +34,13 @@
 
         <Return
             value={{
-                prepared: $ctx.prepare_iteration
+                emit: $ctx.prepare_iteration.emit,
+                prepared: $ctx.prepare_iteration.prepared
             }}
         />
     </If>
 
     <Return
-        value={{
-            operand: $ctx.iteration_call.operand
-        }}
+        value={{ emit: $in.emit, operand: $ctx.iteration_call.operand }}
     />
 </Module>

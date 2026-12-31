@@ -21,24 +21,15 @@ export type Input = {
     selected: bool
 }
 
-export type Output = {
-    element: Element,
-    result: Result
-}
+export type Output = { element: Element, result: Result }
 
 export default function (in: Input): Output {
     return match in.kind {
-        ExpressionKind.List => {
-            element: Element.List,
-            result: Result.List
-        },
+        ExpressionKind.List => { element: Element.List, result: Result.List },
         ExpressionKind.Tuple => {
             element: in.state_active && !in.selected ? Element.Pointer : Element.Direct,
             result: in.layout ? Result.LayoutTuple : Result.Tuple
         },
-        _ => {
-            element: Element.Direct,
-            result: Result.Template
-        }
+        _ => { element: Element.Direct, result: Result.Template }
     }
 }

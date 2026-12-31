@@ -1,0 +1,343 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind
+} from "core/expression_table/kinds"
+
+import resolveArrayOrigin from "./array_origin"
+import entryMeasure from "./entry_measure"
+import resolveKey from "./key"
+import literal from "./literal"
+import minimum from "./minimum"
+import { FactKind} from "./model"
+import sameKey from "./same_key"
+import source from "./source"
+import staticLength from "./static_length"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    expr_id: u32,
+    target_key: PathKey,
+    functions?: Functions,
+    types?: Types
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts, target_key } = in
+
+    const empty: Fact[] = []
+    const no_key = noKey()
+    const origin = resolveArrayOrigin({ expressions, aliases, start: in.expr_id })
+    const slen = staticLength({ expressions, id: origin.value, types: in.types })
+
+    const with_static = match {
+        slen.is_not_null => empty.push({
+            kind: FactKind.StaticLength,
+            idx: target_key,
+            rhs: no_key,
+            arr: target_key,
+            len: slen
+        }).value,
+        _ => empty
+    }
+
+    const k = expressions.kinds[origin.value]
+
+    const is_filled_op =
+        decodeBinaryOperator(expressions.rhs[origin.value]) == BinaryOperator.ArrayFilled
+
+    const is_filled = k == ExpressionKind.Binary && is_filled_op
+
+    if (is_filled) {
+        const first: u64 = expressions.lhs[origin.value]
+        const count_id = expressions.extra[first]
+        const cnt = source({ expressions, aliases, id: count_id })
+        const clit = literal({ expressions, id: cnt.value })
+
+        if (clit.is_not_null && slen.is_null) {
+            return with_static.push({
+                kind: FactKind.StaticLength,
+                idx: target_key,
+                rhs: no_key,
+                arr: target_key,
+                len: clit
+            }).value
+        }
+
+        if (expressions.kinds[cnt.value] == ExpressionKind.Length) {
+            const arr = resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[cnt.value]
+            })
+
+            if (arr.valid) {
+                return with_static.push({
+                    kind: FactKind.SameLength,
+                    idx: arr,
+                    rhs: no_key,
+                    arr: target_key,
+                    len: 0
+                }).value
+            }
+        }
+
+        if (cnt.key.valid && isUnsigned(expressions.types[count_id])) {
+            const with_len = with_static.push({
+                kind: FactKind.LengthEqVar,
+                idx: cnt.key,
+                rhs: no_key,
+                arr: target_key,
+                len: 0
+            }).value
+
+            const pos_cnt = minimum({
+                facts,
+                index: in.index,
+                key: cnt.key,
+                length: false,
+                amount: 1
+            })
+
+            if (pos_cnt) {
+                return with_len.push({
+                    kind: FactKind.NonEmpty,
+                    idx: target_key,
+                    rhs: no_key,
+                    arr: target_key,
+                    len: 1
+                }).value
+            }
+
+            return with_len
+        }
+    }
+
+    if (k == ExpressionKind.ListOperation && expressions.rhs[origin.value] == 2) {
+        const first: u64 = expressions.lhs[origin.value]
+
+        if (decodeCollectionKind(expressions.extra[first]) == CollectionKind.Slice) {
+            const start_val = source({
+                expressions,
+                aliases,
+                id: expressions.extra[first + 2]
+            }).value
+
+            const end_val = source({
+                expressions,
+                aliases,
+                id: expressions.extra[first + 3]
+            }).value
+
+            const start_lit = literal({ expressions, id: start_val })
+            const end_lit = literal({ expressions, id: end_val })
+
+            if (start_lit.is_not_null && end_lit.is_not_null) {
+                if (end_lit >= start_lit) {
+                    return with_static.push({
+                        kind: FactKind.StaticLength,
+                        idx: target_key,
+                        rhs: no_key,
+                        arr: target_key,
+                        len: end_lit - start_lit
+                    }).value
+                }
+            }
+        }
+    }
+
+    if (k == ExpressionKind.ListUpdate) {
+        const tgt = resolveArrayOrigin({
+            expressions,
+            aliases,
+            start: expressions.rhs[origin.value]
+        })
+
+        const tlen = staticLength({ expressions, id: tgt.value, types: in.types })
+
+        const base = match {
+            tlen.is_not_null && slen.is_null => with_static.push({
+                kind: FactKind.StaticLength,
+                idx: target_key,
+                rhs: no_key,
+                arr: target_key,
+                len: tlen
+            }).value,
+            _ => with_static
+        }
+
+        if (!tgt.key.valid) {
+            return base
+        }
+
+        return copyOriginFacts(
+            base,
+            { facts, index: in.index, origin_key: tgt.key },
+            target_key
+        )
+    }
+
+    const fns = in.functions
+
+    if (k == ExpressionKind.Call && slen.is_null) {
+        if (fns.is_not_null) {
+            const measured = entryMeasure({
+                functions: fns,
+                exprs: expressions,
+                aliases,
+                arg: origin.value
+            })
+
+            if (measured.whole.is_positive) {
+                return with_static.push({
+                    kind: FactKind.NonEmpty,
+                    idx: target_key,
+                    rhs: no_key,
+                    arr: target_key,
+                    len: measured.whole
+                }).value
+            }
+        }
+    }
+
+    if (origin.key.valid) {
+        return copyOriginFacts(
+            with_static,
+            { facts, index: in.index, origin_key: origin.key },
+            target_key
+        )
+    }
+
+    return with_static
+}
+
+function copyOriginFacts(
+    out: Fact[],
+    ctx: { facts: Fact[], index?: FactIndex, origin_key: PathKey },
+    target_key: PathKey
+): Fact[] {
+    const seeded = out.push({
+        kind: FactKind.SameLength,
+        idx: ctx.origin_key,
+        rhs: noKey(),
+        arr: target_key,
+        len: 0
+    }).value
+
+    const index = ctx.index
+
+    if (index.is_not_null) {
+        const sym: u64 = ctx.origin_key.symbol
+        const start_arr: u32 = sym < index.head_arr.length ? index.head_arr[sym] : 0
+
+        const after_arr = loop({ out: seeded, slot: start_arr }, {
+            while: s => s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+
+                s.slot = index.prev_arr[pos]
+                const mapped = mapOriginFact(ctx.facts[pos], ctx.origin_key, target_key)
+
+                if (mapped.is_not_null) {
+                    s.out = s.out.push(mapped).value
+                }
+            },
+            return: s => s.out
+        })
+
+        const start_idx: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+        return loop({ out: after_arr, slot: start_idx }, {
+            while: s => s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+                const fact = ctx.facts[pos]
+
+                s.slot = index.prev_idx[pos]
+
+                if (
+                    - fact.kind == FactKind.SameLength
+                    - and !sameKey({ a: fact.arr, b: ctx.origin_key })
+                ) {
+                    const mapped = mapOriginFact(fact, ctx.origin_key, target_key)
+
+                    if (mapped.is_not_null) {
+                        s.out = s.out.push(mapped).value
+                    }
+                }
+            },
+            return: s => s.out
+        })
+    }
+
+    return loop({ out: seeded, pos: ctx.facts.length }, {
+        while: s => s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const mapped = mapOriginFact(ctx.facts[s.pos], ctx.origin_key, target_key)
+
+            if (mapped.is_not_null) {
+                s.out = s.out.push(mapped).value
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function mapOriginFact(fact: Fact, origin_key: PathKey, target_key: PathKey): Fact? {
+    if (fact.kind == FactKind.SameLength) {
+        if (
+            - sameKey({ a: fact.arr, b: origin_key })
+            - and !sameKey({ a: fact.idx, b: target_key })
+        ) {
+            return { ...fact, arr: target_key }
+        }
+
+        if (
+            - sameKey({ a: fact.idx, b: origin_key })
+            - and !sameKey({ a: fact.arr, b: target_key })
+        ) {
+            return { ...fact, idx: fact.arr, arr: target_key }
+        }
+
+        return null
+    }
+
+    if (!sameKey({ a: fact.arr, b: origin_key })) {
+        return null
+    }
+
+    if (fact.kind == FactKind.StaticLength || fact.kind == FactKind.NonEmpty) {
+        return { ...fact, idx: target_key, arr: target_key }
+    }
+
+    if (fact.kind == FactKind.LengthEqVar || fact.kind == FactKind.SumBound) {
+        return { ...fact, arr: target_key }
+    }
+
+    return null
+}
+
+function noKey(): PathKey {
+    return {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+}

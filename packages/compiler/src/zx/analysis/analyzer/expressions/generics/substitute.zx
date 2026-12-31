@@ -1,0 +1,326 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { update } from "^analysis/semantic/constructing"
+import { instantiateNode } from "^analysis/semantic/resolving"
+import { empty, prepare } from "^analysis/semantic/types/hash_index"
+
+import hasTypeParam from "./has_type_param"
+import substLabel from "./subst_label"
+
+import type { Table, Tables } from "core/type_table/model"
+import type { Span } from "@frontend/lexer"
+import type {
+    Diagnostic,
+    InstantiateWork as Work
+} from "^analysis/semantic/resolving"
+import type { TypeHashIndex } from "^analysis/semantic/types/hash_index"
+import type { Types } from "../../types/state/model"
+
+export type Input = {
+    types: Types,
+    root: u32,
+    subst: u32[],
+    param_names: string[],
+    span: Span
+}
+
+export type Output = { types: Types, id: u32, diagnostic: Diagnostic }
+
+export default function (in: Input): Output {
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const init_tables: Tables = { base: in.types.context.base, delta: in.types.delta }
+
+    if (!hasTypeParam({ tables: init_tables, id: in.root })) {
+        return { types: in.types, id: in.root, diagnostic: empty_diag }
+    }
+
+    const empty_results: u32[] = []
+
+    const done = loop({
+        delta: in.types.delta,
+        delta_index: in.types.delta_index,
+        stack: [makeWork(in.root, 0)],
+        results: empty_results,
+        diagnostic: empty_diag
+    }, {
+        while: st => st.diagnostic.message.is_empty && st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, item] = st.stack.pop()
+            st.stack = next_stack
+
+            if (item.is_not_null) {
+                if (!item.entered) {
+                    if (item.depth > 64) {
+                        st.diagnostic = {
+                            code: "unsupported",
+                            message:
+                                "generic type instantiation nesting exceeds 64 levels",
+                            start: in.span.start,
+                            end: in.span.end
+                        }
+                    } else {
+                        const tables: Tables = {
+                            base: in.types.context.base,
+                            delta: st.delta
+                        }
+                        const cur = row({ tables, id: item.id })
+
+                        if (cur.kind == Kind.TypeParam) {
+                            const ord: u64 = cur.first
+
+                            if (ord >= in.subst.length) {
+                                st.diagnostic = {
+                                    code: "type_mismatch",
+                                    message: "invalid type parameter ordinal",
+                                    start: in.span.start,
+                                    end: in.span.end
+                                }
+                            } else {
+                                st.results = st.results.push(in.subst[ord]).value
+                            }
+                        } else if (isLeafKind(cur.kind)) {
+                            st.results = st.results.push(item.id).value
+                        } else {
+                            const exit_frame: Work = {
+                                ...item,
+                                entered: true,
+                                mark: st.results.length,
+                                orig_kind: cur.kind,
+                                orig_first: cur.first,
+                                orig_second: cur.second,
+                                orig_label: cur.label,
+                                orig_delta: cur.delta,
+                                child_count: childCount(cur.kind, cur.second)
+                            }
+
+                            st.stack = pushChildren({
+                                stack: st.stack.push(exit_frame).value,
+                                tables,
+                                kind: cur.kind,
+                                is_delta: cur.delta,
+                                first: cur.first,
+                                second: cur.second,
+                                depth: item.depth + 1
+                            })
+                        }
+                    }
+                } else {
+                    const children = st.results.slice(item.mark, st.results.length)
+                    st.results = st.results.slice(0, item.mark)
+                    const tbl = item.orig_delta ? st.delta : in.types.context.base
+                    const changed = anyChanged(tbl, item, children)
+
+                    if (!changed) {
+                        st.results = st.results.push(item.id).value
+                    } else {
+                        const tables: Tables = {
+                            base: in.types.context.base,
+                            delta: st.delta
+                        }
+                        const label_parts = substLabel({
+                            tables,
+                            kind: item.orig_kind,
+                            label: item.orig_label,
+                            param_names: in.param_names,
+                            subst: in.subst
+                        })
+                        const prepared = instantiateNode({
+                            tables,
+                            tbl,
+                            item: { ...item, orig_label: label_parts.base },
+                            children,
+                            arg_labels: label_parts.args
+                        })
+
+                        if (prepared.issue.message.is_not_empty) {
+                            st.diagnostic = {
+                                code: prepared.issue.code,
+                                message: prepared.issue.message,
+                                start: in.span.start,
+                                end: in.span.end
+                            }
+                        } else {
+                            const candidate = match {
+                                (
+                                    - item.orig_kind == Kind.TaggedUnion
+                                    - and !label_parts.has_angles
+                                ) => { ...prepared.candidate, label: item.orig_label },
+                                _ => prepared.candidate
+                            }
+                            const delta_index: TypeHashIndex? = match {
+                                (
+                                    - st.delta_index.is_not_null
+                                    - or st.delta.kinds.length >= 32
+                                ) => prepare([st.delta, st.delta_index ?? empty({})]),
+                                _ => null
+                            }
+                            const updated = update({
+                                base_index: in.types.context.base_index,
+                                delta_index,
+                                tables: {
+                                    base: in.types.context.base,
+                                    delta: copy(st.delta)
+                                },
+                                candidate
+                            })
+
+                            st.delta = updated.delta
+                            st.delta_index = updated.delta_index
+
+                            if (updated.diagnostic.message.is_not_empty) {
+                                st.diagnostic = {
+                                    code: updated.diagnostic.code,
+                                    message: updated.diagnostic.message,
+                                    start: in.span.start,
+                                    end: in.span.end
+                                }
+                            } else {
+                                st.results = st.results.push(updated.id).value
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    const id = done.results.is_empty ? 0 : done.results[done.results.length - 1]
+
+    return {
+        types: { ...in.types, delta: done.delta, delta_index: done.delta_index },
+        id,
+        diagnostic: done.diagnostic
+    }
+}
+
+function isLeafKind(kind: Kind): bool {
+    return match kind {
+        Kind.Optional => false,
+        Kind.List => false,
+        Kind.Set => false,
+        Kind.Vector => false,
+        Kind.Atomic => false,
+        Kind.AlignedSlice => false,
+        Kind.FixedArray => false,
+        Kind.Map => false,
+        Kind.Task => false,
+        Kind.Tuple => false,
+        Kind.Object => false,
+        Kind.TaggedUnion => false,
+        _ => true
+    }
+}
+
+function childCount(kind: Kind, second: u32): u64 {
+    return match kind {
+        Kind.Map => 2,
+        Kind.Task => 2,
+        Kind.Tuple => second,
+        Kind.Object => second,
+        Kind.TaggedUnion => second,
+        _ => 1
+    }
+}
+
+function makeWork(id: u32, depth: u32): Work {
+    return {
+        id,
+        depth,
+        entered: false,
+        mark: 0,
+        orig_kind: Kind.Scalar,
+        orig_first: 0,
+        orig_second: 0,
+        orig_label: "",
+        orig_delta: false,
+        child_count: 0
+    }
+}
+
+function pushChildren(req: {
+    stack: Work[],
+    tables: Tables,
+    kind: Kind,
+    is_delta: bool,
+    first: u32,
+    second: u32,
+    depth: u32
+}): Work[] {
+    const { stack, tables, kind, is_delta, first, second, depth } = req
+
+    const tbl = is_delta ? tables.delta : tables.base
+    const start: u64 = first
+    const count: u64 = second
+
+    if (kind == Kind.Map || kind == Kind.Task) {
+        return stack
+            .push(makeWork(second, depth)).value
+            .push(makeWork(first, depth)).value
+    }
+
+    const seq = match kind {
+        Kind.Tuple => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
+    if (!seq) {
+        return stack.push(makeWork(first, depth)).value
+    }
+
+    return loop({ out: stack, rem: count }, {
+        while: st => st.rem.is_positive,
+        next: st => {
+            const idx = st.rem - 1
+            const cid = match kind {
+                Kind.Tuple => tbl.children[start + idx],
+                _ => tbl.field_types[start + idx]
+            }
+
+            st.out = st.out.push(makeWork(cid, depth)).value
+            st.rem = idx
+        },
+        return: st => st.out
+    })
+}
+
+function anyChanged(tbl: Table, item: Work, children: u32[]): bool {
+    const start: u64 = item.orig_first
+
+    if (item.orig_kind == Kind.Map || item.orig_kind == Kind.Task) {
+        return children[0] != item.orig_first || children[1] != item.orig_second
+    }
+
+    const seq = match item.orig_kind {
+        Kind.Tuple => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
+    if (!seq) {
+        return children[0] != item.orig_first
+    }
+
+    return loop({ pos: 0, diff: false }, {
+        while: st => !st.diff && st.pos < children.length,
+        next: st => {
+            const orig = match item.orig_kind {
+                Kind.Tuple => tbl.children[start + st.pos],
+                _ => tbl.field_types[start + st.pos]
+            }
+
+            st.diff = children[st.pos] != orig
+            st.pos += 1
+        },
+        return: st => st.diff
+    })
+}

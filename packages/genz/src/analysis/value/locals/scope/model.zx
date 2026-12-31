@@ -2,19 +2,11 @@ import type { Index } from "core/integer/index/model"
 import type { Cache, Facts, Resolution } from "../model"
 import type { ScopeRows, Storage } from "../registration"
 
-export type Description = ScopeRows & {
-    source: Facts
-}
+export type Description = ScopeRows & { source: Facts }
 
-export type Input = {
-    source: Description,
-    index: Index,
-    cache: Cache
-}
+export type Input = { source: Description, index: Index, cache: Cache }
 
-export type Run = Input.Pick("source") & {
-    storage: Storage
-}
+export type Run = Input.Pick("source") & { storage: Storage }
 
 export type Flags = {
     local_root: bool,
@@ -24,11 +16,7 @@ export type Flags = {
     needs_projection: bool
 }
 
-export type Scan = {
-    source: Description,
-    flags: Flags,
-    projected: bool[]
-}
+export type Scan = { source: Description, flags: Flags, projected: bool[] }
 
 export enum Phase {
     Candidate,
@@ -54,15 +42,9 @@ export type Prepared = {
     projected: bool[]
 }
 
-export type Step = {
-    source: Description,
-    state: State
-}
+export type Step = { source: Description, state: State }
 
-export type Resolved = {
-    state: State,
-    resolution: Resolution
-}
+export type Resolved = { state: State, resolution: Resolution }
 
 export type Candidate = {
     scan: Scan,

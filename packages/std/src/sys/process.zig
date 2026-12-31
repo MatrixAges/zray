@@ -38,6 +38,7 @@ pub const CwdError = error{
 
 pub const ExecStatusError = error{
     AccessDenied,
+    BrokenPipe,
     BadPathName,
     Canceled,
     FileNotFound,
@@ -54,6 +55,7 @@ pub const ExecStatusError = error{
 
 pub const ExecStdoutError = error{
     AccessDenied,
+    BrokenPipe,
     BadPathName,
     Canceled,
     ChildFailed,
@@ -93,7 +95,8 @@ fn narrowError(comptime E: type, err: anyerror) E {
     }
 
     return switch (err) {
-        error.WriteFailed, error.ReadFailed, error.BrokenPipe, error.FileSystem => fallbackError(E, "InputOutput"),
+        error.BrokenPipe => fallbackError(E, "BrokenPipe"),
+        error.WriteFailed, error.ReadFailed, error.FileSystem => fallbackError(E, "InputOutput"),
         error.ProcessFdQuotaExceeded, error.SystemFdQuotaExceeded, error.ResourceLimitReached, error.NoDevice => fallbackError(E, "SystemResources"),
         else => error.Unexpected,
     };
@@ -127,10 +130,14 @@ fn mapGetEnvError(err: anyerror) GetEnvError {
 }
 
 pub fn argv(allocator: Allocator, process: std.process.Init.Minimal) ArgvError![]const []const u8 {
-    return argvImpl(allocator, process) catch |err| return mapArgvError(err);
+    return argvImpl(allocator, process, true) catch |err| return mapArgvError(err);
 }
 
-fn argvImpl(allocator: Allocator, process: std.process.Init.Minimal) ![]const []const u8 {
+pub fn argvBytes(allocator: Allocator, process: std.process.Init.Minimal) error{OutOfMemory}![]const []const u8 {
+    return argvImpl(allocator, process, false) catch return error.OutOfMemory;
+}
+
+fn argvImpl(allocator: Allocator, process: std.process.Init.Minimal, comptime validate: bool) ![]const []const u8 {
     var iterator = try process.args.iterateAllocator(allocator);
 
     defer iterator.deinit();
@@ -144,7 +151,7 @@ fn argvImpl(allocator: Allocator, process: std.process.Init.Minimal) ![]const []
     }
 
     while (iterator.next()) |value| {
-        if (!fast.isValidUtf8(value)) return error.InvalidUtf8;
+        if (validate and !fast.isValidUtf8(value)) return error.InvalidUtf8;
 
         const owned = try allocator.dupe(u8, value);
 

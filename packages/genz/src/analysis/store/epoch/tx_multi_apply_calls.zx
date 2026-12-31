@@ -45,20 +45,11 @@ export type CallParams = {
 }
 
 export default function (in: Input): Output {
-    const av_id = identifier({
-        state: in.context,
-        name: "arg_val"
-    })
+    const av_id = identifier({ state: in.context, name: "arg_val" })
 
-    const av_addr = address({
-        state: av_id.state,
-        value: av_id.id
-    })
+    const av_addr = address({ state: av_id.state, value: av_id.id })
 
-    const fma_fn = identifier({
-        state: av_addr.state,
-        name: "fillMultiArg"
-    })
+    const fma_fn = identifier({ state: av_addr.state, name: "fillMultiArg" })
 
     const fma_call = call({
         state: fma_fn.state,
@@ -74,10 +65,7 @@ export default function (in: Input): Output {
 
     const ta_t = standardField({
         state: fma_call.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
     const ta_init = invoke({
@@ -87,15 +75,9 @@ export default function (in: Input): Output {
         arguments: [in.dst_id]
     })
 
-    const ta_id = identifier({
-        state: ta_init.state,
-        name: "tmp_arena"
-    })
+    const ta_id = identifier({ state: ta_init.state, name: "tmp_arena" })
 
-    const ta_addr = address({
-        state: ta_id.state,
-        value: ta_id.id
-    })
+    const ta_addr = address({ state: ta_id.state, value: ta_id.id })
 
     const u_ap = buildUnpackCall({
         context: ta_addr.state,
@@ -157,10 +139,7 @@ export default function (in: Input): Output {
 }
 
 function buildUnpackCall(req: CallParams): { context: Context, expr: u32 } {
-    const cr_fn = identifier({
-        state: req.context,
-        name: "callReducerFn"
-    })
+    const cr_fn = identifier({ state: req.context, name: "callReducerFn" })
 
     const cr_call = checked(call({
         state: cr_fn.state,
@@ -175,10 +154,7 @@ function buildUnpackCall(req: CallParams): { context: Context, expr: u32 } {
         fallible: false
     }))
 
-    const umo_fn = identifier({
-        state: cr_call.state,
-        name: "unpackMultiOut"
-    })
+    const umo_fn = identifier({ state: cr_call.state, name: "unpackMultiOut" })
 
     const umo_call = checked(call({
         state: umo_fn.state,
@@ -192,8 +168,5 @@ function buildUnpackCall(req: CallParams): { context: Context, expr: u32 } {
         fallible: false
     }))
 
-    return {
-        context: umo_call.state,
-        expr: umo_call.id
-    }
+    return { context: umo_call.state, expr: umo_call.id }
 }

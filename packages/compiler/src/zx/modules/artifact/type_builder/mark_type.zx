@@ -1,10 +1,6 @@
 import type { CollectState } from "./collect_model"
 
-export type Input = {
-    state: CollectState,
-    id: u32,
-    type_count: u64
-}
+export type Input = { state: CollectState, id: u32, type_count: u64 }
 
 export type Output = CollectState
 
@@ -16,20 +12,14 @@ export default function (in: Input): Output {
     const idx: u64 = in.id
 
     if (idx >= in.type_count) {
-        return {
-            ...in.state,
-            valid: false
-        }
+        return { ...in.state, valid: false }
     }
 
     if (in.state.type_seen[idx]) {
         return in.state
     }
 
-    return loop({
-        cur: in.state,
-        done: false
-    }, {
+    return loop({ cur: in.state, done: false }, {
         while: it => !it.done,
         next: it => {
             it.cur.type_seen[idx] = true

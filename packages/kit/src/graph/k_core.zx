@@ -1,0 +1,277 @@
+import type { CsrGraph } from "./model"
+
+export default function kCore(csr: CsrGraph): u32[] {
+    if (csr.node_count.is_zero) {
+        return []
+    }
+
+    const adj = buildSimpleUndirected(csr)
+
+    return peelCores(csr.node_count, adj.offsets, adj.targets)
+}
+
+function buildSimpleUndirected(csr: CsrGraph): { offsets: u32[], targets: u32[] } {
+    const n: u64 = csr.node_count
+    const counts_init: u32[] = Array.filled(n, 0)
+    const raw_off_init: u32[] = Array.filled(n + 1, 0)
+
+    const counts = loop({
+        u: 0,
+        e: csr.offsets[0],
+        counts: counts_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = csr.targets[s.e]
+
+                if (v != s.u) {
+                    s.counts[s.u] += 1
+                    s.counts[v] += 1
+                }
+
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => s.counts
+    })
+
+    const acc_zero: u32 = 0
+
+    const prefix = loop({
+        i: 0,
+        acc: acc_zero,
+        counts,
+        offsets: raw_off_init
+    }, {
+        while: s => s.i <= n,
+        next: s => {
+            if (s.i < n) {
+                const c = s.counts[s.i]
+
+                s.counts[s.i] = s.acc
+                s.offsets[s.i] = s.acc
+                s.acc += c
+            } else {
+                s.offsets[n] = s.acc
+            }
+
+            s.i += 1
+        },
+        return: s => ({ cursor: s.counts, offsets: s.offsets, total: s.acc })
+    })
+
+    const raw_tgt_init: u32[] = Array.filled(prefix.total, 0)
+
+    const raw_tgt = loop({
+        u: 0,
+        e: csr.offsets[0],
+        cursor: prefix.cursor,
+        targets: raw_tgt_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = csr.targets[s.e]
+
+                if (v != s.u) {
+                    const pos = s.cursor[s.u]
+                    const rpos = s.cursor[v]
+
+                    s.targets[pos] = v
+                    s.cursor[s.u] = pos + 1
+                    s.targets[rpos] = s.u.trunc_u32
+                    s.cursor[v] = rpos + 1
+                }
+
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => s.targets
+    })
+
+    const seen_init: u32[] = Array.filled(n, 0)
+    const adj_off_init: u32[] = Array.filled(n + 1, 0)
+    const adj_tgt_init: u32[] = Array.withCapacity(prefix.total)
+    const stamp_one: u32 = 1
+
+    return loop({
+        u: 0,
+        e: prefix.offsets[0],
+        stamp: stamp_one,
+        seen: seen_init,
+        offsets: adj_off_init,
+        targets: adj_tgt_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = prefix.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = raw_tgt[s.e]
+
+                if (s.seen[v] != s.stamp) {
+                    s.seen[v] = s.stamp
+                    s.targets = s.targets.appendAssumeCapacity(v)
+                }
+
+                s.e += 1
+            } else {
+                s.u += 1
+                s.stamp += 1
+                s.offsets[s.u] = s.targets.length.trunc_u32
+
+                if (s.u < n) {
+                    s.e = prefix.offsets[s.u]
+                }
+            }
+        },
+        return: s => ({ offsets: s.offsets, targets: s.targets })
+    })
+}
+
+function peelCores(node_count: u32, offsets: u32[], targets: u32[]): u32[] {
+    const n: u64 = node_count
+    const deg_init: u32[] = Array.filled(n, 0)
+
+    const deg_info = loop({ u: 0, max_deg: 0, deg: deg_init }, {
+        while: s => s.u < n,
+        next: s => {
+            const d = offsets[s.u + 1] - offsets[s.u]
+
+            s.deg[s.u] = d
+
+            if (d > s.max_deg) {
+                s.max_deg = d
+            }
+
+            s.u += 1
+        },
+        return: s => ({ deg: s.deg, max_deg: s.max_deg })
+    })
+
+    const max_deg = deg_info.max_deg
+    const bin_len: u64 = max_deg + 1
+    const bin_counts_init: u32[] = Array.filled(bin_len, 0)
+
+    const bin_counts = loop({ u: 0, bin: bin_counts_init }, {
+        while: s => s.u < n,
+        next: s => {
+            const d = deg_info.deg[s.u]
+
+            s.bin[d] += 1
+            s.u += 1
+        },
+        return: s => s.bin
+    })
+
+    const bin_acc_zero: u32 = 0
+
+    const bin_starts = loop({ d: 0, acc: bin_acc_zero, bin: bin_counts }, {
+        while: s => s.d < bin_len,
+        next: s => {
+            const num = s.bin[s.d]
+
+            s.bin[s.d] = s.acc
+            s.acc += num
+            s.d += 1
+        },
+        return: s => s.bin
+    })
+
+    const pos_init: u32[] = Array.filled(n, 0)
+    const vert_init: u32[] = Array.filled(n, 0)
+
+    const placed = loop({
+        u: 0,
+        bin: bin_starts,
+        pos: pos_init,
+        vert: vert_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const d = deg_info.deg[s.u]
+            const p = s.bin[d]
+
+            s.pos[s.u] = p
+            s.vert[p] = s.u.trunc_u32
+            s.bin[d] = p + 1
+            s.u += 1
+        },
+        return: s => ({ bin: s.bin, pos: s.pos, vert: s.vert })
+    })
+
+    const bin_restored = loop({ d: max_deg, bin: placed.bin, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            if (s.d.is_positive) {
+                s.bin[s.d] = s.bin[s.d - 1]
+                s.d -= 1
+            } else {
+                s.bin[0] = 0
+                s.done = true
+            }
+        },
+        return: s => s.bin
+    })
+
+    return loop({
+        i: 0,
+        e: 0,
+        e_end: 0,
+        deg: deg_info.deg,
+        bin: bin_restored,
+        pos: placed.pos,
+        vert: placed.vert
+    }, {
+        while: s => s.e < s.e_end || s.i < n,
+        next: s => {
+            if (s.e < s.e_end) {
+                const v = s.vert[s.i - 1]
+                const w = targets[s.e]
+
+                s.e += 1
+
+                if (s.deg[w] > s.deg[v]) {
+                    const du = s.deg[w]
+                    const pw = s.pos[w]
+                    const pu = s.bin[du]
+                    const u = s.vert[pu]
+
+                    if (w != u) {
+                        s.pos[w] = pu
+                        s.vert[pw] = u
+                        s.pos[u] = pw
+                        s.vert[pu] = w
+                    }
+
+                    s.bin[du] += 1
+                    s.deg[w] -= 1
+                }
+            } else {
+                const v = s.vert[s.i]
+
+                s.i += 1
+                s.e = offsets[v]
+                s.e_end = offsets[v + 1]
+            }
+        },
+        return: s => s.deg
+    })
+}

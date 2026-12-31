@@ -1,0 +1,224 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list, kind_object } from "core/type_table/const"
+
+import unwrapScopes from "../../bounds/unwrap_scopes"
+import peelFieldOwner from "./peel_field_owner"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Env } from "./model"
+
+export type Input = {
+    env: Env,
+    aliases: Alias[],
+    init_aliases: Alias[],
+    body_id: u32,
+    init_id: u32,
+    idx_field: u32,
+    borrowed_fields?: bool[],
+    limit: u64,
+    init_limit: u64
+}
+
+export type Output = {
+    inv_fields: u32[],
+    next_idx?: u32,
+    next_idx_limit: u64,
+    init_idx?: u32,
+    init_idx_limit: u64
+}
+
+export default function (in: Input): Output {
+    const {
+        env,
+        aliases,
+        init_aliases,
+        body_id,
+        init_id,
+        idx_field,
+        borrowed_fields,
+        limit,
+        init_limit
+    } = in
+
+    const { expressions, types } = env
+
+    const next_res = peelFieldOwner({
+        expressions,
+        aliases,
+        raw_owner: body_id,
+        limit,
+        field_pos: idx_field
+    })
+
+    const init_res = peelFieldOwner({
+        expressions,
+        aliases: init_aliases,
+        raw_owner: init_id,
+        limit: init_limit,
+        field_pos: idx_field
+    })
+
+    const next_idx = next_res.value
+    const init_idx = init_res.value
+    const empty: u32[] = []
+
+    if (next_idx.is_null || init_idx.is_null) {
+        return {
+            inv_fields: empty,
+            next_idx,
+            next_idx_limit: next_res.limit,
+            init_idx,
+            init_idx_limit: init_res.limit
+        }
+    }
+
+    const sty = env.state_type_id
+
+    const unboxed = (
+        - env.state_active
+        - and sty < env.selected.length
+        - and env.selected[sty]
+        - and sty < env.unboxed.length
+        - and env.unboxed[sty]
+    )
+
+    const not_obj = sty >= types.kinds.length || types.kinds[sty] != kind_object
+
+    if (not_obj || unboxed) {
+        return {
+            inv_fields: empty,
+            next_idx,
+            next_idx_limit: next_res.limit,
+            init_idx,
+            init_idx_limit: init_res.limit
+        }
+    }
+
+    const first: u64 = types.first[sty]
+    const fcount = types.second[sty]
+    const zero_u32: u32 = 0
+
+    const inv_fields = loop({ fp: zero_u32, out: empty }, {
+        while: s => s.fp < fcount,
+        next: s => {
+            const ft = types.field_types[first + s.fp]
+
+            const is_borrowed = (
+                - borrowed_fields.is_not_null
+                - and s.fp < borrowed_fields.length
+                - and borrowed_fields[s.fp]
+            )
+
+            const is_list = ft < types.kinds.length && types.kinds[ft] == kind_list
+
+            if (!is_borrowed && is_list) {
+                const resolved = peelFieldOwner({
+                    expressions,
+                    aliases,
+                    raw_owner: body_id,
+                    limit,
+                    field_pos: s.fp
+                })
+
+                const val = resolved.value
+                const owner_kind = expressions.kinds[resolved.owner]
+                const owner_sym = expressions.lhs[resolved.owner]
+                const is_step = (
+                    - owner_kind == ExpressionKind.Reference
+                    - and owner_sym == env.step_sym
+                )
+
+                const ok = match {
+                    val.is_null => is_step,
+                    _ => isInvFieldVal(
+                        expressions,
+                        aliases,
+                        {
+                            limit: resolved.limit,
+                            val,
+                            step_sym: env.step_sym,
+                            fp: s.fp
+                        }
+                    )
+                }
+
+                if (ok) {
+                    s.out = s.out.push(s.fp).value
+                }
+            }
+
+            s.fp += 1
+        },
+        return: s => s.out
+    })
+
+    return {
+        inv_fields,
+        next_idx,
+        next_idx_limit: next_res.limit,
+        init_idx,
+        init_idx_limit: init_res.limit
+    }
+}
+
+function isInvFieldVal(
+    expressions: Expressions,
+    aliases: Alias[],
+    spec: {
+        limit: u64,
+        val: u32,
+        step_sym: u32,
+        fp: u32
+    }
+): bool {
+    return loop({
+        cur: spec.val,
+        cur_aliases: aliases,
+        cur_limit: spec.limit,
+        steps: 0,
+        ok: false,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 32,
+        next: s => {
+            const u = unwrapScopes({
+                expressions,
+                aliases: s.cur_aliases,
+                start: s.cur,
+                limit: s.cur_limit,
+                extended: true
+            })
+
+            const is_field = (
+                - expressions.kinds[u.id] == ExpressionKind.Field
+                - and expressions.rhs[u.id] == spec.fp
+            )
+
+            if (!is_field) {
+                s.done = true
+            } else {
+                const base = peelFieldOwner({
+                    expressions,
+                    aliases: u.aliases,
+                    raw_owner: expressions.lhs[u.id],
+                    limit: u.limit,
+                    field_pos: spec.fp
+                })
+
+                if (base.value.is_not_null) {
+                    s.cur = base.value
+                    s.cur_aliases = u.aliases
+                    s.cur_limit = base.limit
+                    s.steps += 1
+                } else {
+                    s.ok = (
+                        - expressions.kinds[base.owner] == ExpressionKind.Reference
+                        - and expressions.lhs[base.owner] == spec.step_sym
+                    )
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}

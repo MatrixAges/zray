@@ -10,18 +10,27 @@ export default function (in: Input): Output {
     const source = scope.source
     const result = source.expressions.types[scope.result]
 
-    const local_root = scope.layout && query({
-        value: scope.layouts[result],
-        property: Property.Aggregate
-    })
+    const is_result_agg =
+        query({
+            value: scope.layouts[result],
+            property: Property.Aggregate
+        })
+
+    const local_root = scope.layout && is_result_agg
 
     const projected = source.active && source.value_output
     const scoped_locals = source.value_output || (source.scalar && !source.tasks)
 
-    const scalar_entry = !scope.layout && source.scalar && scalar({
+    const scalar_type = scalar({
         ...source.types.pick("kinds", "first"),
         type_id: result
     })
+
+    const scalar_entry = (
+        - !scope.layout
+        - and source.scalar
+        - and scalar_type
+    )
 
     const enabled = (
         - local_root

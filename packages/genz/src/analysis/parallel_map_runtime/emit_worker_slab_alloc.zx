@@ -1,0 +1,240 @@
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    branchIf,
+    call,
+    identifier,
+    integer,
+    optionalUnwrap,
+    result,
+    text,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import { stmtPos } from "../runtime_ast"
+import { addFn, methodCall } from "../runtime_ast/mut"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+import type { Slab } from "./prepare_slab"
+
+export default function emitAlloc(mut s: State, p: Prepared, slab: Slab): void {
+    const len = identifier(s.context, "len")
+    const bytes = identifier(s.context, "align_bytes")
+    const mask = identifier(s.context, "mask")
+    const aligned = identifier(s.context, "aligned")
+    const fresh = identifier(s.context, "slab")
+    const capacity = integer(s.context, 65472)
+
+    const direct = methodCall(
+        s.context,
+        slab.backing,
+        "rawAlloc",
+        [len, slab.alignment, slab.ret_addr]
+    )
+
+    const empty = binary(
+        s.context,
+        O.Equal,
+        len,
+        p.zero
+    )
+
+    const large = binary(
+        s.context,
+        O.Greater,
+        len,
+        slab.threshold
+    )
+
+    const over_aligned = binary(
+        s.context,
+        O.Greater,
+        bytes,
+        slab.max_align
+    )
+
+    const bypass = binary(
+        s.context,
+        O.LogicalOr,
+        large,
+        over_aligned
+    )
+
+    const mask_value = binary(
+        s.context,
+        O.Subtract,
+        bytes,
+        p.one
+    )
+
+    const padded = binary(
+        s.context,
+        O.Add,
+        slab.pos,
+        mask
+    )
+
+    const inverse = unary(s.context, U.BitNot, mask)
+
+    const offset = binary(
+        s.context,
+        O.BitAnd,
+        padded,
+        inverse
+    )
+
+    const present = binary(
+        s.context,
+        O.NotEqual,
+        slab.buf,
+        p.null_val
+    )
+
+    const within = binary(
+        s.context,
+        O.LessEqual,
+        aligned,
+        slab.end
+    )
+
+    const valid = binary(
+        s.context,
+        O.LogicalAnd,
+        present,
+        within
+    )
+
+    const remaining = binary(
+        s.context,
+        O.Subtract,
+        slab.end,
+        aligned
+    )
+
+    const room = binary(
+        s.context,
+        O.LessEqual,
+        len,
+        remaining
+    )
+
+    const fits = binary(
+        s.context,
+        O.LogicalAnd,
+        valid,
+        room
+    )
+
+    const next = binary(
+        s.context,
+        O.Add,
+        aligned,
+        len
+    )
+
+    const buf = optionalUnwrap(s.context, slab.buf)
+
+    const ptr = binary(
+        s.context,
+        O.Add,
+        buf,
+        aligned
+    )
+
+    const from_bytes = text(s.context, K.EnumLiteral, "fromByteUnits")
+
+    const align_slab = call(
+        s.context,
+        from_bytes,
+        [slab.max_align],
+        false
+    )
+
+    const refill = methodCall(
+        s.context,
+        slab.backing,
+        "rawAlloc",
+        [capacity, align_slab, slab.ret_addr]
+    )
+
+    const fallback = stmtPos(s)
+
+    result(s.context, direct)
+
+    const bump = stmtPos(s)
+
+    assignment(s.context, slab.pos, next)
+    result(s.context, ptr)
+
+    const reset = stmtPos(s)
+
+    assignment(s.context, slab.buf, fresh)
+    assignment(s.context, slab.pos, len)
+    assignment(s.context, slab.end, capacity)
+    result(s.context, fresh)
+
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "self", type_expr: slab.self_ptr, value: slab.cast })
+
+    branchIf(
+        s.context,
+        empty,
+        fallback,
+        1
+    )
+
+    binding(s.context, { name: "align_bytes", value: slab.align_bytes })
+
+    branchIf(
+        s.context,
+        bypass,
+        fallback,
+        1
+    )
+
+    binding(s.context, { name: "mask", value: mask_value })
+    binding(s.context, { name: "aligned", value: offset })
+
+    branchIf(
+        s.context,
+        fits,
+        bump,
+        reset - bump
+    )
+
+    branch(s.context, {
+        condition: refill,
+        capture: "slab",
+        yes_start: reset,
+        yes_count: start - reset,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, p.null_val)
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "alloc",
+        params: [
+            { name: "ctx", value: p.anyopaque_ptr },
+            { name: "len", value: p.usize_prim },
+            { name: "alignment", value: p.align_type },
+            { name: "ret_addr", value: p.usize_prim }
+        ],
+        return_type: p.opt_u8_many_ptr,
+        body_start: start,
+        body_count,
+        exported: false
+    })
+}

@@ -1,0 +1,31 @@
+import { none_slot } from "./model"
+
+import type { MultiMap } from "./model"
+
+export default function removeAll<K, V>(mut mm: MultiMap<K, V>, key: K): u32 {
+    const [next_spans, span] = mm.spans.delete(key)
+
+    mm.spans = next_spans
+
+    if (span.is_null) {
+        return 0
+    }
+
+    const removed = span.count
+
+    loop({ cur: span.head }, {
+        while: s => s.cur != none_slot,
+        next: s => {
+            const next = mm.next_slot[s.cur]
+
+            mm.values[s.cur] = null
+            mm.next_slot[s.cur] = none_slot
+            mm.free = mm.free.push(s.cur).value
+            s.cur = next
+        }
+    })
+
+    mm.total = mm.total -| removed
+
+    return removed
+}

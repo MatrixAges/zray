@@ -1,5 +1,5 @@
 import { importPath, path } from "@/ast/context"
-import { constant } from "@/ast/declarations/table"
+import { constant } from "@ast/declarations/table"
 
 import { std_name, api_name, napi_module, task_name, task_module } from "../context"
 import { application_name, napi_name, context_type, context_module } from "../task"
@@ -23,10 +23,7 @@ export default function (in: Input): Output {
         task_module
     ]
 
-    const tree = loop({
-        tree: in.tree,
-        index: 0
-    }, {
+    const tree = loop({ tree: in.tree, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const imported = importPath({
@@ -55,21 +52,11 @@ export default function (in: Input): Output {
         return: current => current.tree
     })
 
-    const api = path({
-        state: tree.ast.context,
-        path: [
-            napi_name,
-            api_name
-        ]
-    })
+    const api = path({ state: tree.ast.context, path: [napi_name, api_name] })
 
     const declared = constant({
         state: tree.ast.declarations,
-        value: {
-            name: api_name.bytes,
-            value: api.id,
-            exported: false
-        }
+        value: { name: api_name.bytes, value: api.id, exported: false }
     })
 
     return {

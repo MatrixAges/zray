@@ -7,15 +7,9 @@ import { CallArgument } from "../../invocation/model"
 
 import type { Boundary, Facts } from "./model"
 
-export type Input = {
-    facts: Facts,
-    boundary: Boundary
-}
+export type Input = { facts: Facts, boundary: Boundary }
 
-export type Output = {
-    argument: CallArgument,
-    inline_object: bool
-}
+export type Output = { argument: CallArgument, inline_object: bool }
 
 export default function (in: Input): Output {
     const { facts, boundary } = in
@@ -25,9 +19,10 @@ export default function (in: Input): Output {
     const input_index: u64 = facts.input
     const value_adapt = !boundary.legacy && boundary.transition && boundary.input_value
 
-    const empty_object =
-        kind(facts.types.kinds[input_index]) == Kind.Object &&
-        facts.types.second[input_index].is_zero
+    const empty_object = (
+        - kind(facts.types.kinds[input_index]) == Kind.Object
+        - and facts.types.second[input_index].is_zero
+    )
 
     const origin_pruned = facts.element_storage[input_index]
 
@@ -43,8 +38,5 @@ export default function (in: Input): Output {
         - and uncached
     )
 
-    return {
-        argument: CallArgument.Value,
-        inline_object: inline_value && inline_source
-    }
+    return { argument: CallArgument.Value, inline_object: inline_value && inline_source }
 }

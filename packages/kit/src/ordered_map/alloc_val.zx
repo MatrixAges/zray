@@ -1,0 +1,21 @@
+import type { OrderedMap } from "./model"
+
+export default function allocVal<V>(mut tree: OrderedMap<V>, value: V): u32 {
+    if (tree.free_vals.is_not_empty) {
+        const [next_free, recycled] = tree.free_vals.pop()
+
+        tree.free_vals = next_free
+
+        if (recycled.is_not_null) {
+            tree.values[recycled] = value
+
+            return recycled
+        }
+    }
+
+    const [next_vals, slot] = tree.values.append(value)
+
+    tree.values = next_vals
+
+    return slot
+}

@@ -7,10 +7,7 @@
 
     <Call
         fn="begin"
-        in={{
-            source: $in.source,
-            jobs: $ctx.schedule
-        }}
+        in={{ state: $in.state, jobs: $ctx.schedule }}
     />
 
     <Loop on={$in.running}>
@@ -19,6 +16,7 @@
 
     <Return
         value={{
+            state: $ctx.step.state,
             slots: $ctx.schedule.slots,
             values: $ctx.step.converted
         }}

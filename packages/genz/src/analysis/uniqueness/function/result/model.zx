@@ -9,50 +9,29 @@ import type {
 import type { Batch } from "../updates/state/model"
 import type { MarkColumns, ReadColumns } from "./columns"
 
-export type Reads = {
-    enabled: bool,
-    before: Read[],
-    after: Read[]
-}
+export type Reads = { enabled: bool, before: Read[], after: Read[] }
 
 export type Demand = Demanded.Omit("grew", "changed", "updates") & {
     deferred: bool,
     save_growth: bool
 }
 
-export type SettleVisit = {
-    analysis: SettlementInput
-}
+export type SettleVisit = { analysis: SettlementInput }
 
-export type DemandVisit = {
-    analysis: DemandInput,
-    restored_growth: bool
-}
+export type DemandVisit = { analysis: DemandInput, restored_growth: bool }
 
-export type PublishSettlement = {
-    result: Settled,
-    deferred: bool
-}
+export type PublishSettlement = { result: Settled, deferred: bool }
 
 export type PublishDemand = DemandVisit.Omit("analysis") & {
     result: Demanded,
     deferred: bool
 }
 
-export type SettlementRecord = {
-    passed: Contributions,
-    levels: u8[]
-}
+export type SettlementRecord = { passed: Contributions, levels: u8[] }
 
-export type SettlementResult = SettlementRecord & {
-    reads: ReadColumns
-}
+export type SettlementResult = SettlementRecord & { reads: ReadColumns }
 
-export type DemandResult = {
-    marks: MarkColumns,
-    reads: ReadColumns,
-    growth?: Snapshot
-}
+export type DemandResult = { marks: MarkColumns, reads: ReadColumns, growth?: Snapshot }
 
 export type PublishedSettlement = SettlementResult & Batch
 

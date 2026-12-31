@@ -1,0 +1,166 @@
+import {
+    checkSubst,
+    max_mono_type_depth,
+    unify
+} from "@zx_analysis/analyzer/expressions/generics"
+
+import cloneFn from "./clone_fn"
+
+import type { Span } from "@frontend/lexer"
+import type { WorkState } from "./model"
+
+export type Input = {
+    state: WorkState,
+    callee: u32,
+    actual_input: u32,
+    actual_output: u32,
+    depth: u64,
+    span: Span
+}
+
+export type Output = { state: WorkState, target: u32 }
+
+export default function (in: Input): Output {
+    const { state, callee, actual_input, actual_output, depth, span } = in
+
+    const cid: u64 = callee
+    const names = state.param_names[cid]
+    const tables = { base: state.types.context.base, delta: state.types.delta }
+    const none_u32: u32? = null
+    const init_subst: u32?[] = Array.filled(names.length, none_u32)
+
+    const u1 = unify({
+        tables,
+        pattern: state.functions.input_types[cid],
+        actual: actual_input,
+        subst: init_subst,
+        strict_mut: false,
+        unwrap_expected_optional: false
+    })
+
+    if (!u1.ok) {
+        return {
+            state: {
+                ...state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "cannot unify generic call argument type",
+                    start: span.start,
+                    end: span.end
+                }
+            },
+            target: callee
+        }
+    }
+
+    const u2 = unify({
+        tables,
+        pattern: state.functions.output_types[cid],
+        actual: actual_output,
+        subst: u1.subst,
+        strict_mut: false,
+        unwrap_expected_optional: true
+    })
+
+    if (!u2.ok) {
+        return {
+            state: {
+                ...state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "cannot unify generic call return type",
+                    start: span.start,
+                    end: span.end
+                }
+            },
+            target: callee
+        }
+    }
+
+    const checked = checkSubst({
+        tables,
+        subst: u2.subst,
+        param_names: names,
+        callee_name: state.functions.files[cid],
+        span
+    })
+
+    if (checked.diagnostic.message.is_not_empty) {
+        return { state: { ...state, diagnostic: checked.diagnostic }, target: callee }
+    }
+
+    const key = buildMemoKey(callee, checked.concrete)
+    const hit = state.memo_keys.indexOf(key)
+
+    if (hit.is_not_null) {
+        return {
+            state: { ...state, changed: true },
+            target: state.memo_ids[hit]
+        }
+    }
+
+    const next_depth = depth + 1
+
+    if (next_depth > max_mono_type_depth) {
+        return {
+            state: {
+                ...state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "generic instantiation nesting exceeds 16 levels (infinite type recursion)",
+                    start: span.start,
+                    end: span.end
+                }
+            },
+            target: callee
+        }
+    }
+
+    const cloned = cloneFn({
+        types: state.types,
+        functions: state.functions,
+        template_id: callee,
+        subst: checked.concrete,
+        param_names: names,
+        span
+    })
+
+    if (cloned.diagnostic.message.is_not_empty) {
+        return {
+            state: {
+                ...state,
+                types: cloned.types,
+                functions: cloned.functions,
+                diagnostic: cloned.diagnostic
+            },
+            target: callee
+        }
+    }
+
+    const next_state: WorkState = {
+        ...state,
+        types: cloned.types,
+        functions: cloned.functions,
+        memo_keys: state.memo_keys.push(key).value,
+        memo_ids: state.memo_ids.push(cloned.new_id).value,
+        cloned_ids: state.cloned_ids.push(cloned.new_id).value,
+        worklist: state.worklist.push({ fn_id: cloned.new_id, depth: next_depth }).value,
+        changed: true
+    }
+
+    return { state: next_state, target: cloned.new_id }
+}
+
+function buildMemoKey(callee: u32, concrete: u32[]): string {
+    return loop({ pos: 0, out: `${callee}:` }, {
+        while: st => st.pos < concrete.length,
+        next: st => {
+            const sep = st.pos.is_zero ? "" : ","
+
+            st.out = `${st.out}${sep}${concrete[st.pos]}`
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

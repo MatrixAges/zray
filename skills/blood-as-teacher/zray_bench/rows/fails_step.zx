@@ -1,0 +1,46 @@
+export enum EvalStep {
+    Ok(u64),
+    DivZero(u32),
+    Overflow(u32),
+    OutOfRange(u64)
+}
+
+export type Input = {
+    depth: u32,
+    x: u64,
+    trigger: bool,
+    tag: u32
+}
+
+export type Output = EvalStep
+
+export default function fpStep(in: Input): Output {
+    if (in.depth == 0) {
+        if (in.trigger) {
+            const kind = in.tag % 3
+
+            return match kind {
+                0 => EvalStep.DivZero(in.tag),
+                1 => EvalStep.Overflow(in.tag +% 1),
+                _ => EvalStep.OutOfRange(in.x)
+            }
+        }
+
+        return EvalStep.Ok((in.x ^ 0x9e3779b97f4a7c15) *% 0xbf58476d1ce4e5b9)
+    }
+
+    const d: u64 = in.depth
+    const pre = (in.x +% (d *% 0x517cc1b7)) ^ (in.x >> 13)
+
+    return match fpStep({
+        depth: in.depth - 1,
+        x: pre,
+        trigger: in.trigger,
+        tag: in.tag
+    }) {
+        EvalStep.Ok(inner) => EvalStep.Ok((inner ^ pre) +% (d *% 0x100000001b3)),
+        EvalStep.DivZero(at) => EvalStep.DivZero(at),
+        EvalStep.Overflow(code) => EvalStep.Overflow(code),
+        EvalStep.OutOfRange(val) => EvalStep.OutOfRange(val)
+    }
+}

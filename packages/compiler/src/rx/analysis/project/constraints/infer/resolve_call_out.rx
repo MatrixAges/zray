@@ -1,0 +1,62 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="@/rx/analysis/inference/solve" as="Site" />
+    <Type from="@/rx/analysis/inference/graph" as="Graph" />
+
+    <Args
+        in={{
+            state: Graph.State,
+            spans: Graph.CollectSpans,
+            sig_output: u32,
+            generic_output?: u32,
+            fallback: Graph.Span
+        }}
+        out={{
+            state: Graph.State,
+            spans: Graph.CollectSpans,
+            value: u32,
+            reject?: Graph.SpanReject
+        }}
+    />
+
+    <If on={$in.generic_output.is_not_null}>
+        <Return
+            value={{
+                state: $in.state,
+                spans: $in.spans,
+                value: $in.generic_output,
+                reject: null
+            }}
+        />
+
+        <Else>
+            <Call
+                module="@/rx/analysis/inference/graph/known"
+                in={{
+                    state: $in.state,
+                    types: [$in.sig_output],
+                    site: { source: Site.SpanSource.Node, row: 0 }
+                }}
+            />
+
+            <Call
+                fn="flow.resolveGraphReject"
+                in={{
+                    spans: $in.spans,
+                    state: $ctx.known.state,
+                    reject: $ctx.known.reject,
+                    fallback: $in.fallback
+                }}
+            />
+
+            <Return
+                value={{
+                    state: $ctx.resolveGraphReject.state,
+                    spans: $ctx.resolveGraphReject.spans,
+                    value: $ctx.known.value,
+                    reject: $ctx.resolveGraphReject.reject
+                }}
+            />
+        </Else>
+    </If>
+</Module>

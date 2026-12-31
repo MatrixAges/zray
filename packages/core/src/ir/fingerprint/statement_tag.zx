@@ -10,6 +10,7 @@ import {
     switch_stmt_tag,
     store_set_tag,
     result_tag,
+    mut_bind_tag,
     statement_evaluate,
     statement_constant,
     statement_parallel,
@@ -17,15 +18,13 @@ import {
     statement_branch,
     statement_switch,
     statement_store_set,
-    statement_result
+    statement_result,
+    statement_mut_bind
 } from "./const"
 
 export type Input = [StatementKind, bool]
 
-export type Output = {
-    word: u64,
-    text?: u8[]
-}
+export type Output = { word: u64, text?: u8[] }
 
 export default function (in: Input): Output {
     const [kind, symbolic] = in
@@ -39,15 +38,13 @@ export default function (in: Input): Output {
             StatementKind.Branch => branch_tag,
             StatementKind.Switch => switch_stmt_tag,
             StatementKind.StoreSet => store_set_tag,
+            StatementKind.MutBind => mut_bind_tag,
             _ => result_tag
         }
 
         const text = tag.bytes
 
-        return {
-            word: text.length,
-            text
-        }
+        return { word: text.length, text }
     }
 
     const tag = match kind {
@@ -58,10 +55,9 @@ export default function (in: Input): Output {
         StatementKind.Branch => statement_branch,
         StatementKind.Switch => statement_switch,
         StatementKind.StoreSet => statement_store_set,
+        StatementKind.MutBind => statement_mut_bind,
         _ => statement_result
     }
 
-    return {
-        word: tag
-    }
+    return { word: tag }
 }

@@ -22,8 +22,10 @@
     </If>
 
     <If
-        on={$in.left.members.count != $in.right.members.count ||
-            $in.left.constants.count != $in.right.constants.count}
+        on={(
+            - $in.left.members.count != $in.right.members.count
+            - or $in.left.constants.count != $in.right.constants.count
+        )}
     >
         <Return value={false} />
     </If>

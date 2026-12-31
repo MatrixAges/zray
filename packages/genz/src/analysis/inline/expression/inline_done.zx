@@ -1,6 +1,5 @@
 import integers from "std:integer"
 
-import bind from "../bind"
 import { expressions as bodyExpressions } from "../body"
 import fail from "../fail"
 import memo from "../memo"
@@ -26,17 +25,14 @@ export default function (in: Input): Output {
         index: state.mappings.units[in.frame.mapping]
     })
 
-    const popped = {
-        ...state,
-        stack: state.stack.pop().value.pop().value
-    }
+    const popped = { ...state, stack: state.stack.pop().value.pop().value }
 
     const symbol = integers.narrow(state.mappings.offsets[in.frame.a])
     const type_id = table.types[in.frame.id]
     const span_start = table.spans[in.frame.id * 2]
     const span_end = table.spans[in.frame.id * 2 + 1]
 
-    const sroa = applySroa({
+    const bound = applySroa({
         state: popped,
         start: in.frame.b,
         symbol,
@@ -47,33 +43,8 @@ export default function (in: Input): Output {
         span_end
     })
 
-    if (sroa.applied) {
-        return memo({
-            state: {
-                ...sroa.state,
-                depth: sroa.state.depth - 1
-            },
-            mapping: in.frame.mapping,
-            id: in.frame.id,
-            value: sroa.id
-        })
-    }
-
-    const bound = bind({
-        state: sroa.state,
-        symbol,
-        value: integers.narrow(argument),
-        result: integers.narrow(returned),
-        type_id,
-        span_start,
-        span_end
-    })
-
     return memo({
-        state: {
-            ...bound.state,
-            depth: bound.state.depth - 1
-        },
+        state: { ...bound.state, depth: bound.state.depth - 1 },
         mapping: in.frame.mapping,
         id: in.frame.id,
         value: bound.id

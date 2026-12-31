@@ -5,11 +5,7 @@ import type { AliasRow as Row } from "./model"
 
 export type { AliasRow as Row } from "./model"
 
-export type Input = {
-    source: NamedRows,
-    names: string[],
-    indices: u64[]
-}
+export type Input = { source: NamedRows, names: string[], indices: u64[] }
 
 export type Output = Row[]
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
 
     const empty: Row[] = []
 
-    return loop({
-        row: 0,
-        rows: empty
-    }, {
+    return loop({ row: 0, rows: empty }, {
         while: state => state.row < names.length,
         next: state => {
             const row = state.row

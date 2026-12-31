@@ -1,0 +1,310 @@
+import encoding from "std:encoding"
+import { max_u32 } from "core/const"
+
+import {
+    constant_local,
+    constant_native_result,
+    constant_temp,
+    constant_temp_operand,
+    constant_temp_value,
+    constant_temp_seed,
+    constant_temp_aux,
+    variable_state,
+    variable_operand,
+    variable_seed,
+    variable_aux,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "../model"
+import assignmentPlan from "./assignment_plan"
+import deadAssign from "./dead_assign"
+import firstBit from "./first_bit"
+import mutationRoot from "./mutation_root"
+import register from "./register"
+import scanExpr from "./scan_expr"
+import scanStatement from "./scan_statement"
+import shortNames from "./short_names"
+
+import type { Ast, Range } from "../model"
+import type { Assignment, Facts, Scan, Use } from "./model"
+
+export type Input = {
+    ast: Ast[],
+    body: Range,
+    parameters: Range,
+    compact: bool
+}
+
+export type Output = Facts
+
+export default function (in: Input): Output {
+    const { ast, parameters, compact } = in
+
+    const stmts = ast[0].statements
+    const tree = ast[0].expressions
+
+    const labels = stmts.pick(
+        "tags",
+        "offsets",
+        "break_value_label",
+        "break_value_value"
+    )
+
+    const bindings: Map<string, u32> = Map.empty()
+    const zero: u32 = 0
+
+    const params = loop({ bindings, i: zero }, {
+        while: p => p.i < parameters.count,
+        next: p => {
+            p.bindings = register(p.bindings, ast[0].fields.name[parameters.first + p.i])
+            p.i += 1
+        },
+        return: p => p.bindings
+    })
+
+    const mutated: Set<string> = Set.empty()
+    const last_mutated: Map<string, u32> = Map.empty()
+    const ident_const_ticks: Map<u32, u32> = Map.empty()
+    const written: Set<string> = Set.empty()
+    const assignments: Assignment[] = []
+    const discarded: Set<string> = Set.empty()
+    const outside_discard_uses: Map<string, u32> = Map.empty()
+    const jumps: Map<string, u32> = Map.empty()
+    const label_defs: Map<string, u32> = Map.empty()
+    const fixed_labels: Set<string> = Set.empty()
+    const synthetics: Set<string> = Set.empty()
+    const has_discard = stmts.tags.includes(S.Discard)
+    const has_assign = stmts.tags.includes(S.Assignment)
+    const track_discard_uses = has_discard || has_assign
+    const uses: Map<string, Use> = Map.empty()
+    const pure: Map<u64, u64> = Map.empty()
+
+    const scan: Scan = {
+        bindings: params,
+        mutated,
+        tick: 0,
+        last_mutated,
+        ident_const_ticks,
+        read_only: false,
+        written,
+        discarded,
+        outside_discard_uses,
+        jumps,
+        label_defs,
+        fixed_labels,
+        synthetics,
+        synth_first_mask: 0,
+        candidates: [],
+        uses,
+        pure,
+        ranges: [{ ...in.body, in_defer: false }],
+        stack: [],
+        complete: true
+    }
+
+    const result = loop({ scan, preceding: zero, assignments }, {
+        while: s => s.scan.ranges.is_not_empty,
+        next: s => {
+            const last = s.scan.ranges.length - 1
+            const span = s.scan.ranges[last]
+            const id = span.first
+
+            if (span.count <= 1) {
+                s.scan.ranges = s.scan.ranges.pop().value
+            } else {
+                s.scan.ranges[last] = { ...span, first: id + 1, count: span.count - 1 }
+            }
+
+            if (span.count.is_not_zero) {
+                s.scan.tick += 1
+
+                const kind = stmts.tags[id]
+                const row = stmts.offsets[id]
+                const stmt = scanStatement({
+                    ast,
+                    id,
+                    in_defer: span.in_defer,
+                    ranges: s.scan.ranges,
+                    stack: s.scan.stack
+                })
+
+                const mut_tick: u32 = stmt.defer_stmt ? max_u32 : s.scan.tick
+
+                s.scan.stack = stmt.stack
+                s.scan.ranges = stmt.ranges
+                s.scan.bindings = register(s.scan.bindings, stmt.name)
+                s.scan.bindings = register(s.scan.bindings, stmt.extra)
+
+                const snapshot: u32? = match kind {
+                    S.Constant => match {
+                        stmts.constant_exported[row] => null,
+                        stmts.constant_type_expr[row].is_not_null => null,
+                        _ => stmts.constant_value[row]
+                    },
+                    S.BreakValue => stmts.break_value_value[row],
+                    _ => null
+                }
+
+                if (snapshot.is_not_null && tree.tags[snapshot] == E.Identifier) {
+                    s.scan.ident_const_ticks =
+                        s.scan.ident_const_ticks.set(id, s.scan.tick).value
+                }
+
+                if (kind == S.Constant) {
+                    const origin = stmts.constant_synthetic[row]
+                    const temp = (
+                        - origin == constant_temp
+                        - or origin >= constant_temp_operand
+                    )
+
+                    const track = (
+                        - temp
+                        - or origin == constant_local
+                        - or origin == constant_native_result
+                    )
+
+                    const prefix: u8? = match origin {
+                        constant_local => 'v',
+                        constant_temp_value => 'v',
+                        constant_temp_operand => 'o',
+                        constant_temp_seed => 'd',
+                        constant_temp_aux => 'k',
+                        _ => null
+                    }
+
+                    const shorten = compact && prefix.is_not_null
+
+                    if (track || shorten) {
+                        const name = try! encoding.decodeUtf8(stmts.constant_name[row])
+
+                        if (track) {
+                            s.scan.synthetics = s.scan.synthetics.add(name).value
+
+                            if (name.bytes.is_not_empty) {
+                                s.scan.synth_first_mask =
+                                    s.scan.synth_first_mask | firstBit(name.bytes[0])
+                            }
+                        }
+
+                        if (compact && prefix.is_not_null) {
+                            s.scan.candidates = s.scan.candidates.push({
+                                name,
+                                prefix
+                            }).value
+                        }
+                    }
+                }
+
+                if (stmt.mutable && stmt.name.is_not_null) {
+                    const name = try! encoding.decodeUtf8(stmt.name)
+                    s.scan.mutated = s.scan.mutated.add(name).value
+
+                    if (s.scan.last_mutated.get(name).or_zero < mut_tick) {
+                        s.scan.last_mutated =
+                            s.scan.last_mutated.set(name, mut_tick).value
+                    }
+
+                    if (compact && kind == S.Variable) {
+                        const prefix: u8? = match stmts.variable_synthetic[row] {
+                            variable_state => 's',
+                            variable_operand => 'o',
+                            variable_seed => 'd',
+                            variable_aux => 'k',
+                            _ => null
+                        }
+
+                        if (prefix.is_not_null) {
+                            s.scan.candidates = s.scan.candidates.push({
+                                name,
+                                prefix
+                            }).value
+                        }
+                    }
+                }
+
+                if (kind == S.BreakValue) {
+                    s.scan.jumps = register(s.scan.jumps, stmts.break_value_label[row])
+                } else if (kind == S.Assignment) {
+                    const breaks = { ...labels, jumps: s.scan.jumps }
+                    const key = mutationRoot(tree, breaks, stmts.assignment_target[row])
+
+                    if (key.is_not_null) {
+                        s.scan.mutated = s.scan.mutated.add(key).value
+
+                        if (s.scan.last_mutated.get(key).or_zero < mut_tick) {
+                            s.scan.last_mutated =
+                                s.scan.last_mutated.set(key, mut_tick).value
+                        }
+
+                        const redundant = deadAssign(ast, id, s.preceding)
+
+                        if (redundant.is_null) {
+                            s.scan.written = s.scan.written.add(key).value
+                        } else {
+                            s.assignments = s.assignments.push({
+                                id,
+                                root: key,
+                                binding: redundant.binding
+                            }).value
+                        }
+                    }
+                }
+
+                s.scan.read_only = match kind {
+                    S.Constant => true,
+                    S.Variable => true,
+                    S.Discard => true,
+                    _ => false
+                }
+
+                if (s.scan.stack.is_not_empty) {
+                    s.scan = scanExpr({
+                        ast,
+                        stmt: id,
+                        in_defer: stmt.defer_stmt,
+                        mut_tick,
+                        compact,
+                        labels,
+                        track_discard_uses,
+                        scan: s.scan
+                    })
+                }
+            }
+
+            const extend = span.count > 1 && s.scan.read_only
+            s.preceding = extend ? s.preceding + 1 : zero
+        },
+        return: s => ({ facts: s.scan, assignments: s.assignments })
+    })
+
+    const facts = result.facts
+    const plan = assignmentPlan({ ast, scan: facts, assignments: result.assignments })
+
+    const names = shortNames(facts.pick(
+        "candidates",
+        "label_defs",
+        "fixed_labels",
+        "bindings",
+        "jumps",
+        "complete"
+    ))
+
+    return {
+        ...facts.omit(
+            "tick",
+            "read_only",
+            "written",
+            "discarded",
+            "outside_discard_uses",
+            "ranges",
+            "stack",
+            "synthetics",
+            "synth_first_mask",
+            "candidates",
+            "label_defs",
+            "fixed_labels"
+        ),
+        ...names,
+        ...plan
+    }
+}

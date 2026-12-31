@@ -1,6 +1,6 @@
 import encoding from "std:encoding"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import extractContext from "./extract_context"
 import extractDispatch from "./extract_dispatch"
@@ -9,8 +9,8 @@ import extractUseReducer from "./extract_use_reducer"
 import extractUseState from "./extract_use_state"
 import patternShadows from "./pattern_shadows"
 
-import type { Statement } from "@/zx/frontend/parser/body"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Statement } from "@frontend/parser/body"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { LocalStateHook } from "./local_state_model"
 import type {
     DiagnosticOut,
@@ -240,11 +240,7 @@ function recordStateHookResult(
     }
 ): ExtractCursor {
     if (res.hook.is_null) {
-        return {
-            ...cur,
-            used: res.used,
-            diagnostic: res.diagnostic
-        }
+        return { ...cur, used: res.used, diagnostic: res.diagnostic }
     }
 
     const hook = res.hook
@@ -282,8 +278,5 @@ function pushShadows(req: Input, cur: ExtractCursor): ExtractCursor {
         stmt: req.program.blocks.statements[req.stmt_idx]
     })
 
-    return {
-        ...cur,
-        shadows: copy(cur.shadows).concat(names).value
-    }
+    return { ...cur, shadows: copy(cur.shadows).concat(names).value }
 }

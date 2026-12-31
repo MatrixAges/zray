@@ -1,0 +1,334 @@
+import {
+    assignment,
+    binary,
+    breakLoop,
+    field,
+    identifier,
+    integer,
+    result,
+    slice,
+    subscript,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    binChain,
+    bindConst,
+    bindVar,
+    callId,
+    errBlock,
+    ifStmt,
+    stdCall,
+    stmtPos,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitWsHelpers(mut s: State, syms: Symbols): void {
+    emitSkipWs(s, syms)
+    emitExpectEnd(s, syms)
+    emitSkipLiteral(s, syms)
+    emitStringHits8(s, syms)
+}
+
+function emitSkipWs(mut s: State, syms: Symbols): void {
+    const start_id = identifier(s.rt.context, "j_start".bytes)
+    const i_id = identifier(s.rt.context, "j_i".bytes)
+    const b_id = identifier(s.rt.context, "j_b".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const i_lt_len = binary(
+        s.rt.context,
+        O.Less,
+        i_id,
+        bytes_len
+    )
+
+    const b_at_i = subscript(s.rt.context, syms.bytes_id, i_id)
+
+    const fast_cond = binary(
+        s.rt.context,
+        O.LogicalAnd,
+        i_lt_len,
+        binary(
+            s.rt.context,
+            O.Greater,
+            b_at_i,
+            integer(s.rt.context, 32)
+        )
+    )
+
+    const not_ws = binChain(s.rt.context, O.LogicalAnd, [
+        binary(
+            s.rt.context,
+            O.NotEqual,
+            b_id,
+            integer(s.rt.context, 32)
+        ),
+        binary(
+            s.rt.context,
+            O.NotEqual,
+            b_id,
+            integer(s.rt.context, 9)
+        ),
+        binary(
+            s.rt.context,
+            O.NotEqual,
+            b_id,
+            integer(s.rt.context, 10)
+        ),
+        binary(
+            s.rt.context,
+            O.NotEqual,
+            b_id,
+            integer(s.rt.context, 13)
+        )
+    ])
+
+    const i_inc = binary(
+        s.rt.context,
+        O.Add,
+        i_id,
+        syms.one
+    )
+
+    const fast_start = stmtPos(s.rt.context)
+
+    result(s.rt.context, i_id)
+
+    const fast_count = stmtPos(s.rt.context) - fast_start
+    const brk_start = stmtPos(s.rt.context)
+
+    breakLoop(s.rt.context)
+
+    const brk_count = stmtPos(s.rt.context) - brk_start
+    const lp_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_b", value: b_at_i })
+
+    ifStmt(
+        s.rt.context,
+        { condition: not_ws, yes_start: brk_start, yes_count: brk_count }
+    )
+
+    assignment(s.rt.context, i_id, i_inc)
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const body_start = stmtPos(s.rt.context)
+
+    bindVar(s.rt.context, { name: "j_i", type_expr: syms.usize_prim, value: start_id })
+
+    ifStmt(
+        s.rt.context,
+        { condition: fast_cond, yes_start: fast_start, yes_count: fast_count }
+    )
+
+    whileStmt(
+        s.rt.context,
+        { condition: i_lt_len, body_start: lp_start, body_count: lp_count }
+    )
+
+    result(s.rt.context, i_id)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "skipWs",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_start", value: syms.usize_prim }
+        ],
+        return_type: syms.usize_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitExpectEnd(mut s: State, syms: Symbols): void {
+    const at_val = identifier(s.rt.context, "j_at".bytes)
+    const ws_call = callId(s.rt.context, "skipWs", [syms.bytes_id, at_val])
+    const end_id = identifier(s.rt.context, "j_end".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const ne_end = binary(
+        s.rt.context,
+        O.NotEqual,
+        end_id,
+        bytes_len
+    )
+
+    const inv_start = errBlock(s.rt.context, "InvalidJson")
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_end", value: ws_call })
+    ifStmt(s.rt.context, { condition: ne_end, yes_start: inv_start, yes_count: 1 })
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "expectEnd",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_prim }
+        ],
+        return_type: codecErrUnion(s, syms.void_prim, true),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitSkipLiteral(mut s: State, syms: Symbols): void {
+    const start_id = identifier(s.rt.context, "j_start".bytes)
+    const lit_id = identifier(s.rt.context, "j_lit".bytes)
+    const lit_len = field(s.rt.context, lit_id, "len".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const end_pos = binary(
+        s.rt.context,
+        O.Add,
+        start_id,
+        lit_len
+    )
+
+    const oob = binary(
+        s.rt.context,
+        O.Greater,
+        end_pos,
+        bytes_len
+    )
+
+    const seg = slice(
+        s.rt.context,
+        { target: syms.bytes_id, start: start_id, end: end_pos }
+    )
+
+    const eq = stdCall(s.rt.context, ["mem", "eql"], [syms.u8_prim, seg, lit_id])
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const inv_start = errBlock(s.rt.context, "InvalidJson")
+    const body_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, { condition: oob, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(
+        s.rt.context,
+        { condition: unary(s.rt.context, U.Not, eq), yes_start: inv_start, yes_count: 1 }
+    )
+
+    result(s.rt.context, end_pos)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "skipLiteral",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_start", value: syms.usize_prim },
+            { name: "j_lit", value: syms.u8_const_slice }
+        ],
+        return_type: codecErrUnion(s, syms.usize_prim, true),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}
+
+function emitStringHits8(mut s: State, syms: Symbols): void {
+    const w_id = identifier(s.rt.context, "j_w".bytes)
+    const c_01 = integer(s.rt.context, 0x0101010101010101)
+    const q_id = identifier(s.rt.context, "j_q".bytes)
+    const s_id = identifier(s.rt.context, "j_s".bytes)
+
+    const q_xor = binary(
+        s.rt.context,
+        O.BitXor,
+        w_id,
+        integer(s.rt.context, 0x2222222222222222)
+    )
+
+    const s_xor = binary(
+        s.rt.context,
+        O.BitXor,
+        w_id,
+        integer(s.rt.context, 0x5c5c5c5c5c5c5c5c)
+    )
+
+    const q_hit = binary(
+        s.rt.context,
+        O.BitAnd,
+        binary(
+            s.rt.context,
+            O.WrapSub,
+            q_id,
+            c_01
+        ),
+        unary(s.rt.context, U.BitNot, q_id)
+    )
+
+    const s_hit = binary(
+        s.rt.context,
+        O.BitAnd,
+        binary(
+            s.rt.context,
+            O.WrapSub,
+            s_id,
+            c_01
+        ),
+        unary(s.rt.context, U.BitNot, s_id)
+    )
+
+    const c_hit = binary(
+        s.rt.context,
+        O.BitAnd,
+        binary(
+            s.rt.context,
+            O.WrapSub,
+            w_id,
+            integer(s.rt.context, 0x2020202020202020)
+        ),
+        unary(s.rt.context, U.BitNot, w_id)
+    )
+
+    const all = binChain(s.rt.context, O.BitOr, [
+        q_hit,
+        s_hit,
+        c_hit,
+        w_id
+    ])
+
+    const masked = binary(
+        s.rt.context,
+        O.BitAnd,
+        all,
+        integer(s.rt.context, 0x8080808080808080)
+    )
+
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_q", type_expr: syms.u64_prim, value: q_xor })
+    bindConst(s.rt.context, { name: "j_s", type_expr: syms.u64_prim, value: s_xor })
+    result(s.rt.context, masked)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "stringHits8",
+        params: [{ name: "j_w", value: syms.u64_prim }],
+        return_type: syms.u64_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

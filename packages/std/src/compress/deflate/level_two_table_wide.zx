@@ -1,0 +1,271 @@
+import simd from "std:simd"
+
+import { max_match_len, window_size } from "../const"
+import { flushToByte } from "./bitwriter"
+import {
+    block_flush_bytes,
+    hash_long_mult,
+    seq_buf_cap,
+    seq_flush_thresh
+} from "./const"
+import emitBlock from "./emit_block"
+import initScratch from "./init_scratch"
+import { matchLength } from "./match"
+
+import type { BitWriter, MatchResult } from "./model"
+
+export type Input = { bw: BitWriter, src: u8[] }
+
+export type Output = BitWriter
+
+export default function compressTwoTableWide(in: Input): Output {
+    const src = in.src
+    const n = src.length
+    const z16: u16 = 0
+    const heads: u32[] = Array.filled(32768, 0)
+    const prev: u16[] = Array.filled(32768, 0)
+    const seqs: u32[] = Array.withCapacity(seq_buf_cap)
+    const short_key = hash_long_mult << 32
+    const long_key = hash_long_mult
+
+    if (heads.length < 32768 || prev.length < 32768) {
+        return flushToByte(in.bw)
+    }
+
+    const bw = loop({
+        bw: in.bw,
+        heads,
+        prev,
+        seqs,
+        scratch: initScratch({}),
+        block_start: 0,
+        pos: 0
+    }, {
+        while: s => s.pos < n,
+        next: s => {
+            const at = s.pos
+
+            if (at + 4 <= n) {
+                const full = at + 8 <= n
+                const word: u64 = full ? simd.loadU64Le(src, at) : simd.loadU32Le(src, at)
+                const hl = word *% long_key
+                const bl = 16384 + ((hl >> 50) & 16383)
+                const nl = ((hl >> 16) +% at).trunc_u32
+                const old_l = full ? s.heads[bl & 32767] : 0
+                const back_l32 = nl -% old_l
+                const back_l: u64 = back_l32
+                const valid_l = old_l.is_not_zero && back_l < window_size && back_l < at
+
+                if (full) {
+                    s.heads[bl & 32767] = nl +% 1
+
+                    const prev_ok = valid_l && back_l + 1 < window_size
+
+                    s.prev[at & 32767] = prev_ok ? (back_l + 1).trunc_u16 : z16
+                }
+
+                const long_hit: MatchResult = match {
+                    full && valid_l => walkLong(
+                        src,
+                        s.prev,
+                        { at, first_pos: at - back_l - 1, word }
+                    ),
+                    _ => { len: 0, dist: 0 }
+                }
+
+                const hs = word *% short_key
+                const bs = (hs >> 50) & 16383
+                const ns = ((hs >> 16) +% at).trunc_u32
+                const old_s = s.heads[bs & 32767]
+
+                s.heads[bs & 32767] = ns +% 1
+
+                const back_s32 = ns -% old_s
+                const back_s: u64 = back_s32
+                const valid_s = old_s.is_not_zero && back_s < window_size && back_s < at
+                const short_ok = long_hit.len < 8 && valid_s
+
+                const short_hit: MatchResult = match {
+                    short_ok => probeShort(
+                        src,
+                        long_hit.len,
+                        {
+                            at,
+                            from: at - back_s - 1,
+                            dist: back_s + 1,
+                            word32: word.trunc_u32
+                        }
+                    ),
+                    _ => { len: 0, dist: 0 }
+                }
+
+                const best = short_hit.len > long_hit.len ? short_hit : long_hit
+
+                if (best.len >= 4) {
+                    const packed = best.len.trunc_u32 | (best.dist.trunc_u32 << 16)
+                    const stop = best.len <= 48 ? at + best.len : at + 4
+
+                    s.seqs = s.seqs.appendAssumeCapacity(packed)
+                    s.pos = at + best.len
+
+                    const tables = loop({ i: at + 1, heads: s.heads, prev: s.prev }, {
+                        while: m => m.i < stop && m.i + 8 <= n,
+                        next: m => {
+                            const w = simd.loadU64Le(src, m.i)
+                            const hsi = w *% short_key
+                            const bs_i = (hsi >> 50) & 16383
+                            const nsi = ((hsi >> 16) +% m.i).trunc_u32
+
+                            m.heads[bs_i & 32767] = nsi +% 1
+
+                            const hli = w *% long_key
+                            const bl_i = 16384 + ((hli >> 50) & 16383)
+                            const nli = ((hli >> 16) +% m.i).trunc_u32
+                            const old_li = m.heads[bl_i & 32767]
+
+                            m.heads[bl_i & 32767] = nli +% 1
+
+                            const dl32 = nli -% old_li
+                            const dl: u64 = dl32
+                            const dl_ok = (
+                                - old_li.is_not_zero
+                                - and dl + 1 < window_size
+                                - and dl < m.i
+                            )
+
+                            m.prev[m.i & 32767] = dl_ok ? (dl + 1).trunc_u16 : z16
+                            m.i += 1
+                        },
+                        return: m => ({ heads: m.heads, prev: m.prev })
+                    })
+
+                    s.heads = tables.heads
+                    s.prev = tables.prev
+                }
+            }
+
+            if (s.pos == at) {
+                s.seqs = s.seqs.appendAssumeCapacity(src[at])
+                s.pos += 1
+            }
+
+            const final = s.pos == n
+            const flush = s.pos - s.block_start >= block_flush_bytes || final
+
+            if (flush || s.seqs.length >= seq_flush_thresh) {
+                s.bw = emitBlock(
+                    s.bw,
+                    mut s.scratch,
+                    {
+                        block_slice: src.slice(s.block_start, s.pos),
+                        seqs: s.seqs,
+                        is_final: final
+                    }
+                )
+                s.seqs = s.seqs.assumeCapacitySlice(0)
+                s.block_start = s.pos
+            }
+        },
+        return: s => s.bw
+    })
+
+    return flushToByte(bw)
+}
+
+function walkLong(
+    src: u8[],
+    prev: u16[],
+    info: { at: u64, first_pos: u64, word: u64 }
+): MatchResult {
+    const at = info.at
+    const n = src.length
+    const bad_bounds = prev.length < 32768 || at + 8 > n || info.first_pos >= at
+    const init_best: MatchResult = { len: 0, dist: 0 }
+
+    if (bad_bounds) {
+        return init_best
+    }
+
+    return loop({ cur: info.first_pos, best: init_best, steps: 0 }, {
+        while: s => s.steps < 20 && s.best.len < 64,
+        next: s => {
+            const tail_in = s.cur + s.best.len < n && at + s.best.len < n
+            const tail_ok = (
+                - s.best.len.is_zero
+                - or (tail_in && src[s.cur + s.best.len] == src[at + s.best.len])
+            )
+            const can_check = tail_ok && s.cur + 8 <= n
+
+            if (can_check && simd.loadU64Le(src, s.cur) == info.word) {
+                const cand_len = extend(src, at, s.cur)
+
+                if (cand_len > s.best.len) {
+                    s.best = { len: cand_len, dist: at - s.cur }
+                }
+            }
+
+            const can_step = s.best.len < 64 && s.steps < 19
+            const step: u64 = can_step ? prev[s.cur & 32767] : 0
+            const step_ok = step.is_positive && step <= s.cur
+            const next_cur = step_ok ? s.cur - step : 0
+            const in_window = step_ok && at - next_cur <= window_size && next_cur < at
+
+            s.cur = next_cur
+            s.steps = in_window ? s.steps + 1 : 20
+        },
+        return: s => s.best
+    })
+}
+
+function probeShort(
+    src: u8[],
+    min_len: u64,
+    info: {
+        at: u64,
+        from: u64,
+        dist: u64,
+        word32: u32
+    }
+): MatchResult {
+    const no_hit: MatchResult = { len: 0, dist: 0 }
+
+    if (info.from + 4 > src.length || simd.loadU32Le(src, info.from) != info.word32) {
+        return no_hit
+    }
+
+    const s_len = extend(src, info.at, info.from)
+
+    if (s_len > min_len) {
+        return { len: s_len, dist: info.dist }
+    }
+
+    return no_hit
+}
+
+function extend(src: u8[], at: u64, from: u64): u64 {
+    const avail = src.length - at
+    const limit = avail < max_match_len ? avail : max_match_len
+
+    const lanes = loop({ len: 0, done: false }, {
+        while: s => !s.done && s.len + 32 <= limit,
+        next: s => {
+            const a = simd.loadVec32(src, at + s.len)
+            const b = simd.loadVec32(src, from + s.len)
+            const mask = simd.boolMask32(a.ne(b))
+
+            s.len += mask.trailing_zeros
+            s.done = mask.is_not_zero
+        }
+    })
+
+    if (lanes.done || lanes.len == limit) {
+        return lanes.len
+    }
+
+    return lanes.len + matchLength({
+        src,
+        a: at + lanes.len,
+        b: from + lanes.len,
+        max_len: limit - lanes.len
+    })
+}

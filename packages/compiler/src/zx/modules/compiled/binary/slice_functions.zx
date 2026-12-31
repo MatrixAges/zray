@@ -1,0 +1,173 @@
+import integer from "std:integer"
+
+import type { Initializer } from "../model"
+import type { DecodedExport } from "./model"
+
+export type Input = {
+    selected_indices: u64[],
+    exports: DecodedExport[],
+    initializers: Initializer[],
+    fn_count: u64,
+    offsets: u32[],
+    targets: u32[]
+}
+
+export type Output = { ok: bool, kept_fns: u32[], fn_map: u32[] }
+
+export default function (in: Input): Output {
+    const { selected_indices, exports, initializers, fn_count, offsets, targets } = in
+
+    if (offsets.length != fn_count + 1) {
+        return failed()
+    }
+
+    if (offsets[0].is_not_zero || offsets[fn_count] != targets.length) {
+        return failed()
+    }
+
+    const mono_ok = loop({ i: 0, ok: true }, {
+        while: state => state.ok && state.i < fn_count,
+        next: state => {
+            if (offsets[state.i] > offsets[state.i + 1]) {
+                state.ok = false
+            }
+
+            state.i += 1
+        },
+        return: state => state.ok
+    })
+
+    const targets_ok = mono_ok && targets.every(target => target < fn_count)
+
+    if (!targets_ok) {
+        return failed()
+    }
+
+    const empty_u32: u32[] = []
+    const init_keep: bool[] = Array.filled(fn_count, false)
+
+    const seeded_exports = loop({
+        idx: 0,
+        ok: true,
+        keep: init_keep,
+        queue: empty_u32
+    }, {
+        while: state => state.ok && state.idx < selected_indices.length,
+        next: state => {
+            const exp = exports[selected_indices[state.idx]]
+            const exp_fn = exp.function
+
+            if (exp_fn.is_not_null) {
+                if (exp_fn >= fn_count) {
+                    state.ok = false
+                } else if (!state.keep[exp_fn]) {
+                    state.keep[exp_fn] = true
+                    state.queue = state.queue.push(exp_fn).value
+                }
+            }
+
+            const mem_res = loop({
+                m: 0,
+                ok: state.ok,
+                keep: state.keep,
+                queue: state.queue
+            }, {
+                while: ms => ms.ok && ms.m < exp.members.length,
+                next: ms => {
+                    const mid = exp.members[ms.m].id
+
+                    if (mid.is_not_null) {
+                        if (mid >= fn_count) {
+                            ms.ok = false
+                        } else if (!ms.keep[mid]) {
+                            ms.keep[mid] = true
+                            ms.queue = ms.queue.push(mid).value
+                        }
+                    }
+
+                    ms.m += 1
+                }
+            })
+
+            state.ok = mem_res.ok
+            state.keep = mem_res.keep
+            state.queue = mem_res.queue
+            state.idx += 1
+        }
+    })
+
+    const seeded_inits = loop({
+        idx: 0,
+        ok: seeded_exports.ok,
+        keep: seeded_exports.keep,
+        queue: seeded_exports.queue
+    }, {
+        while: state => state.ok && state.idx < initializers.length,
+        next: state => {
+            const fid = initializers[state.idx].function
+
+            if (fid >= fn_count) {
+                state.ok = false
+            } else if (!state.keep[fid]) {
+                state.keep[fid] = true
+                state.queue = state.queue.push(fid).value
+            }
+
+            state.idx += 1
+        }
+    })
+
+    if (!seeded_inits.ok) {
+        return failed()
+    }
+
+    const walked = loop({ head: 0, keep: seeded_inits.keep, queue: seeded_inits.queue }, {
+        while: state => state.head < state.queue.length,
+        next: state => {
+            const cur = state.queue[state.head]
+            const start: u64 = offsets[cur]
+            const end: u64 = offsets[cur + 1]
+
+            const inner = loop({ k: start, keep: state.keep, queue: state.queue }, {
+                while: ks => ks.k < end,
+                next: ks => {
+                    const callee = targets[ks.k]
+
+                    if (!ks.keep[callee]) {
+                        ks.keep[callee] = true
+                        ks.queue = ks.queue.push(callee).value
+                    }
+
+                    ks.k += 1
+                }
+            })
+
+            state.keep = inner.keep
+            state.queue = inner.queue
+            state.head += 1
+        }
+    })
+
+    const zero: u32 = 0
+    const init_map: u32[] = Array.filled(fn_count, zero)
+
+    const mapped = loop({ i: 0, kept_fns: empty_u32, fn_map: init_map }, {
+        while: state => state.i < fn_count,
+        next: state => {
+            if (walked.keep[state.i]) {
+                const new_id = integer.narrow(state.kept_fns.length)
+
+                state.kept_fns = state.kept_fns.push(integer.narrow(state.i)).value
+                state.fn_map[state.i] = new_id
+            }
+
+            state.i += 1
+        }
+    })
+
+    return { ok: true, kept_fns: mapped.kept_fns, fn_map: mapped.fn_map }
+}
+
+function failed(): Output {
+    return { ok: false, kept_fns: [], fn_map: [] }
+}

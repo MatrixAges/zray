@@ -14,23 +14,24 @@ export type Input = Binary
 export type Output = Result
 
 export default function (in: Input): Output {
-    const rejected = in.operator == BinaryOperator.SameStorage ||
-        in.left.kind == ExpressionKind.List ||
-        in.right.kind == ExpressionKind.List
+    const rejected = (
+        - in.operator == BinaryOperator.SameStorage
+        - or in.left.kind == ExpressionKind.List
+        - or in.right.kind == ExpressionKind.List
+    )
 
     if (rejected) {
-        return {
-            value: in.left,
-            message: message_closed_scalar
-        }
+        return { value: in.left, message: message_closed_scalar }
     }
 
     const flags = classify(in.operator)
 
     if (flags.comparison || flags.logical) {
         const logical = match {
-            in.operator == BinaryOperator.LogicalAnd => in.left.boolean &&
-                in.right.boolean,
+            in.operator == BinaryOperator.LogicalAnd => (
+                - in.left.boolean
+                - and in.right.boolean
+            ),
             _ => in.left.boolean || in.right.boolean
         }
 
@@ -67,14 +68,8 @@ export default function (in: Input): Output {
     }
 
     const result = integer({
-        left: {
-            magnitude: in.left.integer,
-            negative: in.left.negative
-        },
-        right: {
-            magnitude: in.right.integer,
-            negative: in.right.negative
-        },
+        left: { magnitude: in.left.integer, negative: in.left.negative },
+        right: { magnitude: in.right.integer, negative: in.right.negative },
         operator: in.operator,
         target: selected
     })

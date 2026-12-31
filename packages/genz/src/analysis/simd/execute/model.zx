@@ -1,5 +1,4 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 import type {
     Outcome as ConsumerOutcome,
     Pending as ConsumerPending,
@@ -9,19 +8,15 @@ import type { Input as ListSelection } from "../../state/list"
 import type { Input as Analysis, Node, Output as Analyzed } from "../model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     analysis: Analysis,
     result_type: u32,
     list_selection: ListSelection
 }
 
-export type Output = u32?
+export type Output = { emit: EmitState, root?: u32 }
 
-export type Scoped = Input & {
-    reusable?: bool,
-    scratch?: bool
-}
+export type Scoped = Input & { reusable?: bool, scratch?: bool }
 
 export type Literals = {
     nodes: Node[],
@@ -31,26 +26,12 @@ export type Literals = {
     vector_complete: bool
 }
 
-export type Host = {
-    frame: Lowering,
-    writer: AstWriter,
-    state_active: bool,
-    selected: bool[]
-}
+export type Host = { emit: EmitState, state_active: bool, selected: bool[] }
 
-export type Request = {
-    simd?: Input,
-    consumer?: Progress,
-    host?: Host,
-    receipt?: Receipt
-}
-
-export type Response = Dispatch & {
-    consumer?: ConsumerOutcome
-}
+export type CursorInput = Scoped.Omit("emit")
 
 export type Cursor = {
-    input: Scoped,
+    input: CursorInput,
     analysis: Analyzed,
     source?: u32,
     element_type?: u32,
@@ -58,24 +39,25 @@ export type Cursor = {
     literals?: Literals
 }
 
-export type Work = {
-    cursor: Cursor,
-    child: u32,
-    consumer_pending?: ConsumerPending
+export type Work = { cursor: Cursor, child: u32, consumer_pending?: ConsumerPending }
+
+export type Receipt = { emit: EmitState, work: Work, value: u32 }
+
+export type Dispatch = { emit: EmitState, work?: Work, root?: u32 }
+
+export type Request = {
+    emit: EmitState,
+    simd?: Input.Omit("emit"),
+    consumer?: Progress,
+    host?: Host.Omit("emit"),
+    receipt?: Receipt.Omit("emit")
 }
 
-export type Receipt = {
-    work: Work,
-    value: u32
-}
-
-export type Dispatch = {
-    work?: Work,
-    root?: u32
-}
+export type Response = Dispatch & { consumer?: ConsumerOutcome }
 
 export type Emit = {
-    input: Scoped,
+    emit: EmitState,
+    input: CursorInput,
     analysis: Analyzed,
     source: u32,
     element_type: u32,

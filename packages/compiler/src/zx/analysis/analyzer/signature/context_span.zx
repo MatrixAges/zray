@@ -1,0 +1,22 @@
+import type { Span } from "@frontend/lexer"
+import type { Program } from "@frontend/parser/syntax/model"
+
+export type Input = Program
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    if (in.context_name.is_not_null) {
+        return in.context_name
+    }
+
+    if (in.context_pattern.is_not_null) {
+        return in.blocks.names[in.context_pattern].span
+    }
+
+    if (in.body.is_not_null) {
+        return in.blocks.blocks[in.body].span
+    }
+
+    return { start: 0, end: 0 }
+}

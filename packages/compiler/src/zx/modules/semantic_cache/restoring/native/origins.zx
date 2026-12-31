@@ -3,10 +3,7 @@ import { nominal_kind_native } from "core/type_table/const"
 import type { Bindings } from "core/type_table/nominal"
 import type { Declaration } from "./model"
 
-export type Input = {
-    origins: Bindings,
-    declaration: Declaration
-}
+export type Input = { origins: Bindings, declaration: Declaration }
 
 export type Output = bool
 
@@ -39,10 +36,11 @@ export default function (in: Input): Output {
         next: current => {
             const index = current.index
 
-            current.valid =
-                current.origins.kinds[index] == nominal_kind_native &&
-                current.origins.members[index].is_empty &&
-                current.origins.owners[index] == current.key
+            current.valid = (
+                - current.origins.kinds[index] == nominal_kind_native
+                - and current.origins.members[index].is_empty
+                - and current.origins.owners[index] == current.key
+            )
             current.index += 1
         },
         return: state => state.valid

@@ -3,17 +3,10 @@ import name from "./name"
 
 import type { Kind } from "./model"
 
-export type Input = {
-    path: u8[],
-    kind: Kind,
-    suffix: string
-}
+export type Input = { path: u8[], kind: Kind, suffix: string }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return admit({
-        ...in,
-        start: name(in.path)
-    })
+    return admit({ ...in, start: name(in.path) })
 }

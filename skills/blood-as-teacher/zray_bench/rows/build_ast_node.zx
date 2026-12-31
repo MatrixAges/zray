@@ -1,0 +1,135 @@
+import integers from "std:integer"
+
+import u64Bits from "../u64_bits"
+import { AstNode } from "./ast_types"
+
+export default function buildAstNode(
+    mut nodes: AstNode[],
+    mut rng: u64,
+    budget: u64
+): u32 {
+    rng = lcg(rng)
+
+    const r = rng >> 32
+
+    if (budget <= 1) {
+        const kind = r & 3
+
+        const node: AstNode = match kind {
+            0 => AstNode.LitInt(u64Bits(((r -% 1073741824) & 65535) -% 32768)),
+            1 => AstNode.LitBool(((r >> 2) & 1).is_not_zero),
+            2 => AstNode.LitByte(((r >> 3) & 255).trunc_u8),
+            _ => AstNode.Var(((r >> 4) & 63).trunc_u32)
+        }
+
+        const idx = integers.narrow(nodes.length)
+
+        nodes = nodes.push(node).value
+
+        return idx
+    }
+
+    if (budget == 2) {
+        const child = buildAstNode(nodes, rng, 1)
+        const node = makeUnary(r % 6, child, ((r >> 4) & 7).trunc_u8)
+        const idx = integers.narrow(nodes.length)
+
+        nodes = nodes.push(node).value
+
+        return idx
+    }
+
+    if (budget == 3) {
+        const la = buildAstNode(nodes, rng, 1)
+        const lb = buildAstNode(nodes, rng, 1)
+        const node = makeBinary(r & 7, la, lb)
+        const idx = integers.narrow(nodes.length)
+
+        nodes = nodes.push(node).value
+
+        return idx
+    }
+
+    const rem = budget - 1
+    const kind = r % 16
+
+    if (kind < 6) {
+        const child = buildAstNode(nodes, rng, rem)
+        const node = makeUnary(kind, child, ((r >> 5) & 7).trunc_u8)
+        const idx = integers.narrow(nodes.length)
+
+        nodes = nodes.push(node).value
+
+        return idx
+    }
+
+    if (kind < 14) {
+        rng = lcg(rng)
+
+        const split = 1 + ((rng >> 32) % (rem - 1))
+        const la = buildAstNode(nodes, rng, split)
+        const lb = buildAstNode(nodes, rng, rem - split)
+        const node = makeBinary(kind - 6, la, lb)
+        const idx = integers.narrow(nodes.length)
+
+        nodes = nodes.push(node).value
+
+        return idx
+    }
+
+    rng = lcg(rng)
+
+    const s1 = 1 + ((rng >> 32) % (rem - 2))
+
+    rng = lcg(rng)
+
+    const s2 = 1 + ((rng >> 32) % (rem - s1 - 1))
+    const s3 = rem - s1 - s2
+    const c1 = buildAstNode(nodes, rng, s1)
+    const c2 = buildAstNode(nodes, rng, s2)
+    const c3 = buildAstNode(nodes, rng, s3)
+
+    const node: AstNode = match kind {
+        14 => AstNode.IfElse({ cond: c1, t: c2, e: c3 }),
+        _ => AstNode.LetBind({
+            id: ((r >> 6) & 63).trunc_u32,
+            init: c1,
+            body: c2,
+            is_mut: ((r >> 12) & 1).is_not_zero
+        })
+    }
+
+    const idx = integers.narrow(nodes.length)
+
+    nodes = nodes.push(node).value
+
+    return idx
+}
+
+function lcg(rng: u64): u64 {
+    return rng *% 6364136223846793005 +% 1442695040888963407
+}
+
+function makeUnary(kind: u64, a: u32, shift: u8): AstNode {
+    return match kind {
+        0 => AstNode.Neg(a),
+        1 => AstNode.Not(a),
+        2 => AstNode.BitNot(a),
+        3 => AstNode.Abs(a),
+        4 => AstNode.Shl({ a, shift }),
+        _ => AstNode.Shr({ a, shift })
+    }
+}
+
+function makeBinary(bk: u64, a: u32, b: u32): AstNode {
+    return match bk {
+        0 => AstNode.Add({ a, b }),
+        1 => AstNode.Sub({ a, b }),
+        2 => AstNode.Mul({ a, b }),
+        3 => AstNode.Xor({ a, b }),
+        4 => AstNode.And({ a, b }),
+        5 => AstNode.Or({ a, b }),
+        6 => AstNode.CmpEq({ a, b }),
+        _ => AstNode.CmpLt({ a, b })
+    }
+}

@@ -4,6 +4,12 @@
     <Args in={Append.State} out={Append.State} />
 
     <If on={$in.source.push}>
+        <If on={$in.source.selected}>
+            <If on={$in.source.scratch.is_null && $in.source.minimum.is_null}>
+                <Return value={$in} />
+            </If>
+        </If>
+
         <Call fn="push" in={$in} />
 
         <Return value={$ctx.push} />

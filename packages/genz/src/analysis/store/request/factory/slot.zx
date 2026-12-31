@@ -8,33 +8,20 @@ import { output_name, version_prefix } from "../../storage/const"
 import type { Node } from "@/ast/context"
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    index: u64
-}
+export type Input = { state: State, index: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const slot_name = name({
-        prefix: store_prefix.bytes,
-        index: in.index
-    })
+    const slot_name = name({ prefix: store_prefix.bytes, index: in.index })
 
-    const init_val = readSlotExpr({
-        state: in.state,
-        index: in.index,
-        slot_name
-    })
+    const init_val = readSlotExpr({ state: in.state, index: in.index, slot_name })
 
     const init_val_id = init_val.id
 
     const initial = identifier({
         state: init_val.state,
-        name: name({
-            prefix: initial_prefix.bytes,
-            index: in.index
-        })
+        name: name({ prefix: initial_prefix.bytes, index: in.index })
     })
 
     const output = field({
@@ -43,10 +30,7 @@ export default function (in: Input): Output {
         name: output_name.bytes
     })
 
-    const address = pointer({
-        state: output.state,
-        value: output.id
-    })
+    const address = pointer({ state: output.state, value: output.id })
 
     const base_out: Output = {
         ...in.state,
@@ -71,10 +55,7 @@ export default function (in: Input): Output {
         return base_out
     }
 
-    const ver_name = name({
-        prefix: version_prefix.bytes,
-        index: in.index
-    })
+    const ver_name = name({ prefix: version_prefix.bytes, index: in.index })
 
     const init_ver = readSlotExpr({
         state: base_out,
@@ -82,10 +63,7 @@ export default function (in: Input): Output {
         slot_name: ver_name
     })
 
-    const u64_t = primitive({
-        state: init_ver.state,
-        value: ExpressionsPrimitive.U64
-    })
+    const u64_t = primitive({ state: init_ver.state, value: ExpressionsPrimitive.U64 })
 
     return {
         ...base_out,
@@ -107,11 +85,7 @@ export default function (in: Input): Output {
     }
 }
 
-function readSlotExpr(input: {
-    state: State,
-    index: u64,
-    slot_name: u8[]
-}): Node {
+function readSlotExpr(input: { state: State, index: u64, slot_name: u8[] }): Node {
     if (input.state.policy == Policy.ReadOnly) {
         return field({
             state: input.state.context,
@@ -121,10 +95,7 @@ function readSlotExpr(input: {
     }
 
     if (input.state.source.objects.root_count > 1) {
-        const roots_id = identifier({
-            state: input.state.context,
-            name: "zx_roots"
-        })
+        const roots_id = identifier({ state: input.state.context, name: "zx_roots" })
 
         const rl = integer({
             state: roots_id.state,
@@ -144,14 +115,7 @@ function readSlotExpr(input: {
         })
     }
 
-    const root_id = identifier({
-        state: input.state.context,
-        name: "zx_root"
-    })
+    const root_id = identifier({ state: input.state.context, name: "zx_root" })
 
-    return field({
-        state: root_id.state,
-        target: root_id.id,
-        name: input.slot_name
-    })
+    return field({ state: root_id.state, target: root_id.id, name: input.slot_name })
 }

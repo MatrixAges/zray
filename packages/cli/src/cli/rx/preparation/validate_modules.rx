@@ -6,19 +6,12 @@
     <If on={$in.paths.is_not_null && $in.index < $in.paths.count}>
         <Call
             fn="ops.readTextColumn"
-            in={[
-                $in.paths,
-                $in.index,
-                false
-            ]}
+            in={[$in.paths, $in.index, false]}
         />
 
         <Call
             fn="ops.resolvePathParts"
-            in={[
-                $in.root,
-                $ctx.readTextColumn.or_empty
-            ]}
+            in={[$in.root, $ctx.readTextColumn.or_empty]}
         />
 
         <Call
@@ -45,10 +38,7 @@
         </If>
 
         <Return
-            value={{
-                ...$in,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, index: $in.index + 1 }}
         />
     </If>
 

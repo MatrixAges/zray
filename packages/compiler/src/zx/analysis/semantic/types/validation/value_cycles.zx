@@ -12,10 +12,7 @@ export default function (in: Input): Output {
 
     const total = table.kinds.length
 
-    const has_forward = loop({
-        index: 0,
-        found: false
-    }, {
+    const has_forward = loop({ index: 0, found: false }, {
         while: state => !state.found && state.index < total,
         next: state => {
             const target = kind(table.kinds[state.index])
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
                 const first: u64 = table.first[state.index]
                 const count: u64 = table.second[state.index]
 
-                state.found = loop({
-                    pos: first,
-                    end: first + count,
-                    hit: false
-                }, {
+                state.found = loop({ pos: first, end: first + count, hit: false }, {
                     while: inner => !inner.hit && inner.pos < inner.end,
                     next: inner => {
                         const child: u64 = table.field_types[inner.pos]
@@ -41,6 +34,12 @@ export default function (in: Input): Output {
                     },
                     return: inner => inner.hit
                 })
+            } else if (target == Kind.TypeTemplate) {
+                const first: u64 = table.first[state.index]
+
+                if (first >= state.index) {
+                    state.found = true
+                }
             }
 
             state.index += 1
@@ -64,8 +63,10 @@ export default function (in: Input): Output {
         stack_edges,
         valid: true
     }, {
-        while: state => state.valid &&
-            (state.root < total || state.stack_nodes.is_not_empty),
+        while: state => (
+            - state.valid
+            - and (state.root < total || state.stack_nodes.is_not_empty)
+        ),
         next: state => {
             if (state.stack_nodes.is_empty) {
                 const start = state.root
@@ -86,6 +87,7 @@ export default function (in: Input): Output {
                 const edge_count: u64 = match target {
                     Kind.Optional => 1,
                     Kind.FixedArray => 1,
+                    Kind.TypeTemplate => 1,
                     Kind.Tuple => table.second[node],
                     Kind.Object => table.second[node],
                     Kind.TaggedUnion => table.second[node],
@@ -103,6 +105,7 @@ export default function (in: Input): Output {
                     const child: u64 = match target {
                         Kind.Optional => first,
                         Kind.FixedArray => first,
+                        Kind.TypeTemplate => first,
                         Kind.Tuple => table.children[first + edge],
                         _ => table.field_types[first + edge]
                     }

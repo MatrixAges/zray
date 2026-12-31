@@ -4,18 +4,12 @@ import { Kind } from "core/type_table/model"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    table: Table,
-    type_id: u32
-}
+export type Input = { table: Table, type_id: u32 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const result = loop({
-        table: in.table,
-        type_id: in.type_id
-    }, {
+    const result = loop({ table: in.table, type_id: in.type_id }, {
         while: current =>
             kind(
                 current.table.kinds[current.type_id]
@@ -27,8 +21,10 @@ export default function (in: Input): Output {
 
     const target = kind(in.table.kinds[result.type_id])
 
-    const byte_list =
-        target == Kind.List && in.table.first[result.type_id] == scalar_u8
+    const byte_list = (
+        - target == Kind.List
+        - and in.table.first[result.type_id] == scalar_u8
+    )
 
     return (
         - target == Kind.Scalar

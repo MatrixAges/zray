@@ -1221,7 +1221,7 @@ test "negative diagnostics for top-level constant arrays" {
     try expectCompileError(
         allocator,
         "export const table: u8[] = [1, 2]\n\nexport type Input = void\n\nexport type Output = u8\n\nexport default function (in: Input): Output {\n    table[0] = 9\n\n    return table[0]\n}\n",
-        "syntax",
+        "ownership",
         "",
     );
 

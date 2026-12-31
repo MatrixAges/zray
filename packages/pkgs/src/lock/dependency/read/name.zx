@@ -2,13 +2,7 @@ import memory from "memory"
 
 import type { Dependencies } from "../../model"
 
-export type Input = [Dependencies, u64, u64]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [edges, owner, offset] = in
-
+export default function name(edges: Dependencies, owner: u64, offset: u64): string {
     const rows = edges.targets.values
 
     if (rows.is_not_null) {

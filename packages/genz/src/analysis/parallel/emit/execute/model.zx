@@ -1,22 +1,20 @@
-import type { AstWriter } from "ast_rows"
 import type { Table as TypeTable } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
-import type { Expression } from "@/analysis/expressions/evaluate"
 import type {
     Environment as References
 } from "@/analysis/functions/requests/reference/model"
+import type { Expression } from "@expr_analysis/evaluate"
+import type { EmitState } from "@lower_state/emit"
 import type { Kind } from "../label"
 import type { Record } from "../model"
 import type { Output as LeadNames } from "./lead_names"
 
-export type Writer = {
-    frame: Lowering,
-    writer: AstWriter,
-}
+export { requireAllocation } from "memory"
 
-export type Label = Writer.Pick("writer") & {
-    kind: Kind
-}
+export type Writer = { emit: EmitState }
+
+export type Label = Writer & { kind: Kind }
+
+export type NameOutput = { emit: EmitState, name: u8[] }
 
 export type Invocations = Writer & {
     types: TypeTable,
@@ -32,37 +30,33 @@ export type Invocations = Writer & {
     references: References
 }
 
-export type Input = Invocations & {
-    used: bool[],
-    names: u8[][]
-}
+export type Input = Invocations & { used: bool[], names: u8[][] }
+
+export type InputMeta = Input.Omit("emit")
+
+export type Lead = LeadNames.Omit("emit")
 
 export type Output = u64
 
 export type Branch = {
-    source: Invocations,
+    source: Invocations.Omit("emit"),
     records: Record[],
     index: u64,
     running: bool
 }
 
-export type Active = {
-    source: Input,
-    shared: u8[],
-    cursor: Branch
-}
+export type Active = { source: InputMeta, shared: u8[], cursor: Branch }
 
-export type Pending = {
-    active: Active,
-    lead: LeadNames
-}
+export type BranchesInput = Active & { emit: EmitState }
 
-export type Resolved = {
-    pending: Pending,
-    value: u32
-}
+export type Pending = { active: Active, lead: Lead }
+
+export type Resolved = { emit: EmitState, pending: Pending, value: u32 }
+
+export type BranchOutcome = { emit: EmitState, cursor: Branch }
 
 export type Outcome = {
+    emit: EmitState,
     pending?: Pending,
     child?: Expression,
     span?: u64,

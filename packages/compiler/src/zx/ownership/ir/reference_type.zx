@@ -4,27 +4,18 @@ import row from "core/type_table/row"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    types: Tables,
-    id: u64
-}
+export type Input = { types: Tables, id: u64 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const result = loop({
         types: in.types,
-        target: row({
-            tables: in.types,
-            id: integers.narrow(in.id)
-        })
+        target: row({ tables: in.types, id: integers.narrow(in.id) })
     }, {
         while: current => current.target.kind == Kind.Optional,
         next: current => {
-            current.target = row({
-                tables: current.types,
-                id: current.target.first
-            })
+            current.target = row({ tables: current.types, id: current.target.first })
         },
         return: state => state.target
     })
@@ -46,12 +37,18 @@ export default function (in: Input): Output {
         _ => false
     }
 
+    const owned_ref = (
+        - result.kind == Kind.NativeReference
+        - and (result.second & 1).is_not_zero
+    )
+
     return (
         - (collection)
         - or result.kind == Kind.Object
         - or result.kind == Kind.Tuple
         - or result.kind == Kind.Task
         - or result.kind == Kind.PageRegion
+        - or owned_ref
         - or (union_type)
         - or (valid_result)
     )

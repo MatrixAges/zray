@@ -5,20 +5,14 @@ import markCalls from "./mark_calls"
 
 import type { RootRows, State } from "./model"
 
-export type Input = State & {
-    roots: RootRows,
-    row: u64
-}
+export type Input = State & { roots: RootRows, row: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const { layout, programs } = in.roots
 
-    const program = readReferenced({
-        column: programs,
-        index: in.row
-    })
+    const program = readReferenced({ column: programs, index: in.row })
 
     const initial = markCalls({
         bytes: program,
@@ -36,11 +30,7 @@ export default function (in: Input): Output {
 
     const count = items.length / layout.expression_width
 
-    return loop({
-        row: 0,
-        needed: initial.needed,
-        count: initial.count
-    }, {
+    return loop({ row: 0, needed: initial.needed, count: initial.count }, {
         while: state => state.row < count,
         next: state => {
             const next = markCalls({
@@ -55,9 +45,6 @@ export default function (in: Input): Output {
             state.count = next.count
             state.row += 1
         },
-        return: state => ({
-            needed: state.needed,
-            count: state.count
-        })
+        return: state => ({ needed: state.needed, count: state.count })
     })
 }

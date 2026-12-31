@@ -1,0 +1,136 @@
+import dropOriginHelper from "./drop_origin_helpers"
+import { OriginHelperQuery } from "./drop_origin_helpers"
+import targetSymUsesSafe from "./drop_scope_safe"
+import findIterFieldOrigin from "./drop_target_iter_origin"
+import targetLookup from "./drop_target_lookup"
+import { TargetLookupQuery } from "./drop_target_lookup"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "@/analysis/ir/lookup"
+import type { IterStep } from "./drop_target_iter_origin"
+
+export type { IterStep } from "./drop_target_iter_origin"
+
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    control: Control,
+    live: bool[],
+    links: TreeLinks,
+    sym: u32,
+    ref_node: u32,
+    field_id?: u32
+}
+
+export type Output = {
+    ok: bool,
+    exprs: u32[],
+    loop_sym?: u32,
+    iters: IterStep[]
+}
+
+export default function (in: Input): Output {
+    if (in.field_id.is_not_null) {
+        return findIterFieldOrigin({
+            table: in.table,
+            types: in.types,
+            control: in.control,
+            live: in.live,
+            links: in.links,
+            sym: in.sym,
+            ref_node: in.ref_node,
+            field_id: in.field_id
+        })
+    }
+
+    return findSymbolOrigin({
+        table: in.table,
+        types: in.types,
+        control: in.control,
+        live: in.live,
+        links: in.links,
+        sym: in.sym,
+        ref_node: in.ref_node
+    })
+}
+
+function findSymbolOrigin(q: {
+    table: Expressions,
+    types: TypeTable,
+    control: Control,
+    live: bool[],
+    links: TreeLinks,
+    sym: u32,
+    ref_node: u32
+}): Output {
+    const { table, types, control, live, links, sym, ref_node } = q
+
+    const fail: Output = {
+        ok: false,
+        exprs: [],
+        loop_sym: null,
+        iters: []
+    }
+
+    const src = targetLookup(
+        TargetLookupQuery.SymSource({
+            table,
+            control,
+            sym,
+            ref_node
+        })
+    )
+
+    if (src.iter_row.is_not_null) {
+        const iter_row = src.iter_row
+        const base: u64 = table.lhs[iter_row]
+
+        const valid = match {
+            ref_node >= table.kinds.length => false,
+            _ => !dropOriginHelper(
+                OriginHelperQuery.HasCopy({
+                    table,
+                    root: table.extra[base + 5],
+                    sym,
+                    field_id: null
+                })
+            )
+        }
+
+        if (valid) {
+            return {
+                ok: true,
+                exprs: [table.extra[base]],
+                loop_sym: sym,
+                iters: [{ iter_row, loop_sym: sym, field_id: null }]
+            }
+        }
+
+        return fail
+    }
+
+    const rhs = src.rhs
+
+    if (rhs.is_null) {
+        return fail
+    }
+
+    if (!targetSymUsesSafe({
+        table,
+        types,
+        live,
+        links,
+        sym
+    })) {
+        return fail
+    }
+
+    return {
+        ok: true,
+        exprs: [rhs],
+        loop_sym: null,
+        iters: []
+    }
+}

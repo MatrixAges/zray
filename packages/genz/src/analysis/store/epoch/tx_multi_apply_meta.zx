@@ -47,17 +47,8 @@ export default function (in: Input): Output {
         af_id: in.af_id
     })
 
-    const l_ptr = text({
-        state: fn_types.context,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
-
-    const l_eu = text({
-        state: l_ptr.state,
-        kind: K.EnumLiteral,
-        value: "error_union"
-    })
+    const l_ptr = text({ state: fn_types.context, kind: K.EnumLiteral, value: "pointer" })
+    const l_eu = text({ state: l_ptr.state, kind: K.EnumLiteral, value: "error_union" })
 
     const ti_p1 = builtin({
         state: l_eu.state,
@@ -72,22 +63,10 @@ export default function (in: Input): Output {
         right: l_ptr.id
     })
 
-    const is_ptr_ct = comptime({
-        state: is_ptr_raw.state,
-        value: is_ptr_raw.id
-    })
+    const is_ptr_ct = comptime({ state: is_ptr_raw.state, value: is_ptr_raw.id })
 
-    const p1_ptr = field({
-        state: is_ptr_ct.state,
-        target: ti_p1.id,
-        name: "pointer"
-    })
-
-    const p1_child = field({
-        state: p1_ptr.state,
-        target: p1_ptr.id,
-        name: "child"
-    })
+    const p1_ptr = field({ state: is_ptr_ct.state, target: ti_p1.id, name: "pointer" })
+    const p1_child = field({ state: p1_ptr.state, target: p1_ptr.id, name: "child" })
 
     const arg_t_expr = conditional({
         state: p1_child.state,
@@ -109,22 +88,10 @@ export default function (in: Input): Output {
         right: l_eu.id
     })
 
-    const is_err_ct = comptime({
-        state: is_err_raw.state,
-        value: is_err_raw.id
-    })
+    const is_err_ct = comptime({ state: is_err_raw.state, value: is_err_raw.id })
 
-    const rt_eu = field({
-        state: is_err_ct.state,
-        target: ti_rt.id,
-        name: "error_union"
-    })
-
-    const rt_pay = field({
-        state: rt_eu.state,
-        target: rt_eu.id,
-        name: "payload"
-    })
+    const rt_eu = field({ state: is_err_ct.state, target: ti_rt.id, name: "error_union" })
+    const rt_pay = field({ state: rt_eu.state, target: rt_eu.id, name: "payload" })
 
     const out_t_expr = conditional({
         state: rt_pay.state,
@@ -140,15 +107,8 @@ export default function (in: Input): Output {
         right: in.alloc_t
     })
 
-    const is_arena_ct = comptime({
-        state: is_arena_raw.state,
-        value: is_arena_raw.id
-    })
-
-    const ct_has_txn = comptime({
-        state: is_arena_ct.state,
-        value: in.ht_id
-    })
+    const is_arena_ct = comptime({ state: is_arena_raw.state, value: is_arena_raw.id })
+    const ct_has_txn = comptime({ state: is_arena_ct.state, value: in.ht_id })
 
     const ti_arg_t = builtin({
         state: ct_has_txn.state,
@@ -156,11 +116,7 @@ export default function (in: Input): Output {
         arguments: [arg_t_expr.id]
     })
 
-    const arg_str = field({
-        state: ti_arg_t.state,
-        target: ti_arg_t.id,
-        name: "struct"
-    })
+    const arg_str = field({ state: ti_arg_t.state, target: ti_arg_t.id, name: "struct" })
 
     const arg_fnames = field({
         state: arg_str.state,
@@ -168,11 +124,7 @@ export default function (in: Input): Output {
         name: "field_names"
     })
 
-    const ws_len = field({
-        state: arg_fnames.state,
-        target: in.ws_id,
-        name: "len"
-    })
+    const ws_len = field({ state: arg_fnames.state, target: in.ws_id, name: "len" })
 
     const txn_fname = subscript({
         state: ws_len.state,
@@ -180,18 +132,12 @@ export default function (in: Input): Output {
         index: ws_len.id
     })
 
-    const av_ref = identifier({
-        state: txn_fname.state,
-        name: "arg_val"
-    })
+    const av_ref = identifier({ state: txn_fname.state, name: "arg_val" })
 
     const txn_field = builtin({
         state: av_ref.state,
         name: Builtin.Field,
-        arguments: [
-            av_ref.id,
-            txn_fname.id
-        ]
+        arguments: [av_ref.id, txn_fname.id]
     })
 
     return {

@@ -1,214 +1,188 @@
 import integers from "std:integer"
 
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
+    assignment,
+    binary,
     builtin,
+    constSlice,
+    field,
     fixedArray,
     identifier,
-    initialize,
     integer,
     nullValue,
     pointer,
     primitive,
+    tuple,
     undefined as undefinedValue
-} from "@/ast/context"
-import { create as makeDeclarations } from "@/ast/declarations/table"
-import { empty as makeFields } from "@/ast/fields"
+} from "@/ast/emit"
 import {
+    ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName,
     ExpressionsKind,
     ExpressionsPrimitive as P
 } from "@/printer/model"
+import { stdPath, wrapper } from "@runtime_ast/mut"
 
-import { inline_capacity, rewind_retain_limit } from "../const"
-import { wrapper } from "./ast"
+import {
+    chunk_size_cap,
+    freelist_classes,
+    inline_capacity,
+    large_cache_classes,
+    large_cache_limit_bytes,
+    large_cache_max_bytes,
+    large_cache_min_bytes,
+    large_cache_shift,
+    min_slot_bytes,
+    rewind_retain_limit,
+    small_max_align,
+    small_max_bytes
+} from "../const"
+import { conditions } from "./methods/debug"
 
-import type { Input, State } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "./model"
 
-export type Output = State
+export default function prepare(mut s: RuntimeState): Env {
+    const u8_prim = primitive(s.context, P.U8)
+    const u64_prim = primitive(s.context, P.U64)
+    const usize_prim = primitive(s.context, P.Usize)
+    const bool_prim = primitive(s.context, P.Bool)
+    const void_prim = primitive(s.context, P.Void)
+    const anyopaque_prim = primitive(s.context, P.Anyopaque)
+    const anyopaque_ptr = pointer(s.context, anyopaque_prim)
+    const zero = integer(s.context, 0)
+    const one = integer(s.context, 1)
+    const two = integer(s.context, 2)
+    const five = integer(s.context, 5)
+    const eight = integer(s.context, freelist_classes)
+    const large_shift = integer(s.context, large_cache_shift)
+    const thirty_two = integer(s.context, min_slot_bytes)
+    const chunk_align = integer(s.context, small_max_align)
+    const min_chunk = integer(s.context, 512)
+    const inline_cap = integer(s.context, inline_capacity)
+    const small_max = integer(s.context, small_max_bytes)
+    const large_classes = integer(s.context, large_cache_classes)
+    const large_min = integer(s.context, large_cache_min_bytes)
+    const large_max = integer(s.context, large_cache_max_bytes)
+    const large_limit = integer(s.context, large_cache_limit_bytes)
+    const base_slab = integer(s.context, small_max_bytes * 2)
+    const chunk_cap = integer(s.context, chunk_size_cap)
+    const rewind_limit = integer(s.context, rewind_retain_limit)
 
-export default function (in: Input): Output {
-    const start = initialize(in.bases)
+    const inline_buf_type = fixedArray(s.context, inline_cap, u8_prim)
 
-    const u8_prim = primitive({
-        state: start,
-        value: P.U8
-    })
+    const null_val = nullValue(s.context)
+    const undef_val = undefinedValue(s.context)
 
-    const usize_prim = primitive({
-        state: u8_prim.state,
-        value: P.Usize
-    })
+    const free_heads_default = tuple(s.context, [
+        null_val,
+        null_val,
+        null_val,
+        null_val,
+        null_val,
+        null_val,
+        null_val,
+        null_val
+    ])
 
-    const bool_prim = primitive({
-        state: usize_prim.state,
-        value: P.Bool
-    })
+    const chunk_id = identifier(s.context, "Chunk")
+    const chunk_ptr = pointer(s.context, chunk_id)
+    const large_node_id = identifier(s.context, "LargeNode")
+    const large_node_ptr = pointer(s.context, large_node_id)
+    const mapped_node_id = identifier(s.context, "MappedNode")
+    const mapped_node_ptr = pointer(s.context, mapped_node_id)
+    const opt_mapped_node_ptr = wrapper(s, ExpressionsKind.OptionalType, mapped_node_ptr)
+    const mapped_bytes = constSlice(s.context, u8_prim)
+    const self_id = identifier(s.context, "self")
+    const slab_gen = field(s.context, self_id, "slab_gen")
 
-    const void_prim = primitive({
-        state: bool_prim.state,
-        value: P.Void
-    })
+    const slab_gen_active = binary(
+        s.context,
+        O.NotEqual,
+        slab_gen,
+        zero
+    )
 
-    const anyopaque_prim = primitive({
-        state: void_prim.state,
-        value: P.Anyopaque
-    })
+    const clear_slab_gen = stmtPos(s)
 
-    const anyopaque_ptr = pointer({
-        state: anyopaque_prim.state,
-        value: anyopaque_prim.id
-    })
+    assignment(s.context, slab_gen, zero)
 
-    const zero = integer({
-        state: anyopaque_ptr.state,
-        value: 0
-    })
+    const this_type = builtin(s.context, ExpressionsBuiltinName.This, [])
+    const this_ptr = pointer(s.context, this_type)
+    const opt_this_ptr = wrapper(s, ExpressionsKind.OptionalType, this_ptr)
+    const debug = conditions(s.context, zero)
 
-    const two = integer({
-        state: zero.state,
-        value: 2
-    })
-
-    const chunk_align = integer({
-        state: two.state,
-        value: 64
-    })
-
-    const min_chunk = integer({
-        state: chunk_align.state,
-        value: 512
-    })
-
-    const inline_cap = integer({
-        state: min_chunk.state,
-        value: inline_capacity
-    })
-
-    const rewind_limit = integer({
-        state: inline_cap.state,
-        value: rewind_retain_limit
-    })
-
-    const inline_buf_type = fixedArray({
-        state: rewind_limit.state,
-        length: inline_cap.id,
-        element: u8_prim.id
-    })
-
-    const null_val = nullValue(inline_buf_type.state)
-    const undef_val = undefinedValue(null_val.state)
-
-    const chunk_id = identifier({
-        state: undef_val.state,
-        name: "Chunk"
-    })
-
-    const chunk_ptr = pointer({
-        state: chunk_id.state,
-        value: chunk_id.id
-    })
-
-    const self_id = identifier({
-        state: chunk_ptr.state,
-        name: "self"
-    })
-
-    const this_type = builtin({
-        state: self_id.state,
-        name: ExpressionsBuiltinName.This,
-        arguments: []
-    })
-
-    const this_ptr = pointer({
-        state: this_type.state,
-        value: this_type.id
-    })
-
-    const base_state: State = {
-        source: in,
-        context: this_ptr.state,
-        fields: makeFields({}),
-        declarations: makeDeclarations({}),
-        extra: {
-            optional_type: [],
-            mutable_slice: [],
-            many_pointer: [],
-            const_pointer: [],
-            struct_type_start: [],
-            struct_type_len: [],
-            container_type_fields_start: [],
-            container_type_fields_len: [],
-            container_type_declarations_start: [],
-            container_type_declarations_len: []
-        },
-        symbols: {
-            u8_prim: u8_prim.id,
-            usize_prim: usize_prim.id,
-            bool_prim: bool_prim.id,
-            void_prim: void_prim.id,
-            anyopaque_prim: anyopaque_prim.id,
-            anyopaque_ptr: anyopaque_ptr.id,
-            u8_many_ptr: 0,
-            opt_u8_many_ptr: 0,
-            u8_mut_slice: 0,
-            inline_buf_type: inline_buf_type.id,
-            zero: zero.id,
-            two: two.id,
-            chunk_align: chunk_align.id,
-            min_chunk: min_chunk.id,
-            inline_cap: inline_cap.id,
-            rewind_limit: rewind_limit.id,
-            null_val: null_val.id,
-            undef_val: undef_val.id,
-            alloc_type: 0,
-            align_type: 0,
-            align_mod: 0,
-            align_16: 0,
-            header_expr: 0,
-            chunk_id: chunk_id.id,
-            chunk_ptr: chunk_ptr.id,
-            opt_chunk_ptr: 0,
-            self_id: self_id.id,
-            this_type: this_type.id,
-            this_ptr: this_ptr.id
-        },
-        arena_decls_start: in.declaration_base,
-        arena_container: 0,
-        valid: this_ptr.state.valid
-    }
-
-    const u8_many = wrapper({
-        state: base_state,
-        kind: ExpressionsKind.ManyPointer,
-        value: u8_prim.id
-    })
-
-    const opt_u8_many = wrapper({
-        state: u8_many.state,
-        kind: ExpressionsKind.OptionalType,
-        value: u8_many.id
-    })
-
-    const u8_mut_slice = wrapper({
-        state: opt_u8_many.state,
-        kind: ExpressionsKind.MutableSlice,
-        value: u8_prim.id
-    })
-
-    const opt_chunk_ptr = wrapper({
-        state: u8_mut_slice.state,
-        kind: ExpressionsKind.OptionalType,
-        value: chunk_ptr.id
-    })
+    const u8_many_ptr = wrapper(s, ExpressionsKind.ManyPointer, u8_prim)
+    const opt_u8_many_ptr = wrapper(s, ExpressionsKind.OptionalType, u8_many_ptr)
+    const opt_u8_many_ptr_ptr = pointer(s.context, opt_u8_many_ptr)
+    const free_heads_type = fixedArray(s.context, eight, opt_u8_many_ptr)
+    const u8_mut_slice = wrapper(s, ExpressionsKind.MutableSlice, u8_prim)
+    const opt_chunk_ptr = wrapper(s, ExpressionsKind.OptionalType, chunk_ptr)
+    const opt_large_node_ptr = wrapper(s, ExpressionsKind.OptionalType, large_node_ptr)
+    const large_cache_type = fixedArray(s.context, large_classes, opt_large_node_ptr)
+    const empty_cache: u32[] = Array.filled(large_cache_classes, null_val)
+    const large_cache_default = tuple(s.context, empty_cache)
+    const align_type = stdPath(s.context, ["mem", "Alignment"])
 
     return {
-        ...opt_chunk_ptr.state,
+        debug,
+        symbols: {
+            u8_prim,
+            u64_prim,
+            slab_gen,
+            slab_gen_active,
+            clear_slab_gen,
+            usize_prim,
+            bool_prim,
+            void_prim,
+            anyopaque_prim,
+            anyopaque_ptr,
+            u8_many_ptr,
+            opt_u8_many_ptr,
+            opt_u8_many_ptr_ptr,
+            u8_mut_slice,
+            inline_buf_type,
+            free_heads_type,
+            free_heads_default,
+            large_cache_type,
+            large_cache_default,
+            zero,
+            one,
+            two,
+            five,
+            eight,
+            large_shift,
+            thirty_two,
+            chunk_align,
+            min_chunk,
+            inline_cap,
+            small_max,
+            large_cache_classes: large_classes,
+            large_min,
+            large_max,
+            large_limit,
+            base_slab,
+            chunk_cap,
+            rewind_limit,
+            null_val,
+            undef_val,
+            align_type,
+            chunk_id,
+            chunk_ptr,
+            opt_chunk_ptr,
+            large_node_id,
+            large_node_ptr,
+            opt_large_node_ptr,
+            mapped_node_id,
+            opt_mapped_node_ptr,
+            mapped_bytes,
+            self_id,
+            this_type,
+            this_ptr,
+            opt_this_ptr
+        },
         arena_decls_start:
-            in.declaration_base +
-            integers.narrow(opt_chunk_ptr.state.declarations.tags.length),
-        symbols.u8_many_ptr: u8_many.id,
-        symbols.opt_u8_many_ptr: opt_u8_many.id,
-        symbols.u8_mut_slice: u8_mut_slice.id,
-        symbols.opt_chunk_ptr: opt_chunk_ptr.id
+            s.source.declaration_base + integers.narrow(s.declarations.tags.length)
     }
 }

@@ -3,10 +3,7 @@ import { finish_key } from "./const"
 
 import type { Children, Node } from "./model"
 
-export type Input = Node.Pick("words", "key") & {
-    children: Children,
-    pending: u64[]
-}
+export type Input = Node.Pick("words", "key") & { children: Children, pending: u64[] }
 
 export type Output = u64[]
 
@@ -17,17 +14,10 @@ export default function (in: Input): Output {
     const source = children.source
     const pending = source.is_null ? finish : finish.push(source).value
 
-    return loop({
-        pending,
-        index: 0
-    }, {
+    return loop({ pending, index: 0 }, {
         while: state => state.index < children.count,
         next: state => {
-            const next = child({
-                words,
-                children,
-                index: state.index
-            })
+            const next = child({ words, children, index: state.index })
 
             if (next.is_not_null) {
                 state.pending = state.pending.push(next).value

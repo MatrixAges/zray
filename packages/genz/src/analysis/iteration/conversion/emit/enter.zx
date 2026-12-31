@@ -22,15 +22,9 @@ export default function (in: Input): Output {
     const kind = in.source.plan.kinds[in.node]
 
     if (kind == Operation.Buffer) {
-        const declared = declarations({
-            ...in,
-            state
-        })
+        const declared = declarations({ ...in, state })
 
-        return bufferInput({
-            ...in,
-            state: declared
-        })
+        return bufferInput({ ...in, state: declared })
     }
 
     if (kind != Operation.Optional) {
@@ -46,10 +40,7 @@ export default function (in: Input): Output {
         right: absent.id
     })
 
-    const payload = unwrap({
-        state: present.state,
-        value: projected.value
-    })
+    const payload = unwrap({ state: present.state, value: projected.value })
 
     return {
         ...state,

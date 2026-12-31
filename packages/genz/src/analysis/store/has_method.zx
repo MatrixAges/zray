@@ -17,17 +17,10 @@ import baseType from "./base_type"
 
 import type { State, Node as Output } from "../../ast/context"
 
-export type Input = {
-    state: State,
-    context: u32,
-    method: string
-}
+export type Input = { state: State, context: u32, method: string }
 
 export default function (in: Input): Output {
-    const base = baseType({
-        state: in.state,
-        context: in.context
-    })
+    const base = baseType({ state: in.state, context: in.context })
 
     const base_info = builtin({
         state: base.state,
@@ -57,17 +50,10 @@ export default function (in: Input): Output {
     const has_ns = builtin({
         state: ns_name.state,
         name: ExpressionsBuiltinName.HasDecl,
-        arguments: [
-            base.id,
-            ns_name.id
-        ]
+        arguments: [base.id, ns_name.id]
     })
 
-    const ns = field({
-        state: has_ns.state,
-        target: base.id,
-        name: namespace_name.bytes
-    })
+    const ns = field({ state: has_ns.state, target: base.id, name: namespace_name.bytes })
 
     const method_name = text({
         state: ns.state,
@@ -78,10 +64,7 @@ export default function (in: Input): Output {
     const has_fn = builtin({
         state: method_name.state,
         name: ExpressionsBuiltinName.HasDecl,
-        arguments: [
-            ns.id,
-            method_name.id
-        ]
+        arguments: [ns.id, method_name.id]
     })
 
     const supported = binary({
@@ -91,10 +74,7 @@ export default function (in: Input): Output {
         right: has_fn.id
     })
 
-    const absent = boolean({
-        state: supported.state,
-        value: false
-    })
+    const absent = boolean({ state: supported.state, value: false })
 
     const guarded = conditional({
         state: absent.state,
@@ -103,8 +83,5 @@ export default function (in: Input): Output {
         no: absent.id
     })
 
-    return comptimeValue({
-        state: guarded.state,
-        value: guarded.id
-    })
+    return comptimeValue({ state: guarded.state, value: guarded.id })
 }

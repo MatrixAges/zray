@@ -1,14 +1,62 @@
-import { binary, boolean } from "../../ast/context"
-import { branch, breakValue } from "../../ast/statements"
-import { ExpressionsBinaryOperator } from "../../printer/model"
+import {
+    binary,
+    boolean,
+    builtin,
+    identifier,
+    primitive
+} from "../../ast/context"
+import { assignment, branch, breakValue } from "../../ast/statements"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "../../printer/model"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const stopped = boolean({
-        state: in.context,
-        value: !in.identity
-    })
+    if (in.is_count) {
+        const counter_name: u8[] = in.source.counter_name ?? "__zx_fcnt".bytes
+        const target = identifier({ state: in.context, name: counter_name })
+        const left = identifier({ state: target.state, name: counter_name })
+
+        const flag = builtin({
+            state: left.state,
+            name: ExpressionsBuiltinName.IntFromBool,
+            arguments: [in.source.callback]
+        })
+
+        const u64_ty = primitive({ state: flag.state, value: ExpressionsPrimitive.U64 })
+
+        const widened = builtin({
+            state: u64_ty.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [u64_ty.id, flag.id]
+        })
+
+        const sum = binary({
+            state: widened.state,
+            operator: ExpressionsBinaryOperator.WrapAdd,
+            left: left.id,
+            right: widened.id
+        })
+
+        const updated = assignment({
+            table: in.decision,
+            base: in.decision_start,
+            target: target.id,
+            value: sum.id
+        })
+
+        return {
+            ...in,
+            context: sum.state,
+            decision: updated.table,
+            valid: in.valid && sum.state.valid && updated.valid
+        }
+    }
+
+    const stopped = boolean({ state: in.context, value: in.stop_value })
 
     const stop = breakValue({
         table: in.stop,
@@ -17,16 +65,13 @@ export default function (in: Input): Output {
         value: stopped.id
     })
 
-    const identity = boolean({
-        state: stopped.state,
-        value: in.identity
-    })
+    const expected = boolean({ state: stopped.state, value: in.compare_value })
 
     const comparison = binary({
-        state: identity.state,
+        state: expected.state,
         operator: ExpressionsBinaryOperator.NotEqual,
         left: in.source.callback,
-        right: identity.id
+        right: expected.id
     })
 
     const selected = branch({

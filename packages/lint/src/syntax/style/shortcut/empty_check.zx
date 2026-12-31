@@ -1,11 +1,11 @@
 import bytes from "std:bytes"
 
-import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
-import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind, Operator } from "@/syntax/model"
+
 import { msg_is_empty, msg_is_not_empty, msg_is_single } from "./const"
 import sliceSpan from "./slice_span"
 
-import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprNode } from "@/syntax/model"
 import type { CheckInput as Input, ShortcutIssue } from "./model"
 
 export type { CheckInput as Input, ShortcutIssue } from "./model"
@@ -26,11 +26,15 @@ export default function (in: Input): Output {
     const zero = "0"
     const one = "1"
 
-    const left_zero =
-        isLengthOrSize(left, in.source) && isIntLiteral(right, in.source, zero)
+    const left_zero = (
+        - isLengthOrSize(left, in.source)
+        - and isIntLiteral(right, in.source, zero)
+    )
 
-    const right_zero =
-        isLengthOrSize(right, in.source) && isIntLiteral(left, in.source, zero)
+    const right_zero = (
+        - isLengthOrSize(right, in.source)
+        - and isIntLiteral(left, in.source, zero)
+    )
 
     const len_eq_zero = left_zero || right_zero
 
@@ -42,11 +46,15 @@ export default function (in: Input): Output {
             return { span: node.span, message: msg_is_empty }
         }
 
-        const left_one =
-            isLengthField(left, in.source) && isIntLiteral(right, in.source, one)
+        const left_one = (
+            - isLengthField(left, in.source)
+            - and isIntLiteral(right, in.source, one)
+        )
 
-        const right_one =
-            isLengthField(right, in.source) && isIntLiteral(left, in.source, one)
+        const right_one = (
+            - isLengthField(right, in.source)
+            - and isIntLiteral(left, in.source, one)
+        )
 
         if (left_one || right_one) {
             return { span: node.span, message: msg_is_single }
@@ -61,13 +69,17 @@ export default function (in: Input): Output {
         return { span: node.span, message: msg_is_not_empty }
     }
 
-    const gt_zero = node.operator == Operator.Greater &&
-        isLengthOrSize(left, in.source) &&
-        isIntLiteral(right, in.source, zero)
+    const gt_zero = (
+        - node.operator == Operator.Greater
+        - and isLengthOrSize(left, in.source)
+        - and isIntLiteral(right, in.source, zero)
+    )
 
-    const lt_zero = node.operator == Operator.Less &&
-        isLengthOrSize(right, in.source) &&
-        isIntLiteral(left, in.source, zero)
+    const lt_zero = (
+        - node.operator == Operator.Less
+        - and isLengthOrSize(right, in.source)
+        - and isIntLiteral(left, in.source, zero)
+    )
 
     if (gt_zero || lt_zero) {
         return { span: node.span, message: msg_is_not_empty }
@@ -83,8 +95,10 @@ function isLengthOrSize(node: ExprNode, source: u8[]): bool {
 
     const field = sliceSpan({ source, span: node.name })
 
-    return bytes.equals(field, "length") ||
-        bytes.equals(field, "size")
+    return (
+        - bytes.equals(field, "length")
+        - or bytes.equals(field, "size")
+    )
 }
 
 function isIntLiteral(node: ExprNode, source: u8[], expected: u8[]): bool {
@@ -100,10 +114,7 @@ function isEmptyStringLit(node: ExprNode, source: u8[]): bool {
         return false
     }
 
-    return bytes.equals(
-        sliceSpan({ source, span: node.span }),
-        "\"\""
-    )
+    return bytes.equals(sliceSpan({ source, span: node.span }), "\"\"")
 }
 
 function isLengthField(node: ExprNode, source: u8[]): bool {
@@ -111,8 +122,5 @@ function isLengthField(node: ExprNode, source: u8[]): bool {
         return false
     }
 
-    return bytes.equals(
-        sliceSpan({ source, span: node.name }),
-        "length"
-    )
+    return bytes.equals(sliceSpan({ source, span: node.name }), "length")
 }

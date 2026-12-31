@@ -1,17 +1,20 @@
-import appendBinary from "core/expression_table/append/binary"
-import empty from "core/expression_table/append/empty"
-import { ValueKind } from "core/expression_table/append/model"
-import appendUnary from "core/expression_table/append/unary"
-import appendValue from "core/expression_table/append/value"
+import prefix expr_append from "core/expression_table/append"
+
 import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 import { scalar_bool, scalar_u64 } from "core/type_table/const"
+
+import appendBinary from "@expr_append/binary"
+import empty from "@expr_append/empty"
+import { ValueKind } from "@expr_append/model"
+import appendUnary from "@expr_append/unary"
+import appendValue from "@expr_append/value"
 
 import { field } from "../../expressions/projections"
 import { reference } from "../building"
 import { TransformOp } from "../model"
 
-import type { Metadata } from "core/expression_table/append/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Metadata } from "@expr_append/model"
+import type { Span } from "@frontend/lexer"
 import type { Result } from "../../expressions"
 import type { Prepared } from "../../model"
 
@@ -19,17 +22,15 @@ export type Input = {
     state: Prepared,
     span: Span,
     kind: TransformOp,
-    parameter: u32
+    parameter: u32,
+    umbra_op?: UnaryOperator,
+    umbra_list_type?: u32
 }
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const current = reference({
-        state: in.state,
-        symbol: in.parameter,
-        span: in.span
-    })
+    const current = reference({ state: in.state, symbol: in.parameter, span: in.span })
 
     const source = field({
         expressions: current.state.local.expressions,
@@ -40,11 +41,7 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: current.state.diagnostic,
         target: current.value,
-        name: {
-            text: "source",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "source", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -54,11 +51,21 @@ export default function (in: Input): Output {
         span_end: in.span.end
     }
 
+    const len_target = match {
+        in.umbra_op.is_not_null => appendUnary({
+            table: source.expressions,
+            metadata: { ...metadata, type_id: in.umbra_list_type.or_zero },
+            operator: in.umbra_op,
+            operand: source.value
+        }),
+        _ => { table: source.expressions, id: source.value }
+    }
+
     const length = appendValue({
-        table: source.expressions,
+        table: len_target.table,
         metadata,
         kind: ValueKind.Length,
-        value: source.value
+        value: len_target.id
     })
 
     const index = field({
@@ -70,20 +77,13 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: source.diagnostic,
         target: current.value,
-        name: {
-            text: "index",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "index", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
     const bound = appendBinary({
         table: index.expressions,
-        metadata: {
-            ...metadata,
-            type_id: scalar_bool
-        },
+        metadata: { ...metadata, type_id: scalar_bool },
         operator: BinaryOperator.Less,
         left: index.value,
         right: length.id
@@ -97,6 +97,7 @@ export default function (in: Input): Output {
 
     const early_stop = match in.kind {
         TransformOp.Every => true,
+        TransformOp.FilterEmpty => true,
         TransformOp.Some => true,
         TransformOp.Find => true,
         TransformOp.FindIndex => true,
@@ -104,26 +105,16 @@ export default function (in: Input): Output {
     }
 
     if (!early_stop) {
-        return {
-            state,
-            value: bound.id
-        }
+        return { state, value: bound.id }
     }
 
     const previous = field({
         expressions: state.local.expressions,
-        tables: {
-            base: state.types.context.base,
-            delta: state.types.delta
-        },
+        tables: { base: state.types.context.base, delta: state.types.delta },
         facts: state.local.refinement.facts,
         diagnostic: state.diagnostic,
         target: current.value,
-        name: {
-            text: "result",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "result", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -140,10 +131,7 @@ export default function (in: Input): Output {
 
         const is_null = appendBinary({
             table: none.table,
-            metadata: {
-                ...metadata,
-                type_id: scalar_bool
-            },
+            metadata: { ...metadata, type_id: scalar_bool },
             operator: BinaryOperator.Equal,
             left: previous.value,
             right: none.id
@@ -151,10 +139,7 @@ export default function (in: Input): Output {
 
         const found_cond = appendBinary({
             table: is_null.table,
-            metadata: {
-                ...metadata,
-                type_id: scalar_bool
-            },
+            metadata: { ...metadata, type_id: scalar_bool },
             operator: BinaryOperator.LogicalAnd,
             left: bound.id,
             right: is_null.id
@@ -170,17 +155,16 @@ export default function (in: Input): Output {
         }
     }
 
+    const keep_prev = (
+        - in.kind == TransformOp.Every
+        - or in.kind == TransformOp.FilterEmpty
+    )
+
     const continuing = match {
-        in.kind == TransformOp.Every => {
-            table: previous.expressions,
-            id: previous.value
-        },
+        keep_prev => { table: previous.expressions, id: previous.value },
         _ => appendUnary({
             table: previous.expressions,
-            metadata: {
-                ...metadata,
-                type_id: scalar_bool
-            },
+            metadata: { ...metadata, type_id: scalar_bool },
             operator: UnaryOperator.Not,
             operand: previous.value
         })
@@ -188,10 +172,7 @@ export default function (in: Input): Output {
 
     const result = appendBinary({
         table: continuing.table,
-        metadata: {
-            ...metadata,
-            type_id: scalar_bool
-        },
+        metadata: { ...metadata, type_id: scalar_bool },
         operator: BinaryOperator.LogicalAnd,
         left: bound.id,
         right: continuing.id

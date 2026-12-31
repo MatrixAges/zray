@@ -10,10 +10,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Frame, Input as Source } from "../model"
 import type { Batch } from "./model"
 
-export type Input = {
-    source: Source,
-    event: Frame
-}
+export type Input = { source: Source, event: Frame }
 
 export type Output = Batch
 
@@ -64,11 +61,7 @@ export default function (in: Input): Output {
     })
 }
 
-function exprArmPos (
-    expressions: Expressions,
-    event: Frame,
-    count: u64
-): u64 {
+function exprArmPos (expressions: Expressions, event: Frame, count: u64): u64 {
     const index: u64 = event.first
     const cursor: u64 = event.second
     const lhs: u64 = expressions.lhs[index]

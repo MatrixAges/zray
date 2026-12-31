@@ -1,40 +1,38 @@
 import { kind_fixed_array } from "core/type_table/const"
-import { materializeType, StoredType } from "lowering_host"
+
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize } from "@lower_state/emit"
 
 import { Mode } from "./model"
 
+import type { EmitState } from "@lower_state/emit"
 import type { Input as Literal } from "./evaluate_model"
 
-export type Output = {
-    element: u32,
-    layout?: u32
-}
+export type Output = { emit: EmitState, element: u32, layout?: u32 }
 
-export type Input = Literal.Pick(
-    "frame",
-    "mode",
-    "types",
-    "type_id"
-)
+export type Input = Literal.Pick("mode", "types", "type_id") & { emit: EmitState }
 
 export default function (in: Input): Output {
     if (
-        in.mode == Mode.List &&
-            in.types.kinds[in.type_id] != kind_fixed_array
+        - in.mode == Mode.List
+        - and in.types.kinds[in.type_id] != kind_fixed_array
     ) {
         const item = in.types.first[in.type_id]
 
-        return {
-            element: materializeType(in.frame, item, StoredType.ActiveIterationType)
-        }
+        const mat = emitMaterialize({
+            state: in.emit,
+            type_id: item,
+            representation: Representation.ActiveIterationType
+        })
+
+        return { emit: mat.state, element: mat.id }
     }
 
-    return {
-        element: 0,
-        layout: materializeType(
-            in.frame,
-            in.type_id,
-            StoredType.ActiveIterationType
-        )
-    }
+    const mat = emitMaterialize({
+        state: in.emit,
+        type_id: in.type_id,
+        representation: Representation.ActiveIterationType
+    })
+
+    return { emit: mat.state, element: 0, layout: mat.id }
 }

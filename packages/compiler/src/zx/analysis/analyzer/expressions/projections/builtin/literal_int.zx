@@ -1,7 +1,7 @@
 import append from "core/expression_table/append/integer"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Result } from "../../model"
 
 export type Input = {
@@ -26,11 +26,5 @@ export default function (in: Input): Output {
         negative: in.negative
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

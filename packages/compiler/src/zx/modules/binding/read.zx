@@ -1,11 +1,9 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import type { BindingColumns, FunctionBinding as Output } from "./model"
 
-export type Input = {
-    columns: BindingColumns,
-    row: u64
-}
+export type Input = { columns: BindingColumns, row: u64 }
 
 export default function (in: Input): Output {
     const { columns, row } = in
@@ -16,6 +14,7 @@ export default function (in: Input): Output {
         id: memory.readColumnOptionalU32(columns.id, row),
         input_type: memory.readColumnOptionalU32(columns.input_type, row),
         output_type: memory.readColumnOptionalU32(columns.output_type, row),
+        mut_mask: readU32({ ...columns.mut_mask, row }),
         intrinsic: memory.readColumnOptionalU8(columns.intrinsic, row)
     }
 }

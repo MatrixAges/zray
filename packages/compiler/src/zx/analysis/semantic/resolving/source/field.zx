@@ -2,11 +2,7 @@ import text from "./text"
 
 import type { Reference, Source, Field } from "./model"
 
-export type Input = {
-    source: Source,
-    position: u64,
-    reference?: Reference
-}
+export type Input = { source: Source, position: u64, reference?: Reference }
 
 export type Output = Field
 
@@ -31,20 +27,11 @@ export default function (in: Input): Output {
         span: field.align_keyword
     })
 
-    const align_value = text({
-        source: in.source.indexed.bytes,
-        span: field.align_value
-    })
+    const align_value = text({ source: in.source.indexed.bytes, span: field.align_value })
 
     return {
-        name: text({
-            source: in.source.indexed.bytes,
-            span: field.name
-        }),
-        value: {
-            enumeration: false,
-            index: field.value
-        },
+        name: text({ source: in.source.indexed.bytes, span: field.name }),
+        value: { enumeration: false, index: field.value },
         align_keyword: has_align ? align_keyword : null,
         align_value: has_align ? align_value : null,
         alignment: 0,

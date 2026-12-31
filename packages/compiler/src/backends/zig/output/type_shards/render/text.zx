@@ -10,18 +10,13 @@ export default function (in: Input): Output {
 
     const paragraph = "\n\n"
 
-    const chunks = loop({
-        row: 0,
-        chunks: aliases
-    }, {
+    const chunks = loop({ row: 0, chunks: aliases }, {
         while: state => state.row < declarations.length,
         next: state => {
             state.chunks =
                 state.chunks.push(
                     declarations[state.row].bytes
-                ).value.push(
-                    paragraph
-                ).value
+                ).value.push(paragraph).value
             state.row += 1
         },
         return: state => state.chunks

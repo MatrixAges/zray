@@ -16,7 +16,10 @@ export default function (in: Input): Output {
     const time = in.order.nodes.time
 
     const updates = kinds.some((kind, row) =>
-        kind == ExpressionKind.ListUpdate && time[row] != max_u32
+        (
+            - kind == ExpressionKind.ListUpdate
+            - and time[row] != max_u32
+        )
     )
 
     if (!updates && in.store_count.is_zero) {
@@ -24,7 +27,7 @@ export default function (in: Input): Output {
     }
 
     const store = match {
-        in.store_count.is_zero => kinds.map(kind => false).value,
+        in.store_count.is_zero => Array.filled(kinds.length, false),
         _ => storeBacked(in)
     }
 
@@ -32,14 +35,12 @@ export default function (in: Input): Output {
         return store
     }
 
-    return loop({
-        flags: store.concat(kinds.map(kind => false).value).value,
-        row: 0
-    }, {
+    return loop({ flags: store.concat(Array.filled(kinds.length, false)).value, row: 0 }, {
         while: s => s.row < kinds.length,
         next: s => {
             if (
-                kinds[s.row] == ExpressionKind.ListUpdate && time[s.row] != max_u32
+                - kinds[s.row] == ExpressionKind.ListUpdate
+                - and time[s.row] != max_u32
             ) {
                 const target = table.rhs[s.row]
                 const index = kinds.length + target

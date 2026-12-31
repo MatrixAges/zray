@@ -1,0 +1,25 @@
+import { PendingState } from "./model"
+
+import type { Dispatch } from "./model"
+import type { Output as ValueRunOutput } from "./value_run"
+
+export type Input = ValueRunOutput
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const pending: PendingState? = match {
+        in.pending.is_not_null => PendingState.Value(in.pending),
+        _ => null
+    }
+
+    return {
+        emit: in.emit,
+        expression: in.expression,
+        term: in.term,
+        work: in.work,
+        pending,
+        uses_context: false,
+        uses_io: false
+    }
+}

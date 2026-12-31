@@ -1,0 +1,221 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    conditional,
+    field,
+    identifier,
+    subscript
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { castExpr, memcpyStmt } from "../ast"
+import emitShift from "./phase3_shift"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Remainder = { shift: u32, buckets: WhileSpec }
+
+export default function phase3(mut s: RuntimeState, syms: Symbols): Remainder {
+    const fill_id = identifier(s.context, "fill".bytes)
+    const bend_id = identifier(s.context, "bend".bytes)
+    const wblk_id = identifier(s.context, "wblk".bytes)
+    const shn_id = identifier(s.context, "shift_n".bytes)
+    const bb_id = identifier(s.context, "bb".bytes)
+    const f_id = identifier(s.context, "f".bytes)
+    const s_idx_id = identifier(s.context, "s_idx".bytes)
+    const e_idx_id = identifier(s.context, "e_idx".bytes)
+    const blen_id = identifier(s.context, "blen".bytes)
+    const fdst_id = identifier(s.context, "fdst".bytes)
+    const fsrc_id = identifier(s.context, "fsrc".bytes)
+    const items_len = field(s.context, syms.items, "len".bytes)
+
+    const wblk_bytes = binary(
+        s.context,
+        Op.Multiply,
+        wblk_id,
+        syms.sixty_four
+    )
+
+    const shn_init = binary(
+        s.context,
+        Op.Subtract,
+        items_len,
+        wblk_bytes
+    )
+
+    const bb_gt_0 = binary(
+        s.context,
+        Op.Greater,
+        bb_id,
+        syms.zero
+    )
+
+    const bb_m1 = binary(
+        s.context,
+        Op.Subtract,
+        bb_id,
+        syms.one
+    )
+
+    const fill_bb = subscript(s.context, fill_id, bb_id)
+
+    const f_val = castExpr(
+        s.context,
+        syms.usize_prim,
+        fill_bb,
+        false
+    )
+
+    const shn_sub = binary(
+        s.context,
+        Op.Subtract,
+        shn_id,
+        f_id
+    )
+
+    const bb_eq_0 = binary(
+        s.context,
+        Op.Equal,
+        bb_id,
+        syms.zero
+    )
+
+    const bend_prev = subscript(s.context, bend_id, bb_m1)
+
+    const s_blk = conditional(
+        s.context,
+        { condition: bb_eq_0, yes: syms.zero, no: bend_prev }
+    )
+
+    const s_idx_val = binary(
+        s.context,
+        Op.Multiply,
+        s_blk,
+        syms.sixty_four
+    )
+
+    const bend_bb = subscript(s.context, bend_id, bb_id)
+
+    const e_idx_val = binary(
+        s.context,
+        Op.Multiply,
+        bend_bb,
+        syms.sixty_four
+    )
+
+    const blen_val = binary(
+        s.context,
+        Op.Subtract,
+        e_idx_id,
+        s_idx_id
+    )
+
+    const e_plus_shn = binary(
+        s.context,
+        Op.Add,
+        e_idx_id,
+        shn_id
+    )
+
+    const f_gt_0 = binary(
+        s.context,
+        Op.Greater,
+        f_id,
+        syms.zero
+    )
+
+    const fsrc_val = binary(
+        s.context,
+        Op.Multiply,
+        bb_id,
+        syms.sixty_four
+    )
+
+    const fdst_end = binary(
+        s.context,
+        Op.Add,
+        fdst_id,
+        f_id
+    )
+
+    const fsrc_end = binary(
+        s.context,
+        Op.Add,
+        fsrc_id,
+        f_id
+    )
+
+    const out_bb = subscript(s.context, syms.out_end, bb_id)
+
+    const end_val = binary(
+        s.context,
+        Op.Add,
+        e_plus_shn,
+        f_id
+    )
+
+    const shift = emitShift(s, syms, {
+        s_idx_id,
+        e_idx_id,
+        blen_id,
+        shn_id
+    })
+
+    const fill_start = stmtPos(s)
+
+    binding(s.context, { name: "fdst", type_expr: syms.usize_prim, value: e_plus_shn })
+
+    binding(s.context, { name: "fsrc", type_expr: syms.usize_prim, value: fsrc_val })
+
+    memcpyStmt(s, {
+        dst: syms.items,
+        dst_start: fdst_id,
+        dst_end: fdst_end,
+        src: syms.tmp_buf,
+        src_start: fsrc_id,
+        src_end: fsrc_end
+    })
+
+    const fill_count = stmtPos(s) - fill_start
+
+    const buckets_start = stmtPos(s)
+
+    assignment(s.context, bb_id, bb_m1)
+
+    binding(s.context, { name: "f", type_expr: syms.usize_prim, value: f_val })
+
+    assignment(s.context, shn_id, shn_sub)
+
+    binding(s.context, { name: "s_idx", type_expr: syms.usize_prim, value: s_idx_val })
+
+    binding(s.context, { name: "e_idx", type_expr: syms.usize_prim, value: e_idx_val })
+
+    binding(s.context, { name: "blen", type_expr: syms.usize_prim, value: blen_val })
+    branch(s.context, shift)
+
+    branch(s.context, {
+        condition: f_gt_0,
+        yes_start: fill_start,
+        yes_count: fill_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, out_bb, end_val)
+
+    const buckets_count = stmtPos(s) - buckets_start
+
+    return {
+        shift: shn_init,
+        buckets: {
+            condition: bb_gt_0,
+            body_start: buckets_start,
+            body_count: buckets_count
+        }
+    }
+}

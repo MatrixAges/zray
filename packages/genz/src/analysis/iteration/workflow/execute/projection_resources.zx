@@ -2,27 +2,27 @@ import type { Resources as Output } from "../../result/apply/model"
 import type { Input as Loop } from "./model"
 
 export type Input = Loop.Pick(
-    "frame",
-    "writer",
+    "emit",
     "conversion",
     "expressions",
     "ownership_facts",
     "state_active",
     "initial_plan",
     "result_queries",
-    "result_element_storage"
+    "result_element_storage",
+    "result_state_elements"
 )
 
 export default function (in: Input): Output {
     return {
-        lower: in.frame,
-        writer: in.writer,
+        emit: in.emit,
         conversion: in.conversion.state,
         types: in.ownership_facts.types,
         table: in.expressions,
         selected: in.ownership_facts.selected,
         queries: in.result_queries,
         element_storage: in.result_element_storage,
+        state_elements: in.result_state_elements,
         active: in.state_active,
         inline_lists: in.initial_plan.buffered
     }

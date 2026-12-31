@@ -5,6 +5,7 @@ import type { StateBody } from "./model"
 export type Input = {
     state: StateBody,
     name: u8[],
+    synthetic?: u8,
     value: u32
 }
 
@@ -14,12 +15,10 @@ export default function (in: Input): Output {
     const { context, body } = in.state
 
     const result = construct({
-        table: {
-            ...context.statements,
-            ...body
-        },
+        table: { ...context.statements, ...body },
         base: 0,
         name: in.name,
+        synthetic: in.synthetic,
         value: in.value
     })
 

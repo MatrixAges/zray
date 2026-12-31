@@ -1,0 +1,45 @@
+import { binary } from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import castExpr from "./cast_expr"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type OrderDigitSpec = { item: u32, shift?: u32, mask?: u32 }
+
+export default function orderDigit(
+    mut s: RuntimeState,
+    syms: Symbols,
+    spec: OrderDigitSpec
+): u32 {
+    const key = callId(s.context, "radixOrderKey", [syms.t, spec.item])
+
+    const shifted = match {
+        spec.shift.is_not_null => binary(
+            s.context,
+            Op.ShiftRight,
+            key,
+            spec.shift
+        ),
+        _ => key
+    }
+
+    const masked = match {
+        spec.mask.is_not_null => binary(
+            s.context,
+            Op.BitAnd,
+            shifted,
+            spec.mask
+        ),
+        _ => shifted
+    }
+
+    return castExpr(
+        s.context,
+        syms.usize_prim,
+        masked,
+        true
+    )
+}

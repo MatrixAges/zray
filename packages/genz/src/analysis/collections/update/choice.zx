@@ -19,10 +19,7 @@ export default function (in: Input): Output {
 
     if (plain.is_null) {
         const allocated = block({
-            state: {
-                context: in.context,
-                body: in.first.body
-            },
+            state: { context: in.context, body: in.first.body },
             value: in.first.id
         })
 
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
             return allocated
         }
 
-        const allowed = permission({
-            state: allocated.state,
-            value: in.source.target
-        })
+        const allowed = permission({ state: allocated.state, value: in.source.target })
 
         const existing = builtin({
             state: allowed.state,
@@ -49,24 +43,15 @@ export default function (in: Input): Output {
         })
     }
 
-    const header = permission({
-        state: in.context,
-        value: in.source.target
-    })
+    const header = permission({ state: in.context, value: in.source.target })
 
     const first = block({
-        state: {
-            context: header.state,
-            body: in.first.body
-        },
+        state: { context: header.state, body: in.first.body },
         value: in.first.id
     })
 
     const second = block({
-        state: {
-            context: first.state,
-            body: plain.body
-        },
+        state: { context: first.state, body: plain.body },
         value: plain.id
     })
 
@@ -81,10 +66,7 @@ export default function (in: Input): Output {
         return allocated
     }
 
-    const allowed = permission({
-        state: allocated.state,
-        value: in.source.target
-    })
+    const allowed = permission({ state: allocated.state, value: in.source.target })
 
     const existing = builtin({
         state: allowed.state,

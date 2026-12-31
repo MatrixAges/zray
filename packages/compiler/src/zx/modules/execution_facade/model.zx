@@ -19,6 +19,10 @@ import type {
     Output as RawSourceSurfaceOutput
 } from "../link/source/surface/model"
 import type {
+    Request as RawProjectMonomorphizeInput,
+    Response as RawProjectMonomorphizeOutput
+} from "../monomorphize"
+import type {
     Input as RawProjectImportDeliveryInput,
     Outcome as RawOutcome
 } from "../project/execution/delivery/model"
@@ -66,6 +70,10 @@ export type ArtifactLinkExecuteInput = RawArtifactLinkExecuteInput
 
 export type ArtifactLinkExecuteOutput = RawArtifactLinkExecuteOutput
 
+export type ProjectMonomorphizeInput = RawProjectMonomorphizeInput
+
+export type ProjectMonomorphizeOutput = RawProjectMonomorphizeOutput
+
 export type SourceSurfaceInput = RawSourceSurfaceInput
 
 export type SourceSurfaceOutput = RawSourceSurfaceOutput
@@ -106,9 +114,7 @@ export type SemanticCacheLoadNativeInput = RawSemanticCacheLoadNativeInput
 
 export type Plan = RawPlan
 
-export type SourceSurfaceResult = {
-    value?: SourceSurfaceOutput
-}
+export type SourceSurfaceResult = { value?: SourceSurfaceOutput }
 
 export enum Request {
     AnalysisPublishModule(AnalysisPublishModuleInput),
@@ -124,6 +130,7 @@ export enum Request {
     ProjectExecuteBody(Body),
     ProjectExecuteEntry(Entry),
     ProjectPublishEntryCache(ProjectPublishEntryCacheInput),
+    ProjectMonomorphize(ProjectMonomorphizeInput),
     ArtifactExtract(ArtifactExtractInput)
 }
 
@@ -141,5 +148,6 @@ export enum Response {
     ProjectExecuteBody(BodyResult),
     ProjectExecuteEntry(EntryResult),
     ProjectPublishEntryCache(ProjectPublishEntryCacheOutput),
+    ProjectMonomorphize(ProjectMonomorphizeOutput),
     ArtifactExtract(ArtifactExtractOutput)
 }

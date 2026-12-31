@@ -4,16 +4,8 @@ export default function (in: Input): Output {
     const continuation = in.continuation
 
     if (continuation.is_not_null) {
-        return {
-            ...continuation,
-            effect: null,
-            running: true
-        }
+        return { ...continuation, effect: null, running: true }
     }
 
-    return {
-        ...in.omit("continuation"),
-        index: 0,
-        running: in.items.is_not_empty
-    }
+    return { ...in.omit("continuation"), index: 0, running: in.items.is_not_empty }
 }

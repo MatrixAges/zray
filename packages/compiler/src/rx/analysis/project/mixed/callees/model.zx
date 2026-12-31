@@ -1,6 +1,6 @@
 import type { ReadColumn } from "memory"
 import type { ColumnStoreMode, IndirectTextColumn, Stores } from "memory/columns"
-import type { Members } from "@/rx/analysis/call/named/model"
+import type { Members } from "^analysis/call/named/model"
 
 export enum TargetKind {
     Source,
@@ -16,11 +16,7 @@ export type Targets = {
     rows: ReadColumn
 }
 
-export type Published = {
-    members: Members,
-    present: bool[],
-    functions: (u32?)[]
-}
+export type Published = { members: Members, present: bool[], functions: (u32?)[] }
 
 export enum Action {
     Bind,
@@ -54,6 +50,7 @@ export type Request = {
 export type Functions = {
     inputs: u32[],
     outputs: u32[],
+    mut_masks: u32[],
     stores: Stores[],
     modes: ColumnStoreMode[]
 }
@@ -61,7 +58,8 @@ export type Functions = {
 export type Reply = {
     function_id?: u32,
     library: bool,
-    setter: bool
+    setter: bool,
+    name?: string
 }
 
 export type PostInput = {
@@ -73,6 +71,7 @@ export type PostInput = {
 
 export type PostOutput = {
     unauthorized_row?: u64,
+    pctx_row?: u64,
     specialize_rows: u64[],
     tx_begin_fns: u32[],
     tx_commit_fns: u32[]

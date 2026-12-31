@@ -9,17 +9,10 @@ export default function (in: Input): Output {
     const marks = published ? pending.publish : pending.abort
     const empty: u64[] = []
 
-    return loop({
-        row: 0,
-        rows: empty,
-        bytes: 0
-    }, {
+    return loop({ row: 0, rows: empty, bytes: 0 }, {
         while: state => state.row < pending.count,
         next: state => {
-            if (readBool({
-                column: marks,
-                row: state.row
-            })) {
+            if (readBool({ column: marks, row: state.row })) {
                 const text =
                     (memory.readTextColumn(pending.texts, state.row, false).or_empty)
 
@@ -29,9 +22,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            rows: state.rows,
-            bytes: state.bytes
-        })
+        return: state => ({ rows: state.rows, bytes: state.bytes })
     })
 }

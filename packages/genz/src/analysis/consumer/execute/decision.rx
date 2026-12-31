@@ -7,27 +7,18 @@
     <If on={$in.phase == Execution.Phase.Initial}>
         <Call
             fn="../decision/gate"
-            in={[
-                $in.source,
-                $in.facts
-            ]}
+            in={[$in.source, $in.facts]}
         />
 
         <If on={$ctx.gate == Consumer.Gate.None}>
             <Return
-                value={{
-                    decision: Execution.Decision.None,
-                    retry: false
-                }}
+                value={{ decision: Execution.Decision.None, retry: false }}
             />
         </If>
 
         <If on={$ctx.gate == Consumer.Gate.Simd}>
             <Return
-                value={{
-                    decision: Execution.Decision.Simd,
-                    retry: false
-                }}
+                value={{ decision: Execution.Decision.Simd, retry: false }}
             />
         </If>
     </If>

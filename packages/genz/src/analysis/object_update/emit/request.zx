@@ -1,3 +1,4 @@
+import type { EmitState } from "@lower_state/emit"
 import type { Exchange, Progress } from "../../aggregate/operands/lowering/evaluation"
 import type {
     Output as Fields,
@@ -9,8 +10,28 @@ import type {
 import type { Environment } from "../match/model"
 import type { Request as Update, Step } from "./update_model"
 
+export type FieldCursor = {
+    source: ObjectInput.Omit("emit"),
+    observed: Observed,
+    field_source: FieldSource,
+    fields: Fields.Omit("emit")
+}
+
+export type FieldStep = { emit: EmitState, cursor: FieldCursor }
+
+export type UpdateWork = {
+    source: ObjectInput.Omit("emit"),
+    observed: Observed,
+    work: Update
+}
+
+export type Work = { child: u32, fields?: FieldCursor, update?: UpdateWork }
+
+export type Receipt = { work: Work, value: u32 }
+
 export type Input = {
-    source: Source,
+    emit: EmitState,
+    source: Source.Omit("emit"),
     operands?: Progress,
     observed?: Observed,
     environment?: Environment,
@@ -18,44 +39,22 @@ export type Input = {
 }
 
 export type Resume = {
-    source: Source,
+    emit: EmitState,
+    source: Source.Omit("emit"),
     observed: Observed,
     environment?: Environment
 }
 
 export type Output = {
+    emit: EmitState,
     operands?: Exchange,
     observed?: Observed,
     expression?: u32,
     work?: Work
 }
 
-export type FieldCursor = {
-    source: ObjectInput,
-    observed: Observed,
-    field_source: FieldSource,
-    fields: Fields
-}
-
-export type Work = {
-    child: u32,
-    fields?: FieldCursor,
-    update?: UpdateWork
-}
-
-export type Receipt = {
-    work: Work,
-    value: u32
-}
-
 export type UpdateResult = {
-    source: ObjectInput,
+    source: ObjectInput.Omit("emit"),
     observed: Observed,
     step: Step
-}
-
-export type UpdateWork = {
-    source: ObjectInput,
-    observed: Observed,
-    work: Update
 }

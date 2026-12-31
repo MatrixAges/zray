@@ -92,9 +92,9 @@ fn expectText(arena: *Arena, input: ProgramInput, expected: []const u8) !void {
 }
 
 test "codegen: program.zig uses zx.mem lowering and program_abi.zig exposes tiered helpers" {
-    try testing.expect(std.mem.indexOf(u8, generated_program_src, ").mem).eql(") != null);
-    try testing.expect(std.mem.indexOf(u8, generated_program_src, ").mem).lessThanBytes(") != null);
-    try testing.expect(std.mem.indexOf(u8, generated_program_src, ").mem).copy(") != null);
+    try testing.expect(std.mem.indexOf(u8, generated_program_src, ".mem.eql(") != null);
+    try testing.expect(std.mem.indexOf(u8, generated_program_src, ".mem.lessThanBytes(") != null);
+    try testing.expect(std.mem.indexOf(u8, generated_program_src, ".mem.copy(") != null);
     try testing.expect(std.mem.indexOf(u8, generated_program_src, "std.mem.eql(u8") == null);
     try testing.expect(std.mem.indexOf(u8, generated_program_src, "std.mem.lessThan(u8") == null);
     try testing.expect(std.mem.indexOf(u8, generated_program_abi, "copyBytesLarge") != null);

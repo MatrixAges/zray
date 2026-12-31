@@ -1,0 +1,152 @@
+import {
+    expressionStatement,
+    identifier,
+    integer,
+    result,
+    text,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+import { callId, methodCall } from "@runtime_ast/mut"
+
+import type { State, Symbols } from "../model"
+
+export enum PutOp {
+    Byte(u64),
+    Slice(u8[]),
+    Indent(u32),
+    Method({ name: string, arg: u32 }),
+    RetByte(u64),
+    RetSlice(u8[]),
+    Call({ name: string, args: u32[] })
+}
+
+export default function emitPut(mut s: State, syms: Symbols, op: PutOp): void {
+    switch (op.tag_name) {
+        case "Byte":
+            putMethod(
+                mut s,
+                syms,
+                "putByte",
+                integer(s.rt.context, match op { PutOp.Byte(ch) => ch, _ => 0 })
+            )
+        case "Slice":
+            putMethod(
+                mut s,
+                syms,
+                "putSlice",
+                text(
+                    s.rt.context,
+                    ExpressionsKind.String,
+                    match op { PutOp.Slice(raw) => raw, _ => "".bytes }
+                )
+            )
+        case "Indent":
+            putIndent(mut s, syms, match op { PutOp.Indent(d) => d, _ => syms.zero })
+        case "Method":
+            putMethodSpec(
+                mut s,
+                syms,
+                match op {
+                    PutOp.Method(m) => m,
+                    _ => ({ name: "putSlice", arg: 0 })
+                }
+            )
+        case "RetByte":
+            result(
+                s.rt.context,
+                methodCall(
+                    s.rt.context,
+                    syms.buf_id,
+                    "putByte",
+                    [
+                        syms.alloc_id,
+                        integer(
+                            s.rt.context,
+                            match op { PutOp.RetByte(ch) => ch, _ => 0 }
+                        )
+                    ]
+                )
+            )
+        case "RetSlice":
+            result(
+                s.rt.context,
+                methodCall(
+                    s.rt.context,
+                    syms.buf_id,
+                    "putSlice",
+                    [
+                        syms.alloc_id,
+                        text(
+                            s.rt.context,
+                            ExpressionsKind.String,
+                            match op { PutOp.RetSlice(raw) => raw, _ => "".bytes }
+                        )
+                    ]
+                )
+            )
+        case "Call":
+            putCallSpec(
+                mut s,
+                match op {
+                    PutOp.Call(c) => c,
+                    _ => ({ name: "", args: [] })
+                }
+            )
+        default:
+            return
+    }
+}
+
+function putMethod(
+    mut s: State,
+    syms: Symbols,
+    name: string,
+    arg: u32
+): void {
+    expressionStatement(
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                name,
+                [syms.alloc_id, arg]
+            )
+        )
+    )
+}
+
+function putMethodSpec(
+    mut s: State,
+    syms: Symbols,
+    spec: { name: string, arg: u32 }
+): void {
+    putMethod(
+        mut s,
+        syms,
+        spec.name,
+        spec.arg
+    )
+}
+
+function putIndent(mut s: State, syms: Symbols, depth_expr: u32): void {
+    const ind_id = identifier(s.rt.context, "j_indent".bytes)
+
+    const call_expr = methodCall(
+        s.rt.context,
+        syms.buf_id,
+        "writeIndent",
+        [syms.alloc_id, depth_expr, ind_id]
+    )
+
+    expressionStatement(s.rt.context, tryValue(s.rt.context, call_expr))
+}
+
+function putCallSpec(mut s: State, spec: { name: string, args: u32[] }): void {
+    expressionStatement(
+        s.rt.context,
+        tryValue(s.rt.context, callId(s.rt.context, spec.name, spec.args))
+    )
+}

@@ -10,13 +10,10 @@ import setToken from "./set_token"
 
 import type { ProjectionInput, Token } from "../model"
 
-export type Input = [u8[], ProjectionInput]
-
-export type Output = Token[]
-
-export default function (in: Input): Output {
-    const [source, projection] = in
-
+export default function projectionValue(
+    source: u8[],
+    projection: ProjectionInput
+): Token[] {
     const initial = init({
         source,
         source_text: projection.source_text,
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
     const partners = buildPartners(initial)
     const count = projection.ops.length
 
-    return loop({
-        tokens: initial,
-        index: 0
-    }, {
+    return loop({ tokens: initial, index: 0 }, {
         while: state => state.index < count,
         next: state => {
             const op = projection.ops[state.index]
@@ -38,39 +32,25 @@ export default function (in: Input): Output {
             state.tokens = match op.kind {
                 OpKind.ExcludeStart => setToken({
                     tokens: state.tokens,
-                    index: find({
-                        tokens: state.tokens,
-                        offset: op.start
-                    }),
+                    index: find({ tokens: state.tokens, offset: op.start }),
                     flag: op.flag,
                     mode: OpKind.ExcludeStart
                 }),
                 OpKind.ExcludeEnding => setToken({
                     tokens: state.tokens,
-                    index: openingAtEnd({
-                        tokens: state.tokens,
-                        partners,
-                        end: op.end
-                    }),
+                    index: openingAtEnd({ tokens: state.tokens, partners, end: op.end }),
                     flag: op.flag,
                     mode: OpKind.ExcludeEnding
                 }),
                 OpKind.MultilineEnding => setToken({
                     tokens: state.tokens,
-                    index: openingAtEnd({
-                        tokens: state.tokens,
-                        partners,
-                        end: op.end
-                    }),
+                    index: openingAtEnd({ tokens: state.tokens, partners, end: op.end }),
                     flag: false,
                     mode: OpKind.MultilineEnding
                 }),
                 OpKind.Boundary => setToken({
                     tokens: state.tokens,
-                    index: find({
-                        tokens: state.tokens,
-                        offset: op.start
-                    }),
+                    index: find({ tokens: state.tokens, offset: op.start }),
                     flag: false,
                     mode: OpKind.Boundary
                 }),

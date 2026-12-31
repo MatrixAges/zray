@@ -1,0 +1,176 @@
+import integers from "std:integer"
+
+import {
+    address,
+    binary,
+    binding,
+    branch,
+    builtin,
+    identifier,
+    result
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { stmtPos } from "../runtime_ast"
+import {
+    addConst,
+    addFn,
+    containerType,
+    idents,
+    objectValues,
+    stdPath
+} from "../runtime_ast/mut"
+import emitAlloc from "./emit_worker_slab_alloc"
+import emitMemoryOps from "./emit_worker_slab_memory"
+import prepareSlab from "./prepare_slab"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+import type { Slab } from "./prepare_slab"
+
+export default function emitWorkerSlab(mut s: State, p: Prepared): u32 {
+    const first = integers.narrow(s.declarations.tags.length)
+    const slab = prepareSlab(s, p)
+
+    emitInSlab(s, p, slab)
+    emitAlloc(s, p, slab)
+    emitMemoryOps(s, p, slab)
+    emitAllocator(s, p, slab)
+
+    const decls_start = s.source.declaration_base + first
+    const decls_count = integers.narrow(s.declarations.tags.length) - first
+
+    return containerType(s, {
+        fields: [
+            { name: "backing", value: p.alloc_type },
+            { name: "owner_gen", value: p.u64_prim, default_value: p.zero },
+            { name: "buf", value: p.opt_u8_many_ptr, default_value: p.null_val },
+            { name: "pos", value: p.usize_prim, default_value: p.zero },
+            { name: "end", value: p.usize_prim, default_value: p.zero }
+        ],
+        decls_start,
+        decls_count
+    })
+}
+
+function emitInSlab(mut s: State, p: Prepared, slab: Slab): void {
+    const base_ptr = identifier(s.context, "base_ptr")
+    const ptr = identifier(s.context, "ptr")
+    const base = identifier(s.context, "base")
+    const addr = identifier(s.context, "addr")
+    const base_value = builtin(s.context, B.IntFromPtr, [base_ptr])
+    const addr_value = builtin(s.context, B.IntFromPtr, [ptr])
+
+    const limit = binary(
+        s.context,
+        O.Add,
+        base,
+        slab.end
+    )
+
+    const lower = binary(
+        s.context,
+        O.GreaterEqual,
+        addr,
+        base
+    )
+
+    const upper = binary(
+        s.context,
+        O.Less,
+        addr,
+        limit
+    )
+
+    const inside = binary(
+        s.context,
+        O.LogicalAnd,
+        lower,
+        upper
+    )
+
+    const check = stmtPos(s)
+
+    binding(s.context, { name: "base", value: base_value })
+    binding(s.context, { name: "addr", value: addr_value })
+    result(s.context, inside)
+
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: slab.buf,
+        capture: "base_ptr",
+        yes_start: check,
+        yes_count: start - check,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, p.no)
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "inSlab",
+        params: [
+            { name: "self", value: slab.const_ptr },
+            { name: "ptr", value: slab.bytes_ptr }
+        ],
+        return_type: p.bool_prim,
+        body_start: start,
+        body_count,
+        exported: false
+    })
+}
+
+function emitAllocator(mut s: State, p: Prepared, slab: Slab): void {
+    const vt_type = stdPath(s.context, ["mem", "Allocator", "VTable"])
+
+    const methods = idents(s.context, [
+        "alloc",
+        "resize",
+        "remap",
+        "free"
+    ])
+
+    const vt = objectValues(s, {
+        names: [
+            "alloc",
+            "resize",
+            "remap",
+            "free"
+        ],
+        values: methods
+    })
+
+    addConst(s, {
+        name: "vtable",
+        type_expr: vt_type,
+        value: vt,
+        exported: false
+    })
+
+    const table = identifier(s.context, "vtable")
+    const vt_ref = address(s.context, table)
+
+    const alloc = objectValues(
+        s,
+        { names: ["ptr", "vtable"], values: [p.self_id, vt_ref] }
+    )
+
+    const start = stmtPos(s)
+
+    result(s.context, alloc)
+
+    addFn(s, {
+        name: "allocator",
+        params: [{ name: "self", value: slab.self_ptr }],
+        return_type: p.alloc_type,
+        body_start: start,
+        body_count: 1,
+        exported: true
+    })
+}

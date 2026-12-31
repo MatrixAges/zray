@@ -3,6 +3,7 @@ import {
     Operation,
     reserve_name,
     reserve_exclusive_name,
+    push_exclusive_name,
     allocate_name,
     renew_name
 } from "./const"
@@ -10,11 +11,7 @@ import {
 import type { State, Node } from "../../ast/context"
 import type { Operation as Mode } from "./const"
 
-export type Input = {
-    context: State,
-    operation: Mode,
-    shared: bool
-}
+export type Input = { context: State, operation: Mode, shared: bool }
 
 export type Output = Node
 
@@ -22,14 +19,11 @@ export default function (in: Input): Output {
     const name = match in.operation {
         Operation.Reserve => reserve_name,
         Operation.ReserveExclusive => reserve_exclusive_name,
+        Operation.PushExclusive => push_exclusive_name,
         Operation.Copy => allocate_name,
         Operation.Renew => renew_name,
         _ => renew_name
     }
 
-    return runtimeRef({
-        state: in.context,
-        shared_types: in.shared,
-        name
-    })
+    return runtimeRef({ state: in.context, shared_types: in.shared, name })
 }

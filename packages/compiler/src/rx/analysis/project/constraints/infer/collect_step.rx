@@ -1,6 +1,6 @@
 <Module>
-    <Type from="collect/model" as="Ops" />
-    <Type from="@/rx/analysis/inference/solve/span_site" as="Site" />
+    <Type from="collect" as="Ops" />
+    <Type from="@/rx/analysis/inference/solve" as="Site" />
 
     <Args in={Ops.CollectLoop} out={Ops.CollectLoop} />
 
@@ -15,10 +15,7 @@
 
         <If on={$ctx.collect_shortcut.reject.is_not_null}>
             <Return
-                value={{
-                    collect: $ctx.collect_shortcut,
-                    request: $in.request
-                }}
+                value={{ collect: $ctx.collect_shortcut, request: $in.request }}
             />
 
             <Else>
@@ -46,7 +43,7 @@
                 />
 
                 <Call
-                    fn="collect/apply_port"
+                    fn="collect.applyPort"
                     in={{
                         collect: $ctx.collect_shortcut,
                         port: $ctx.run.port,
@@ -55,10 +52,7 @@
                 />
 
                 <Return
-                    value={{
-                        collect: $ctx.apply_port,
-                        request: $in.request
-                    }}
+                    value={{ collect: $ctx.applyPort, request: $in.request }}
                 />
             </Else>
         </If>
@@ -75,10 +69,7 @@
 
             <If on={$ctx.mod_run.collect.reject.is_not_null}>
                 <Return
-                    value={{
-                        collect: $ctx.mod_run.collect,
-                        request: $in.request
-                    }}
+                    value={{ collect: $ctx.mod_run.collect, request: $in.request }}
                 />
 
                 <Else>
@@ -106,25 +97,22 @@
                     />
 
                     <If
-                        on={$ctx.run.port.is_not_null &&
-                            $ctx.run.port.default_type.is_not_null}
+                        on={(
+                            - $ctx.run.port.is_not_null
+                            - and $ctx.run.port.default_type.is_not_null
+                        )}
                     >
                         <Call
                             module="@/rx/analysis/inference/graph/known"
                             in={{
                                 state: $ctx.mod_run.collect.state,
-                                types: [
-                                    $ctx.run.port.default_type
-                                ],
-                                site: {
-                                    source: Site.SpanSource.Node,
-                                    row: 0
-                                }
+                                types: [$ctx.run.port.default_type],
+                                site: { source: Site.SpanSource.Node, row: 0 }
                             }}
                         />
 
                         <Call
-                            fn="@/rx/analysis/inference/graph/node_span"
+                            fn="@/rx/analysis/inference/graph.nodeSpan"
                             in={[
                                 $ctx.mod_run.collect.spans.nodes,
                                 $ctx.mod_run.collect.ports
@@ -133,16 +121,16 @@
                         />
 
                         <Call
-                            fn="flow/resolve_graph_reject"
+                            fn="flow.resolveGraphReject"
                             in={{
                                 spans: $ctx.mod_run.collect.spans,
                                 state: $ctx.known.state,
                                 reject: $ctx.known.reject,
-                                fallback: $ctx.node_span
+                                fallback: $ctx.nodeSpan
                             }}
                         />
 
-                        <If on={$ctx.resolve_graph_reject.reject.is_not_null}>
+                        <If on={$ctx.resolveGraphReject.reject.is_not_null}>
                             <Return
                                 value={{
                                     collect: {
@@ -151,9 +139,9 @@
                                             "spans",
                                             "reject"
                                         ),
-                                        state: $ctx.resolve_graph_reject.state,
-                                        spans: $ctx.resolve_graph_reject.spans,
-                                        reject: $ctx.resolve_graph_reject.reject
+                                        state: $ctx.resolveGraphReject.state,
+                                        spans: $ctx.resolveGraphReject.spans,
+                                        reject: $ctx.resolveGraphReject.reject
                                     },
                                     request: $in.request
                                 }}
@@ -168,8 +156,8 @@
                                                 "state",
                                                 "spans"
                                             ),
-                                            state: $ctx.resolve_graph_reject.state,
-                                            spans: $ctx.resolve_graph_reject.spans
+                                            state: $ctx.resolveGraphReject.state,
+                                            spans: $ctx.resolveGraphReject.spans
                                         },
                                         output_value: $ctx.known.value,
                                         port: $ctx.run.port,
@@ -191,7 +179,7 @@
 
                         <Else>
                             <Call
-                                fn="collect/apply_port"
+                                fn="collect.applyPort"
                                 in={{
                                     collect: $ctx.mod_run.collect,
                                     port: $ctx.run.port,
@@ -200,10 +188,7 @@
                             />
 
                             <Return
-                                value={{
-                                    collect: $ctx.apply_port,
-                                    request: $in.request
-                                }}
+                                value={{ collect: $ctx.applyPort, request: $in.request }}
                             />
                         </Else>
                     </If>

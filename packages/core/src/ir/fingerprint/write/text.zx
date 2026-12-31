@@ -2,20 +2,14 @@ import bytes from "std:bytes"
 
 import writeU64 from "./u64"
 
-export type Input = {
-    output: u8[],
-    value: string
-}
+export type Input = { output: u8[], value: string }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
     const raw = in.value.bytes
 
-    const headed = writeU64({
-        output: in.output,
-        value: raw.length
-    })
+    const headed = writeU64({ output: in.output, value: raw.length })
 
     return headed.concat(raw).value
 }

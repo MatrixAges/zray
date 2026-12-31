@@ -27,15 +27,9 @@ export default function (in: Input): Output {
 
     const st = input.state
 
-    const unit_t = primitive({
-        state: st.context,
-        value: P.Void
-    })
+    const unit_t = primitive({ state: st.context, value: P.Void })
 
-    const ret = returnType({
-        ...st,
-        context: unit_t.state
-    })
+    const ret = returnType({ ...st, context: unit_t.state })
 
     const call = invoke({
         state: ret.state.context,
@@ -53,10 +47,7 @@ export default function (in: Input): Output {
         values: in.p_types
     })
 
-    const marked = loop({
-        arr: appended.comptime_parameter,
-        idx: 0
-    }, {
+    const marked = loop({ arr: appended.comptime_parameter, idx: 0 }, {
         while: c => c.idx < in.p_comptime.length,
         next: c => {
             if (in.p_comptime[c.idx]) {
@@ -72,10 +63,7 @@ export default function (in: Input): Output {
         st.source.bases.statement_base + call.state.statements.tags.length
     )
 
-    const ctx = result({
-        state: call.state,
-        value: call.id
-    })
+    const ctx = result({ state: call.state, value: call.id })
 
     const declared = declaration({
         table: ret.state.declarations,
@@ -100,14 +88,8 @@ export default function (in: Input): Output {
         ...input,
         state: {
             ...ret.state,
-            fields: {
-                ...appended,
-                comptime_parameter: marked
-            },
-            context: {
-                ...ctx,
-                valid: ctx.valid && declared.valid
-            },
+            fields: { ...appended, comptime_parameter: marked },
+            context: { ...ctx, valid: ctx.valid && declared.valid },
             declarations: declared.table
         }
     }

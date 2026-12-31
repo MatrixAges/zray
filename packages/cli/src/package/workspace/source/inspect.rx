@@ -21,10 +21,7 @@
 
     <If on={$ctx.hasPackageManifest}>
         <Return
-            value={{
-                ...$in,
-                status: Ownership.Status.Undeclared
-            }}
+            value={{ ...$in, status: Ownership.Status.Undeclared }}
         />
     </If>
 
@@ -32,17 +29,11 @@
 
     <If on={$ctx.parent.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                directory: $ctx.parent
-            }}
+            value={{ ...$in, directory: $ctx.parent }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            status: Ownership.Status.Outside
-        }}
+        value={{ ...$in, status: Ownership.Status.Outside }}
     />
 </Module>

@@ -16,20 +16,19 @@ export default function (in: Input): Output {
         source: in.source,
         definitions: in.graph.definitions,
         order: in.order,
-        safe: in.source.source.expressions.kinds.map(kind => false).value,
+        safe: Array.filled(in.source.source.expressions.kinds.length, false),
         index: 0
     }, {
         while: current => current.index < current.order.length,
         next: current => {
             const index: u64 = current.order[current.index]
             const table = current.source.source.expressions
-            const allowed = supported({
+            const type_ok = supported({
                 types: current.source.source.types,
                 id: table.types[index]
-            }) && operation({
-                source: current.source,
-                index
             })
+            const op_ok = operation({ source: current.source, index })
+            const allowed = type_ok && op_ok
             const reference = table.kinds[index] == ExpressionKind.Reference
             const symbol = match {
                 reference => table.lhs[index],
@@ -41,25 +40,36 @@ export default function (in: Input): Output {
 
             const symbol_index: u64 = symbol
             const definitions = current.definitions
-            const local = match {
-                !reference => true,
-                !contains({
+
+            const is_local_contains = match reference {
+                false => true,
+                _ => !contains({
                     types: current.source.source.types,
                     id: table.types[index],
                     products: false
-                }) => true,
-                is_parameter || is_condition_parameter => true,
+                })
+            }
+
+            const is_any_param = is_parameter || is_condition_parameter
+
+            const local = match {
+                !reference => true,
+                is_local_contains => true,
+                is_any_param => true,
                 definitions.kinds[symbol_index] == Definition.Value =>
                     current.safe[definitions.values[symbol_index]],
                 _ => false
             }
 
-            current.safe[index] = allowed && local && value({
-                table,
-                allowed: current.source.source.allowed,
-                safe: current.safe,
-                index
-            })
+            current.safe[index] = match allowed && local {
+                true => value({
+                    table,
+                    allowed: current.source.source.allowed,
+                    safe: current.safe,
+                    index
+                }),
+                _ => false
+            }
             current.index += 1
         }
     })

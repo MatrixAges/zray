@@ -7,44 +7,23 @@ import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 import { failure } from "../../intrinsics/guard"
 import continuation from "./continuation"
 
+import type { Node } from "@/ast/context"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (!in.source.text) {
+    const safe = in.source.safe
+    const complete = safe.start && safe.end
+
+    if (!in.source.text || complete) {
         return in
     }
 
-    const bad_begin = continuation({
-        state: in.context,
-        items: in.source.source,
-        length: in.source.length,
-        index: in.begin
-    })
+    const invalid = invalidBoundary(in)
 
-    const bad_finish = continuation({
-        state: bad_begin.state,
-        items: in.source.source,
-        length: in.source.length,
-        index: in.finish
-    })
-
-    const invalid = binary({
-        state: bad_finish.state,
-        operator: Op.LogicalOr,
-        left: bad_begin.id,
-        right: bad_finish.id
-    })
-
-    const failed = failure({
-        context: invalid.state,
-        name: invalid_utf8_boundary.bytes
-    })
+    const failed = failure({ context: invalid.state, name: invalid_utf8_boundary.bytes })
 
     const selected = branch({
-        table: {
-            ...failed.context.statements,
-            ...in.body
-        },
+        table: { ...failed.context.statements, ...in.body },
         base: 0,
         condition: invalid.id,
         yes_start: failed.first,
@@ -66,4 +45,29 @@ export default function (in: Input): Output {
         },
         body: selected.table.pick("tags", "offsets")
     }
+}
+
+function invalidBoundary(input: Input): Node {
+    const { source, begin, finish } = input
+
+    const range = { items: source.source, length: source.length }
+
+    const first = continuation({
+        ...range,
+        state: input.context,
+        index: source.safe.start ? finish : begin
+    })
+
+    if (source.safe.start || source.safe.end) {
+        return first
+    }
+
+    const last = continuation({ ...range, state: first.state, index: finish })
+
+    return binary({
+        state: last.state,
+        operator: Op.LogicalOr,
+        left: first.id,
+        right: last.id
+    })
 }

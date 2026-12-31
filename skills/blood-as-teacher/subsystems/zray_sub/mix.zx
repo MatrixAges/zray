@@ -1,0 +1,10 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function mix(in: Input): Output {
+    const x1 = (in ^ (in >> 30)) *% 0xbf58476d1ce4e5b9
+    const x2 = (x1 ^ (x1 >> 27)) *% 0x94d049bb133111eb
+
+    return x2 ^ (x2 >> 31)
+}

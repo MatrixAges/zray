@@ -1,0 +1,106 @@
+import planCapClones from "./plan_cap_clones"
+
+import type {
+    ActiveProvider,
+    CapProviderDecl,
+    CloneSpec,
+    FnRemap,
+    Input as PlanInput
+} from "./cap_rewrite_model"
+
+export type Input = {
+    src: PlanInput,
+    active: ActiveProvider[],
+    pairs: FnRemap[],
+    decl: CapProviderDecl,
+    clones: CloneSpec[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export type Output = {
+    pairs: FnRemap[],
+    clones: CloneSpec[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export default function (in: Input): Output {
+    const { src, active, pairs, decl } = in
+
+    const skip_specialize = (active.is_empty && !decl.has_args) || pairs.is_empty
+
+    if (skip_specialize) {
+        return {
+            pairs,
+            clones: in.clones,
+            memo_fn: in.memo_fn,
+            memo_sig: in.memo_sig,
+            memo_res: in.memo_res
+        }
+    }
+
+    const pctx_site_tag: string? = match {
+        decl.has_args => `pctx:${decl.call_idx}`,
+        _ => null
+    }
+
+    const pctx_call_idx: u32? = match {
+        decl.has_args => decl.call_idx,
+        _ => null
+    }
+
+    const empty_pairs: FnRemap[] = []
+
+    return loop({
+        pos: 0,
+        out_pairs: empty_pairs,
+        clones: in.clones,
+        memo_fn: in.memo_fn,
+        memo_sig: in.memo_sig,
+        memo_res: in.memo_res
+    }, {
+        while: c => c.pos < pairs.length,
+        next: c => {
+            const p = pairs[c.pos]
+
+            const planned = planCapClones({
+                callee_fn_id: p.new_fn_id,
+                active,
+                base_fn_count: src.fn_externals.length,
+                fn_externals: src.fn_externals,
+                fn_callee_starts: src.fn_callee_starts,
+                fn_callee_counts: src.fn_callee_counts,
+                fn_callee_ids: src.fn_callee_ids,
+                fn_stores: src.fn_stores,
+                pctx_site_tag,
+                pctx_const: decl.const_arg,
+                pctx_rename: decl.pctx_path,
+                pctx_call_idx,
+                clones: c.clones,
+                memo_fn: c.memo_fn,
+                memo_sig: c.memo_sig,
+                memo_res: c.memo_res
+            })
+
+            c.out_pairs = c.out_pairs.push({
+                old_fn_id: p.old_fn_id,
+                new_fn_id: planned.resolved_fn_id
+            }).value
+            c.clones = planned.clones
+            c.memo_fn = planned.memo_fn
+            c.memo_sig = planned.memo_sig
+            c.memo_res = planned.memo_res
+            c.pos += 1
+        },
+        return: c => ({
+            pairs: c.out_pairs,
+            clones: c.clones,
+            memo_fn: c.memo_fn,
+            memo_sig: c.memo_sig,
+            memo_res: c.memo_res
+        })
+    })
+}

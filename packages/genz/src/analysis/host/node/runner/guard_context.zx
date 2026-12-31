@@ -10,34 +10,22 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const closing = path({
         state: in.tree.ast.context,
-        path: [
-            context_name,
-            closing_name
-        ]
+        path: [context_name, closing_name]
     })
 
     const available = guard({
-        state: {
-            ...in,
-            tree.ast.context: closing.state
-        },
+        state: { ...in, tree.ast.context: closing.state },
         condition: closing.id,
         error: environment_closing
     })
 
     const busy = path({
         state: available.tree.ast.context,
-        path: [
-            context_name,
-            busy_name
-        ]
+        path: [context_name, busy_name]
     })
 
     return guard({
-        state: {
-            ...available,
-            tree.ast.context: busy.state
-        },
+        state: { ...available, tree.ast.context: busy.state },
         condition: busy.id,
         error: reentrant_invocation
     })

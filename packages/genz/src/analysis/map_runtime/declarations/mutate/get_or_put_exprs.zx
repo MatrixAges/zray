@@ -1,0 +1,191 @@
+import { binary, field, integer, subscript } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId, idents, methodCall } from "@runtime_ast/mut"
+
+import { probeInit } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type Exprs = {
+    env: Env,
+    default_val: u32,
+    h: u32,
+    tag: u32,
+    gmask: u32,
+    g: u32,
+    slot: u32,
+    hash_call: u32,
+    tag_call: u32,
+    group_mask: u32,
+    first_group: u32,
+    has_buckets: u32,
+    owned: u32,
+    has_room: u32,
+    set_key_stmt: u32,
+    set_val_stmt: u32,
+    set_hash_stmt: u32,
+    zero_cap_stmt: u32,
+    slice_entry_call: u32,
+    val_ptr_call: u32,
+    ctrl_at: u32,
+    slot_at: u32,
+    next_len: u32,
+    next_growth: u32
+}
+
+export default function getOrPutExprs(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): Exprs {
+    const ids = idents(s.context, [
+        "default_val",
+        "h",
+        "tag",
+        "gmask",
+        "g",
+        "slot",
+        "eb"
+    ])
+
+    const default_val = ids[0]
+    const h = ids[1]
+    const tag = ids[2]
+    const gmask = ids[3]
+    const g = ids[4]
+    const slot = ids[5]
+    const eb = ids[6]
+
+    const hash_call = callId(s.context, "hashKey", [env.key_id])
+
+    const tag_call = callId(s.context, "h2", [h])
+
+    const first_group = probeInit(s.context, symbols, { h, mask: gmask })
+
+    const n15 = integer(s.context, 15)
+
+    const group_mask = binary(
+        s.context,
+        O.Subtract,
+        env.self_mask,
+        n15
+    )
+
+    const has_buckets = binary(
+        s.context,
+        O.NotEqual,
+        env.self_mask,
+        symbols.zero
+    )
+
+    const owned = binary(
+        s.context,
+        O.NotEqual,
+        env.self_cap,
+        symbols.zero
+    )
+
+    const free_slot = binary(
+        s.context,
+        O.Less,
+        env.self_len,
+        env.self_cap
+    )
+
+    const can_grow = binary(
+        s.context,
+        O.NotEqual,
+        env.self_growth_left,
+        symbols.zero
+    )
+
+    const has_room = binary(
+        s.context,
+        O.LogicalAnd,
+        free_slot,
+        can_grow
+    )
+
+    const self_keys = field(s.context, symbols.self_id, "keys")
+    const self_vals = field(s.context, symbols.self_id, "vals")
+
+    const set_key_stmt = callId(s.context, "setKeyAt", [self_keys, slot, env.sk_id])
+
+    const set_val_stmt = callId(s.context, "setValAt", [self_vals, slot, default_val])
+
+    const set_hash_stmt = callId(
+        s.context,
+        "setHashAt",
+        [
+            self_keys,
+            env.self_cap,
+            slot,
+            h
+        ]
+    )
+
+    const zero_cap_stmt = callId(
+        s.context,
+        "setValCapAt",
+        [
+            self_keys,
+            env.self_cap,
+            slot,
+            symbols.zero
+        ]
+    )
+
+    const slice_entry_call = methodCall(
+        s.context,
+        symbols.self_id,
+        "sliceEntryAt",
+        [slot]
+    )
+
+    const val_ptr_call = callId(s.context, "valPtrAt", [self_vals, slot])
+    const ctrl_at = subscript(s.context, env.self_ctrl, eb)
+    const slot_at = subscript(s.context, env.self_slots, eb)
+
+    const next_len = binary(
+        s.context,
+        O.Add,
+        slot,
+        symbols.one
+    )
+
+    const next_growth = binary(
+        s.context,
+        O.Subtract,
+        env.self_growth_left,
+        symbols.one
+    )
+
+    return {
+        env,
+        default_val,
+        h,
+        tag,
+        gmask,
+        g,
+        slot,
+        hash_call,
+        tag_call,
+        group_mask,
+        first_group,
+        has_buckets,
+        owned,
+        has_room,
+        set_key_stmt,
+        set_val_stmt,
+        set_hash_stmt,
+        zero_cap_stmt,
+        slice_entry_call,
+        val_ptr_call,
+        ctrl_at,
+        slot_at,
+        next_len,
+        next_growth
+    }
+}

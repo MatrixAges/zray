@@ -1,0 +1,223 @@
+import strings from "std:string"
+
+import type { Token } from "./model"
+
+export type Input = {
+    items: Token[],
+    text: string,
+    sig: bool,
+    deps: bool,
+    kind: string
+}
+
+export type Output = {
+    input: string,
+    output: string,
+    names: string[],
+    states: string[]
+}
+
+export default function (in: Input): Output {
+    const ts = in.items
+
+    const kinds = [
+        "type",
+        "enum",
+        "const",
+        "function"
+    ]
+
+    const hooks = ["useState", "useSelector", "useDispatch"]
+
+    const names: string[] = []
+    const states: string[] = []
+
+    const initial = {
+        i: 0,
+        tag: "",
+        input: "",
+        output: "",
+        names,
+        states
+    }
+
+    return loop(initial, {
+        while: s => s.i < ts.length,
+        next: s => {
+            const i = s.i
+            const key = ts[i].text
+            const next = at(ts, i + 1)
+            const value = at(ts, i + 2)
+
+            if (in.sig && key == "export") {
+                const offset = next == "default" || next == "declare" ? 2 : 1
+                const what = at(ts, i + offset)
+                const name = at(ts, i + offset + 1)
+                const named = name.is_not_empty && name != "(" && name != "{"
+
+                if (kinds.includes(what) && named) {
+                    s.names = s.names.push(name).value
+                }
+
+                if (what == "type" && at(ts, i + 3) == "=") {
+                    if (name == "Input") {
+                        s.input = typeText(in.text, ts, i + 4)
+                    }
+
+                    if (name == "Output") {
+                        s.output = typeText(in.text, ts, i + 4)
+                    }
+                }
+            }
+
+            if (key == "<") {
+                s.tag = next
+            }
+
+            if (key == ">") {
+                s.tag = ""
+            }
+
+            const attr = next == "=" && value.is_not_empty
+            const args = in.sig && s.tag == "Args"
+
+            if (args && attr) {
+                const type_name = argument(in.text, ts, i + 2)
+
+                if (key == "in") {
+                    s.input = type_name
+                }
+
+                if (key == "out") {
+                    s.output = type_name
+                }
+            }
+
+            if (attr && s.tag == "Route") {
+                if (key == "path" && in.sig) {
+                    s.names = s.names.push(unquote(value)).value
+                }
+            }
+
+            if (attr && s.tag == "State") {
+                if (key == "from" && in.deps) {
+                    s.states = s.states.push(unquote(value)).value
+                }
+            }
+
+            if (in.deps && hooks.includes(key)) {
+                if (next == "(" && value != ")") {
+                    s.states = s.states.push(unquote(value)).value
+                }
+            }
+
+            if (in.sig && key == "createState") {
+                if (next == "<") {
+                    s.states = s.states.push(value).value
+                }
+            }
+
+            if (in.sig && in.kind == "state") {
+                if (key == "name" && next == ":") {
+                    s.states = s.states.push(unquote(value)).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            input: s.input,
+            output: s.output,
+            names: s.names,
+            states: s.states
+        })
+    })
+}
+
+function at(ts: Token[], i: u64): string {
+    if (i >= ts.length) {
+        return ""
+    }
+
+    return ts[i].text
+}
+
+function unquote(value: string): string {
+    if (strings.startsWith(value, "\"") && value.length >= 2) {
+        return value.slice(1, value.length - 1)
+    }
+
+    return value
+}
+
+function typeText(text: string, ts: Token[], start: u64): string {
+    if (start >= ts.length) {
+        return ""
+    }
+
+    const stops = [
+        "export",
+        "function",
+        "import",
+        "const",
+        "type",
+        ";"
+    ]
+
+    const end = loop({ i: start, depth: 0, done: false }, {
+        while: s => s.i < ts.length && !s.done,
+        next: s => {
+            const t = ts[s.i].text
+            s.done = s.depth.is_zero && stops.includes(t)
+
+            if (!s.done) {
+                if (t == "{") {
+                    s.depth += 1
+                }
+
+                if (t == "}") {
+                    s.depth = s.depth -| 1
+                }
+
+                s.i += 1
+            }
+        },
+        return: s => s.i
+    })
+
+    if (end == start) {
+        return ""
+    }
+
+    return text.slice(ts[start].start, ts[end - 1].end)
+}
+
+function argument(text: string, ts: Token[], start: u64): string {
+    if (ts[start].text != "{") {
+        return unquote(ts[start].text)
+    }
+
+    const end = loop({ i: start + 1, depth: 1 }, {
+        while: s => s.i < ts.length && s.depth.is_positive,
+        next: s => {
+            const t = ts[s.i].text
+
+            if (t == "{") {
+                s.depth += 1
+            }
+
+            if (t == "}") {
+                s.depth -= 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.i - 1
+    })
+
+    if (end <= start) {
+        return ""
+    }
+
+    return text.slice(ts[start].end, ts[end].start).trimmed
+}

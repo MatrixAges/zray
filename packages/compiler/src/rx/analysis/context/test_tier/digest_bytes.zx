@@ -1,0 +1,120 @@
+import bytes from "std:bytes"
+
+import { Chunk } from "./model"
+
+export type Input = Chunk[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const init_parts: u8[][] = []
+
+    const parts = loop({ pos: 0, parts: init_parts }, {
+        while: st => st.pos < in.length,
+        next: st => {
+            st.parts = st.parts.push(encodeChunk(in[st.pos])).value
+            st.pos += 1
+        },
+        return: st => st.parts
+    })
+
+    return bytes.concatAll(parts)
+}
+
+function encodeChunk(chunk: Chunk): u8[] {
+    return match chunk {
+        Chunk.Raw(v) => bytes.concatAll([bytes.encodeU64Le(v.length), v]),
+        Chunk.U64(v) => bytes.encodeU64Le(v),
+        Chunk.U32(v) => bytes.encodeU32Le(v),
+        Chunk.OptU32(v) => match {
+            v.is_not_null => bytes.concatAll([[1], bytes.encodeU32Le(v)]),
+            _ => [0]
+        },
+        Chunk.OptString(v) => match {
+            v.is_not_null => bytes.concatAll([[1], bytes.encodeU64Le(v.length), v.bytes]),
+            _ => [0]
+        },
+        Chunk.U32s(v) => bytes.concatAll([
+            bytes.encodeU64Le(v.length),
+            bytes.encodeU32sLe(v)
+        ]),
+        Chunk.OptU32s(v) => encodeOptU32s(v),
+        Chunk.Bools(v) => encodeBools(v),
+        Chunk.Strings(v) => encodeStrings(v),
+        Chunk.OptStrings(v) => encodeOptStrings(v)
+    }
+}
+
+function encodeOptU32s(vals: u32?[]): u8[] {
+    const parts: u8[][] = [bytes.encodeU64Le(vals.length)]
+
+    return loop({ pos: 0, parts }, {
+        while: st => st.pos < vals.length,
+        next: st => {
+            const val = vals[st.pos]
+
+            if (val.is_not_null) {
+                st.parts = st.parts.push([1]).value.push(bytes.encodeU32Le(val)).value
+            } else {
+                st.parts = st.parts.push([0]).value
+            }
+
+            st.pos += 1
+        },
+        return: st => bytes.concatAll(st.parts)
+    })
+}
+
+function encodeBools(vals: bool[]): u8[] {
+    const raw: u8[] = Array.withCapacity(vals.length)
+
+    const encoded = loop({ pos: 0, raw }, {
+        while: st => st.pos < vals.length,
+        next: st => {
+            st.raw = st.raw.appendAssumeCapacity(vals[st.pos].to_u8)
+            st.pos += 1
+        },
+        return: st => st.raw
+    })
+
+    return bytes.concatAll([bytes.encodeU64Le(vals.length), encoded])
+}
+
+function encodeStrings(vals: string[]): u8[] {
+    const parts: u8[][] = [bytes.encodeU64Le(vals.length)]
+
+    return loop({ pos: 0, parts }, {
+        while: st => st.pos < vals.length,
+        next: st => {
+            const text = vals[st.pos]
+
+            st.parts = st.parts.push(bytes.encodeU64Le(text.length)).value.push(
+                text.bytes
+            ).value
+            st.pos += 1
+        },
+        return: st => bytes.concatAll(st.parts)
+    })
+}
+
+function encodeOptStrings(vals: string?[]): u8[] {
+    const parts: u8[][] = [bytes.encodeU64Le(vals.length)]
+
+    return loop({ pos: 0, parts }, {
+        while: st => st.pos < vals.length,
+        next: st => {
+            const text = vals[st.pos]
+
+            if (text.is_not_null) {
+                st.parts = st.parts.push([1]).value.push(
+                    bytes.encodeU64Le(text.length)
+                ).value.push(text.bytes).value
+            } else {
+                st.parts = st.parts.push([0]).value
+            }
+
+            st.pos += 1
+        },
+        return: st => bytes.concatAll(st.parts)
+    })
+}

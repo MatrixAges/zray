@@ -6,6 +6,8 @@ const source_index = @import("../../source_index.zig");
 const compiled = @import("../../compiled.zig");
 
 pub const PackageMatch = struct { first: ?usize = null, duplicate: bool = false };
+pub const LocalPrefix = struct { name: []const u8, target: []const u8 };
+pub const LocalPrefixIssue = struct { message: []const u8, bad_index: usize };
 pub const Target = union(enum) { source: []const u8, compiled: compiled.Target };
 pub const Resolved = struct { target: Target, source_row: ?usize = null };
 pub const Route = @FieldType(Specifier.Classification, "route");
@@ -17,7 +19,7 @@ pub fn classify(path: []const u8) Route {
 }
 
 pub fn resolvePath(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, reporter: *zx.Reporter, span: zx.Span) zx.Error![]const u8 {
-    return (try resolveFile(allocator, from, path, root, null, .{ .scopes = &.{}, .owner = null }, false, false, reporter, span)).target.source;
+    return (try resolveFile(allocator, from, path, root, null, .{ .scopes = &.{}, .owner = null }, &.{}, false, false, reporter, span)).target.source;
 }
 
 pub fn resolve(allocator: std.mem.Allocator, from: []const u8, path: []const u8, route: Route, options: anytype, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
@@ -35,7 +37,7 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
     const allow_rx = std.mem.endsWith(u8, from, ".rx");
 
     return switch (route) {
-        .File => resolveFile(memory.source, from, path, options.aliasRoot(from, scope.root(options.root_dir)), options.source_index, scope, allow_rx, true, reporter, span),
+        .File => resolveFile(memory.source, from, path, options.aliasRoot(from, scope.root(options.root_dir)), options.source_index, scope, options.path_prefixes, allow_rx, true, reporter, span),
         .Package => resolvePackage(memory, options, scope.dependencies(options.packages), scope.scopes.len == 0, path, matched_package, allow_rx, reporter, span),
         .Interface => if (@import("../../standard_sources.zig").isSourceStandard(path))
             resolvePackage(memory, options, scope.dependencies(options.packages), scope.scopes.len == 0, path, matched_package, allow_rx, reporter, span)
@@ -55,11 +57,11 @@ pub fn checkImportDirection(allow_rx: bool, target: []const u8, reporter: *zx.Re
     if (zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable) |message| return reporter.fail(.module, span, message);
 }
 
-fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, index: ?*const source_index.Map, scope: Scope, allow_rx: bool, check_direction: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
+fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, index: ?*const source_index.Map, scope: Scope, path_prefixes: []const scopes.PathPrefix, allow_rx: bool, check_direction: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectFileResolution", "project_file_resolution");
     var view: FileView(rule.ValueInput) = undefined;
 
-    view.bind(.{ .from = from, .path = path, .root = root, .table = index orelse &source_index.Map.empty, .scope = scope, .allow_rx = allow_rx, .check_direction = check_direction });
+    view.bind(.{ .from = from, .path = path, .root = root, .table = index orelse &source_index.Map.empty, .scope = scope, .path_prefixes = path_prefixes, .allow_rx = allow_rx, .check_direction = check_direction });
 
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -67,17 +69,18 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
 
     const selected = rule.executeCanonical(arena.allocator(), view.input) catch |err| return if (err == error.OutOfMemory or err == error.WriteFailed) error.OutOfMemory else unreachable;
 
-    if (selected.issue) |issue| return reporter.fail(.module, span, issue);
+    if (selected.issue) |issue| return reporter.failOwned(allocator, .module, span, issue);
 
     return .{ .target = .{ .source = try allocator.dupe(u8, selected.path) }, .source_row = if (selected.row) |value| @intCast(value) else null };
 }
 
 pub fn FileView(comptime Input: type) type {
     return struct {
-        const Fields = struct { from: []const u8, path: []const u8, root: []const u8, table: *const source_index.Map, scope: Scope, allow_rx: bool, check_direction: bool };
+        const Fields = struct { from: []const u8, path: []const u8, root: []const u8, table: *const source_index.Map, scope: Scope, path_prefixes: []const scopes.PathPrefix = &.{}, allow_rx: bool, check_direction: bool };
         const Roots = @FieldType(Input, "roots");
         const Index = @FieldType(Input, "index");
         const Buckets = @FieldType(Index, "buckets");
+        const PathPrefixSlice = @typeInfo(@FieldType(Input, "path_prefixes")).optional.child;
         input: Input,
         roots: Roots,
         paths: zx.memory.TextColumn,
@@ -96,6 +99,7 @@ pub fn FileView(comptime Input: type) type {
                 .windows_basename = if (builtin.os.tag == .windows) std.fs.path.basename(fields.path) else null,
                 .allow_rx = fields.allow_rx,
                 .check_direction = fields.check_direction,
+                .path_prefixes = zx.columns.view(PathPrefixSlice, fields.scope.pathPrefixes(fields.path_prefixes)),
                 .roots = view.roots,
                 .owner = fields.scope.owner,
                 .windows = builtin.os.tag == .windows,
@@ -230,3 +234,68 @@ pub const Specifier = struct {
         };
     }
 };
+
+pub fn findLocalPrefixIssue(allocator: std.mem.Allocator, local_prefixes: []const LocalPrefix, pkg_prefixes: []const scopes.PathPrefix) std.mem.Allocator.Error!?LocalPrefixIssue {
+    if (local_prefixes.len == 0) return null;
+
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ExpandLocalPrefix", "expand_local_prefix");
+    const Input = rule.ValueInput;
+    const LocalPrefixSlice = @FieldType(Input, "local_prefixes");
+    const PkgPrefixSlice = @FieldType(Input, "pkg_prefixes");
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const outcome = rule.executeCanonical(arena.allocator(), .{
+        .mode = .Validate,
+        .path = "",
+        .local_prefixes = zx.columns.view(LocalPrefixSlice, local_prefixes),
+        .pkg_prefixes = zx.columns.view(PkgPrefixSlice, pkg_prefixes),
+    }) catch |err| return if (err == error.OutOfMemory or err == error.WriteFailed) error.OutOfMemory else unreachable;
+
+    if (outcome.kind != .Invalid) return null;
+
+    return .{
+        .message = try allocator.dupe(u8, outcome.issue.?),
+        .bad_index = if (outcome.bad_index) |idx| @intCast(idx) else 0,
+    };
+}
+
+pub fn validateLocalPrefixesWithSpans(allocator: std.mem.Allocator, local_prefixes: []const LocalPrefix, spans: []const zx.Span, pkg_prefixes: []const scopes.PathPrefix, reporter: *zx.Reporter, fallback_span: zx.Span) zx.Error!void {
+    const issue = (try findLocalPrefixIssue(allocator, local_prefixes, pkg_prefixes)) orelse return;
+
+    defer allocator.free(issue.message);
+
+    const span = if (issue.bad_index < spans.len) spans[issue.bad_index] else fallback_span;
+
+    return reporter.failOwned(allocator, .module, span, issue.message);
+}
+
+pub fn validateLocalPrefixes(allocator: std.mem.Allocator, local_prefixes: []const LocalPrefix, pkg_prefixes: []const scopes.PathPrefix, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
+    return validateLocalPrefixesWithSpans(allocator, local_prefixes, &.{}, pkg_prefixes, reporter, span);
+}
+
+pub fn expandLocalPrefix(allocator: std.mem.Allocator, path: []const u8, local_prefixes: []const LocalPrefix, reporter: *zx.Reporter, span: zx.Span) zx.Error![]const u8 {
+    if (local_prefixes.len == 0 or path.len < 3 or path[0] != '@') return path;
+
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ExpandLocalPrefix", "expand_local_prefix");
+    const Input = rule.ValueInput;
+    const LocalPrefixSlice = @FieldType(Input, "local_prefixes");
+    const PkgPrefixSlice = @FieldType(Input, "pkg_prefixes");
+    const empty_pkg: []const scopes.PathPrefix = &.{};
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const outcome = rule.executeCanonical(arena.allocator(), .{
+        .mode = .Expand,
+        .path = path,
+        .local_prefixes = zx.columns.view(LocalPrefixSlice, local_prefixes),
+        .pkg_prefixes = zx.columns.view(PkgPrefixSlice, empty_pkg),
+    }) catch |err| return if (err == error.OutOfMemory or err == error.WriteFailed) error.OutOfMemory else unreachable;
+
+    if (outcome.issue) |issue| return reporter.failOwned(allocator, .module, span, issue);
+    if (outcome.kind == .Expanded) return try allocator.dupe(u8, outcome.path);
+
+    return path;
+}

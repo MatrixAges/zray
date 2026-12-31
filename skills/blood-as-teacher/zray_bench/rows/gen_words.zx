@@ -1,0 +1,18 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = u64[]
+
+export default function genWords(in: Input): Output {
+    const out: u64[] = Array.withCapacity(in)
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < in,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(mix(s.i))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const importing = in.control.reference
     const first = in.names.length
 
-    const opening = {
-        start: in.control.token.span.start,
-        end: in.control.token.span.end
-    }
+    const opening = { start: in.control.token.span.start, end: in.control.token.span.end }
 
     const index = in.control.index + (importing ? 1 : 0)
 
@@ -30,6 +27,8 @@ export default function (in: Input): Output {
         control.wildcard: false,
         control.aliased: false,
         control.default_binding: false,
-        control.type_only: false
+        control.type_only: false,
+        control.is_prefix: false,
+        control.prefix_name: { start: 0, end: 0 }
     }
 }

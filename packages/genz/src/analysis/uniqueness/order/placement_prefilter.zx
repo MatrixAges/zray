@@ -1,15 +1,24 @@
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import prefix expr_decode from "core/expression_table/decode"
+
+import integers from "std:integer"
 import {
+    BinaryOperator,
     CollectionKind,
     ExpressionKind,
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import { kind_fixed_array } from "core/type_table/const"
 
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeTransformKind from "@expr_decode/transform_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
+
+import stackArrayElemBytes from "./placement/stack_array_list"
 import callEligible from "./placement_call"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Request } from "./placement_model"
 
 export type Input = Request
@@ -24,6 +33,7 @@ export default function (in: Input): Output {
         "first",
         "count",
         "store_count",
+        "txn_sym",
         "thread"
     )
 
@@ -32,6 +42,12 @@ export default function (in: Input): Output {
     }
 
     if (in.store_count.is_not_zero || in.thread) {
+        if (in.store_count.is_not_zero) {
+            if (expressions.kinds.some(kind => kind == ExpressionKind.StoreGet)) {
+                return true
+            }
+        }
+
         return expressions.kinds.some(
             (kind, row) => match kind {
                 ExpressionKind.Call => callEligible([
@@ -55,9 +71,23 @@ export default function (in: Input): Output {
                     _ => false
                 },
                 ExpressionKind.Template => expressions.rhs[row].is_not_zero,
-                ExpressionKind.List => expressions.rhs[row].is_not_zero,
-                ExpressionKind.Unary =>
-                    decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Copy,
+                ExpressionKind.List =>
+                    (
+                        - in.types.kinds[expressions.types[row]] != kind_fixed_array
+                        - and expressions.rhs[row].is_not_zero
+                    ),
+                ExpressionKind.Unary => match decodeUnaryOperator(
+                    expressions.rhs[row]
+                ) {
+                    UnaryOperator.Copy => true,
+                    UnaryOperator.ArrayWithCapacity => true,
+                    UnaryOperator.MapKeys => true,
+                    UnaryOperator.SetValues => true,
+                    _ => false
+                },
+                ExpressionKind.Binary =>
+                    decodeBinaryOperator(expressions.rhs[row]) ==
+                    BinaryOperator.ArrayFilled,
                 _ => false
             }
         )
@@ -65,24 +95,43 @@ export default function (in: Input): Output {
 
     return loop({
         expressions,
-        has_iteration: false,
+        has_scope: false,
         has_candidate: false,
+        has_template: false,
+        has_array_alloc: false,
+        has_read_consumer: false,
         row: 0
     }, {
-        while: state =>
-            !(state.has_iteration && state.has_candidate) &&
-            state.row < state.expressions.kinds.length,
+        while: state => shouldScanPrefilter(state),
         next: state => {
             const kind = state.expressions.kinds[state.row]
 
             if (kind == ExpressionKind.Iteration) {
-                state.has_iteration = true
+                state.has_scope = true
+            } else if (kind == ExpressionKind.Index || kind == ExpressionKind.Length) {
+                state.has_read_consumer = true
+            } else if (kind == ExpressionKind.Field) {
+                state.has_read_consumer = true
+            } else if (kind == ExpressionKind.TupleField) {
+                state.has_read_consumer = true
             } else if (kind == ExpressionKind.Call) {
-                if (callEligible([
-                    source,
-                    expressions.extra[expressions.lhs[state.row]]
-                ])) {
+                state.has_read_consumer = true
+
+                const callee: u64 = expressions.extra[expressions.lhs[state.row]]
+
+                const ext_or_impure = (
+                    - in.externals[callee].is_not_null
+                    - or (!in.pure[callee] && !in.local[callee])
+                )
+
+                const call_ok = callEligible([source, integers.narrow(callee)])
+
+                if (call_ok) {
                     state.has_candidate = true
+
+                    if (ext_or_impure) {
+                        state.has_scope = true
+                    }
                 }
             } else if (kind == ExpressionKind.Transform) {
                 const transform_kind = decodeTransformKind(
@@ -90,9 +139,11 @@ export default function (in: Input): Output {
                         .extra[state.expressions.lhs[state.row]]
                 )
 
-                if (
-                    transform_kind == TransformKind.Map ||
-                        transform_kind == TransformKind.Filter
+                if (transform_kind == TransformKind.ParallelMap) {
+                    state.has_scope = true
+                } else if (
+                    - transform_kind == TransformKind.Map
+                    - or transform_kind == TransformKind.Filter
                 ) {
                     state.has_candidate = true
                 }
@@ -104,34 +155,121 @@ export default function (in: Input): Output {
 
                 const eligible = match op_kind {
                     CollectionKind.Push => true,
-                    CollectionKind.AssumeCapacitySlice => true,
-                    CollectionKind.AppendSliceAssumeCapacity => true,
-                    CollectionKind.AppendAssumeCapacity => true,
                     CollectionKind.Append => true,
                     CollectionKind.Concat => true,
                     CollectionKind.Sort => true,
                     CollectionKind.Reverse => true,
                     CollectionKind.Splice => true,
+                    CollectionKind.MapSet => true,
+                    CollectionKind.MapDelete => true,
+                    CollectionKind.SetAdd => true,
+                    CollectionKind.SetDelete => true,
                     _ => false
                 }
 
                 if (eligible) {
                     state.has_candidate = true
+
+                    if (
+                        - op_kind == CollectionKind.Concat
+                        - or op_kind == CollectionKind.Append
+                    ) {
+                        state.has_read_consumer = true
+                    }
                 }
-            } else if (kind == ExpressionKind.Template || kind == ExpressionKind.List) {
+            } else if (kind == ExpressionKind.Template) {
                 if (state.expressions.rhs[state.row].is_not_zero) {
                     state.has_candidate = true
+
+                    const first: u64 = state.expressions.lhs[state.row]
+
+                    const first_expr: u64 = state.expressions.extra[first]
+                    const first_kind = state.expressions.kinds[first_expr]
+
+                    const non_literal_tpl = (
+                        - state.expressions.rhs[state.row] > 1
+                        - or first_kind != ExpressionKind.String
+                    )
+
+                    if (non_literal_tpl) {
+                        state.has_template = true
+                    }
                 }
-            } else if (
-                kind == ExpressionKind.Unary &&
-                    decodeUnaryOperator(state.expressions.rhs[state.row]) ==
-                    UnaryOperator.Copy
-            ) {
-                state.has_candidate = true
+            } else if (kind == ExpressionKind.List) {
+                const list_type = state.expressions.types[state.row]
+                const list_kind = in.types.kinds[list_type]
+                const item_count = state.expressions.rhs[state.row]
+
+                if (list_kind != kind_fixed_array && item_count.is_not_zero) {
+                    state.has_candidate = true
+
+                    const list_elem_ok =
+                        stackArrayElemBytes(in.types, list_type).is_not_null
+
+                    if (item_count <= 128 && list_elem_ok) {
+                        state.has_array_alloc = true
+                    }
+                }
+            } else if (kind == ExpressionKind.Unary) {
+                const op = decodeUnaryOperator(state.expressions.rhs[state.row])
+
+                const alloc_unary = match op {
+                    UnaryOperator.Copy => true,
+                    UnaryOperator.ArrayWithCapacity => true,
+                    UnaryOperator.MapKeys => true,
+                    UnaryOperator.SetValues => true,
+                    _ => false
+                }
+
+                if (alloc_unary) {
+                    state.has_candidate = true
+
+                    if (op == UnaryOperator.ArrayWithCapacity) {
+                        if (stackArrayElemBytes(in.types, state.expressions
+                            .types[state.row]).is_not_null) {
+                                state.has_array_alloc = true
+                            }
+                    }
+                }
+            } else if (kind == ExpressionKind.Binary) {
+                const bin_op = decodeBinaryOperator(state.expressions.rhs[state.row])
+
+                if (bin_op == BinaryOperator.ArrayFilled) {
+                    state.has_candidate = true
+
+                    if (stackArrayElemBytes(
+                        in.types,
+                        state.expressions.types[state.row]
+                    ).is_not_null) {
+                        state.has_array_alloc = true
+                    }
+                }
             }
 
             state.row += 1
         },
-        return: state => state.has_iteration && state.has_candidate
+        return: state => (
+            - (state.has_scope && state.has_candidate)
+            - or state.has_template
+            - or (state.has_array_alloc && state.has_read_consumer)
+        )
     })
+}
+
+function shouldScanPrefilter(state: {
+    expressions: Expressions,
+    has_scope: bool,
+    has_candidate: bool,
+    has_template: bool,
+    has_array_alloc: bool,
+    has_read_consumer: bool,
+    row: u64
+}): bool {
+    const done = (
+        - (state.has_scope && state.has_candidate)
+        - or state.has_template
+        - or (state.has_array_alloc && state.has_read_consumer)
+    )
+
+    return !done && state.row < state.expressions.kinds.length
 }

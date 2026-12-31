@@ -1,21 +1,28 @@
 import integers from "std:integer"
 
-import { meet, Knowledge, visit } from "../levels"
+import { Alias, meet, Knowledge, visitLevels } from "../levels"
+import outputAliases from "./output_aliases"
 
-import type { Output as VisitOutput } from "../levels"
+import type { VisitFrame, VisitLevelsOutput } from "../levels"
 import type { ReturnStage as Input, Returned as Output } from "./model"
 
 export default function (in: Input): Output {
+    const aliased = outputAliases({
+        body: in.source.context.body,
+        results: in.source.results,
+        count: in.source.count
+    })
+
     const initial = in.source.results.is_empty ? Knowledge.None : Knowledge.All
     const empty_values: Knowledge[] = []
 
-    const values: Knowledge[] = loop({
-        items: empty_values,
-        remaining: in.source.count
-    }, {
+    const values: Knowledge[] = loop({ items: empty_values, remaining: in.source.count }, {
         while: state => state.remaining.is_positive,
         next: state => {
-            state.items = state.items.push(initial).value
+            const slot = state.items.length
+            const shared = slot < aliased.length && aliased[slot] != Alias.None
+
+            state.items = state.items.push(shared ? Knowledge.None : initial).value
             state.remaining -= 1
         },
         return: state => state.items
@@ -29,9 +36,12 @@ export default function (in: Input): Output {
     const results = in.source.results
     const count = in.source.count
 
+    const empty_frames: VisitFrame[] = []
+
     const loop_initial = {
         known: in.working.known,
         reads: in.working.reads,
+        frames: empty_frames,
         levels: values,
         index: 0
     }
@@ -58,6 +68,7 @@ export default function (in: Input): Output {
                 const row_initial = {
                     known: state.known,
                     reads: state.reads,
+                    frames: state.frames,
                     levels: state.levels,
                     slot: 0
                 }
@@ -88,19 +99,21 @@ export default function (in: Input): Output {
                                 _ => current.known[node_dest]
                             }
 
-                            const result: VisitOutput = match {
+                            const result: VisitLevelsOutput = match {
                                 cached != Knowledge.Unknown => {
                                     known: current.known,
                                     reads: current.reads,
+                                    frames: current.frames,
                                     value: cached
                                 },
-                                _ => visit({
+                                _ => visitLevels({
                                     environment: {
                                         context: row_scope.context,
                                         carried: row_scope.carried
                                     },
                                     known: current.known,
                                     reads: current.reads,
+                                    frames: current.frames,
                                     request: {
                                         node: row_scope.node,
                                         slot: slot_u32,
@@ -114,6 +127,7 @@ export default function (in: Input): Output {
 
                             current.known = result.known
                             current.reads = result.reads
+                            current.frames = result.frames
                             current.levels[current.slot] = meet({
                                 left: previous,
                                 right: result.value
@@ -126,11 +140,12 @@ export default function (in: Input): Output {
 
                 state.known = row.known
                 state.reads = row.reads
+                state.frames = row.frames
                 state.levels = row.levels
             }
 
             state.index += 1
         },
-        return: state => state.pick("known", "reads", "levels")
+        return: state => ({ ...state.pick("known", "reads", "levels"), aliased })
     })
 }

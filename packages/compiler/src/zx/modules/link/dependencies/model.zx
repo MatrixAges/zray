@@ -27,6 +27,7 @@ export type Bindings = {
     ids: ReadColumn,
     inputs: ReadColumn,
     outputs: ReadColumn,
+    mut_masks: ReadColumn,
     intrinsics: ReadColumn,
     count: u64
 }
@@ -35,25 +36,21 @@ export type Signatures = {
     files: string[],
     input_types: u32[],
     output_types: u32[],
-    ownership: Ownership[]
+    ownership: Ownership[],
+    mut_masks: u32[]
 }
 
-export type LinkedSignatures = Signatures.Omit("ownership") & {
-    ownership: u8[]
-}
+export type LinkedSignatures = Signatures.Omit("ownership") & { ownership: u8[] }
 
 export type SignatureColumns = {
     files: TextColumn,
     input_types: ReadColumn,
     output_types: ReadColumn,
-    ownership: ReadColumn
+    ownership: ReadColumn,
+    mut_masks: ReadColumn
 }
 
-export type Aliases = {
-    names: TextColumn,
-    ids: ReadColumn,
-    count: u64
-}
+export type Aliases = { names: TextColumn, ids: ReadColumn, count: u64 }
 
 export type Checks = {
     count: u64,
@@ -89,17 +86,9 @@ export type Request = {
     linked: LinkedSignatures
 }
 
-export type Item = {
-    request: Request,
-    local: string,
-    original: string
-}
+export type Item = { request: Request, local: string, original: string }
 
-export type Member = {
-    request: Request,
-    local: string,
-    row: u64
-}
+export type Member = { request: Request, local: string, row: u64 }
 
 export type Named = {
     request: Request,

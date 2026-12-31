@@ -1,0 +1,39 @@
+import integers from "std:integer"
+
+import { none_node } from "./model"
+
+import type { HamtPool } from "./model"
+
+export default function allocBlock<K, V>(mut pool: HamtPool<K, V>, cls: u8): u32 {
+    switch (cls) {
+        case 0:
+            return takeBlock(pool.c2, pool.free_c2, 2)
+        case 1:
+            return takeBlock(pool.c4, pool.free_c4, 4)
+        case 2:
+            return takeBlock(pool.c8, pool.free_c8, 8)
+        case 3:
+            return takeBlock(pool.c16, pool.free_c16, 16)
+        default:
+            return takeBlock(pool.c32, pool.free_c32, 32)
+    }
+}
+
+function takeBlock(mut buf: u32[], mut free_list: u32[], cap: u64): u32 {
+    if (free_list.is_not_empty) {
+        const [next_free, recycled] = free_list.pop()
+
+        free_list = next_free
+
+        if (recycled.is_not_null) {
+            return recycled
+        }
+    }
+
+    const base = integers.narrow(buf.length)
+    const block: u32[] = Array.filled(cap, none_node)
+
+    buf = buf.concat(block).value
+
+    return base
+}

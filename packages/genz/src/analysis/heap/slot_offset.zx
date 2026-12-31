@@ -2,11 +2,11 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import countSlots from "./slot_count"
-
 import type { Table } from "core/type_table/model"
+import type { SlotCounts } from "./model"
 
 export type Input = {
+    slot_counts: SlotCounts,
     types: Table,
     type_id: u32,
     index: u32,
@@ -16,6 +16,8 @@ export type Input = {
 export type Output = u32?
 
 export default function (in: Input): Output {
+    const { counts, valid } = in.slot_counts
+
     const type_idx: u64 = in.type_id
 
     if (type_idx >= in.types.kinds.length) {
@@ -39,11 +41,8 @@ export default function (in: Input): Output {
 
     const zero: u64 = 0
 
-    const offset = loop({
-        total: zero,
-        k: zero
-    }, {
-        while: s => s.k < target_index,
+    const offset = loop({ total: zero, valid: true, k: zero }, {
+        while: s => s.valid && s.k < target_index,
         next: s => {
             const pos = base + s.k
             const child = match t_kind {
@@ -51,10 +50,15 @@ export default function (in: Input): Output {
                 _ => in.types.children[pos]
             }
 
-            s.total += countSlots({ types: in.types, type_id: child })
+            if (child >= valid.length || !valid[child]) {
+                s.valid = false
+            } else {
+                s.total += counts[child]
+            }
+
             s.k += 1
         },
-        return: s => s.total
+        return: s => s
     })
 
     const target_pos = base + target_index
@@ -64,12 +68,15 @@ export default function (in: Input): Output {
         _ => in.types.children[target_pos]
     }
 
-    const target_slots = countSlots({ types: in.types, type_id: target_child })
     const inner_idx: u64 = in.inner
 
-    if (inner_idx >= target_slots) {
+    if (!offset.valid || target_child >= valid.length) {
         return null
     }
 
-    return integers.narrow(offset + inner_idx)
+    if (!valid[target_child] || inner_idx >= counts[target_child]) {
+        return null
+    }
+
+    return integers.narrow(offset.total + inner_idx)
 }

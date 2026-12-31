@@ -2,27 +2,18 @@
     <Type from="../model" as="Request" />
 
     <Args
-        in={{
-            commit: Request.Commit,
-            sparse: bool
-        }}
+        in={{ commit: Request.Commit, sparse: bool }}
         out={Request.State}
     />
 
     <Call
         fn="edit"
-        in={{
-            commit: $in.commit,
-            sparse: $in.sparse
-        }}
+        in={{ commit: $in.commit, sparse: $in.sparse }}
     />
 
     <Call
         fn="apply"
-        in={{
-            commit: $ctx.edit,
-            sparse: $in.sparse
-        }}
+        in={{ commit: $ctx.edit, sparse: $in.sparse }}
     />
 
     <Return value={$ctx.apply.state} />

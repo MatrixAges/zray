@@ -1,0 +1,238 @@
+import { scalar_bool, scalar_f64, scalar_i64, scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import hashableKey from "../types/validation/hashable_key"
+
+import type { Table, Tables } from "core/type_table/model"
+import type { Candidate } from "../types"
+
+export type Work = {
+    id: u32,
+    depth: u32,
+    entered: bool,
+    mark: u64,
+    orig_kind: Kind,
+    orig_first: u32,
+    orig_second: u32,
+    orig_label: string,
+    orig_delta: bool,
+    child_count: u64
+}
+
+export type Issue = { code: string, message: string }
+
+export type Input = {
+    tables: Tables,
+    tbl: Table,
+    item: Work,
+    children: u32[],
+    arg_labels: string
+}
+
+export type Output = { issue: Issue, candidate: Candidate }
+
+export default function (in: Input): Output {
+    const issue = validateNode(
+        in.tables,
+        in.tbl,
+        in.item,
+        in.children
+    )
+
+    return {
+        issue,
+        candidate: buildCandidate(
+            in.tbl,
+            in.item,
+            in.children,
+            in.arg_labels
+        )
+    }
+}
+
+function validateNode(
+    tables: Tables,
+    tbl: Table,
+    item: Work,
+    children: u32[]
+): Issue {
+    const ok: Issue = { code: "", message: "" }
+    const start: u64 = item.orig_first
+
+    if (item.orig_kind == Kind.Object) {
+        if (children.some(id => id == scalar_void)) {
+            return {
+                code: "type_mismatch",
+                message: "object fields cannot have type void"
+            }
+        }
+
+        return ok
+    }
+
+    if (item.orig_kind == Kind.TaggedUnion) {
+        return loop({ pos: 0, err: ok }, {
+            while: st => st.err.message.is_empty && st.pos < children.length,
+            next: st => {
+                const orig = tbl.field_types[start + st.pos]
+                const cid = children[st.pos]
+
+                if (orig.is_not_zero && cid.is_zero) {
+                    st.err = {
+                        code: "type_mismatch",
+                        message: "enum variant payloads cannot have type void"
+                    }
+                } else if (cid.is_not_zero) {
+                    if (row({ tables, id: cid }).kind == Kind.Task) {
+                        st.err = {
+                            code: "type_mismatch",
+                            message: "enum variant payloads cannot be tasks"
+                        }
+                    }
+                }
+
+                st.pos += 1
+            },
+            return: st => st.err
+        })
+    }
+
+    if (item.orig_kind == Kind.Map || item.orig_kind == Kind.Set) {
+        if (hashableKey({
+            tables,
+            id: children[0],
+            shells: []
+        })) {
+            return ok
+        }
+
+        return {
+            code: "type_mismatch",
+            message: "map or set key type must be deterministically hashable"
+        }
+    }
+
+    if (item.orig_kind == Kind.Vector) {
+        const scalar = children[0] >= scalar_bool && children[0] <= scalar_f64
+
+        if (scalar) {
+            return ok
+        }
+
+        return {
+            code: "type_mismatch",
+            message: "Vec element type must be a numeric or bool scalar"
+        }
+    }
+
+    if (item.orig_kind == Kind.Atomic) {
+        const atomic_ok = children[0] >= scalar_bool && children[0] <= scalar_i64
+
+        if (atomic_ok) {
+            return ok
+        }
+
+        return {
+            code: "type_mismatch",
+            message: "Atomic element type must be bool or an integer scalar"
+        }
+    }
+
+    if (item.orig_kind == Kind.AlignedSlice) {
+        if (children[0] == scalar_void) {
+            return {
+                code: "type_mismatch",
+                message: "AlignedSlice element type cannot be void"
+            }
+        }
+
+        return ok
+    }
+
+    if (item.orig_kind == Kind.FixedArray) {
+        if (children[0] == scalar_void) {
+            return {
+                code: "type_mismatch",
+                message: "FixedArray element type cannot be void"
+            }
+        }
+
+        const elem_kind = row({
+            tables,
+            id: children[0]
+        }).kind
+
+        if (elem_kind == Kind.Task || elem_kind == Kind.PageRegion) {
+            return {
+                code: "ownership",
+                message: "FixedArray cannot contain Task or PageRegion"
+            }
+        }
+    }
+
+    return ok
+}
+
+function buildCandidate(
+    tbl: Table,
+    item: Work,
+    children: u32[],
+    arg_labels: string
+): Candidate {
+    const start: u64 = item.orig_first
+    const count: u64 = item.orig_second
+
+    if (item.orig_kind == Kind.Map || item.orig_kind == Kind.Task) {
+        return {
+            kind: item.orig_kind,
+            first: children[0],
+            second: children[1],
+            label: item.orig_label,
+            children: [],
+            fields: { names: [], types: [] },
+            names: []
+        }
+    }
+
+    if (item.orig_kind == Kind.Tuple) {
+        return {
+            kind: Kind.Tuple,
+            first: 0,
+            second: 0,
+            label: "",
+            children,
+            fields: { names: [], types: [] },
+            names: []
+        }
+    }
+
+    if (item.orig_kind == Kind.Object || item.orig_kind == Kind.TaggedUnion) {
+        const names = tbl.field_names.slice(start, start + count)
+
+        const label = match item.orig_kind {
+            Kind.TaggedUnion => `${item.orig_label}<${arg_labels}>`,
+            _ => item.orig_label
+        }
+
+        return {
+            kind: item.orig_kind,
+            first: 0,
+            second: 0,
+            label,
+            children: [],
+            fields: { names, types: children },
+            names: []
+        }
+    }
+
+    return {
+        kind: item.orig_kind,
+        first: children[0],
+        second: item.orig_second,
+        label: item.orig_label,
+        children: [],
+        fields: { names: [], types: [] },
+        names: []
+    }
+}

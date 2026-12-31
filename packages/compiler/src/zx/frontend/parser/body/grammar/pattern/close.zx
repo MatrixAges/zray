@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import flushExtra from "@/zx/frontend/parser/extra_flush"
+import flushExtra from "^parser/extra_flush"
 
 import { FrameKind, PatternKind, Phase } from "../../model"
 import { consume } from "../../state"
@@ -10,14 +10,13 @@ import type { State as Input, State as Output, Name } from "../../model"
 export default function (in: Input): Output {
     const parent = in.frames[in.frames.length - 1]
 
-    const span = {
-        start: 0,
-        end: 0
-    }
+    const span = { start: 0, end: 0 }
 
     const key = match {
-        parent.kind == FrameKind.Pattern &&
-            parent.pattern_kind == PatternKind.Object => parent.name,
+        (
+            - parent.kind == FrameKind.Pattern
+            - and parent.pattern_kind == PatternKind.Object
+        ) => parent.name,
         _ => span
     }
 
@@ -31,15 +30,9 @@ export default function (in: Input): Output {
     const row = in.tree.names.length
 
     const name: Name = {
-        span: {
-            start: in.frame.start,
-            end: in.expression.control.token.span.end
-        },
+        span: { start: in.frame.start, end: in.expression.control.token.span.end },
         kind: in.frame.pattern_kind,
-        key: {
-            start: key.start,
-            end: key.end
-        },
+        key: { start: key.start, end: key.end },
         head: flushed.head,
         count: in.frame.count
     }
@@ -52,10 +45,7 @@ export default function (in: Input): Output {
     }
 
     const next = match parent.kind {
-        FrameKind.Pattern => ({
-            ...parent,
-            count: parent.count + 1
-        }),
+        FrameKind.Pattern => ({ ...parent, count: parent.count + 1 }),
         _ => ({
             ...parent,
             second: row + 1,
@@ -75,7 +65,7 @@ export default function (in: Input): Output {
         },
         phase: match parent.kind {
             FrameKind.Pattern => Phase.PatternSeparator,
-            _ => Phase.ConstAssign
+            _ => Phase.ConstAfterName
         }
     })
 }

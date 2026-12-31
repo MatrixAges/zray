@@ -1,0 +1,33 @@
+import { binary, builtin, field, identifier, slice } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import scrubBytes from "./scrub_bytes"
+
+import type { Context } from "@/ast/emit"
+import type { Env } from "^declarations/model"
+
+export default function scrubChunk(mut ctx: Context, env: Env): void {
+    const chunk = identifier(ctx, "chunk")
+    const size = field(ctx, chunk, "size")
+    const cast = builtin(ctx, B.PtrCast, [chunk])
+    const raw = builtin(ctx, B.As, [env.symbols.u8_many_ptr, cast])
+
+    const end = binary(
+        ctx,
+        O.Add,
+        env.debug.header,
+        size
+    )
+
+    const bytes = slice(ctx, { target: raw, start: env.debug.header, end })
+
+    scrubBytes(
+        ctx,
+        env.debug.scrub,
+        bytes,
+        "rtScrubSlice"
+    )
+}

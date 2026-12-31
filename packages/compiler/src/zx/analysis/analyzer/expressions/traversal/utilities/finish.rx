@@ -1,6 +1,6 @@
 <Module>
     <Type from="../model" as="Traversal" />
-    <Type from="@/zx/modules/intrinsic/model" as="Intrinsic" />
+    <Type from="@zx_modules/intrinsic" as="Intrinsic" />
 
     <Args in={Traversal.Work} out={Traversal.Work} />
 
@@ -23,8 +23,10 @@
         </If>
 
         <If
-            on={$ctx.request.operation == Intrinsic.Operation.Pick ||
-                $ctx.request.operation == Intrinsic.Operation.Omit}
+            on={(
+                - $ctx.request.operation == Intrinsic.Operation.Pick
+                - or $ctx.request.operation == Intrinsic.Operation.Omit
+            )}
         >
             <Call
                 fn="selection"
@@ -39,10 +41,7 @@
 
             <Call
                 fn="publish"
-                in={{
-                    work: $in.omit("state"),
-                    result: $ctx.selection
-                }}
+                in={{ work: $in.omit("state"), result: $ctx.selection }}
             />
 
             <Return value={$ctx.publish} />
@@ -60,21 +59,24 @@
 
         <Call
             fn="publish"
-            in={{
-                work: $in.omit("state"),
-                result: $ctx.lower
-            }}
+            in={{ work: $in.omit("state"), result: $ctx.lower }}
         />
 
         <Return value={$ctx.publish} />
     </If>
 
+    <If on={$ctx.request.json_op.is_not_null}>
+        <Call
+            fn="json.finish"
+            in={{ work: $in, op: $ctx.request.json_op }}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
     <Call
-        fn="../imported/invalid"
-        in={{
-            work: $in,
-            node: $ctx.request.node
-        }}
+        fn="../imported.invalid"
+        in={{ work: $in, node: $ctx.request.node }}
     />
 
     <Return value={$ctx.invalid} />

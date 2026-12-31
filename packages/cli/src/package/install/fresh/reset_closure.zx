@@ -4,11 +4,7 @@ import build from "./lock.state"
 
 import type { Build } from "./lock"
 
-export type Input = {
-    build: Build,
-    members: u64,
-    paths: string[]
-}
+export type Input = { build: Build, members: u64, paths: string[] }
 
 export type Output = string[]
 
@@ -17,9 +13,7 @@ export default function (in: Input): Output {
 
     const { build, members } = in
 
-    const packages = loop({
-        list: build.packages
-    }, {
+    const packages = loop({ list: build.packages }, {
         while: s => s.list.length > members,
         next: s => {
             s.list = s.list.pop().value
@@ -27,16 +21,11 @@ export default function (in: Input): Output {
         return: s => s.list
     })
 
-    const next: Build = {
-        packages,
-        dependencies: []
-    }
+    const next: Build = { packages, dependencies: [] }
 
     set_build(next)
 
-    return loop({
-        list: in.paths
-    }, {
+    return loop({ list: in.paths }, {
         while: s => s.list.length > members,
         next: s => {
             s.list = s.list.pop().value

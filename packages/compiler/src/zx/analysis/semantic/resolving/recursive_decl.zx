@@ -34,27 +34,22 @@ export default function (in: Input): Output {
 
     const pending: Reference[] = [in.start]
 
-    return loop({
-        visited: visited_decls,
-        pending,
-        found: false
-    }, {
+    return loop({ visited: visited_decls, pending, found: false }, {
         while: state => !state.found && state.pending.is_not_empty,
         next: state => {
             const ref = state.pending[state.pending.length - 1]
 
             state.pending = state.pending.pop().value
 
-            const cur = node({
-                source: in.source,
-                reference: ref
-            })
+            const cur = node({ source: in.source, reference: ref })
 
             const is_opt = cur.kind == NodeKind.Optional
             const is_list = cur.kind == NodeKind.List
             const is_sel = cur.kind == NodeKind.Selection
-            const is_app_single =
-                cur.kind == NodeKind.Application && cur.count <= 1
+            const is_app_single = (
+                - cur.kind == NodeKind.Application
+                - and cur.count <= 1
+            )
 
             const single_child = (
                 - is_opt
@@ -67,11 +62,7 @@ export default function (in: Input): Output {
                 if (cur.name.text == in.target) {
                     state.found = true
                 } else {
-                    const hit = indexed([
-                        in.declaration_index,
-                        cur.name.text,
-                        decl_total
-                    ])
+                    const hit = indexed([in.declaration_index, cur.name.text, decl_total])
 
                     if (hit.found && !state.visited[hit.index]) {
                         state.visited[hit.index] = true
@@ -88,10 +79,7 @@ export default function (in: Input): Output {
             } else if (cur.kind == NodeKind.Intersection) {
                 state.pending = state.pending
                     .push(cur.child).value
-                    .push({
-                        enumeration: false,
-                        index: cur.position
-                    }).value
+                    .push({ enumeration: false, index: cur.position }).value
             } else if (cur.kind == NodeKind.Tuple || cur.kind == NodeKind.Application) {
                 state.pending = loop({
                     pending: state.pending,
@@ -133,10 +121,7 @@ export default function (in: Input): Output {
                     return: s => s.pending
                 })
             } else if (cur.kind == NodeKind.TaggedUnion) {
-                state.pending = loop({
-                    pending: state.pending,
-                    idx: 0
-                }, {
+                state.pending = loop({ pending: state.pending, idx: 0 }, {
                     while: s => s.idx < cur.count,
                     next: s => {
                         const got = variant({

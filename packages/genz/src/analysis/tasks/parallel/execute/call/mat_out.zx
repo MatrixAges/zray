@@ -12,36 +12,32 @@ export type Output = Dispatch
 export default function (in: Input): Output {
     if (in.work.is_not_null && in.pending.is_not_null) {
         return {
+            emit: in.emit,
             uses_context: false,
             uses_io: false,
-            work: {
-                borrow: in.work
-            },
+            work: { borrow: in.work },
             pending: PendingState.Materialize(in.pending)
         }
     }
 
     if (in.expression.is_not_null && in.pending.is_not_null) {
         return {
+            emit: in.emit,
             uses_context: false,
             uses_io: false,
-            work: {
-                expression: in.expression
-            },
+            work: { expression: in.expression },
             pending: PendingState.Materialize(in.pending)
         }
     }
 
     if (in.value.is_not_null) {
         return {
+            emit: in.emit,
             uses_context: false,
             uses_io: false,
             converted: in.value
         }
     }
 
-    return {
-        uses_context: false,
-        uses_io: false
-    }
+    return { emit: in.emit, uses_context: false, uses_io: false }
 }

@@ -1,8 +1,13 @@
 import { CollectionKind } from "core/expression_table/kinds"
+import member from "core/type_table/member"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { payload } from "^analyzer/types"
+
 import coerce from "../coerce"
+import { hasTypeParam } from "../generics"
+import constrain from "./iteration/constrain"
 import { Action } from "./model"
 
 import type { Work } from "./model"
@@ -14,52 +19,84 @@ export type Output = Work
 export default function (in: Input): Output {
     const frame = in.frames.coercions[in.frames.coercions.length - 1]
 
-    const is_list_argument = (
-        in.frames.actions.is_not_empty &&
-            in.frames.actions[in.frames.actions.length - 1] == Action.ListArgument
-    )
-
-    const is_append_slice = (
-        in.frames.lists.is_not_empty &&
-            in.frames.lists[in.frames.lists.length - 1].kind ==
-            CollectionKind.AppendSliceAssumeCapacity
-    )
-
-    if (is_list_argument && is_append_slice) {
+    if (in.frames.iterations.is_not_empty) {
+        const iteration = in.frames.iterations[in.frames.iterations.length - 1]
         const actual = in.state.local.expressions.types[in.value]
+        const expected = frame.expected
 
-        const tables = {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        }
+        if (actual != expected && iteration.pending.is_not_empty) {
+            const target = iteration.pending.some(item => item.collection == expected)
+            const source = iteration.pending.some(item => item.collection == actual)
 
-        const actual_row = row({
-            tables,
-            id: actual
-        })
+            const whole = (
+                - actual == iteration.gen_user_type
+                - and iteration.result_parameter.is_not_null
+            )
 
-        const expected_row = row({
-            tables,
-            id: frame.expected
-        })
+            const constrained = target || source || whole
 
-        const matching_vector = (
-            actual_row.kind == Kind.Vector &&
-                expected_row.kind == Kind.List &&
-                actual_row.first == expected_row.first
-        )
+            if (constrained) {
+                const resolved = match {
+                    whole => returnedState(in, expected),
+                    _ => constrain({
+                        work: in,
+                        collection: target ? expected : actual,
+                        actual: target ? actual : expected
+                    })
+                }
 
-        if (matching_vector) {
-            return {
-                ...in,
-                frames.coercions: in.frames.coercions.pop().value
+                if (resolved.state.diagnostic.message.is_not_empty) {
+                    return resolved
+                }
+
+                return {
+                    ...resolved,
+                    state.local.expressions.types:
+                        resolved.state.local.expressions.types.with(
+                            resolved.value,
+                            expected
+                        ),
+                    frames.coercions: resolved.frames.coercions.pop().value
+                }
             }
         }
     }
 
+    const is_list_argument = match {
+        in.frames.actions.is_empty => false,
+        _ => in.frames.actions[in.frames.actions.length - 1] == Action.ListArgument
+    }
+
+    const is_append_slice = match {
+        in.frames.lists.is_empty => false,
+        _ =>
+            in.frames.lists[in.frames.lists.length - 1].kind ==
+            CollectionKind.AppendSliceAssumeCapacity
+    }
+
+    if (is_list_argument && is_append_slice) {
+        const actual = in.state.local.expressions.types[in.value]
+
+        const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
+
+        const actual_row = row({ tables, id: actual })
+
+        const expected_row = row({ tables, id: frame.expected })
+
+        const matching_vector = (
+            - actual_row.kind == Kind.Vector
+            - and expected_row.kind == Kind.List
+            - and actual_row.first == expected_row.first
+        )
+
+        if (matching_vector) {
+            return { ...in, frames.coercions: in.frames.coercions.pop().value }
+        }
+    }
+
     const is_same_storage = (
-        in.frames.lists.is_not_empty &&
-            in.frames.lists[in.frames.lists.length - 1].same_storage
+        - in.frames.lists.is_not_empty
+        - and in.frames.lists[in.frames.lists.length - 1].same_storage
     )
 
     if (is_list_argument && is_same_storage) {
@@ -79,6 +116,56 @@ export default function (in: Input): Output {
         }
     }
 
+    const opt_peer = frame.optional_peer
+
+    if (opt_peer.is_not_null) {
+        const actual = in.state.local.expressions.types[in.value]
+
+        if (actual == opt_peer) {
+            return { ...in, frames.coercions: in.frames.coercions.pop().value }
+        }
+
+        const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
+        const actual_opt = row({ tables, id: actual }).kind == Kind.Optional
+
+        const expected_not_opt =
+            row({ tables, id: frame.expected }).kind != Kind.Optional
+
+        const target_expected =
+            actual_opt && expected_not_opt ? opt_peer : frame.expected
+
+        const opt_result = coerce({
+            state: in.state,
+            value: in.value,
+            expected: target_expected,
+            span: frame.span
+        })
+
+        return {
+            ...in,
+            state: opt_result.state,
+            value: opt_result.value,
+            frames.coercions: in.frames.coercions.pop().value
+        }
+    }
+
+    const outer_candidate = (
+        - in.frames.actions.is_empty
+        - and in.state.types.context.type_params.is_empty
+    )
+
+    const outer_generic_tuple = match outer_candidate {
+        true => hasTypeParam({
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+            id: frame.expected
+        }),
+        _ => false
+    }
+
+    if (outer_generic_tuple) {
+        return { ...in, frames.coercions: in.frames.coercions.pop().value }
+    }
+
     const result = coerce({
         state: in.state,
         value: in.value,
@@ -92,4 +179,48 @@ export default function (in: Input): Output {
         value: result.value,
         frames.coercions: in.frames.coercions.pop().value
     }
+}
+
+function returnedState(work: Work, expected: u32): Work {
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
+
+    const object = row({
+        tables,
+        id: payload({ types: work.state.types, expected }).or_zero
+    })
+
+    if (object.kind != Kind.Object) {
+        return work
+    }
+
+    const table = object.delta ? tables.delta : tables.base
+    const pending = work.frames.iterations[work.frames.iterations.length - 1].pending
+
+    return loop({ work, index: 0 }, {
+        while: cur =>
+            (
+                - cur.index < pending.length
+                - and cur.work.state.diagnostic.message.is_empty
+            ),
+        next: cur => {
+            const item = pending[cur.index]
+            const field = member({
+                names: table.field_names,
+                first: object.first,
+                count: object.second,
+                name: item.name
+            })
+
+            if (field.is_not_null) {
+                cur.work = constrain({
+                    work: cur.work,
+                    collection: item.collection,
+                    actual: table.field_types[object.first + field]
+                })
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.work
+    })
 }

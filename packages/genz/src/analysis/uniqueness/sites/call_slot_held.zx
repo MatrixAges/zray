@@ -36,8 +36,10 @@ export default function (in: Input): Output {
     const held = in.held[callee]
     const written = in.written[callee]
 
-    const out_of_range =
-        in.in_slot >= held.length || in.in_slot >= written.length
+    const out_of_range = (
+        - in.in_slot >= held.length
+        - or in.in_slot >= written.length
+    )
 
     if (out_of_range || written[in.in_slot]) {
         return true
@@ -47,8 +49,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ret_only =
-        callee < in.return_only.length && in.return_only[callee]
+    const ret_only = (
+        - callee < in.return_only.length
+        - and in.return_only[callee]
+    )
 
     if (!ret_only) {
         return true
@@ -62,8 +66,10 @@ export default function (in: Input): Output {
 
     const text_slots = in.text_held[callee]
 
-    const is_text_held =
-        in.in_slot < text_slots.length && text_slots[in.in_slot]
+    const is_text_held = (
+        - in.in_slot < text_slots.length
+        - and text_slots[in.in_slot]
+    )
 
     if (is_text_held || callee >= in.out_held.length) {
         return true
@@ -73,17 +79,21 @@ export default function (in: Input): Output {
     const out_type: u64 = expressions.types[call_node]
     const out_count: u64 = in.counts[out_type]
 
+    if (out_count.is_zero) {
+        return true
+    }
+
     const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
     const base_ok = hdr_ok && matrix[0] == out_count + 1
     const csr_ok = base_ok && matrix[out_count] == matrix.length
 
-    if (!csr_ok) {
-        return true
-    }
-
     const root = in.symbols + call_node
     const first: u64 = in.plan.first[root]
     const end: u64 = in.plan.first[root + 1]
+
+    if (!csr_ok) {
+        return first < end
+    }
 
     const scope = {
         expressions,
@@ -117,7 +127,8 @@ export default function (in: Input): Output {
         next: state => {
             if (!state.k_ready) {
                 if (
-                    !scope.include_reads && scope.role[state.k] == Role.observe
+                    - !scope.include_reads
+                    - and scope.role[state.k] == Role.observe
                 ) {
                     state.k += 1
                 } else {
@@ -131,9 +142,9 @@ export default function (in: Input): Output {
                 }
             } else if (!state.o_ready) {
                 if (state.o < state.hi) {
-                    const live_out =
-                        scope.role[state.k] != Role.argument ||
-                        slotLiveShallow({
+                    const live_out = match {
+                        scope.role[state.k] != Role.argument => true,
+                        _ => slotLiveShallow({
                             expressions: scope.expressions,
                             held: scope.held,
                             written: scope.written,
@@ -144,6 +155,7 @@ export default function (in: Input): Output {
                             slot: state.o,
                             include_reads: scope.include_reads
                         })
+                    }
 
                     if (!live_out) {
                         state.o += 1
@@ -154,10 +166,7 @@ export default function (in: Input): Output {
                         state.p = p
                         state.p_end = p_end
 
-                        if (
-                            state.p > state.p_end ||
-                                state.p_end > scope.matrix.length
-                        ) {
+                        if (state.p > state.p_end || state.p_end > scope.matrix.length) {
                             state.found = true
                         } else {
                             state.o_ready = true

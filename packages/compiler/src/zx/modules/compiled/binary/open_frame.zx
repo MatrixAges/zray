@@ -1,0 +1,61 @@
+import bytes from "std:bytes"
+
+import { open, readStrings } from "../../semantic_cache/binary"
+
+import type { Stream } from "../../semantic_cache/binary"
+
+export type Input = { frame: u8[], ir_version: u32, architecture: u32 }
+
+export type Output = { ok: bool, stream: Stream, col_count: u64 }
+
+export default function (in: Input): Output {
+    const zero: u8 = 0
+    const zero32: u8[] = Array.filled(32, zero)
+
+    const opened = open({
+        bytes: in.frame,
+        expected_ir_version: in.ir_version,
+        expected_architecture: in.architecture,
+        expected_compiler_digest: zero32,
+        maximum_file_size: in.frame.length
+    })
+
+    const layout = opened.layout
+
+    if (layout.is_null) {
+        return {
+            ok: false,
+            stream: {
+                source: in.frame,
+                metadata: [],
+                meta_pos: 0,
+                strings: [],
+                str_pos: 0,
+                starts: [],
+                ends: [],
+                col_pos: 0,
+                valid: false
+            },
+            col_count: 0
+        }
+    }
+
+    const strings = readStrings({ source: in.frame, layout })
+    const metadata = bytes.readU8s(in.frame, layout.metadata.start, layout.metadata.end)
+
+    return {
+        ok: true,
+        stream: {
+            source: in.frame,
+            metadata,
+            meta_pos: 0,
+            strings,
+            str_pos: 0,
+            starts: layout.column_starts,
+            ends: layout.column_ends,
+            col_pos: 0,
+            valid: true
+        },
+        col_count: layout.column_starts.length
+    }
+}

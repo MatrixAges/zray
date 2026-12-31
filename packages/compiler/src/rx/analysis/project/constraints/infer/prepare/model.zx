@@ -1,14 +1,14 @@
 import type { Tables } from "core/type_table/model"
 import type { ReadColumn } from "memory"
-import type { RawAttr } from "@/rx/analysis/expression/parse_attr/model"
-import type { ParsedAttr, Scalars } from "@/rx/analysis/inference/expr/model"
+import type { Layout } from "@rx_syntax/tree/layout"
+import type { Cache } from "@zx_analysis/semantic/resolving"
+import type { TypeHashIndex } from "@zx_analysis/semantic/types/hash_index"
+import type { RawAttr } from "^analysis/expression/parse_attr/model"
+import type { ParsedAttr, Scalars } from "^analysis/inference/expr/model"
 import type {
     Opened as FlowOpened,
     Plan as FlowPlan
-} from "@/rx/analysis/project/flow/traversal"
-import type { Layout } from "@/rx/syntax/tree/layout"
-import type { Cache } from "@/zx/analysis/semantic/resolving"
-import type { TypeHashIndex } from "@/zx/analysis/semantic/types/hash_index"
+} from "^project/flow/traversal"
 import type { Request as PortsRequest } from "../../ports/model"
 import type {
     CaseSpec,
@@ -18,11 +18,7 @@ import type {
     SelectionSpec
 } from "../model"
 
-export type RawNameAttr = {
-    name: string,
-    value: string,
-    offset: u64
-}
+export type RawNameAttr = { name: string, value: string, offset: u64 }
 
 export type RawCallSpec = {
     input_attr?: u64,
@@ -75,14 +71,6 @@ export type RawInferRequest = {
     modules: RawModuleInput[]
 }
 
-export type AttrLoop = {
-    raw_attrs: RawAttr[],
-    parsed: ParsedAttr[],
-    idx: u64
-}
+export type AttrLoop = { raw_attrs: RawAttr[], parsed: ParsedAttr[], idx: u64 }
 
-export type PrepareLoop = {
-    raw: RawInferRequest,
-    modules: ModuleInput[],
-    idx: u64
-}
+export type PrepareLoop = { raw: RawInferRequest, modules: ModuleInput[], idx: u64 }

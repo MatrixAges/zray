@@ -5,10 +5,7 @@ import probe from "./probe"
 
 import type { Map } from "./model"
 
-export type Input = {
-    map: Map,
-    capacity: u64
-}
+export type Input = { map: Map, capacity: u64 }
 
 export type Output = Map
 
@@ -19,20 +16,13 @@ export default function (in: Input): Output {
     const zero_key: u64 = 0
     const zero_value: u32 = 0
 
-    const prepared = loop({
-        keys: empty_keys,
-        values: empty_values
-    }, {
+    const prepared = loop({ keys: empty_keys, values: empty_values }, {
         while: state => state.keys.length < in.capacity,
         next: state => {
             state.keys = state.keys.push(zero_key).value
             state.values = state.values.push(zero_value).value
         },
-        return: state => ({
-            states,
-            keys: state.keys,
-            values: state.values
-        })
+        return: state => ({ states, keys: state.keys, values: state.values })
     })
 
     const source_length = in.map.states.length
@@ -51,11 +41,7 @@ export default function (in: Input): Output {
                 const key = in.map.keys[state.position]
                 const value = in.map.values[state.position]
 
-                const result = probe({
-                    states: state.states,
-                    keys: state.keys,
-                    key
-                })
+                const result = probe({ states: state.states, keys: state.keys, key })
 
                 state.states[result.slot] = mark
                 state.keys[result.slot] = key

@@ -1,0 +1,77 @@
+import commonPrefix from "./common_prefix"
+import findChild from "./find_child"
+import { none_node } from "./model"
+
+import type { TrieMap } from "./model"
+
+export default function get<V>(trie: TrieMap<V>, key: string): V? {
+    if (trie.nodes.is_empty) {
+        return null
+    }
+
+    const key_bytes = key.bytes
+
+    if (key_bytes.is_empty) {
+        const root_slot = trie.nodes[0].val_slot
+
+        if (root_slot == none_node) {
+            return null
+        }
+
+        return trie.values[root_slot]
+    }
+
+    const zero_node: u32 = 0
+    const zero_pos: u64 = 0
+
+    const slot = loop({
+        cur: zero_node,
+        pos: zero_pos,
+        found_slot: none_node,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const child = findChild(
+                trie.nodes,
+                trie.edge_bytes,
+                s.cur,
+                key_bytes[s.pos]
+            ).part
+
+            if (child == none_node) {
+                s.done = true
+            } else {
+                const cnode = trie.nodes[child]
+                const matched = commonPrefix(
+                    trie.edge_bytes,
+                    cnode.edge_start,
+                    cnode.edge_len,
+                    key_bytes,
+                    s.pos
+                )
+
+                if (matched < cnode.edge_len) {
+                    s.done = true
+                } else {
+                    const next_pos = s.pos + matched
+
+                    if (next_pos == key_bytes.length) {
+                        s.found_slot = cnode.val_slot
+                        s.done = true
+                    } else {
+                        s.cur = child
+                        s.pos = next_pos
+                    }
+                }
+            }
+        },
+        return: s => s.found_slot
+    })
+
+    if (slot == none_node) {
+        return null
+    }
+
+    return trie.values[slot]
+}

@@ -1,0 +1,22 @@
+import { ShrinkPhase } from "./model"
+
+import type { ShrinkState } from "./model"
+
+export type Input = { failure: u8[], max_steps: u64 }
+
+export type Output = ShrinkState
+
+export default function initShrink(in: Input): Output {
+    const half = in.failure.length / 2
+
+    return {
+        best: in.failure,
+        phase: ShrinkPhase.DeleteChunk,
+        index: 0,
+        stride: half.is_zero ? 1 : half,
+        low: 0,
+        steps: 0,
+        max_steps: in.max_steps,
+        changed: false
+    }
+}

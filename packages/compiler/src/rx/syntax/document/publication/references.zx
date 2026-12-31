@@ -21,10 +21,7 @@ export type PublishedReference = {
     graph: bool
 }
 
-export type Input = {
-    rows: Reference[],
-    slots: u64[]
-}
+export type Input = { rows: Reference[], slots: u64[] }
 
 export type Output = PublishedReference[]
 
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
 
     const empty: PublishedReference[] = []
 
-    return loop({
-        row: 0,
-        items: empty
-    }, {
+    return loop({ row: 0, items: empty }, {
         while: state => state.row < rows.length,
         next: state => {
             const item = rows[state.row]

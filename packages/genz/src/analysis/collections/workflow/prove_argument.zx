@@ -1,0 +1,148 @@
+import { type_id_string } from "core/const"
+
+import { ExpressionsBuiltinName, ExpressionsKind as Kind } from "@/printer/model"
+
+import { length_member } from "../../intrinsics/index"
+import prove from "../slice/proof"
+import stable from "../stable_symbol"
+import { CollectionKind } from "./model"
+
+import type { SymbolTables } from "@/analysis/lower_state"
+import type { MergedExpressions } from "@/ast/builder"
+import type { Evidence } from "../slice/proof"
+import type { ArgumentsCursor as Output } from "./run_model"
+
+export type Input = {
+    cursor: Output,
+    value: u32,
+    table: MergedExpressions,
+    names: u8[][],
+    symbols: SymbolTables,
+    evidence?: Evidence
+}
+
+export default function (in: Input): Output {
+    const { cursor, evidence } = in
+    const { operation, index } = cursor
+
+    if (
+        - operation.kind != CollectionKind.Slice
+        - or operation.source_type != type_id_string
+    ) {
+        return cursor
+    }
+
+    const safe = match {
+        trivial(in, operation.target_value) => true,
+        evidence.is_not_null => prove({
+            ...evidence,
+            symbols: in.symbols,
+            target: operation.target,
+            index: operation.arguments[index],
+            slice: operation.id
+        }),
+        _ => false
+    }
+
+    if (index.is_zero) {
+        return { ...cursor, operation.safe_start: safe }
+    }
+
+    return { ...cursor, operation.safe_end: safe }
+}
+
+function trivial(input: Input, target: u32): bool {
+    const { table, value } = input
+
+    if (value >= table.tags.length || target >= table.tags.length) {
+        return false
+    }
+
+    const id = unwrapCast(table, value)
+    const slot = table.offsets[id]
+
+    if (table.tags[id] == Kind.Integer) {
+        const position = table.integer[slot]
+
+        if (position.is_zero) {
+            return true
+        }
+
+        const source = unwrapCast(table, target)
+
+        if (table.tags[source] != Kind.String) {
+            return false
+        }
+
+        const bytes = table.string[table.offsets[source]]
+
+        if (position >= bytes.length) {
+            return position == bytes.length
+        }
+
+        return bytes[position].is_ascii || bytes[position - 1].is_ascii
+    }
+
+    if (table.tags[id] != Kind.Field || table.field_name[slot] != length_member.bytes) {
+        return false
+    }
+
+    return samePath(input, target, table.field_target[slot])
+}
+
+function unwrapCast(table: MergedExpressions, id: u32): u32 {
+    const row = table.offsets[id]
+
+    const cast = (
+        - table.tags[id] == Kind.Builtin
+        - and table.builtin_name[row] == ExpressionsBuiltinName.As
+    )
+
+    return cast ? table.builtin_arguments[row][1] : id
+}
+
+function samePath(input: Input, left: u32, right: u32): bool {
+    const { table, symbols, names } = input
+
+    const pair = loop({ a: left, b: right }, {
+        while: s => (
+            - table.tags[s.a] == Kind.Field
+            - and table.tags[s.b] == Kind.Field
+            - and sameFieldName(table, s.a, s.b)
+        ),
+        next: s => {
+            s.a = table.field_target[table.offsets[s.a]]
+            s.b = table.field_target[table.offsets[s.b]]
+        }
+    })
+
+    const borrowed = (
+        - table.tags[pair.a] == Kind.Dereference
+        - and table.tags[pair.b] == Kind.Dereference
+    )
+
+    const a = borrowed ? table.dereference[table.offsets[pair.a]] : pair.a
+    const b = borrowed ? table.dereference[table.offsets[pair.b]] : pair.b
+
+    if (table.tags[a] != Kind.Identifier || table.tags[b] != Kind.Identifier) {
+        return false
+    }
+
+    const name = table.identifier[table.offsets[a]]
+
+    if (name != table.identifier[table.offsets[b]]) {
+        return false
+    }
+
+    const symbol = names.findIndex(item => item == name)
+
+    return (
+        - symbol.is_not_null
+        - and !names.slice(symbol + 1, names.length).includes(name)
+        - and stable({ symbols, symbol })
+    )
+}
+
+function sameFieldName(table: MergedExpressions, a: u32, b: u32): bool {
+    return table.field_name[table.offsets[a]] == table.field_name[table.offsets[b]]
+}

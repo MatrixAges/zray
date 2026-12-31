@@ -1,0 +1,110 @@
+import {
+    add,
+    addMut,
+    beginBatch,
+    commitBatch,
+    createPool,
+    deleteKey,
+    has,
+    releaseSnap
+} from "kit/persistent_set"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { HamtSetPool, SetSnap } from "kit/persistent_set"
+
+export type Input = void
+
+export type Output = u64
+
+export default function persistentSetHamt(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const base_count: u64 = 16384
+    const step_count: u64 = 500
+    const probe_count: u64 = 4000
+    const pool0: HamtSetPool<u64> = createPool()
+    const empty = copy(pool0.empty_snap)
+
+    mut p_init = pool0
+
+    const batch0 = beginBatch(mut p_init, empty)
+
+    const base_res = loop({ pool: p_init, batch: batch0, i: 0 }, {
+        while: s => s.i < base_count,
+        next: s => {
+            addMut(mut s.pool, mut s.batch, mix(s.i + 101))
+            s.i += 1
+        },
+        return: s => {
+            const snap = commitBatch(mut s.pool, s.batch)
+
+            return { pool: s.pool, snap }
+        }
+    })
+
+    const snaps0: SetSnap[] = Array.withCapacity(step_count)
+
+    const stepped = loop({
+        pool: base_res.pool,
+        cur: base_res.snap,
+        snaps: snaps0,
+        i: 0,
+        acc: fold({ acc: init_acc, x: base_res.snap.size })
+    }, {
+        while: s => s.i < step_count,
+        next: s => {
+            if (s.i.is_even) {
+                const next = add(mut s.pool, s.cur, mix(s.i + base_count + 101))
+
+                s.acc = fold({ acc: s.acc, x: next.size })
+                s.snaps = s.snaps.appendAssumeCapacity(next)
+                s.cur = next
+            } else {
+                const next = deleteKey(mut s.pool, s.cur, mix((s.i / 2) + 101))
+
+                s.acc = fold({ acc: s.acc, x: next.size })
+                s.snaps = s.snaps.appendAssumeCapacity(next)
+                s.cur = next
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            pool: s.pool,
+            cur: s.cur,
+            snaps: s.snaps,
+            acc: s.acc
+        })
+    })
+
+    const probed = loop({ q: 0, acc: stepped.acc }, {
+        while: s => s.q < probe_count,
+        next: s => {
+            const idx = mix(s.q +% 0x517cc1b727220a95) % 17000
+            const key = mix(idx + 101)
+            const in_base = has(stepped.pool, base_res.snap, key)
+            const in_cur = has(stepped.pool, stepped.cur, key)
+            const a1 = fold({ acc: s.acc, x: in_base.to_u64 })
+
+            s.acc = fold({ acc: a1, x: in_cur.to_u64 })
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+
+    const freed = loop({ pool: stepped.pool, i: 0 }, {
+        while: s => s.i < stepped.snaps.length,
+        next: s => {
+            releaseSnap(mut s.pool, stepped.snaps[s.i])
+            s.i += 1
+        },
+        return: s => {
+            releaseSnap(mut s.pool, base_res.snap)
+
+            return s.pool
+        }
+    })
+
+    return fold({ acc: probed, x: freed.live_nodes })
+}

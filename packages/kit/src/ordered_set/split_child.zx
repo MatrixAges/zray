@@ -1,0 +1,124 @@
+import allocNode from "./alloc_node"
+import { child_stride, key_stride, max_keys, min_keys, none_node } from "./model"
+import recomputeSize from "./recompute_size"
+
+import type { OrderedSet } from "./model"
+
+export default function splitChild(
+    mut set: OrderedSet,
+    parent: u32,
+    child_idx: u32
+): void {
+    const parent_wide: u64 = parent
+    const pbase_k = parent_wide * key_stride
+    const pbase_c = parent_wide * child_stride
+    const left = set.node_children[pbase_c + child_idx]
+    const left_is_leaf = set.node_meta[left].is_leaf
+    const right = allocNode(set, left_is_leaf)
+    const left_wide: u64 = left
+    const right_wide: u64 = right
+    const lbase_k = left_wide * key_stride
+    const lbase_c = left_wide * child_stride
+    const rbase_k = right_wide * key_stride
+    const rbase_c = right_wide * child_stride
+    const med_key = set.node_keys[lbase_k + min_keys]
+
+    moveRightHalf(set, {
+        lbase_k,
+        rbase_k,
+        lbase_c,
+        rbase_c,
+        is_leaf: left_is_leaf
+    })
+
+    set.node_meta[left].len = min_keys
+    set.node_meta[right].len = min_keys
+
+    const p_len = set.node_meta[parent].len
+
+    shiftParentRight(set, {
+        pbase_k,
+        pbase_c,
+        child_idx,
+        p_len
+    })
+
+    set.node_keys[pbase_k + child_idx] = med_key
+    set.node_children[pbase_c + child_idx + 1] = right
+    set.node_meta[parent].len = p_len + 1
+
+    recomputeSize(set, left)
+    recomputeSize(set, right)
+    recomputeSize(set, parent)
+}
+
+function moveRightHalf(
+    mut set: OrderedSet,
+    args: {
+        lbase_k: u64,
+        rbase_k: u64,
+        lbase_c: u64,
+        rbase_c: u64,
+        is_leaf: bool
+    }
+): void {
+    const start_k: u64 = min_keys
+    const right_base_offset: u64 = min_keys + 1
+
+    loop({ i: 0 }, {
+        while: s => s.i < start_k,
+        next: s => {
+            set.node_keys[args.rbase_k + s.i] =
+                set.node_keys[args.lbase_k + right_base_offset + s.i]
+            s.i += 1
+        }
+    })
+
+    loop({ i: start_k }, {
+        while: s => s.i < max_keys,
+        next: s => {
+            set.node_keys[args.lbase_k + s.i] = 0
+            s.i += 1
+        }
+    })
+
+    if (!args.is_leaf) {
+        loop({ i: 0 }, {
+            while: s => s.i <= start_k,
+            next: s => {
+                const src = args.lbase_c + right_base_offset + s.i
+
+                set.node_children[args.rbase_c + s.i] = set.node_children[src]
+                set.node_children[src] = none_node
+                s.i += 1
+            }
+        })
+    }
+}
+
+function shiftParentRight(
+    mut set: OrderedSet,
+    args: {
+        pbase_k: u64,
+        pbase_c: u64,
+        child_idx: u32,
+        p_len: u32
+    }
+): void {
+    loop({ i: args.p_len }, {
+        while: s => s.i > args.child_idx,
+        next: s => {
+            set.node_keys[args.pbase_k + s.i] = set.node_keys[args.pbase_k + s.i - 1]
+            s.i -= 1
+        }
+    })
+
+    loop({ i: args.p_len + 1 }, {
+        while: s => s.i > args.child_idx + 1,
+        next: s => {
+            set.node_children[args.pbase_c + s.i] =
+                set.node_children[args.pbase_c + s.i - 1]
+            s.i -= 1
+        }
+    })
+}

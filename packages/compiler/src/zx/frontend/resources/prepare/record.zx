@@ -1,9 +1,6 @@
 import type { SourceResult, State } from "./model"
 
-export type Input = {
-    state: State,
-    result: SourceResult
-}
+export type Input = { state: State, result: SourceResult }
 
 export type Output = State
 
@@ -12,13 +9,7 @@ export default function (in: Input): Output {
     const { index } = state
 
     if (result.diagnostic.is_not_null) {
-        return {
-            ...state,
-            failure: {
-                index,
-                issue: result.diagnostic
-            }
-        }
+        return { ...state, failure: { index, issue: result.diagnostic } }
     }
 
     const editions = match {
@@ -30,9 +21,5 @@ export default function (in: Input): Output {
         }).value
     }
 
-    return {
-        ...state,
-        editions,
-        index: index + 1
-    }
+    return { ...state, editions, index: index + 1 }
 }

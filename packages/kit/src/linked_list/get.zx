@@ -1,0 +1,11 @@
+import type { LinkedList } from "./model"
+
+export default function get<T>(list: LinkedList<T>, slot: u32): T? {
+    const slot_idx: u64 = slot
+
+    if (slot_idx >= list.nodes.length || !list.nodes[slot_idx].active) {
+        return null
+    }
+
+    return list.values[slot_idx]
+}

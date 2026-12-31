@@ -1,0 +1,33 @@
+import strings from "std:string"
+
+import type { Summary } from "./model"
+
+export type Input = { summary: Summary, sig: bool, deps: bool }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const m = in.summary
+    const title = `${m.path} [${m.kind}]`
+
+    const signature = match {
+        in.sig => `  sig: ${m.input} -> ${m.output}${field("exports", m.exports)}`,
+        _ => ""
+    }
+
+    const deps = in.deps ? field("deps", m.deps) : ""
+    const effects = in.deps ? field("effects", m.effects) : ""
+    const states = field("states", m.states)
+
+    return `${title}${signature}${deps}${effects}${states}\n`
+}
+
+function field(name: string, items: string[]): string {
+    if (items.is_empty) {
+        return ""
+    }
+
+    const body = strings.join(", ", items)
+
+    return `  ${name}: ${body}`
+}

@@ -1,9 +1,9 @@
 import { scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import callbackEnter from "@/zx/analysis/analyzer/collections/callback/enter"
-import { construct } from "@/zx/analysis/analyzer/types"
-import { mark as markFacts } from "@/zx/ir/canonical/refinement/facts"
+import { mark as markFacts } from "@zx_ir/canonical/refinement/facts"
+import callbackEnter from "^analyzer/collections/callback/enter"
+import { construct } from "^analyzer/types"
 
 import { Phase, Action } from "../model"
 import enterConsumer from "./enter_consumer"
@@ -28,9 +28,11 @@ export default function (in: Input): Output {
         elem_type: base_frame.elem_type
     }, {
         while: cur =>
-            cur.idx < base_frame.stages.length &&
-            base_frame.stages[cur.idx].kind != StageKind.Map &&
-            cur.state.diagnostic.message.is_empty,
+            (
+                - cur.idx < base_frame.stages.length
+                - and base_frame.stages[cur.idx].kind != StageKind.Map
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const st = base_frame.stages[cur.idx]
 
@@ -43,10 +45,7 @@ export default function (in: Input): Output {
                         second: 0,
                         label: "",
                         children: [scalar_u64, cur.elem_type],
-                        fields: {
-                            names: [],
-                            types: []
-                        },
+                        fields: { names: [], types: [] },
                         names: []
                     },
                     span: in.source.tree.nodes[st.node].span
@@ -62,10 +61,7 @@ export default function (in: Input): Output {
     })
 
     if (adv.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: adv.state
-        }
+        return { ...in, state: adv.state }
     }
 
     const updated_frame: GeneratorFrame = {
@@ -106,16 +102,10 @@ export default function (in: Input): Output {
         cb_frame: 0
     }
 
-    const entered_cons = enterConsumer({
-        local: adv_state.local,
-        frame: updated_frame
-    })
+    const entered_cons = enterConsumer({ local: adv_state.local, frame: updated_frame })
 
     const entered_cb = callbackEnter({
-        state: {
-            ...adv_state,
-            local: entered_cons.local
-        },
+        state: { ...adv_state, local: entered_cons.local },
         source: in.source,
         node: arg_node,
         types: [adv.elem_type]
@@ -130,20 +120,14 @@ export default function (in: Input): Output {
 
         return {
             ...in,
-            state: {
-                ...entered_cb.state,
-                local: left
-            },
+            state: { ...entered_cb.state, local: left },
             frames.generators: in.frames.generators.with(pos, updated_frame)
         }
     }
 
     const final_frame: GeneratorFrame = {
         ...updated_frame,
-        probe_mark: {
-            ...mark_pos,
-            cb_frame: entered_cb.frame
-        },
+        probe_mark: { ...mark_pos, cb_frame: entered_cb.frame },
         probe_saved_consumer: entered_cons.saved
     }
 

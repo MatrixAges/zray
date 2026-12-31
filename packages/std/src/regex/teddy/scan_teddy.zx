@@ -157,8 +157,10 @@ function runScan(cfg: ScanCfg): ScanState {
         prev_m1: zero_vec
     }
 
-    const too_short = cfg.start >= cfg.haystack.length ||
-        cfg.haystack.length - cfg.start < cfg.teddy.min_len
+    const too_short = (
+        - cfg.start >= cfg.haystack.length
+        - or cfg.haystack.length - cfg.start < cfg.teddy.min_len
+    )
 
     if (too_short) {
         return init

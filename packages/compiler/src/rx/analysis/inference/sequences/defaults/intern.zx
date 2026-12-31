@@ -12,18 +12,10 @@ export type Input = {
     value: u32
 }
 
-export type Output = {
-    keys: u32[],
-    buckets: u32[],
-    position: u64
-}
+export type Output = { keys: u32[], buckets: u32[], position: u64 }
 
 export default function (in: Input): Output {
-    const key = canonical({
-        parents: in.parents,
-        classes: in.classes,
-        value: in.value
-    })
+    const key = canonical({ parents: in.parents, classes: in.classes, value: in.value })
 
     const result = insert({
         count: in.keys.length,
@@ -32,9 +24,5 @@ export default function (in: Input): Output {
         key
     })
 
-    return {
-        keys: result.keys,
-        buckets: result.buckets,
-        position: result.position
-    }
+    return { keys: result.keys, buckets: result.buckets, position: result.position }
 }

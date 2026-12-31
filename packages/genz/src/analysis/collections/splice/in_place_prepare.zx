@@ -9,10 +9,7 @@ import { cap_field, ptr_field } from "../../types/state"
 import type { State } from "@/ast/context"
 import type { State as SpliceState } from "./model"
 
-export type Input = {
-    source: SpliceState,
-    context: State
-}
+export type Input = { source: SpliceState, context: State }
 
 export type Output = {
     context: State,
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const zero = integer({
-        state: in.context,
-        value: 0
-    })
+    const zero = integer({ state: in.context, value: 0 })
 
     const cap = field({
         state: zero.state,

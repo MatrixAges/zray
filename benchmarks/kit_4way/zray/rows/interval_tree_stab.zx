@@ -1,0 +1,80 @@
+import { build, overlap, stab } from "kit/interval_tree"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function intervalTreeStab(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const n: u64 = 4096
+    const lows0: f64[] = Array.withCapacity(n)
+    const highs0: f64[] = Array.withCapacity(n)
+    const vals0: u64[] = Array.withCapacity(n)
+
+    const built_in = loop({
+        i: 0,
+        lows: lows0,
+        highs: highs0,
+        vals: vals0
+    }, {
+        while: s => s.i < n,
+        next: s => {
+            const r = mix(s.i +% 0x9e3779b97f4a7c15)
+            const lo = (r & 16383).to_f64
+            const hi = lo + ((r >> 16) & 511).to_f64
+
+            s.lows = s.lows.appendAssumeCapacity(lo)
+            s.highs = s.highs.appendAssumeCapacity(hi)
+            s.vals = s.vals.appendAssumeCapacity(s.i)
+            s.i += 1
+        },
+        return: s => ({ lows: s.lows, highs: s.highs, vals: s.vals })
+    })
+
+    const tree = build(built_in.lows, built_in.highs, built_in.vals)
+
+    const after_stab = loop({ q: 0, acc: init_acc }, {
+        while: s => s.q < 5000,
+        next: s => {
+            const r = mix(s.q +% 0x517cc1b727220a95)
+            const pt = (r & 16383).to_f64
+            const hits = stab(tree, pt)
+
+            s.acc = foldIndices(s.acc, hits)
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+
+    return loop({ q: 0, acc: after_stab }, {
+        while: s => s.q < 2000,
+        next: s => {
+            const r = mix(s.q +% 0x2545f4914f6cdd1d)
+            const q_lo = (r & 16383).to_f64
+            const width = (1 + ((r >> 16) & 63)).to_f64
+            const hits = overlap(tree, q_lo, q_lo + width)
+
+            s.acc = foldIndices(s.acc, hits)
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function foldIndices(acc: u64, ids: u64[]): u64 {
+    const xor_val = loop({ i: 0, x: 0 }, {
+        while: s => s.i < ids.length,
+        next: s => {
+            s.x = s.x ^ ids[s.i]
+            s.i += 1
+        },
+        return: s => s.x
+    })
+
+    const a1 = fold({ acc, x: ids.length })
+
+    return fold({ acc: a1, x: xor_val })
+}

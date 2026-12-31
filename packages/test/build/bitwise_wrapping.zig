@@ -11,7 +11,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .root_source_file = b.path(dir ++ "compile.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
         }),
     });
 
@@ -19,7 +19,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .root_source_file = b.path(dir ++ "compiler_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
     });
 
     for ([_]*std.Build.Module{ tool.root_module, checks }) |mod| {

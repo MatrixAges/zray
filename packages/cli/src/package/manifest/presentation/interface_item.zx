@@ -4,13 +4,10 @@ import textArray from "./text_array"
 
 import type { YamlNativeInterface } from "package_workspace_host"
 
-export type Input = [YamlNativeInterface, string]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [entry, indent] = in
-
+export default function renderInterfaceItem(
+    entry: YamlNativeInterface,
+    indent: string
+): string {
     const child = `${indent}  `
 
     const fields = [
@@ -20,8 +17,5 @@ export default function (in: Input): Output {
         `"namespace": ${textArray([entry.namespace, child])}`
     ]
 
-    return object([
-        fields,
-        indent
-    ])
+    return object([fields, indent])
 }

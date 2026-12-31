@@ -1,7 +1,7 @@
-import { bySymbol as capture } from "@/zx/analysis/analyzer/captures"
-import { name as readName } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { bySymbol as capture } from "^analyzer/captures"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
 import coerce from "../../coerce"
 import reference from "../../reference"
@@ -9,24 +9,18 @@ import { Phase } from "../model"
 import { placeholder_name, boundary_message, name_code } from "./const"
 import fail from "./fail"
 
-import type { Output as Captured } from "@/zx/analysis/analyzer/captures"
+import type { Output as Captured } from "^analyzer/captures"
 import type { Work } from "../model"
 
 export type Input = Work
 
-export type Output = {
-    handled: bool,
-    work: Work
-}
+export type Output = { handled: bool, work: Work }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
     if (in.context.pipelines.is_empty || node.kind != ExprKind.Identifier) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const name = readName({
@@ -36,29 +30,22 @@ export default function (in: Input): Output {
     })
 
     if (name.text != placeholder_name) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const index = in.context.pipelines.length - 1
     const frame = in.context.pipelines[index]
 
-    const shadowed_initial = {
-        index: in.state.local.active.length,
-        found: false
-    }
+    const shadowed_initial = { index: in.state.local.active.length, found: false }
 
-    const shadowed_scope = {
-        local: in.state.local,
-        frame
-    }
+    const shadowed_scope = { local: in.state.local, frame }
 
     const shadowed = loop(shadowed_initial, {
-        while: state => !state.found &&
-            state.index > shadowed_scope.frame.scope_start &&
-            state.index > shadowed_scope.local.scope_floor,
+        while: state => (
+            - !state.found
+            - and state.index > shadowed_scope.frame.scope_start
+            - and state.index > shadowed_scope.local.scope_floor
+        ),
         next: state => {
             state.index -= 1
             state.found = shadowed_scope.local.symbols
@@ -68,10 +55,7 @@ export default function (in: Input): Output {
     })
 
     if (shadowed) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const crossed = frame.depth != in.state.local.lambda_depth
@@ -88,11 +72,7 @@ export default function (in: Input): Output {
     if (condition) {
         return {
             handled: true,
-            work: fail({
-                work: in,
-                code: name_code,
-                message: boundary_message
-            })
+            work: fail({ work: in, code: name_code, message: boundary_message })
         }
     }
 
@@ -113,10 +93,7 @@ export default function (in: Input): Output {
         return {
             handled: true,
             work: fail({
-                work: {
-                    ...in,
-                    state: captured.state
-                },
+                work: { ...in, state: captured.state },
                 code: name_code,
                 message: boundary_message
             })
@@ -135,16 +112,10 @@ export default function (in: Input): Output {
         span: node.span
     })
 
-    const state = {
-        ...captured.state,
-        local.expressions: value.expressions
-    }
+    const state = { ...captured.state, local.expressions: value.expressions }
 
     const result = match {
-        in.expected.is_null => {
-            state,
-            value: value.value
-        },
+        in.expected.is_null => { state, value: value.value },
         _ => coerce({
             state,
             value: value.value,
@@ -160,10 +131,10 @@ export default function (in: Input): Output {
             state: result.state,
             value: result.value,
             phase: Phase.Complete,
-            context.pipelines: in.context.pipelines.with(index, {
-                ...frame,
-                uses: frame.uses + 1
-            })
+            context.pipelines: in.context.pipelines.with(
+                index,
+                { ...frame, uses: frame.uses + 1 }
+            )
         }
     }
 }

@@ -1,0 +1,80 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+import utf from "std:utf"
+
+import { header_bytes } from "./const"
+import parseHeader from "./header"
+import { Status } from "./model"
+
+import type { InspectInput as Input, InspectOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const hdr = parseHeader(in)
+
+    if (hdr.status != Status.Valid) {
+        return empty(hdr.status)
+    }
+
+    const source = in.bytes
+    const toc_end = header_bytes + hdr.toc_len
+    const empty_names: string[] = []
+    const empty_flags: bool[] = []
+
+    const walked = loop({
+        idx: 0,
+        pos: header_bytes,
+        ok: true,
+        names: empty_names,
+        flags: empty_flags
+    }, {
+        while: state => state.ok && state.idx < hdr.export_count,
+        next: state => {
+            if (state.pos + 5 > toc_end) {
+                state.ok = false
+            } else {
+                const name_len: u64 = bytes.readU32Le(source, state.pos)
+                const has_fn_byte = source[state.pos + 4]
+                const name_start = state.pos + 5
+
+                if (has_fn_byte > 1 || name_len > toc_end - name_start) {
+                    state.ok = false
+                } else {
+                    const name_end = name_start + name_len
+                    const name_slice = bytes.slice(source, name_start, name_end)
+
+                    if (!utf.validateUtf8(name_slice)) {
+                        state.ok = false
+                    } else {
+                        const text = strings.copy(encoding.decodeUtf8(name_slice))
+
+                        state.names = state.names.push(text).value
+                        state.flags = state.flags.push(has_fn_byte == 1).value
+                        state.pos = name_end
+                        state.idx += 1
+                    }
+                }
+            }
+        }
+    })
+
+    if (!walked.ok || walked.pos != toc_end) {
+        return empty(Status.Invalid)
+    }
+
+    return {
+        status: Status.Valid,
+        content_digest: hdr.content_digest,
+        export_names: walked.names,
+        export_has_function: walked.flags
+    }
+}
+
+function empty(status: Status): Output {
+    return {
+        status,
+        content_digest: [],
+        export_names: [],
+        export_has_function: []
+    }
+}

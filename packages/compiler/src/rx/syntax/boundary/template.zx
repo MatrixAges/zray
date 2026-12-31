@@ -9,7 +9,7 @@ import {
     ascii_open_brace
 } from "core/ascii/const"
 
-import { unsupported_template_escape } from "@/zx/frontend/lexer"
+import { unsupported_template_escape } from "@frontend/lexer"
 
 import close from "./close"
 import fail from "./fail"
@@ -54,10 +54,7 @@ export default function (in: Input): Output {
             })
         }
 
-        return {
-            ...in,
-            offset: has_next ? offset + 1 : offset
-        }
+        return { ...in, offset: has_next ? offset + 1 : offset }
     }
 
     if (byte == ascii_dollar && next == ascii_open_brace) {
@@ -72,8 +69,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        ...in,
-        offset
-    }
+    return { ...in, offset }
 }

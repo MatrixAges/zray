@@ -1,12 +1,9 @@
 import ownership from "../ownership"
 
 import type { FunctionNativeRow, SignatureRow as Output } from "memory/columns"
-import type { Flags, Signature } from "@/zx/modules/artifact/materializing/publication"
+import type { Flags, Signature } from "^modules/artifact/materializing/publication"
 
-export type Input = {
-    signature: Signature,
-    flags: Flags
-}
+export type Input = { signature: Signature, flags: Flags }
 
 export default function (in: Input): Output {
     const { signature, flags } = in
@@ -36,6 +33,7 @@ export default function (in: Input): Output {
         input_types: signature.ports.input,
         output_types: signature.ports.output,
         ownership: ownership(flags.ownership),
+        mut_masks: signature.mut_mask,
         external
     }
 }

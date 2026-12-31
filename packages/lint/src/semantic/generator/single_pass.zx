@@ -10,17 +10,14 @@ import isTransformConsumer from "./transform_consumer"
 import unwrapIteration from "./unwrap_iteration"
 
 import type { Span } from "@/source"
-import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const summary = refSummary(in)
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        pos: 0,
-        issues: empty_issues
-    }, {
+    return loop({ pos: 0, issues: empty_issues }, {
         while: state => state.pos < in.control_statement_kinds.length,
         next: state => {
             if (in.control_statement_kinds[state.pos] == StatementKind.Constant) {
@@ -91,26 +88,27 @@ function builtByPushLoop(req: Input, raw_val: u64): bool {
         return false
     }
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < req.expr_kinds.length,
         next: state => {
             if (req.expr_kinds[state.row] == ExpressionKind.ListOperation) {
                 const op_lhs: u64 = req.expr_lhs[state.row]
 
-                const is_push =
-                    op_lhs < req.expr_extra.length &&
-                    decodeCollectionKind(req.expr_extra[op_lhs]) == CollectionKind.Push
+                const is_push = match {
+                    op_lhs < req.expr_extra.length =>
+                        decodeCollectionKind(req.expr_extra[op_lhs]) ==
+                        CollectionKind.Push,
+                    _ => false
+                }
 
                 if (is_push) {
                     const sp = validExprSpan(req, state.row)
 
-                    const inside =
-                        sp.is_not_null &&
-                        sp.start >= body_span.start &&
-                        sp.end <= body_span.end
+                    const inside = (
+                        - sp.is_not_null
+                        - and sp.start >= body_span.start
+                        - and sp.end <= body_span.end
+                    )
 
                     if (inside) {
                         state.found = true
@@ -157,7 +155,10 @@ function checkConstant(args: {
         return null
     }
 
-    if (isTransformConsumer({ req, ref_row: ref_first[sym] })) {
+    if (isTransformConsumer({
+        req,
+        ref_row: ref_first[sym]
+    })) {
         const msg = match req.include_g2 {
             true =>
                 "generator candidate [G1 single-pass-list]: local list built with push is consumed once by a collection transform",

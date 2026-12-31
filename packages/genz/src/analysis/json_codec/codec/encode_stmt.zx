@@ -1,0 +1,203 @@
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_i32,
+    scalar_i64,
+    scalar_string,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_u8
+} from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { conditional, expressionStatement, tryValue } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+import { asType, callId, methodCall, textLit } from "@runtime_ast/mut"
+
+import { typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export type EncodeEmitSpec = {
+    type_id: u32,
+    val_expr: u32,
+    buf_ptr: u32,
+    depth_expr: u32,
+    pretty: bool,
+    indent_expr?: u32
+}
+
+export default function (mut s: State, syms: Symbols, spec: EncodeEmitSpec): void {
+    const types = s.source.types
+    const idx: u64 = spec.type_id
+    const k = kind(types.kinds[idx])
+    const opt_indent = spec.indent_expr
+
+    const indent_val: u32 = match {
+        opt_indent.is_not_null => opt_indent,
+        _ => syms.two
+    }
+
+    const scalar_kind = types.first[idx]
+
+    const expr = match {
+        k == Kind.Scalar => emitEncodeScalarExpr(
+            mut s,
+            syms,
+            scalar_kind,
+            spec.val_expr
+        ),
+        spec.pretty => tryValue(
+            s.rt.context,
+            callId(s.rt.context, typeFnName({ prefix: "encPretty", id: spec.type_id }), [
+                syms.alloc_id,
+                spec.buf_ptr,
+                spec.val_expr,
+                spec.depth_expr,
+                indent_val
+            ])
+        ),
+        _ => tryValue(
+            s.rt.context,
+            callId(s.rt.context, typeFnName({ prefix: "enc", id: spec.type_id }), [
+                syms.alloc_id,
+                spec.buf_ptr,
+                spec.val_expr,
+                spec.depth_expr
+            ])
+        )
+    }
+
+    expressionStatement(s.rt.context, expr)
+}
+
+function emitEncodeScalarExpr(
+    mut s: State,
+    syms: Symbols,
+    scalar: u32,
+    val_expr: u32
+): u32 {
+    if (scalar == scalar_bool) {
+        const lit = conditional(
+            s.rt.context,
+            {
+                condition: val_expr,
+                yes: textLit(s.rt.context, ExpressionsKind.String, "true"),
+                no: textLit(s.rt.context, ExpressionsKind.String, "false")
+            }
+        )
+
+        return tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                "putSlice",
+                [syms.alloc_id, lit]
+            )
+        )
+    }
+
+    if (scalar == scalar_u64) {
+        return tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                "writeU64",
+                [syms.alloc_id, val_expr]
+            )
+        )
+    }
+
+    const is_small_u = (
+        - scalar == scalar_u8
+        - or scalar == scalar_u16
+        - or scalar == scalar_u32
+    )
+
+    if (is_small_u) {
+        return tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                "writeU64",
+                [syms.alloc_id, asType(s.rt.context, syms.u64_prim, val_expr)]
+            )
+        )
+    }
+
+    if (scalar == scalar_i64) {
+        return tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                "writeI64",
+                [syms.alloc_id, val_expr]
+            )
+        )
+    }
+
+    if (scalar == scalar_i32) {
+        return tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                "writeI64",
+                [syms.alloc_id, asType(s.rt.context, syms.i64_prim, val_expr)]
+            )
+        )
+    }
+
+    if (scalar == scalar_f32) {
+        return tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                "writeF32",
+                [syms.alloc_id, val_expr]
+            )
+        )
+    }
+
+    if (scalar == scalar_f64) {
+        return tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                "writeF64",
+                [syms.alloc_id, val_expr]
+            )
+        )
+    }
+
+    if (scalar == scalar_string) {
+        return tryValue(
+            s.rt.context,
+            methodCall(
+                s.rt.context,
+                syms.buf_id,
+                "writeString",
+                [syms.alloc_id, val_expr]
+            )
+        )
+    }
+
+    return tryValue(
+        s.rt.context,
+        methodCall(
+            s.rt.context,
+            syms.buf_id,
+            "putSlice",
+            [syms.alloc_id, textLit(s.rt.context, ExpressionsKind.String, "null")]
+        )
+    )
+}

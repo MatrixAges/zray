@@ -1,10 +1,14 @@
 import { type_id_u64 } from "core/const"
 
 import {
+    first_json_intrinsic,
+    last_json_intrinsic,
+    Operation
+} from "@zx_modules/intrinsic"
+import {
     operation as interpret,
     read as readBinding
-} from "@/zx/analysis/analyzer/imports"
-import { Operation } from "@/zx/modules/intrinsic"
+} from "^analyzer/imports"
 
 import { Phase, Action } from "../model"
 
@@ -17,17 +21,34 @@ export type Output = Work
 export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
 
-    const binding = readBinding({
-        imports: in.imports,
-        index: frame.import_index
-    })
+    const binding = readBinding({ imports: in.imports, index: frame.import_index })
+
+    const raw_op = binding.intrinsic
+
+    const is_json_intrinsic = (
+        - raw_op.is_not_null
+        - and raw_op >= first_json_intrinsic
+        - and raw_op <= last_json_intrinsic
+    )
+
+    if (is_json_intrinsic) {
+        return {
+            ...in,
+            node: frame.arguments[frame.index],
+            expected: null,
+            phase: Phase.Evaluate,
+            frames.actions: in.frames.actions.push(Action.Imported).value
+        }
+    }
 
     const operation = interpret(binding.intrinsic)
 
     const expected: u32? = match {
         frame.index.is_zero => null,
-        operation == Operation.Clamp || operation == Operation.InRange =>
-            in.state.local.expressions.types[frame.values[0]],
+        (
+            - operation == Operation.Clamp
+            - or operation == Operation.InRange
+        ) => in.state.local.expressions.types[frame.values[0]],
         _ => type_id_u64
     }
 

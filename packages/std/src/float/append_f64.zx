@@ -55,11 +55,7 @@ export default function appendF64(in: Input): Output {
     const exp_biased = dec.exp_biased + 8
 
     if (second_block.is_zero) {
-        const printed = writeDigits({
-            out: out_signed,
-            s32: first_block,
-            exp_biased
-        })
+        const printed = writeDigits({ out: out_signed, s32: first_block, exp_biased })
 
         return appendExponent(printed)
     }
@@ -91,11 +87,7 @@ export default function appendF64(in: Input): Output {
     const first = emitFullFirstBlock(out_signed, first_block, exp_biased)
     const second_prod = ((second_block * 281474978) >> 16) + 1
 
-    const out = appendTailPairs({
-        out: first.out,
-        prod: second_prod,
-        start_step: 0
-    })
+    const out = appendTailPairs({ out: first.out, prod: second_prod, start_step: 0 })
 
     return appendExponent({ out, exp_biased: first.exp_biased })
 }
@@ -103,11 +95,7 @@ export default function appendF64(in: Input): Output {
 function appendFixedPairs(out: u8[], rem: u64, count: u64): u8[] {
     const digits = digits100.bytes
 
-    return loop({
-        out,
-        rem,
-        step: 0
-    }, {
+    return loop({ out, rem, step: 0 }, {
         while: s => s.step < count,
         next: s => {
             const prod = s.rem * 100
@@ -139,43 +127,46 @@ function appendFullHead(out: u8[], head: u64): u8[] {
     )
 }
 
-function emitFullFirstBlock(out: u8[], first_block: u64, exp_biased: u64):
-    FirstBlockResult {
-        if (first_block >= 1000000) {
-            const prod = (first_block * 281474978) >> 16
-            const head = prod >> 32
-            const with_head = appendFullHead(out, head)
-
-            return {
-                out: appendFixedPairs(with_head, prod & 4294967295, 3),
-                exp_biased: exp_biased + 6 + (head >= 10 ? 1 : 0)
-            }
-        }
-
-        if (first_block >= 10000) {
-            const prod = first_block * 429497
-            const head = prod >> 32
-            const with_head = appendFullHead(out, head)
-
-            return {
-                out: appendFixedPairs(with_head, prod & 4294967295, 2),
-                exp_biased: exp_biased + 4 + (head >= 10 ? 1 : 0)
-            }
-        }
-
-        if (first_block >= 100) {
-            const prod = first_block * 42949673
-            const head = prod >> 32
-            const with_head = appendFullHead(out, head)
-
-            return {
-                out: appendFixedPairs(with_head, prod & 4294967295, 1),
-                exp_biased: exp_biased + 2 + (head >= 10 ? 1 : 0)
-            }
-        }
+function emitFullFirstBlock(
+    out: u8[],
+    first_block: u64,
+    exp_biased: u64
+): FirstBlockResult {
+    if (first_block >= 1000000) {
+        const prod = (first_block * 281474978) >> 16
+        const head = prod >> 32
+        const with_head = appendFullHead(out, head)
 
         return {
-            out: appendFullHead(out, first_block),
-            exp_biased: exp_biased + (first_block >= 10 ? 1 : 0)
+            out: appendFixedPairs(with_head, prod & 4294967295, 3),
+            exp_biased: exp_biased + 6 + (head >= 10 ? 1 : 0)
         }
     }
+
+    if (first_block >= 10000) {
+        const prod = first_block * 429497
+        const head = prod >> 32
+        const with_head = appendFullHead(out, head)
+
+        return {
+            out: appendFixedPairs(with_head, prod & 4294967295, 2),
+            exp_biased: exp_biased + 4 + (head >= 10 ? 1 : 0)
+        }
+    }
+
+    if (first_block >= 100) {
+        const prod = first_block * 42949673
+        const head = prod >> 32
+        const with_head = appendFullHead(out, head)
+
+        return {
+            out: appendFixedPairs(with_head, prod & 4294967295, 1),
+            exp_biased: exp_biased + 2 + (head >= 10 ? 1 : 0)
+        }
+    }
+
+    return {
+        out: appendFullHead(out, first_block),
+        exp_biased: exp_biased + (first_block >= 10 ? 1 : 0)
+    }
+}

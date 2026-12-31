@@ -23,21 +23,17 @@ export default function (in: Input): Output {
                         types: in.syntax.types,
                         declarations: in.syntax.declarations,
                         members: in.syntax.members,
-                        member_types: in.syntax.member_types
+                        member_types: in.syntax.member_types,
+                        type_params: in.syntax.type_params
                     },
                     native: in.native.is_null ? null : in.native.types
                 },
                 base: in.type_base,
-                base_index: readyIndex([
-                    in.type_base,
-                    in.base_index
-                ]),
-                resolved: {
-                    names: [],
-                    ids: []
-                },
+                base_index: readyIndex([in.type_base, in.base_index]),
+                resolved: { names: [], ids: [] },
                 aliases: in.aliases,
                 visiting: [],
+                type_params: [],
                 native_interface: false
             },
             delta: {
@@ -50,21 +46,11 @@ export default function (in: Input): Output {
                 field_names: [],
                 names: []
             },
-            cache: {
-                names: [],
-                ids: []
-            },
+            cache: { names: [], ids: [] },
             initialize: true,
             named: false,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
-            reference: {
-                enumeration: false,
-                index: 0
-            }
+            name: { text: "", start: 0, end: 0 },
+            reference: { enumeration: false, index: 0 }
         },
         shared: in.shared,
         origins: in.nominal_base,

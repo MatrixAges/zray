@@ -1,0 +1,26 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { ExpressionsKind } from "../../printer/model"
+import type { Context } from "./model"
+
+export default function exprHeader(
+    mut ctx: Context,
+    kind: ExpressionsKind,
+    offset: u64
+): u32? {
+    const id = ctx.source.expression_base + ctx.expressions.tags.length
+
+    if (id >= max_u32) {
+        ctx.valid = false
+
+        return null
+    }
+
+    ctx.expressions.tags = ctx.expressions.tags.push(kind).value
+
+    ctx.expressions.offsets =
+        ctx.expressions.offsets.push(integers.narrow(offset)).value
+
+    return integers.narrow(id)
+}

@@ -1,4 +1,4 @@
-import { fail } from "@/zx/analysis/semantic/resolving"
+import { fail } from "@zx_analysis/semantic/resolving"
 
 import { initial as initialNames, walkValue as walkNames } from "../../native_names"
 import check from "./check"
@@ -6,8 +6,8 @@ import input from "./input"
 import node from "./node"
 import parameters from "./parameters"
 
-import type { State } from "@/zx/analysis/semantic/resolving"
-import type { Function, Parameter } from "@/zx/frontend/parser/native/model"
+import type { Function, Parameter } from "@frontend/parser/native/model"
+import type { State } from "@zx_analysis/semantic/resolving"
 import type { Signature, Signatures } from "./model"
 
 export type Input = {
@@ -33,15 +33,19 @@ export default function (in: Input): Output {
         signatures
     }, {
         while: current =>
-            current.index < current.functions.length &&
-            current.resolution.diagnostic.message.is_empty,
+            (
+                - current.index < current.functions.length
+                - and current.resolution.diagnostic.message.is_empty
+            ),
         next: current => {
             const declaration = current.functions[current.index]
-            const inputs = input(parameters({
-                state: current.resolution,
-                declaration,
-                parameters: current.parameters
-            }))
+            const inputs = input(
+                parameters({
+                    state: current.resolution,
+                    declaration,
+                    parameters: current.parameters
+                })
+            )
             const output = match {
                 inputs.diagnostic.message.is_empty => node({
                     state: inputs,
@@ -75,11 +79,7 @@ export default function (in: Input): Output {
                         code: "unsupported",
                         message:
                             "native arrays of objects, tuples or enums require a named element type exported by the native module",
-                        name: {
-                            text: "",
-                            start: 0,
-                            end: 0
-                        }
+                        name: { text: "", start: 0, end: 0 }
                     })
                 }
                 current.signatures = current.signatures.push({
@@ -93,8 +93,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        resolution: result.resolution,
-        signatures: result.signatures
-    }
+    return { resolution: result.resolution, signatures: result.signatures }
 }

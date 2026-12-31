@@ -1,0 +1,12 @@
+import { none_node } from "./model"
+import releaseNode from "./release_node"
+
+import type { HamtSetPool, SetSnap } from "./model"
+
+export default function releaseSnap<K>(mut pool: HamtSetPool<K>, snap: SetSnap): void {
+    if (snap.root == none_node) {
+        return
+    }
+
+    releaseNode(pool, snap.root)
+}

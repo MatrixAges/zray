@@ -1,0 +1,173 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    builtin,
+    dereference,
+    field,
+    identifier,
+    slice,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { slotClass } from "../alloc"
+import { scrubBytes } from "../debug/hooks"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+import type { FreeExprs } from "./exprs"
+
+export type Span = { start: u32, count: u32 }
+
+export default function smallFree(mut s: RuntimeState, env: Env, e: FreeExprs): Span {
+    const sym = env.symbols
+
+    const cls_id = identifier(s.context, "cls")
+    const slot_size_id = identifier(s.context, "slot_size")
+
+    const sc = slotClass(
+        s.context,
+        sym,
+        { len_id: e.mem_len, align_bytes_id: e.align_bytes_id, cls_id }
+    )
+
+    const slot_slice = slice(
+        s.context,
+        { target: e.mem_ptr, start: sym.zero, end: slot_size_id }
+    )
+
+    const self_free_heads = field(s.context, sym.self_id, "free_heads")
+    const head_slot = subscript(s.context, self_free_heads, cls_id)
+    const align_ptr = builtin(s.context, B.AlignCast, [e.mem_ptr])
+    const ptr_cast = builtin(s.context, B.PtrCast, [align_ptr])
+    const as_ptr = builtin(s.context, B.As, [sym.opt_u8_many_ptr_ptr, ptr_cast])
+    const slot_deref = dereference(s.context, as_ptr)
+
+    const mem_end = binary(
+        s.context,
+        O.Add,
+        e.mem_int,
+        e.mem_len
+    )
+
+    const arena_end = binary(
+        s.context,
+        O.Add,
+        e.base_id,
+        e.self_end
+    )
+
+    const len_le_end = binary(
+        s.context,
+        O.LessEqual,
+        e.mem_len,
+        e.self_end
+    )
+
+    const eq_end = binary(
+        s.context,
+        O.Equal,
+        mem_end,
+        arena_end
+    )
+
+    const is_last = binary(
+        s.context,
+        O.LogicalAnd,
+        len_le_end,
+        eq_end
+    )
+
+    const rewound_end = binary(
+        s.context,
+        O.Subtract,
+        e.self_end,
+        e.mem_len
+    )
+
+    const upd_start = stmtPos(s)
+
+    scrubBytes(
+        s.context,
+        env.debug.scrub,
+        e.mem_id,
+        "rtScrubSlice"
+    )
+
+    assignment(s.context, e.self_end, rewound_end)
+
+    const upd_count = stmtPos(s) - upd_start
+    const tip_start = stmtPos(s)
+
+    binding(s.context, { name: "chunk", value: e.unwrap_cur })
+
+    binding(
+        s.context,
+        { name: "header", type_expr: sym.usize_prim, value: e.header_expr }
+    )
+
+    binding(s.context, { name: "raw", type_expr: sym.u8_many_ptr, value: e.cast_raw })
+
+    binding(
+        s.context,
+        { name: "base_addr", type_expr: sym.usize_prim, value: e.base_expr }
+    )
+
+    branch(s.context, {
+        condition: is_last,
+        yes_start: upd_start,
+        yes_count: upd_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const tip_count = stmtPos(s) - tip_start
+    const nocache_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: e.cur_ne_null,
+        yes_start: tip_start,
+        yes_count: tip_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const nocache_count = stmtPos(s) - nocache_start
+    const cache_start = stmtPos(s)
+
+    binding(s.context, { name: "cls", type_expr: sym.usize_prim, value: sc.cls_expr })
+
+    binding(
+        s.context,
+        { name: "slot_size", type_expr: sym.usize_prim, value: sc.slot_size_expr }
+    )
+
+    scrubBytes(
+        s.context,
+        env.debug.scrub,
+        slot_slice,
+        "rtScrubSlice"
+    )
+
+    assignment(s.context, slot_deref, head_slot)
+    assignment(s.context, head_slot, e.mem_ptr)
+
+    const cache_count = stmtPos(s) - cache_start
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: env.debug.cache,
+        yes_start: cache_start,
+        yes_count: cache_count,
+        no_start: nocache_start,
+        no_count: nocache_count
+    })
+
+    return { start, count: stmtPos(s) - start }
+}

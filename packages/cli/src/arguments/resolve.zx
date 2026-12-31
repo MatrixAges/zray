@@ -9,10 +9,7 @@ import { buildCliSpec } from "./spec"
 import type { CliSpec, ParseSuccess } from "std:cli"
 import type { Output as OptionsOutput } from "./options"
 
-export type Request = {
-    args: string[],
-    maximum: u64
-}
+export type Request = { args: string[], maximum: u64 }
 
 export type Input = Request
 
@@ -22,37 +19,22 @@ export default function (in: Input): Output {
     const spec = buildCliSpec(0)
     const prepared = prepareArgv(in.args)
 
-    const parsed = parse({
-        spec,
-        argv: prepared
-    })
+    const parsed = parse({ spec, argv: prepared })
 
     return match parsed {
         ParseResult.Error(err) => ({
-            diagnostic: strings.concatAll([
-                formatError({
-                    error: err,
-                    spec
-                }),
-                "\n"
-            ])
+            diagnostic: strings.concatAll([formatError({ error: err, spec }), "\n"])
         }),
         ParseResult.Help(cid) => ({
             diagnostic: strings.concatAll([
-                formatHelp({
-                    spec,
-                    command_id: cid
-                }),
+                formatHelp({ spec, command_id: cid }),
                 "\n"
             ])
         }),
         ParseResult.Matched(ok) => matchedArgs(spec, in, ok),
         _ => ({
             diagnostic: strings.concatAll([
-                formatUsage({
-                    spec,
-                    command_id: 0
-                }),
+                formatUsage({ spec, command_id: 0 }),
                 "\n"
             ])
         })
@@ -87,10 +69,7 @@ function matchedArgs(spec: CliSpec, req: Input, ok: ParseSuccess): Output {
                 "error: duplicate option '",
                 dup,
                 "'\n",
-                formatUsage({
-                    spec,
-                    command_id: ok.command_id
-                }),
+                formatUsage({ spec, command_id: ok.command_id }),
                 "\n"
             ])
         }

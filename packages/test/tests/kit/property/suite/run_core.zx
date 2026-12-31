@@ -1,0 +1,14 @@
+import { fromSeed } from "../src/verify"
+import checkAll from "./check_all"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function runCore(in: Input): Output {
+    const compact = (in & 0x8000_0000).is_not_zero
+    const clean_seed = in & 0x7fff_ffff
+    const tape = fromSeed({ seed: clean_seed, length: 512 })
+
+    return checkAll(tape, compact)
+}

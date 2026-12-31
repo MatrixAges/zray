@@ -2,59 +2,56 @@
     <Type from="model" as="Flow" />
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.Emission} out={Flow.PublishedOperation} />
+    <Args in={Run.Emission} out={Flow.PublishedOperationOutput} />
 
     <Call fn="is_text" in={$in.bound.source_type} />
 
     <Call
         fn="emit_length"
-        in={{
-            writer: $in.bound.ast.writer,
-            items: $in.bound.items
-        }}
+        in={{ emit: $in.emit, items: $in.bound.items }}
     />
 
     <Call
         fn="row_layout"
-        in={$in.bound.pick("ast", "source_type", "represented")}
+        in={{
+            emit: $ctx.emit_length.emit,
+            ast: $in.bound.ast,
+            source_type: $in.bound.source_type,
+            represented: $in.bound.represented
+        }}
     />
 
-    <Call fn="model.readAstOrigin" in={$in.bound.ast.writer} />
+    <Call fn="model.emitOrigin" in={$ctx.row_layout.emit} />
 
     <Call
         module="../slice/build"
         in={{
             source: $in.bound.items,
             start: $in.arguments.first,
-            end: $in.arguments.second,
-            length: $ctx.emit_length,
+            end: $in.bound.arguments.is_single ? null : $in.arguments.second,
+            length: $ctx.emit_length.value,
             proven: $in.bound.proven,
             text: $ctx.is_text,
+            safe: { start: $in.bound.safe_start, end: $in.bound.safe_end },
             selected: $in.bound.represented,
-            layout: $ctx.row_layout,
-            bases: $ctx.readAstOrigin
+            layout: $ctx.row_layout.value,
+            bases: $ctx.emitOrigin
         }}
     />
 
     <Call
         fn="publish_ast"
-        in={{
-            frame: $in.bound.ast.lower,
-            writer: $in.bound.ast.writer,
-            output: $ctx.build
-        }}
+        in={{ emit: $ctx.row_layout.emit, output: $ctx.build }}
     />
 
     <Call
         fn="append_spans"
-        in={[
-            $in.arguments.spans,
-            [$ctx.publish_ast.span]
-        ]}
+        in={[$in.arguments.spans, [$ctx.publish_ast.span]]}
     />
 
     <Return
         value={{
+            emit: $ctx.publish_ast.emit,
             root: $ctx.publish_ast.root,
             spans: $ctx.append_spans
         }}

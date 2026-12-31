@@ -1,0 +1,13 @@
+import type { FrameEntry, FrameStack } from "../model"
+
+export type Input = FrameStack
+
+export type Output = FrameEntry?
+
+export default function (in: Input): Output {
+    if (in.entries.is_empty) {
+        return null
+    }
+
+    return in.entries[in.entries.length - 1]
+}

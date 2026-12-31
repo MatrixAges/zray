@@ -3,27 +3,16 @@ import encoding from "std:encoding"
 import appendEscaped from "./append_escaped"
 import findBackslashOrQuote from "./scan"
 
-export type Input = {
-    raw: u8[],
-    start: u64,
-    limit: u64
-}
+export type Input = { raw: u8[], start: u64, limit: u64 }
 
-export type Output = {
-    value: string,
-    next: u64
-}
+export type Output = { value: string, next: u64 }
 
 export default function decodeString(in: Input): Output {
     const raw = in.raw
     const limit = in.limit
     const start = in.start + 1
 
-    const first = findBackslashOrQuote({
-        raw,
-        start,
-        limit
-    })
+    const first = findBackslashOrQuote({ raw, start, limit })
 
     if (!first.found) {
         if (first.pos >= raw.length) {
@@ -40,7 +29,8 @@ export default function decodeString(in: Input): Output {
         }
     }
 
-    const out: u8[] = Array.withCapacity(limit - start + 32)
+    const safe_limit = limit < raw.length ? limit : raw.length
+    const out: u8[] = Array.withCapacity(safe_limit - start)
 
     const decoded = appendEscaped({
         raw,
@@ -50,8 +40,5 @@ export default function decodeString(in: Input): Output {
         out
     })
 
-    return {
-        value: encoding.trustValidatedUtf8Slice(decoded.out),
-        next: decoded.next
-    }
+    return { value: encoding.trustValidatedUtf8Slice(decoded.out), next: decoded.next }
 }

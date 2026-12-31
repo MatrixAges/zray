@@ -4,7 +4,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { summary, uniform } from "../../facts"
-import { referenceType } from "../../ir"
+import { containsOwnedRef, referenceType } from "../../ir"
 import { State } from "../../places"
 import borrow from "../borrowing/run_execute"
 import { WorkAction, pop, push, top } from "../work"
@@ -60,14 +60,14 @@ export default function (in: Input): Output {
                     forest: current.memory.forest,
                     fact: current.value
                 })
-                const borrowed =
-                    shares && (state == State.Borrowed || state == State.Loaned)
+                const borrowed = (
+                    - shares
+                    - and (state == State.Borrowed || state == State.Loaned)
+                )
 
                 current.values =
                     current.values.push(
-                        uniform(
-                            borrowed ? State.Borrowed : State.Owned
-                        )
+                        uniform(borrowed ? State.Borrowed : State.Owned)
                     ).value
                 current.work = push({
                     work: current.work,
@@ -87,13 +87,32 @@ export default function (in: Input): Output {
                         current.program.expressions.rhs[collection]
                 ) {
                     const lhs: u64 = current.program.expressions.lhs[collection]
+                    const op = decodeCollectionKind(
+                        current.program.expressions.extra[lhs]
+                    )
+                    const arg_expr: u64 = current.program.expressions
+                        .extra[lhs + 2 + frame.index]
+                    const inserts = match op {
+                        CollectionKind.Push => true,
+                        CollectionKind.Append => true,
+                        CollectionKind.Concat => true,
+                        CollectionKind.MapSet => true,
+                        CollectionKind.SetAdd => true,
+                        CollectionKind.Splice => frame.index == 2,
+                        _ => false
+                    }
+                    const has_owned = containsOwnedRef({
+                        types: current.program.types,
+                        id: current.program.expressions.types[arg_expr]
+                    })
+                    const move_arg = inserts && has_owned
 
                     current.work = push({
                         work: current.work,
                         frame: {
                             action: WorkAction.CollectionResult,
                             subject: frame.subject,
-                            moving: false,
+                            moving: move_arg,
                             index: frame.index
                         }
                     })
@@ -101,10 +120,8 @@ export default function (in: Input): Output {
                         work: current.work,
                         frame: {
                             action: WorkAction.Value,
-                            subject:
-                                current.program.expressions
-                                .extra[lhs + 2 + frame.index],
-                            moving: false,
+                            subject: arg_expr,
+                            moving: move_arg,
                             index: 0
                         }
                     })
@@ -112,10 +129,10 @@ export default function (in: Input): Output {
                     current.value = current.values[current.values.length - 1]
                     current.values = current.values.pop().value
 
-                    if (summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    }) == State.Borrowed) {
+                    if (
+                        summary({ forest: current.memory.forest, fact: current.value }) ==
+                            State.Borrowed
+                    ) {
                         const lhs: u64 =
                             current.program.expressions.lhs[collection]
 
@@ -169,22 +186,27 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
+                const value_state = summary({
+                    forest: current.memory.forest,
+                    fact: current.value
+                })
+                const val_borrowed = (
+                    - value_state == State.Borrowed
+                    - or value_state == State.Loaned
+                )
+
+                if (frame.moving && val_borrowed) {
+                    current.failed = true
+                }
+
                 const borrowed = match {
-                    referenced => summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    }) == State.Borrowed || summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    }) == State.Loaned,
+                    referenced => val_borrowed,
                     _ => false
                 }
 
                 if (borrowed) {
                     current.values[current.values.length - 1] =
-                        uniform(
-                            State.Borrowed
-                        )
+                        uniform(State.Borrowed)
                 }
 
                 current.work = push({
@@ -197,15 +219,9 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.CollectionFreeze) {
-                current = freeze({
-                    machine: current,
-                    frame
-                })
+                current = freeze({ machine: current, frame })
             } else if (frame.action == WorkAction.UpdateResult) {
-                current = updated({
-                    machine: current,
-                    frame
-                })
+                current = updated({ machine: current, frame })
             }
         }
     })

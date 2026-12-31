@@ -4,17 +4,9 @@ import type { Phase } from "./phase"
 
 export { Phase } from "./phase"
 
-export type Cursor = {
-    body: u64,
-    phase: Phase,
-    visit: u64
-}
+export type Cursor = { body: u64, phase: Phase, visit: u64 }
 
-export type Visits = {
-    settled: u32[],
-    demanded: u32[],
-    planned: u32[]
-}
+export type Visits = { settled: u32[], demanded: u32[], planned: u32[] }
 
 export type Scan = {
     active: bool[],
@@ -23,18 +15,11 @@ export type Scan = {
     cursor: Cursor
 }
 
-export type Input = Scan & Visits & {
-    agreed: bool
-}
+export type Input = Scan & Visits & { agreed: bool }
 
-export type Advance = Input & {
-    demand_count: u64
-}
+export type Advance = Input & { demand_count: u64 }
 
-export type Advanced = {
-    cursor: Cursor,
-    cleared?: u8[]
-}
+export type Advanced = { cursor: Cursor, cleared?: u8[] }
 
 export type PlanReads = {
     flags: ListColumn,
@@ -44,10 +29,7 @@ export type PlanReads = {
     slot_first: ReadColumn
 }
 
-export type Replacements = {
-    visits: u32[],
-    rows: u32[]
-}
+export type Replacements = { visits: u32[], rows: u32[] }
 
 export type Plans = Scan.Pick("planned", "changed") & {
     order: u32[],
@@ -56,17 +38,8 @@ export type Plans = Scan.Pick("planned", "changed") & {
     replacement_rows: u32[]
 }
 
-export type PlansReady = {
-    functions: Planned[],
-    entry: Planned
-}
+export type PlansReady = { functions: Planned[], entry: Planned }
 
-export type Attempt = {
-    position: Cursor,
-    batches: Replacements[]
-}
+export type Attempt = { position: Cursor, batches: Replacements[] }
 
-export type Collected = {
-    batches: Replacements[],
-    batch: Replacements
-}
+export type Collected = { batches: Replacements[], batch: Replacements }

@@ -18,11 +18,7 @@ import stepUnionValue from "./step_union_val"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -77,15 +73,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const st_step = {
-        ...vm.state,
-        steps: vm.state.steps + 1
-    }
+    const st_step = { ...vm.state, steps: vm.state.steps + 1 }
 
-    const vm1: Vm = {
-        ...vm,
-        state: st_step
-    }
+    const vm1: Vm = { ...vm, state: st_step }
 
     const is_lit = match kind {
         ExpressionKind.Boolean => true,
@@ -117,15 +107,9 @@ export default function (in: Input): Output {
 
         return {
             ...vm1,
-            state: {
-                ...st_step,
-                pool: u.pool
-            },
+            state: { ...st_step, pool: u.pool },
             stack: vm1.stack.pop().value,
-            evals: vm1.evals.push({
-                value: u.id,
-                safe: smt_true
-            }).value
+            evals: vm1.evals.push({ value: u.id, safe: smt_true }).value
         }
     }
 
@@ -138,15 +122,9 @@ export default function (in: Input): Output {
 
         return {
             ...vm1,
-            state: {
-                ...st_step,
-                pool: dv.pool
-            },
+            state: { ...st_step, pool: dv.pool },
             stack: vm1.stack.pop().value,
-            evals: vm1.evals.push({
-                value: dv.id,
-                safe: smt_true
-            }).value
+            evals: vm1.evals.push({ value: dv.id, safe: smt_true }).value
         }
     }
 
@@ -169,10 +147,7 @@ export default function (in: Input): Output {
         return {
             ...vm1,
             stack: vm1.stack.pop().value,
-            evals: vm1.evals.push({
-                value: bound,
-                safe: smt_true
-            }).value
+            evals: vm1.evals.push({ value: bound, safe: smt_true }).value
         }
     }
 
@@ -189,10 +164,7 @@ export default function (in: Input): Output {
         return {
             ...vm1,
             stack: vm1.stack
-                .with(top, {
-                    ...f,
-                    stage: 1
-                })
+                .with(top, { ...f, stage: 1 })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,
@@ -209,10 +181,7 @@ export default function (in: Input): Output {
         return {
             ...vm1,
             stack: vm1.stack
-                .with(top, {
-                    ...f,
-                    stage: 1
-                })
+                .with(top, { ...f, stage: 1 })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,
@@ -223,9 +192,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return stepExprStart({
-        vm: vm1,
-        top,
-        frame: f
-    })
+    return stepExprStart({ vm: vm1, top, frame: f })
 }

@@ -1,0 +1,133 @@
+export type Input = { pattern: u8[], text: u8[] }
+
+export type Span = { start: u64, end: u64 }
+
+export type Output = Span[]
+
+export type Program = {
+    body: u8[],
+    starts: u64,
+    accepts: u64,
+    anchored: bool,
+    final_only: bool
+}
+
+export default function (in: Input): Output {
+    const program = compileSubset(in.pattern)
+    const spans: Span[] = []
+
+    return loop({ pos: 0, spans }, {
+        while: s => s.pos < in.text.length,
+        next: s => {
+            const end = longestEnd(program, in.text, s.pos)
+
+            if (end > s.pos) {
+                s.spans = s.spans.push({ start: s.pos, end }).value
+                s.pos = end
+            } else {
+                s.pos += 1
+            }
+
+            if (program.anchored) {
+                s.pos = in.text.length
+            }
+        },
+        return: s => s.spans
+    })
+}
+
+function bit(pos: u64): u64 {
+    const one: u64 = 1
+
+    return one << pos
+}
+
+function compileSubset(pattern: u8[]): Program {
+    const anchored = pattern[0] == '^'
+    const final_only = pattern.last.or_zero == '$'
+    const start: u64 = anchored ? 1 : 0
+    const end = final_only ? pattern.length - 1 : pattern.length
+    const body = pattern.slice(start, end)
+
+    return loop({ i: 0, starts: bit(0), accepts: bit(body.length) }, {
+        while: s => s.i < body.length,
+        next: s => {
+            if (body[s.i] == '|') {
+                s.accepts = s.accepts | bit(s.i)
+                s.starts = s.starts | bit(s.i + 1)
+            }
+
+            s.i += 1
+        },
+        return: s => {
+            body,
+            starts: s.starts,
+            accepts: s.accepts,
+            anchored,
+            final_only
+        }
+    })
+}
+
+function consumes(body: u8[], pos: u64, byte: u8): bool {
+    if (body[pos] == '[') {
+        return byte >= body[pos + 1] && byte <= body[pos + 3]
+    }
+
+    if (body[pos] == '.') {
+        return byte != 10
+    }
+
+    return body[pos] == byte
+}
+
+function step(body: u8[], active: u64, byte: u8): u64 {
+    const out: u64 = 0
+
+    return loop({ i: 0, active, out }, {
+        while: s => s.i < body.length,
+        next: s => {
+            const pos = s.i
+            const width: u64 = body[pos] == '[' ? 5 : 1
+            const after = pos + width
+            const q: u8 = after < body.length ? body[after] : 0
+            const repeat = q == '+' || q == '*'
+            const skip = q == '?' || q == '*'
+
+            s.i = repeat || skip ? after + 1 : after
+
+            if ((s.active & bit(pos)).is_not_zero && body[pos] != '|') {
+                if (skip) {
+                    s.active = s.active | bit(s.i)
+                }
+
+                if (consumes(body, pos, byte)) {
+                    s.out = s.out | bit(s.i)
+
+                    if (repeat) {
+                        s.out = s.out | bit(pos)
+                    }
+                }
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function longestEnd(program: Program, text: u8[], start: u64): u64 {
+    return loop({ pos: start, active: program.starts, best: start }, {
+        while: s => s.pos < text.length && s.active.is_not_zero,
+        next: s => {
+            s.active = step(program.body, s.active, text[s.pos])
+            s.pos += 1
+
+            const accepted = (s.active & program.accepts).is_not_zero
+            const valid_end = !program.final_only || s.pos == text.length
+
+            if (accepted && valid_end) {
+                s.best = s.pos
+            }
+        },
+        return: s => s.best
+    })
+}

@@ -1,4 +1,4 @@
-import { binary, builtin, conditional, subscript } from "@/ast/context"
+import { binary, builtin, conditional, subscript } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
@@ -7,155 +7,136 @@ import {
 import choose from "./choose"
 import lanes from "./lanes"
 
-import type { Symbols as Input, Symbols as Output } from "./model"
+import type { State } from "../runtime_ast"
+import type { Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const { op, out, item } = in
+export default function (mut s: State, syms: Symbols): void {
+    if (!syms.needs.reduce) {
+        return
+    }
 
-    const first = subscript(
-        {
-            state: in.rows.context,
-            target: in.value,
-            index: in.rows.symbols.zero
-        }
+    const { op, out, item } = syms
+
+    const first = subscript(s.context, syms.value, syms.zero)
+    const native = builtin(s.context, Fn.Reduce, [op, syms.value])
+    const info = builtin(s.context, Fn.TypeInfo, [syms.item_type])
+
+    const plus = binary(
+        s.context,
+        Op.Add,
+        out,
+        item
     )
 
-    const native = builtin(
-        { state: first.state, name: Fn.Reduce, arguments: [op, in.value] }
+    const wrap = binary(
+        s.context,
+        Op.WrapAdd,
+        out,
+        item
     )
 
-    const info = builtin(
-        { state: native.state, name: Fn.TypeInfo, arguments: [in.item_type] }
+    const sum = choose(
+        s.context,
+        info,
+        "float",
+        plus,
+        wrap
     )
 
-    const plus = binary({
-        state: info.state,
-        operator: Op.Add,
-        left: out,
-        right: item
-    })
+    const both = binary(
+        s.context,
+        Op.LogicalAnd,
+        out,
+        item
+    )
 
-    const wrap = binary({
-        state: plus.state,
-        operator: Op.WrapAdd,
-        left: out,
-        right: item
-    })
+    const bit_and = binary(
+        s.context,
+        Op.BitAnd,
+        out,
+        item
+    )
 
-    const sum = choose({
-        state: wrap.state,
-        op: info.id,
-        name: "float",
-        yes: plus.id,
-        no: wrap.id
-    })
+    const intersection = choose(
+        s.context,
+        info,
+        "bool",
+        both,
+        bit_and
+    )
 
-    const both = binary({
-        state: sum.state,
-        operator: Op.LogicalAnd,
-        left: out,
-        right: item
-    })
+    const either = binary(
+        s.context,
+        Op.LogicalOr,
+        out,
+        item
+    )
 
-    const bit_and = binary({
-        state: both.state,
-        operator: Op.BitAnd,
-        left: out,
-        right: item
-    })
+    const bit_or = binary(
+        s.context,
+        Op.BitOr,
+        out,
+        item
+    )
 
-    const intersection = choose({
-        state: bit_and.state,
-        op: info.id,
-        name: "bool",
-        yes: both.id,
-        no: bit_and.id
-    })
+    const combined = choose(
+        s.context,
+        info,
+        "bool",
+        either,
+        bit_or
+    )
 
-    const either = binary({
-        state: intersection.state,
-        operator: Op.LogicalOr,
-        left: out,
-        right: item
-    })
+    const gt = binary(
+        s.context,
+        Op.Greater,
+        out,
+        item
+    )
 
-    const bit_or = binary({
-        state: either.state,
-        operator: Op.BitOr,
-        left: out,
-        right: item
-    })
+    const max = conditional(s.context, { condition: gt, yes: out, no: item })
+    const min = conditional(s.context, { condition: gt, yes: item, no: out })
 
-    const combined = choose({
-        state: bit_or.state,
-        op: info.id,
-        name: "bool",
-        yes: either.id,
-        no: bit_or.id
-    })
-
-    const gt = binary({
-        state: combined.state,
-        operator: Op.Greater,
-        left: out,
-        right: item
-    })
-
-    const max = conditional({
-        state: gt.state,
-        condition: gt.id,
-        yes: out,
-        no: item
-    })
-
-    const min = conditional({
-        state: max.state,
-        condition: gt.id,
-        yes: item,
-        no: out
-    })
-
-    const a = choose({
-        state: min.state,
+    const a = choose(
+        s.context,
         op,
-        name: "And",
-        yes: intersection.id,
-        no: sum.id
-    })
+        "And",
+        intersection,
+        sum
+    )
 
-    const b = choose({
-        state: a.state,
+    const b = choose(
+        s.context,
         op,
-        name: "Or",
-        yes: combined.id,
-        no: a.id
-    })
+        "Or",
+        combined,
+        a
+    )
 
-    const c = choose({
-        state: b.state,
+    const c = choose(
+        s.context,
         op,
-        name: "Min",
-        yes: min.id,
-        no: b.id
-    })
+        "Min",
+        min,
+        b
+    )
 
-    const scalar = choose({
-        state: c.state,
+    const scalar = choose(
+        s.context,
         op,
-        name: "Max",
-        yes: max.id,
-        no: c.id
-    })
+        "Max",
+        max,
+        c
+    )
 
-    return lanes({
-        source: { ...in, rows.context: scalar.state },
+    lanes(s, syms, {
         name: "reduce",
-        params: [in.op_param, in.value_param],
-        return_type: in.item_type,
-        count: in.value_len,
-        native: native.id,
-        scalar: scalar.id,
-        initial: first.id,
+        params: [syms.op_param, syms.value_param],
+        return_type: syms.item_type,
+        count: syms.value_len,
+        native,
+        scalar,
+        initial: first,
         reduce: true
     })
 }

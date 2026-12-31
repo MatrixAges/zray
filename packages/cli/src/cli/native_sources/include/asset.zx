@@ -27,8 +27,10 @@ export default function (in: Input): Output {
 
     const separator = file[size]
 
-    const separated =
-        separator == in.primary_separator || (windows && separator == ascii_slash)
+    const separated = (
+        - separator == in.primary_separator
+        - or (windows && separator == ascii_slash)
+    )
 
     return separated && bytes.startsWithText(file.bytes, 0, directory)
 }

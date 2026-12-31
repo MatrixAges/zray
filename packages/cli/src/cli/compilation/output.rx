@@ -17,17 +17,12 @@
 
         <If on={$ctx.text_diagnostic.is_null}>
             <Return
-                value={{
-                    status: IO.Status.Success
-                }}
+                value={{ status: IO.Status.Success }}
             />
 
             <Else>
                 <Return
-                    value={{
-                        status: IO.Status.Failed,
-                        diagnostic: $ctx.text_diagnostic
-                    }}
+                    value={{ status: IO.Status.Failed, diagnostic: $ctx.text_diagnostic }}
                 />
             </Else>
         </If>
@@ -45,18 +40,13 @@
         />
 
         <Return
-            value={{
-                status: IO.Status.Success
-            }}
+            value={{ status: IO.Status.Success }}
         />
     </If>
 
     <If on={$in.settings.output.is_null}>
         <Return
-            value={{
-                status: IO.Status.Success,
-                stdout: $in.source
-            }}
+            value={{ status: IO.Status.Success, stdout: $in.source }}
         />
 
         <Else>
@@ -73,8 +63,6 @@
     </If>
 
     <Return
-        value={{
-            status: IO.Status.Success
-        }}
+        value={{ status: IO.Status.Success }}
     />
 </Module>

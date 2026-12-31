@@ -47,15 +47,8 @@ export default function (in: Input): Output {
         return initial
     }
 
-    if (element({
-        expressions,
-        context: in.context,
-        subject: source
-    })) {
-        return {
-            ...initial,
-            operation: Operation.Element
-        }
+    if (element({ expressions, context: in.context, subject: source })) {
+        return { ...initial, operation: Operation.Element }
     }
 
     const tag = expressions.kinds[subject]
@@ -69,22 +62,18 @@ export default function (in: Input): Output {
         }
     )
 
-    if (
-        condition || broadcast({
-            expressions,
-            context: in.context,
-            subject: source
-        })
-    ) {
-        return {
-            ...initial,
-            operation: Operation.Literal
-        }
+    if (condition || broadcast({ expressions, context: in.context, subject: source })) {
+        return { ...initial, operation: Operation.Literal }
     }
 
-    const negate = in.signed &&
-        tag == ExpressionKind.Unary &&
-        decodeUnaryOperator(expressions.rhs[subject]) == UnaryOperator.Negate
+    const is_unary = tag == ExpressionKind.Unary
+    const is_neg = decodeUnaryOperator(expressions.rhs[subject]) == UnaryOperator.Negate
+
+    const negate = (
+        - in.signed
+        - and is_unary
+        - and is_neg
+    )
 
     if (negate) {
         return {

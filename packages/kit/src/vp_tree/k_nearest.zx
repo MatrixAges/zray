@@ -1,0 +1,121 @@
+import metricDist from "./metric_dist"
+import { none_node } from "./model"
+
+import type { VpHit, VpTree } from "./model"
+
+export default function kNearest<T>(tree: VpTree<T>, query: f64[], k: u64): VpHit<T>[] {
+    if (query.length != tree.dims) {
+        throw error.InvalidDimensions
+    }
+
+    if (k.is_zero || tree.root == none_node) {
+        return []
+    }
+
+    const dims_wide: u64 = tree.dims
+    const init_stack: u32[] = [tree.root]
+    const init_hits: { node: u32, orig: u32, dist: f64 }[] = []
+
+    const hits = loop({ stack: init_stack, hits: init_hits }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, n] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (n.is_not_null) {
+                const n_wide: u64 = n
+                const dist = metricDist({
+                    metric: tree.metric,
+                    a: query,
+                    a_off: 0,
+                    b: tree.coords,
+                    b_off: n_wide * dims_wide,
+                    dims: dims_wide
+                })
+                const orig = tree.orig_indices[n]
+
+                const entry = { node: n, orig, dist }
+                const can_insert = s.hits.length < k || isEarlier(entry, s.hits[k - 1])
+
+                if (can_insert) {
+                    const base = match s.hits.length < k {
+                        true => s.hits.push(entry).value,
+                        _ => s.hits.with(k - 1, entry)
+                    }
+
+                    s.hits = loop({ i: base.length - 1, arr: base }, {
+                        while: p => p.i.is_positive && earlierAt(p.arr, p.i),
+                        next: p => {
+                            const cur = p.arr[p.i]
+
+                            p.arr[p.i] = p.arr[p.i - 1]
+                            p.arr[p.i - 1] = cur
+                            p.i -= 1
+                        },
+                        return: p => p.arr
+                    })
+                }
+
+                const is_full = s.hits.length == k
+                const tau = is_full ? s.hits[k - 1].dist : 0.0
+                const mu = tree.mu[n]
+                const inside = tree.inside[n]
+                const outside = tree.outside[n]
+                const need_in = inside != none_node && (!is_full || dist - tau <= mu)
+                const need_out = outside != none_node && (!is_full || dist + tau >= mu)
+
+                if (dist < mu) {
+                    if (need_out) {
+                        s.stack = s.stack.push(outside).value
+                    }
+
+                    if (need_in) {
+                        s.stack = s.stack.push(inside).value
+                    }
+                } else {
+                    if (need_in) {
+                        s.stack = s.stack.push(inside).value
+                    }
+
+                    if (need_out) {
+                        s.stack = s.stack.push(outside).value
+                    }
+                }
+            }
+        },
+        return: s => s.hits
+    })
+
+    const init_out: VpHit<T>[] = Array.withCapacity(hits.length)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < hits.length,
+        next: s => {
+            const h = hits[s.i]
+
+            s.out = s.out.appendAssumeCapacity({
+                index: h.orig,
+                distance: h.dist,
+                value: tree.values[h.node]
+            })
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function earlierAt(arr: { node: u32, orig: u32, dist: f64 }[], i: u64): bool {
+    return isEarlier(arr[i], arr[i - 1])
+}
+
+function isEarlier(
+    left: { node: u32, orig: u32, dist: f64 },
+    right: { node: u32, orig: u32, dist: f64 }
+): bool {
+    if (left.dist < right.dist) {
+        return true
+    }
+
+    return left.dist == right.dist && left.orig < right.orig
+}

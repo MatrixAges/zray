@@ -18,10 +18,7 @@ export default function (in: Input): Output {
         frame.optional => addNode({
             state: in,
             kind: TypeKind.Optional,
-            name: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
             child: child,
             head: 0,
             count: 0
@@ -32,18 +29,9 @@ export default function (in: Input): Output {
     const count = frame.count + 1
 
     const field: Field = {
-        name: {
-            start: frame.field.start,
-            end: frame.field.end
-        },
-        align_keyword: {
-            start: frame.align_keyword.start,
-            end: frame.align_keyword.end
-        },
-        align_value: {
-            start: frame.align_value.start,
-            end: frame.align_value.end
-        },
+        name: { start: frame.field.start, end: frame.field.end },
+        align_keyword: { start: frame.align_keyword.start, end: frame.align_keyword.end },
+        align_value: { start: frame.align_value.start, end: frame.align_value.end },
         value: state.control.result
     }
 
@@ -58,24 +46,15 @@ export default function (in: Input): Output {
             extra_data: state.tree.extra_data
         },
         frames: state.frames,
-        control: {
-            ...state.control,
-            scratch
-        }
+        control: { ...state.control, scratch }
     }
 
     return replaceFrame({
         state: updated,
         frame: {
             ...frame,
-            align_keyword: {
-                start: 0,
-                end: 0
-            },
-            align_value: {
-                start: 0,
-                end: 0
-            },
+            align_keyword: { start: 0, end: 0 },
+            align_value: { start: 0, end: 0 },
             count
         }
     })

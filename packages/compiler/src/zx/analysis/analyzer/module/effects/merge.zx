@@ -1,7 +1,4 @@
-export type Input = {
-    left: string[],
-    right: string[]
-}
+export type Input = { left: string[], right: string[] }
 
 export type Output = string[]
 
@@ -14,10 +11,7 @@ export default function (in: Input): Output {
         return in.right
     }
 
-    return loop({
-        pos: 0,
-        items: copy(in.left)
-    }, {
+    return loop({ pos: 0, items: copy(in.left) }, {
         while: st => st.pos < in.right.length,
         next: st => {
             const item = in.right[st.pos]

@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="flow/model" as="Ops" />
+    <Type from="flow" as="Ops" />
 
     <Args
         in={{
@@ -15,15 +15,12 @@
     />
 
     <Call
-        fn="flow/truncate_bindings"
-        in={[
-            $in.flow.bindings,
-            $in.commit_bindings
-        ]}
+        fn="flow.truncateBindings"
+        in={[$in.flow.bindings, $in.commit_bindings]}
     />
 
     <Call
-        fn="bind/validate_name"
+        fn="bind.validateName"
         in={{
             name: $in.mod.calls[$in.flow.call_row].result_name,
             task: false,
@@ -31,36 +28,30 @@
         }}
     />
 
-    <If on={$ctx.validate_name.reject.is_not_null}>
+    <If on={$ctx.validateName.reject.is_not_null}>
         <Return
             value={{
-                collect: {
-                    ...$in.collect,
-                    reject: $ctx.validate_name.reject
-                },
-                flow: {
-                    ...$in.flow.omit("bindings"),
-                    bindings: $ctx.truncate_bindings
-                }
+                collect: { ...$in.collect, reject: $ctx.validateName.reject },
+                flow: { ...$in.flow.omit("bindings"), bindings: $ctx.truncateBindings }
             }}
         />
     </If>
 
     <Call
-        fn="bind/append_port"
+        fn="bind.appendPort"
         in={{
             ports: $in.collect.ports,
-            name: $ctx.validate_name.path,
+            name: $ctx.validateName.path,
             value: $in.output_node
         }}
     />
 
     <If on={$in.parallel}>
         <Call
-            fn="bind/push_parallel"
+            fn="bind.pushParallel"
             in={{
                 parallels: $in.flow.parallels,
-                name: $ctx.validate_name.path,
+                name: $ctx.validateName.path,
                 value: $in.output_node,
                 span: $in.mod.calls[$in.flow.call_row].result_span
             }}
@@ -73,17 +64,15 @@
                     shortcut: $in.collect.shortcut,
                     state: $in.collect.state,
                     spans: $in.collect.spans,
-                    ports: $ctx.append_port,
+                    ports: $ctx.appendPort,
                     case_truths: $in.collect.case_truths,
                     reject: $in.collect.reject
                 },
                 flow: {
                     ...$in.flow.omit("bindings", "parallels"),
-                    bindings: $ctx.truncate_bindings,
-                    parallels: $ctx.push_parallel,
-                    reply: {
-                        call_committed: {}
-                    }
+                    bindings: $ctx.truncateBindings,
+                    parallels: $ctx.pushParallel,
+                    reply: { call_committed: {} }
                 }
             }}
         />
@@ -94,14 +83,10 @@
         in={{
             state: $in.collect.state,
             collision_base: $in.collect.spans.binding_collisions.length,
-            active_names: $ctx.truncate_bindings.names,
-            active_values: $ctx.truncate_bindings.values,
-            in_names: [
-                $ctx.validate_name.path
-            ],
-            in_values: [
-                $in.output_node
-            ],
+            active_names: $ctx.truncateBindings.names,
+            active_values: $ctx.truncateBindings.values,
+            in_names: [$ctx.validateName.path],
+            in_values: [$in.output_node],
             in_spans: [
                 $in.mod.calls[$in.flow.call_row].result_span
             ],
@@ -110,7 +95,7 @@
     />
 
     <Call
-        fn="bind/resolve_reject"
+        fn="bind.resolveReject"
         in={[
             $in.collect.spans,
             $ctx.bind_result,
@@ -119,11 +104,11 @@
     />
 
     <Call
-        fn="bind/push_seq"
+        fn="bind.pushSeq"
         in={{
-            accepted: $ctx.resolve_reject.accepted,
-            bindings: $ctx.truncate_bindings,
-            name: $ctx.validate_name.path,
+            accepted: $ctx.resolveReject.accepted,
+            bindings: $ctx.truncateBindings,
+            name: $ctx.validateName.path,
             value: $in.output_node,
             span: $in.mod.calls[$in.flow.call_row].result_span
         }}
@@ -138,17 +123,15 @@
                     "ports",
                     "reject"
                 ),
-                state: $ctx.resolve_reject.state,
-                spans: $ctx.resolve_reject.spans,
-                ports: $ctx.append_port,
-                reject: $ctx.resolve_reject.reject
+                state: $ctx.resolveReject.state,
+                spans: $ctx.resolveReject.spans,
+                ports: $ctx.appendPort,
+                reject: $ctx.resolveReject.reject
             },
             flow: {
                 ...$in.flow.omit("bindings"),
-                bindings: $ctx.push_seq,
-                reply: {
-                    call_committed: {}
-                }
+                bindings: $ctx.pushSeq,
+                reply: { call_committed: {} }
             }
         }}
     />

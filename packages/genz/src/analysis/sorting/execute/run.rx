@@ -1,54 +1,45 @@
 <Module>
     <Type from="model" as="Sort" />
+    <Type from="../rows" as="AST" />
 
-    <Args in={Sort.Emission} out={Sort.Outcome} />
+    <Args in={Sort.EmitRequest} out={Sort.Outcome} />
 
     <Call
         module="../functions/publish"
-        in={{
-            writer: $in.source.writer,
-            child: $in.child,
-            errors: $in.source.errors
-        }}
+        in={{ emit: $in.emit, child: $in.child, errors: $in.source.errors }}
     />
 
     <Call
         fn="declaration_input"
         in={[
-            $in.source.writer,
+            $ctx.publish.emit,
             $in.source.auxiliary_base,
             $in.name,
             $in.comparator.declaration,
-            $ctx.publish
+            $ctx.publish.pick("ordering", "sort")
         ]}
     />
 
     <Call module="publish_slot" />
 
     <Call
-        fn="../../functions/publish_effects"
+        fn="../rows.emitPublish"
         in={{
-            allocation: true,
-            io: $in.comparator.io,
-            process: $in.comparator.process
-        }}
-    />
-
-    <Call
-        fn="../../functions/publish_effects.publishAstRows"
-        in={[
-            $in.source.writer,
-            {
-                effects: $ctx.publish_effects
+            state: $ctx.publish_slot,
+            publication: {
+                effects: {
+                    allocation: AST.AstAllocation.Required,
+                    io: $in.comparator.io,
+                    process: $in.comparator.process
+                }
             }
-        ]}
+        }}
     />
 
     <Return
         value={{
-            progress: {
-                emission: $in
-            },
+            emit: $ctx.emitPublish.state,
+            progress: { emission: $in.omit("emit") },
             child: $in.source.target
         }}
     />

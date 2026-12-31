@@ -30,10 +30,7 @@ export default function (in: Input): Output {
             stack: vm.stack.pop().value,
             evals: vm.evals.push({
                 value: arg_val,
-                safe: conjoin({
-                    left: f.safe_a,
-                    right: arg_safe
-                })
+                safe: conjoin({ left: f.safe_a, right: arg_safe })
             }).value
         }
     }
@@ -51,24 +48,14 @@ export default function (in: Input): Output {
             stack: vm.stack.pop().value,
             evals: vm.evals.push({
                 value: cached.value,
-                safe: conjoin({
-                    left: arg_safe,
-                    right: cached.safe
-                })
+                safe: conjoin({ left: arg_safe, right: cached.safe })
             }).value
         }
     }
 
-    const callee = activeOfFn({
-        program: vm.program,
-        target: f.target
-    })
+    const callee = activeOfFn({ program: vm.program, target: f.target })
 
-    const caller_waiting: Frame = {
-        ...f,
-        stage: 2,
-        safe_a: arg_safe
-    }
+    const caller_waiting: Frame = { ...f, stage: 2, safe_a: arg_safe }
 
     const empty_u32: u32[] = []
 
@@ -88,10 +75,7 @@ export default function (in: Input): Output {
             arg_val
         }
 
-        return {
-            ...vm,
-            stack: vm.stack.with(top, caller_waiting).push(mod_frame).value
-        }
+        return { ...vm, stack: vm.stack.with(top, caller_waiting).push(mod_frame).value }
     }
 
     const rb = callee.root_block
@@ -107,10 +91,7 @@ export default function (in: Input): Output {
     }
 
     const c_env = match {
-        b_count.is_not_zero => makeEnv({
-            count: callee.symbol_count,
-            arg: arg_val
-        }),
+        b_count.is_not_zero => makeEnv({ count: callee.symbol_count, arg: arg_val }),
         _ => empty_u32
     }
 
@@ -147,8 +128,6 @@ export default function (in: Input): Output {
     return {
         ...vm,
         stack:
-            vm.stack.with(top, caller_waiting).push(inline_frame).value.push(
-                blk
-            ).value
+            vm.stack.with(top, caller_waiting).push(inline_frame).value.push(blk).value
     }
 }

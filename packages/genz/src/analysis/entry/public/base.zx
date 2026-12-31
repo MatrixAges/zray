@@ -1,21 +1,11 @@
 import { execute_name, allocator_entry_name } from "./const"
 
-export type Input = {
-    tasks: bool
-}
+export type Input = { tasks: bool }
 
-export type Output = {
-    name: u8[],
-    forward: bool,
-    exported: bool
-}
+export type Output = { name: u8[], forward: bool, exported: bool }
 
 export default function (in: Input): Output {
     const name = in.tasks ? execute_name : allocator_entry_name
 
-    return {
-        name: name.bytes,
-        forward: !in.tasks,
-        exported: in.tasks
-    }
+    return { name: name.bytes, forward: !in.tasks, exported: in.tasks }
 }

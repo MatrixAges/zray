@@ -1,0 +1,67 @@
+import integers from "std:integer"
+
+import type {
+    CapScanState,
+    RefProviderDecl
+} from "./cap_rewrite_model"
+
+export default function stepRefProvider(
+    mut st: CapScanState,
+    item: u32,
+    req: { scope: u8, ref_decls: RefProviderDecl[] }
+): bool {
+    const decl = findRefDecl(req.ref_decls, item)
+
+    if (decl.is_null) {
+        return false
+    }
+
+    const depth = integers.narrow(st.scope_saves.length)
+
+    if (req.scope == 1) {
+        st.scope_saves = st.scope_saves.push(st.active.length).value
+        st.ref_scope_saves = st.ref_scope_saves.push(st.active_refs.length).value
+    }
+
+    st.binding_events = st.binding_events.push({
+        call_idx: item,
+        capability: decl.ref_identity,
+        provider_override: decl.provider_tag,
+        scope_depth: depth,
+        args_text: decl.args_text
+    }).value
+
+    st.pctx_providers = st.pctx_providers.push({
+        call_idx: item,
+        identity: decl.pctx_path,
+        value_type: decl.value_type
+    }).value
+
+    st.active_refs = st.active_refs.push({
+        ref_identity: decl.ref_identity,
+        ref_name: decl.ref_name,
+        pctx_path: decl.pctx_path,
+        value_type: decl.value_type,
+        call_idx: item,
+        sync: decl.sync,
+        parallel_depth: st.cur_parallel_depth
+    }).value
+
+    return true
+}
+
+function findRefDecl(decls: RefProviderDecl[], call_idx: u32): RefProviderDecl? {
+    const none_decl: RefProviderDecl? = null
+
+    return loop({ pos: 0, found: none_decl }, {
+        while: c => c.pos < decls.length && c.found.is_null,
+        next: c => {
+            if (decls[c.pos].call_idx == call_idx) {
+                c.found = decls[c.pos]
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}

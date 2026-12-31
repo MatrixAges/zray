@@ -2,9 +2,12 @@ import integers from "std:integer"
 
 import type { MergedAst } from "@/ast/builder"
 import type { Positioned } from "../../native_namespaces/emit/model"
-import type { Input as NativeNamespaceSource } from "../../native_namespaces/model"
+import type { Source as NativeNamespaceSource } from "../../native_namespaces/model"
+import type { GrowthInput } from "../../string_append"
 
 export type Input = {
+    growth_scan?: GrowthInput,
+    reachable_types?: bool[],
     native_namespaces: NativeNamespaceSource,
     types: u32[],
     layouts: u32[],
@@ -16,8 +19,12 @@ export type Input = {
 export type Output = Positioned
 
 export default function (in: Input): Output {
+    const scan = in.growth_scan
+
     return {
         ...in.native_namespaces,
+        called_functions: scan.is_null ? null : scan.reachable_functions,
+        reachable_types: in.reachable_types,
         types: in.types,
         layouts: in.layouts,
         expression_base:

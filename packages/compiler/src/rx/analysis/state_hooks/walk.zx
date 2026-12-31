@@ -1,3 +1,4 @@
+import extractCaptures from "./extract_effect_captures"
 import { WorkKind } from "./model"
 import pushBlock from "./push_block"
 import walkBlockStmt from "./walk_block_stmt"
@@ -5,7 +6,7 @@ import walkEffects from "./walk_effects"
 import walkExprNode from "./walk_expr_node"
 import walkShadows from "./walk_shadows"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { ContextCallSite } from "./context_model"
 import type {
     Analyzed,
@@ -20,11 +21,7 @@ import type {
     WriteCall
 } from "./model"
 
-export type Input = {
-    hooks: HooksInput,
-    program: Program,
-    extracted: Extracted
-}
+export type Input = { hooks: HooksInput, program: Program, extracted: Extracted }
 
 export type Output = Analyzed
 
@@ -52,24 +49,20 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }
 
-    const done = loop({
-        step: 0,
-        st: initial
-    }, {
+    const done = loop({ step: 0, st: initial }, {
         while: c => c.st.work.is_not_empty && c.st.diagnostic.is_null,
         next: c => {
-            c.st = stepWalk(c.st, {
-                hooks,
-                program,
-                extracted
-            })
+            c.st = stepWalk(c.st, { hooks, program, extracted })
             c.step += 1
         },
         return: c => c.st
     })
 
     const eff_walk = match {
-        done.diagnostic.is_null && extracted.effect_hooks.is_not_empty => walkEffects({
+        (
+            - done.diagnostic.is_null
+            - and extracted.effect_hooks.is_not_empty
+        ) => walkEffects({
             hooks,
             program,
             extracted,
@@ -85,6 +78,15 @@ export default function (in: Input): Output {
         _ => done.context_calls
     }
 
+    const eff_used_refs = match {
+        (
+            - done.diagnostic.is_null
+            - and extracted.effect_hooks.is_not_empty
+            - and extracted.ref_hooks.is_not_empty
+        ) => collectEffectUsedRefs(hooks.source, program, extracted),
+        _ => empty_u64
+    }
+
     return {
         ...extracted,
         used: done.used,
@@ -95,7 +97,7 @@ export default function (in: Input): Output {
         used_listeners: done.used_listeners,
         context_calls: final_ctx_calls,
         effect_used: eff_walk.used,
-        effect_used_refs: [],
+        effect_used_refs: eff_used_refs,
         effect_helpers: eff_walk.helpers,
         effect_write_calls: eff_walk.write_calls,
         effect_emit_calls: eff_walk.emit_calls,
@@ -108,43 +110,27 @@ export default function (in: Input): Output {
 
 function stepWalk(
     st: WalkState,
-    req: {
-        hooks: HooksInput,
-        program: Program,
-        extracted: Extracted
-    }
+    req: { hooks: HooksInput, program: Program, extracted: Extracted }
 ): WalkState {
     const [rest, item] = copy(st.work).pop()
 
     if (item.is_null) {
-        return {
-            ...st,
-            work: rest
-        }
+        return { ...st, work: rest }
     }
 
-    const next_st: WalkState = {
-        ...st,
-        work: rest
-    }
+    const next_st: WalkState = { ...st, work: rest }
 
     if (item.kind == WorkKind.EnterPrivate) {
-        return {
-            ...next_st,
-            in_private: true
-        }
+        return { ...next_st, in_private: true }
     }
 
     if (item.kind == WorkKind.PopShadows) {
-        return {
-            ...next_st,
-            shadows: copy(next_st.shadows.slice(0, item.mark))
-        }
+        return { ...next_st, shadows: copy(next_st.shadows.slice(0, item.mark)) }
     }
 
     if (
-        item.kind == WorkKind.PushPrivateParams ||
-            item.kind == WorkKind.PushStmtShadows
+        - item.kind == WorkKind.PushPrivateParams
+        - or item.kind == WorkKind.PushStmtShadows
     ) {
         return {
             ...next_st,
@@ -177,10 +163,7 @@ function stepWalk(
     })
 }
 
-function emptyEffectWalk(
-    used_contexts: u64[],
-    diagnostic: DiagnosticOut?
-): {
+function emptyEffectWalk(used_contexts: u64[], diagnostic: DiagnosticOut?): {
     used: UsedSlice[],
     used_contexts: u64[],
     helpers: HelperOut[],
@@ -214,10 +197,7 @@ function emptyEffectWalk(
 function keepLocalRefCalls(calls: ContextCallSite[]): ContextCallSite[] {
     const empty: ContextCallSite[] = []
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: cur => cur.pos < calls.length,
         next: cur => {
             cur.out = appendIfLocalRef(cur.out, calls[cur.pos])
@@ -241,10 +221,7 @@ function appendIfLocalRef(
 function walkInit(prog: Program): WorkItem[] {
     const empty_work: WorkItem[] = []
 
-    const with_privates = loop({
-        rem: prog.private_functions.length,
-        work: empty_work
-    }, {
+    const with_privates = loop({ rem: prog.private_functions.length, work: empty_work }, {
         while: cur => cur.rem.is_positive,
         next: cur => {
             const idx = cur.rem - 1
@@ -289,5 +266,77 @@ function walkInit(prog: Program): WorkItem[] {
         is_default_top: true,
         in_lambda: false,
         mark: 0
+    })
+}
+
+function collectEffectUsedRefs(
+    source: string,
+    program: Program,
+    extracted: Extracted
+): u64[] {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const ref_names = loop({ pos: 0, out: empty_s }, {
+        while: st => st.pos < extracted.ref_hooks.length,
+        next: st => {
+            const nm = extracted.ref_hooks[st.pos].value_name
+
+            if (nm.is_not_null && !st.out.includes(nm)) {
+                st.out = st.out.push(nm).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    if (ref_names.is_empty) {
+        return empty_u
+    }
+
+    const hit_names = loop({ pos: 0, out: empty_s }, {
+        while: st => st.pos < extracted.effect_hooks.length,
+        next: st => {
+            const caps = extractCaptures({
+                source,
+                program,
+                root_expr: extracted.effect_hooks[st.pos].body_expr,
+                outer_locals: ref_names
+            }).captures
+
+            st.out = loop({ k: 0, arr: st.out }, {
+                while: c => c.k < caps.length,
+                next: c => {
+                    if (!c.arr.includes(caps[c.k])) {
+                        c.arr = c.arr.push(caps[c.k]).value
+                    }
+
+                    c.k += 1
+                },
+                return: c => c.arr
+            })
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    return loop({ pos: 0, out: empty_u }, {
+        while: st => st.pos < extracted.ref_hooks.length,
+        next: st => {
+            const rh = extracted.ref_hooks[st.pos]
+            const nm = rh.value_name
+
+            if (nm.is_not_null && hit_names.includes(nm)) {
+                const imp_idx = extracted.used_refs[rh.used_ref_slot]
+
+                if (!st.out.includes(imp_idx)) {
+                    st.out = st.out.push(imp_idx).value
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
     })
 }

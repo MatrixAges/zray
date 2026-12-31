@@ -1,0 +1,38 @@
+import { none_slot } from "./model"
+
+import type { LinkedList } from "./model"
+
+export default function remove<T>(mut list: LinkedList<T>, slot: u32): T? {
+    const slot_idx: u64 = slot
+
+    if (slot_idx >= list.nodes.length || !list.nodes[slot_idx].active) {
+        return null
+    }
+
+    const prev = list.nodes[slot_idx].prev
+    const next = list.nodes[slot_idx].next
+    const out = list.values[slot_idx]
+
+    if (prev == none_slot) {
+        list.head = next
+    } else {
+        const prev_idx: u64 = prev
+
+        list.nodes[prev_idx].next = next
+    }
+
+    if (next == none_slot) {
+        list.tail = prev
+    } else {
+        const next_idx: u64 = next
+
+        list.nodes[next_idx].prev = prev
+    }
+
+    list.nodes[slot_idx] = { prev: none_slot, next: none_slot, active: false }
+    list.values[slot_idx] = null
+    list.free = list.free.push(slot).value
+    list.count -= 1
+
+    return out
+}

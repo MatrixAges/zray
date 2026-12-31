@@ -6,10 +6,11 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { reference } from "../expressions"
+import { CaptureMode } from "../run_captures"
 import link from "./link"
 import lookup from "./lookup"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 
 export type Input = {
@@ -19,10 +20,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    symbol: u32
-}
+export type Output = { state: Prepared, symbol: u32 }
 
 export default function (in: Input): Output {
     const found = lookup({
@@ -32,41 +30,57 @@ export default function (in: Input): Output {
     })
 
     if (found.is_not_null) {
+        return { state: in.state, symbol: found }
+    }
+
+    const mut_symbols = in.state.local.mut_symbols
+
+    if (in.source < mut_symbols.length && mut_symbols[in.source]) {
+        const mode = in.state.local.captures.frames.modes[in.frame]
+
+        if (mode == CaptureMode.LoopStep || mode == CaptureMode.LoopReadonly) {
+            return { state: in.state, symbol: in.source }
+        }
+
+        const name = in.state.local.symbols.names[in.source]
+
         return {
-            state: in.state,
-            symbol: found
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "ownership",
+                    message:
+                        `'mut' projection '${name}' cannot live across a 'yield' suspension or closure capture`,
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            symbol: in.source
         }
     }
 
     const value = reference({
         expressions: in.state.local.expressions,
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         facts: in.state.local.refinement.facts,
         type_id: in.state.local.symbols.types[in.source],
         symbol: in.source,
         span: in.span
     })
 
-    const state = {
-        ...in.state,
-        local.expressions: value.expressions
-    }
+    const state = { ...in.state, local.expressions: value.expressions }
 
     const type_id = state.local.expressions.types[value.value]
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: type_id
     })
 
-    const cursor = target.kind == Kind.TaggedUnion &&
-        strings.startsWith(target.label, cursor_state_prefix)
+    const cursor = (
+        - target.kind == Kind.TaggedUnion
+        - and strings.startsWith(target.label, cursor_state_prefix)
+    )
 
     const affine_capture = match target.kind {
         Kind.Task => true,
@@ -117,6 +131,7 @@ export default function (in: Input): Output {
         state: {
             ...state,
             local.symbols: bound.table,
+            local.mut_symbols: state.local.mut_symbols.push(false).value,
             local.captures: captures
         },
         symbol: bound.id

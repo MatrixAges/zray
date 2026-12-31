@@ -1,0 +1,45 @@
+import findPos from "./find_pos"
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedSet } from "./model"
+
+export default function lowerBound(set: OrderedSet, key: i64): i64? {
+    if (set.root == none_node) {
+        return null
+    }
+
+    const no_key: i64? = null
+
+    return loop({ cur: set.root, best: no_key, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = set.node_meta[s.cur]
+            const pos = findPos(
+                set.node_keys,
+                s.cur,
+                meta.len,
+                key
+            )
+            const cur_wide: u64 = s.cur
+
+            if (pos < meta.len) {
+                const cand = set.node_keys[cur_wide * key_stride + pos]
+
+                s.best = cand
+
+                if (cand == key) {
+                    s.done = true
+                }
+            }
+
+            if (!s.done) {
+                if (meta.is_leaf) {
+                    s.done = true
+                } else {
+                    s.cur = set.node_children[cur_wide * child_stride + pos]
+                }
+            }
+        },
+        return: s => s.best
+    })
+}

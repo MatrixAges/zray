@@ -1,0 +1,15 @@
+import type { FenwickTree } from "./model"
+
+export default function prefixSum(ft: FenwickTree, count: u64): i64 {
+    const start = count < ft.len ? count : ft.len
+    const init_acc: i64 = 0
+
+    return loop({ idx: start, acc: init_acc }, {
+        while: s => s.idx.is_positive,
+        next: s => {
+            s.acc += ft.tree[s.idx]
+            s.idx -= s.idx & (0 -% s.idx)
+        },
+        return: s => s.acc
+    })
+}

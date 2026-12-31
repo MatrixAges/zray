@@ -8,10 +8,7 @@
         <If on={$in.pending.kind == Operation.PendingKind.PushFrame}>
             <Call
                 module="step_batch"
-                in={[
-                    $in,
-                    $in.walk
-                ]}
+                in={[$in, $in.walk]}
             />
 
             <Return value={$ctx.step_batch} />
@@ -33,10 +30,7 @@
 
         <Call
             fn="apply_input"
-            in={[
-                $in,
-                $in.pending.batch
-            ]}
+            in={[$in, $in.pending.batch]}
         />
 
         <If on={$in.pending.kind == Operation.PendingKind.ApplyAction}>
@@ -70,10 +64,7 @@
 
     <Call
         module="step_batch"
-        in={[
-            $in,
-            $in.walk
-        ]}
+        in={[$in, $in.walk]}
     />
 
     <Return value={$ctx.step_batch} />

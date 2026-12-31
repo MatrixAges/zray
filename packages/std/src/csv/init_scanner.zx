@@ -1,0 +1,25 @@
+import type { CsvScanner } from "./model"
+
+export type Input = u8[]
+
+export type Output = CsvScanner
+
+export default function initScanner(in: Input): Output {
+    return {
+        pos: 0,
+        base: 0,
+        prev_inside_quote: 0,
+        pending_cr: 0,
+        struct_mask: 0,
+        row_end_mask: 0,
+        cr_mask: 0,
+        crlf_mask: 0,
+        quote_mask: 0,
+        carried_quotes: 0,
+        field_start: 0,
+        row_fields: 0,
+        rows: 0,
+        fields: 0,
+        done: in.is_empty
+    }
+}

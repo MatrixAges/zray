@@ -12,7 +12,7 @@ import type {
     Operation,
     Read,
     Request,
-    TrackedOutput as Output
+    TrackedOutput
 } from "./model"
 
 export type Frame = {
@@ -51,15 +51,14 @@ export type Input = {
     known: Knowledge[],
     reads: Read[],
     slot_deps: u64[],
+    frames: Frame[],
     request: Request,
     destination?: u64
 }
 
-export default function visit(in: Input): Output {
-    const environment = in.environment
-    const context = environment.context
-    const body = context.body
+export type Output = TrackedOutput & { frames: Frame[] }
 
+export default function visit(in: Input): Output {
     const { request, destination } = in
 
     const cached = destination.is_null ? Knowledge.Unknown : in.known[destination]
@@ -76,16 +75,19 @@ export default function visit(in: Input): Output {
             reads: in.reads,
             value: cached,
             slot_deps: in.slot_deps,
-            dep_mask
+            dep_mask,
+            frames: in.frames
         }
     }
 
-    const expressions = body.expressions
-    const results = expressions.extra
+    const kinds = in.environment.context.body.expressions.kinds
+    const lhs = in.environment.context.body.expressions.lhs
+    const rhs = in.environment.context.body.expressions.rhs
+    const results = in.environment.context.body.expressions.extra
 
     const slots = {
-        first: body.facts.usage.slot_first,
-        symbols: body.symbols
+        first: in.environment.context.body.facts.usage.slot_first,
+        symbols: in.environment.context.body.symbols
     }
 
     const zero_mask: u64 = 0
@@ -94,7 +96,7 @@ export default function visit(in: Input): Output {
         known: in.known,
         reads: in.reads,
         slot_deps: in.slot_deps,
-        frames: [],
+        frames: in.frames,
         request,
         destination,
         value: Knowledge.Unknown,
@@ -114,9 +116,10 @@ export default function visit(in: Input): Output {
 
                 if (hit != Knowledge.Unknown) {
                     const hit_mask: u64 = match {
-                        state.destination.is_not_null &&
-                            state.destination < state.slot_deps.length =>
-                            state.slot_deps[state.destination],
+                        (
+                            - state.destination.is_not_null
+                            - and state.destination < state.slot_deps.length
+                        ) => state.slot_deps[state.destination],
                         _ => zero_mask
                     }
 
@@ -125,20 +128,21 @@ export default function visit(in: Input): Output {
                     state.returning = true
                 } else {
                     const dependency = resolve({
-                        body,
-                        function_index: context.function_index,
+                        environment: in.environment,
                         request: state.request
                     })
 
                     const carried = carriedInfo({
-                        carried: environment.carried,
+                        carried: in.environment.carried,
                         carried_node: dependency.carried_node,
                         fallback: dependency.value,
                         slot: state.request.slot
                     })
 
                     const child = childTarget({
-                        expressions,
+                        lhs,
+                        rhs,
+                        extra: results,
                         iteration_owner: dependency.iteration_owner,
                         child_node: dependency.child_node
                     })
@@ -182,16 +186,13 @@ export default function visit(in: Input): Output {
                     } else {
                         const first = match {
                             dependency.read_table.is_not_null => read({
-                                context,
+                                environment: in.environment,
                                 reads: state.reads,
                                 table: dependency.read_table,
                                 function_index: dependency.read_function,
                                 slot: state.request.slot
                             }),
-                            _ => {
-                                reads: state.reads,
-                                value: carried.value
-                            }
+                            _ => { reads: state.reads, value: carried.value }
                         }
 
                         state.reads = first.reads
@@ -200,7 +201,7 @@ export default function visit(in: Input): Output {
 
                         if (leaf) {
                             const finished = complete({
-                                context,
+                                environment: in.environment,
                                 ...state.pick(
                                     "request",
                                     "destination",
@@ -208,11 +209,7 @@ export default function visit(in: Input): Output {
                                     "reads",
                                     "slot_deps"
                                 ),
-                                ...dependency.pick(
-                                    "operation",
-                                    "linear_root",
-                                    "empty"
-                                ),
+                                ...dependency.pick("operation", "linear_root", "empty"),
                                 value: first.value,
                                 dep_mask: carried.mask
                             })
@@ -239,7 +236,9 @@ export default function visit(in: Input): Output {
 
                 const start_right: u32? = match {
                     frame.phase.is_zero && frame.paired => rightNode({
-                        table: expressions,
+                        kinds,
+                        lhs,
+                        extra: results,
                         node: frame.request.node
                     }),
                     _ => null
@@ -253,10 +252,7 @@ export default function visit(in: Input): Output {
                         }),
                         _ => state.value
                     },
-                    _ => meet({
-                        left: frame.value,
-                        right: state.value
-                    })
+                    _ => meet({ left: frame.value, right: state.value })
                 }
 
                 const next_mask = integers.orBits(
@@ -266,10 +262,7 @@ export default function visit(in: Input): Output {
 
                 const ready_value = match {
                     start_right.is_null && frame.phase.is_zero && frame.paired =>
-                        meet({
-                            left: next_value,
-                            right: next_value
-                        }),
+                        meet({ left: next_value, right: next_value }),
                     _ => next_value
                 }
 
@@ -290,20 +283,12 @@ export default function visit(in: Input): Output {
                         cursor: is_right ? frame.cursor : frame.cursor + 1,
                         phase: is_right ? 1 : 2
                     }).value
-                    state.request = {
-                        node: next_node,
-                        slot,
-                        raw: false
-                    }
-                    state.destination = index({
-                        ...slots,
-                        node: next_node,
-                        slot
-                    })
+                    state.request = { node: next_node, slot, raw: false }
+                    state.destination = index({ ...slots, node: next_node, slot })
                     state.returning = false
                 } else {
                     const finished = complete({
-                        context,
+                        environment: in.environment,
                         ...frame.pick(
                             "request",
                             "destination",
@@ -329,7 +314,8 @@ export default function visit(in: Input): Output {
             "reads",
             "value",
             "slot_deps",
-            "dep_mask"
+            "dep_mask",
+            "frames"
         )
     })
 }

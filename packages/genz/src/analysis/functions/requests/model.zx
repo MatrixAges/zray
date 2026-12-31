@@ -4,24 +4,6 @@ export enum Variant {
     Thread
 }
 
-export type State = {
-    ids: u32[],
-    forms: Form[],
-    seen: u8[],
-    next: u64
-}
-
-export type Request = {
-    id: u32,
-    variant: Variant
-}
-
-export type Push = {
-    state: State,
-    id: u32,
-    variant: Variant
-}
-
 export enum Form {
     Done,
     Native,
@@ -33,12 +15,17 @@ export enum Form {
     Thread
 }
 
-export type Take = State.Pick("ids", "forms", "next") & {
-    externals: u32?[]
-}
-
-export type Taken = {
-    id: u32,
-    form: Form,
+export type State = {
+    ids: u32[],
+    forms: Form[],
+    seen: u8[],
     next: u64
 }
+
+export type Request = { id: u32, variant: Variant }
+
+export type Push = { state: State, id: u32, variant: Variant }
+
+export type Take = State.Pick("ids", "forms", "next") & { externals: u32?[] }
+
+export type Taken = { id: u32, form: Form, next: u64 }

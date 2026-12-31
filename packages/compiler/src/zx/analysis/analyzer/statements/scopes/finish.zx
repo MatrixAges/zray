@@ -1,24 +1,17 @@
-import { ValueKind } from "core/expression_table/append/model"
-import scope from "core/expression_table/append/scope"
-import reference from "core/expression_table/append/value"
+import prefix expr_append from "core/expression_table/append"
 
-import { restore } from "@/zx/ir/canonical/refinement/facts"
+import { ValueKind } from "@expr_append/model"
+import scope from "@expr_append/scope"
+import reference from "@expr_append/value"
+import { restore } from "@zx_ir/canonical/refinement/facts"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Local } from "../../local"
 import type { Scopes } from "./model"
 
-export type Input = {
-    scopes: Scopes,
-    local: Local,
-    span: Span
-}
+export type Input = { scopes: Scopes, local: Local, span: Span }
 
-export type Output = {
-    scopes: Scopes,
-    local: Local,
-    value: u32
-}
+export type Output = { scopes: Scopes, local: Local, value: u32 }
 
 export default function (in: Input): Output {
     const frame = in.scopes.frames[in.scopes.frames.length - 1]
@@ -34,10 +27,7 @@ export default function (in: Input): Output {
     }
 
     const value = match {
-        frame.result.is_not_null => {
-            table: in.local.expressions,
-            id: frame.result
-        },
+        frame.result.is_not_null => { table: in.local.expressions, id: frame.result },
         _ => reference({
             table: in.local.expressions,
             metadata,
@@ -58,10 +48,7 @@ export default function (in: Input): Output {
         borrows: in.scopes.bindings.borrows.slice(first, first + count)
     })
 
-    const facts = restore({
-        facts: in.local.refinement.facts,
-        mark: frame.facts_mark
-    })
+    const facts = restore({ facts: in.local.refinement.facts, mark: frame.facts_mark })
 
     return {
         scopes: {

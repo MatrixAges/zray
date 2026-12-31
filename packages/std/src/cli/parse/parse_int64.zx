@@ -21,11 +21,7 @@ export default function (in: Input): Output {
     const pos_rem: i64 = 7
     const zero_i64: i64 = 0
 
-    const state = loop({
-        index: start,
-        acc: zero_i64,
-        valid: true
-    }, {
+    const state = loop({ index: start, acc: zero_i64, valid: true }, {
         while: s => s.valid && s.index < raw.length,
         next: s => {
             const ch = raw[s.index]
@@ -35,8 +31,10 @@ export default function (in: Input): Output {
             } else {
                 const digit = byteToDigit(ch)
                 const limit = negative ? min_rem : pos_rem
-                const overflow =
-                    s.acc < min_div10 || (s.acc == min_div10 && digit > limit)
+                const overflow = (
+                    - s.acc < min_div10
+                    - or (s.acc == min_div10 && digit > limit)
+                )
 
                 if (overflow) {
                     s.valid = false

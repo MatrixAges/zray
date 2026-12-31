@@ -1,0 +1,317 @@
+import { StateValueMode } from "ast_rows"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_scalar, scalar_void } from "core/type_table/const"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { finishSpans, publishOperand } from "@/analysis/aggregate/execute"
+import bindAddress from "@/analysis/invocation/execution/bind_address"
+import { isParamMut } from "@/analysis/lower_state"
+import { convertStateValue } from "@state_analysis/conversion"
+
+import { PendingState } from "../model"
+import invoke from "./invoke"
+import operands from "./operands"
+import place from "./place"
+import project from "./project"
+import write from "./write"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { EmitState } from "@lower_state/emit"
+import type { Dispatch as Output, Evaluation as Input, Mutation } from "../model"
+
+export default function (in: Input): Output {
+    const resume = in.resume
+    const pending = resume.is_not_null ? resume.pending : null
+
+    const saved: Mutation? = match {
+        pending.is_not_null => match pending {
+            PendingState.Mutation(m) => m,
+            _ => null
+        },
+        _ => null
+    }
+
+    const plan: Mutation = match {
+        saved.is_not_null && resume.is_not_null => {
+            ...saved,
+            values: copy(saved.values).push(resume.receipt.expression.or_zero).value
+        },
+        _ => operands(in)
+    }
+
+    if (plan.values.length < plan.operands.length) {
+        const idx = plan.values.length
+        const id = plan.operands[idx]
+
+        const allow_pointer = (
+            - idx < plan.operand_allow_ptr.length
+            - and plan.operand_allow_ptr[idx]
+        )
+
+        return {
+            emit: in.emit,
+            uses_context: false,
+            uses_io: false,
+            pending: PendingState.Mutation(plan),
+            work: { expression: { id, layout: false, allow_pointer } }
+        }
+    }
+
+    const table = in.core_expressions
+    const kind = table.kinds[in.id]
+    const base: u64 = table.lhs[in.id]
+    const empty: u32[] = []
+    const empty_spans: u64[] = []
+
+    const ready = loop({
+        emit: in.emit,
+        args: empty,
+        shadows: empty,
+        const_spans: empty_spans,
+        indirect: false,
+        i: 0,
+        offset: 0
+    }, {
+        while: s => s.i < plan.args.length,
+        next: s => {
+            if (isParamMut([plan.mask, s.i])) {
+                const addr = place({
+                    emit: s.emit,
+                    table,
+                    proven_bounds: in.projection.proven_bounds,
+                    unboxed: in.projection.unboxed,
+                    id: plan.args[s.i],
+                    values: plan.values,
+                    offset: s.offset,
+                    pointer: kind != ExpressionKind.MutWrite
+                })
+
+                s.emit = addr.emit
+                s.args = s.args.push(addr.value).value
+                s.offset = addr.offset
+                s.indirect = addr.indirect
+
+                if (addr.shadow.is_not_null) {
+                    s.shadows = s.shadows.push(addr.shadow).value
+                }
+            } else {
+                const is_cb = s.i < plan.const_borrow.length && plan.const_borrow[s.i]
+                const is_ap = s.i < plan.already_ptr.length && plan.already_ptr[s.i]
+                const need_addr = is_cb && !is_ap
+
+                if (need_addr) {
+                    const bound = bindAddress({
+                        emit: s.emit,
+                        value: plan.values[s.offset]
+                    })
+
+                    s.emit = bound.emit
+                    s.args = s.args.push(bound.conversion.root).value
+
+                    if (bound.conversion.last.is_not_zero) {
+                        s.const_spans = s.const_spans.push(bound.conversion.last).value
+                    }
+                } else {
+                    s.args = s.args.push(plan.values[s.offset]).value
+                }
+
+                s.offset += 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    const result: { emit: EmitState, value: u32 } = match {
+        kind == ExpressionKind.Call => invoke({
+            emit: ready.emit,
+            function_id: table.extra[base],
+            call: in.call,
+            by_value: in.projection.value_functions[table.extra[base]],
+            args: ready.args,
+            shadows: ready.shadows
+        }),
+        kind == ExpressionKind.MutWrite => lowerMutWrite(
+            ready.emit,
+            ready.args[0],
+            ready.indirect,
+            ready.shadows.first,
+            {
+                convert: writeTargetLayout(
+                    table,
+                    in.types,
+                    in.id,
+                    ready.emit.cache.selected,
+                    ready.emit.cache.state_elements
+                ),
+                type_id: table.types[table.rhs[in.id]],
+                value: plan.values[ready.offset]
+            }
+        ),
+        (
+            - kind == ExpressionKind.MutProject
+            - and table.rhs[in.id].is_not_zero
+        ) => project({
+            emit: ready.emit,
+            pointer: ready.args[0],
+            key: plan.values[ready.offset],
+            key_type: table.types[table.extra[base + 1]],
+            value: plan.values[ready.offset + 1],
+            value_type: table.types[in.id]
+        }),
+        _ => ({
+            emit: ready.emit,
+            value: ready.args[0]
+        })
+    }
+
+    const finish_const = (
+        - kind == ExpressionKind.Call
+        - and ready.const_spans.is_not_empty
+    )
+
+    const final_result: { emit: EmitState, value: u32 } = match {
+        finish_const => finishSpans({
+            emit: result.emit,
+            value: result.value,
+            spans: ready.const_spans
+        }),
+        _ => result
+    }
+
+    const cache = final_result.emit.lower.cache
+    const changed = kind == ExpressionKind.Call || kind == ExpressionKind.MutWrite
+    const symbols = final_result.emit.lower.symbols
+    const type_id = table.types[in.id]
+
+    const is_void = (
+        - in.types.kinds[type_id] == kind_scalar
+        - and in.types.first[type_id] == scalar_void
+    )
+
+    return {
+        emit: {
+            ...final_result.emit,
+            lower.symbols.projected: match {
+                kind == ExpressionKind.MutProject => {
+                    value: final_result.value,
+                    symbol: symbols.project_symbols[in.id],
+                    type_id
+                },
+                _ => null
+            },
+            lower.symbols.void_mutation: changed && is_void ? final_result.value : null,
+            lower.cache: match {
+                changed => { ...cache, count: 0, current_gen: cache.current_gen + 1 },
+                _ => cache
+            }
+        },
+        uses_context: false,
+        uses_io: final_result.emit.lower.flags.uses_io,
+        expression: final_result.value
+    }
+}
+
+function lowerMutWrite(
+    emit: EmitState,
+    target: u32,
+    indirect: bool,
+    shadow: u32?,
+    rhs: { convert: bool, type_id: u32, value: u32 }
+): { emit: EmitState, value: u32 } {
+    if (!rhs.convert) {
+        return write({
+            emit,
+            target,
+            indirect,
+            shadow,
+            type_id: rhs.type_id,
+            value: rhs.value
+        })
+    }
+
+    const converted = convertWriteRhs(emit, rhs.type_id, rhs.value)
+
+    return write({
+        emit: converted.emit,
+        target,
+        indirect,
+        shadow,
+        type_id: rhs.type_id,
+        value: converted.value
+    })
+}
+
+function convertWriteRhs(
+    emit: EmitState,
+    type_id: u32,
+    value: u32
+): { emit: EmitState, value: u32 } {
+    const bound = publishOperand({ emit, value })
+
+    const res = convertStateValue({
+        state: bound.emit,
+        type_id,
+        value: bound.root,
+        mode: StateValueMode.Layout,
+        bind: false,
+        ownership: null
+    })
+
+    const conv = res.conversion
+    const spans0: u64[] = Array.withCapacity(conv.parts.length + 2)
+    const spans1 = spans0.appendAssumeCapacity(bound.span)
+    const spans2 = spans1.appendSliceAssumeCapacity(conv.parts)
+
+    const spans3 = match {
+        conv.last.is_not_zero => spans2.appendAssumeCapacity(conv.last),
+        _ => spans2
+    }
+
+    return finishSpans({ emit: res.state, value: conv.root, spans: spans3 })
+}
+
+function writeTargetLayout(
+    table: Expressions,
+    types: Table,
+    id: u32,
+    selected: bool[],
+    state_elements: bool[]
+): bool {
+    const place = table.lhs[id]
+    const pk = table.kinds[place]
+
+    if (pk == ExpressionKind.Field || pk == ExpressionKind.TupleField) {
+        const owner = table.lhs[place]
+        const owner_type: u64 = table.types[owner]
+        const field_type: u64 = table.types[place]
+        const fk = typeKind(types.kinds[field_type])
+        const field_agg = fk == Kind.Object || fk == Kind.Tuple
+        const owner_view = owner_type < selected.length && !selected[owner_type]
+
+        const field_view = (
+            - field_agg
+            - and field_type < selected.length
+            - and !selected[field_type]
+        )
+
+        return owner_view || field_view
+    }
+
+    if (pk == ExpressionKind.Index) {
+        const owner = table.lhs[place]
+        const owner_type: u64 = table.types[owner]
+        const is_list = typeKind(types.kinds[owner_type]) == Kind.List
+
+        const elem_view = (
+            - owner_type < state_elements.length
+            - and !state_elements[owner_type]
+        )
+
+        return is_list && elem_view
+    }
+
+    return false
+}

@@ -1,0 +1,112 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import layers from "../../topology/layers"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Schedule as Output } from "./model"
+
+export type Input = { externals: u32?[], expressions: Expressions[], held: bool[][] }
+
+export default function (in: Input): Output {
+    const count = in.externals.length
+    const empty_active: bool[] = Array.withCapacity(count)
+
+    const active = loop({ i: 0, active: empty_active }, {
+        while: s => s.i < count,
+        next: s => {
+            const flag = in.externals[s.i].is_null && in.held[s.i].is_not_empty
+
+            s.active = s.active.appendAssumeCapacity(flag)
+            s.i += 1
+        },
+        return: s => s.active
+    })
+
+    const callees = collectCallees(in.expressions, active)
+    const res = layers({ active, callees })
+    const empty_order: u32[] = Array.withCapacity(res.bottom_up_order.length)
+
+    const order = loop({ i: 0, order: empty_order }, {
+        while: s => s.i < res.bottom_up_order.length,
+        next: s => {
+            s.order = s.order.appendAssumeCapacity(
+                integers.narrow(
+                    res.bottom_up_order[s.i]
+                )
+            )
+            s.i += 1
+        },
+        return: s => s.order
+    })
+
+    const empty_ends: u64[] = Array.withCapacity(res.bottom_up_ends.length)
+
+    const ends = loop({ i: 0, prev: 0, ends: empty_ends }, {
+        while: s => s.i < res.bottom_up_ends.length,
+        next: s => {
+            const end = res.bottom_up_ends[s.i]
+
+            if (end != s.prev) {
+                s.ends = s.ends.appendAssumeCapacity(end)
+                s.prev = end
+            }
+
+            s.i += 1
+        },
+        return: s => s.ends
+    })
+
+    return { order, ends, in_scc: res.in_scc }
+}
+
+function collectCallees(expressions: Expressions[], active: bool[]): u32[][] {
+    const count = active.length
+    const empty_callees: u32[][] = Array.withCapacity(count)
+    const initial_seen: u32[] = Array.filled(count, 0)
+
+    return loop({ i: 0, callees: empty_callees, seen: initial_seen }, {
+        while: s => s.i < count,
+        next: s => {
+            if (!active[s.i]) {
+                const empty_row: u32[] = []
+
+                s.callees = s.callees.appendAssumeCapacity(empty_row)
+                s.i += 1
+            } else {
+                const expr = expressions[s.i]
+                const epoch: u32 = integers.narrow(s.i + 1)
+                const empty_row: u32[] = []
+
+                const row_state = loop({ j: 0, row: empty_row, seen: s.seen }, {
+                    while: r => r.j < expr.kinds.length,
+                    next: r => {
+                        if (expr.kinds[r.j] == ExpressionKind.Call) {
+                            const first: u64 = expr.lhs[r.j]
+
+                            if (first < expr.extra.length) {
+                                const callee_u32 = expr.extra[first]
+                                const callee: u64 = callee_u32
+
+                                if (callee < count && active[callee]) {
+                                    if (r.seen[callee] != epoch) {
+                                        r.seen[callee] = epoch
+                                        r.row = r.row.push(callee_u32).value
+                                    }
+                                }
+                            }
+                        }
+
+                        r.j += 1
+                    },
+                    return: r => ({ row: r.row, seen: r.seen })
+                })
+
+                s.seen = row_state.seen
+                s.callees = s.callees.appendAssumeCapacity(row_state.row)
+                s.i += 1
+            }
+        },
+        return: s => s.callees
+    })
+}

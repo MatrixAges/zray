@@ -1,0 +1,38 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, builtin, comptime, result, text } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import { asType, callId } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
+
+export default function keyEnum(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    key_id: u32
+): HashCase {
+    const ti_k = builtin(s.context, B.TypeInfo, [symbols.k])
+    const enum_lit = text(s.context, K.EnumLiteral, "enum")
+
+    const eq_enum = binary(
+        s.context,
+        O.Equal,
+        ti_k,
+        enum_lit
+    )
+
+    const is_enum = comptime(s.context, eq_enum)
+    const enum_int = builtin(s.context, B.IntFromEnum, [key_id])
+    const enum_u64 = asType(s.context, symbols.u64_prim, enum_int)
+    const mixed = callId(s.context, "swarMix", [enum_u64])
+
+    const yes_start = stmtPos(s)
+
+    result(s.context, mixed)
+
+    return { cond: is_enum, yes_start, yes_count: stmtPos(s) - yes_start }
+}

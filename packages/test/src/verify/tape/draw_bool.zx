@@ -1,0 +1,13 @@
+import drawU8 from "./draw_u8"
+
+import type { Tape, BoolDraw } from "./model"
+
+export type Input = Tape
+
+export type Output = BoolDraw
+
+export default function drawBool(in: Input): Output {
+    const draw = drawU8(in)
+
+    return { value: draw.value.is_odd, next: draw.next }
+}

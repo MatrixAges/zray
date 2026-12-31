@@ -1,0 +1,26 @@
+import encoding from "std:encoding"
+
+export type Input = string[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ i: 0, total: 0 }, {
+        while: s => s.i < in.length,
+        next: s => {
+            s.total += decodedLength(in[s.i])
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}
+
+function decodedLength(text: string): u64 {
+    const [err, decoded] = try encoding.decodeHex(text)
+
+    if (err.is_not_null) {
+        return 0
+    }
+
+    return decoded.length
+}

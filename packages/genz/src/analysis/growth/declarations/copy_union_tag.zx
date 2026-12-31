@@ -1,98 +1,47 @@
-import bytes from "std:bytes"
-
-import {
-    binary,
-    builtin,
-    call,
-    standard_name,
-    dereference,
-    importPath as imported
-} from "@/ast/context"
+import { binary, builtin, call, dereference } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
 } from "@/printer/model"
+import { stdPath } from "@runtime_ast/mut"
 
-import type { State } from "./model"
+import type { Context } from "@/ast/emit"
 
-export type Input = {
-    state: State,
-    src: u32,
-    fname: u32
-}
+export type Input = { src: u32, fname: u32 }
 
-export type Output = {
-    state: State,
-    src_deref: u32,
-    tag_match: u32
-}
+export type Output = { src_deref: u32, tag_match: u32 }
 
-export default function (in: Input): Output {
-    const src_deref = dereference({
-        state: in.state.context,
-        value: in.src
-    })
+export default function copyUnionTag(mut ctx: Context, spec: Input): Output {
+    const src_deref = dereference(ctx, spec.src)
 
-    const active_tag_fn = imported({
-        state: src_deref.state,
-        module: standard_name,
-        path: [
-            "meta",
-            "activeTag"
-        ]
-    })
+    const active_tag_fn = stdPath(ctx, ["meta", "activeTag"])
 
-    const active_tag = call({
-        state: active_tag_fn.state,
-        callee: active_tag_fn.id,
-        arguments: [src_deref.id],
-        fallible: false
-    })
+    const active_tag = call(
+        ctx,
+        active_tag_fn,
+        [src_deref],
+        false
+    )
 
-    const src_ty = builtin({
-        state: active_tag.state,
-        name: F.TypeOf,
-        arguments: [src_deref.id]
-    })
+    const src_ty = builtin(ctx, F.TypeOf, [src_deref])
 
-    const tag_fn = imported({
-        state: src_ty.state,
-        module: standard_name,
-        path: [
-            "meta",
-            "Tag"
-        ]
-    })
+    const tag_fn = stdPath(ctx, ["meta", "Tag"])
 
-    const tag_ty = call({
-        state: tag_fn.state,
-        callee: tag_fn.id,
-        arguments: [src_ty.id],
-        fallible: false
-    })
+    const tag_ty = call(
+        ctx,
+        tag_fn,
+        [src_ty],
+        false
+    )
 
-    const tag_member = builtin({
-        state: tag_ty.state,
-        name: F.Field,
-        arguments: [
-            tag_ty.id,
-            in.fname
-        ]
-    })
+    const tag_member = builtin(ctx, F.Field, [tag_ty, spec.fname])
 
-    const tag_match = binary({
-        state: tag_member.state,
-        operator: B.Equal,
-        left: active_tag.id,
-        right: tag_member.id
-    })
+    const tag_match = binary(
+        ctx,
+        B.Equal,
+        active_tag,
+        tag_member
+    )
 
-    return {
-        state: {
-            ...in.state,
-            context: tag_match.state
-        },
-        src_deref: src_deref.id,
-        tag_match: tag_match.id
-    }
+    return { src_deref, tag_match }
 }

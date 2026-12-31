@@ -1,0 +1,79 @@
+import { level_stride, none_node } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function selectByRank<V>(list: SkipList<V>, rank: u64): [i64, V]? {
+    if (rank >= list.size) {
+        return null
+    }
+
+    const target = rank + 1
+    const start_cur: u32 = 0
+
+    const node = loop({ i: list.level, cur: start_cur, traversed: 0 }, {
+        while: s => s.i.is_not_zero,
+        next: s => {
+            const lvl = s.i - 1
+            const stepped = stepLevel(list, {
+                cur: s.cur,
+                lvl,
+                traversed: s.traversed,
+                target
+            })
+
+            s.cur = stepped.cur
+            s.traversed = stepped.traversed
+            s.i = lvl
+        },
+        return: s => s.cur
+    })
+
+    if (node.is_zero) {
+        return null
+    }
+
+    const vslot = list.val_slots[node]
+
+    if (vslot == none_node) {
+        return null
+    }
+
+    const val = list.values[vslot]
+
+    if (val.is_null) {
+        return null
+    }
+
+    return [
+        list.keys[node],
+        val
+    ]
+}
+
+function stepLevel<V>(
+    list: SkipList<V>,
+    args: {
+        cur: u32,
+        lvl: u32,
+        traversed: u64,
+        target: u64
+    }
+): { cur: u32, traversed: u64 } {
+    return loop({ cur: args.cur, traversed: args.traversed, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const cur_wide: u64 = s.cur
+            const idx = cur_wide * level_stride + args.lvl
+            const fwd = list.forward[idx]
+            const step_span = list.span[idx]
+
+            if (fwd != none_node && s.traversed + step_span <= args.target) {
+                s.traversed += step_span
+                s.cur = fwd
+            } else {
+                s.done = true
+            }
+        },
+        return: s => ({ cur: s.cur, traversed: s.traversed })
+    })
+}

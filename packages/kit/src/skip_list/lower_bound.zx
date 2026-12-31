@@ -1,0 +1,63 @@
+import { level_stride, none_node } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function lowerBound<V>(list: SkipList<V>, key: i64): [i64, V]? {
+    const start_cur: u32 = 0
+
+    const pred = loop({ i: list.level, cur: start_cur }, {
+        while: s => s.i.is_not_zero,
+        next: s => {
+            const lvl = s.i - 1
+
+            s.cur = advanceLevel(list, s.cur, { lvl, key })
+            s.i = lvl
+        },
+        return: s => s.cur
+    })
+
+    const pred_wide: u64 = pred
+    const cand = list.forward[pred_wide * level_stride]
+
+    if (cand == none_node) {
+        return null
+    }
+
+    const vslot = list.val_slots[cand]
+
+    if (vslot == none_node) {
+        return null
+    }
+
+    const val = list.values[vslot]
+
+    if (val.is_null) {
+        return null
+    }
+
+    return [
+        list.keys[cand],
+        val
+    ]
+}
+
+function advanceLevel<V>(
+    list: SkipList<V>,
+    start_cur: u32,
+    args: { lvl: u32, key: i64 }
+): u32 {
+    return loop({ cur: start_cur, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const cur_wide: u64 = s.cur
+            const fwd = list.forward[cur_wide * level_stride + args.lvl]
+
+            if (fwd != none_node && list.keys[fwd] < args.key) {
+                s.cur = fwd
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.cur
+    })
+}

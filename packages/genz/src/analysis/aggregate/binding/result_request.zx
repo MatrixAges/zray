@@ -1,7 +1,7 @@
-import type { AstOrigin } from "ast_rows"
+import type { LogOrigin } from "@/ast/log"
 import type { Result, ResultRequest } from "./publication"
 
-export type Input = [ResultRequest, AstOrigin]
+export type Input = [ResultRequest, LogOrigin]
 
 export type Output = Result
 
@@ -11,8 +11,7 @@ export default function (in: Input): Output {
     const guard = request.guard
 
     return {
-        writer: request.writer,
-        frame: request.frame,
+        emit: request.emit,
         block: {
             ...request.pick("value", "statement_base", "body_count"),
             expression_base: origin.expression_base,

@@ -1,0 +1,11 @@
+import streamSkipWs from "./skip_ws"
+
+import type { StreamCursor } from "./model"
+
+export default function peek(raw: u8[], mut cur: StreamCursor): u8 {
+    if (!streamSkipWs(raw, mut cur)) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return raw[cur.pos]
+}

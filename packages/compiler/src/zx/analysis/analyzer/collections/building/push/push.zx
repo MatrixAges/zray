@@ -1,11 +1,11 @@
 import append from "core/expression_table/append/projection"
 import { CollectionKind } from "core/expression_table/kinds"
 
-import { finish as perform } from "../../../expressions/calls/list"
+import { finish as perform } from "^analyzer/expressions/calls/list"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { Result } from "../../../expressions"
-import type { Prepared } from "../../../model"
+import type { Span } from "@frontend/lexer"
+import type { Result } from "^analyzer/expressions"
+import type { Prepared } from "^analyzer/model"
 
 export type Input = {
     state: Prepared,
@@ -44,10 +44,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...operation.state,
-            local.expressions: result.table
-        },
+        state: { ...operation.state, local.expressions: result.table },
         value: result.id
     }
 }

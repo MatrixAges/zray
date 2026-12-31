@@ -7,18 +7,15 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const parts: u8[][] = []
 
-    const collected = loop({
-        position: 0,
-        parts
-    }, {
+    const collected = loop({ position: 0, parts }, {
         while: state => state.position < in.length,
         next: state => {
             const source_bytes = in[state.position].bytes
 
-            const row = bytes.join("", [
-                bytes.encodeU64Le(source_bytes.length),
-                source_bytes
-            ])
+            const row = bytes.join(
+                "",
+                [bytes.encodeU64Le(source_bytes.length), source_bytes]
+            )
 
             state.parts = state.parts.push(row).value
             state.position += 1

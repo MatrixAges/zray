@@ -1,4 +1,4 @@
-import { resolveSpan } from "@/rx/analysis/inference/graph"
+import { resolveSpan } from "^analysis/inference/graph"
 
 import bindSpans from "../bind_spans"
 
@@ -7,7 +7,7 @@ import type {
     CollectSpans,
     Span,
     SpanReject
-} from "@/rx/analysis/inference/graph"
+} from "^analysis/inference/graph"
 import type { BindOutcome } from "./model"
 
 export type Input = [CollectSpans, BindOutcome, Span]
@@ -45,17 +45,9 @@ export default function (in: Input): Output {
             state: out.state,
             accepted: out.accepted,
             spans: next_spans,
-            reject: resolveSpan([
-                next_spans,
-                out.state.meta.sites,
-                out.graph_reject
-            ])
+            reject: resolveSpan([next_spans, out.state.meta.sites, out.graph_reject])
         }
     }
 
-    return {
-        state: out.state,
-        accepted: out.accepted,
-        spans: next_spans
-    }
+    return { state: out.state, accepted: out.accepted, spans: next_spans }
 }

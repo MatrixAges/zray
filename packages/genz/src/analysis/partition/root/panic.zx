@@ -7,8 +7,8 @@ import {
     field,
     text
 } from "@/ast/context"
-import { comptimeScope as scope } from "@/ast/declarations/builder"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+import { comptimeScope as scope } from "@ast/declarations/builder"
 
 import { bridge_module, export_panic } from "./const"
 
@@ -40,10 +40,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const context = evaluate({
-        state: invoked.state,
-        value: invoked.id
-    })
+    const context = evaluate({ state: invoked.state, value: invoked.id })
 
     const declarations = scope({
         state: in.declarations,
@@ -51,9 +48,5 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    return {
-        ...in,
-        context,
-        declarations
-    }
+    return { ...in, context, declarations }
 }

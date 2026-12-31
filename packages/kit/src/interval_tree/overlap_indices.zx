@@ -1,0 +1,47 @@
+import { none_node } from "./model"
+
+import type { IntervalTree } from "./model"
+
+export default function overlapIndices<T>(
+    tree: IntervalTree<T>,
+    q_low: f64,
+    q_high: f64
+): u32[] {
+    if (tree.root == none_node || q_low > q_high) {
+        return []
+    }
+
+    const init_stack: u32[] = [tree.root]
+    const init_out: u32[] = []
+
+    return loop({ stack: init_stack, out: init_out }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, node] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (node.is_not_null) {
+                const lo = tree.lows[node]
+                const hi = tree.highs[node]
+
+                if (lo <= q_high && hi >= q_low) {
+                    s.out = s.out.push(node).value
+                }
+
+                const right = tree.rights[node]
+
+                if (right != none_node && lo <= q_high) {
+                    s.stack = s.stack.push(right).value
+                }
+
+                const left = tree.lefts[node]
+
+                if (left != none_node && tree.max_highs[left] >= q_low) {
+                    s.stack = s.stack.push(left).value
+                }
+            }
+        },
+        return: s => s.out
+    })
+}

@@ -1,0 +1,270 @@
+import bytes from "std:bytes"
+import scan from "std:bytes/scan"
+import process from "std:process"
+
+import {
+    emptyDiffReport,
+    recordPass,
+    recordMismatch,
+    buildSuiteOutput,
+    bytesEqual,
+    u64sEqual
+} from "../../../../src/verify/compare"
+import {
+    createReach,
+    hit,
+    allReached,
+    emptyMutationReport,
+    recordMutation
+} from "../../../../src/verify/fsm"
+import {
+    fromSeed,
+    encodeToken,
+    decodeToken,
+    parseReplayArg,
+    initShrink,
+    nextCandidate,
+    reportOutcome,
+    isShortLexSmaller
+} from "../../../../src/verify/tape"
+import scalarRef from "./scalar_ref"
+
+import type { SuiteOutput } from "../../../../src/verify/compare"
+import type { ReachTracker } from "../../../../src/verify/fsm"
+
+export type Input = void
+
+export type Output = SuiteOutput
+
+export type Result = { reach: ReachTracker, detail: string, caught: bool }
+
+export default function (in: Input): Output {
+    const replay = parseReplayArg(process.argv())
+
+    const tags: string[] = [
+        "len_0",
+        "len_16",
+        "len_64",
+        "len_65",
+        "needle_found",
+        "needle_missing",
+        "has_newline",
+        "has_upper_lower"
+    ]
+
+    const none: string[] = []
+    const required = replay.is_null ? tags : none
+    const reach = createReach(required)
+    const limit = replay.is_null ? 130 : 1
+    const diff = emptyDiffReport()
+
+    const results = loop({ i: 0, reach, diff }, {
+        while: s => s.i < limit,
+        next: s => {
+            const data = caseData(s.i, replay)
+            const result = check(data, s.reach)
+
+            s.reach = result.reach
+
+            if (result.detail.is_empty) {
+                s.diff = recordPass(s.diff)
+            } else {
+                s.diff = recordMismatch({
+                    report: s.diff,
+                    tape: data,
+                    detail: result.detail
+                })
+            }
+
+            s.i += 1
+        }
+    })
+
+    const failure = results.diff.first_failure
+    const report = emptyMutationReport()
+    const suite = "diff_bytes_scan"
+
+    if (replay.is_not_null) {
+        return buildSuiteOutput({
+            suite,
+            diff: results.diff,
+            reach: results.reach,
+            mutations: report,
+            replay_token: replay
+        })
+    }
+
+    const original = "aZa".bytes
+    const reduced = shrink(original)
+    const smaller = isShortLexSmaller({ a: reduced, b: original })
+
+    const caught = (
+        - smaller
+        - and breaks(original)
+        - and breaks(reduced)
+    )
+
+    const mutations = recordMutation({
+        report,
+        name: "skip_Z",
+        failed_as_expected: caught,
+        detail: "skip_Z"
+    })
+
+    const token = encodeToken(failure.is_not_null ? failure.tape : reduced)
+
+    const output = buildSuiteOutput({
+        suite,
+        diff: results.diff,
+        reach: results.reach,
+        mutations,
+        replay_token: token
+    })
+
+    return { ...output, ok: output.ok && allReached(results.reach) }
+}
+
+function caseData(i: u64, token: string?): u8[] {
+    if (token.is_null) {
+        return sample(i)
+    }
+
+    const data = decodeToken(token)
+
+    if (data.is_null) {
+        throw error.InvalidReplayToken
+    }
+
+    return data
+}
+
+function breaks(data: u8[]): bool {
+    const result = check(data, createReach([]))
+
+    return result.detail.is_empty && result.caught
+}
+
+function shrink(failure: u8[]): u8[] {
+    const state = initShrink({ failure, max_steps: 512 })
+
+    return loop({ state, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const step = nextCandidate(s.state)
+            const candidate = step.candidate
+
+            if (candidate.is_null) {
+                s.done = true
+            } else {
+                s.state = reportOutcome({
+                    state: step.state,
+                    candidate,
+                    still_fails: breaks(candidate)
+                })
+            }
+        },
+        return: s => s.state.best
+    })
+}
+
+function sample(i: u64): u8[] {
+    const data = fromSeed({ seed: 517 + i, length: i }).bytes
+
+    const positions: u64[] = [
+        0,
+        15,
+        16,
+        31,
+        32,
+        63,
+        64,
+        i -| 1,
+        i
+    ]
+
+    const at = positions[i % positions.length]
+
+    return data.map((b, j) => match {
+        j == at => 'Z',
+        j == at + 1 => 'a',
+        j == at + 2 => '\n',
+        b == 'Z' => 'z',
+        _ => b
+    }).value
+}
+
+function check(data: u8[], tracker: ReachTracker): Result {
+    const n = data.length
+    const needle = 'Z'
+    const pattern: u8[] = "Za"
+
+    const ref_input = {
+        data,
+        needle,
+        pattern,
+        mutant: false
+    }
+
+    const expected = scalarRef(ref_input)
+    const first = scan.indexOfScalar({ haystack: data, start: 0, needle })
+    const count = scan.countScalar({ haystack: data, needle })
+    const substring = scan.indexOf({ haystack: data, start: 0, needle: pattern })
+    const set = scan.byteSet([needle, '\n'])
+    const any_hit = scan.findAnyBitset({ haystack: data, start: 0, set })
+    const lower = scan.toLowerAscii(data)
+    const upper = scan.toUpperAscii(data)
+    const indices = scan.buildLineOffsets({ haystack: data, delimiter: '\n' })
+    const offsets: u64[] = indices.map(x => widen(x)).value
+    const lower_ok = bytesEqual({ a: lower, b: expected.lower })
+    const upper_ok = bytesEqual({ a: upper, b: expected.upper })
+    const lines_ok = u64sEqual({ a: offsets, b: expected.offsets })
+    const scalar_pos = bytes.indexOfScalar(data, 0, needle)
+    const slice_pos = bytes.indexOfSlice([data, 0, pattern])
+
+    const detail = match {
+        first != expected.first_hit => "indexOfScalar",
+        scalar_pos != expected.first_hit => "bytes.indexOfScalar",
+        count != expected.count => "countScalar",
+        substring != expected.substring => "indexOf",
+        slice_pos != expected.substring => "bytes.indexOfSlice",
+        any_hit != expected.any_hit => "findAnyBitset",
+        !lower_ok => "toLowerAscii",
+        !upper_ok => "toUpperAscii",
+        !lines_ok => "buildLineOffsets",
+        _ => ""
+    }
+
+    const tag = expected.first_hit.is_null ? "needle_missing" : "needle_found"
+    const found = hit({ tracker, tag })
+
+    const length_tag = match n {
+        0 => "len_0",
+        16 => "len_16",
+        64 => "len_64",
+        65 => "len_65",
+        _ => ""
+    }
+
+    const sized = mark(found, length_tag.is_not_empty, length_tag)
+    const newline = expected.offsets.is_not_empty
+    const lines = mark(sized, newline, "has_newline")
+    const both = data.some(b => b.is_upper) && data.some(b => b.is_lower)
+    const reach = mark(lines, both, "has_upper_lower")
+    const buggy = scalarRef({ ...ref_input, mutant: true })
+    const caught = !bytesEqual({ a: lower, b: buggy.lower })
+
+    return { reach, detail, caught }
+}
+
+function widen(x: u32): u64 {
+    return x
+}
+
+function mark(tracker: ReachTracker, condition: bool, tag: string): ReachTracker {
+    if (condition) {
+        return hit({ tracker, tag })
+    }
+
+    return tracker
+}
+ 

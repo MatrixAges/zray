@@ -4,23 +4,14 @@ import identifier from "./identifier"
 
 import type { State, Node } from "./model"
 
-export type Input = {
-    state: State,
-    path: string[]
-}
+export type Input = { state: State, path: string[] }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const root = identifier({
-        state: in.state,
-        name: standard_name.bytes
-    })
+    const root = identifier({ state: in.state, name: standard_name.bytes })
 
-    return loop({
-        node: root,
-        index: 0
-    }, {
+    return loop({ node: root, index: 0 }, {
         while: current => current.node.state.valid && current.index < in.path.length,
         next: current => {
             current.node = field({

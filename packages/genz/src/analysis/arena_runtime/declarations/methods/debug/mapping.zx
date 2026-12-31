@@ -1,0 +1,77 @@
+import { binary, identifier } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import stdCall from "./std_call"
+
+import type { Context } from "@/ast/emit"
+
+export type MappingArgs = {
+    size: u32,
+    header: u32,
+    page_size: u32,
+    guard: u32,
+    usize_prim: u32
+}
+
+export type Mapping = {
+    page: u32,
+    usable: u32,
+    total: u32,
+    aligned: u32,
+    length: u32,
+    guarded: u32
+}
+
+export default function mapping(mut ctx: Context, args: MappingArgs): Mapping {
+    const { size, header, page_size, guard, usize_prim } = args
+
+    const page = identifier(ctx, "page")
+    const usable = identifier(ctx, "usable")
+    const total = identifier(ctx, "total_map")
+
+    const bytes = binary(
+        ctx,
+        O.Add,
+        header,
+        size
+    )
+
+    const aligned = stdCall(ctx, ["mem", "alignForward"], [usize_prim, bytes, page])
+
+    const middle = binary(
+        ctx,
+        O.Add,
+        page,
+        usable
+    )
+
+    const length = binary(
+        ctx,
+        O.Add,
+        middle,
+        page
+    )
+
+    const large = binary(
+        ctx,
+        O.GreaterEqual,
+        size,
+        page_size
+    )
+
+    const guarded = binary(
+        ctx,
+        O.LogicalAnd,
+        guard,
+        large
+    )
+
+    return {
+        page,
+        usable,
+        total,
+        aligned,
+        length,
+        guarded
+    }
+}

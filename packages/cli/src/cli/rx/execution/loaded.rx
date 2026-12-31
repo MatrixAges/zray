@@ -11,16 +11,12 @@
 
             <If on={$ctx.kind == Collection.Kind.Gateway}>
                 <Return
-                    value={{
-                        phase: Execution.Phase.GatewayStart
-                    }}
+                    value={{ phase: Execution.Phase.GatewayStart }}
                 />
             </If>
 
             <Return
-                value={{
-                    phase: Execution.Phase.Analyze
-                }}
+                value={{ phase: Execution.Phase.Analyze }}
             />
         </If>
 
@@ -36,20 +32,12 @@
         <Return
             value={{
                 phase: Execution.Phase.Done,
-                outcome: {
-                    status: IO.Status.failed,
-                    diagnostic: $ctx.load_diagnostic
-                }
+                outcome: { status: IO.Status.failed, diagnostic: $ctx.load_diagnostic }
             }}
         />
     </If>
 
     <Return
-        value={{
-            phase: Execution.Phase.Done,
-            outcome: {
-                status: IO.Status.failed
-            }
-        }}
+        value={{ phase: Execution.Phase.Done, outcome: { status: IO.Status.failed } }}
     />
 </Module>

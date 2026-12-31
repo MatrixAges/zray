@@ -17,11 +17,7 @@
 
     <If on={$ctx.read.status != Extract.Status.Valid}>
         <Return
-            value={{
-                ...$in,
-                status: $ctx.read.status,
-                running: false
-            }}
+            value={{ ...$in, status: $ctx.read.status, running: false }}
         />
     </If>
 
@@ -30,21 +26,14 @@
 
         <If on={$ctx.classify_entry.status != Extract.Status.Valid}>
             <Return
-                value={{
-                    ...$in,
-                    status: $ctx.classify_entry.status,
-                    running: false
-                }}
+                value={{ ...$in, status: $ctx.classify_entry.status, running: false }}
             />
         </If>
 
         <If on={$ctx.classify_entry.action != Extract.Action.Skip}>
             <Call
                 fn="admit_path"
-                in={{
-                    claimed: $state.seen,
-                    path: $ctx.classify_entry.path
-                }}
+                in={{ claimed: $state.seen, path: $ctx.classify_entry.path }}
             />
 
             <If on={!$ctx.admit_path}>
@@ -117,17 +106,11 @@
         </If>
 
         <Return
-            value={{
-                ...$in,
-                offset: $ctx.classify_entry.next
-            }}
+            value={{ ...$in, offset: $ctx.classify_entry.next }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            running: false
-        }}
+        value={{ ...$in, running: false }}
     />
 </Module>

@@ -1,0 +1,43 @@
+<Module>
+    <Type from="model" as="Facts" />
+
+    <Args in={Facts.EntryHeapInput} out={Facts.EntryHeap} />
+
+    <Call
+        module="../entry/analyze"
+        in={{
+            ...$in.program.pick(
+                "types",
+                "stores",
+                "expressions",
+                "contracts",
+                "control",
+                "root",
+                "output_type"
+            ),
+            input_type: $in.boundaries.input_type,
+            local: $in.local,
+            pure: $in.pure,
+            io: $in.io,
+            process: $in.process,
+            tasks: $in.tasks,
+            state_queries: $in.state_queries
+        }}
+    />
+
+    <Call
+        fn="../heap/provenance"
+        in={{
+            program: $in.program,
+            boundaries: $in.boundaries,
+            local: $in.local,
+            selected: $in.selected,
+            values: $in.values,
+            entry_value: $ctx.analyze.value
+        }}
+    />
+
+    <Return
+        value={{ entry_flags: $ctx.analyze, ...$ctx.provenance }}
+    />
+</Module>

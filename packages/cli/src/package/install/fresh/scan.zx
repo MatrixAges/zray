@@ -1,5 +1,6 @@
-import { Kind, specifier } from "../../../package_rules/workspace"
-import { count } from "../../../package_rules/workspace/manifest/declarations"
+import { Kind, specifier } from "package_rules/workspace"
+import { count } from "package_rules/workspace/manifest/declarations"
+
 import { Status } from "../model"
 import declaration from "./declaration"
 import localTarget from "./local_target"
@@ -14,19 +15,13 @@ export default function (in: Input): Output {
     const pending: Pending? = null
 
     const production = match {
-        archive.is_null => count([
-            workspace.production_names,
-            owner
-        ]),
+        archive.is_null => count([workspace.production_names, owner]),
         _ => 0
     }
 
     const total = match {
         archive.is_not_null => archive.length,
-        _ => production + count([
-            workspace.development_names,
-            owner
-        ])
+        _ => production + count([workspace.development_names, owner])
     }
 
     return loop({
@@ -36,8 +31,11 @@ export default function (in: Input): Output {
         pending
     }, {
         while: state => {
-            return state.cursor < total && state.status == Status.Installed &&
-                state.pending.is_null
+            return (
+                - state.cursor < total
+                - and state.status == Status.Installed
+                - and state.pending.is_null
+            )
         },
         next: state => {
             if (state.cursor == in.remaining) {
@@ -54,14 +52,8 @@ export default function (in: Input): Output {
                 const spec = specifier(row.pick("name", "requirement"))
 
                 if (spec.kind == Kind.External) {
-                    state.edges = state.edges.push({
-                        ...row,
-                        target: 0
-                    }).value
-                    state.pending = {
-                        name: row.name,
-                        range: row.requirement
-                    }
+                    state.edges = state.edges.push({ ...row, target: 0 }).value
+                    state.pending = { name: row.name, range: row.requirement }
                 } else {
                     const target = localTarget({
                         members: in.members,

@@ -5,11 +5,11 @@ import {
     pointer,
     primitive
 } from "@/ast/context"
-import { constant as appendConstDecl } from "@/ast/declarations/table"
 import { container } from "@/ast/expressions"
 import { append as appendField } from "@/ast/fields"
-import { result } from "@/ast/statements/builder"
 import { ExpressionsPrimitive as P } from "@/printer/model"
+import { constant as appendConstDecl } from "@ast/declarations/table"
+import { result } from "@ast/statements/builder"
 
 import { namespace_name } from "../../runtime/const"
 import { effect_adapter_name } from "../storage/const"
@@ -99,10 +99,7 @@ export default function (in: Input): Output {
         valid: all_valid && with_zx.valid && cont.valid
     }
 
-    const next_extra = {
-        ...with_m2.extra,
-        ...cont.table.omit("tags", "offsets")
-    }
+    const next_extra = { ...with_m2.extra, ...cont.table.omit("tags", "offsets") }
 
     return addFunction({
         state: {

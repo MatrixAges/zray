@@ -1,17 +1,26 @@
+import optionalStrings from "./optional_strings"
+
 import type { YamlDependency } from "package_workspace_host"
 
-export type Input = [YamlDependency[], YamlDependency[]]
+export default function sameDependencies(
+    left: YamlDependency[],
+    right: YamlDependency[]
+): bool {
+    if (left.length != right.length) {
+        return false
+    }
 
-export type Output = bool
+    return left.every((item, index) => {
+        const other = right[index]
+        const same_requirement = item.requirement == other.requirement
+        const same_caps = optionalStrings(item.caps, other.caps)
+        const same_allow_ffi = item.allow_ffi == other.allow_ffi
 
-export default function (in: Input): Output {
-    const [left, right] = in
-
-    return left.length == right.length && left.every(
-        (item, index) => {
-            const other = right[index]
-
-            return item.name == other.name && item.requirement == other.requirement
-        }
-    )
+        return (
+            - item.name == other.name
+            - and same_requirement
+            - and same_caps
+            - and same_allow_ffi
+        )
+    })
 }

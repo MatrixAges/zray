@@ -166,6 +166,10 @@ pub const SystemOpKind = enum {
     page_region_into_aligned_slice,
     fixed_array_filled,
     fixed_array_to_array,
+    json_decode,
+    json_try_decode,
+    json_encode,
+    json_encode_pretty,
 };
 
 pub const MapEntry = struct { key: ExprId, value: ExprId };
@@ -282,6 +286,9 @@ pub const Expression = struct {
                 int_trunc,
                 float_try_int,
                 throw,
+                map_values,
+                map_keys,
+                set_values,
             },
             operand: ExprId,
         },
@@ -291,6 +298,9 @@ pub const Expression = struct {
         object: struct { fields: []const ObjectField, evaluation: []const ExprId },
         union_value: UnionValue,
         union_match: UnionMatch,
+        mut_ref: ExprId,
+        mut_project: struct { place: ExprId, key: ?ExprId = null, default_value: ?ExprId = null },
+        mut_write: struct { target: ExprId, value: ExprId },
     },
 };
 
@@ -305,6 +315,7 @@ pub const Statement = union(enum) {
     switch_stmt: struct { subject: ExprId, cases: []const SwitchCase, exhaustive: bool },
     store_set: struct { slot: u32, value: ExprId },
     result: ?ExprId,
+    mut_bind: struct { symbol: SymbolId, value: ExprId },
 };
 
 pub const ParallelCall = struct { symbol: ?SymbolId, value: ExprId };
@@ -360,6 +371,7 @@ pub const Function = struct {
     stores: StoreTable = .{},
     store_mode: StoreMode = .transaction,
     output_ownership: Ownership = .borrowed,
+    mut_mask: u32 = 0,
     contracts: ContractTable = .{},
     external: ?External = null,
     file_name: []const u8,
@@ -383,6 +395,7 @@ pub const CExport = struct {
 
 pub const Program = struct {
     output_ownership: Ownership = .borrowed,
+    mut_mask: u32 = 0,
     version: u32 = @import("root.zig").ir_version,
     store_mode: StoreMode = .transaction,
     contracts: ContractTable = .{},

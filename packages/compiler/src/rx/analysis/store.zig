@@ -129,7 +129,16 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
 
     if (!result.valid) return error.InvalidAnalysis;
 
-    const initializers = try allocator.alloc(Initializer, result.items.len + result.refs.len);
+    var global_ref_count: usize = 0;
+
+    for (result.refs) |item| {
+        const def = &definitions[@intCast(item.definition)];
+        const rf = &def.refs[@intCast(item.ref_index)];
+
+        if (rf.init_program != null) global_ref_count += 1;
+    }
+
+    const initializers = try allocator.alloc(Initializer, result.items.len + global_ref_count);
 
     for (result.items, initializers[0..result.items.len]) |item, *slot| {
         const definition = &definitions[@intCast(item.definition)];
@@ -144,20 +153,25 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
         slot.* = .{ .identity = owned_id, .schema_version = definition.version, .program = &object.initial };
     }
 
-    for (result.refs, initializers[result.items.len..]) |item, *slot| {
+    var ref_cursor = result.items.len;
+
+    for (result.refs) |item| {
         const def = &definitions[@intCast(item.definition)];
         const rf = &def.refs[@intCast(item.ref_index)];
+        const init_prog = &(rf.init_program orelse continue);
         const kind: u8 = if (rf.is_atomic) 3 else if (rf.owned) 1 else 2;
 
-        slot.* = .{
+        initializers[ref_cursor] = .{
             .identity = rf.identity,
             .schema_version = def.version,
-            .program = &rf.init_program.?,
+            .program = init_prog,
             .ref_kind = kind,
             .ref_sync = rf.sync,
             .ref_name = rf.name,
             .dispose_program = if (rf.dispose_program) |*dp| dp else null,
         };
+
+        ref_cursor += 1;
     }
 
     return initializers;

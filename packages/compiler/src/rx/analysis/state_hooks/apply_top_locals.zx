@@ -1,11 +1,11 @@
 import encoding from "std:encoding"
 
-import { StatementKind } from "@/zx/frontend/parser/body"
+import { StatementKind } from "@frontend/parser/body"
 
 import collectExprTaints from "./apply_taint"
 import patternShadows from "./pattern_shadows"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { LocalEntry } from "./apply_model"
 import type { Analyzed, Input as HooksInput } from "./model"
 
@@ -50,10 +50,7 @@ export default function (in: Input): Output {
 
         const merged = mergeUnique([sel.used_idx], arg_taints)
 
-        return copy(locals).push({
-            name: sel.value_name,
-            taints: merged
-        }).value
+        return copy(locals).push({ name: sel.value_name, taints: merged }).value
     }
 
     if (analyzed.omitted_stmts.includes(stmt_idx)) {
@@ -62,7 +59,7 @@ export default function (in: Input): Output {
 
     const stmt = program.blocks.statements[stmt_idx]
 
-    if (stmt.kind == StatementKind.Constant) {
+    if (stmt.kind == StatementKind.Constant || stmt.kind == StatementKind.MutBind) {
         const name = encoding.sliceBytes(hooks.source, stmt.name.start, stmt.name.end)
 
         const taints = collectExprTaints({
@@ -72,9 +69,22 @@ export default function (in: Input): Output {
             locals
         })
 
+        const is_mut_bind = stmt.kind == StatementKind.MutBind
+        const has_second = is_mut_bind && stmt.second.is_not_zero
+
+        const extra_taints = match has_second {
+            true => collectExprTaints({
+                source: hooks.source,
+                program,
+                expr_idx: stmt.second - 1,
+                locals
+            }),
+            _ => []
+        }
+
         return copy(locals).push({
             name,
-            taints
+            taints: mergeUnique(taints, extra_taints)
         }).value
     }
 
@@ -92,10 +102,7 @@ export default function (in: Input): Output {
             locals
         })
 
-        return loop({
-            pos: 0,
-            out: copy(locals)
-        }, {
+        return loop({ pos: 0, out: copy(locals) }, {
             while: c => c.pos < names.length,
             next: c => {
                 c.out = c.out.push({
@@ -112,10 +119,7 @@ export default function (in: Input): Output {
 }
 
 function mergeUnique(base: u64[], extra: u64[]): u64[] {
-    return loop({
-        pos: 0,
-        out: copy(base)
-    }, {
+    return loop({ pos: 0, out: copy(base) }, {
         while: c => c.pos < extra.length,
         next: c => {
             if (!c.out.includes(extra[c.pos])) {

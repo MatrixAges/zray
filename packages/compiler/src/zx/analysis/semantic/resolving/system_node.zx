@@ -10,10 +10,7 @@ import { item, NodeKind, node } from "./source"
 import type { State } from "./model"
 import type { Node } from "./source"
 
-export type Input = {
-    state: State,
-    value: Node
-}
+export type Input = { state: State, value: Node }
 
 export type Output = State
 
@@ -54,11 +51,13 @@ export default function (in: Input): Output {
 
         return {
             ...updated,
-            frames: updated.frames.push(frame({
-                operation: Operation.Node,
-                name: { text: "", start: 0, end: 0 },
-                reference: arg
-            })).value
+            frames: updated.frames.push(
+                frame({
+                    operation: Operation.Node,
+                    name: { text: "", start: 0, end: 0 },
+                    reference: arg
+                })
+            ).value
         }
     }
 
@@ -111,11 +110,13 @@ export default function (in: Input): Output {
 
         return {
             ...updated,
-            frames: updated.frames.push(frame({
-                operation: Operation.Node,
-                name: { text: "", start: 0, end: 0 },
-                reference: element.value
-            })).value
+            frames: updated.frames.push(
+                frame({
+                    operation: Operation.Node,
+                    name: { text: "", start: 0, end: 0 },
+                    reference: element.value
+                })
+            ).value
         }
     }
 
@@ -167,11 +168,13 @@ export default function (in: Input): Output {
 
     return {
         ...updated,
-        frames: updated.frames.push(frame({
-            operation: Operation.Node,
-            name: { text: "", start: 0, end: 0 },
-            reference: element.value
-        })).value
+        frames: updated.frames.push(
+            frame({
+                operation: Operation.Node,
+                name: { text: "", start: 0, end: 0 },
+                reference: element.value
+            })
+        ).value
     }
 }
 
@@ -180,11 +183,7 @@ function parseBoundedUint(text: string, limit: u64): u32 {
         return 0
     }
 
-    const parsed = loop({
-        pos: 0,
-        value: 0,
-        ok: true
-    }, {
+    const parsed = loop({ pos: 0, value: 0, ok: true }, {
         while: cur => cur.ok && cur.pos < text.length,
         next: cur => {
             const ch = text[cur.pos]

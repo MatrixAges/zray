@@ -1,0 +1,324 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator as Bin,
+    ExpressionKind as Expr,
+    UnaryOperator as Un
+} from "core/expression_table/kinds"
+
+import staticCandidate from "@/analysis/static_list/candidate"
+
+import { Definition } from "../model"
+import { func_escape, func_local } from "../placement_const"
+import stackArrayElemBytes from "./stack_array_list"
+import noGrow from "./stack_arrays_no_grow"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Input as Placement } from "../placement_model"
+import type { Definitions } from "../plan"
+import type { Adjacency } from "./stack_arrays_no_grow"
+
+export type Input = {
+    placement: Placement,
+    live: u32[],
+    block_scratch: bool[],
+    thread: bool,
+    existing: u32[]
+}
+
+export type Output = { stack_arrays: u32[], skip_scratch: bool[] }
+
+export default function (in: Input): Output {
+    const { source, order } = in.placement
+
+    const exprs = source.expressions
+    const n = exprs.kinds.length
+
+    if (in.thread) {
+        return { stack_arrays: in.existing, skip_scratch: [] }
+    }
+
+    const first = loop({ r: 0 }, {
+        while: s => s.r < n && candidateElemBytes(in, s.r).is_null,
+        next: s => {
+            s.r += 1
+        },
+        return: s => s.r
+    })
+
+    if (first == n) {
+        return { stack_arrays: in.existing, skip_scratch: [] }
+    }
+
+    const adj = buildAdjacency(in.placement)
+    const zero: u32 = 0
+    const exact_bit: u32 = 2147483648
+    const grow_seed_bit: u32 = 1073741824
+    const max_stack: u64 = 4096
+    const max_exact_single: u64 = 2048
+    const max_exact_elems: u64 = 256
+    const max_dyn_single: u64 = 512
+    const max_dyn_elems: u64 = 128
+    const empty_u32: u32[] = []
+    const empty_bool: bool[] = []
+
+    return loop({
+        r: first,
+        total: 0,
+        sa: empty_u32,
+        ss: empty_bool
+    }, {
+        while: s => s.r < n,
+        next: s => {
+            const r = s.r
+            const rk = exprs.kinds[r]
+            const eb = candidateElemBytes(in, r)
+            const need_slice = rk == Expr.List && order.nodes.repeated[r] != func_local
+            const ng_req = {
+                placement: in.placement,
+                adj,
+                root: r,
+                require_slice_use: need_slice
+            }
+
+            if (eb.is_not_null && noGrow(ng_req)) {
+                const defs = order.graph.definitions
+
+                const exact_k: u64? = match rk {
+                    Expr.List => exprs.rhs[r],
+                    Expr.Unary => resolveConstU64(exprs, defs, exprs.lhs[r]),
+                    _ => resolveConstU64(exprs, defs, exprs.extra[exprs.lhs[r]])
+                }
+
+                const ek = exact_k.or_zero
+                const exact_bound = ek.is_positive && ek <= max_exact_elems
+                const exact_need = exact_bound ? ek * eb : 0
+                const cap_lim = max_dyn_single / eb
+                const dyn_cap = cap_lim < max_dyn_elems ? cap_lim : max_dyn_elems
+                const need = exact_k.is_not_null ? exact_need : dyn_cap * eb
+                const exact_ok = exact_bound && exact_need <= max_exact_single
+                const cap_ok = exact_k.is_null && dyn_cap >= 8
+                const fits = (exact_ok || cap_ok) && s.total + need <= max_stack
+
+                if (fits) {
+                    if (s.sa.is_empty) {
+                        s.sa = match in.existing.is_empty {
+                            true => Array.filled(n, zero),
+                            _ => copy(in.existing)
+                        }
+                    }
+
+                    if (exact_k.is_not_null) {
+                        if (s.ss.is_empty) {
+                            s.ss = Array.filled(n, false)
+                        }
+
+                        s.sa[r] = integers.narrow(ek) | exact_bit
+                        s.ss[r] = true
+                    } else {
+                        s.sa[r] = integers.narrow(dyn_cap)
+                    }
+
+                    s.total += need
+                }
+            } else if (eb.is_not_null) {
+                const seed_cnt = exprs.rhs[r]
+                const is_seed = (
+                    - rk == Expr.List
+                    - and order.nodes.repeated[r] == func_local
+                    - and seed_cnt.is_positive
+                    - and seed_cnt <= 8
+                )
+
+                if (is_seed) {
+                    if (s.sa.is_empty) {
+                        s.sa = match in.existing.is_empty {
+                            true => Array.filled(n, zero),
+                            _ => copy(in.existing)
+                        }
+                    }
+
+                    s.sa[r] = grow_seed_bit
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => ({
+            stack_arrays: s.sa.is_empty ? in.existing : s.sa,
+            skip_scratch: s.ss
+        })
+    })
+}
+
+function isArrayAlloc(exprs: Expressions, types: Table, r: u64): bool {
+    const rk = exprs.kinds[r]
+
+    if (rk == Expr.Unary) {
+        return decodeUnaryOperator(exprs.rhs[r]) == Un.ArrayWithCapacity
+    }
+
+    if (rk == Expr.Binary) {
+        return decodeBinaryOperator(exprs.rhs[r]) == Bin.ArrayFilled
+    }
+
+    const count = exprs.rhs[r]
+    const in_range = count.is_positive && count <= 256
+
+    if (rk != Expr.List || !in_range) {
+        return false
+    }
+
+    return !staticCandidate({
+        ...exprs.pick("kinds", "lhs", "rhs"),
+        type_id: exprs.types[r],
+        types,
+        items: exprs.extra,
+        first_item: exprs.lhs[r],
+        item_count: count
+    })
+}
+
+function candidateElemBytes(arg: Input, r: u64): u64? {
+    const { source, order } = arg.placement
+    const { expressions: exprs, types } = source
+    const { repeated, time } = order.nodes
+
+    const ty = exprs.types[r]
+    const blocked = r < arg.block_scratch.length && arg.block_scratch[r]
+    const eb = stackArrayElemBytes(types, ty)
+
+    const base_ok = (
+        - time[r] != max_u32
+        - and eb.is_not_null
+        - and isArrayAlloc(exprs, types, r)
+        - and !blocked
+        - and arg.live[r] != func_escape
+        - and arg.live[r] == repeated[r]
+    )
+
+    if (!base_ok || !isLoopEligible(arg.placement, repeated[r])) {
+        return null
+    }
+
+    return eb
+}
+
+function buildAdjacency(p: Placement): Adjacency {
+    const { kinds, lhs } = p.source.expressions
+
+    const child = p.order.graph.edges.child
+    const n = kinds.length
+    const syms = p.source.symbols
+
+    const edge_adj = loop({
+        i: 0,
+        head: Array.filled(n, max_u32),
+        next: Array.filled(child.length, max_u32)
+    }, {
+        while: s => s.i < child.length,
+        next: s => {
+            const c: u64 = child[s.i]
+
+            if (c < n) {
+                s.next[s.i] = s.head[c]
+                s.head[c] = integers.narrow(s.i)
+            }
+
+            s.i += 1
+        },
+        return: s => ({ head: s.head, next: s.next })
+    })
+
+    const sym_adj = loop({
+        i: 0,
+        head: Array.filled(syms, max_u32),
+        next: Array.filled(n, max_u32)
+    }, {
+        while: s => s.i < n,
+        next: s => {
+            if (kinds[s.i] == Expr.Reference && lhs[s.i] < syms) {
+                const sym: u64 = lhs[s.i]
+
+                s.next[s.i] = s.head[sym]
+                s.head[sym] = integers.narrow(s.i)
+            }
+
+            s.i += 1
+        },
+        return: s => ({ head: s.head, next: s.next })
+    })
+
+    return {
+        edge_head: edge_adj.head,
+        edge_next: edge_adj.next,
+        sym_head: sym_adj.head,
+        ref_next: sym_adj.next
+    }
+}
+
+function resolveConstU64(exprs: Expressions, defs: Definitions, start: u32): u64? {
+    const no_val: u64? = null
+
+    return loop({
+        cur: start,
+        hops: 0,
+        done: false,
+        res: no_val
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (idx >= exprs.kinds.length) {
+                s.done = true
+            } else if (exprs.kinds[idx] == Expr.Integer && exprs.rhs[idx].is_zero) {
+                s.res = exprs.lhs[idx]
+                s.done = true
+            } else if (exprs.kinds[idx] == Expr.Reference && s.hops < 4) {
+                const sym: u64 = exprs.lhs[idx]
+
+                if (sym < defs.kind.length && defs.kind[sym] == Definition.Value) {
+                    s.cur = defs.value[sym]
+                    s.hops += 1
+                } else {
+                    s.done = true
+                }
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.res
+    })
+}
+
+function isLoopEligible(p: Placement, rep: u32): bool {
+    const { parent: parents, concurrent, owner: owners } = p.order.graph.repeated
+
+    const kinds = p.source.expressions.kinds
+
+    if (rep == func_local) {
+        return true
+    }
+
+    if (rep >= parents.length) {
+        return false
+    }
+
+    const conc = loop({ cur: rep, hit: false }, {
+        while: s => !s.hit && s.cur < parents.length,
+        next: s => {
+            if (concurrent[s.cur]) {
+                s.hit = true
+            } else {
+                s.cur = parents[s.cur]
+            }
+        },
+        return: s => s.hit
+    })
+
+    return !conc && kinds[owners[rep]] == Expr.Iteration
+}

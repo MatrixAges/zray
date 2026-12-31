@@ -11,11 +11,7 @@ export type Output = State
 export default function (in: Input): Output {
     const popped = in.frames.pop()
 
-    const parent = popped[1] ?? frame({
-        kind: FrameKind.Root,
-        start: 0,
-        depth: 0
-    })
+    const parent = popped[1] ?? frame({ kind: FrameKind.Root, start: 0, depth: 0 })
 
     const flushed = flushExtra({
         extra_data: in.tree.extra_data,
@@ -37,10 +33,7 @@ export default function (in: Input): Output {
     const count = parent.count + 1
 
     const branch: Case = {
-        span: {
-            start: in.frame.start,
-            end: in.expression.control.last_end
-        },
+        span: { start: in.frame.start, end: in.expression.control.last_end },
         value: in.frame.first,
         body
     }
@@ -62,14 +55,7 @@ export default function (in: Input): Output {
         tree: tree,
         frames: popped[0],
         suspended: in.suspended,
-        frame: {
-            ...parent,
-            count
-        },
-        control: {
-            ...in.control,
-            phase: Phase.SwitchCase,
-            scratch
-        }
+        frame: { ...parent, count },
+        control: { ...in.control, phase: Phase.SwitchCase, scratch }
     }
 }

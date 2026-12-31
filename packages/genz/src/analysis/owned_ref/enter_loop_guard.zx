@@ -1,0 +1,78 @@
+import { boolean, identifier, initialize, variable } from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import { constant_temp_aux } from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
+import { emitOrigin, publishContext } from "@lower_state/emit"
+
+import contains from "./contains"
+import emitDispose from "./emit_dispose"
+
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    type_id: u32,
+    state_name: u8[],
+    spans: u64[]
+}
+
+export type Output = { emit: EmitState, spans: u64[] }
+
+export default function (in: Input): Output {
+    const plan = in.emit.lower.owned_ref
+
+    if (!plan.active || !contains({ types: in.emit.cache.types, id: in.type_id })) {
+        return { emit: in.emit, spans: in.spans }
+    }
+
+    const serial = in.emit.log.serial
+
+    const guard_name = copy("__zx_loop_live_".bytes)
+        .concat(decimal({ output: [], value: serial })).value
+
+    const guard_start = in.emit.log.stmt_count
+    const ctx0 = initialize(emitOrigin({ ...in.emit, log.serial: serial + 1 }))
+    const init_true = boolean({ state: ctx0, value: true })
+
+    const guard_decl = variable({
+        state: init_true.state,
+        name: guard_name,
+        synthetic: constant_temp_aux,
+        value: init_true.id
+    })
+
+    const state_id = identifier({ state: guard_decl, name: in.state_name })
+    const emit_after = publishContext({ emit: in.emit, context: state_id.state })
+
+    const disposed = emitDispose({
+        emit: emit_after,
+        env: { types: emit_after.cache.types, natives: plan.natives },
+        type_id: in.type_id,
+        value_expr: state_id.id,
+        allocator_name: "allocator".bytes,
+        defer_mode: { on_error_only: false, guard_name }
+    })
+
+    const guard_span = packSpan({ start: guard_start, len: 1 })
+
+    const next_guards = copy(disposed.emit.lower.owned_ref.loop_guards).push({
+        state_type_id: in.type_id,
+        state_name: in.state_name,
+        guard_name
+    }).value
+
+    const next_emit: EmitState = match {
+        disposed.uses_allocator => ({
+            ...disposed.emit,
+            lower.owned_ref.loop_guards: next_guards,
+            lower.flags.uses_allocator: true,
+            log.uses_allocator: true
+        }),
+        _ => ({ ...disposed.emit, lower.owned_ref.loop_guards: next_guards })
+    }
+
+    return {
+        emit: next_emit,
+        spans: copy(in.spans).push(guard_span).value.push(disposed.span).value
+    }
+}

@@ -1,0 +1,32 @@
+import { StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { Context, ForLoopSpec } from "./model"
+
+export default function forLoop(mut ctx: Context, spec: ForLoopSpec): void {
+    const offset = ctx.statements.for_loop_iterable.length
+
+    if (!stmtHeader(ctx, StatementsKind.ForLoop, offset)) {
+        return
+    }
+
+    ctx.statements.for_loop_iterable =
+        ctx.statements.for_loop_iterable.push(spec.iterable).value
+
+    ctx.statements.for_loop_capture =
+        ctx.statements.for_loop_capture.push(spec.capture).value
+
+    ctx.statements.for_loop_body_start =
+        ctx.statements.for_loop_body_start.push(spec.start).value
+
+    ctx.statements.for_loop_body_len =
+        ctx.statements.for_loop_body_len.push(spec.count).value
+
+    ctx.statements.for_loop_capture_reference =
+        ctx.statements.for_loop_capture_reference.push(
+            spec.capture_reference.or_false
+        ).value
+
+    ctx.statements.for_loop_index_capture =
+        ctx.statements.for_loop_index_capture.push(spec.index).value
+}

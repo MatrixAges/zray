@@ -1,0 +1,24 @@
+import { useState } from "std:state"
+
+import state from "./fs.state"
+import lookupFile from "./lookup_file"
+
+export type Input = { path: string, max_bytes: u64 }
+
+export type Output = u8[]?
+
+export default function readFilePrefix(in: Input): Output {
+    const [fs, _] = useState(state)
+
+    const data = lookupFile(fs, in.path)
+
+    if (data.is_null) {
+        return null
+    }
+
+    if (data.length <= in.max_bytes) {
+        return data
+    }
+
+    return data.slice(0, in.max_bytes)
+}

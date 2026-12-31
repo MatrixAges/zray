@@ -1,137 +1,204 @@
-import { addFn } from "../ast"
-import makeEnv from "./env"
-import setAlloc from "./set_alloc"
-import setBody from "./set_body"
-import setExcl from "./set_excl"
-import setHit from "./set_hit"
-import setInsert from "./set_insert"
-import setPlan from "./set_plan"
-import setPrep from "./set_prep"
-import setRehash from "./set_rehash"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    branch,
+    builtin,
+    expressionStatement,
+    identifier,
+    integer,
+    result
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { addFn, callId, methodCall } from "@runtime_ast/mut"
 
-import type { State } from "../model"
+import { probeInit } from "../ast"
+import freeOldBuffers from "./free_old_buffers"
+import setFast from "./set_fast"
+import setSlow from "./set_slow"
+import updateSlotVal from "./update_slot_val"
 
-export type Input = State
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
 
-export type Output = State
+export default function setValue(mut s: RuntimeState, symbols: Symbols, env: Env): void {
+    freeOldBuffers(s, symbols, env)
+    updateSlotVal(s, symbols, env)
+    setSlow(s, symbols, env)
 
-export default function (in: Input): Output {
-    const ids = setPrep(makeEnv(in))
+    const val_id = identifier(s.context, "val")
+    const h_id = identifier(s.context, "h")
+    const tag_id = identifier(s.context, "tag")
+    const gmask_id = identifier(s.context, "gmask")
+    const g_id = identifier(s.context, "g")
+    const step_id = identifier(s.context, "step")
+    const ms_id = identifier(s.context, "ms")
+    const em_id = identifier(s.context, "em")
+    const b_id = identifier(s.context, "b")
+    const slot_id = identifier(s.context, "slot")
+    const prev_id = identifier(s.context, "prev")
+    const n15 = integer(s.context, 15)
+    const n128 = integer(s.context, 128)
 
-    const { env } = ids
-    const { symbols } = env.state
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        env.self_mask,
+        n15
+    )
 
-    const hit = setHit({
+    const hash_call = callId(s.context, "hashKey", [env.key_id])
+    const h2_call = callId(s.context, "h2", [h_id])
+    const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
+    const match_tag = callId(s.context, "matchByte", [env.self_ctrl, g_id, tag_id])
+    const match_em = callId(s.context, "matchByte", [env.self_ctrl, g_id, n128])
+
+    const slow_call = methodCall(
+        s.context,
+        symbols.self_id,
+        "setSlow",
+        [
+            symbols.allocator,
+            env.key_id,
+            val_id,
+            env.val_cap_id,
+            env.excl_id,
+            env.drop_prev_id
+        ]
+    )
+
+    const set_wrap_call = methodCall(
+        s.context,
+        symbols.self_id,
+        "setWithCap",
+        [
+            symbols.allocator,
+            env.key_id,
+            val_id,
+            symbols.zero,
+            env.excl_id,
+            symbols.no
+        ]
+    )
+
+    const owned_wrap_call = methodCall(
+        s.context,
+        symbols.self_id,
+        "setWithCap",
+        [
+            symbols.allocator,
+            env.key_id,
+            val_id,
+            env.val_cap_id,
+            env.excl_id,
+            env.drop_prev_id
+        ]
+    )
+
+    const fast = setFast(s, symbols, {
         env,
-        val_id: ids.val_id
+        val_id,
+        h_id,
+        tag_id,
+        gmask_id,
+        g_id,
+        step_id,
+        ms_id,
+        em_id,
+        b_id,
+        slot_id,
+        prev_id,
+        gmask_expr,
+        hash_call,
+        h2_call,
+        init_g,
+        match_tag,
+        match_em
     })
 
-    const hit_env = {
-        ...env,
-        state: hit.state
-    }
+    const quota = integer(s.context, 10000)
+    const set_quota = builtin(s.context, B.SetEvalBranchQuota, [quota])
 
-    const excl = setExcl({
-        env: hit_env,
-        h_id: ids.h_id,
-        new_len_id: ids.new_len_id,
-        new_mask_id: ids.new_mask_id,
-        need_rehash_id: ids.need_rehash_id,
-        idx_id: ids.idx_id,
-        new_entry_obj: ids.new_entry_obj,
-        init_idx: ids.init_idx
+    const body_start = stmtPos(s)
+
+    expressionStatement(s.context, set_quota)
+
+    branch(s.context, {
+        condition: fast.fast_cond,
+        yes_start: fast.start,
+        yes_count: fast.count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const excl_env = {
-        ...hit_env,
-        state: excl.state
-    }
+    result(s.context, slow_call)
 
-    const rehash = setRehash({
-        env: excl_env,
-        new_len_id: ids.new_len_id,
-        new_mask_id: ids.new_mask_id,
-        new_cap_id: ids.new_cap_id,
-        new_entries_id: ids.new_entries_id,
-        new_ctrl_id: ids.new_ctrl_id,
-        new_slots_id: ids.new_slots_id
-    })
+    const with_cap_count = stmtPos(s) - body_start
 
-    const ins = setInsert({
-        env: {
-            ...excl_env,
-            state: rehash.state
-        },
-        h_id: ids.h_id,
-        new_len_id: ids.new_len_id,
-        new_mask_id: ids.new_mask_id,
-        idx_id: ids.idx_id,
-        init_idx: ids.init_idx,
-        new_cap_id: ids.new_cap_id,
-        new_entries_id: ids.new_entries_id,
-        new_ctrl_id: ids.new_ctrl_id,
-        new_slots_id: ids.new_slots_id
-    })
-
-    const plan = setPlan({
-        ids,
-        state: ins.state
-    })
-
-    const alloc = setAlloc({
-        ids,
-        state: plan.state,
-        final_ret_obj: ins.final_ret_obj
-    })
-
-    const body = setBody({
-        ids,
-        plan,
-        alloc,
-        hit_start: hit.start,
-        hit_count: hit.count,
-        can_inplace: excl.can_inplace,
-        excl_start: excl.start,
-        excl_count: excl.count,
-        cap_grow_start: rehash.cap_grow_start,
-        cap_grow_count: rehash.cap_grow_count,
-        copy_prev_start: rehash.copy_prev_start,
-        copy_prev_count: rehash.copy_prev_count,
-        rehash_yes_start: rehash.rehash_yes_start,
-        rehash_yes_count: rehash.rehash_yes_count,
-        rehash_no_start: ins.rehash_no_start,
-        rehash_no_count: ins.rehash_no_count
-    })
-
-    return addFn({
-        state: body.state,
-        name: "set",
+    addFn(s, {
+        name: "setWithCap",
         params: [
-            {
-                name: "self",
-                value: symbols.this_type
-            },
-            {
-                name: "allocator",
-                value: env.alloc_type
-            },
-            {
-                name: "key",
-                value: symbols.k
-            },
-            {
-                name: "val",
-                value: symbols.v
-            },
-            {
-                name: "exclusive",
-                value: symbols.bool_prim,
-                comptime_parameter: true
-            }
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
         ],
         return_type: env.ret_type,
-        body_start: body.body_start,
-        body_count: body.body_count,
+        body_start,
+        body_count: with_cap_count,
+        inlined: true,
+        exported: false
+    })
+
+    const set_start = stmtPos(s)
+
+    result(s.context, set_wrap_call)
+
+    const set_count = stmtPos(s) - set_start
+
+    addFn(s, {
+        name: "set",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: env.ret_type,
+        body_start: set_start,
+        body_count: set_count,
+        inlined: true,
+        exported: true
+    })
+
+    const owned_start = stmtPos(s)
+
+    result(s.context, owned_wrap_call)
+
+    const owned_count = stmtPos(s) - owned_start
+
+    addFn(s, {
+        name: "setOwned",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: env.ret_type,
+        body_start: owned_start,
+        body_count: owned_count,
+        inlined: true,
         exported: true
     })
 }

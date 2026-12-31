@@ -1,7 +1,5 @@
-import { constant } from "@/ast/declarations/builder"
-import { call, field, named } from "@/ast/expressions/builder"
-
-import { symbol_separator } from "./const"
+import { constant } from "@ast/declarations/builder"
+import { call, field, named } from "@ast/expressions/builder"
 
 import type { Item as Input, State as Output } from "./model"
 
@@ -16,21 +14,13 @@ export default function (in: Input): Output {
         name: variant.bytes
     })
 
-    const symbol = `${function_name}${symbol_separator}${variant}`
-
-    const text = named({
-        state: target.state,
-        name: symbol.bytes,
-        text: true
-    })
+    const symbol = `${function_name}_${variant}`
+    const text = named({ state: target.state, name: symbol.bytes, text: true })
 
     const value = call({
         state: text.state,
         callee: in.state.importer,
-        arguments: [
-            target.id,
-            text.id
-        ]
+        arguments: [target.id, text.id]
     })
 
     const declarations = constant({
@@ -41,9 +31,5 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    return {
-        ...in.state,
-        expressions: value.state,
-        declarations
-    }
+    return { ...in.state, expressions: value.state, declarations }
 }

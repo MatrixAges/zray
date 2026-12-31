@@ -1,0 +1,12 @@
+import type { BitVector } from "./model"
+
+export default function getBit(bv: BitVector, pos: u64): bool {
+    if (pos >= bv.bit_len) {
+        return false
+    }
+
+    const word = bv.words[pos >> 6]
+    const bit = (word >> (pos & 63)) & 1
+
+    return bit.is_not_zero
+}

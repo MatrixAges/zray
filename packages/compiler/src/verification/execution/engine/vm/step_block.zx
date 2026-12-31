@@ -10,11 +10,7 @@ import stepSwitch from "./step_switch"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -54,11 +50,7 @@ export default function (in: Input): Output {
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 1,
-                    flag: false
-                })
+                .with(top, { ...f, stage: 1, flag: false })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,
@@ -93,11 +85,7 @@ export default function (in: Input): Output {
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 2,
-                    count: payload
-                })
+                .with(top, { ...f, stage: 2, count: payload })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,
@@ -115,10 +103,7 @@ export default function (in: Input): Output {
             return {
                 ...vm,
                 stack: vm.stack
-                    .with(top, {
-                        ...f,
-                        stage: 3
-                    })
+                    .with(top, { ...f, stage: 3 })
                     .push(exprFrame({
                         active: f.active,
                         env: f.env,
@@ -134,14 +119,8 @@ export default function (in: Input): Output {
         return {
             ...vm,
             state.pool: u.pool,
-            stack: vm.stack.with(top, {
-                ...f,
-                stage: 3
-            }),
-            evals: vm.evals.push({
-                value: u.id,
-                safe: smt_true
-            }).value
+            stack: vm.stack.with(top, { ...f, stage: 3 }),
+            evals: vm.evals.push({ value: u.id, safe: smt_true }).value
         }
     }
 
@@ -149,11 +128,7 @@ export default function (in: Input): Output {
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 5,
-                    count: payload
-                })
+                .with(top, { ...f, stage: 5, count: payload })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,
@@ -168,11 +143,7 @@ export default function (in: Input): Output {
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 8,
-                    count: payload
-                })
+                .with(top, { ...f, stage: 8, count: payload })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,

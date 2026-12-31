@@ -12,18 +12,12 @@ import {
 import type { Index } from "core/bytes/index"
 import type { Stores } from "core/store_table/model"
 
-export type Input = {
-    tables: Stores[]
-}
+export type Input = { tables: Stores[] }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const empty: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const empty: Index = { keys: [], values: [], buckets: [] }
 
     return loop({
         index: empty,
@@ -43,16 +37,10 @@ export default function (in: Input): Output {
                 const type_id = stores.types[state.row]
 
                 if (state.index.buckets.is_empty) {
-                    state.index = grow({
-                        index: state.index,
-                        capacity: initial_capacity
-                    })
+                    state.index = grow({ index: state.index, capacity: initial_capacity })
                 }
 
-                const slot = probe({
-                    index: state.index,
-                    key
-                })
+                const slot = probe({ index: state.index, key })
                 const previous = state.index.buckets[slot]
 
                 if (previous.is_not_null) {
@@ -72,10 +60,7 @@ export default function (in: Input): Output {
                     }
 
                     const target = match {
-                        full => probe({
-                            index: state.index,
-                            key
-                        }),
+                        full => probe({ index: state.index, key }),
                         _ => slot
                     }
 

@@ -1,0 +1,15 @@
+import type { SparseMap } from "./model"
+
+export default function has<V>(sm: SparseMap<V>, key: u32): bool {
+    if (key >= sm.capacity) {
+        return false
+    }
+
+    const pos = sm.sparse[key]
+
+    if (pos >= sm.count) {
+        return false
+    }
+
+    return sm.dense[pos] == key
+}

@@ -24,12 +24,15 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.limit,
         next: current => {
-            const found = current.index >= current.first && row({
-                tables: current.tables,
-                index: current.index,
-                flags: current.flags,
-                native_references: current.native_references
-            })
+            const found = match {
+                current.index < current.first => false,
+                _ => row({
+                    tables: current.tables,
+                    index: current.index,
+                    flags: current.flags,
+                    native_references: current.native_references
+                })
+            }
 
             current.flags = current.flags.push(found).value
             current.index += 1

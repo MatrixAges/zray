@@ -1,0 +1,240 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import stepLoopField from "./entry_measure_loop"
+import stepCallNode from "./entry_measure_step"
+import member from "./member"
+import staticLength from "./static_length"
+import unwrapScopes from "./unwrap_scopes"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Alias } from "./model"
+
+export type FieldSlot = { id: u32, min_len: u64 }
+
+export type IterBinding = {
+    iter_id: u32,
+    param: u32,
+    cond_param: u32,
+    aliases: Alias[]
+}
+
+export type Input = {
+    functions: Functions,
+    exprs: Expressions,
+    aliases: Alias[],
+    iters?: IterBinding[],
+    arg: u32
+}
+
+export type Output = { whole: u64, fields: FieldSlot[] }
+
+export default function (in: Input): Output {
+    const iters = in.iters.or_empty
+
+    const resolved = unwrapScopes({
+        expressions: in.exprs,
+        aliases: in.aliases,
+        start: in.arg,
+        extended: true
+    })
+
+    const empty: FieldSlot[] = []
+    const id = resolved.id
+    const kind = in.exprs.kinds[id]
+
+    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+        const tuple = kind == ExpressionKind.Tuple
+        const first: u64 = in.exprs.lhs[id]
+        const count: u64 = in.exprs.rhs[id]
+        const limit: u64 = count < 16 ? count : 16
+
+        const fields = loop({ pos: 0, out: empty }, {
+            while: s => s.pos < limit,
+            next: s => {
+                const row = first + s.pos
+                const fid = tuple ? integers.narrow(s.pos) : in.exprs.extra[row + 1]
+                const fval = in.exprs.extra[tuple ? row : row + 1 + count]
+                const flen = minExprLen(
+                    in.functions,
+                    { exprs: in.exprs, aliases: resolved.aliases, iters },
+                    fval
+                )
+
+                if (flen.is_positive) {
+                    s.out = s.out.push({ id: fid, min_len: flen }).value
+                }
+
+                s.pos += 1
+            },
+            return: s => s.out
+        })
+
+        return { whole: 0, fields }
+    }
+
+    return {
+        whole: minExprLen(
+            in.functions,
+            { exprs: in.exprs, aliases: resolved.aliases, iters },
+            id
+        ),
+        fields: empty
+    }
+}
+
+function minExprLen(
+    functions: Functions,
+    ctx: { exprs: Expressions, aliases: Alias[], iters: IterBinding[] },
+    start: u32
+): u64 {
+    return loop({
+        exprs: ctx.exprs,
+        aliases: ctx.aliases,
+        iters: ctx.iters,
+        id: start,
+        steps: 0,
+        done: false,
+        res: 0
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            s.steps += 1
+            const u = unwrapScopes({
+                expressions: s.exprs,
+                aliases: s.aliases,
+                start: s.id,
+                extended: true
+            })
+            const slen = staticLength({ expressions: s.exprs, id: u.id })
+
+            if (slen.is_not_null) {
+                s.res = slen
+                s.done = true
+            } else {
+                const kind = s.exprs.kinds[u.id]
+
+                if (kind == ExpressionKind.Call) {
+                    const step = stepCallNode({
+                        functions,
+                        exprs: s.exprs,
+                        aliases: u.aliases,
+                        call_id: u.id
+                    })
+
+                    if (step.step_caller.is_not_null) {
+                        s.id = step.step_caller
+                        s.aliases = u.aliases
+                    } else if (
+                        - step.callee_exprs.is_not_null
+                        - and step.callee_id.is_not_null
+                    ) {
+                        s.exprs = step.callee_exprs
+                        s.aliases = step.callee_aliases
+                        s.iters = []
+                        s.id = step.callee_id
+                    } else {
+                        s.done = true
+                    }
+                } else if (
+                    - kind == ExpressionKind.Field
+                    - or kind == ExpressionKind.TupleField
+                ) {
+                    const fld = s.exprs.rhs[u.id]
+
+                    const base_u = unwrapScopes({
+                        expressions: s.exprs,
+                        aliases: u.aliases,
+                        start: s.exprs.lhs[u.id],
+                        extended: true
+                    })
+
+                    const bk = s.exprs.kinds[base_u.id]
+
+                    if (bk == ExpressionKind.Object || bk == ExpressionKind.Tuple) {
+                        const sel = member({
+                            expressions: s.exprs,
+                            id: base_u.id,
+                            field: fld
+                        })
+
+                        if (sel.is_not_null) {
+                            s.id = sel
+                            s.aliases = base_u.aliases
+                        } else {
+                            s.done = true
+                        }
+                    } else if (bk == ExpressionKind.Iteration) {
+                        const init_val = stepLoopField({
+                            functions,
+                            exprs: s.exprs,
+                            aliases: base_u.aliases,
+                            iter_id: base_u.id,
+                            fld
+                        })
+
+                        if (init_val.is_not_null) {
+                            s.id = init_val
+                            s.aliases = base_u.aliases
+                        } else {
+                            s.done = true
+                        }
+                    } else if (bk == ExpressionKind.Reference) {
+                        const sym = s.exprs.lhs[base_u.id]
+                        const iter_pos = findIter(s.iters, sym)
+
+                        if (iter_pos.is_not_null) {
+                            const iter = s.iters[iter_pos]
+
+                            const init_val = stepLoopField({
+                                functions,
+                                exprs: s.exprs,
+                                aliases: iter.aliases,
+                                iter_id: iter.iter_id,
+                                fld
+                            })
+
+                            if (init_val.is_not_null) {
+                                s.id = init_val
+                                s.aliases = iter.aliases
+                                s.iters = s.iters.slice(0, iter_pos)
+                            } else {
+                                s.done = true
+                            }
+                        } else {
+                            s.done = true
+                        }
+                    } else {
+                        s.done = true
+                    }
+                } else if (kind == ExpressionKind.ListUpdate) {
+                    s.id = s.exprs.rhs[u.id]
+                    s.aliases = u.aliases
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.res
+    })
+}
+
+function findIter(iters: IterBinding[], sym: u32): u64? {
+    const zero: u64 = 0
+    const none: u64? = null
+
+    return loop({ pos: iters.length, found: false, idx: zero }, {
+        while: s => !s.found && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const it = iters[s.pos]
+
+            if (it.param == sym || it.cond_param == sym) {
+                s.found = true
+                s.idx = s.pos
+            }
+        },
+        return: s => s.found ? s.idx : none
+    })
+}

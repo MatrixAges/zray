@@ -1,12 +1,15 @@
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import prefix expr_decode from "core/expression_table/decode"
+
 import {
     BinaryOperator,
     CollectionKind,
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import type { Expressions as TableExpressions } from "core/expression_table/model"
 
@@ -20,10 +23,7 @@ export type Expressions = TableExpressions.Pick(
 
 export type Input = [Expressions, u32]
 
-export type Output = {
-    allocated: bool,
-    previous?: u32
-}
+export type Output = { allocated: bool, previous?: u32 }
 
 export default function (in: Input): Output {
     const [table, id] = in
@@ -33,10 +33,7 @@ export default function (in: Input): Output {
     const rhs = table.rhs[row]
 
     if (kind == ExpressionKind.ListUpdate) {
-        return {
-            allocated: false,
-            previous: rhs
-        }
+        return { allocated: false, previous: rhs }
     }
 
     if (kind == ExpressionKind.ListOperation) {

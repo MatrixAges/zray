@@ -15,15 +15,10 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     if (in.configured.is_not_null) {
         if (!path.isAbsolute(in.configured)) {
-            return {
-                status: Status.InvalidZxcCacheDirectory
-            }
+            return { status: Status.InvalidZxcCacheDirectory }
         }
 
-        return {
-            status: Status.Ready,
-            path: in.configured
-        }
+        return { status: Status.Ready, path: in.configured }
     }
 
     const platform = os.platform()
@@ -35,42 +30,24 @@ export default function (in: Input): Output {
     const base: string? = xdg.is_null ? home : xdg
 
     if (base.is_null) {
-        return {
-            status: Status.MissingUserCacheDirectory
-        }
+        return { status: Status.MissingUserCacheDirectory }
     }
 
     if (!path.isAbsolute(base)) {
-        return {
-            status: Status.InvalidUserCacheDirectory
-        }
+        return { status: Status.InvalidUserCacheDirectory }
     }
 
     const resolved = match {
-        windows => path.join([
-            base,
-            app_name,
-            cache_name
-        ]),
+        windows => path.join([base, app_name, cache_name]),
         mac => path.join([
             base,
             mac_library,
             mac_caches,
             app_name
         ]),
-        xdg.is_null => path.join([
-            base,
-            user_cache,
-            app_name
-        ]),
-        _ => path.join([
-            base,
-            app_name
-        ])
+        xdg.is_null => path.join([base, user_cache, app_name]),
+        _ => path.join([base, app_name])
     }
 
-    return {
-        status: Status.Ready,
-        path: resolved
-    }
+    return { status: Status.Ready, path: resolved }
 }

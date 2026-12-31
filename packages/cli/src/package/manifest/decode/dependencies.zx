@@ -1,7 +1,9 @@
+import { Mapping } from "../schema"
 import { mapping_size } from "./const"
 import mapping from "./mapping"
 import name from "./name"
 import nodeAt from "./node_at"
+import permissions from "./permissions"
 import text from "./text"
 
 import type { Dependency } from "./model"
@@ -15,11 +17,7 @@ export default function (in: Input): Output {
 
     const empty: Dependency[] = []
 
-    return loop({
-        offset: 0,
-        out: empty,
-        problem
-    }, {
+    return loop({ offset: 0, out: empty, problem }, {
         while: state => state.problem.is_null && state.offset < pairs.length,
         next: state => {
             const [dependency, name_issue] = name({
@@ -33,29 +31,49 @@ export default function (in: Input): Output {
             if (name_issue.is_not_null) {
                 state.problem = name_issue
             } else {
-                const [requirement, text_issue] = text({
+                const node = nodeAt({
                     document,
-                    node: nodeAt({
-                        document,
-                        id: pairs[state.offset + 1]
-                    })
+                    id: pairs[state.offset + 1]
                 })
+                const [entry, failure] = dependencyEntry({ document, node }, dependency)
 
-                if (text_issue.is_not_null) {
-                    state.problem = text_issue
+                if (failure.is_not_null) {
+                    state.problem = failure
                 } else {
-                    state.out = state.out.push({
-                        name: dependency,
-                        requirement
-                    }).value
+                    state.out = state.out.push(entry).value
                 }
             }
 
             state.offset += mapping_size
         },
-        return: state => [
-            state.out,
-            state.problem
-        ]
+        return: state => [state.out, state.problem]
     })
+}
+
+function dependencyEntry(value: Input, dependency: string): [Dependency, Diagnostic?] {
+    if (value.node.pairs.is_null) {
+        const [requirement, problem] = text(value)
+
+        return [
+            {
+                name: dependency,
+                requirement,
+                caps: null,
+                allow_ffi: null
+            },
+            problem
+        ]
+    }
+
+    const row = permissions({ ...value, kind: Mapping.Dependency })
+
+    return [
+        {
+            name: dependency,
+            requirement: row.requirement,
+            caps: row.caps,
+            allow_ffi: row.allow_ffi
+        },
+        row.problem
+    ]
 }

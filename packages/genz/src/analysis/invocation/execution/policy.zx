@@ -3,7 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import eligibleNonAtomic from "../../state/borrowing/eligible_non_atomic"
 import { needed } from "../../state/ownership"
-import hasAtomic from "../../types/has_atomic"
+import { hasAtomic } from "../../types"
 
 import type { Input as Header } from "core/expression_table/header"
 import type { Policy, Request, Source } from "./model"
@@ -16,12 +16,7 @@ export type Input =
         "borrowed_types",
         "caller_borrow_input",
         "caller_borrowed_symbols"
-    ) & {
-        function: u32,
-        expressions: Header.Omit("id") & {
-            lhs: u32[]
-        }
-    }
+    ) & { function: u32, expressions: Header.Omit("id") & { lhs: u32[] } }
 
 export type Output = {
     policy: Policy,
@@ -49,55 +44,52 @@ export default function (in: Input): Output {
     const external = ext.is_not_null
     const input_index: u64 = input
 
-    const has_atomic_input =
-        !external &&
-        hasAtomic({
-            types: in.types,
-            id: input
-        })
+    const has_atomic_input = (
+        - !external
+        - and hasAtomic({ types: in.types, id: input })
+    )
 
-    const eligible_input =
-        has_atomic_input ||
-        (
-            !external &&
-                eligibleNonAtomic({
-                    types: in.types,
-                    id: input
-                })
-        )
+    const eligible_input = match {
+        has_atomic_input => true,
+        external => false,
+        _ => eligibleNonAtomic({ types: in.types, id: input })
+    }
 
-    const borrowed_input =
-        input_index < in.borrowed_types.length && in.borrowed_types[input_index]
+    const borrowed_input = (
+        - input_index < in.borrowed_types.length
+        - and in.borrowed_types[input_index]
+    )
 
     const operand_row: u64 = in.operand
     const operand_symbol = in.expressions.lhs[operand_row]
     const operand_sym_idx: u64 = operand_symbol
 
-    const borrow_self =
-        (in.caller_borrow_input || has_atomic_input) && operand_symbol.is_zero
+    const borrow_self = (
+        - in.caller_borrow_input || has_atomic_input
+        - and operand_symbol.is_zero
+    )
 
     const borrow_len = in.caller_borrowed_symbols.length
 
-    const borrow_alias =
-        operand_sym_idx < borrow_len && in.caller_borrowed_symbols[operand_sym_idx]
+    const borrow_alias = (
+        - operand_sym_idx < borrow_len
+        - and in.caller_borrowed_symbols[operand_sym_idx]
+    )
 
     const operand_borrow = borrow_self || borrow_alias
 
-    const operand_self_input =
-        in.expressions.kinds[operand_row] == ExpressionKind.Reference &&
-        operand_borrow
+    const is_ref = in.expressions.kinds[operand_row] == ExpressionKind.Reference
+    const operand_self_input = is_ref && operand_borrow
 
-    const clip_needed =
-        in.active &&
-        needed({
-            facts: {
-                types: in.types,
-                ...in.ownership
-            },
+    const clip_needed = match {
+        !in.active => false,
+        _ => needed({
+            facts: { types: in.types, ...in.ownership },
             node: in.operand,
             type_id: expression.type_id,
             slot: 0
         })
+    }
 
     return {
         policy: {
@@ -115,10 +107,7 @@ export default function (in: Input): Output {
                 "caller_borrowed_symbols"
             ),
             function: index,
-            cache: {
-                ...in.cache.pick("count", "current_gen", "gens"),
-                key: in.operand
-            },
+            cache: { ...in.cache.pick("count", "current_gen", "gens"), key: in.operand },
             input,
             output,
             input_query: in.queries[input_index],
@@ -126,8 +115,10 @@ export default function (in: Input): Output {
             argument_kind: expression.kind,
             stores: in.store.mapping.length,
             expand_tuple:
-                ext.is_not_null &&
-                signatures.external.tuples[ext]
+                (
+                    - ext.is_not_null
+                    - and signatures.external.tuples[ext]
+                )
         },
         operand_type: expression.type_id,
         external,

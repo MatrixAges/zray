@@ -24,13 +24,16 @@
         />
     </If>
 
+    <Call fn="../functions/body/execute/driver.readSync" in={$in.emit.lower} />
+
     <Call
         fn="lower_request"
         in={{
+            emit: $in.emit,
             source: $in.source,
             abi_state: $in.state.abi_state,
             statements: $in.statements,
-            sync: $in.sync,
+            sync: $ctx.readSync,
             first: $in.fmv.arms[$in.fmv.current_arm].block_first,
             count: $in.fmv.arms[$in.fmv.current_arm].block_count,
             prior: $in.fmv.stmt,
@@ -42,13 +45,15 @@
 
     <Call
         fn="@/analysis/functions/body/execute/statements/outcome"
+        in={$ctx.run.outcome}
     />
 
     <If on={$ctx.outcome.done.is_not_null}>
         <Call
             fn="finish_switch_arm"
             in={{
-                cursor: $in,
+                emit: $ctx.run.emit,
+                cursor: $in.omit("emit"),
                 done: $ctx.outcome.done
             }}
         />
@@ -58,16 +63,11 @@
 
     <Return
         value={{
-            ...$in,
+            ...$in.omit("emit"),
+            emit: $ctx.run.emit,
             running: false,
             outcome: {
-                state: {
-                    ...$in.state,
-                    fmv: {
-                        ...$in.fmv,
-                        stmt: $ctx.run
-                    }
-                },
+                state: { ...$in.state, fmv: { ...$in.fmv, stmt: $ctx.run.outcome } },
                 stmt_work: $ctx.outcome.work,
                 stmt_binding: $ctx.outcome.binding
             }

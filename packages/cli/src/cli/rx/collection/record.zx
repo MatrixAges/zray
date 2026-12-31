@@ -16,22 +16,10 @@ export default function (in: Input): Output {
     const { records, kind, index } = in
 
     const next: SelectedState = match kind {
-        Kind.Zx => ({
-            ...records,
-            functions: records.functions.push(index).value
-        }),
-        Kind.Module => ({
-            ...records,
-            modules: records.modules.push(index).value
-        }),
-        Kind.Store => ({
-            ...records,
-            stores: records.stores.push(index).value
-        }),
-        _ => ({
-            ...records,
-            gateway: index
-        }),
+        Kind.Zx => ({ ...records, functions: records.functions.push(index).value }),
+        Kind.Module => ({ ...records, modules: records.modules.push(index).value }),
+        Kind.Store => ({ ...records, stores: records.stores.push(index).value }),
+        _ => ({ ...records, gateway: index }),
     }
 
     set_selected(next)

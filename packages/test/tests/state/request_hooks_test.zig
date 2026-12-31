@@ -71,11 +71,22 @@ fn expectZxErr(
     }
 }
 
+fn containsCode(bundle: *const compiler.zig.ModuleBundle, text: []const u8) bool {
+    if (std.mem.indexOf(u8, bundle.entry.source, text) != null) return true;
+
+    for (bundle.modules) |module| {
+        if (std.mem.indexOf(u8, module.source, text) != null) return true;
+    }
+
+    return false;
+}
+
 fn compileRxOk(
     allocator: std.mem.Allocator,
     rx_specs: []const ModuleSpec,
     sources: []const ProjectSource,
-) ![]u8 {
+    comptime check: fn (compiler.ir.Program) anyerror!void,
+) !compiler.zig.ModuleBundle {
     var parsed_list = try allocator.alloc(rx.XmlResult, rx_specs.len);
     var parsed_len: usize = 0;
 
@@ -128,6 +139,8 @@ fn compileRxOk(
         return error.InvalidIr;
     }
 
+    try check(contract.program);
+
     var analyzed = compiler.AnalysisResult{
         .arena = std.heap.ArenaAllocator.init(allocator),
         .value = .{ .ir = contract.program },
@@ -138,7 +151,7 @@ fn compileRxOk(
 
     var bundle = try compiler.zig.emitModules(allocator, &analyzed);
 
-    defer bundle.deinit();
+    errdefer bundle.deinit();
 
     const initializers = try rx_analysis.store.collectInitializers(analyzed.arena.allocator(), contract.store_definitions, &contract.program, &.{});
 
@@ -146,7 +159,7 @@ fn compileRxOk(
     try compiler.zig.state.append(&bundle, .{ .analysis = &analyzed });
     try std.testing.expect(bundle.entry.source.len > 0);
 
-    return try allocator.dupe(u8, bundle.entry.source);
+    return bundle;
 }
 
 fn expectRxErr(
@@ -286,6 +299,62 @@ test "S5c positive: useRequest, useSignal, useDeadline direct and in custom use*
     try expectZxOk(allocator, &.{.{ .path = "main.zx", .source = custom_hook_main }});
 }
 
+fn expectParallelBranches(program: compiler.ir.Program) !void {
+    const block = program.body.block();
+
+    for (0..block.len) |i| {
+        const statement = block.at(i);
+
+        if (statement != .parallel) continue;
+
+        const calls = statement.parallel;
+
+        try std.testing.expectEqual(2, calls.len);
+
+        for ([_][]const u8{ "branch_req.zx", "branch_net.zx" }, 0..) |target, index| {
+            const value = program.expression(calls.at(index).value).value;
+
+            try std.testing.expect(value == .call);
+
+            const file = program.functions.files[@backingInt(value.call.function)];
+
+            try std.testing.expect(std.mem.indexOf(u8, file, target) != null);
+        }
+
+        return;
+    }
+
+    return error.MissingParallelBranches;
+}
+
+fn expectRequestProvider(program: compiler.ir.Program) !void {
+    for (0..program.expressions.count()) |i| {
+        const value = program.expressions.at(i).value;
+
+        if (value != .call) continue;
+
+        const consumer = program.functions.at(@backingInt(value.call.function));
+
+        if (std.mem.indexOf(u8, consumer.file_name, "consumer.zx::__cap_") == null) continue;
+
+        for ([_][]const u8{ "req_method.zx", "req_path.zx", "sig_aborted.zx", "dl_rem.zx" }) |target| {
+            for (0..consumer.expressions.count()) |row| {
+                const method = consumer.expressions.at(row).value;
+
+                if (method != .call) continue;
+
+                const file = program.functions.files[@backingInt(method.call.function)];
+
+                if (std.mem.eql(u8, std.fs.path.basename(file), target)) break;
+            } else return error.MissingProviderMethod;
+        }
+
+        return;
+    }
+
+    return error.MissingSpecializedConsumer;
+}
+
 test "S5c positive: Parallel RX branches combine useRequest, useSignal, useDeadline, useState, http, and clock" {
     const allocator = std.testing.allocator;
 
@@ -362,13 +431,19 @@ test "S5c positive: Parallel RX branches combine useRequest, useSignal, useDeadl
         \\</Module>
     ;
 
-    const entry = try compileRxOk(allocator, &.{.{ .path = "main.rx", .text = main_rx }}, &.{
+    var bundle = try compileRxOk(allocator, &.{.{ .path = "main.rx", .text = main_rx }}, &.{
         .{ .path = "audit.state.zx", .source = state_zx },
         .{ .path = "branch_req.zx", .source = branch_req_zx },
         .{ .path = "branch_net.zx", .source = branch_net_zx },
-    });
+    }, expectParallelBranches);
 
-    allocator.free(entry);
+    defer bundle.deinit();
+
+    try std.testing.expect(bundle.requirements.?.io);
+
+    for ([_][]const u8{ "requestPath", "signalIsAborted", "deadlineRemainingMs", "monotonicNs" }) |hook| {
+        try std.testing.expect(containsCode(&bundle, hook));
+    }
 }
 
 test "S5c positive: Provider static monomorphization for request, signal, and deadline" {
@@ -496,6 +571,7 @@ test "S5c positive: Provider static monomorphization for request, signal, and de
         \\
         \\export type Output = {
         \\    method: string,
+        \\    path: string,
         \\    aborted: bool,
         \\    remaining?: u64
         \\}
@@ -507,6 +583,7 @@ test "S5c positive: Provider static monomorphization for request, signal, and de
         \\
         \\    return {
         \\        method: req.method(),
+        \\        path: req.path(),
         \\        aborted: sig.isAborted(),
         \\        remaining: dl.remainingMs()
         \\    }
@@ -516,7 +593,7 @@ test "S5c positive: Provider static monomorphization for request, signal, and de
 
     const main_rx =
         \\<Module>
-        \\    <Args in={void} out={{ method: string, aborted: bool, remaining?: u64 }} />
+        \\    <Args in={void} out={{ method: string, path: string, aborted: bool, remaining?: u64 }} />
         \\    <Provider capability="request" with="req_mock" />
         \\    <Provider capability="signal" with="sig_mock" />
         \\    <Provider capability="deadline" with="dl_mock" />
@@ -525,7 +602,7 @@ test "S5c positive: Provider static monomorphization for request, signal, and de
         \\</Module>
     ;
 
-    const entry = try compileRxOk(allocator, &.{.{ .path = "main.rx", .text = main_rx }}, &.{
+    var bundle = try compileRxOk(allocator, &.{.{ .path = "main.rx", .text = main_rx }}, &.{
         .{ .path = "req_method.zx", .source = req_method_zx },
         .{ .path = "req_path.zx", .source = req_path_zx },
         .{ .path = "req_query.zx", .source = req_query_zx },
@@ -541,11 +618,16 @@ test "S5c positive: Provider static monomorphization for request, signal, and de
         .{ .path = "dl_check.zx", .source = dl_check_zx },
         .{ .path = "dl_mock.zx", .source = dl_barrel_zx },
         .{ .path = "consumer.zx", .source = consumer_zx },
-    });
+    }, expectRequestProvider);
 
-    defer allocator.free(entry);
+    defer bundle.deinit();
 
-    try std.testing.expect(std.mem.indexOf(u8, entry, "fn main") != null or entry.len > 0);
+    try std.testing.expect(containsCode(&bundle, "MOCK_GET"));
+    try std.testing.expect(containsCode(&bundle, "/mocked"));
+
+    for ([_][]const u8{ "requestMethod", "requestPath", "signalIsAborted", "deadlineRemainingMs" }) |hook| {
+        try std.testing.expect(!containsCode(&bundle, hook));
+    }
 }
 
 test "S5c negative: hook placement, non-use alias, extra args, and escaping capability handle rejected" {

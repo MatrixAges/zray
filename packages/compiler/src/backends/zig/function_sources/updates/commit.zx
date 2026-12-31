@@ -25,10 +25,7 @@ export type Step = {
     save_rows: u64[]
 }
 
-export type Output = {
-    steps: Step[],
-    generated: u64
-}
+export type Output = { steps: Step[], generated: u64 }
 
 export default function (in: Input): Output {
     const empty_steps: Step[] = []
@@ -61,9 +58,7 @@ export default function (in: Input): Output {
                 const existing_key = state.keys[batch_slot]
                 const existing_source = state.sources[batch_slot]
 
-                if (
-                    bytes.equals(existing_key, key) && existing_source == source
-                ) {
+                if (bytes.equals(existing_key, key) && existing_source == source) {
                     const link = in.borrow ? state.heads[batch_slot] : 0
 
                     state.prev = state.prev.push(link).value
@@ -110,47 +105,43 @@ export default function (in: Input): Output {
                     key: name
                 })
 
-                const matched_existing = match {
-                    cache_row.is_not_null =>
-                        bytes.equals(
-                            bytes.slice(
-                                in.existing_keys.bytes,
-                                cache_row * in.existing_keys.stride +
-                                    in.existing_keys.offset,
-                                cache_row * in.existing_keys.stride +
-                                    in.existing_keys.offset +
-                                    32
-                            ),
-                            key
-                        ) &&
-                        (
-                            memory.readTextColumn(
-                                in.existing_sources,
-                                cache_row,
-                                false
-                            ).or_empty
-                        ) == source,
-                    _ => false
+                const keys = in.existing_keys
+                const ex_source: string? = match {
+                    cache_row.is_null => null,
+                    _ => memory.readTextColumn(
+                        in.existing_sources,
+                        cache_row,
+                        false
+                    ).or_empty
+                }
+                const matched_source: string? = match {
+                    cache_row.is_null => null,
+                    ex_source.is_null => null,
+                    ex_source != source => null,
+                    _ => match bytes.equals(
+                        bytes.slice(
+                            keys.bytes,
+                            cache_row * keys.stride + keys.offset,
+                            cache_row * keys.stride + keys.offset + 32
+                        ),
+                        key
+                    ) {
+                        true => ex_source,
+                        _ => null
+                    }
                 }
 
                 const next_slot = state.keys.length
 
-                if (matched_existing && cache_row.is_not_null) {
-                    const ex_source =
-                        memory.readTextColumn(
-                            in.existing_sources,
-                            cache_row,
-                            false
-                        ).or_empty
-
+                if (matched_source.is_not_null) {
                     state.keys = state.keys.push(key).value
-                    state.sources = state.sources.push(ex_source).value
+                    state.sources = state.sources.push(matched_source).value
                     state.heads = state.heads.push(in.borrow ? i + 1 : 0).value
                     state.prev = state.prev.push(0).value
 
                     state.steps = state.steps.push({
                         reuse: true,
-                        source: ex_source,
+                        source: matched_source,
                         save_source: "",
                         save_rows: []
                     }).value
@@ -174,9 +165,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            steps: state.steps,
-            generated: state.generated
-        })
+        return: state => ({ steps: state.steps, generated: state.generated })
     })
 }

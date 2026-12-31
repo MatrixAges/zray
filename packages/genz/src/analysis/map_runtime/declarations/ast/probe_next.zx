@@ -1,0 +1,41 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, integer } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+
+export type Output = { start: u32, count: u32 }
+
+export type Input = { step: u32, g: u32, gmask: u32 }
+
+export default function probeNext(mut s: RuntimeState, spec: Input): Output {
+    const sixteen = integer(s.context, 16)
+
+    const step_next = binary(
+        s.context,
+        O.WrapAdd,
+        spec.step,
+        sixteen
+    )
+
+    const g_add = binary(
+        s.context,
+        O.WrapAdd,
+        spec.g,
+        spec.step
+    )
+
+    const g_next = binary(
+        s.context,
+        O.BitAnd,
+        g_add,
+        spec.gmask
+    )
+
+    const start = stmtPos(s)
+
+    assignment(s.context, spec.step, step_next)
+    assignment(s.context, spec.g, g_next)
+
+    return { start, count: stmtPos(s) - start }
+}

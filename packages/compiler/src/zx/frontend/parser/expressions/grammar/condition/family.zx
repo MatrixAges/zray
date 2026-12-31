@@ -1,0 +1,31 @@
+import { Connector, ConnectorFamily } from "../../prepare"
+
+export type Input = Connector
+
+export type Output = ConnectorFamily
+
+export default function (in: Input): Output {
+    return match in {
+        Connector.None => ConnectorFamily.None,
+        Connector.And => ConnectorFamily.Logical,
+        Connector.Or => ConnectorFamily.Logical,
+        Connector.Xor => ConnectorFamily.Logical,
+        Connector.Nand => ConnectorFamily.Logical,
+        Connector.Nor => ConnectorFamily.Logical,
+        Connector.Add => ConnectorFamily.Arithmetic,
+        Connector.Sub => ConnectorFamily.Arithmetic,
+        Connector.Mul => ConnectorFamily.Arithmetic,
+        Connector.Div => ConnectorFamily.Arithmetic,
+        Connector.Rem => ConnectorFamily.Arithmetic,
+        Connector.WrapAdd => ConnectorFamily.Arithmetic,
+        Connector.WrapSub => ConnectorFamily.Arithmetic,
+        Connector.WrapMul => ConnectorFamily.Arithmetic,
+        Connector.SatSub => ConnectorFamily.Arithmetic,
+        Connector.BitAnd => ConnectorFamily.Bitwise,
+        Connector.BitOr => ConnectorFamily.Bitwise,
+        Connector.BitXor => ConnectorFamily.Bitwise,
+        Connector.Shl => ConnectorFamily.Bitwise,
+        Connector.Shr => ConnectorFamily.Bitwise,
+        Connector.Coalesce => ConnectorFamily.Coalesce
+    }
+}

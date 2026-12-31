@@ -7,11 +7,7 @@ export default function (in: Input): Output {
 
     const first = cursor.phase == Phase.Planned ? cursor.body + 1 : cursor.body
 
-    return loop({
-        body: first,
-        phase: Phase.Done,
-        visit: 0
-    }, {
+    return loop({ body: first, phase: Phase.Done, visit: 0 }, {
         while: state => state.phase == Phase.Done && state.body < active.length,
         next: state => {
             const body = state.body

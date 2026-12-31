@@ -1,18 +1,11 @@
-export type Input = {
-    roles: u8[],
-    stride: u64,
-    role: u8
-}
+export type Input = { roles: u8[], stride: u64, role: u8 }
 
 export type Output = u64?
 
 export default function (in: Input): Output {
     const found: u64? = null
 
-    return loop({
-        offset: 0,
-        found
-    }, {
+    return loop({ offset: 0, found }, {
         while: state => state.offset < in.roles.length && state.found.is_null,
         next: state => {
             if (in.roles[state.offset] == in.role) {

@@ -1,0 +1,22 @@
+import drawU8 from "./draw_u8"
+
+import type { Tape, U64Draw } from "./model"
+
+export type Input = Tape
+
+export type Output = U64Draw
+
+export default function drawU64(in: Input): Output {
+    return loop({ i: 0, value: 0, tape: in }, {
+        while: s => s.i < 8,
+        next: s => {
+            const byte = drawU8(s.tape)
+            const wide: u64 = byte.value
+
+            s.value = s.value | (wide << (s.i * 8))
+            s.tape = byte.next
+            s.i += 1
+        },
+        return: s => { value: s.value, next: s.tape }
+    })
+}

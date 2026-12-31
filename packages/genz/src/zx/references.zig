@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const ExpressionKind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));
-const failure = @import("construction/publication.zig").failure;
+const failure = @import("render.zig").mapFacadeError;
 
 comptime {
     std.debug.assert(@typeInfo(ir.FunctionId).@"enum".tag_type == u32);
@@ -10,7 +10,7 @@ comptime {
 }
 
 pub const Reachability = struct { needed: []const bool, count: usize };
-const Error = @import("lower.zig").Error;
+const Error = @import("render.zig").Error;
 const graph_op = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceGraph", "reference_graph");
 const Req = zx.facade.DerefOne(graph_op.Input);
 
@@ -45,10 +45,20 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
         .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts),
     };
 
+    var exported: std.ArrayList(ir.FunctionId) = .empty;
+
+    for (roots) |root| {
+        for (root.c_exports) |item| try exported.append(scratch.allocator(), item.function_id);
+    }
+
+    if (exported.items.len != 0) try exported.appendSlice(scratch.allocator(), members);
+
+    const seeds = if (exported.items.len == 0) members else exported.items;
+
     const input = Input{
         .functions = zx.facade.ref(@FieldType(Input, "functions"), &table),
         .roots = zx.facade.ref(@FieldType(Input, "roots"), &root_rows),
-        .members = @as([]const u32, @ptrCast(members)),
+        .members = @as([]const u32, @ptrCast(seeds)),
     };
 
     const result = (graph_op.executeCanonical(scratch.allocator(), .{ .graph = zx.facade.ref(@FieldType(Req, "graph"), &input), .thread = null }) catch |err| return failure(err)).state.?;
@@ -89,7 +99,7 @@ pub fn thread(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         try tables.appendSlice(temporary, contracts.expressions);
     }
 
-    const input: Input = .{ .tables = zx.columns.slice(@FieldType(Input, "tables"), @as([]const ir.ExpressionTable, tables.items)), .input_types = program.functions.input_types, .output_types = program.functions.output_types, .value_functions = value_functions, .types_kinds = program.types.kinds, .names = names };
+    const input: Input = .{ .tables = zx.columns.slice(@FieldType(Input, "tables"), @as([]const ir.ExpressionTable, tables.items)), .input_types = program.functions.input_types, .output_types = program.functions.output_types, .value_functions = value_functions, .types_kinds = program.types.kinds, .names = names, .fn_expressions = zx.columns.slice(@FieldType(Input, "fn_expressions"), program.functions.expressions), .fn_controls = zx.columns.slice(@FieldType(Input, "fn_controls"), program.functions.control), .needed = needed };
     const result = (graph_op.executeCanonical(temporary, .{ .graph = null, .thread = zx.facade.ref(@FieldType(Req, "thread"), &input) }) catch |err| return failure(err)).thread.?;
 
     return allocator.dupe(bool, result);

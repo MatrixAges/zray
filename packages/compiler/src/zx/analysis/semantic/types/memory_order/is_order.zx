@@ -2,10 +2,7 @@ import isRow from "./is_row"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    id: u32
-}
+export type Input = { tables: Tables, id: u32 }
 
 export type Output = bool
 
@@ -14,14 +11,8 @@ export default function (in: Input): Output {
     const idx: u64 = in.id
 
     if (idx < base_count) {
-        return isRow({
-            table: in.tables.base,
-            index: idx
-        })
+        return isRow({ table: in.tables.base, index: idx })
     }
 
-    return isRow({
-        table: in.tables.delta,
-        index: idx - base_count
-    })
+    return isRow({ table: in.tables.delta, index: idx - base_count })
 }

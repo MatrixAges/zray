@@ -2,11 +2,7 @@ import { errorUnion as construct } from "@/ast/expressions"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    payload: u32,
-    inferred: bool
-}
+export type Input = { state: State, payload: u32, inferred: bool }
 
 export default function (in: Input): Output {
     const state = in.state
@@ -34,10 +30,7 @@ export default function (in: Input): Output {
                 ...result.table.pick("tags", "offsets")
             },
             ast.valid: state.ast.valid && result.valid,
-            extra: {
-                ...state.extra,
-                ...result.table.omit("tags", "offsets")
-            }
+            extra: { ...state.extra, ...result.table.omit("tags", "offsets") }
         }
     }
 }

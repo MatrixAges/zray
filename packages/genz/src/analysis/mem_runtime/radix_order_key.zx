@@ -1,0 +1,223 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, branch, builtin, comptime, integer, result, text } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import { castExpr } from "./ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec, Context } from "@/ast/emit"
+import type { Symbols } from "./model"
+
+export default function radixOrderKey(mut s: RuntimeState, syms: Symbols): void {
+    const signed_tag = text(s.context, ExpressionsKind.EnumLiteral, "signed".bytes)
+    const i8_ty = builtin(s.context, Fn.Int, [signed_tag, syms.eight])
+    const i16_ty = builtin(s.context, Fn.Int, [signed_tag, syms.sixteen])
+    const k16 = integer(s.context, 32768)
+    const k32 = integer(s.context, 2147483648)
+    const k64 = integer(s.context, 9223372036854775808)
+    const bitcast_v = builtin(s.context, Fn.BitCast, [syms.v])
+
+    const u_cond = buildUnsignedCond(s.context, syms)
+
+    const u_ret = castExpr(
+        s.context,
+        syms.u64_prim,
+        syms.v,
+        false
+    )
+
+    const unsigned_ret_start = stmtPos(s)
+
+    result(s.context, u_ret)
+
+    const signed8 = signedBranch(
+        s,
+        syms,
+        bitcast_v,
+        { ty: i8_ty, u_ty: syms.u8_prim, mask: syms.one_twenty_eight }
+    )
+
+    const signed16 = signedBranch(
+        s,
+        syms,
+        bitcast_v,
+        { ty: i16_ty, u_ty: syms.u16_prim, mask: k16 }
+    )
+
+    const signed32 = signedBranch(
+        s,
+        syms,
+        bitcast_v,
+        { ty: syms.i32_prim, u_ty: syms.u32_prim, mask: k32 }
+    )
+
+    const tail = buildXorU64(s.context, {
+        bitcast_v,
+        u_ty: syms.u64_prim,
+        mask: k64,
+        u64_prim: syms.u64_prim,
+        widen: false
+    })
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: u_cond,
+        yes_start: unsigned_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, signed8)
+    branch(s.context, signed16)
+    branch(s.context, signed32)
+    result(s.context, tail)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "radixOrderKey",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "v", value: syms.t }
+        ],
+        return_type: syms.u64_prim,
+        body_start,
+        body_count,
+        exported: false,
+        inlined: true
+    })
+}
+
+function buildUnsignedCond(mut ctx: Context, syms: Symbols): u32 {
+    const eq0 = binary(
+        ctx,
+        Op.Equal,
+        syms.t,
+        syms.u8_prim
+    )
+
+    const eq1 = binary(
+        ctx,
+        Op.Equal,
+        syms.t,
+        syms.u16_prim
+    )
+
+    const eq2 = binary(
+        ctx,
+        Op.Equal,
+        syms.t,
+        syms.u32_prim
+    )
+
+    const eq3 = binary(
+        ctx,
+        Op.Equal,
+        syms.t,
+        syms.u64_prim
+    )
+
+    const or01 = binary(
+        ctx,
+        Op.LogicalOr,
+        eq0,
+        eq1
+    )
+
+    const or23 = binary(
+        ctx,
+        Op.LogicalOr,
+        eq2,
+        eq3
+    )
+
+    const all = binary(
+        ctx,
+        Op.LogicalOr,
+        or01,
+        or23
+    )
+
+    return comptime(ctx, all)
+}
+
+function signedBranch(
+    mut s: RuntimeState,
+    syms: Symbols,
+    bitcast_v: u32,
+    spec: { ty: u32, u_ty: u32, mask: u32 }
+): BranchSpec {
+    const eq = binary(
+        s.context,
+        Op.Equal,
+        syms.t,
+        spec.ty
+    )
+
+    const cond = comptime(s.context, eq)
+
+    const xr = buildXorU64(s.context, {
+        bitcast_v,
+        u_ty: spec.u_ty,
+        mask: spec.mask,
+        u64_prim: syms.u64_prim,
+        widen: true
+    })
+
+    const yes_start = stmtPos(s)
+
+    result(s.context, xr)
+
+    const yes_count = stmtPos(s) - yes_start
+
+    return {
+        condition: cond,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    }
+}
+
+function buildXorU64(
+    mut ctx: Context,
+    spec: {
+        bitcast_v: u32,
+        u_ty: u32,
+        mask: u32,
+        u64_prim: u32,
+        widen: bool
+    }
+): u32 {
+    const as_u = castExpr(
+        ctx,
+        spec.u_ty,
+        spec.bitcast_v,
+        false
+    )
+
+    const xr = binary(
+        ctx,
+        Op.BitXor,
+        as_u,
+        spec.mask
+    )
+
+    if (!spec.widen) {
+        return xr
+    }
+
+    return castExpr(
+        ctx,
+        spec.u64_prim,
+        xr,
+        false
+    )
+}

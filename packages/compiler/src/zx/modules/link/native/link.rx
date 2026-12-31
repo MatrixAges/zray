@@ -3,10 +3,7 @@
     <Type from="publication/model" as="Publication" />
 
     <Args
-        in={{
-            plan?: Plan.Input,
-            publication: Publication.Input
-        }}
+        in={{ plan?: Plan.Input, publication: Publication.Input }}
         out={Plan.Selection}
     />
 
@@ -18,16 +15,10 @@
 
     <Call
         module="publication/publish"
-        in={{
-            ...$in.publication,
-            rows: $ctx.select.rows
-        }}
+        in={{ ...$in.publication, rows: $ctx.select.rows }}
     />
 
     <Return
-        value={{
-            ...$ctx.select,
-            published: $ctx.publish
-        }}
+        value={{ ...$ctx.select, published: $ctx.publish }}
     />
 </Module>

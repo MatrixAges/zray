@@ -1,0 +1,15 @@
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const end = loop({ i: in.length }, {
+        while: s => s.i > 1 && in.bytes[s.i - 1] != '/',
+        next: s => {
+            s.i -= 1
+        },
+        return: s => s.i
+    })
+
+    return end > 1 ? in.slice(0, end - 1) : "/"
+}

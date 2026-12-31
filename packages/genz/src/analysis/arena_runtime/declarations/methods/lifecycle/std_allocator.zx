@@ -1,0 +1,262 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    binary,
+    binding,
+    builtin,
+    comptime,
+    conditional,
+    expressionStatement,
+    identifier,
+    integer,
+    method,
+    pointer,
+    result,
+    unit
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { addConst, addFn, objectValues, stdPath } from "@runtime_ast/mut"
+
+import type { FieldSpec, State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Context } from "@/ast/emit"
+import type { Env, Symbols } from "../../model"
+
+export default function stdAllocator(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const arena_type = stdPath(s.context, ["heap", "ArenaAllocator"])
+    const arena_ptr = pointer(s.context, arena_type)
+
+    addVtable(s, sym, arena_ptr)
+
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+    const arena = identifier(s.context, "arena")
+    const vtable = identifier(s.context, "std_vtable")
+    const reference = address(s.context, vtable)
+
+    const allocator = objectValues(
+        s,
+        { type_expr: alloc_type, names: ["ptr", "vtable"], values: [arena, reference] }
+    )
+
+    const body_start = stmtPos(s)
+
+    result(s.context, allocator)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "stdAllocator",
+        params: [{ name: "arena", value: arena_ptr }],
+        return_type: alloc_type,
+        body_start,
+        body_count: body_count,
+        exported: true,
+        inlined: true
+    })
+}
+
+function addVtable(mut s: RuntimeState, sym: Symbols, arena_ptr: u32): void {
+    const table_type = stdPath(s.context, ["mem", "Allocator", "VTable"])
+    const ctx = identifier(s.context, "ctx")
+    const aligned = builtin(s.context, B.AlignCast, [ctx])
+    const ptr = builtin(s.context, B.PtrCast, [aligned])
+    const self_val = builtin(s.context, B.As, [arena_ptr, ptr])
+
+    const allocator = method(
+        s.context,
+        sym.self_id,
+        ["allocator"],
+        []
+    )
+
+    const len = identifier(s.context, "len")
+    const memory = identifier(s.context, "memory")
+    const alignment = identifier(s.context, "alignment")
+    const new_len = identifier(s.context, "new_len")
+    const ret = identifier(s.context, "ret_addr")
+
+    const effective = effectiveAlignment(s.context, sym.align_type, { len, alignment })
+
+    const context_param: FieldSpec = { name: "ctx", value: sym.anyopaque_ptr }
+    const memory_param: FieldSpec = { name: "memory", value: sym.u8_mut_slice }
+    const align_param: FieldSpec = { name: "alignment", value: sym.align_type }
+    const ret_param: FieldSpec = { name: "ret_addr", value: sym.usize_prim }
+
+    const resize_params: FieldSpec[] = [
+        context_param,
+        memory_param,
+        align_param,
+        { name: "new_len", value: sym.usize_prim },
+        ret_param
+    ]
+
+    const resize_args = [
+        memory,
+        alignment,
+        new_len,
+        ret
+    ]
+
+    const alloc_fn = emitCallback(s, sym, {
+        name: "stdAlloc",
+        params: [
+            context_param,
+            { name: "len", value: sym.usize_prim },
+            align_param,
+            ret_param
+        ],
+        return_type: sym.opt_u8_many_ptr,
+        self_val,
+        allocator,
+        method_name: "rawAlloc",
+        arguments: [len, effective, ret]
+    })
+
+    const resize_fn = emitCallback(s, sym, {
+        name: "stdResize",
+        params: resize_params,
+        return_type: sym.bool_prim,
+        self_val,
+        allocator,
+        method_name: "rawResize",
+        arguments: resize_args
+    })
+
+    const remap_fn = emitCallback(s, sym, {
+        name: "stdRemap",
+        params: resize_params,
+        return_type: sym.opt_u8_many_ptr,
+        self_val,
+        allocator,
+        method_name: "rawRemap",
+        arguments: resize_args
+    })
+
+    const free_fn = emitCallback(s, sym, {
+        name: "stdFree",
+        params: [
+            context_param,
+            memory_param,
+            align_param,
+            ret_param
+        ],
+        return_type: sym.void_prim,
+        self_val,
+        allocator,
+        method_name: "rawFree",
+        arguments: [memory, alignment, ret]
+    })
+
+    const table = objectValues(s, {
+        names: [
+            "alloc",
+            "resize",
+            "remap",
+            "free"
+        ],
+        values: [
+            alloc_fn,
+            resize_fn,
+            remap_fn,
+            free_fn
+        ]
+    })
+
+    addConst(s, {
+        name: "std_vtable",
+        type_expr: table_type,
+        value: table,
+        exported: false
+    })
+}
+
+function emitCallback(
+    mut s: RuntimeState,
+    sym: Symbols,
+    spec: {
+        name: string,
+        params: FieldSpec[],
+        return_type: u32,
+        self_val: u32,
+        allocator: u32,
+        method_name: string,
+        arguments: u32[]
+    }
+): u32 {
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "self", value: spec.self_val })
+
+    const call_id = method(
+        s.context,
+        spec.allocator,
+        [spec.method_name],
+        spec.arguments
+    )
+
+    if (spec.return_type == sym.void_prim) {
+        voidReturn(s.context, call_id)
+    } else {
+        result(s.context, call_id)
+    }
+
+    const fn_id = identifier(s.context, spec.name.bytes)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: spec.name,
+        params: spec.params,
+        return_type: spec.return_type,
+        body_start,
+        body_count: body_count,
+        exported: false
+    })
+
+    return fn_id
+}
+
+function voidReturn(mut ctx: Context, call_id: u32): void {
+    expressionStatement(ctx, call_id)
+
+    const empty = unit(ctx)
+
+    result(ctx, empty)
+}
+
+function effectiveAlignment(
+    mut ctx: Context,
+    align_type: u32,
+    args: { len: u32, alignment: u32 }
+): u32 {
+    const threshold = integer(ctx, 1024)
+    const cache_line = integer(ctx, 64)
+
+    const large = binary(
+        ctx,
+        Op.GreaterEqual,
+        args.len,
+        threshold
+    )
+
+    const from_bytes = method(
+        ctx,
+        align_type,
+        ["fromByteUnits"],
+        [cache_line]
+    )
+
+    const minimum = comptime(ctx, from_bytes)
+
+    const promoted = method(
+        ctx,
+        args.alignment,
+        ["max"],
+        [minimum]
+    )
+
+    return conditional(ctx, { condition: large, yes: promoted, no: args.alignment })
+}

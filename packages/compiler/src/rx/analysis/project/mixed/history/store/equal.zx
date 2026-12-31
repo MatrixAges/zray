@@ -38,16 +38,8 @@ export default function equal(in: Input): Output {
     const { node_attributes, attribute_width } = layout
 
     if (!leaves({
-        left: rowList({
-            row: left,
-            offset: node_attributes,
-            width: attribute_width
-        }),
-        right: rowList({
-            row: right,
-            offset: node_attributes,
-            width: attribute_width
-        }),
+        left: rowList({ row: left, offset: node_attributes, width: attribute_width }),
+        right: rowList({ row: right, offset: node_attributes, width: attribute_width }),
         layout,
         leaf: Leaf.Attribute
     })) {
@@ -56,11 +48,7 @@ export default function equal(in: Input): Output {
 
     const { node_children, node_width } = layout
 
-    const left_children = rowList({
-        row: left,
-        offset: node_children,
-        width: node_width
-    })
+    const left_children = rowList({ row: left, offset: node_children, width: node_width })
 
     const right_children = rowList({
         row: right,
@@ -73,24 +61,13 @@ export default function equal(in: Input): Output {
     }
 
     if (!columns.sameBorrowedBytes(left_children, right_children)) {
-        const children = loop({
-            offset: 0,
-            matches: true
-        }, {
+        const children = loop({ offset: 0, matches: true }, {
             while: state => state.matches && state.offset < left_children.length,
             next: state => {
                 state.matches = equal({
-                    left: memory.borrowU8Range(
-                        left_children,
-                        state.offset,
-                        node_width
-                    ),
+                    left: memory.borrowU8Range(left_children, state.offset, node_width),
                     right:
-                        memory.borrowU8Range(
-                            right_children,
-                            state.offset,
-                            node_width
-                        ),
+                        memory.borrowU8Range(right_children, state.offset, node_width),
                     layout
                 })
                 state.offset += node_width
@@ -106,16 +83,8 @@ export default function equal(in: Input): Output {
     const { node_text, text_width } = layout
 
     return leaves({
-        left: rowList({
-            row: left,
-            offset: node_text,
-            width: text_width
-        }),
-        right: rowList({
-            row: right,
-            offset: node_text,
-            width: text_width
-        }),
+        left: rowList({ row: left, offset: node_text, width: text_width }),
+        right: rowList({ row: right, offset: node_text, width: text_width }),
         layout,
         leaf: Leaf.Text
     })

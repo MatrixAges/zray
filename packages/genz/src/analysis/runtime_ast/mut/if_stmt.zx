@@ -1,0 +1,15 @@
+import { branchIf } from "@/ast/emit"
+
+import type { Context } from "./model"
+
+export default function ifStmt(
+    mut ctx: Context,
+    spec: { condition: u32, yes_start: u32, yes_count: u32 }
+): void {
+    branchIf(
+        ctx,
+        spec.condition,
+        spec.yes_start,
+        spec.yes_count
+    )
+}

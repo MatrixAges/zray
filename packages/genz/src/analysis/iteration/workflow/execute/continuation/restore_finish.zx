@@ -12,19 +12,20 @@ export default function (in: Input): Output {
 
     const result = projectionResources({
         ...source.pick(
-            "frame",
-            "writer",
+            "emit",
             "conversion",
             "expressions",
             "ownership_facts",
             "result_queries",
-            "result_element_storage"
+            "result_element_storage",
+            "result_state_elements"
         ),
         initial_plan: state.initial_plan,
         state_active: source.state_active || state.initial_plan.state_scope
     })
 
     return {
+        id: source.id,
         result,
         layouts: source.conversion.layouts,
         consumer: source.consumer,

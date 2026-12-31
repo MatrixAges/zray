@@ -5,10 +5,7 @@ import { abi_binding, page_region_name } from "../const"
 
 import type { Expressions } from "../model"
 
-export type Input = {
-    table: Expressions,
-    start: u32
-}
+export type Input = { table: Expressions, start: u32 }
 
 export type Output = Expressions
 
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
         ExpressionsKind.Field
     ]).value
 
-    const offsets = table.offsets.concat([
-        ident_off,
-        field_off0,
-        field_off1
-    ]).value
+    const offsets = table.offsets.concat([ident_off, field_off0, field_off1]).value
 
     return {
         ...table,

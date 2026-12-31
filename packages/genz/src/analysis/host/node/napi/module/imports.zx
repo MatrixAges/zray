@@ -1,6 +1,6 @@
 import { builtin, text } from "@/ast/context"
-import { constant as append } from "@/ast/declarations/table"
 import { ExpressionsBuiltinName as B, ExpressionsKind as K } from "@/printer/model"
+import { constant as append } from "@ast/declarations/table"
 
 import { std_name, api_name } from "../../context"
 import { application_name } from "../../task"
@@ -9,22 +9,10 @@ import { api_module } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const modules = [
-        std_name,
-        application_name,
-        api_module
-    ]
+    const modules = [std_name, application_name, api_module]
+    const names = [std_name, application_name, api_name]
 
-    const names = [
-        std_name,
-        application_name,
-        api_name
-    ]
-
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const tree = current.state.codec.tree
@@ -51,8 +39,10 @@ export default function (in: Input): Output {
 
             current.state.codec.tree.ast.context = imported.state
             current.state.codec.tree.ast.declarations = declared.state
-            current.state.codec.tree.ast.valid =
-                tree.ast.valid && declared.valid
+            current.state.codec.tree.ast.valid = (
+                - tree.ast.valid
+                - and declared.valid
+            )
             current.index += 1
         },
         return: current => current.state

@@ -1,0 +1,198 @@
+import integers from "std:integer"
+
+import {
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    importPath,
+    method,
+    object,
+    primitive,
+    text
+} from "@/ast/emit"
+import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
+import { constant, variable } from "@ast/declarations/table"
+import { stdPath } from "@runtime_ast/mut"
+
+import appendField from "./append_field"
+import complete from "./complete"
+import containerType from "./container_type"
+import { Method } from "./model"
+import { branch, evaluate, guard, open, result } from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export default function copyTrace(mut s: GrowthState, syms: Symbols): void {
+    const count_type = primitive(s.context, ExpressionsPrimitive.U64)
+    const atomic = stdPath(s.context, ["atomic", "Value"])
+
+    const count = counter(
+        s,
+        atomic,
+        "copy_count",
+        count_type,
+        syms.zero
+    )
+
+    const last_tag = counter(
+        s,
+        atomic,
+        "copy_last_tag",
+        syms.byte_type,
+        syms.zero
+    )
+
+    const last_addr = counter(
+        s,
+        atomic,
+        "copy_last_ret_addr",
+        syms.size,
+        syms.zero
+    )
+
+    const first = s.source.bases.field_base + integers.narrow(s.fields.name.length)
+
+    appendField(s, { name: "count", value: count_type })
+    appendField(s, { name: "tag", value: syms.byte_type })
+    appendField(s, { name: "ret_addr", value: syms.size })
+
+    const stats = containerType(
+        s,
+        first,
+        3,
+        0
+    )
+
+    const row = constant({
+        state: s.declarations,
+        value: { name: "CopyStats", value: stats, exported: true }
+    })
+
+    s.declarations = row.state
+    s.valid = s.valid && row.valid
+
+    const builtin_module = importPath(s.context, "builtin".bytes)
+    const flag = field(s.context, builtin_module, "is_test")
+    const test = comptimeExpr(s.context, flag)
+
+    const order = text(s.context, ExpressionsKind.EnumLiteral, "monotonic")
+    const tag = identifier(s.context, "tag")
+    const addr = identifier(s.context, "ret_addr")
+
+    const increment = method(
+        s.context,
+        count,
+        ["fetchAdd"],
+        [syms.one, order]
+    )
+
+    const store_tag = method(
+        s.context,
+        last_tag,
+        ["store"],
+        [tag, order]
+    )
+
+    const store_addr = method(
+        s.context,
+        last_addr,
+        ["store"],
+        [addr, order]
+    )
+
+    const scope = open(s)
+
+    evaluate(s, increment, true)
+    evaluate(s, store_tag, false)
+    evaluate(s, store_addr, false)
+    branch(s, scope, { condition: test })
+    complete(s, syms, Method.RecordCopy)
+
+    const count_value = method(
+        s.context,
+        count,
+        ["load"],
+        [order]
+    )
+
+    const tag_value = method(
+        s.context,
+        last_tag,
+        ["load"],
+        [order]
+    )
+
+    const addr_value = method(
+        s.context,
+        last_addr,
+        ["load"],
+        [order]
+    )
+
+    const read = statsResult(
+        s,
+        count_value,
+        tag_value,
+        addr_value
+    )
+
+    const empty = statsResult(
+        s,
+        syms.zero,
+        syms.zero,
+        syms.zero
+    )
+
+    guard(s, test, read)
+    result(s, empty)
+    complete(s, syms, Method.CopyStats)
+}
+
+function counter(
+    mut s: GrowthState,
+    atomic: u32,
+    name: string,
+    type_id: u32,
+    zero: u32
+): u32 {
+    const value_type = call(
+        s.context,
+        atomic,
+        [type_id],
+        false
+    )
+
+    const initial = method(
+        s.context,
+        value_type,
+        ["init"],
+        [zero]
+    )
+
+    const declared = variable(s.declarations, {
+        name: name.bytes,
+        type_expr: value_type,
+        value: initial,
+        exported: false
+    })
+
+    s.valid = s.valid && declared
+
+    return identifier(s.context, name.bytes)
+}
+
+function statsResult(
+    mut s: GrowthState,
+    count: u32,
+    tag: u32,
+    addr: u32
+): u32 {
+    const first = s.source.bases.field_base + integers.narrow(s.fields.name.length)
+
+    appendField(s, { name: "count", value: count })
+    appendField(s, { name: "tag", value: tag })
+    appendField(s, { name: "ret_addr", value: addr })
+
+    return object(s.context, { first, count: 3 })
+}

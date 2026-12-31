@@ -20,10 +20,7 @@
 
                     <Call
                         fn="install_report"
-                        in={{
-                            path: $in.install.path,
-                            result: $ctx.run
-                        }}
+                        in={{ path: $in.install.path, result: $ctx.run }}
                     />
 
                     <Return value={$ctx.install_report} />
@@ -38,10 +35,7 @@
                 <If on={$ctx.render.body.is_not_null}>
                     <Call
                         fn="write_manifest"
-                        in={[
-                            $in.manifest,
-                            $ctx.render.body
-                        ]}
+                        in={[$in.manifest, $ctx.render.body]}
                     />
 
                     <Call fn="init_report" />
@@ -57,8 +51,10 @@
     </Switch>
 
     <If
-        on={$in.action == Package.Action.PackageIndex ||
-            $in.action == Package.Action.PackageResolve}
+        on={(
+            - $in.action == Package.Action.PackageIndex
+            - or $in.action == Package.Action.PackageResolve
+        )}
     >
         <Call
             module="../install/registry_command/resolve"
@@ -72,17 +68,16 @@
         />
 
         <Return
-            value={{
-                ...$ctx.resolve,
-                success: $ctx.resolve.body.is_not_null
-            }}
+            value={{ ...$ctx.resolve, success: $ctx.resolve.body.is_not_null }}
         />
     </If>
 
     <If
-        on={$in.action == Package.Action.PackageInspect ||
-            $in.action == Package.Action.PackageGraph ||
-            $in.action == Package.Action.PackageWorkspace}
+        on={(
+            - $in.action == Package.Action.PackageInspect
+            - or $in.action == Package.Action.PackageGraph
+            - or $in.action == Package.Action.PackageWorkspace
+        )}
     >
         <Call
             module="../graph/command"
@@ -100,9 +95,6 @@
     </If>
 
     <Return
-        value={{
-            success: false,
-            diagnostic: "error: invalid package command\n"
-        }}
+        value={{ success: false, diagnostic: "error: invalid package command\n" }}
     />
 </Module>

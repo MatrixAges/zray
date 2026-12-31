@@ -1,0 +1,23 @@
+import has from "./has"
+
+import type { SparseSet } from "./model"
+
+export default function remove(mut ss: SparseSet, value: u32): bool {
+    if (!has(ss, value)) {
+        return false
+    }
+
+    const pos = ss.sparse[value]
+    const last_pos = ss.count - 1
+    const last_val = ss.dense[last_pos]
+
+    ss.dense[pos] = last_val
+    ss.sparse[last_val] = pos
+    ss.count = last_pos
+
+    if (ss.cursor > ss.count) {
+        ss.cursor = ss.count
+    }
+
+    return true
+}

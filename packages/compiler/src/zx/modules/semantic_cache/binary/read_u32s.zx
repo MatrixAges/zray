@@ -4,22 +4,13 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    values: u32[]
-}
+export type Output = { stream: Stream, values: u32[] }
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
     if (!in.valid || in.col_pos >= in.starts.length) {
-        return {
-            stream: {
-                ...in,
-                valid: false
-            },
-            values: empty
-        }
+        return { stream: { ...in, valid: false }, values: empty }
     }
 
     const values = bytes.readU32sLe(
@@ -28,11 +19,5 @@ export default function (in: Input): Output {
         in.ends[in.col_pos]
     )
 
-    return {
-        stream: {
-            ...in,
-            col_pos: in.col_pos + 1
-        },
-        values
-    }
+    return { stream: { ...in, col_pos: in.col_pos + 1 }, values }
 }

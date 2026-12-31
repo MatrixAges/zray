@@ -1,0 +1,23 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context, SliceSpec } from "./model"
+
+export default function slice(mut ctx: Context, spec: SliceSpec): u32 {
+    const offset = ctx.expressions.slice_target.length
+    const id = exprHeader(ctx, ExpressionsKind.Slice, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.slice_target =
+        ctx.expressions.slice_target.push(spec.target).value
+
+    ctx.expressions.slice_start =
+        ctx.expressions.slice_start.push(spec.start).value
+
+    ctx.expressions.slice_end = ctx.expressions.slice_end.push(spec.end).value
+
+    return id
+}

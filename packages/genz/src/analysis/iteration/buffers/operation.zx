@@ -1,10 +1,13 @@
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeOptional from "core/expression_table/decode/optional"
+import prefix expr_decode from "core/expression_table/decode"
+
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 import { CollectionKind } from "core/expression_table/kinds"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeOptional from "@expr_decode/optional"
 
 import ordinary from "../operation"
 import { buffered_flag, flag_radix } from "./const"
@@ -12,10 +15,7 @@ import contains from "./contains"
 
 import type { Input as Request } from "./model"
 
-export type Input = {
-    source: Request,
-    index: u64
-}
+export type Input = { source: Request, index: u64 }
 
 export type Output = bool
 
@@ -80,14 +80,13 @@ export default function (in: Input): Output {
             _ => table.extra[table.lhs[in.index]]
         }
 
-        if (
-            subject.is_not_null &&
-                kindOf(
-                    in.source.source.types
-                        .kinds[table.types[subject]]
-                ) == Kind.List
-        ) {
-            return false
+        if (subject.is_not_null) {
+            const sub_type_kind =
+                kindOf(in.source.source.types.kinds[table.types[subject]])
+
+            if (sub_type_kind == Kind.List) {
+                return false
+            }
         }
     }
 
@@ -98,7 +97,11 @@ export default function (in: Input): Output {
             types: in.source.source.types,
             id: in.source.source.function_inputs[callee],
             products: false
-        }) || contains({
+        })) {
+            return false
+        }
+
+        if (contains({
             types: in.source.source.types,
             id: in.source.source.function_outputs[callee],
             products: false
@@ -107,8 +110,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return ordinary({
-        input: in.source.source,
-        index: in.index
-    })
+    return ordinary({ input: in.source.source, index: in.index })
 }

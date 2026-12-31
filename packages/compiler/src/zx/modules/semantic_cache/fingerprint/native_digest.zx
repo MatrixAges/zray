@@ -10,14 +10,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const domain = native_domain.bytes
 
-    const header = bytes.join("", [
-        bytes.encodeU64Le(domain.length),
-        domain
-    ])
+    const header = bytes.join("", [bytes.encodeU64Le(domain.length), domain])
 
-    return crypto.sha256Parts([
-        header,
-        in.fields,
-        in.namespace
-    ])
+    return crypto.sha256Parts([header, in.fields, in.namespace])
 }

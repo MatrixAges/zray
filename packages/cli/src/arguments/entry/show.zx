@@ -1,0 +1,18 @@
+import { getBool, getString } from "std:cli"
+
+import { Action } from "./model"
+
+import type { ParseSuccess as Input } from "std:cli"
+import type { Request as Output } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        action: Action.Show,
+        show: {
+            target: getString({ success: in, name: "target" }).or_empty,
+            callers: getBool({ success: in, name: "callers" }),
+            root: getString({ success: in, name: "root" }),
+            json_mode: getBool({ success: in, name: "json" })
+        }
+    }
+}

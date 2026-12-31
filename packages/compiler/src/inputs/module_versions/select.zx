@@ -22,27 +22,23 @@ export default function (in: Input): Output {
 
             const same_shape = same_pkg && slot.prior.count == in.current.count
             const count = in.current.count
-            const same_first = !same_shape || count.is_zero || readIndirectText({
-                column: slot.prior.paths,
-                index: 0
-            })
-            == (memory.readTextColumn(in.current.paths, 0, false).or_empty)
-            const same_last = !same_shape || count.is_zero || readIndirectText({
-                column: slot.prior.paths,
-                index: count - 1
-            })
-            == (memory.readTextColumn(in.current.paths, count - 1, false).or_empty)
+            const same_first = match !same_shape || count.is_zero {
+                true => true,
+                _ => readIndirectText({ column: slot.prior.paths, index: 0 }) ==
+                    memory.readTextColumn(in.current.paths, 0, false).or_empty
+            }
+            const same_last = match !same_shape || count.is_zero {
+                true => true,
+                _ => readIndirectText({ column: slot.prior.paths, index: count - 1 }) ==
+                    memory.readTextColumn(in.current.paths, count - 1, false).or_empty
+            }
             const exact = same_shape && same_first && same_last
 
             if (exact) {
                 state.best = state.slot_index
                 state.done = true
             } else {
-                const score = loop({
-                    i: 0,
-                    j: 0,
-                    total: same_pkg ? 1 : 0
-                }, {
+                const score = loop({ i: 0, j: 0, total: same_pkg ? 1 : 0 }, {
                     while: scan => scan.i < slot.prior.count && scan.j < in.current.count,
                     next: scan => {
                         const old_path = readIndirectText({
@@ -82,9 +78,5 @@ export default function (in: Input): Output {
 
     const selected = in.slots[chosen]
 
-    return {
-        matched: chosen,
-        prior: selected.prior,
-        before: selected.packages
-    }
+    return { matched: chosen, prior: selected.prior, before: selected.packages }
 }

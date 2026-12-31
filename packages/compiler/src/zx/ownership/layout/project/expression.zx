@@ -14,9 +14,7 @@ export default function (in: Input): Output {
         while: current => current.active && (current.phase == Phase.Expression),
         next: current => {
             if (current.phase == Phase.Expression) {
-                if (
-                    current.expression == current.program.expressions.kinds.length
-                ) {
+                if (current.expression == current.program.expressions.kinds.length) {
                     current.active = false
                 } else {
                     const kind =
@@ -32,8 +30,8 @@ export default function (in: Input): Output {
                             current.bindings.push(binding + 1).value
                         current.expression += 1
                     } else if (
-                        kind == ExpressionKind.Field ||
-                            kind == ExpressionKind.TupleField
+                        - kind == ExpressionKind.Field
+                        - or kind == ExpressionKind.TupleField
                     ) {
                         const field = projection({
                             expressions: current.program.expressions,

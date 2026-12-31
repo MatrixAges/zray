@@ -1,0 +1,129 @@
+<Module>
+    <Type from="model" as="Mono" />
+
+    <Args in={Mono.Request} out={Mono.Response} />
+
+    <If on={$in.call_sig.is_not_null}>
+        <Call fn="resolve_sig" in={$in.call_sig} />
+
+        <Return value={{ call_sig: $ctx.resolve_sig }} />
+    </If>
+
+    <If on={$in.mono.is_not_null}>
+        <Call fn="classify" in={$in.mono} />
+        <Call fn="core/type_table/empty" in={{}} />
+
+        <If on={$ctx.classify.diagnostic.message.is_not_empty}>
+            <Return
+                value={{
+                    mono: {
+                        changed: false,
+                        types_delta: $ctx.empty,
+                        functions: $in.mono.functions,
+                        root_expressions: $in.mono.root_expressions,
+                        entry_fn: $in.mono.entry_fn,
+                        extra_roots: $in.mono.extra_roots,
+                        rx_call_fns: $in.mono.rx_call_fns,
+                        diagnostic: $ctx.classify.diagnostic
+                    }
+                }}
+            />
+        </If>
+
+        <If on={!$ctx.classify.any_generic}>
+            <Return
+                value={{
+                    mono: {
+                        changed: false,
+                        types_delta: $ctx.empty,
+                        functions: $in.mono.functions,
+                        root_expressions: $in.mono.root_expressions,
+                        entry_fn: $in.mono.entry_fn,
+                        extra_roots: $in.mono.extra_roots,
+                        rx_call_fns: $in.mono.rx_call_fns,
+                        diagnostic: $ctx.classify.diagnostic
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="init_work"
+            in={{ mono: $in.mono, classified: $ctx.classify }}
+        />
+
+        <Call module="worklist" />
+
+        <If on={$ctx.worklist.diagnostic.message.is_not_empty}>
+            <Return
+                value={{
+                    mono: {
+                        changed: $ctx.worklist.changed,
+                        types_delta: $ctx.worklist.types.delta,
+                        functions: $ctx.worklist.functions,
+                        root_expressions: $ctx.worklist.root_expressions,
+                        entry_fn: $in.mono.entry_fn,
+                        extra_roots: $in.mono.extra_roots,
+                        rx_call_fns: $ctx.worklist.rx_call_fns,
+                        diagnostic: $ctx.worklist.diagnostic
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="compact"
+            in={{
+                types: $ctx.worklist.types,
+                functions: $ctx.worklist.functions,
+                is_generic: $ctx.worklist.is_generic,
+                entry_fn: $in.mono.entry_fn,
+                extra_roots: $in.mono.extra_roots,
+                root_expressions: $ctx.worklist.root_expressions,
+                rx_call_fns: $ctx.worklist.rx_call_fns,
+                changed: true
+            }}
+        />
+
+        <Call
+            fn="check_init"
+            in={{ types: $ctx.worklist.types, functions: $ctx.compact.functions }}
+        />
+
+        <Call module="check_loop" />
+
+        <If on={$ctx.check_loop.diagnostic.message.is_not_empty}>
+            <Return
+                value={{
+                    mono: {
+                        changed: $ctx.compact.changed,
+                        types_delta: $ctx.compact.types_delta,
+                        functions: $ctx.check_loop.functions,
+                        root_expressions: $ctx.compact.root_expressions,
+                        entry_fn: $ctx.compact.entry_fn,
+                        extra_roots: $ctx.compact.extra_roots,
+                        rx_call_fns: $ctx.compact.rx_call_fns,
+                        diagnostic: $ctx.check_loop.diagnostic
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                mono: {
+                    changed: $ctx.compact.changed,
+                    types_delta: $ctx.compact.types_delta,
+                    functions: $ctx.check_loop.functions,
+                    root_expressions: $ctx.compact.root_expressions,
+                    entry_fn: $ctx.compact.entry_fn,
+                    extra_roots: $ctx.compact.extra_roots,
+                    rx_call_fns: $ctx.compact.rx_call_fns,
+                    diagnostic: $ctx.compact.diagnostic
+                }
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
+</Module>

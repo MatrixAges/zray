@@ -252,3 +252,164 @@ test "Arena contains updates bounding box on growChunk" {
     try std.testing.expect(arena.contains(@intFromPtr(grown.ptr) + 4095));
     try std.testing.expect(!arena.contains(@intFromPtr(grown.ptr) + 4096));
 }
+
+const zx = @import("zx");
+const rt = zx.memory.debug_rt;
+
+test "ScratchArena scrubs retained bytes before reuse" {
+    if (comptime !rt.enabled) return error.SkipZigTest;
+
+    rt.setTestOverride(rt.scrub_bit);
+    defer zx.memory.debug_rt.setTestOverride(null);
+
+    var arena = try Arena.initCapacity(std.testing.allocator, 128);
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    const prefix = try allocator.alloc(u8, 16);
+
+    @memset(prefix, 1);
+
+    const mark = arena.checkpoint();
+    const suffix = try allocator.alloc(u8, 32);
+
+    @memset(suffix, 2);
+    arena.rewindRetainingCapacity(mark);
+
+    for (prefix) |byte| try std.testing.expectEqual(@as(u8, 1), byte);
+    for (suffix) |byte| try std.testing.expectEqual(@as(u8, 0xdd), byte);
+
+    const reused = try allocator.alloc(u8, suffix.len);
+
+    try std.testing.expect(reused.ptr == suffix.ptr);
+
+    @memset(reused, 3);
+    arena.reset(4096);
+
+    for (prefix) |byte| try std.testing.expectEqual(@as(u8, 0xdd), byte);
+    for (reused) |byte| try std.testing.expectEqual(@as(u8, 0xdd), byte);
+
+    const again = try allocator.alloc(u8, prefix.len + reused.len);
+
+    try std.testing.expect(again.ptr == prefix.ptr);
+}
+
+test "ScratchArena nocache allocates separate chunks and releases them on rewind and reset" {
+    if (comptime !rt.enabled) return error.SkipZigTest;
+
+    rt.setTestOverride(rt.nocache_bit);
+    defer zx.memory.debug_rt.setTestOverride(null);
+
+    var arena = Arena.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    const first = try allocator.alloc(u8, 16);
+    const mark = arena.checkpoint();
+    const capacity = arena.queryCapacity();
+    const second = try allocator.alloc(u8, 16);
+
+    try std.testing.expect(arena.checkpoint().chunk != mark.chunk);
+    try std.testing.expect(arena.queryCapacity() > capacity);
+    try std.testing.expect(arena.containsSlice(second.ptr, second.len));
+
+    arena.rewindRetainingCapacity(mark);
+
+    try std.testing.expectEqual(capacity, arena.queryCapacity());
+    try std.testing.expect(arena.containsSlice(first.ptr, first.len));
+
+    arena.reset(4096);
+
+    try std.testing.expectEqual(@as(usize, 0), arena.queryCapacity());
+}
+
+test "ScratchArena guarded page ends at a page boundary and bypasses the child" {
+    if (comptime !rt.enabled) return error.SkipZigTest;
+
+    switch (@import("builtin").os.tag) {
+        .windows, .wasi, .freestanding => return error.SkipZigTest,
+        else => {},
+    }
+
+    rt.setTestOverride(rt.guard_bit | rt.scrub_bit);
+    defer zx.memory.debug_rt.setTestOverride(null);
+
+    var arena = Arena.init(std.mem.Allocator.failing);
+
+    defer arena.deinit();
+
+    const page = std.heap.pageSize();
+    const buffer = try arena.allocator().alloc(u8, page);
+
+    try std.testing.expect((@intFromPtr(buffer.ptr) + buffer.len) % page == 0);
+    try std.testing.expect(arena.containsSlice(buffer.ptr, buffer.len));
+
+    @memset(buffer, 0x5a);
+    for (buffer) |byte| try std.testing.expectEqual(@as(u8, 0x5a), byte);
+}
+
+test "ScratchArena scrub.grow verifies poisoned prefix and poisons grown tail" {
+    if (comptime !rt.enabled) return error.SkipZigTest;
+
+    const MockChild = struct {
+        reserved: [4096]u8 align(16) = undefined,
+        used: bool = false,
+        fn allocator(self: *@This()) std.mem.Allocator {
+            return .{
+                .ptr = self,
+                .vtable = &.{
+                    .alloc = rawAlloc,
+                    .resize = rawResize,
+                    .remap = rawRemap,
+                    .free = rawFree,
+                },
+            };
+        }
+        fn rawAlloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize) ?[*]u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            if (self.used or alignment.toByteUnits() > 16 or len > self.reserved.len) return null;
+
+            self.used = true;
+
+            return self.reserved[0..len].ptr;
+        }
+        fn rawResize(ctx: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usize, _: usize) bool {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            return @intFromPtr(memory.ptr) == @intFromPtr(&self.reserved) and new_len <= self.reserved.len;
+        }
+        fn rawRemap(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) ?[*]u8 {
+            return null;
+        }
+        fn rawFree(ctx: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            if (@intFromPtr(memory.ptr) == @intFromPtr(&self.reserved)) self.used = false;
+        }
+    };
+
+    rt.setTestOverride(rt.scrub_bit);
+    defer zx.memory.debug_rt.setTestOverride(null);
+
+    var mock: MockChild = .{};
+    var arena = Arena.initSmall(mock.allocator());
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    const buf = try allocator.alloc(u8, 64);
+
+    @memset(buf[0..16], 0x42);
+
+    try std.testing.expect(allocator.resize(buf, 16));
+
+    const grown = allocator.remap(buf[0..16], 96) orelse return error.TestUnexpectedResult;
+
+    try std.testing.expectEqual(buf.ptr, grown.ptr);
+
+    for (grown[0..16]) |byte| try std.testing.expectEqual(@as(u8, 0x42), byte);
+    for (grown[16..]) |byte| try std.testing.expectEqual(@as(u8, 0xdd), byte);
+}

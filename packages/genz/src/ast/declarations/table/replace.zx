@@ -4,17 +4,11 @@ import type { Replacement as Input, Result as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.index >= in.state.tags.length) {
-        return {
-            state: in.state,
-            valid: false
-        }
+        return { state: in.state, valid: false }
     }
 
     if (in.state.tags[in.index] != DeclarationsKind.Constant) {
-        return {
-            state: in.state,
-            valid: false
-        }
+        return { state: in.state, valid: false }
     }
 
     const row: u64 = in.state.offsets[in.index]

@@ -1,0 +1,19 @@
+import type { SegmentTree } from "./model"
+
+export default function applyAdd(mut st: SegmentTree, node: u64, delta: i64): void {
+    if (st.active_len[node].is_zero) {
+        return
+    }
+
+    const span: i64 = st.active_len[node]
+
+    st.sum[node] += delta * span
+    st.min_val[node] += delta
+    st.max_val[node] += delta
+
+    if (st.has_set[node]) {
+        st.lazy_set[node] += delta
+    } else {
+        st.lazy_add[node] += delta
+    }
+}

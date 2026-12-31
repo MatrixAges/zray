@@ -1,0 +1,36 @@
+import json from "std:json"
+import strings from "std:string"
+
+import render from "./render"
+
+import type { Result, ShowRequest, Site, Summary } from "./model"
+
+export type ShowReport = { module: Summary, callers: Site[] }
+
+export type Input = { summary: Summary, sites: Site[], request: ShowRequest }
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    if (in.request.json_mode) {
+        const report: ShowReport = { module: in.summary, callers: in.sites }
+
+        return { ok: true, stdout: `${json.encode(report)}\n`, stderr: "" }
+    }
+
+    const head = render({ summary: in.summary, sig: true, deps: true })
+
+    const rows = in.sites.map(site => formatSite(site)).value
+    const body = strings.join("", rows)
+
+    const stdout = match {
+        in.request.callers => `${head}callers (${rows.length}):\n${body}`,
+        _ => head
+    }
+
+    return { ok: true, stdout, stderr: "" }
+}
+
+function formatSite(site: Site): string {
+    return `  ${site.file}:${site.line}:${site.column}: ${site.snippet}\n`
+}

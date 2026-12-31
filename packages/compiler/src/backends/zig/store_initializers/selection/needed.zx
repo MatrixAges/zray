@@ -3,9 +3,7 @@ import { Mode } from "./model"
 
 import type { MarkedSearch } from "./model"
 
-export type Input = MarkedSearch & {
-    identity: string
-}
+export type Input = MarkedSearch & { identity: string }
 
 export type Output = bool
 
@@ -14,10 +12,7 @@ export default function (in: Input): Output {
         return in.paths.includes(in.identity)
     }
 
-    const row = probe({
-        ...in.index,
-        key: in.identity
-    }).row
+    const row = probe({ ...in.index, key: in.identity }).row
 
     if (row.is_null) {
         return false

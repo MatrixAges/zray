@@ -16,10 +16,7 @@ export type NameRuns = {
 
 export type Input = NameRuns
 
-export type Output = {
-    index: Index,
-    duplicate?: string
-}
+export type Output = { index: Index, duplicate?: string }
 
 export default function (in: Input): Output {
     const names = in
@@ -32,25 +29,13 @@ export default function (in: Input): Output {
         names.constant_aliases
     ]
 
-    const index: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const index: Index = { keys: [], values: [], buckets: [] }
 
-    return loop({
-        index,
-        column: 0,
-        duplicate
-    }, {
+    return loop({ index, column: 0, duplicate }, {
         while: state => state.duplicate.is_null && state.column < columns.length,
         next: state => {
             const names = columns[state.column]
-            const checked = loop({
-                index: state.index,
-                row: 0,
-                duplicate
-            }, {
+            const checked = loop({ index: state.index, row: 0, duplicate }, {
                 while: run => run.duplicate.is_null && run.row < names.count,
                 next: run => {
                     const name = memory.readTextColumn(names, run.row, false).or_empty
@@ -74,9 +59,6 @@ export default function (in: Input): Output {
             state.duplicate = checked.duplicate
             state.column += 1
         },
-        return: state => ({
-            index: state.index,
-            duplicate: state.duplicate
-        })
+        return: state => ({ index: state.index, duplicate: state.duplicate })
     })
 }

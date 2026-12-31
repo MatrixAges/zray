@@ -23,17 +23,19 @@ export default function (in: Input): Output {
     const desired = value(request.wanted)
     const node: u64 = request.node
 
-    const want = knowledge({
-        ...desired,
-        unique: desired.unique &&
-            context.body.expressions.kinds[node] != ExpressionKind.Reference &&
-            usage({
-                body: context.body,
-                root: integers.narrow(context.body.symbols + node),
-                slot: request.slot,
-                observe: false
-            })
-    })
+    const not_ref = context.body.expressions.kinds[node] != ExpressionKind.Reference
+
+    const unique = match {
+        !desired.unique || !not_ref => false,
+        _ => usage({
+            body: context.body,
+            root: integers.narrow(context.body.symbols + node),
+            slot: request.slot,
+            observe: false
+        })
+    }
+
+    const want = knowledge({ ...desired, unique })
 
     if (want == Knowledge.None) {
         return in.working
@@ -47,10 +49,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.working,
-        context: {
-            ...context,
-            renewed: result.entries
-        },
+        context: { ...context, renewed: result.entries },
         grew: in.working.grew || result.grew
     }
 }

@@ -1,9 +1,9 @@
 import append from "core/expression_table/append/string"
 import { scalar_string } from "core/type_table/const"
 
-import decode from "@/zx/frontend/string_literal/decode"
+import decode from "@frontend/string_literal/decode"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 import type { Result } from "./model"
 
@@ -17,10 +17,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const text = decode({
-        source: in.source,
-        template: in.template
-    })
+    const text = decode({ source: in.source, template: in.template })
 
     if (text.is_null) {
         return {
@@ -47,11 +44,5 @@ export default function (in: Input): Output {
         value: text
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

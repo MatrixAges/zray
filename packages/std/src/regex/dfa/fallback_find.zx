@@ -3,11 +3,7 @@ import anchoredFindEnd from "./anchored_find"
 
 import type { DenseDfa, Match } from "../model"
 
-export type Input = {
-    dfa: DenseDfa,
-    text: u8[],
-    start: u64
-}
+export type Input = { dfa: DenseDfa, text: u8[], start: u64 }
 
 export type Output = Match?
 
@@ -43,17 +39,11 @@ export default function unanchoredFallbackFind(in: Input): Output {
                 _ => first_end
             }
 
-            return {
-                start: s_rev,
-                end: real_end
-            }
+            return { start: s_rev, end: real_end }
         }
     }
 
-    return {
-        start: in.start,
-        end: first_end
-    }
+    return { start: in.start, end: first_end }
 }
 
 function unanchoredFindFirstEnd(dfa: DenseDfa, text: u8[], start: u64): u64? {
@@ -69,11 +59,7 @@ function unanchoredFindFirstEnd(dfa: DenseDfa, text: u8[], start: u64): u64? {
     const init_st: u16 = 0
     const none: u64? = null
 
-    const fast = loop({
-        st: init_st,
-        i: start,
-        found: none
-    }, {
+    const fast = loop({ st: init_st, i: start, found: none }, {
         while: s => s.i + 4 <= text.length && s.found.is_null,
         next: s => {
             const st0: u64 = s.st
@@ -117,11 +103,7 @@ function unanchoredFindFirstEnd(dfa: DenseDfa, text: u8[], start: u64): u64? {
         return fast.found
     }
 
-    return loop({
-        st: fast.st,
-        i: fast.i,
-        found: none
-    }, {
+    return loop({ st: fast.st, i: fast.i, found: none }, {
         while: s => s.i < text.length && s.found.is_null,
         next: s => {
             const st0: u64 = s.st

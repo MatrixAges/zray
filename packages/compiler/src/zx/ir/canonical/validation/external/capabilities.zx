@@ -1,7 +1,7 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import contains from "@/zx/analysis/semantic/querying/execute"
+import contains from "@zx_analysis/semantic/querying/execute"
 
 import hasBorrowedNative from "./has_borrowed_native"
 
@@ -34,19 +34,15 @@ export default function (in: Input): Output {
         native_references: true
     })
 
-    const has_borrowed_in =
-        input_native &&
-        hasBorrowedNative({
-            table: in.table,
-            id: input_type
-        })
+    const has_borrowed_in = (
+        - input_native
+        - and hasBorrowedNative({ table: in.table, id: input_type })
+    )
 
-    const has_borrowed_out =
-        output_native &&
-        hasBorrowedNative({
-            table: in.table,
-            id: output_type
-        })
+    const has_borrowed_out = (
+        - output_native
+        - and hasBorrowedNative({ table: in.table, id: output_type })
+    )
 
     const unowned_native = has_borrowed_out && !input_native
     const ext_id = in.functions.externals[in.index]
@@ -60,8 +56,10 @@ export default function (in: Input): Output {
     const condition = match {
         unowned_native => true,
         _ =>
-            in.functions.external.concurrent[ext] &&
-            (has_borrowed_in || has_borrowed_out)
+            (
+                - in.functions.external.concurrent[ext]
+                - and (has_borrowed_in || has_borrowed_out)
+            )
     }
 
     if (condition) {

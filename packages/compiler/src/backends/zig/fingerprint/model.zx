@@ -10,16 +10,13 @@ export enum Unit {
 export type Header = {
     unit: Unit,
     version: u32,
+    shard_functions: bool,
     entry_flags?: u8[],
     value_function?: bool,
     thread_needed?: bool
 }
 
-export type RenewalRows = {
-    owner: ReadColumn,
-    path: ReadColumn,
-    value: ReadColumn
-}
+export type RenewalRows = { owner: ReadColumn, path: ReadColumn, value: ReadColumn }
 
 export type Plan = {
     flags: u8[],
@@ -30,10 +27,17 @@ export type Plan = {
     rows?: RenewalRows
 }
 
-export type TypePrefix = {
-    key_count: u64,
-    keys: u8[],
-    names: string[]
+export type TypePrefix = { key_count: u64, keys: u8[], names: string[] }
+
+export type TypesState = {
+    selected: bool[],
+    element_storage: bool[],
+    state_elements: bool[],
+    borrowed: bool[],
+    unboxed: bool[],
+    reachable_functions?: bool[],
+    runtime_needs: u32,
+    reachable_types?: bool[]
 }
 
 export type Native = {

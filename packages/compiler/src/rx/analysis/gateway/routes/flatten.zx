@@ -7,21 +7,14 @@ import method from "./method"
 
 import type { Nodes as Input, Rows as Output } from "./model"
 
-export type Frame = {
-    nodes: u8[],
-    parent?: u32
-}
+export type Frame = { nodes: u8[], parent?: u32 }
 
 export default function (in: Input): Output {
     const { layout } = in
 
     const width = layout.node_width
 
-    const root = rowList({
-        row: in.root,
-        offset: layout.node_children,
-        width
-    })
+    const root = rowList({ row: in.root, offset: layout.node_children, width })
 
     const rows: Output = {
         nodes: [],
@@ -33,14 +26,9 @@ export default function (in: Input): Output {
         timeouts: []
     }
 
-    const stack: Frame[] = [{
-        nodes: root
-    }]
+    const stack: Frame[] = [{ nodes: root }]
 
-    return loop({
-        rows,
-        stack
-    }, {
+    return loop({ rows, stack }, {
         while: state => state.stack.is_not_empty,
         next: state => {
             const last = state.stack.length - 1
@@ -58,23 +46,11 @@ export default function (in: Input): Output {
                     key: group ? "prefix" : "path"
                 }).or_empty
 
-                const verb = read({
-                    layout,
-                    node,
-                    key: "method"
-                })
+                const verb = read({ layout, node, key: "method" })
 
-                const service = read({
-                    layout,
-                    node,
-                    key: "service"
-                })
+                const service = read({ layout, node, key: "service" })
 
-                const timeout = read({
-                    layout,
-                    node,
-                    key: "timeout_ms"
-                })
+                const timeout = read({ layout, node, key: "timeout_ms" })
 
                 const [next_nodes, parent] = state.rows.nodes.append(node)
 
@@ -82,10 +58,9 @@ export default function (in: Input): Output {
                 state.rows.groups = state.rows.groups.push(group).value
                 state.rows.parents = state.rows.parents.push(frame.parent).value
                 state.rows.parts = state.rows.parts.push(part).value
-                state.rows.methods = state.rows.methods.push(method([
-                    in.methods,
-                    verb
-                ])).value
+                state.rows.methods = state.rows.methods.push(
+                    method([in.methods, verb])
+                ).value
                 state.rows.services = state.rows.services.push(service).value
                 state.rows.timeouts = state.rows.timeouts.push(timeout).value
 
@@ -105,10 +80,7 @@ export default function (in: Input): Output {
                         width
                     })
 
-                    state.stack = state.stack.push({
-                        nodes: children,
-                        parent
-                    }).value
+                    state.stack = state.stack.push({ nodes: children, parent }).value
                 }
             }
         },

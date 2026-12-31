@@ -84,7 +84,8 @@ pub fn compileWithEffects(
     const eff_fn_id = eff_loaded.function.?;
     const inner_stores = state.functions.stores.items[@intCast(inner_fn_id)];
     const eff_stores = state.functions.stores.items[@intCast(eff_fn_id)];
-    const needs_context = inner_stores.count() > 0 or eff_stores.count() > 0 or ((flat_slices.len > 0 or local_refs.len > 0) and isCalledByRx(state, index));
+    const has_non_pctx = firstNonPctxStore(inner_stores) != null;
+    const needs_context = has_non_pctx or eff_stores.count() > 0 or ((flat_slices.len > 0 or local_refs.len > 0) and isCalledByRx(state, index));
     var defer_fn_id = eff_fn_id;
     var defer_stores = eff_stores;
 
@@ -93,9 +94,9 @@ pub fn compileWithEffects(
         var fallback_type = void_id;
 
         if (eff_stores.count() == 0) {
-            if (inner_stores.count() > 0) {
-                fallback_path = inner_stores.paths[0];
-                fallback_type = @fromBackingInt(inner_stores.types[0]);
+            if (firstNonPctxStore(inner_stores)) |s| {
+                fallback_path = s.path;
+                fallback_type = s.type_id;
             } else if (flat_slices.len > 0) {
                 fallback_path = flat_slices[0].identity;
                 fallback_type = flat_slices[0].state_type;
@@ -105,13 +106,16 @@ pub fn compileWithEffects(
             }
         }
 
-        const fn_name = try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_defer", .{path});
-        const wrapper = try buildDeferWrapperPub(temp, temp, state, fn_name, eff_loaded.surface.input_type, !res.effects_has_env, eff_fn_id, eff_stores, fallback_path, fallback_type, "__zx_eff_defer");
+        const fn_name = try std.fmt.allocPrint(state.allocator, "{s}::{s}", .{ path, zx.ir.StoreTable.effect_defer_handle_prefix });
+        const wrapper = try buildDeferWrapperPub(temp, temp, state, fn_name, eff_loaded.surface.input_type, !res.effects_has_env, eff_fn_id, eff_stores, fallback_path, fallback_type, zx.ir.StoreTable.effect_defer_handle_prefix);
         defer_fn_id, defer_stores = .{ wrapper.fn_id, wrapper.stores };
     }
 
     const union_res = if (needs_context)
         try buildUnionStoresPub(temp, inner_stores, defer_stores)
+
+    else if (inner_stores.count() > 0)
+        try buildUnionStoresPub(temp, inner_stores, .{})
     else
         UnionStores{ .stores = inner_stores };
 
@@ -138,7 +142,7 @@ pub fn compileWithEffects(
     if (reply == .InvalidWrapper) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, reply.InvalidWrapper);
 
     const w_res = reply.BuildEffectIr;
-    const w_mode: zx.ir.StoreMode = if (needs_context) .orchestration else .transaction;
+    const w_mode: zx.ir.StoreMode = if (needs_context or inner_stores.count() > 0) .orchestration else .transaction;
 
     if (used_context_reqs.len != 0 and index == state.graph.entry) {
         try StateHooks.requireEntryContextDefaultsPub(state, used_context_reqs);
@@ -302,6 +306,16 @@ pub fn buildDeferWrapperPub(temp: std.mem.Allocator, store_alloc: std.mem.Alloca
     try linkSyntheticProgramPub(temp, state, fn_name, in_type, void_id, .orchestration, stores, &.{}, &.{}, ir, .{ .value = loaded.destination() });
 
     return .{ .fn_id = loaded.function.?, .stores = stores };
+}
+
+fn firstNonPctxStore(stores: zx.ir.StoreTable) ?struct { path: []const u8, type_id: zx.ir.TypeId } {
+    for (stores.paths, stores.types) |p, t| {
+        if (!std.mem.startsWith(u8, p, zx.ir.StoreTable.pctx_prefix)) {
+            return .{ .path = p, .type_id = @fromBackingInt(t) };
+        }
+    }
+
+    return null;
 }
 
 fn isCalledByRx(state: *const State, index: usize) bool {

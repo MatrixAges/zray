@@ -1,17 +1,19 @@
+import prefix expr_append from "core/expression_table/append"
+
 import { type_id_bool, type_id_u64 } from "core/const"
-import appendBinary from "core/expression_table/append/binary"
-import empty from "core/expression_table/append/empty"
-import { ValueKind } from "core/expression_table/append/model"
-import appendUnary from "core/expression_table/append/unary"
-import appendValue from "core/expression_table/append/value"
 import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 
-import { reference } from "@/zx/analysis/analyzer/collections/building"
+import appendBinary from "@expr_append/binary"
+import empty from "@expr_append/empty"
+import { ValueKind } from "@expr_append/model"
+import appendUnary from "@expr_append/unary"
+import appendValue from "@expr_append/value"
+import { reference } from "^analyzer/collections/building"
 
 import { field } from "../../projections"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Result } from "../../model"
 
 export type Input = {
@@ -25,11 +27,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const cond_cur = reference({
-        state: in.state,
-        symbol: in.parameter,
-        span: in.span
-    })
+    const cond_cur = reference({ state: in.state, symbol: in.parameter, span: in.span })
 
     const tables = {
         base: cond_cur.state.types.context.base,
@@ -42,11 +40,7 @@ export default function (in: Input): Output {
         facts: cond_cur.state.local.refinement.facts,
         diagnostic: cond_cur.state.diagnostic,
         target: cond_cur.value,
-        name: {
-            text: "source",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "source", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -67,11 +61,7 @@ export default function (in: Input): Output {
         facts: cond_cur.state.local.refinement.facts,
         diagnostic: c_src.diagnostic,
         target: cond_cur.value,
-        name: {
-            text: "index",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "index", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -93,11 +83,7 @@ export default function (in: Input): Output {
         facts: cond_cur.state.local.refinement.facts,
         diagnostic: c_idx.diagnostic,
         target: cond_cur.value,
-        name: {
-            text: "result",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "result", start: in.span.start, end: in.span.end },
         span: in.span
     })
 

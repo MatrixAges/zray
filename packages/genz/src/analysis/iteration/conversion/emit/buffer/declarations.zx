@@ -28,23 +28,14 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const name = fresh({
-        serial: owner_type.state.serial,
-        prefix: buffer_prefix
-    })
+    const name = fresh({ serial: owner_type.state.serial, prefix: buffer_prefix })
 
     const owner = identifier({
-        state: {
-            ...owner_type.state,
-            serial: name.serial
-        },
+        state: { ...owner_type.state, serial: name.serial },
         name: name.name
     })
 
-    const allocator = identifier({
-        state: owner.state,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: owner.state, name: allocator_name.bytes })
 
     const empty = text({
         state: allocator.state,
@@ -63,11 +54,7 @@ export default function (in: Input): Output {
         value: empty.id
     })
 
-    const target = field({
-        state: declared,
-        target: owner.id,
-        name: deinit_member.bytes
-    })
+    const target = field({ state: declared, target: owner.id, name: deinit_member.bytes })
 
     const cleanup = call({
         state: target.state,
@@ -76,10 +63,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const deferred = deferExpression({
-        state: cleanup.state,
-        value: cleanup.id
-    })
+    const deferred = deferExpression({ state: cleanup.state, value: cleanup.id })
 
     return {
         ...in.state,

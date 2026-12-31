@@ -13,11 +13,7 @@ export enum Role {
     Count
 }
 
-export type Input = {
-    kind: ExpressionKind,
-    count: u64,
-    index: u64
-}
+export type Input = { kind: ExpressionKind, count: u64, index: u64 }
 
 export type Output = Role
 
@@ -58,6 +54,10 @@ export default function (in: Input): Output {
             index == 1 => Role.OptionalExpression,
             index < 2 + count => Role.Required,
             index < 2 + 2 * count => Role.OptionalSymbol,
+            _ => Role.Expression
+        },
+        ExpressionKind.MutProject => match {
+            index == 2 => Role.OptionalExpression,
             _ => Role.Expression
         },
         _ => Role.Expression

@@ -18,7 +18,10 @@ export default function (in: Input): Output {
         route: Route.Empty
     }, {
         while: state =>
-            state.position < candidates.length && state.route == Route.Empty,
+            (
+                - state.position < candidates.length
+                - and state.route == Route.Empty
+            ),
         next: state => {
             if (state.element == elements.length) {
                 if (!state.nested) {

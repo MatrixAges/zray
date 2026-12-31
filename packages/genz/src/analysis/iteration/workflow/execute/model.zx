@@ -1,58 +1,43 @@
-import type { State as Cache } from "@/analysis/expressions/cache"
-import type { Capacity } from "../../fields/model"
-import type { Captured, Output as ParameterPlan } from "../../parameters/model"
-import type { FieldPlan } from "./spans"
-
-export { materializeType, StoredType } from "lowering_host"
-
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type {
     LoopConsumer,
-    LoopProjection,
-    Lowering
+    LoopProjection
 } from "lowering_host"
 import type {
     Environment
 } from "@/analysis/functions/requests/reference/model"
+import type { Layout } from "@/analysis/types"
+import type { State as Cache } from "@expr_analysis/cache"
+import type { EmitState as LowerEmit } from "@lower_state/emit"
 import type {
     Source as StateConversion
-} from "@/analysis/state/conversion/prepare/model"
-import type { Facts as OwnershipFacts } from "@/analysis/state/ownership"
-import type { Query } from "@/analysis/state/queries"
-import type { Layout } from "@/analysis/types"
-import type { Source as RenewalSource } from "../../deferred/model"
+} from "@state_analysis/conversion/prepare/model"
+import type { Facts as OwnershipFacts } from "@state_analysis/ownership"
+import type { Query } from "@state_analysis/queries"
+import type { Source as RenewalSource } from "../../deferred"
+import type { Capacity } from "../../fields/model"
 import type { Output as InitialPlan } from "../../initial/model"
 import type { Request as LayoutRequest } from "../../layout/lowering/execute_model"
+import type { Captured, Output as ParameterPlan } from "../../parameters/model"
 import type { Membership, View } from "../../parameters/model"
+import type { FieldPlan } from "./spans"
 
 export { Admission } from "../../layout/model"
 
-export type GuardInfo = {
-    body: u64,
-    condition: u32,
-    fallback: u32
-}
+export type GuardInfo = { body: u64, condition: u32, fallback: u32 }
 
-export type GrowthFacts = {
-    shared: bool,
-    may_grow: bool,
-    inline_lists: bool
-}
+export type GrowthFacts = { shared: bool, may_grow: bool, inline_lists: bool }
 
-export type Conversion = {
-    state: StateConversion,
-    layouts: Layout[]
-}
+export type Conversion = { state: StateConversion, layouts: Layout[] }
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: LowerEmit,
     conversion: Conversion,
     consumer?: LoopConsumer,
     ownership_facts: OwnershipFacts,
     result_queries: Query[],
     result_element_storage: bool[],
+    result_state_elements: bool[],
     state_active: bool,
     scratch: bool,
     forwarded?: u32,
@@ -99,22 +84,13 @@ export type BodyState = {
     membership: Membership
 }
 
-export type Body = Input & {
-    name: u8[],
-    state: u32,
-    membership: Membership
-}
+export type Body = Input & { name: u8[], state: u32, membership: Membership }
 
-export type InitialValue = {
-    name: u8[],
-    value: u32,
-    guard_info?: GuardInfo
-}
+export type InitialValue = { name: u8[], value: u32, guard_info?: GuardInfo }
 
 export type Parameters =
     Input.Pick(
-        "frame",
-        "writer",
+        "emit",
         "parameters",
         "initial_plan",
         "initial",
@@ -126,11 +102,9 @@ export type Parameters =
         "expressions",
         "symbol_types",
         "flags"
-    ) & {
-        name: u8[],
-        membership: Membership,
-        cache: Cache
-    }
+    ) & { name: u8[], membership: Membership, cache: Cache }
+
+export type Binding = Captured & ParameterPlan & { name: u8[] }
 
 export type ParametersOutcome = {
     seed: u32,
@@ -142,15 +116,14 @@ export type ParametersOutcome = {
     binding: Binding
 }
 
-export type PrepareFields = Parameters.Omit("name", "membership") & {
-    seed: u32
-}
+export type PrepareFields = Parameters.Omit("name", "membership") & { seed: u32 }
 
-export type Binding = Captured & ParameterPlan & {
-    name: u8[]
-}
+export type ProjectedFields = { projection: LoopProjection, plan: FieldPlan }
 
-export type ProjectedFields = {
-    projection: LoopProjection,
-    plan: FieldPlan
-}
+export type PrepareFieldsResult = { emit: LowerEmit, projected?: ProjectedFields }
+
+export type PrepareCapacitiesInput = PrepareFields & { skip: bool }
+
+export type PrepareCapacitiesResult = { emit: LowerEmit, capacities: Capacity[] }
+
+export type ParametersResult = { emit: LowerEmit, outcome: ParametersOutcome }

@@ -1,0 +1,43 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary } from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type FixupSpec = {
+    cnt_d: u32,
+    end: u32,
+    add: u32,
+    d_p1: u32
+}
+
+export default function prefixFixup(
+    mut s: RuntimeState,
+    syms: Symbols,
+    part: FixupSpec
+): WhileSpec {
+    const cond = binary(
+        s.context,
+        Op.Less,
+        syms.d,
+        part.end
+    )
+
+    const sum = binary(
+        s.context,
+        Op.Add,
+        part.cnt_d,
+        part.add
+    )
+
+    const fix_start = stmtPos(s)
+
+    assignment(s.context, part.cnt_d, sum)
+    assignment(s.context, syms.d, part.d_p1)
+
+    const fix_count = stmtPos(s) - fix_start
+
+    return { condition: cond, body_start: fix_start, body_count: fix_count }
+}

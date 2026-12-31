@@ -6,19 +6,13 @@
 
     <Call
         fn="../../zx/modules/link/source/members/publish"
-        in={{
-            ...$in.public_members,
-            rows: []
-        }}
+        in={{ ...$in.public_members, rows: [] }}
     />
 
     <If on={$ctx.publish.is_not_null}>
         <Call
             fn="reexports"
-            in={{
-                ...$in,
-                rows: $ctx.publish.rows
-            }}
+            in={{ ...$in, rows: $ctx.publish.rows }}
         />
 
         <Return value={$ctx.reexports} />

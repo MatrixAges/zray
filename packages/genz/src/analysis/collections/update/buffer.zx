@@ -1,4 +1,5 @@
 import { eligible } from "../../state/ownership"
+import { loop_reuse_plane } from "../../uniqueness/function/plan"
 import freshBuffer from "./fresh_buffer"
 
 import type { Buffer, BufferPlan } from "./workflow"
@@ -24,7 +25,8 @@ export default function (in: Input): Output {
     }
 
     if (
-        in.store_backed.is_not_empty && in.store_backed[in.target]
+        - in.store_backed.is_not_empty
+        - and in.store_backed[in.target]
     ) {
         return {
             deferred: in.represented,
@@ -37,11 +39,14 @@ export default function (in: Input): Output {
 
     const deferred = in.represented && in.deferred_lists
 
-    const transfer = eligible({
-        ...in.pick("first", "transfers"),
-        node: in.target,
-        slot: 0
-    })
+    const query = { ...in.pick("first", "transfers"), node: in.target }
+
+    const transfer = eligible({ ...query, slot: 0, plane: null })
+
+    const guarded = match {
+        !in.represented => false,
+        _ => eligible({ ...query, slot: 0, plane: loop_reuse_plane })
+    }
 
     const heap_index = in.table.kinds.length + in.target
     const heap = heap_index < in.store_backed.length && in.store_backed[heap_index]
@@ -49,17 +54,19 @@ export default function (in: Input): Output {
     const can_reuse = transfer && !in.iteration
     const needs_origin = !in.in_place || deferred
 
-    const fresh = can_reuse && needs_origin && freshBuffer(
-        in.pick(
+    const fresh = match {
+        !can_reuse || !needs_origin => false,
+        _ => freshBuffer(in.pick(
             "types",
             "table",
             "cache",
             "target"
-        )
-    )
+        ))
+    }
 
     const in_place = in.in_place || fresh
-    const transferred = in_place && transfer && in.represented
+    const reusable = in_place || in.iteration
+    const transferred = reusable && transfer && in.represented
     const can_direct = in_place && in.represented && heap
     const direct_ready = !deferred || transfer
     const direct = can_direct && direct_ready
@@ -68,7 +75,7 @@ export default function (in: Input): Output {
         deferred: deferred && !fresh && !direct,
         in_place,
         direct,
-        transfer: transferred,
+        transfer: transferred || guarded,
         grow: in.grow && !fresh
     }
 }

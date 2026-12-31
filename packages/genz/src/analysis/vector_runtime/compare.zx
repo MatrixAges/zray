@@ -1,19 +1,20 @@
-import { binary } from "@/ast/context"
+import { binary } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { callId } from "../map_runtime/declarations/ast"
+import { callId } from "../runtime_ast/mut"
 import lanes from "./lanes"
 import operations from "./operations"
 
-import type { Symbols as Input, Symbols as Output } from "./model"
+import type { State } from "../runtime_ast"
+import type { Symbols } from "./model"
 import type { Operation } from "./operations"
 
-export default function (in: Input): Output {
-    const target = callId({
-        state: in.rows,
-        name: "Vec",
-        arguments: [in.left_len, in.rows.symbols.bool_prim]
-    })
+export default function (mut s: State, syms: Symbols): void {
+    if (!syms.needs.compare) {
+        return
+    }
+
+    const target = callId(s.context, "Vec", [syms.left_len, syms.bool_prim])
 
     const cases: Operation[] = [
         { name: "ne", operator: Op.NotEqual },
@@ -23,47 +24,44 @@ export default function (in: Input): Output {
         { name: "ge", operator: Op.GreaterEqual }
     ]
 
-    const equal = binary({
-        state: target.state.context,
-        operator: Op.Equal,
-        left: in.left,
-        right: in.right
-    })
+    const equal = binary(
+        s.context,
+        Op.Equal,
+        syms.left,
+        syms.right
+    )
 
-    const native = operations({
-        state: equal.state,
-        op: in.op,
-        left: in.left,
-        right: in.right,
-        fallback: equal.id,
+    const native = operations(s.context, {
+        op: syms.op,
+        left: syms.left,
+        right: syms.right,
+        fallback: equal,
         operations: cases
     })
 
-    const same = binary({
-        state: native.state,
-        operator: Op.Equal,
-        left: in.lhs,
-        right: in.rhs
-    })
+    const same = binary(
+        s.context,
+        Op.Equal,
+        syms.lhs,
+        syms.rhs
+    )
 
-    const scalar = operations({
-        state: same.state,
-        op: in.op,
-        left: in.lhs,
-        right: in.rhs,
-        fallback: same.id,
+    const scalar = operations(s.context, {
+        op: syms.op,
+        left: syms.lhs,
+        right: syms.rhs,
+        fallback: same,
         operations: cases
     })
 
-    const params = [in.op_param]
+    const params = [syms.op_param]
 
-    return lanes({
-        source: { ...in, rows: { ...target.state, context: scalar.state } },
+    lanes(s, syms, {
         name: "compare",
-        params: params.concat(in.pair).value,
-        return_type: target.id,
-        count: in.left_len,
-        native: native.id,
-        scalar: scalar.id
+        params: params.concat(syms.pair).value,
+        return_type: target,
+        count: syms.left_len,
+        native,
+        scalar
     })
 }

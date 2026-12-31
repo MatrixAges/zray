@@ -1,0 +1,45 @@
+import { binary, integer } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { ifStmt } from "@runtime_ast/mut"
+
+import type { State } from "../model"
+
+export default function (
+    mut s: State,
+    spec: {
+        first: u64,
+        count: u64,
+        hit_id: u32,
+        type_err: u32
+    }
+): void {
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < spec.count,
+        next: cur => {
+            const types = cur.st.source.types
+            const f_idx: u64 = types.field_types[spec.first + cur.i]
+            const in_bounds = f_idx < types.kinds.length
+            const is_void = (
+                - in_bounds
+                - and types.kinds[f_idx].is_zero
+                - and types.first[f_idx].is_zero
+            )
+
+            if (!is_void) {
+                ifStmt(mut cur.st.rt.context, {
+                    condition: binary(
+                        mut cur.st.rt.context,
+                        O.Equal,
+                        spec.hit_id,
+                        integer(mut cur.st.rt.context, cur.i)
+                    ),
+                    yes_start: spec.type_err,
+                    yes_count: 1
+                })
+            }
+
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+}

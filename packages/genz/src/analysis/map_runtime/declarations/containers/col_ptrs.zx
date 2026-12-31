@@ -1,0 +1,240 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    alignedConstSlice,
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    conditional,
+    field,
+    identifier,
+    integer,
+    result,
+    slice,
+    text,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    bindConst,
+    callId,
+    errorUnion,
+    methodCall,
+    objectValues,
+    stdPath,
+    wrapper
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colPtrs(mut s: RuntimeState, symbols: Symbols): void {
+    const k_id = identifier(s.context, "k_ptr")
+    const c_id = identifier(s.context, "c")
+    const u8_many = wrapper(s, K.ManyPointer, symbols.u8_prim)
+    const u32_many = wrapper(s, K.ManyPointer, symbols.u32_prim)
+    const us_many = wrapper(s, K.ManyPointer, symbols.usize_prim)
+
+    const raw_s = stmtPos(s)
+
+    result(s.context, builtin(s.context, B.PtrCast, [k_id]))
+
+    const raw_c = stmtPos(s) - raw_s
+
+    addFn(s, {
+        name: "rawBasePtr",
+        params: [{ name: "k_ptr", value: symbols.keys_ptr_ty }],
+        return_type: u8_many,
+        body_start: raw_s,
+        body_count: raw_c,
+        inlined: true,
+        exported: true
+    })
+
+    emitOffsetPtr(
+        mut s,
+        symbols,
+        { name: "hashesPtr", off_fn: "hashesOff", ret_ty: u32_many }
+    )
+
+    emitOffsetPtr(
+        mut s,
+        symbols,
+        { name: "valCapsPtr", off_fn: "capsOff", ret_ty: us_many }
+    )
+
+    const slc_ty = alignedConstSlice(s.context, 64, symbols.u8_prim)
+
+    const slc_expr = slice(
+        s.context,
+        {
+            target: callId(s.context, "rawBasePtr", [k_id]),
+            start: symbols.zero,
+            end: callId(s.context, "colBytes", [c_id])
+        }
+    )
+
+    const rs_s = stmtPos(s)
+
+    bindConst(s.context, { name: "slc", value: slc_expr })
+
+    const cast_slc = asType(
+        s.context,
+        slc_ty,
+        builtin(s.context, B.AlignCast, [identifier(s.context, "slc")])
+    )
+
+    result(s.context, cast_slc)
+
+    const rs_c = stmtPos(s) - rs_s
+
+    addFn(s, {
+        name: "colRawSlice",
+        params: [
+            { name: "k_ptr", value: symbols.keys_ptr_ty },
+            { name: "c", value: symbols.u32_prim }
+        ],
+        return_type: slc_ty,
+        body_start: rs_s,
+        body_count: rs_c,
+        inlined: true,
+        exported: true
+    })
+
+    emitAllocCols(mut s, symbols)
+}
+
+function emitOffsetPtr(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: { name: string, off_fn: string, ret_ty: u32 }
+): void {
+    const k_id = identifier(s.context, "k_ptr")
+    const c_id = identifier(s.context, "c")
+
+    const ptr_expr = binary(
+        s.context,
+        O.Add,
+        callId(s.context, "rawBasePtr", [k_id]),
+        callId(s.context, spec.off_fn, [c_id])
+    )
+
+    const body_s = stmtPos(s)
+
+    result(
+        s.context,
+        builtin(s.context, B.PtrCast, [builtin(s.context, B.AlignCast, [ptr_expr])])
+    )
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: spec.name,
+        params: [
+            { name: "k_ptr", value: symbols.keys_ptr_ty },
+            { name: "c", value: symbols.u32_prim }
+        ],
+        return_type: spec.ret_ty,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitAllocCols(mut s: RuntimeState, symbols: Symbols): void {
+    const alloc_ty = stdPath(s.context, ["mem", "Allocator"])
+
+    const ret_ty = errorUnion(
+        s,
+        { payload: symbols.col_pair_ty, errors: ["OutOfMemory"], inferred: false }
+    )
+
+    const c_id = identifier(s.context, "c")
+
+    const align_arg = call(
+        s.context,
+        text(s.context, K.EnumLiteral, "fromByteUnits"),
+        [integer(s.context, 64)],
+        false
+    )
+
+    const alloc_call = methodCall(
+        s.context,
+        symbols.allocator,
+        "alignedAlloc",
+        [symbols.u8_prim, align_arg, callId(s.context, "colBytes", [c_id])]
+    )
+
+    const raw_ptr = field(s.context, identifier(s.context, "raw"), "ptr")
+
+    const k_val = conditional(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_key_payload_id),
+            yes: builtin(
+                s.context,
+                B.PtrCast,
+                [builtin(s.context, B.AlignCast, [raw_ptr])]
+            ),
+            no: raw_ptr
+        }
+    )
+
+    const v_off = binary(
+        s.context,
+        O.Add,
+        raw_ptr,
+        callId(s.context, "valsOff", [c_id])
+    )
+
+    const v_val = conditional(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_val_payload_id),
+            yes: builtin(
+                s.context,
+                B.PtrCast,
+                [builtin(s.context, B.AlignCast, [v_off])]
+            ),
+            no: symbols.unit_val
+        }
+    )
+
+    const body_s = stmtPos(s)
+
+    bindConst(s.context, { name: "raw", value: tryValue(s.context, alloc_call) })
+    bindConst(s.context, { name: "k_ptr", type_expr: symbols.keys_ptr_ty, value: k_val })
+    bindConst(s.context, { name: "v_ptr", type_expr: symbols.vals_ptr_ty, value: v_val })
+
+    const pair_obj = objectValues(
+        s,
+        {
+            names: ["keys".bytes, "vals".bytes],
+            values: [identifier(s.context, "k_ptr"), identifier(s.context, "v_ptr")]
+        }
+    )
+
+    result(s.context, pair_obj)
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: "allocCols",
+        params: [
+            { name: "allocator", value: alloc_ty },
+            { name: "c", value: symbols.u32_prim }
+        ],
+        return_type: ret_ty,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}

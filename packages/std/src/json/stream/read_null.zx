@@ -1,0 +1,12 @@
+import consumeLiteral from "./consume_literal"
+import peek from "./peek"
+
+import type { StreamCursor } from "./model"
+
+export default function streamReadNull(raw: u8[], mut cur: StreamCursor): void {
+    if (peek(raw, mut cur) != 'n') {
+        throw error.IncorrectType
+    }
+
+    consumeLiteral(raw, mut cur, "null")
+}

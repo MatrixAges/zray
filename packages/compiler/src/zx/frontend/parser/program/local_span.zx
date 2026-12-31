@@ -12,6 +12,10 @@ export default function (in: Input): Output {
         return first_import.span
     }
 
+    if (prefix.prefixes.is_not_empty) {
+        return prefix.prefixes[0].span
+    }
+
     if (prefix.declarations.is_not_empty) {
         return prefix.declarations[0].span
     }
@@ -23,21 +27,15 @@ export default function (in: Input): Output {
     if (prefix.present) {
         const start = prefix.function_start
 
-        return {
-            start,
-            end: start
-        }
+        return { start, end: start }
     }
 
     if (prefix.private_functions.is_not_empty) {
         return prefix.private_functions[0].span
     }
 
-    if (header.has_store) {
-        return {
-            start: 0,
-            end: 0
-        }
+    if (header.context_name.is_not_null || header.context_pattern.is_not_null) {
+        return { start: 0, end: 0 }
     }
 
     return null

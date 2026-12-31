@@ -33,24 +33,14 @@ export default function (in: Input): Output {
         })
     }
 
-    const left_items = borrowScalarList({
-        source: previous,
-        row: left
-    })
-
-    const right_items = borrowScalarList({
-        source: current,
-        row: right
-    })
+    const left_items = borrowScalarList({ source: previous, row: left })
+    const right_items = borrowScalarList({ source: current, row: right })
 
     if (left_items.count != right_items.count) {
         return false
     }
 
-    return loop({
-        index: 0,
-        same: true
-    }, {
+    return loop({ index: 0, same: true }, {
         while: state => state.same && state.index < left_items.count,
         next: state => {
             state.same = scalarEqual({

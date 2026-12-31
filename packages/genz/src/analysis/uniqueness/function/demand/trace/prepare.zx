@@ -15,63 +15,38 @@ export default function (in: Input): Output {
             carried: in.source.carried,
             reads: in.working.reads
         },
-        request: {
-            node: request.node,
-            slot: request.slot,
-            raw: false
-        }
+        request: { node: request.node, slot: request.slot, raw: false }
     })
 
-    const evaluated = {
-        ...in.working,
-        known: result.known,
-        reads: result.reads
-    }
+    const evaluated = { ...in.working, known: result.known, reads: result.reads }
 
     const current = value(result.value)
     const desired = value(request.wanted)
 
+    const needs_unique = desired.unique && !current.unique
+
+    const unique = match {
+        !needs_unique => false,
+        _ => linear({ context: evaluated.context, ...request.pick("node", "slot") })
+    }
+
     const wanted = knowledge({
         ...desired,
         headered: desired.headered && !current.headered && !current.deferred,
-        unique: desired.unique && !current.unique && linear({
-            context: evaluated.context,
-            ...request.pick("node", "slot")
-        })
+        unique
     })
 
     if (wanted == Knowledge.None) {
-        return {
-            working: evaluated,
-            request: null
-        }
+        return { working: evaluated, request: null }
     }
 
-    const active = {
-        ...request,
-        wanted
-    }
+    const active = { ...request, wanted }
 
-    const visited = insert({
-        seen: evaluated.seen,
-        key: key(active)
-    })
+    const visited = insert({ seen: evaluated.seen, key: key(active) })
 
     if (visited.found) {
-        return {
-            working: {
-                ...evaluated,
-                seen: visited.seen
-            },
-            request: null
-        }
+        return { working: { ...evaluated, seen: visited.seen }, request: null }
     }
 
-    return {
-        working: {
-            ...evaluated,
-            seen: visited.seen
-        },
-        request: active
-    }
+    return { working: { ...evaluated, seen: visited.seen }, request: active }
 }

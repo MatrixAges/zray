@@ -2,10 +2,7 @@ import integers from "std:integer"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    source: Source,
-    aliases: u32[]
-}
+export type Input = { source: Source, aliases: u32[] }
 
 export type Output = u32[]
 
@@ -15,10 +12,7 @@ export default function (in: Input): Output {
     const names = source.declarations.constant_name.length
     const offsets: u32[] = []
 
-    return loop({
-        row: 0,
-        offsets
-    }, {
+    return loop({ row: 0, offsets }, {
         while: current => current.row < aliases.length,
         next: current => {
             const id = aliases[current.row]
@@ -26,9 +20,7 @@ export default function (in: Input): Output {
                 id < source.publication_base =>
                     source.declarations.offsets[id],
                 _ =>
-                    integers.narrow(
-                        (id - source.publication_base) + names
-                    )
+                    integers.narrow((id - source.publication_base) + names)
             }
 
             current.offsets = current.offsets.push(offset).value

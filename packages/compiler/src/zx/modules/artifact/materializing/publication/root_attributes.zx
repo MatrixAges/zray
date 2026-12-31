@@ -2,15 +2,17 @@ import { StoreMode } from "core/function_table/complete"
 
 import type { Attributes, Flags } from "./model"
 
-export type Input = Attributes.Pick("ownership", "store_mode", "root") & {
-    initializer: bool,
-    native?: Flags.Omit("ownership")
-}
+export type Input = Attributes.Pick(
+    "ownership",
+    "store_mode",
+    "root",
+    "mut_mask"
+) & { initializer: bool, native?: Flags.Omit("ownership") }
 
 export type Output = Attributes
 
 export default function (in: Input): Output {
-    const { ownership, root, native } = in
+    const { ownership, root, native, mut_mask } = in
 
     const store_mode = in.initializer ? StoreMode.transaction : in.store_mode
 
@@ -18,6 +20,7 @@ export default function (in: Input): Output {
         ownership,
         store_mode,
         root,
+        mut_mask,
         allocator_argument: native.is_not_null && native.allocator_argument,
         io_argument: native.is_not_null && native.io_argument,
         process_argument: native.is_not_null && native.process_argument,

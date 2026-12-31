@@ -7,10 +7,7 @@ import { input_name } from "../const"
 import type { State as Input, Execution as Output } from "../model"
 
 export default function (in: Input): Output {
-    const application = identifier({
-        state: in.context,
-        name: application_name.bytes
-    })
+    const application = identifier({ state: in.context, name: application_name.bytes })
 
     const input_type = field({
         state: application.state,
@@ -24,33 +21,13 @@ export default function (in: Input): Output {
         name: arena_name.bytes
     })
 
-    const location = address({
-        state: arena.state,
-        value: arena.id
-    })
-
-    const input = identifier({
-        state: location.state,
-        name: input_name.bytes
-    })
+    const location = address({ state: arena.state, value: arena.id })
+    const input = identifier({ state: location.state, name: input_name.bytes })
 
     return {
-        state: {
-            ...in,
-            context: input.state
-        },
-        names: [
-            self_name.bytes,
-            input_name.bytes
-        ],
-        types: [
-            in.request_pointer,
-            input_type.id
-        ],
-        arguments: [
-            location.id,
-            input.id,
-            in.self
-        ]
+        state: { ...in, context: input.state },
+        names: [self_name.bytes, input_name.bytes],
+        types: [in.request_pointer, input_type.id],
+        arguments: [location.id, input.id, in.self]
     }
 }

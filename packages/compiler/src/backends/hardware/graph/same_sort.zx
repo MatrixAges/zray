@@ -13,12 +13,9 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    return readU16({
-        ...in.sorts.widths,
-        row: in.index
-    }) == in.width &&
-        readBool({
-            column: in.sorts.booleans,
-            row: in.index
-        }) == in.boolean
+    const row = in.index
+    const same_width = readU16({ ...in.sorts.widths, row }) == in.width
+    const same_bool = readBool({ column: in.sorts.booleans, row }) == in.boolean
+
+    return same_width && same_bool
 }

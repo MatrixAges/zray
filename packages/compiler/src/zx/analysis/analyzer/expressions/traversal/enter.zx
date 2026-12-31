@@ -1,15 +1,15 @@
 import { scalar_u8 } from "core/type_table/const"
 
-import { memoryOrderCandidate } from "@/zx/analysis/semantic/types/memory_order"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { memoryOrderCandidate } from "^analysis/semantic/types/memory_order"
 
 import { construct } from "../../types"
 import leaf from "../leaf"
-import member from "../projections/member"
+import { member } from "../projections"
 import dispatch from "./dispatch"
 import { Phase, Action } from "./model"
 import { enter as pipeline, placeholder } from "./pipeline"
-import { enterValue } from "./scopes"
+import { enterPending, enterValue, flushPending } from "./scopes"
 
 import type { Work } from "./model"
 
@@ -21,18 +21,17 @@ export default function (in: Input): Output {
     const first_node = in.source.tree.nodes[in.node]
 
     if (
-        first_node.kind == ExprKind.StateBlock && in.state.local.lambda_depth.is_not_zero
+        - first_node.kind == ExprKind.StateBlock
+        - and in.state.local.lambda_depth.is_not_zero
     ) {
-        return enterValue(in)
+        return enterValue(flushPending(in))
     }
 
     if (
-        first_node.kind == ExprKind.StateBlock && in.state.local.draft_symbol.is_not_null
+        - first_node.kind == ExprKind.StateBlock
+        - and in.state.local.draft_symbol.is_not_null
     ) {
-        return {
-            ...in,
-            phase: Phase.StateBlock
-        }
+        return { ...flushPending(in), phase: Phase.StateBlock }
     }
 
     if (first_node.kind == ExprKind.Pipeline) {
@@ -52,7 +51,29 @@ export default function (in: Input): Output {
     return enterWork(in)
 }
 
-function enterWork(current: Work): Output {
+function enterWork(input: Work): Output {
+    const raw_node = input.source.tree.nodes[input.node]
+
+    if (raw_node.kind == ExprKind.Mut) {
+        return {
+            ...input,
+            state.diagnostic: {
+                code: "ownership",
+                message:
+                    "parameter 'argument' is not declared 'mut'; remove 'mut' at the call site",
+                start: raw_node.span.start,
+                end: raw_node.span.end
+            }
+        }
+    }
+
+    const pending = enterPending(input)
+
+    if (pending.handled) {
+        return pending.work
+    }
+
+    const current = pending.work
     const node = current.source.tree.nodes[current.node]
     const expected = current.expected
 
@@ -67,14 +88,40 @@ function enterWork(current: Work): Output {
         }
     }
 
+    const is_binary_right = match {
+        actions.is_empty => false,
+        _ => actions[actions.length - 1] == Action.BinaryRight
+    }
+
+    const optional_peer: u32? = match {
+        !is_binary_right || current.frames.binaries.is_empty => null,
+        _ => current.frames.binaries[current.frames.binaries.length - 1].optional_peer
+    }
+
+    const is_imp_action = (
+        - actions.is_not_empty
+        - and actions[actions.length - 1] == Action.Imported
+    )
+
+    const imp_frames = current.frames.imported
+
+    const is_generic_imported = (
+        - is_imp_action
+        - and imp_frames.is_not_empty
+        - and imp_frames[imp_frames.length - 1].generic_subst.is_not_null
+    )
+
     const frames = match {
         expected.is_null => current.frames,
+        node.kind == ExprKind.Capture => current.frames,
         shift && expected != scalar_u8 => current.frames,
+        is_generic_imported => current.frames,
         _ => {
             ...current.frames,
             actions: current.frames.actions.push(Action.Coerce).value,
             coercions: current.frames.coercions.push({
                 expected,
+                optional_peer,
                 span: node.span
             }).value
         }
@@ -136,9 +183,5 @@ function enterWork(current: Work): Output {
         }
     }
 
-    return dispatch({
-        ...current,
-        frames,
-        state: result.result.state
-    })
+    return dispatch({ ...current, frames, state: result.result.state })
 }

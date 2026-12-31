@@ -1,0 +1,56 @@
+import { useState } from "std:state"
+import strings from "std:string"
+
+import http from "./http.state"
+
+import type { Options, Response } from "std:http"
+import type { RecordedRequest } from "./model"
+
+export type Input = Options
+
+export type Output = Response
+
+export default function request(in: Input): Output {
+    const [snap, set_http] = useState(http)
+
+    const entry: RecordedRequest = {
+        url: in.url,
+        method: in.method,
+        headers: in.headers,
+        body: in.body
+    }
+
+    set_http(draft => {
+        draft.recorded = draft.recorded.push(entry).value
+    })
+
+    const routes = snap.routes
+
+    const result = loop({ i: routes.length, found: false }, {
+        while: s => s.i.is_positive && !s.found,
+        next: s => {
+            s.i -= 1
+
+            const route = routes[s.i]
+            const method_matches = route.method.is_null || route.method == in.method
+            const url_matches = match {
+                route.prefix.or_false => strings.startsWith(in.url, route.url),
+                _ => route.url == in.url
+            }
+
+            s.found = method_matches && url_matches
+        }
+    })
+
+    if (!result.found) {
+        return { status: 404, headers: [], body: [] }
+    }
+
+    const matched = routes[result.i]
+
+    if (matched.body.length > in.max_body_bytes) {
+        throw error.BodyTooLarge
+    }
+
+    return { status: matched.status, headers: matched.headers, body: matched.body }
+}

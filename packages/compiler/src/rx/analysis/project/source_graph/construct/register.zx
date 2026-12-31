@@ -12,17 +12,12 @@ import probe from "./probe"
 
 import type { Index, Input, PathIssue } from "./model"
 
-export type Output = Index & {
-    issue?: PathIssue
-}
+export type Output = Index & { issue?: PathIssue }
 
 export default function (in: Input): Output {
     const { ranges, paths, root } = in
 
-    const initial: Output = {
-        keys: [],
-        buckets: zeroes(in.capacity)
-    }
+    const initial: Output = { keys: [], buckets: zeroes(in.capacity) }
 
     return loop(initial, {
         while: index => index.issue.is_null && index.keys.length < ranges.end,
@@ -76,18 +71,12 @@ export default function (in: Input): Output {
                 })
 
                 if (!plan.valid) {
-                    index.issue = {
-                        row,
-                        message: invalid_registration
-                    }
+                    index.issue = { row, message: invalid_registration }
                 }
             }
 
             if (index.issue.is_null) {
-                const absolute = resolve({
-                    root,
-                    path
-                })
+                const absolute = resolve({ root, path })
 
                 const slot = probe({
                     index: index.pick("keys", "buckets"),

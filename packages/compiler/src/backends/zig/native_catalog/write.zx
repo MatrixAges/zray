@@ -6,10 +6,7 @@ import type { Names as Input, Catalog as Output } from "./model"
 export default function (in: Input): Output {
     const parts: string[] = []
 
-    const ordered = loop({
-        row: 0,
-        parts
-    }, {
+    const ordered = loop({ row: 0, parts }, {
         while: state => state.row < in.specifiers.length,
         next: state => {
             const specifier = in.specifiers[state.row]

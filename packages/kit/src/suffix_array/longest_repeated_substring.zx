@@ -1,0 +1,37 @@
+import encoding from "std:encoding"
+
+import type { SuffixArray } from "./model"
+
+export default function longestRepeatedSubstring(sa: SuffixArray): string {
+    const n = sa.lcp.length
+
+    if (n <= 1) {
+        return ""
+    }
+
+    const zero_pos: u32 = 0
+
+    const best = loop({ i: 1, best_len: zero_pos, best_pos: zero_pos }, {
+        while: s => s.i < n,
+        next: s => {
+            const cur_len = sa.lcp[s.i]
+
+            if (cur_len > s.best_len) {
+                s.best_len = cur_len
+                s.best_pos = sa.sa[s.i]
+            }
+
+            s.i += 1
+        },
+        return: s => ({ best_len: s.best_len, best_pos: s.best_pos })
+    })
+
+    if (best.best_len.is_zero) {
+        return ""
+    }
+
+    const start: u64 = best.best_pos
+    const end = start + best.best_len
+
+    return encoding.decodeUtf8(copy(sa.text.slice(start, end)))
+}

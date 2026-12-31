@@ -1,5 +1,4 @@
 import type { StatementSpan } from "ast_rows"
-import type { Receipt } from "@/analysis/expressions/evaluate"
 import type {
     BorrowedOperand
 } from "@/analysis/value/call/argument/borrow/model"
@@ -8,6 +7,7 @@ import type {
     Pending as MaterializePending,
     Run as MaterializeRun
 } from "@/analysis/value/call/argument/materialize/model"
+import type { Receipt } from "@expr_analysis/evaluate"
 import type { Evaluation, MaterializeInput } from "../model"
 
 export type Input = {
@@ -32,8 +32,7 @@ export default function (in: Input): Output {
     }
 
     const source = {
-        lowering: eval.frame,
-        writer: eval.writer,
+        emit: eval.emit,
         expressions: eval.expressions.pick(
             "kinds",
             "types",
@@ -41,7 +40,7 @@ export default function (in: Input): Output {
             "rhs",
             "extra"
         ),
-        cache: eval.splice.regular,
+        cache: eval.emit.lower.cache,
         value_functions: eval.projection.value_functions,
         constructed_outputs: mat.constructed_outputs,
         id: eval.id,
@@ -69,14 +68,38 @@ export default function (in: Input): Output {
         return {
             source,
             resolution: {
-                pending: in.pending,
+                pending: refreshPending(in.pending, eval.object.cache_reads),
                 receipt
             }
         }
     }
 
+    return { source, resolution: null }
+}
+
+function refreshPending(
+    pending: MaterializePending?,
+    cache_reads: u64[]
+): MaterializePending? {
+    if (pending.is_null) {
+        return null
+    }
+
+    const fields = pending.fields
+    const object = pending.object
+
     return {
-        source,
-        resolution: null
+        ...pending,
+        fields: match {
+            fields.is_not_null => {
+                ...fields,
+                observation.source.cache_reads: cache_reads
+            },
+            _ => null
+        },
+        object: match {
+            object.is_not_null => { ...object, source.cache_reads: cache_reads },
+            _ => null
+        }
     }
 }

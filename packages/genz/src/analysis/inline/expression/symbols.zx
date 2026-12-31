@@ -4,24 +4,14 @@ import { symbols as bodySymbols } from "../body"
 
 import type { Inline } from "../model"
 
-export type Input = {
-    state: Inline,
-    unit: u64
-}
+export type Input = { state: Inline, unit: u64 }
 
 export type Output = Inline
 
 export default function (in: Input): Output {
-    const source = bodySymbols({
-        program: in.state.program,
-        index: in.unit
-    })
+    const source = bodySymbols({ program: in.state.program, index: in.unit })
 
-    const result = loop({
-        symbols: in.state.tables.symbols,
-        source,
-        position: 0
-    }, {
+    const result = loop({ symbols: in.state.tables.symbols, source, position: 0 }, {
         while: current => current.position < current.source.names.length,
         next: current => {
             const source = current.source
@@ -38,8 +28,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ...in.state,
-        tables.symbols: result.symbols
-    }
+    return { ...in.state, tables.symbols: result.symbols }
 }

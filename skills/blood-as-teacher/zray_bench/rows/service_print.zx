@@ -1,0 +1,15 @@
+import process from "std:process"
+
+import type { ServiceState } from "./service_record"
+
+export type Input = ServiceState
+
+export type Output = void
+
+export default function servicePrint(in: Input): Output {
+    const sorted = copy(in.times).sort().value
+
+    process.writeStdoutText(
+        `ROW service_dispatch ${in.ck} ${sorted[2]} ${sorted[0]}\n`
+    )
+}

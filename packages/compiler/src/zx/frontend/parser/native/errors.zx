@@ -14,49 +14,27 @@ export default function (in: Input): Output {
     const token = current(in)
 
     if (token.symbol == Symbol.CloseBrace) {
-        return advance({
-            state: in,
-            phase: Phase.Concurrent,
-            count: 1
-        })
+        return advance({ state: in, phase: Phase.Concurrent, count: 1 })
     }
 
     if (in.control.phase == Phase.ErrorSeparator) {
         if (token.symbol != Symbol.Comma) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected }"
-            })
+            return fail({ state: in, code: "syntax", message: "expected }" })
         }
 
-        return advance({
-            state: in,
-            phase: Phase.ErrorName,
-            count: 1
-        })
+        return advance({ state: in, phase: Phase.ErrorName, count: 1 })
     }
 
     if (token.kind != Kind.Identifier) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected an identifier"
-        })
+        return fail({ state: in, code: "syntax", message: "expected an identifier" })
     }
 
-    const name = {
-        start: token.span.start,
-        end: token.span.end
-    }
+    const name = { start: token.span.start, end: token.span.end }
 
     const errors = in.errors.push(name).value
 
     return advance({
-        state: {
-            ...in,
-            errors: errors
-        },
+        state: { ...in, errors: errors },
         phase: Phase.ErrorSeparator,
         count: 1
     })

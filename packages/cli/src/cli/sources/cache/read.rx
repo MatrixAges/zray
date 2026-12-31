@@ -7,10 +7,7 @@
 
     <Call
         fn="lookup"
-        in={{
-            cache: $state.texts.content,
-            path: $in.path
-        }}
+        in={{ cache: $state.texts.content, path: $in.path }}
     />
 
     <If on={$ctx.lookup.is_not_null}>
@@ -20,11 +17,7 @@
     <If on={$in.bytes.is_not_null}>
         <Call
             fn="retain"
-            in={{
-                cache: $state.texts.content,
-                path: $in.path,
-                source: $in.bytes
-            }}
+            in={{ cache: $state.texts.content, path: $in.path, source: $in.bytes }}
         />
 
         <Return value={$ctx.retain} />
@@ -34,11 +27,7 @@
 
     <Call
         fn="retain"
-        in={{
-            cache: $state.texts.content,
-            path: $in.path,
-            source: $ctx.read_source
-        }}
+        in={{ cache: $state.texts.content, path: $in.path, source: $ctx.read_source }}
     />
 
     <Return value={$ctx.retain} />

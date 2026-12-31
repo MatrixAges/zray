@@ -2,8 +2,8 @@ import append from "core/expression_table/append/empty"
 import appendInteger from "core/expression_table/append/integer"
 import { scalar_u8, scalar_void } from "core/type_table/const"
 
-import decodeChar from "@/zx/frontend/char_literal/decode"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import decodeChar from "@frontend/char_literal/decode"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import { literal, name as readName } from "../source"
 import { NameKind } from "../source/state/model"
@@ -16,25 +16,17 @@ import { special } from "./projections"
 import string from "./string"
 
 import type { Result } from "./model"
-import type { MemoryOrderMember } from "./projections/special"
+import type { MemoryOrderMember } from "./projections"
 import type { Request } from "./request"
 
 export type Input = Request
 
-export type Output = {
-    handled: bool,
-    result: Result,
-    memory_order?: MemoryOrderMember
-}
+export type Output = { handled: bool, result: Result, memory_order?: MemoryOrderMember }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    const binding = injected({
-        local: in.state.local,
-        source: in.source,
-        node: in.node
-    })
+    const binding = injected({ local: in.state.local, source: in.source, node: in.node })
 
     if (binding.unit) {
         const value = append({
@@ -50,10 +42,7 @@ export default function (in: Input): Output {
         return {
             handled: true,
             result: {
-                state: {
-                    ...in.state,
-                    local.expressions: value.table
-                },
+                state: { ...in.state, local.expressions: value.table },
                 value: value.id
             }
         }
@@ -98,22 +87,14 @@ export default function (in: Input): Output {
     if (node.kind == ExprKind.Boolean) {
         return {
             handled: true,
-            result: boolean({
-                state: in.state,
-                value: node.flag,
-                span: node.span
-            })
+            result: boolean({ state: in.state, value: node.flag, span: node.span })
         }
     }
 
     if (node.kind == ExprKind.Null) {
         return {
             handled: true,
-            result: none({
-                state: in.state,
-                expected: in.expected,
-                span: node.span
-            })
+            result: none({ state: in.state, expected: in.expected, span: node.span })
         }
     }
 
@@ -122,11 +103,7 @@ export default function (in: Input): Output {
             handled: true,
             result: string({
                 state: in.state,
-                source: literal({
-                    source: in.source,
-                    index: in.node,
-                    template: false
-                }),
+                source: literal({ source: in.source, index: in.node, template: false }),
                 template: false,
                 span: node.span
             })
@@ -135,11 +112,7 @@ export default function (in: Input): Output {
 
     if (node.kind == ExprKind.Char) {
         const decoded = decodeChar({
-            source: literal({
-                source: in.source,
-                index: in.node,
-                template: false
-            })
+            source: literal({ source: in.source, index: in.node, template: false })
         })
 
         if (decoded.message.is_not_empty) {
@@ -174,10 +147,7 @@ export default function (in: Input): Output {
         return {
             handled: true,
             result: {
-                state: {
-                    ...in.state,
-                    local.expressions: char_expr.table
-                },
+                state: { ...in.state, local.expressions: char_expr.table },
                 value: char_expr.id
             }
         }
@@ -207,11 +177,7 @@ export default function (in: Input): Output {
             handled: true,
             result: number({
                 state: in.state,
-                source: literal({
-                    source: in.source,
-                    index: in.node,
-                    template: false
-                }),
+                source: literal({ source: in.source, index: in.node, template: false }),
                 expected: in.expected,
                 negative: false,
                 span: node.span
@@ -244,9 +210,10 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Lambda || node.kind == ExprKind.StateBlock) {
+        const is_lambda = node.kind == ExprKind.Lambda
+
         const message = match {
-            node.kind ==
-                ExprKind.Lambda =>
+            is_lambda =>
                 "callbacks are only allowed directly in map, filter, reduce or loop rules",
             _ => "state update blocks are only allowed in loop"
         }
@@ -268,11 +235,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
+    return { handled: false, result: { state: in.state, value: 0 } }
 }

@@ -4,55 +4,33 @@ import { find, materialize } from "../levels/growth"
 
 import type { Growth, GrowthRows, Knowledge } from "../levels"
 
-export type Input = {
-    entries: GrowthRows,
-    key: u64,
-    want: Knowledge
-}
+export type Input = { entries: GrowthRows, key: u64, want: Knowledge }
 
-export type Output = {
-    entries: GrowthRows,
-    grew: bool
-}
+export type Output = { entries: GrowthRows, grew: bool }
 
 export default function (in: Input): Output {
-    const found = find({
-        rows: in.entries,
-        key: in.key
-    })
+    const found = find({ rows: in.entries, key: in.key })
 
     const next = match {
         found.value.is_null => in.want,
-        _ => knowledge(join({
-            left: value(found.value),
-            right: value(in.want)
-        }))
+        _ => knowledge(join({ left: value(found.value), right: value(in.want) }))
     }
 
     if (found.value.is_not_null && next == found.value) {
-        return {
-            entries: in.entries,
-            grew: false
-        }
+        return { entries: in.entries, grew: false }
     }
 
     const items = materialize(in.entries)
     const count = items.length
 
-    const entry = {
-        key: in.key,
-        value: next
-    }
+    const entry = { key: in.key, value: next }
 
     const empty_items: Growth[] = []
 
     const updated = match {
         found.value.is_not_null => items.with(found.index, entry),
         found.index == count => items.push(entry).value,
-        _ => loop({
-            items: empty_items,
-            index: 0
-        }, {
+        _ => loop({ items: empty_items, index: 0 }, {
             while: state => state.index <= count,
             next: state => {
                 const item = match {
@@ -69,11 +47,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        entries: {
-            count: updated.length,
-            stored: null,
-            items: updated
-        },
+        entries: { count: updated.length, stored: null, items: updated },
         grew: true
     }
 }

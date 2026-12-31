@@ -29,11 +29,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        ok: true,
-        saw_borrowed: false
-    }, {
+    return loop({ index: 0, ok: true, saw_borrowed: false }, {
         while: state => state.ok && state.index < count,
         next: state => {
             const kind = in.plan.kinds[state.index]
@@ -49,8 +45,10 @@ export default function (in: Input): Output {
 
             const type_idx: u64 = in.plan.types[state.index]
 
-            const referenced =
-                type_idx < in.referenced.length && in.referenced[type_idx]
+            const referenced = (
+                - type_idx < in.referenced.length
+                - and in.referenced[type_idx]
+            )
 
             const no_origins = in.origins[state.index].is_empty
             const not_unboxed = !in.unboxed[type_idx]

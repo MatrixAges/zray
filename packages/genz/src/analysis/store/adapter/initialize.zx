@@ -6,18 +6,27 @@ import type { Input as Bases } from "@/ast/context"
 import type { Input as Execute } from "./execute"
 import type { State as Output } from "./model"
 
-export type Input = [Execute, Bases, u32]
+export type Input = [
+    Execute.Omit("emit"),
+    Bases,
+    u32,
+    u8[][]
+]
 
 export default function (in: Input): Output {
-    const [request, bases, declaration_base] = in
+    const [
+        request,
+        bases,
+        declaration_base,
+        symbol_names
+    ] = in
+
+    const clean: Bases = { ...bases, capture: null }
 
     return {
-        source: {
-            ...request.omit("frame"),
-            bases,
-            declaration_base
-        },
-        context: initialize(bases),
+        source: { ...request, bases: clean, declaration_base },
+        symbol_names,
+        context: initialize(clean),
         extra: {
             optional_type: [],
             error_union_payload: [],

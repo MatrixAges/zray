@@ -4,7 +4,7 @@ import row from "core/type_table/row"
 import { select } from "../../selection"
 import { object_message, type_code } from "../../utilities"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Result as Output } from "../../model"
 import type { Work } from "../model"
 
@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const { work, node, span, target, omit } = in
 
     const resolved = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: work.state.local.expressions.types[target]
     })
 

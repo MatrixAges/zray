@@ -6,10 +6,7 @@
 
     <If on={$in.entries[$in.index].path == $in.primary}>
         <Return
-            value={{
-                ...$in,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, index: $in.index + 1 }}
         />
     </If>
 
@@ -36,34 +33,21 @@
 
         <Call
             fn="../ops.copyPublishedFile"
-            in={[
-                $ctx.task.source,
-                $ctx.task.target,
-                null
-            ]}
+            in={[$ctx.task.source, $ctx.task.target, null]}
         />
 
         <Return
-            value={{
-                ...$in,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, index: $in.index + 1 }}
         />
     </If>
 
     <If on={$in.entries[$in.index].kind == IO.ResourceKind.Directory}>
         <Return
-            value={{
-                ...$in,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, index: $in.index + 1 }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            valid: false
-        }}
+        value={{ ...$in, valid: false }}
     />
 </Module>

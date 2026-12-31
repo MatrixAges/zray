@@ -78,7 +78,10 @@ function arrayEqualsBitmap(arr: u16[], bmp: BitmapData): bool {
     return loop({ i: 0, eq: true }, {
         while: s => s.eq && s.i < arr.length,
         next: s => {
-            if (!bitmapContains({ words: bmp.words, bit: arr[s.i] })) {
+            if (!bitmapContains({
+                words: bmp.words,
+                bit: arr[s.i]
+            })) {
                 s.eq = false
             }
 

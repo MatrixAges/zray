@@ -1,0 +1,81 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, branchIf, call, identifier, result, text } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+import { variable } from "@ast/declarations/table"
+import { addFn, methodCall, stdPath } from "@runtime_ast/mut"
+
+import type { State } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function slabGen(mut s: State, env: Env): void {
+    const sym = env.symbols
+    const atomic = stdPath(s.context, ["atomic", "Value"])
+
+    const counter_type = call(
+        s.context,
+        atomic,
+        [sym.u64_prim],
+        false
+    )
+
+    const init = text(s.context, K.EnumLiteral, "init")
+
+    const initial = call(
+        s.context,
+        init,
+        [sym.one],
+        false
+    )
+
+    const declared = variable(s.declarations, {
+        name: "slab_gen_counter",
+        type_expr: counter_type,
+        value: initial,
+        exported: false
+    })
+
+    s.valid = s.valid && declared
+
+    const counter = identifier(s.context, "slab_gen_counter")
+    const order = text(s.context, K.EnumLiteral, "monotonic")
+
+    const next = methodCall(
+        s.context,
+        counter,
+        "fetchAdd",
+        [sym.one, order]
+    )
+
+    const missing = binary(
+        s.context,
+        O.Equal,
+        sym.slab_gen,
+        sym.zero
+    )
+
+    const assign = stmtPos(s)
+
+    assignment(s.context, sym.slab_gen, next)
+
+    const start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        missing,
+        assign,
+        1
+    )
+
+    result(s.context, sym.slab_gen)
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "ensureSlabGen",
+        params: [{ name: "self", value: sym.this_ptr }],
+        return_type: sym.u64_prim,
+        body_start: start,
+        body_count,
+        exported: true
+    })
+}

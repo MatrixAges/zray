@@ -4,28 +4,18 @@
     <Type from="member_route" as="Route" />
 
     <Args
-        in={Workspace.Files & {
-            path: string,
-            known?: Workspace.Known
-        }}
+        in={Workspace.Files & { path: string, known?: Workspace.Known }}
         out={Manifest.Member}
     />
 
     <Call
         module="locate"
-        in={[
-            $in.root,
-            $in.path
-        ]}
+        in={[$in.root, $in.path]}
     />
 
     <Call
         fn="member_route"
-        in={[
-            $ctx.locate,
-            $in.known,
-            $in.path
-        ]}
+        in={[$ctx.locate, $in.known, $in.path]}
     />
 
     <If on={$ctx.member_route.action == Route.Action.Missing}>
@@ -36,17 +26,13 @@
         <Call fn="../../manifest/input/escaped" in={$in.path} />
 
         <Return
-            value={{
-                diagnostic: $ctx.escaped
-            }}
+            value={{ diagnostic: $ctx.escaped }}
         />
     </If>
 
     <If on={$ctx.member_route.action == Route.Action.Known}>
         <Return
-            value={{
-                data: $in.known
-            }}
+            value={{ data: $in.known }}
         />
     </If>
 
@@ -61,11 +47,7 @@
 
     <Call
         fn="member_result"
-        in={[
-            $ctx.read,
-            $in.path,
-            $ctx.member_route.physical
-        ]}
+        in={[$ctx.read, $in.path, $ctx.member_route.physical]}
     />
 
     <Return value={$ctx.member_result} />

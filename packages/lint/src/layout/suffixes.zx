@@ -6,6 +6,8 @@ import {
     open_call,
     open_list,
     comma,
+    colon,
+    arrow,
     access_dot,
     import_from,
     no_operator
@@ -54,46 +56,81 @@ export default function (in: Input): Output {
             const token = current.graph.input.tokens[index]
             const next = index + 1
             const total = current.graph.input.tokens.length
-            const closing =
-                token.text == close_object || token.text == close_call ||
-                token.text == close_list
-            const op_priority = operatorPriority(token.text)
-            const is_operator = op_priority != no_operator
-            const ending = match token.text {
-                open_object => true,
-                open_call => true,
-                open_list => true,
-                comma => true,
-                _ => is_operator
-            }
-            const tail = next < total ? current.widths[next] : 0
-            const width = current.graph.gaps[index] + token.text.length
 
-            if (closing) {
-                current.widths[index] = width + tail
-            } else if (ending) {
-                current.widths[index] = width
-            } else if (token.text == access_dot && next < total) {
-                const member = current.graph.input.tokens[next]
-                const after = next + 1 < total ? current.widths[next + 1] : 0
+            if (token.elide.or_false) {
+                current.widths[index] = next < total ? current.widths[next] : 0
+                current.flat_widths[index] = next < total ? current.flat_widths[next] : 0
+                current.flat_next[index] = next < total ? current.flat_next[next] : total
+            } else {
+                const partner = current.graph.partners[index]
+                const block_close = (
+                    - partner.is_not_null
+                    - and current.graph.input.tokens[partner].block
+                )
+                const close_obj = token.text == close_object && !block_close
+                const closing = (
+                    - close_obj
+                    - or token.text == close_call
+                    - or token.text == close_list
+                )
+                const op_priority = operatorPriority(token.text)
+                const is_operator = op_priority != no_operator
+                const ending = match token.text {
+                    open_object => true,
+                    open_call => true,
+                    open_list => true,
+                    comma => true,
+                    _ => is_operator
+                }
+                const tail = next < total ? current.widths[next] : 0
+                const width = current.graph.gaps[index] + token.text.length
+                const prev_text = match {
+                    index.is_not_zero => current.graph.input.tokens[index - 1].text,
+                    _ => ""
+                }
+                const prev_partner: u64? = match {
+                    index.is_not_zero => current.graph.partners[index - 1],
+                    _ => null
+                }
+                const object_annotation = (
+                    - prev_text == close_object
+                    - and prev_partner.is_not_null
+                    - and !current.graph.input.tokens[prev_partner].block
+                )
+                const annotation = match {
+                    token.text != colon => false,
+                    token.gap.is_not_zero || index.is_zero => false,
+                    _ => prev_text == close_call || object_annotation
+                }
 
-                current.widths[index] =
-                    width + current.graph.gaps[next] + member.text.length + after
-            } else if (token.text == import_from && next < total) {
-                current.widths[index] =
-                    width + current.graph.gaps[next] +
-                    current.graph.input.tokens[next].text.length
-            }
+                if (annotation) {
+                    current.widths[index] = width + returnWidth(current.graph, next)
+                } else if (closing) {
+                    current.widths[index] = width + tail
+                } else if (ending) {
+                    current.widths[index] = width
+                } else if (token.text == access_dot && next < total) {
+                    const member = current.graph.input.tokens[next]
+                    const after = next + 1 < total ? current.widths[next + 1] : 0
 
-            const partner = current.graph.partners[index]
-            const closing_partner = partner.is_not_null && partner < index
-            const forced = current.graph.forced_wraps[index]
-            const nonempty = partner.is_not_null && partner > index + 1
-            const list_container =
-                token.text == open_list && !token.block && nonempty
-            const obj_container = token.object && nonempty
-            const is_stop =
-                (
+                    current.widths[index] =
+                        width + current.graph.gaps[next] + member.text.length + after
+                } else if (token.text == import_from && next < total) {
+                    const length = current.graph.input.tokens[next].text.length
+
+                    current.widths[index] = width + current.graph.gaps[next] + length
+                }
+
+                const closing_partner = partner.is_not_null && partner < index
+                const forced = current.graph.forced_wraps[index]
+                const nonempty = partner.is_not_null && partner > index + 1
+                const list_container = (
+                    - token.text == open_list
+                    - and !token.block
+                    - and nonempty
+                )
+                const obj_container = token.object && nonempty
+                const is_stop = (
                     - token.text == comma
                     - or closing_partner
                     - or forced
@@ -102,20 +139,25 @@ export default function (in: Input): Output {
                     - or is_operator
                 )
 
-            const next_same_line =
-                next < total && !current.graph.input.tokens[next].newline
-            const continues_flat =
-                next_same_line && current.flat_next[next] != next
+                const next_same_line = (
+                    - next < total
+                    - and !current.graph.input.tokens[next].newline
+                )
+                const continues_flat = (
+                    - next_same_line
+                    - and current.flat_next[next] != next
+                )
 
-            if (is_stop) {
-                current.flat_widths[index] = width
-                current.flat_next[index] = index
-            } else if (continues_flat) {
-                current.flat_widths[index] = width + current.flat_widths[next]
-                current.flat_next[index] = current.flat_next[next]
-            } else {
-                current.flat_widths[index] = width
-                current.flat_next[index] = next
+                if (is_stop) {
+                    current.flat_widths[index] = width
+                    current.flat_next[index] = index
+                } else if (continues_flat) {
+                    current.flat_widths[index] = width + current.flat_widths[next]
+                    current.flat_next[index] = current.flat_next[next]
+                } else {
+                    current.flat_widths[index] = width
+                    current.flat_next[index] = next
+                }
             }
         }
     })
@@ -126,4 +168,50 @@ export default function (in: Input): Output {
         flat_width_suffix: result.flat_widths,
         flat_next: result.flat_next
     }
+}
+
+function returnWidth(graph: Graph, start: u64): u64 {
+    const tokens = graph.input.tokens
+
+    return loop({ index: start, width: 0, done: false }, {
+        while: state => !state.done && state.index < tokens.length,
+        next: state => {
+            const index = state.index
+            const token = tokens[index]
+            const boundary = match token.text {
+                ";" => true,
+                comma => true,
+                close_call => true,
+                close_list => true,
+                close_object => true,
+                _ => token.comment
+            }
+            const new_line = index > start && token.newline
+
+            if (boundary || new_line) {
+                state.done = true
+            } else {
+                const partner = graph.partners[index]
+                const stop = match {
+                    token.text == arrow => true,
+                    token.text == open_object && token.block => true,
+                    graph.forced_wraps[index] => true,
+                    partner.is_null => false,
+                    _ => graph.vertical_counts[partner] > graph.vertical_counts[index]
+                }
+                const end = match {
+                    stop => index,
+                    partner.is_null => index,
+                    _ => partner > index ? partner : index
+                }
+
+                const span = graph.widths[end] - graph.widths[index]
+
+                state.width += graph.gaps[index] + span + tokens[end].text.length
+                state.index = end + 1
+                state.done = stop
+            }
+        },
+        return: state => state.width
+    })
 }

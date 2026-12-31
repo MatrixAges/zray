@@ -15,19 +15,12 @@ export type Input = {
     file: string
 }
 
-export type Output = {
-    state: State,
-    eval: Eval
-}
+export type Output = { state: State, eval: Eval }
 
 export default function (in: Input): Output {
     const { returns, violations, output_type, types, file } = in
 
-    const safe_all = loop({
-        i: 0,
-        st: in.state,
-        acc: smt_true
-    }, {
+    const safe_all = loop({ i: 0, st: in.state, acc: smt_true }, {
         while: s => !s.st.failed && s.i < violations.length,
         next: s => {
             const next = defineTerm({
@@ -45,20 +38,11 @@ export default function (in: Input): Output {
             s.acc = next.name
             s.i += 1
         },
-        return: s => ({
-            state: s.st,
-            safe: s.acc
-        })
+        return: s => ({ state: s.st, safe: s.acc })
     })
 
     if (safe_all.state.failed) {
-        return {
-            state: safe_all.state,
-            eval: {
-                value: 0,
-                safe: smt_false
-            }
-        }
+        return { state: safe_all.state, eval: { value: 0, safe: smt_false } }
     }
 
     const orow: u64 = output_type
@@ -69,14 +53,8 @@ export default function (in: Input): Output {
             const unit = pushUnit(safe_all.state.pool)
 
             return {
-                state: {
-                    ...safe_all.state,
-                    pool: unit.pool
-                },
-                eval: {
-                    value: unit.id,
-                    safe: safe_all.safe
-                }
+                state: { ...safe_all.state, pool: unit.pool },
+                eval: { value: unit.id, safe: safe_all.safe }
             }
         }
 
@@ -87,10 +65,7 @@ export default function (in: Input): Output {
                 contract_error: false,
                 message: "symbolic execution requires every branch to return a value"
             },
-            eval: {
-                value: 0,
-                safe: smt_false
-            }
+            eval: { value: 0, safe: smt_false }
         }
     }
 
@@ -98,14 +73,8 @@ export default function (in: Input): Output {
         const unit = pushUnit(safe_all.state.pool)
 
         return {
-            state: {
-                ...safe_all.state,
-                pool: unit.pool
-            },
-            eval: {
-                value: unit.id,
-                safe: safe_all.safe
-            }
+            state: { ...safe_all.state, pool: unit.pool },
+            eval: { value: unit.id, safe: safe_all.safe }
         }
     }
 
@@ -131,14 +100,8 @@ export default function (in: Input): Output {
             s.acc = merged.id
         },
         return: s => ({
-            state: {
-                ...safe_all.state,
-                pool: s.pool
-            },
-            eval: {
-                value: s.acc,
-                safe: safe_all.safe
-            }
+            state: { ...safe_all.state, pool: s.pool },
+            eval: { value: s.acc, safe: safe_all.safe }
         })
     })
 }

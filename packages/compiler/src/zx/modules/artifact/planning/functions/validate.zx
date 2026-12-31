@@ -1,4 +1,4 @@
-import { Status } from "@/zx/analysis/semantic/extracting/planning"
+import { Status } from "@zx_analysis/semantic/extracting/planning"
 
 import type { ImportRequest, Plan } from "./model"
 
@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     const different_externals = in.signatures.externals.length != count
 
     if (different_outputs || different_externals) {
-        return {
-            ...in.plan,
-            state.status: Status.Invalid
-        }
+        return { ...in.plan, state.status: Status.Invalid }
     }
 
     return in.plan

@@ -1,15 +1,11 @@
 import { type_id_bool } from "core/const"
 import append from "core/expression_table/append/boolean"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Result } from "../../model"
 
-export type Input = {
-    state: Prepared,
-    span: Span,
-    value: bool
-}
+export type Input = { state: Prepared, span: Span, value: bool }
 
 export type Output = Result
 
@@ -24,11 +20,5 @@ export default function (in: Input): Output {
         value: in.value
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

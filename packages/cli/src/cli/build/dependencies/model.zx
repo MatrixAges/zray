@@ -8,28 +8,13 @@ export type Roots = {
     global: string
 }
 
-export type Batch = {
-    rows: InputPath[],
-    complete: bool
-}
+export type Batch = { rows: InputPath[], complete: bool }
 
-export type Input = {
-    registration: ObservationContext,
-    roots: Roots,
-    batches: Batch[]
-}
+export type Input = { registration: ObservationContext, roots: Roots, batches: Batch[] }
 
-export type Output = {
-    complete: bool,
-    new_inputs: bool,
-    paths: string[]
-}
+export type Output = { complete: bool, new_inputs: bool, paths: string[] }
 
-export type BatchWalk = Input & {
-    index: u64,
-    new_inputs: bool,
-    paths: string[]
-}
+export type BatchWalk = Input & { index: u64, new_inputs: bool, paths: string[] }
 
 export type RowWalk = Input.Omit("batches") & {
     batch: Batch,

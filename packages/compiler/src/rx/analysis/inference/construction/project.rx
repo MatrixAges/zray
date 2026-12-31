@@ -135,10 +135,7 @@
     <Call
         module="resolve"
         in={{
-            parts: {
-                ...$ctx.open_row.parts,
-                spreads: $ctx.step.result.spreads
-            },
+            parts: { ...$ctx.open_row.parts, spreads: $ctx.step.result.spreads },
             keys: $ctx.step.result.keys,
             final: $ctx.open_row.projection.scan.final
         }}
@@ -148,10 +145,7 @@
         <Call fn="open_state" in={$in.state.first + 1} />
 
         <Return
-            value={{
-                done: false,
-                state: $ctx.open_state
-            }}
+            value={{ done: false, state: $ctx.open_state }}
         />
     </If>
 
@@ -179,18 +173,11 @@
         <Call fn="open_state" in={$in.state.first + 1} />
 
         <Return
-            value={{
-                done: false,
-                state: $ctx.open_state
-            }}
+            value={{ done: false, state: $ctx.open_state }}
         />
     </If>
 
     <Return
-        value={{
-            done: false,
-            state: $ctx.run.state,
-            outcome: $ctx.run.outcome
-        }}
+        value={{ done: false, state: $ctx.run.state, outcome: $ctx.run.outcome }}
     />
 </Module>

@@ -31,34 +31,22 @@
 
     <Call
         fn="flags"
-        in={{
-            source: $in,
-            working: $ctx.task.renewed
-        }}
+        in={{ source: $in, working: $ctx.task.renewed }}
     />
 
     <Call
         module="buffers"
-        in={{
-            source: $in,
-            working: $ctx.flags
-        }}
+        in={{ source: $in, working: $ctx.flags }}
     />
 
     <Call
         fn="renewal_keys"
-        in={{
-            source: $in,
-            working: $ctx.buffers
-        }}
+        in={{ source: $in, working: $ctx.buffers }}
     />
 
     <Call
         fn="../transfer/selected"
-        in={{
-            source: $in,
-            flags: $ctx.renewal_keys.working.flags
-        }}
+        in={{ source: $in, flags: $ctx.renewal_keys.working.flags }}
     />
 
     <Return

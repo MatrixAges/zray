@@ -5,17 +5,18 @@ import type {
     Input as Selection,
     Signature
 } from "@/analysis/functions/signature/execute/run"
-import type { Query } from "@/analysis/state/queries"
-import type { AstBundle as Bundle, AstState } from "@/ast/builder/state"
-import type { TypeCache } from "@/ast/builder/types"
+import type { AstBundle as Bundle, AstState } from "@ast/builder/state"
+import type { TypeCache } from "@ast/builder/types"
+import type { Query } from "@state_analysis/queries"
 
-export type { AstBundle as Bundle } from "@/ast/builder/state"
+export type { AstBundle as Bundle } from "@ast/builder/state"
 
 export type Program = {
     types: Types,
     functions: Functions,
     local: bool[],
     pure: bool[],
+    callee_allocates: bool[],
     io: bool[],
     process: bool[],
     tasks: bool[],
@@ -24,16 +25,14 @@ export type Program = {
     known_errors?: string[]?[]
 }
 
-export type Request = Selection.Omit(
-    "input_types",
-    "output_types",
-    "type_kinds"
-) & {
+export type Request = Selection.Omit("input_types", "output_types", "type_kinds") & {
     native_signatures: NativeSignatures,
     program: Program,
     type_names?: string[],
     state_selected: bool[],
     state_borrowed: bool[],
+    val_aliases_abi: bool[],
+    view_aliases_abi: bool[],
     state_keys: u8[]
 }
 
@@ -48,7 +47,4 @@ export type Cursor = {
     valid: bool
 }
 
-export type Output = {
-    valid: bool,
-    bundle?: Bundle
-}
+export type Output = { valid: bool, bundle?: Bundle }

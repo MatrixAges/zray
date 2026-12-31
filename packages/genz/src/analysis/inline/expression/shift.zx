@@ -1,18 +1,11 @@
 import integers from "std:integer"
 
-export type Input = {
-    ids: u32[],
-    offset: u64
-}
+export type Input = { ids: u32[], offset: u64 }
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    return loop({
-        ids: in.ids,
-        offset: in.offset,
-        position: 0
-    }, {
+    return loop({ ids: in.ids, offset: in.offset, position: 0 }, {
         while: current => current.position < current.ids.length,
         next: current => {
             current.ids[current.position] =

@@ -11,27 +11,17 @@ export type Output = NativeState
 export default function (in: Input): Output {
     const token = current(in)
 
-    const types = typeStep({
-        state: in.declarations.types,
-        token: token
-    })
+    const types = typeStep({ state: in.declarations.types, token: token })
 
     const index = types.control.index
     const failed = types.control.diagnostic.message.is_not_empty
     const done = typeDone(types.control.phase)
     const result = types.control.result
 
-    const state = {
-        ...in,
-        declarations.types: types,
-        control.index: index
-    }
+    const state = { ...in, declarations.types: types, control.index: index }
 
     if (failed) {
-        return {
-            ...state,
-            control.phase: Phase.Done
-        }
+        return { ...state, control.phase: Phase.Done }
     }
 
     if (!done) {
@@ -49,11 +39,7 @@ export default function (in: Input): Output {
 
         const parameters = state.parameters.push(parameter).value
 
-        return {
-            ...state,
-            parameters: parameters,
-            control.phase: Phase.Separator
-        }
+        return { ...state, parameters: parameters, control.phase: Phase.Separator }
     }
 
     const next_phase = match {
@@ -64,9 +50,6 @@ export default function (in: Input): Output {
     return {
         ...state,
         control.phase: next_phase,
-        control.current: {
-            ...state.control.current,
-            output: result
-        }
+        control.current: { ...state.control.current, output: result }
     }
 }

@@ -1,0 +1,105 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, builtin, result, text } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "./model"
+
+export default function isRadixInt(mut s: RuntimeState, syms: Symbols): void {
+    const signed_tag = text(s.context, ExpressionsKind.EnumLiteral, "signed".bytes)
+    const i8_ty = builtin(s.context, Fn.Int, [signed_tag, syms.eight])
+    const i16_ty = builtin(s.context, Fn.Int, [signed_tag, syms.sixteen])
+
+    const unsigned_or = orGroup(s.context, syms.t, [
+        syms.u8_prim,
+        syms.u16_prim,
+        syms.u32_prim,
+        syms.u64_prim
+    ])
+
+    const signed_or = orGroup(s.context, syms.t, [
+        i8_ty,
+        i16_ty,
+        syms.i32_prim,
+        syms.i64_prim
+    ])
+
+    const combined = binary(
+        s.context,
+        Op.LogicalOr,
+        unsigned_or,
+        signed_or
+    )
+
+    const body_start = stmtPos(s)
+
+    result(s.context, combined)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "isRadixInt",
+        params: [{ name: "T", value: syms.type_prim, comptime_parameter: true }],
+        return_type: syms.bool_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
+}
+
+function orGroup(mut ctx: Context, t_id: u32, types: u32[]): u32 {
+    const eq0 = binary(
+        ctx,
+        Op.Equal,
+        t_id,
+        types[0]
+    )
+
+    const eq1 = binary(
+        ctx,
+        Op.Equal,
+        t_id,
+        types[1]
+    )
+
+    const eq2 = binary(
+        ctx,
+        Op.Equal,
+        t_id,
+        types[2]
+    )
+
+    const eq3 = binary(
+        ctx,
+        Op.Equal,
+        t_id,
+        types[3]
+    )
+
+    const or01 = binary(
+        ctx,
+        Op.LogicalOr,
+        eq0,
+        eq1
+    )
+
+    const or23 = binary(
+        ctx,
+        Op.LogicalOr,
+        eq2,
+        eq3
+    )
+
+    return binary(
+        ctx,
+        Op.LogicalOr,
+        or01,
+        or23
+    )
+}

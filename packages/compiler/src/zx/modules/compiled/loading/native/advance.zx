@@ -2,10 +2,7 @@ import { Status } from "../../status"
 
 import type { State, Traversal as Output } from "./model"
 
-export type Input = {
-    current: Output,
-    state: State
-}
+export type Input = { current: Output, state: State }
 
 export default function (in: Input): Output {
     const index = in.current.index + 1
@@ -15,7 +12,9 @@ export default function (in: Input): Output {
         state: in.state,
         index,
         running:
-            in.state.status == Status.Ready &&
-            index < in.current.request.source.specifiers.length
+            (
+                - in.state.status == Status.Ready
+                - and index < in.current.request.source.specifiers.length
+            )
     }
 }

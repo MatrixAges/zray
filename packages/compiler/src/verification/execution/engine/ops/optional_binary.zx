@@ -13,10 +13,7 @@ export type Input = {
     right: Eval
 }
 
-export type Output = {
-    state: State,
-    eval: Eval
-}
+export type Output = { state: State, eval: Eval }
 
 export default function (in: Input): Output {
     const { state, op_raw, left, right } = in
@@ -44,17 +41,8 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...state,
-                pool: merged.pool
-            },
-            eval: {
-                value: merged.id,
-                safe: conjoin({
-                    left: left.safe,
-                    right: guard
-                })
-            }
+            state: { ...state, pool: merged.pool },
+            eval: { value: merged.id, safe: conjoin({ left: left.safe, right: guard }) }
         }
     }
 
@@ -72,11 +60,7 @@ export default function (in: Input): Output {
         "))"
     ])
 
-    const payload_eq = eqVal({
-        pool: state.pool,
-        lhs: l_pay_id,
-        rhs: r_pay_id
-    })
+    const payload_eq = eqVal({ pool: state.pool, lhs: l_pay_id, rhs: r_pay_id })
 
     const both_some = strings.join("", [
         "(and ",
@@ -98,29 +82,16 @@ export default function (in: Input): Output {
 
     const text = match op_raw {
         6 => eq,
-        _ => strings.join("", [
-            "(not ",
-            eq,
-            ")"
-        ])
+        _ => strings.join("", ["(not ", eq, ")"])
     }
 
-    const pushed = pushScalar({
-        pool: state.pool,
-        text
-    })
+    const pushed = pushScalar({ pool: state.pool, text })
 
     return {
-        state: {
-            ...state,
-            pool: pushed.pool
-        },
+        state: { ...state, pool: pushed.pool },
         eval: {
             value: pushed.id,
-            safe: conjoin({
-                left: left.safe,
-                right: right.safe
-            })
+            safe: conjoin({ left: left.safe, right: right.safe })
         }
     }
 }

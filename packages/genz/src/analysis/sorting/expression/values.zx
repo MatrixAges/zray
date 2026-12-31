@@ -10,48 +10,24 @@ import { environment_name } from "../worker/const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const allocator = identifier({
-        state: in.context,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: in.context, name: allocator_name.bytes })
 
     const initial = appendValues({
         table: in.fields,
-        names: [
-            allocator_name.bytes,
-            environment_name.bytes,
-            failure_name.bytes
-        ],
-        values: [
-            allocator.id,
-            in.source.environment,
-            in.failure
-        ]
+        names: [allocator_name.bytes, environment_name.bytes, failure_name.bytes],
+        values: [allocator.id, in.source.environment, in.failure]
     })
 
-    const names = [
-        io_name,
-        process_name
-    ]
+    const names = [io_name, process_name]
 
-    const used = [
-        in.source.io,
-        in.source.process
-    ]
+    const used = [in.source.io, in.source.process]
 
-    const result = loop({
-        context: allocator.state,
-        fields: initial,
-        index: 0
-    }, {
+    const result = loop({ context: allocator.state, fields: initial, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             if (used[current.index]) {
                 const name = names[current.index].bytes
-                const value = identifier({
-                    state: current.context,
-                    name
-                })
+                const value = identifier({ state: current.context, name })
 
                 current.fields = appendField({
                     table: current.fields,

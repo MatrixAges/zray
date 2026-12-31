@@ -1,121 +1,91 @@
-import { binary, builtin, identifier, importPath, subscript, text } from "@/ast/context"
+import {
+    binary,
+    builtin,
+    field,
+    identifier,
+    importPath,
+    subscript,
+    text
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
     ExpressionsKind
 } from "@/printer/model"
 
-import { callId } from "../map_runtime/declarations/ast"
+import { callId } from "../runtime_ast/mut"
 
-import type { State as Input } from "../map_runtime/declarations/model"
-import type { Symbols as Output } from "./model"
+import type { State } from "../runtime_ast"
+import type { Base, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const backend = importPath(
-        { state: in.context, module: "builtin", path: ["zig_backend"] }
+export default function (mut s: State, base: Base): Symbols {
+    const builtin_mod = importPath(s.context, "builtin")
+    const backend = field(s.context, builtin_mod, "zig_backend")
+    const tag = text(s.context, ExpressionsKind.EnumLiteral, "stage2_llvm")
+
+    const llvm = binary(
+        s.context,
+        Op.Equal,
+        backend,
+        tag
     )
 
-    const tag = text(
-        {
-            state: backend.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "stage2_llvm"
-        }
-    )
+    const n = identifier(s.context, "n")
+    const t = identifier(s.context, "T")
+    const op = identifier(s.context, "op")
+    const i = identifier(s.context, "i")
+    const out = identifier(s.context, "out")
+    const value = identifier(s.context, "value")
+    const left = identifier(s.context, "left")
+    const right = identifier(s.context, "right")
+    const cond = identifier(s.context, "cond")
+    const yes_arg = identifier(s.context, "yes")
+    const no_arg = identifier(s.context, "no")
 
-    const llvm = binary({
-        state: tag.state,
-        operator: Op.Equal,
-        left: backend.id,
-        right: tag.id
-    })
+    const item = subscript(s.context, value, i)
+    const lhs = subscript(s.context, left, i)
+    const rhs = subscript(s.context, right, i)
 
-    const n = identifier({ state: llvm.state, name: "n" })
-    const t = identifier({ state: n.state, name: "T" })
-    const op = identifier({ state: t.state, name: "op" })
-    const i = identifier({ state: op.state, name: "i" })
-    const out = identifier({ state: i.state, name: "out" })
-    const value = identifier({ state: out.state, name: "value" })
-    const left = identifier({ state: value.state, name: "left" })
-    const right = identifier({ state: left.state, name: "right" })
-    const cond = identifier({ state: right.state, name: "cond" })
-    const yes = identifier({ state: cond.state, name: "yes" })
-    const no = identifier({ state: yes.state, name: "no" })
+    const value_type = builtin(s.context, Fn.TypeOf, [value])
+    const left_type = builtin(s.context, Fn.TypeOf, [left])
+    const yes_type = builtin(s.context, Fn.TypeOf, [yes_arg])
 
-    const item = subscript({ state: no.state, target: value.id, index: i.id })
-    const lhs = subscript({ state: item.state, target: left.id, index: i.id })
-    const rhs = subscript({ state: lhs.state, target: right.id, index: i.id })
-
-    const value_type = builtin(
-        { state: rhs.state, name: Fn.TypeOf, arguments: [value.id] }
-    )
-
-    const left_type = builtin(
-        { state: value_type.state, name: Fn.TypeOf, arguments: [left.id] }
-    )
-
-    const yes_type = builtin(
-        { state: left_type.state, name: Fn.TypeOf, arguments: [yes.id] }
-    )
-
-    const item_type = callId(
-        {
-            state: { ...in, context: yes_type.state },
-            name: "vecChild",
-            arguments: [value_type.id]
-        }
-    )
-
-    const value_len = callId(
-        { state: item_type.state, name: "vecLen", arguments: [value_type.id] }
-    )
-
-    const left_len = callId(
-        { state: value_len.state, name: "vecLen", arguments: [left_type.id] }
-    )
-
-    const yes_len = callId(
-        { state: left_len.state, name: "vecLen", arguments: [yes_type.id] }
-    )
-
-    const vector_type = callId(
-        { state: yes_len.state, name: "Vec", arguments: [n.id, t.id] }
-    )
+    const item_type = callId(s.context, "vecChild", [value_type])
+    const value_len = callId(s.context, "vecLen", [value_type])
+    const left_len = callId(s.context, "vecLen", [left_type])
+    const yes_len = callId(s.context, "vecLen", [yes_type])
+    const vector_type = callId(s.context, "Vec", [n, t])
 
     return {
-        rows: vector_type.state,
-        llvm: llvm.id,
-        n: n.id,
-        t: t.id,
-        op: op.id,
-        i: i.id,
-        out: out.id,
-        value: value.id,
-        left: left.id,
-        right: right.id,
-        cond: cond.id,
-        yes: yes.id,
-        no: no.id,
-        item: item.id,
-        lhs: lhs.id,
-        rhs: rhs.id,
-        value_type: value_type.id,
-        left_type: left_type.id,
-        yes_type: yes_type.id,
-        item_type: item_type.id,
-        value_len: value_len.id,
-        left_len: left_len.id,
-        yes_len: yes_len.id,
-        vector_type: vector_type.id,
-        op_param: {
-            name: "op",
-            value: in.symbols.anytype_prim,
-            comptime_parameter: true
-        },
-        value_param: { name: "value", value: in.symbols.anytype_prim },
+        ...base,
+        llvm,
+        n,
+        t,
+        op,
+        i,
+        out,
+        value,
+        left,
+        right,
+        cond,
+        yes_arg,
+        no_arg,
+        item,
+        lhs,
+        rhs,
+        value_type,
+        left_type,
+        yes_type,
+        item_type,
+        value_len,
+        left_len,
+        yes_len,
+        vector_type,
+        op_param: { name: "op", value: base.anytype_prim, comptime_parameter: true },
+        value_param: { name: "value", value: base.anytype_prim },
         pair: [
-            { name: "left", value: in.symbols.anytype_prim },
-            { name: "right", value: left_type.id }
+            { name: "left", value: base.anytype_prim },
+            { name: "right", value: left_type }
         ]
     }
 }

@@ -1,7 +1,4 @@
-export type Source = {
-    path: string,
-    source: u8[]
-}
+export type Source = { path: string, source: u8[] }
 
 export type Declaration = {
     kind: u8,
@@ -11,16 +8,9 @@ export type Declaration = {
     self_used: bool
 }
 
-export type Edge = {
-    offset: u64,
-    target: u64,
-    named: bool
-}
+export type Edge = { offset: u64, target: u64, named: bool }
 
-export type Graph = {
-    edges: Edge[],
-    paths: string[]
-}
+export type Graph = { edges: Edge[], paths: string[] }
 
 export type ImportRow = {
     start: u64,
@@ -33,10 +23,7 @@ export type ImportRow = {
     names: string[]
 }
 
-export type Header = Graph & {
-    source: u8[]?,
-    imports: ImportRow[]
-}
+export type Header = Graph & { source: u8[]?, imports: ImportRow[] }
 
 export type Attribute = {
     name: string,
@@ -45,23 +32,13 @@ export type Attribute = {
     expression: bool
 }
 
-export type Node = {
-    name: string,
-    attributes: Attribute[]
-}
+export type Node = { name: string, attributes: Attribute[] }
 
-export type RxModule = Graph & {
-    nodes: Node[]
-}
+export type RxModule = Graph & { nodes: Node[] }
 
-export type References = {
-    wildcards: string[],
-    referenced: CollectorReference[]
-}
+export type References = { wildcards: string[], referenced: CollectorReference[] }
 
-export type Located = Declaration & {
-    path: string
-}
+export type Located = Declaration & { path: string }
 
 export type Inventory = {
     all_paths: string[],
@@ -83,16 +60,9 @@ export type Finding = {
     col: u64
 }
 
-export type PackagePath = {
-    path: string,
-    scope: string
-}
+export type PackagePath = { path: string, scope: string }
 
-export type WorkspacePath = {
-    path: string,
-    member_root: string,
-    base_root: string
-}
+export type WorkspacePath = { path: string, member_root: string, base_root: string }
 
 export type WorkspaceReport = {
     report: CollectorPayload,
@@ -100,10 +70,7 @@ export type WorkspaceReport = {
     base_root: string
 }
 
-export type ReportSpec = {
-    scope: string,
-    path: string
-}
+export type ReportSpec = { scope: string, path: string }
 
 export enum PathRequest {
     RemapPath(PackagePath),
@@ -118,10 +85,7 @@ export type Report = {
     findings: Finding[]
 }
 
-export type CollectorReference = {
-    path: string,
-    name: string
-}
+export type CollectorReference = { path: string, name: string }
 
 export type CollectorPayload = {
     all_files: string[],
@@ -132,14 +96,9 @@ export type CollectorPayload = {
     exports: Located[]
 }
 
-export type ParseJsonInput = {
-    bytes: u8[],
-    scope: string
-}
+export type ParseJsonInput = { bytes: u8[], scope: string }
 
-export type ParsedReport = CollectorPayload & {
-    valid: bool
-}
+export type ParsedReport = CollectorPayload & { valid: bool }
 
 export enum FormatRequest {
     CollectorJson(CollectorPayload),

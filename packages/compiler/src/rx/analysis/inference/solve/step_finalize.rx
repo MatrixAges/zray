@@ -19,10 +19,7 @@
             <Call
                 fn="normalize_non_null"
                 in={[
-                    {
-                        ...$in.outcome.cursor,
-                        next: $ctx.replay.next
-                    },
+                    { ...$in.outcome.cursor, next: $ctx.replay.next },
                     $ctx.replay,
                     null
                 ]}
@@ -61,8 +58,10 @@
     </If>
 
     <If
-        on={$in.outcome.cursor.phase == Solve.Phase.FinalizeSelection ||
-            $in.outcome.cursor.phase == Solve.Phase.FinalizeConstruction}
+        on={(
+            - $in.outcome.cursor.phase == Solve.Phase.FinalizeSelection
+            - or $in.outcome.cursor.phase == Solve.Phase.FinalizeConstruction
+        )}
     >
         <Call module="step_obj_run" in={$in} />
 

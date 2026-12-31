@@ -1,0 +1,50 @@
+import { create, get, iter, popFront, push } from "kit/circular_buffer"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { CircularBuffer } from "kit/circular_buffer"
+
+export type Input = void
+
+export type Output = u64
+
+export default function circularBufferRing(): Output {
+    const buf0: CircularBuffer<u64> = create(512)
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, buf: buf0 }, {
+        while: s => s.i < 200000,
+        next: s => {
+            const r = mix(s.i +% 0x9e3779b97f4a7c15)
+
+            if ((r & 7).is_zero) {
+                const popped = popFront(mut s.buf)
+
+                if (popped.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: popped })
+                }
+            } else {
+                const evicted = push(mut s.buf, r)
+
+                if (evicted.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: evicted })
+                }
+            }
+
+            if ((s.i & 31).is_zero && s.buf.count.is_not_zero) {
+                const idx = (r >> 20) % s.buf.count
+                const g = get(s.buf, idx)
+
+                s.acc = fold({ acc: s.acc, x: g.or_zero })
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, buf: s.buf })
+    })
+
+    const acc_items = iter(done.buf).reduce((acc, v) => fold({ acc, x: v }), done.acc)
+
+    return fold({ acc: acc_items, x: done.buf.count })
+}

@@ -15,19 +15,13 @@
 
     <Call
         fn="walk/traverse"
-        in={{
-            source: $in,
-            state: $ctx.initialize
-        }}
+        in={{ source: $in, state: $ctx.initialize }}
     />
 
     <If on={$in.mode == Result.Mode.Buffered && $ctx.traverse.valid}>
         <Call
             fn="schedule"
-            in={{
-                source: $in,
-                state: $ctx.traverse
-            }}
+            in={{ source: $in, state: $ctx.traverse }}
         />
 
         <Return value={$ctx.schedule} />
@@ -35,10 +29,7 @@
 
     <Call
         fn="publish"
-        in={{
-            state: $ctx.traverse,
-            primitive: $ctx.policy.primitive
-        }}
+        in={{ state: $ctx.traverse, primitive: $ctx.policy.primitive }}
     />
 
     <Return value={$ctx.publish} />

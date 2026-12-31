@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Call" />
-    <Type from="../regular/model" as="Regular" />
+    <Type from="../regular/model" as="Reg" />
 
     <Args in={Call.Request} out={Call.Input} />
 
@@ -22,42 +22,35 @@
 
     <Call
         module="select"
-        in={{
-            policy: $ctx.policy.policy,
-            pointer: $in.pointer
-        }}
+        in={{ policy: $ctx.policy.policy, pointer: $in.pointer }}
     />
 
     <If on={$ctx.select.regular.is_not_null}>
         <If
-            on={$ctx.select.regular.route == Regular.Route.Regular ||
-                $ctx.select.regular.route == Regular.Route.RegularRepresented}
+            on={(
+                - $ctx.select.regular.route == Reg.Route.Regular
+                - or $ctx.select.regular.route == Reg.Route.RegularRepresented
+            )}
         >
             <Call fn="argument_mode" in={$ctx.select.regular.argument} />
 
             <Call
                 fn="access_request"
-                in={{
-                    store: $in.store,
-                    function: $in.reference.id
-                }}
-            />
-
-            <Call
-                fn="store_access"
-                in={{
-                    ...$in.pick("frame", "writer", "pointer"),
-                    store: $ctx.access_request
-                }}
+                in={{ store: $in.store, function: $in.reference.id }}
             />
 
             <Call
                 fn="tuple"
                 in={{
-                    frame: $in.frame,
+                    emit: $in.emit,
                     operand_type: $ctx.policy.operand_type,
                     enabled: $ctx.select.regular.tuple
                 }}
+            />
+
+            <Call
+                fn="store_access"
+                in={{ pointer: $in.pointer, store: $ctx.access_request }}
             />
 
             <Call
@@ -78,13 +71,13 @@
 
             <Return
                 value={{
-                    ...$in.pick("frame", "writer"),
+                    emit: $ctx.tuple.emit,
                     operand: $in.operand,
                     operand_type: $ctx.policy.operand_type,
                     input_type: $ctx.policy.policy.input,
                     output_type: $ctx.policy.policy.output,
                     target: {
-                        ...$in.pick("unchecked_load16", "shared"),
+                        ...$in.pick("unchecked_load16", "map_file", "shared"),
                         reference: $in.reference,
                         scratch: $in.scratch,
                         io: $ctx.select.regular.io,
@@ -93,7 +86,7 @@
                     },
                     argument: $ctx.argument_mode,
                     inline_object: false,
-                    tuple: $ctx.tuple,
+                    tuple: $ctx.tuple.id,
                     adapt: $ctx.select.regular.adapt,
                     clip: false,
                     ...$ctx.borrow_plan,
@@ -121,6 +114,7 @@
                 "allows_allocation"
             ),
             element_storage: $in.element_storage,
+            state_elements: $in.state_elements,
             borrowed: $in.borrowed,
             pointer: $ctx.select.pointer
         }}
@@ -146,18 +140,16 @@
 
     <Return
         value={{
-            ...$in.pick("frame", "writer"),
+            ...$in.pick("emit"),
             operand: $in.operand,
             operand_type: $ctx.policy.operand_type,
             input_type: $ctx.policy.policy.input,
             output_type: $ctx.policy.policy.output,
             target: {
                 unchecked_load16: false,
+                map_file: 0,
                 shared: $in.shared,
-                reference: {
-                    ...$in.reference,
-                    variant: $ctx.build.variant
-                },
+                reference: { ...$in.reference, variant: $ctx.build.variant },
                 scratch: $in.scratch,
                 io: false,
                 process: false,

@@ -1,0 +1,53 @@
+import { constantResult } from "core/expression_table"
+import { pctx_prefix } from "core/store_table/const"
+
+import type { CapProviderDecl, PctxConstArg } from "./cap_rewrite_model"
+
+export type Input = { owner: u32, decls: CapProviderDecl[] }
+
+export type Output = CapProviderDecl[]
+
+export default function (in: Input): Output {
+    return in.decls.map(decl => prepareOneDecl(decl, in.owner)).value
+}
+
+function prepareOneDecl(decl: CapProviderDecl, owner: u32): CapProviderDecl {
+    if (!decl.has_args) {
+        return decl
+    }
+
+    const no_const: PctxConstArg? = null
+    const no_path: string? = null
+    const raw = decl.raw_arg
+
+    if (raw.is_not_null) {
+        const res_expr = constantResult({
+            root: raw.root,
+            control: raw.control,
+            expressions: raw.expressions.pick("kinds", "rhs")
+        })
+
+        if (res_expr.is_not_null) {
+            return {
+                ...decl,
+                const_arg: {
+                    kinds: raw.expressions.kinds,
+                    types: raw.expressions.types,
+                    lhs: raw.expressions.lhs,
+                    rhs: raw.expressions.rhs,
+                    extra: raw.expressions.extra,
+                    spans: raw.expressions.spans,
+                    strings: raw.expressions.strings,
+                    result_expr: res_expr
+                },
+                pctx_path: no_path
+            }
+        }
+    }
+
+    return {
+        ...decl,
+        const_arg: no_const,
+        pctx_path: `${pctx_prefix}${owner}_${decl.call_idx}`
+    }
+}

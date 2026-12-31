@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { max_nesting_depth } from "core/const"
+import { max_recursion_depth } from "core/const"
 
 import { payload, Action as PayloadAction } from "../../optional"
 
@@ -11,11 +11,7 @@ export enum Action {
     Depth
 }
 
-export type Output = Cursor.Omit("source") & {
-    source: u32,
-    origin: u32,
-    action: Action
-}
+export type Output = Cursor.Omit("source") & { source: u32, origin: u32, action: Action }
 
 export default function (in: Input): Output {
     const { view, limit } = in.range
@@ -41,7 +37,7 @@ export default function (in: Input): Output {
                 known,
                 parents,
                 value: source,
-                remaining: state.remaining ?? max_nesting_depth
+                remaining: state.remaining ?? max_recursion_depth
             })
 
             if (result.action == PayloadAction.Register) {

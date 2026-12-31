@@ -1,4 +1,6 @@
 const std = @import("std");
+const http = @import("http1_parse.zig");
+pub const max_header_count: usize = http.max_header_count;
 pub const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 pub const Opcode = enum(u4) {
@@ -136,7 +138,7 @@ pub fn parseUpgradeRequest(buf: []const u8, max_header_bytes: usize) UpgradeErro
     const target = rest_line[0..sp2];
     const version = rest_line[sp2 + 1 ..];
 
-    if (target.len == 0 or target[0] != '/') return error.BadRequest;
+    if (!http.isValidTarget(target) or target[0] != '/') return error.BadRequest;
     if (!std.mem.eql(u8, version, "HTTP/1.1")) return error.BadRequest;
 
     const q_idx = std.mem.indexOfScalar(u8, target, '?');
@@ -148,8 +150,12 @@ pub fn parseUpgradeRequest(buf: []const u8, max_header_bytes: usize) UpgradeErro
     var has_version_13 = false;
     var sec_key: ?[24]u8 = null;
     var pos: usize = line_end + 2;
+    var header_count: usize = 0;
 
     while (pos <= boundary) {
+        if (header_count >= max_header_count) return error.HeaderTooLarge;
+
+        header_count += 1;
         const next_rel = std.mem.indexOf(u8, head_bytes[pos..], "\r\n");
         const hdr_line = if (next_rel) |rel| head_bytes[pos .. pos + rel] else head_bytes[pos..];
 
@@ -162,12 +168,14 @@ pub fn parseUpgradeRequest(buf: []const u8, max_header_bytes: usize) UpgradeErro
         const colon = std.mem.indexOfScalar(u8, hdr_line, ':') orelse return error.BadRequest;
         const name = hdr_line[0..colon];
 
-        if (name.len == 0) return error.BadRequest;
+        if (!http.isValidHeaderName(name)) return error.BadRequest;
 
         const val = trimOws(hdr_line[colon + 1 ..]);
 
+        if (!http.isValidHeaderValue(val)) return error.BadRequest;
+
         if (std.ascii.eqlIgnoreCase(name, "host")) {
-            if (val.len == 0) return error.BadRequest;
+            if (has_host or val.len == 0) return error.BadRequest;
 
             has_host = true;
         } else if (std.ascii.eqlIgnoreCase(name, "upgrade")) {

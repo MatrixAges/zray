@@ -18,17 +18,10 @@ export default function (in: Input): Output {
     if (parts.is_empty) {
         const append = at_tail && start + count != end
 
-        return {
-            start: append ? end : start,
-            count,
-            append
-        }
+        return { start: append ? end : start, count, append }
     }
 
-    const length = loop({
-        index: 0,
-        count
-    }, {
+    const length = loop({ index: 0, count }, {
         while: state => state.index < parts.length,
         next: state => {
             state.count += parts[state.index] % word_radix
@@ -37,9 +30,5 @@ export default function (in: Input): Output {
         return: state => state.count
     })
 
-    return {
-        start: end,
-        count: length,
-        append: true
-    }
+    return { start: end, count: length, append: true }
 }

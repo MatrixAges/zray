@@ -1,0 +1,329 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import callerLive from "./caller_live"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+
+export type CallerIndex = {
+    single_target?: u32,
+    entry_calls: bool[],
+    offsets: u32[],
+    callers: u32[]
+}
+
+export type Input = {
+    functions: Functions,
+    entry_expressions?: Expressions,
+    internal_functions?: bool[],
+    target?: u32
+}
+
+export type Output = CallerIndex?
+
+export default function (in: Input): Output {
+    const { functions, entry_expressions, internal_functions } = in
+
+    const fn_count = functions.expressions.length
+
+    const invalid_count = fn_count.is_zero || fn_count > 2048
+
+    if (invalid_count || internal_functions.is_null) {
+        return null
+    }
+
+    const internal = internal_functions
+
+    if (in.target.is_not_null) {
+        return buildSingleTarget({
+            functions,
+            entry_expressions,
+            internal,
+            target: in.target
+        })
+    }
+
+    const no_target: u32? = null
+
+    if (!internal.some(f => f)) {
+        return {
+            single_target: no_target,
+            entry_calls: [],
+            offsets: [],
+            callers: []
+        }
+    }
+
+    const live = callerLive({ functions, entry_expressions, internal })
+
+    if (!withinExpressionBudget(functions, entry_expressions, live)) {
+        return null
+    }
+
+    const externals_len = functions.externals.length
+    const entry_calls_init: bool[] = Array.filled(fn_count, false)
+
+    const entry_calls = match {
+        entry_expressions.is_not_null => loop({ row: 0, calls: entry_calls_init }, {
+            while: s => s.row < entry_expressions.kinds.length,
+            next: s => {
+                if (entry_expressions.kinds[s.row] == ExpressionKind.Call) {
+                    const callee: u64 =
+                        entry_expressions.extra[entry_expressions.lhs[s.row]]
+
+                    const in_range = callee < fn_count && callee < internal.length
+
+                    if (in_range && callee < externals_len) {
+                        if (internal[callee] && functions.externals[callee].is_null) {
+                            s.calls[callee] = true
+                        }
+                    }
+                }
+
+                s.row += 1
+            },
+            return: s => s.calls
+        }),
+        _ => entry_calls_init
+    }
+
+    const counts_init: u32[] = Array.filled(fn_count, 0)
+    const seen_init: u32[] = Array.filled(fn_count, 0)
+    const empty_callee: u32[] = []
+    const empty_caller: u32[] = []
+
+    const graph = loop({
+        fn_pos: 0,
+        counts: counts_init,
+        seen_epoch: seen_init,
+        edge_callee: empty_callee,
+        edge_caller: empty_caller
+    }, {
+        while: s => s.fn_pos < fn_count,
+        next: s => {
+            const is_live_body = (
+                - live[s.fn_pos]
+                - and s.fn_pos < externals_len
+                - and functions.externals[s.fn_pos].is_null
+            )
+
+            if (is_live_body) {
+                const epoch: u32 = integers.narrow(s.fn_pos + 1)
+                const caller_u32: u32 = integers.narrow(s.fn_pos)
+                const exprs = functions.expressions[s.fn_pos]
+
+                const stepped = loop({
+                    row: 0,
+                    counts: s.counts,
+                    seen_epoch: s.seen_epoch,
+                    edge_callee: s.edge_callee,
+                    edge_caller: s.edge_caller
+                }, {
+                    while: r => r.row < exprs.kinds.length,
+                    next: r => {
+                        if (exprs.kinds[r.row] == ExpressionKind.Call) {
+                            const callee: u64 = exprs.extra[exprs.lhs[r.row]]
+                            const in_range = callee < fn_count && callee != s.fn_pos
+
+                            if (in_range && callee < internal.length) {
+                                if (callee < externals_len && internal[callee]) {
+                                    const is_body = functions.externals[callee].is_null
+
+                                    if (is_body && r.seen_epoch[callee] != epoch) {
+                                        r.seen_epoch[callee] = epoch
+                                        r.counts[callee] += 1
+                                        r.edge_callee = r.edge_callee.push(
+                                            integers.narrow(callee)
+                                        ).value
+                                        r.edge_caller =
+                                            r.edge_caller.push(caller_u32).value
+                                    }
+                                }
+                            }
+                        }
+
+                        r.row += 1
+                    },
+                    return: r => ({
+                        counts: r.counts,
+                        seen_epoch: r.seen_epoch,
+                        edge_callee: r.edge_callee,
+                        edge_caller: r.edge_caller
+                    })
+                })
+
+                s.counts = stepped.counts
+                s.seen_epoch = stepped.seen_epoch
+                s.edge_callee = stepped.edge_callee
+                s.edge_caller = stepped.edge_caller
+            }
+
+            s.fn_pos += 1
+        },
+        return: s => ({
+            counts: s.counts,
+            edge_callee: s.edge_callee,
+            edge_caller: s.edge_caller
+        })
+    })
+
+    const zero_u32: u32 = 0
+    const offsets_init: u32[] = Array.filled(fn_count + 1, 0)
+
+    const offsets = loop({ i: 0, acc: zero_u32, out: offsets_init }, {
+        while: s => s.i < fn_count,
+        next: s => {
+            const next_acc: u32 = s.acc + graph.counts[s.i]
+
+            s.acc = next_acc
+            s.out[s.i + 1] = next_acc
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const callers_init: u32[] = Array.filled(graph.edge_caller.length, 0)
+
+    const callers = loop({ i: 0, cursor: copy(offsets), out: callers_init }, {
+        while: s => s.i < graph.edge_caller.length,
+        next: s => {
+            const c: u64 = graph.edge_callee[s.i]
+            const slot: u64 = s.cursor[c]
+
+            s.out[slot] = graph.edge_caller[s.i]
+            s.cursor[c] += 1
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return {
+        single_target: no_target,
+        entry_calls,
+        offsets,
+        callers
+    }
+}
+
+function buildSingleTarget(req: {
+    functions: Functions,
+    entry_expressions?: Expressions,
+    internal: bool[],
+    target: u32
+}): CallerIndex? {
+    const { functions, entry_expressions, internal, target } = req
+
+    const fn_count = functions.expressions.length
+    const externals_len = functions.externals.length
+    const target_u64: u64 = target
+
+    const in_bounds = target_u64 < fn_count && target_u64 < internal.length
+    const is_internal = in_bounds && internal[target_u64]
+
+    const has_body = (
+        - target_u64 < externals_len
+        - and functions.externals[target_u64].is_null
+    )
+
+    if (!is_internal || !has_body) {
+        return null
+    }
+
+    const live = callerLive({ functions, entry_expressions, internal })
+
+    if (!live[target_u64]) {
+        return {
+            single_target: target,
+            entry_calls: [],
+            offsets: [],
+            callers: []
+        }
+    }
+
+    if (!withinExpressionBudget(functions, entry_expressions, live)) {
+        return null
+    }
+
+    const entry_hit = (
+        - entry_expressions.is_not_null
+        - and hasCallTo(entry_expressions, target)
+    )
+
+    const entry_calls: bool[] = match {
+        entry_hit => [true],
+        _ => []
+    }
+
+    const empty_callers: u32[] = []
+
+    const callers = loop({ fn_pos: 0, out: empty_callers }, {
+        while: s => s.fn_pos < fn_count,
+        next: s => {
+            const is_other = s.fn_pos != target_u64 && s.fn_pos < externals_len
+
+            const is_live_other = (
+                - live[s.fn_pos]
+                - and is_other
+                - and functions.externals[s.fn_pos].is_null
+            )
+
+            if (is_live_other) {
+                if (hasCallTo(functions.expressions[s.fn_pos], target)) {
+                    s.out = s.out.push(integers.narrow(s.fn_pos)).value
+                }
+            }
+
+            s.fn_pos += 1
+        },
+        return: s => s.out
+    })
+
+    return {
+        single_target: target,
+        entry_calls,
+        offsets: [],
+        callers
+    }
+}
+
+function hasCallTo(exprs: Expressions, target: u32): bool {
+    return loop({ row: 0, found: false }, {
+        while: s => !s.found && s.row < exprs.kinds.length,
+        next: s => {
+            if (exprs.kinds[s.row] == ExpressionKind.Call) {
+                const lhs: u64 = exprs.lhs[s.row]
+
+                if (exprs.extra[lhs] == target) {
+                    s.found = true
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+}
+
+function withinExpressionBudget(
+    functions: Functions,
+    entry: Expressions?,
+    live: bool[]
+): bool {
+    const max_exprs: u64 = 262144
+    const base = entry.is_not_null ? entry.kinds.length : 0
+
+    const total = loop({ pos: 0, total: base }, {
+        while: s => s.pos < functions.expressions.length && s.total <= max_exprs,
+        next: s => {
+            if (s.pos < live.length && live[s.pos]) {
+                s.total += functions.expressions[s.pos].kinds.length
+            }
+
+            s.pos += 1
+        },
+        return: s => s.total
+    })
+
+    return total <= max_exprs
+}

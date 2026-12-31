@@ -8,15 +8,12 @@ import type { Request as LocalsRequest } from "@/analysis/value/locals"
 import type { Evaluation, ScopeSource } from "../model"
 
 export type Input = {
-    evaluation: Evaluation,
+    evaluation: Evaluation.Omit("emit"),
     scope: ScopeSource,
     matching?: Environment
 }
 
-export type Output = {
-    request: Request,
-    result: u32
-}
+export type Output = { request: Request, result: u32 }
 
 export default function (in: Input): Output {
     const e = in.evaluation
@@ -30,10 +27,10 @@ export default function (in: Input): Output {
     const borrows = borrowU32Range(e.expressions.extra, first + 1 + 2 * count, count)
 
     const loop_fields: LoopFields? = match {
-        sc.loop_symbols.is_not_null && e.object.projection_layout.is_not_null => {
-            symbols: sc.loop_symbols,
-            layout: e.object.projection_layout
-        },
+        (
+            - sc.loop_symbols.is_not_null
+            - and e.object.projection_layout.is_not_null
+        ) => { symbols: sc.loop_symbols, layout: e.object.projection_layout },
         _ => null
     }
 
@@ -76,11 +73,7 @@ export default function (in: Input): Output {
                 aliases: null,
                 projected: null
             },
-            block: {
-                control: sc.control,
-                first: 0,
-                count: 0
-            },
+            block: { control: sc.control, first: 0, count: 0 },
             scope: {
                 layouts: sc.layouts,
                 symbols,
@@ -107,8 +100,6 @@ export default function (in: Input): Output {
                     ),
                     spans: []
                 },
-                frame: e.frame,
-                writer: e.writer,
                 result,
                 layout: sc.layout,
                 shared: e.update.shared,
@@ -129,7 +120,9 @@ export default function (in: Input): Output {
                 in_place_state: sc.iteration_locals.is_null ? sc.in_place_state : null,
                 borrowed_symbols: e.references.borrowed_symbols,
                 mutable_symbols: sc.mutable_symbols,
-                allow_borrow_input: sc.allow_borrow_input
+                allow_borrow_input: sc.allow_borrow_input,
+                allow_plain_input: sc.allow_plain_input,
+                allow_thread_input: sc.allow_thread_input
             },
             locals
         }),

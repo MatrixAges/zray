@@ -1,24 +1,18 @@
 import { builtin, call, field } from "@/ast/context"
-import { evaluate } from "@/ast/statements/builder"
 import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
+import { evaluate } from "@ast/statements/builder"
 
 import { quote_byte, write_all_name } from "./const"
 import writeByte from "./write_byte"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const opened = writeByte({
-        state: in.state,
-        byte: quote_byte
-    })
+    const opened = writeByte({ state: in.state, byte: quote_byte })
 
     const tag = builtin({
         state: opened.context,

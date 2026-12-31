@@ -25,10 +25,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const val_span = validSpan({
-        req,
-        row: val
-    })
+    const val_span = validSpan({ req, row: val })
 
     if (val_span.is_null) {
         return false
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        pos: sym_end,
-        clean: true,
-        done: false
-    }, {
+    return loop({ pos: sym_end, clean: true, done: false }, {
         while: state => !state.done && state.pos < val_span.start,
         next: state => {
             const ch = req.source[state.pos]

@@ -18,7 +18,8 @@
             fn="verify_start"
             in={{
                 matching: $in.matching,
-                id: $ctx.arm.id
+                id: $ctx.arm.id,
+                in_place_state: $in.in_place_state
             }}
         />
 
@@ -28,13 +29,7 @@
 
         <Call
             fn="append_arm"
-            in={{
-                scan: $in,
-                arm: {
-                    ...$ctx.arm,
-                    previous: $ctx.verify_step.previous
-                }
-            }}
+            in={{ scan: $in, arm: { ...$ctx.arm, previous: $ctx.verify_step.previous } }}
         />
 
         <Return value={$ctx.append_arm} />
@@ -46,17 +41,14 @@
             in={{
                 ...$in.matching,
                 id: $ctx.arm.id,
-                evaluated: false
+                evaluated: false,
+                fallback_previous: $in.in_place_state
             }}
         />
 
         <Call
             fn="append_arm"
-            in={{
-                scan: $in,
-                arm: $ctx.arm,
-                change: $ctx.candidate
-            }}
+            in={{ scan: $in, arm: $ctx.arm, change: $ctx.candidate }}
         />
 
         <Return value={$ctx.append_arm} />
@@ -64,10 +56,7 @@
 
     <Call
         fn="append_arm"
-        in={{
-            scan: $in,
-            arm: $ctx.arm
-        }}
+        in={{ scan: $in, arm: $ctx.arm }}
     />
 
     <Return value={$ctx.append_arm} />

@@ -1,0 +1,160 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    field,
+    identifier,
+    optionalUnwrap,
+    slice,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { addFn, methodCall } from "@runtime_ast/mut"
+
+import { scrubBytes } from "../debug/hooks"
+import cacheOrFree from "../slab_cache"
+import largeRange from "./large_range"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function clearDirect(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+
+    const self_direct = field(s.context, sym.self_id, "direct_head")
+    const self_free_heads = field(s.context, sym.self_id, "free_heads")
+    const self_child = field(s.context, sym.self_id, "child")
+
+    const direct_id = identifier(s.context, "direct")
+    const dnode_id = identifier(s.context, "dnode")
+    const dptr_id = identifier(s.context, "dptr")
+    const dlen_id = identifier(s.context, "dlen")
+    const dalign_id = identifier(s.context, "dalign")
+
+    const direct_ne_null = binary(
+        s.context,
+        O.NotEqual,
+        direct_id,
+        sym.null_val
+    )
+
+    const unwrap_direct = optionalUnwrap(s.context, direct_id)
+    const dnode_next = field(s.context, dnode_id, "next")
+    const dnode_ptr = field(s.context, dnode_id, "alloc_ptr")
+    const dnode_len = field(s.context, dnode_id, "alloc_len")
+    const dnode_align = field(s.context, dnode_id, "alloc_align")
+
+    const hdr_off = methodCall(
+        s.context,
+        dalign_id,
+        "toByteUnits",
+        []
+    )
+
+    const payload_slice = slice(
+        s.context,
+        { target: dptr_id, start: hdr_off, end: dlen_id }
+    )
+
+    const raw_slice = slice(s.context, { target: dptr_id, start: sym.zero, end: dlen_id })
+
+    const free_call = methodCall(
+        s.context,
+        self_child,
+        "rawFree",
+        [raw_slice, dalign_id, sym.zero]
+    )
+
+    const recycle = identifier(s.context, "recycle")
+    const self_pool = field(s.context, sym.self_id, "pool")
+
+    const nested = binary(
+        s.context,
+        O.NotEqual,
+        self_pool,
+        sym.null_val
+    )
+
+    const recycling = binary(
+        s.context,
+        O.LogicalAnd,
+        recycle,
+        env.debug.cache
+    )
+
+    const use_pool = binary(
+        s.context,
+        O.LogicalAnd,
+        recycling,
+        nested
+    )
+
+    const in_range = largeRange(s.context, sym, { total: dlen_id, align_bytes: hdr_off })
+
+    const enabled = binary(
+        s.context,
+        O.LogicalAnd,
+        use_pool,
+        in_range
+    )
+
+    const pool = optionalUnwrap(s.context, self_pool)
+
+    const cache = cacheOrFree(s, sym, {
+        enabled,
+        owner: { name: "pool", value: pool },
+        class_name: "dcls",
+        node: dnode_id,
+        total: dlen_id,
+        free_call
+    })
+
+    const loop_start = stmtPos(s)
+
+    binding(s.context, { name: "dnode", value: unwrap_direct })
+    assignment(s.context, direct_id, dnode_next)
+    binding(s.context, { name: "dptr", value: dnode_ptr })
+    binding(s.context, { name: "dlen", value: dnode_len })
+    binding(s.context, { name: "dalign", value: dnode_align })
+
+    scrubBytes(
+        s.context,
+        env.debug.scrub,
+        payload_slice,
+        "rtScrubSlice"
+    )
+
+    branch(s.context, cache)
+
+    const loop_count = stmtPos(s) - loop_start
+    const fn_start = stmtPos(s)
+
+    binding(s.context, { name: "flags", type_expr: sym.u8_prim, value: env.debug.flags })
+
+    variable(s.context, { name: "direct", value: self_direct })
+
+    whileLoop(
+        s.context,
+        { condition: direct_ne_null, body_start: loop_start, body_count: loop_count }
+    )
+
+    assignment(s.context, self_direct, sym.null_val)
+    assignment(s.context, self_free_heads, sym.free_heads_default)
+
+    const body_count = stmtPos(s) - fn_start
+
+    addFn(s, {
+        name: "clearDirect",
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "recycle", value: sym.bool_prim }
+        ],
+        return_type: sym.void_prim,
+        body_start: fn_start,
+        body_count: body_count,
+        exported: false
+    })
+}

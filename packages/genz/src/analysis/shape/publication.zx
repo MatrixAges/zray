@@ -6,21 +6,15 @@ import forms from "../../ast/expressions/forms/empty"
 import type { AstPublication as Output } from "../../ast/rows"
 import type { Expressions as Input } from "./emit/model"
 
-export { publish as publishExpressions, publish as publishFields } from "../../ast/rows"
+export { emitPublish } from "@lower_state/emit"
 
 export { requireAllocation } from "memory"
 
 export default function (in: Input): Output {
     return {
         expression: {
-            source: {
-                ...expressions({}),
-                ...in.pick("tags", "offsets", "identifier")
-            },
-            forms: {
-                ...forms({}),
-                ...in.omit("tags", "offsets", "identifier")
-            },
+            source: { ...expressions({}), ...in.pick("tags", "offsets", "identifier") },
+            forms: { ...forms({}), ...in.omit("tags", "offsets", "identifier") },
             ownership: AstPayloadOwnership.Owned
         }
     }

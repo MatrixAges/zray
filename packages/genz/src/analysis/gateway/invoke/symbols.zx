@@ -26,93 +26,27 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const scope = identifier({
-        state: in.context,
-        name: scope_name.bytes
-    })
+    const scope = identifier({ state: in.context, name: scope_name.bytes })
+    const allocator = identifier({ state: scope.state, name: allocator_name.bytes })
+    const input = identifier({ state: allocator.state, name: input_name.bytes })
+    const output = identifier({ state: input.state, name: output_name.bytes })
+    const body = identifier({ state: output.state, name: body_name.bytes })
+    const err = identifier({ state: body.state, name: err_name.bytes })
+    const io = identifier({ state: err.state, name: io_name.bytes })
+    const process = identifier({ state: io.state, name: process_name.bytes })
+    const request = identifier({ state: process.state, name: request_name.bytes })
+    const response = identifier({ state: request.state, name: response_name.bytes })
+    const timeout_ms = identifier({ state: response.state, name: timeout_ms_name.bytes })
+    const req_ctx = identifier({ state: timeout_ms.state, name: req_ctx_name.bytes })
+    const req_io = identifier({ state: req_ctx.state, name: req_io_name.bytes })
+    const context = identifier({ state: req_io.state, name: context_name.bytes })
+    const encoded = identifier({ state: context.state, name: encoded_name.bytes })
 
-    const allocator = identifier({
-        state: scope.state,
-        name: allocator_name.bytes
-    })
-
-    const input = identifier({
-        state: allocator.state,
-        name: input_name.bytes
-    })
-
-    const output = identifier({
-        state: input.state,
-        name: output_name.bytes
-    })
-
-    const body = identifier({
-        state: output.state,
-        name: body_name.bytes
-    })
-
-    const err = identifier({
-        state: body.state,
-        name: err_name.bytes
-    })
-
-    const io = identifier({
-        state: err.state,
-        name: io_name.bytes
-    })
-
-    const process = identifier({
-        state: io.state,
-        name: process_name.bytes
-    })
-
-    const request = identifier({
-        state: process.state,
-        name: request_name.bytes
-    })
-
-    const response = identifier({
-        state: request.state,
-        name: response_name.bytes
-    })
-
-    const timeout_ms = identifier({
-        state: response.state,
-        name: timeout_ms_name.bytes
-    })
-
-    const req_ctx = identifier({
-        state: timeout_ms.state,
-        name: req_ctx_name.bytes
-    })
-
-    const req_io = identifier({
-        state: req_ctx.state,
-        name: req_io_name.bytes
-    })
-
-    const context = identifier({
-        state: req_io.state,
-        name: context_name.bytes
-    })
-
-    const encoded = identifier({
-        state: context.state,
-        name: encoded_name.bytes
-    })
-
-    const arena = member({
-        state: encoded.state,
-        target: scope.id,
-        path: [arena_name]
-    })
+    const arena = member({ state: encoded.state, target: scope.id, path: [arena_name] })
 
     const module = identifier({
         state: arena.state,
-        name: integer({
-            output: copy(service_prefix.bytes),
-            value: in.source.index
-        })
+        name: integer({ output: copy(service_prefix.bytes), value: in.source.index })
     })
 
     return {

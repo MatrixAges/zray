@@ -1,7 +1,7 @@
 import integers from "std:integer"
 
 import { emptyDeclarations, emptyStatements, expressions } from "@/ast/snapshot"
-import { publish as statements } from "@/ast/statements/builder"
+import { publish as statements } from "@ast/statements/builder"
 
 import type { State as Input, Output } from "./model"
 
@@ -38,19 +38,9 @@ export default function (in: Input): Output {
                     "defer_scope_len"
                 )
             },
-            fields: {
-                ...in.tree.ast.fields,
-                alignment: []
-            },
-            declarations: {
-                ...emptyDeclarations({}),
-                ...in.tree.ast.declarations
-            },
-            arms: {
-                value: [],
-                capture: [],
-                result: []
-            },
+            fields: { ...in.tree.ast.fields, alignment: [] },
+            declarations: { ...emptyDeclarations({}), ...in.tree.ast.declarations },
+            arms: { value: [], capture: [], result: [] },
             first: 0,
             count: integers.narrow(in.tree.ast.declarations.tags.length)
         },

@@ -1,4 +1,4 @@
-import { binary, builtin, comptime as comptimeExpr, field, text } from "@/ast/context"
+import { binary, builtin, comptime as comptimeExpr, field, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -7,10 +7,8 @@ import {
 
 import basePreds from "./copy_value_preds"
 
+import type { Context } from "@/ast/emit"
 import type { Output as BasePreds } from "./copy_value_preds"
-import type { State } from "./model"
-
-export type Input = State
 
 export type Output = BasePreds & {
     c_src_view: u32,
@@ -21,147 +19,72 @@ export type Output = BasePreds & {
     zs_elem: u32
 }
 
-export default function (in: Input): Output {
-    const p = basePreds(in)
-    const ctx = p.state.context
+export default function copyValueStructPreds(mut ctx: Context): Output {
+    const p = basePreds(ctx)
 
-    const opt_lit = text({
-        state: ctx,
-        kind: K.EnumLiteral,
-        value: "optional"
-    })
+    const opt_lit = text(ctx, K.EnumLiteral, "optional")
+    const view_txt = text(ctx, K.String, "view")
 
-    const view_txt = text({
-        state: opt_lit.state,
-        kind: K.String,
-        value: "view"
-    })
+    const src_is_struct = binary(
+        ctx,
+        B.Equal,
+        p.src_ti,
+        p.struct_lit
+    )
 
-    const src_is_struct = binary({
-        state: view_txt.state,
-        operator: B.Equal,
-        left: p.src_ti,
-        right: p.struct_lit
-    })
+    const src_has_view = builtin(ctx, F.HasDecl, [p.src_ty, view_txt])
 
-    const src_has_view = builtin({
-        state: src_is_struct.state,
-        name: F.HasDecl,
-        arguments: [
-            p.src_ty,
-            view_txt.id
-        ]
-    })
+    const src_view_and = binary(
+        ctx,
+        B.LogicalAnd,
+        src_is_struct,
+        src_has_view
+    )
 
-    const src_view_and = binary({
-        state: src_has_view.state,
-        operator: B.LogicalAnd,
-        left: src_is_struct.id,
-        right: src_has_view.id
-    })
+    const c_src_view = comptimeExpr(ctx, src_view_and)
 
-    const c_src_view = comptimeExpr({
-        state: src_view_and.state,
-        value: src_view_and.id
-    })
+    const is_opt = binary(
+        ctx,
+        B.Equal,
+        p.dst_ti,
+        opt_lit
+    )
 
-    const is_opt = binary({
-        state: c_src_view.state,
-        operator: B.Equal,
-        left: p.dst_ti,
-        right: opt_lit.id
-    })
+    const c_opt = comptimeExpr(ctx, is_opt)
 
-    const c_opt = comptimeExpr({
-        state: is_opt.state,
-        value: is_opt.id
-    })
+    const opt_info = field(ctx, p.dst_ti, "optional")
+    const opt_child = field(ctx, opt_info, "child")
 
-    const opt_info = field({
-        state: c_opt.state,
-        target: p.dst_ti,
-        name: "optional"
-    })
+    const is_struct = binary(
+        ctx,
+        B.Equal,
+        p.dst_ti,
+        p.struct_lit
+    )
 
-    const opt_child = field({
-        state: opt_info.state,
-        target: opt_info.id,
-        name: "child"
-    })
+    const c_struct = comptimeExpr(ctx, is_struct)
 
-    const is_struct = binary({
-        state: opt_child.state,
-        operator: B.Equal,
-        left: p.dst_ti,
-        right: p.struct_lit
-    })
+    const from_txt = text(ctx, K.String, "fromSlice")
 
-    const c_struct = comptimeExpr({
-        state: is_struct.state,
-        value: is_struct.id
-    })
+    const has_from = builtin(ctx, F.HasDecl, [p.dst, from_txt])
 
-    const from_txt = text({
-        state: c_struct.state,
-        kind: K.String,
-        value: "fromSlice"
-    })
+    const c_from = comptimeExpr(ctx, has_from)
 
-    const has_from = builtin({
-        state: from_txt.state,
-        name: F.HasDecl,
-        arguments: [
-            p.dst,
-            from_txt.id
-        ]
-    })
+    const ptr_txt = text(ctx, K.String, "ptr")
 
-    const c_from = comptimeExpr({
-        state: has_from.state,
-        value: has_from.id
-    })
+    const zs_ptr_ty = builtin(ctx, F.FieldType, [p.dst, ptr_txt])
+    const zs_ptr_ti = builtin(ctx, F.TypeInfo, [zs_ptr_ty])
 
-    const ptr_txt = text({
-        state: c_from.state,
-        kind: K.String,
-        value: "ptr"
-    })
-
-    const zs_ptr_ty = builtin({
-        state: ptr_txt.state,
-        name: F.FieldType,
-        arguments: [
-            p.dst,
-            ptr_txt.id
-        ]
-    })
-
-    const zs_ptr_ti = builtin({
-        state: zs_ptr_ty.state,
-        name: F.TypeInfo,
-        arguments: [zs_ptr_ty.id]
-    })
-
-    const zs_ptr_info = field({
-        state: zs_ptr_ti.state,
-        target: zs_ptr_ti.id,
-        name: "pointer"
-    })
-
-    const zs_elem = field({
-        state: zs_ptr_info.state,
-        target: zs_ptr_info.id,
-        name: "child"
-    })
+    const zs_ptr_info = field(ctx, zs_ptr_ti, "pointer")
+    const zs_elem = field(ctx, zs_ptr_info, "child")
 
     return {
         ...p,
-        state.context: zs_elem.state,
-        c_src_view: c_src_view.id,
-        c_opt: c_opt.id,
-        c_struct: c_struct.id,
-        c_from: c_from.id,
-        opt_child: opt_child.id,
-        zs_elem: zs_elem.id
+        c_src_view,
+        c_opt,
+        c_struct,
+        c_from,
+        opt_child,
+        zs_elem
     }
 }

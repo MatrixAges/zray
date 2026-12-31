@@ -100,10 +100,7 @@ export default function scrypt(in: Input): Output {
 function bytesToWordsLe(src: u8[], count: u64): u32[] {
     const out: u32[] = Array.withCapacity(count)
 
-    return loop({
-        out,
-        i: 0
-    }, {
+    return loop({ out, i: 0 }, {
         while: s => s.i < count,
         next: s => {
             s.out = s.out.appendAssumeCapacity(bytes.readU32LeOrZero(src, s.i * 4))
@@ -116,10 +113,7 @@ function bytesToWordsLe(src: u8[], count: u64): u32[] {
 function wordsToBytesLe(src: u32[]): u8[] {
     const out: u8[] = Array.withCapacity(src.length * 4)
 
-    return loop({
-        out,
-        i: 0
-    }, {
+    return loop({ out, i: 0 }, {
         while: s => s.i < src.length,
         next: s => {
             s.out = s.out.appendSliceAssumeCapacity(simd.u32ToBytesLe(src[s.i]))

@@ -10,19 +10,11 @@ export default function (in: Input): Output {
     const position = in.position
 
     if (position.is_null) {
-        return {
-            route: IndexRoute.MissingLiteral,
-            child: 0,
-            declared: in.declared
-        }
+        return { route: IndexRoute.MissingLiteral, child: 0, declared: in.declared }
     }
 
     if (position >= in.length) {
-        return {
-            route: IndexRoute.OutOfBounds,
-            child: 0,
-            declared: in.declared
-        }
+        return { route: IndexRoute.OutOfBounds, child: 0, declared: in.declared }
     }
 
     const child = match {
@@ -30,9 +22,5 @@ export default function (in: Input): Output {
         _ => in.members[position]
     }
 
-    return {
-        route: IndexRoute.Tuple,
-        child,
-        declared: in.declared
-    }
+    return { route: IndexRoute.Tuple, child, declared: in.declared }
 }

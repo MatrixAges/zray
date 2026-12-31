@@ -26,18 +26,10 @@ export type Input = {
     field_index: u32
 }
 
-export type Output = {
-    matched: bool,
-    first_non_empty: u32,
-    prefix_expr: u32
-}
+export type Output = { matched: bool, first_non_empty: u32, prefix_expr: u32 }
 
 export default function (in: Input): Output {
-    const empty_out: Output = {
-        matched: false,
-        first_non_empty: 0,
-        prefix_expr: 0
-    }
+    const empty_out: Output = { matched: false, first_non_empty: 0, prefix_expr: 0 }
 
     const id: u64 = in.expr_id
 
@@ -48,16 +40,14 @@ export default function (in: Input): Output {
     const first: u64 = in.expressions.lhs[id]
     const count: u64 = in.expressions.rhs[id]
 
-    const prefix_pos = loop({
-        pos: 0,
-        found: false
-    }, {
+    const prefix_pos = loop({ pos: 0, found: false }, {
         while: state => !state.found && state.pos < count,
         next: state => {
             const item: u64 = in.expressions.extra[first + state.pos]
-            const empty_str =
-                in.expressions.kinds[item] == ExpressionKind.String &&
-                in.expressions.strings[in.expressions.lhs[item]].is_empty
+            const empty_str = (
+                - in.expressions.kinds[item] == ExpressionKind.String
+                - and in.expressions.strings[in.expressions.lhs[item]].is_empty
+            )
 
             if (empty_str) {
                 state.pos += 1
@@ -75,9 +65,10 @@ export default function (in: Input): Output {
     const prefix_expr = in.expressions.extra[first + prefix_pos]
     const p_id: u64 = prefix_expr
 
-    const valid_field =
-        in.expressions.kinds[p_id] == ExpressionKind.Field &&
-        in.expressions.rhs[p_id] == in.field_index
+    const valid_field = (
+        - in.expressions.kinds[p_id] == ExpressionKind.Field
+        - and in.expressions.rhs[p_id] == in.field_index
+    )
 
     if (!valid_field) {
         return empty_out
@@ -85,33 +76,33 @@ export default function (in: Input): Output {
 
     const target_id: u64 = in.expressions.lhs[p_id]
 
-    const is_target =
-        in.expressions.kinds[target_id] == ExpressionKind.Reference &&
-        in.expressions.lhs[target_id] == in.symbol_id
+    const is_target = (
+        - in.expressions.kinds[target_id] == ExpressionKind.Reference
+        - and in.expressions.lhs[target_id] == in.symbol_id
+    )
 
     if (!is_target) {
         return empty_out
     }
 
-    const suffix_check = loop({
-        pos: prefix_pos + 1,
-        valid: true,
-        suffix_count: 0
-    }, {
+    const suffix_check = loop({ pos: prefix_pos + 1, valid: true, suffix_count: 0 }, {
         while: state => state.valid && state.pos < count,
         next: state => {
             const item: u64 = in.expressions.extra[first + state.pos]
-            const empty_str =
-                in.expressions.kinds[item] == ExpressionKind.String &&
-                in.expressions.strings[in.expressions.lhs[item]].is_empty
+            const empty_str = (
+                - in.expressions.kinds[item] == ExpressionKind.String
+                - and in.expressions.strings[in.expressions.lhs[item]].is_empty
+            )
 
             if (!empty_str) {
                 const t_id: u64 = in.expressions.types[item]
                 const scalar_id = in.types.first[t_id]
 
-                const supported_scalar =
-                    kind(in.types.kinds[t_id]) == Kind.Scalar &&
-                    match scalar_id {
+                const is_scalar = kind(in.types.kinds[t_id]) == Kind.Scalar
+
+                const supported_scalar = match {
+                    !is_scalar => false,
+                    _ => match scalar_id {
                         scalar_string => true,
                         scalar_bool => true,
                         scalar_u8 => true,
@@ -124,6 +115,7 @@ export default function (in: Input): Output {
                         scalar_f64 => true,
                         _ => false
                     }
+                }
 
                 if (!supported_scalar) {
                     state.valid = false
@@ -134,19 +126,12 @@ export default function (in: Input): Output {
 
             state.pos += 1
         },
-        return: state => ({
-            valid: state.valid,
-            suffix_count: state.suffix_count
-        })
+        return: state => ({ valid: state.valid, suffix_count: state.suffix_count })
     })
 
     if (!suffix_check.valid || suffix_check.suffix_count.is_zero) {
         return empty_out
     }
 
-    return {
-        matched: true,
-        first_non_empty: integers.narrow(prefix_pos),
-        prefix_expr
-    }
+    return { matched: true, first_non_empty: integers.narrow(prefix_pos), prefix_expr }
 }

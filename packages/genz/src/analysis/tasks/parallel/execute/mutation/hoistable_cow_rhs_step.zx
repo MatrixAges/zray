@@ -1,0 +1,175 @@
+import { binaryOperator, unaryOperator } from "core/expression_table/decode"
+import {
+    BinaryOperator,
+    ExpressionKind as Kind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { irPeel, matchResultArms, PeelQuery } from "@/analysis/ir"
+
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type PeelCtx = {
+    body: [Expressions, Control?],
+    skipped: bool[],
+    pre_mut_syms: u32[]
+}
+
+export type BodyItem = { expr: u32, rem: u32[] }
+
+export default function checkCowIterBody(
+    ctx: PeelCtx,
+    body_spec: [u32, u32],
+    iter_path: u32[]
+): bool {
+    const [bd, ip] = body_spec
+
+    const init_work: BodyItem[] = [{ expr: bd, rem: copy(iter_path) }]
+
+    return loop({ work: init_work, steps: 0, ok: true }, {
+        while: s => s.ok && s.work.is_not_empty,
+        next: s => {
+            const [rest, top] = s.work.pop()
+
+            s.work = rest
+
+            if (s.steps >= 16 || top.is_null) {
+                s.ok = false
+            } else {
+                s.steps += 1
+                const pushed = stepBodyNode(ctx, top, [ip, iter_path])
+
+                if (pushed.is_null) {
+                    s.ok = false
+                } else {
+                    s.work = s.work.concat(pushed).value
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function stepBodyNode(ctx: PeelCtx, item: BodyItem, spec: [u32, u32[]]): BodyItem[]? {
+    const [ip, iter_path] = spec
+    const [table, ctrl] = ctx.body
+
+    const e = peelId(ctx, item.expr)
+    const bad: BodyItem[]? = null
+    const ok_done: BodyItem[]? = []
+
+    if (e >= table.kinds.length) {
+        return bad
+    }
+
+    const k = table.kinds[e]
+    const lf: u64 = table.lhs[e]
+    const rp = item.rem
+    const arms = matchResultArms({ table, row: e })
+
+    if (arms.is_not_null) {
+        return arms.map(arm => ({ expr: arm, rem: copy(rp) })).value
+    }
+
+    if (rp.is_not_empty) {
+        const pref = copy(iter_path.slice(0, iter_path.length -| rp.length))
+        const pref_tgt: [u32, u32[], bool] = [ip, pref, false]
+
+        const mp = {
+            table,
+            ctrl,
+            raw_id: e,
+            target: pref_tgt
+        }
+
+        if (irPeel(PeelQuery.MatchPrefix(mp)).opt_u32.is_not_null) {
+            return ok_done
+        }
+
+        if (k == Kind.Field && rp.length < 3) {
+            return [{
+                expr: table.lhs[e],
+                rem: [table.rhs[e]].concat(rp).value
+            }]
+        }
+
+        if (k != Kind.Object) {
+            return bad
+        }
+
+        const fv = irPeel(PeelQuery.ObjField({
+            table,
+            row: e,
+            field: rp[0]
+        })).opt_u32
+
+        if (fv.is_not_null) {
+            return [{ expr: fv, rem: copy(rp.tail) }]
+        }
+
+        const sid = irPeel(PeelQuery.SingleSpread({ table, row: e })).opt_u32
+
+        if (sid.is_null) {
+            return bad
+        }
+
+        return [{ expr: sid, rem: rp }]
+    }
+
+    const empty_p: u32[] = []
+    const full_tgt: [u32, u32[], bool] = [ip, iter_path, false]
+
+    const mp_full = {
+        table,
+        ctrl,
+        raw_id: e,
+        target: full_tgt
+    }
+
+    if (irPeel(PeelQuery.MatchPrefix(mp_full)).opt_u32.is_not_null) {
+        return ok_done
+    }
+
+    if (k == Kind.Field) {
+        return [{
+            expr: table.lhs[e],
+            rem: [table.rhs[e]]
+        }]
+    }
+
+    const r = table.rhs[e]
+    const ok_lo = k == Kind.ListOperation && lf + 1 < table.extra.length
+    const raw_op: u32 = ok_lo ? table.extra[lf] : 0
+    const ok_op = ok_lo && irPeel(PeelQuery.PreservingListOp({ raw: raw_op })).flag
+    const ok_u = k == Kind.Unary && unaryOperator(r) == UnaryOperator.ArrayWithCapacity
+    const ok_b = k == Kind.Binary && binaryOperator(r) == BinaryOperator.ArrayFilled
+
+    if (k == Kind.ListUpdate) {
+        return [{ expr: r, rem: empty_p }]
+    }
+
+    if (ok_op) {
+        return [{
+            expr: table.extra[lf + 1],
+            rem: empty_p
+        }]
+    }
+
+    return ok_u || ok_b || k == Kind.List ? ok_done : bad
+}
+
+function peelId(ctx: PeelCtx, raw_id: u32): u32 {
+    const [table, ctrl] = ctx.body
+
+    return cowCall(CowQuery.PeelValue({
+        table,
+        ctrl,
+        skipped: ctx.skipped,
+        raw_id,
+        pre_mut_syms: ctx.pre_mut_syms
+    })).value
+}

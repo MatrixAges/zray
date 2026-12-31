@@ -1,4 +1,4 @@
-import { Keyword, Kind } from "@/zx/frontend/lexer"
+import { Keyword, Kind } from "@frontend/lexer"
 
 import { consume, emit, fail, Phase, ExprKind, node } from "../state"
 
@@ -14,9 +14,10 @@ export default function (in: Input): Output {
 
     const null_value = in.control.token.word == Keyword.Null
 
-    const boolean =
-        in.control.token.word == Keyword.True ||
-        in.control.token.word == Keyword.False
+    const boolean = (
+        - in.control.token.word == Keyword.True
+        - or in.control.token.word == Keyword.False
+    )
 
     const number = in.control.token.kind == Kind.Number
     const string = in.control.token.kind == Kind.String
@@ -33,11 +34,7 @@ export default function (in: Input): Output {
     )
 
     if (invalid_token) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected an identifier"
-        })
+        return fail({ state: in, code: "syntax", message: "expected an identifier" })
     }
 
     const kind = match {
@@ -56,20 +53,13 @@ export default function (in: Input): Output {
             end,
             depth: 1
         }),
-        name: {
-            start,
-            end
-        },
+        name: { start, end },
         flag:
-            in.control.token.word == Keyword.True ||
-            in.control.token.word == Keyword.Loop
+            (
+                - in.control.token.word == Keyword.True
+                - or in.control.token.word == Keyword.Loop
+            )
     }
 
-    return emit({
-        state: consume({
-            state: in,
-            phase: Phase.Postfix
-        }),
-        node: value
-    })
+    return emit({ state: consume({ state: in, phase: Phase.Postfix }), node: value })
 }

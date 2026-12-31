@@ -8,21 +8,11 @@ import object from "./object"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const type_node = identifier({
-        state: in.context,
-        name: allocator_type_name.bytes
-    })
-
-    const allocator = identifier({
-        state: type_node.state,
-        name: allocator_name.bytes
-    })
+    const type_node = identifier({ state: in.context, name: allocator_type_name.bytes })
+    const allocator = identifier({ state: type_node.state, name: allocator_name.bytes })
 
     const value = object({
-        state: {
-            ...in,
-            context: allocator.state
-        },
+        state: { ...in, context: allocator.state },
         type_expr: type_node.id,
         names: [child_name.bytes],
         values: [allocator.id]

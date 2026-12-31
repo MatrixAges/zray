@@ -1,0 +1,69 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, branch, field, identifier } from "@/ast/emit"
+import { addFn } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function unlinkNode(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+
+    const node_id = identifier(s.context, "node")
+    const p_id = identifier(s.context, "p")
+    const n_id = identifier(s.context, "n")
+
+    const node_prev = field(s.context, node_id, "prev")
+    const node_next = field(s.context, node_id, "next")
+    const p_next = field(s.context, p_id, "next")
+    const n_prev = field(s.context, n_id, "prev")
+    const self_direct = field(s.context, sym.self_id, "direct_head")
+
+    const py_start = stmtPos(s)
+
+    assignment(s.context, p_next, node_next)
+
+    const py_count = stmtPos(s) - py_start
+    const pn_start = stmtPos(s)
+
+    assignment(s.context, self_direct, node_next)
+
+    const pn_count = stmtPos(s) - pn_start
+    const ny_start = stmtPos(s)
+
+    assignment(s.context, n_prev, node_prev)
+
+    const ny_count = stmtPos(s) - ny_start
+    const fn_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: node_prev,
+        yes_start: py_start,
+        yes_count: py_count,
+        no_start: pn_start,
+        no_count: pn_count,
+        capture: "p".bytes
+    })
+
+    branch(s.context, {
+        condition: node_next,
+        yes_start: ny_start,
+        yes_count: ny_count,
+        no_start: 0,
+        no_count: 0,
+        capture: "n".bytes
+    })
+
+    const body_count = stmtPos(s) - fn_start
+
+    addFn(s, {
+        name: "unlinkNode",
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "node", value: sym.large_node_ptr }
+        ],
+        return_type: sym.void_prim,
+        body_start: fn_start,
+        body_count: body_count,
+        exported: false
+    })
+}

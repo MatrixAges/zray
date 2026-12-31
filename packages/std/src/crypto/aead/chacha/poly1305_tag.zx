@@ -2,11 +2,7 @@ import bytes from "std:bytes"
 
 import type { Block128, ChaChaState, Poly1305Acc, Poly1305Key } from "../model"
 
-export type Input = {
-    otk: ChaChaState,
-    aad: u8[],
-    data: u8[]
-}
+export type Input = { otk: ChaChaState, aad: u8[], data: u8[] }
 
 export type Output = Block128
 
@@ -70,10 +66,7 @@ function initKey(otk: ChaChaState): Poly1305Key {
 function absorbSlice(req: { pk: Poly1305Key, acc: Poly1305Acc, src: u8[] }): Poly1305Acc {
     const src = req.src
 
-    const after_full = loop({
-        pos: 0,
-        acc: req.acc
-    }, {
+    const after_full = loop({ pos: 0, acc: req.acc }, {
         while: s => s.pos + 16 <= src.length,
         next: s => {
             s.acc = absorbWords(req.pk, s.acc, {

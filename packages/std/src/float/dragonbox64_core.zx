@@ -1,6 +1,5 @@
+import { power_of_five_128 } from "std:float"
 import integer from "std:integer"
-
-import { power_of_five_128 } from "./tables.const"
 
 import type { Core64Input, CoreDecimal, Fallthrough64, Wide128 } from "./model"
 
@@ -54,8 +53,10 @@ export default function dragonbox64Core(in: Input): Output {
         const y_parity = ((y_res.hi >> (64 - beta)) & 1).is_not_zero
         const y_is_int = ((y_res.hi << beta) | (y_res.lo >> (64 - beta))).is_zero
 
-        const round_down =
-            y_parity != approx_y_parity || ((sig_next & 1).is_not_zero && y_is_int)
+        const round_down = (
+            - y_parity != approx_y_parity
+            - or ((sig_next & 1).is_not_zero && y_is_int)
+        )
 
         if (round_down) {
             return { significand: sig_next - 1, exp_biased: minus_k_b + 2 }
@@ -159,5 +160,8 @@ function lookupCache(k_b: u64): Wide128 {
     const idx = q * 2
     const bump: u64 = (k_b -% 485) > 82 ? 1 : 0
 
-    return { hi: table[idx], lo: table[idx + 1] +% bump }
+    return {
+        hi: table[idx],
+        lo: table[idx + 1] +% bump
+    }
 }

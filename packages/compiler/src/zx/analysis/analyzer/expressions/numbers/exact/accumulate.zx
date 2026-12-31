@@ -1,13 +1,6 @@
-export type Input = {
-    limbs: u64[],
-    digit: u64,
-    radix: u64
-}
+export type Input = { limbs: u64[], digit: u64, radix: u64 }
 
-export type Output = {
-    limbs: u64[],
-    overflow: bool
-}
+export type Output = { limbs: u64[], overflow: bool }
 
 export default function (in: Input): Output {
     const result = loop({
@@ -31,9 +24,7 @@ export default function (in: Input): Output {
     return {
         limbs: match {
             result.carry.is_zero || overflow => result.limbs,
-            _ => result.limbs.push(
-                result.carry
-            ).value
+            _ => result.limbs.push(result.carry).value
         },
         overflow
     }

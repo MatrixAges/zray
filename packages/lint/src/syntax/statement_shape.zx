@@ -5,11 +5,7 @@ import sameType from "./type_shape"
 import type { Statement } from "../../zx/frontend/parser/body/model"
 import type { Body } from "./model"
 
-export type Input = {
-    body: Body,
-    left: Statement,
-    right: Statement
-}
+export type Input = { body: Body, left: Statement, right: Statement }
 
 export type Output = bool
 
@@ -26,24 +22,39 @@ export default function (in: Input): Output {
             left: left.annotation,
             right: right.annotation
         }),
+        StatementKind.MutBind => sameType({
+            types: body.types,
+            left: left.annotation,
+            right: right.annotation
+        }),
         StatementKind.Destructure => true,
         StatementKind.StoreSet => true,
         _ => false
     }
 
-    const first = comparable && sameExpression({
-        body,
-        left: left.first,
-        right: right.first
-    })
-
-    if (!first || left.kind != StatementKind.StoreSet) {
-        return first
+    if (!comparable) {
+        return false
     }
 
-    return sameExpression({
-        body,
-        left: left.second,
-        right: right.second
-    })
+    if (!sameExpression({ body, left: left.first, right: right.first })) {
+        return false
+    }
+
+    if (left.kind == StatementKind.StoreSet) {
+        return sameExpression({ body, left: left.second, right: right.second })
+    }
+
+    if (left.kind == StatementKind.MutBind) {
+        return match {
+            left.second.is_zero && right.second.is_zero => true,
+            left.second.is_zero || right.second.is_zero => false,
+            _ => sameExpression({
+                body,
+                left: left.second - 1,
+                right: right.second - 1
+            })
+        }
+    }
+
+    return true
 }

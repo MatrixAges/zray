@@ -1,0 +1,60 @@
+export type { Input as Bases, State as Context, Variables } from "../context"
+
+export type ConditionalSpec = {
+    condition: u32,
+    yes: u32,
+    no: u32,
+    capture?: u8[],
+    error_capture?: u8[]
+}
+
+export type BranchSpec = {
+    condition: u32,
+    yes_start: u32,
+    yes_count: u32,
+    no_start: u32,
+    no_count: u32,
+    capture?: u8[],
+    error_capture?: u8[]
+}
+
+export type WhileSpec = {
+    condition: u32,
+    body_start: u32,
+    body_count: u32,
+    capture?: u8[]
+}
+
+export type ForLoopSpec = {
+    iterable: u32,
+    capture: u8[],
+    start: u32,
+    count: u32,
+    index?: u8[],
+    capture_reference?: bool
+}
+
+export type BindingSpec = {
+    name: u8[],
+    synthetic?: u8,
+    type_expr?: u32,
+    value: u32
+}
+
+export type BlockSpec = {
+    synthetic?: bool,
+    label: u8[],
+    first: u64,
+    value?: u32
+}
+
+export type BlockScopeSpec = {
+    label: u8[],
+    synthetic?: bool,
+    start: u32,
+    count: u32
+}
+
+export type SliceSpec = { target: u32, start?: u32, end?: u32 }
+
+export type ObjectSpec = { type_expr?: u32, first: u32, count: u32 }

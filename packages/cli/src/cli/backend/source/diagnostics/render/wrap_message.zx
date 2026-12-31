@@ -3,11 +3,7 @@ import encoding from "std:encoding"
 
 import type { Part } from "./model"
 
-export type Input = {
-    message: string,
-    indent: u64,
-    parts: Part[]
-}
+export type Input = { message: string, indent: u64, parts: Part[] }
 
 export type Output = Part[]
 
@@ -17,11 +13,7 @@ export default function (in: Input): Output {
     const raw = message.bytes
     const start: u64 = 0
 
-    return loop({
-        start,
-        running: true,
-        parts
-    }, {
+    return loop({ start, running: true, parts }, {
         while: state => state.running,
         next: state => {
             const newline = bytes.indexOfScalar(raw, state.start, 10)
@@ -32,9 +24,7 @@ export default function (in: Input): Output {
             }).value
 
             if (newline.is_not_null) {
-                state.parts = state.parts.push({
-                    spaces: indent
-                }).value
+                state.parts = state.parts.push({ spaces: indent }).value
             }
 
             state.running = newline.is_not_null

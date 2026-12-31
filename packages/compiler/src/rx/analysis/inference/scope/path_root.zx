@@ -1,10 +1,7 @@
 import bytes from "std:bytes"
 import { ascii_dot } from "core/ascii/const"
 
-export type Input = {
-    path: u8[],
-    root: u8[]
-}
+export type Input = { path: u8[], root: u8[] }
 
 export type Output = bool
 
@@ -15,7 +12,9 @@ export default function (in: Input): Output {
         return bytes.equals(path, root)
     }
 
-    return root.length < path.length &&
-        path[root.length] == ascii_dot &&
-        bytes.startsWith(path, 0, root)
+    return (
+        - root.length < path.length
+        - and path[root.length] == ascii_dot
+        - and bytes.startsWith(path, 0, root)
+    )
 }

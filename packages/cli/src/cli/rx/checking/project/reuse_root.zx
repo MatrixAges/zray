@@ -41,18 +41,16 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        idx: 0,
-        ok: true
-    }, {
+    return loop({ idx: 0, ok: true }, {
         while: s => s.ok && s.idx < in.scope_roots.count,
         next: s => {
             const scope_root =
                 memory.readTextColumn(in.scope_roots, s.idx, false).or_empty
             const scope_bytes = scope_root.bytes
-            const in_scope_len =
-                scope_bytes.length > root_bytes.length &&
-                path_bytes.length >= scope_bytes.length
+            const in_scope_len = (
+                - scope_bytes.length > root_bytes.length
+                - and path_bytes.length >= scope_bytes.length
+            )
 
             if (in_scope_len && bytes.startsWith(path_bytes, 0, scope_bytes)) {
                 if (path_bytes.length == scope_bytes.length) {

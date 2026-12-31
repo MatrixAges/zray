@@ -66,10 +66,7 @@ export type StageIds = {
     sa_alloc: u32
 }
 
-export type Input = {
-    state: State,
-    inferred?: bool
-}
+export type Input = { state: State, inferred?: bool }
 
 export type Output = StageIds
 
@@ -84,26 +81,31 @@ export default function (in: Input): Output {
     const nil = nullValue(no.state)
     const empty = emptyObject(nil.state)
 
-    const arena_t = standardField(
-        { state: empty.state, path: [heap_name, arena_allocator_name] }
-    )
+    const arena_t = standardField({
+        state: empty.state,
+        path: [heap_name, arena_allocator_name]
+    })
 
     const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
 
-    const rc_id = identifier(
-        { state: arena_ptr.state, name: root_count_const_name.bytes }
-    )
+    const rc_id = identifier({
+        state: arena_ptr.state,
+        name: root_count_const_name.bytes
+    })
 
-    const root_t = identifier(
-        { state: rc_id.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: rc_id.state,
+        name: published_root_type_name.bytes
+    })
 
     const map_t = identifier({ state: root_t.state, name: ptr_forward_map_name.bytes })
     const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
 
-    const bool_arr_t = fixedArray(
-        { state: stats_t.state, length: rc_id.id, element: bool_t.id }
-    )
+    const bool_arr_t = fixedArray({
+        state: stats_t.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
 
     const s_ret = fallibleType({
         state: { ...st0, context: bool_arr_t.state },
@@ -153,17 +155,17 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const arena_f = field(
-        { state: asm_c.state, target: st0.self, name: arena_name.bytes }
-    )
+    const arena_f = field({
+        state: asm_c.state,
+        target: st0.self,
+        name: arena_name.bytes
+    })
 
-    const child_a = field(
-        {
-            state: arena_f.state,
-            target: arena_f.id,
-            name: child_allocator_name.bytes
-        }
-    )
+    const child_a = field({
+        state: arena_f.state,
+        target: arena_f.id,
+        name: child_allocator_name.bytes
+    })
 
     const sa_init = invoke({
         state: child_a.state,

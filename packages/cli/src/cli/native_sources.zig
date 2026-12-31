@@ -11,9 +11,7 @@ const BundleInput = zx.facade.DerefOne(@typeInfo(@TypeOf(compilation_exports.ini
 pub const Options = @FieldType(BundleInput, "options");
 
 fn initEmptyStore(comptime T: type) T {
-    if (comptime @hasField(T, "paths")) {
-        return .{ .paths = &.{}, .sources = &.{}, .from_present = &.{}, .from_paths = &.{} };
-    }
+    if (comptime @hasField(T, "entries")) return .{ .entries = &.{}, .head = 0 };
 
     return .{
         .relative_paths = &.{},

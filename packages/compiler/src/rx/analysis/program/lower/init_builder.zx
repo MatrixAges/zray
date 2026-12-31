@@ -1,10 +1,7 @@
 import type { Output as ControlOutput } from "../control"
 import type { BuilderState, Input as ProgramInput } from "./model"
 
-export type Input = {
-    input: ProgramInput,
-    layout: ControlOutput
-}
+export type Input = { input: ProgramInput, layout: ControlOutput }
 
 export type Output = {
     builder: BuilderState,
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
         const empty_bools: bool[] = []
         const empty_tags: u8[] = []
 
-        const sym_borrowed = loop({
-            idx: 0,
-            out: empty_bools
-        }, {
+        const sym_borrowed = loop({ idx: 0, out: empty_bools }, {
             while: s => s.idx < sym_count,
             next: s => {
                 s.out = s.out.push(false).value
@@ -38,10 +32,7 @@ export default function (in: Input): Output {
             return: s => s.out
         })
 
-        const sym_ownership = loop({
-            idx: 0,
-            out: empty_tags
-        }, {
+        const sym_ownership = loop({ idx: 0, out: empty_tags }, {
             while: s => s.idx < sym_count,
             next: s => {
                 s.out = s.out.push(input.copy_tag).value
@@ -69,11 +60,7 @@ export default function (in: Input): Output {
                     types: exprs.types,
                     spans: exprs.spans
                 },
-                tail: {
-                    extra: exprs.extra,
-                    strings: [],
-                    string_borrowed: []
-                },
+                tail: { extra: exprs.extra, strings: [], string_borrowed: [] },
                 stores: {
                     paths: [],
                     types: [],
@@ -115,16 +102,8 @@ export default function (in: Input): Output {
 
     return {
         builder: {
-            sym_text: {
-                names: ["$in"],
-                borrowed: [false],
-                ownership: [input.copy_tag]
-            },
-            sym_loc: {
-                types: [input.input_type],
-                span_start: [0],
-                span_end: [0]
-            },
+            sym_text: { names: ["$in"], borrowed: [false], ownership: [input.copy_tag] },
+            sym_loc: { types: [input.input_type], span_start: [0], span_end: [0] },
             exprs: {
                 kinds: [],
                 lhs: [],
@@ -132,11 +111,7 @@ export default function (in: Input): Output {
                 types: [],
                 spans: []
             },
-            tail: {
-                extra: [],
-                strings: [],
-                string_borrowed: []
-            },
+            tail: { extra: [], strings: [], string_borrowed: [] },
             stores: {
                 paths: [],
                 types: [],

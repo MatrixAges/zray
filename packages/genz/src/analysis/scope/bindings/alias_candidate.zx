@@ -2,10 +2,13 @@ import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import get from "core/integer/index/get"
 
-import hasAtomic from "../../types/has_atomic"
+import { unwrapScopes } from "@/analysis/ir"
 
-import type { Expressions } from "core/expression_table/model"
+import { hasAtomic } from "../../types"
+import aliasTupleSource from "./alias_tuple_source"
+
 import type { Active } from "../reuse/model"
+import type { Output as TupleInfo, TupleScopeIndex } from "./alias_tuple_source"
 import type { Request } from "./model"
 
 export type Candidate = {
@@ -20,9 +23,11 @@ export type Candidate = {
 
 export type Input = {
     source: Request,
+    roots: bool[],
     aliases?: Active,
     names: u8[][],
     borrowed_symbols: bool[],
+    tuple_index: TupleScopeIndex,
     pos: u64
 }
 
@@ -43,16 +48,26 @@ export default function (in: Input): Output {
 
     const env = source.matching
     const sym = decodeOptional(source.selection.symbols[pos])
-    const val = source.selection.values[pos]
-    const row: u64 = val
+
+    const row: u64 = unwrapScopes({
+        table: source.expressions,
+        start: source.selection.values[pos],
+        empty_only: true
+    })
+
+    if (row >= source.expressions.kinds.length) {
+        return empty
+    }
+
     const is_ref = source.expressions.kinds[row] == ExpressionKind.Reference
 
     const is_tuple_field =
         source.expressions.kinds[row] == ExpressionKind.TupleField
 
-    const has_borrow =
-        pos < source.selection.borrows.length &&
-        source.selection.borrows[pos].is_not_zero
+    const has_borrow = (
+        - pos < source.selection.borrows.length
+        - and source.selection.borrows[pos].is_not_zero
+    )
 
     const not_reused = match {
         aliases.is_null => true,
@@ -80,18 +95,31 @@ export default function (in: Input): Output {
     const sym_id = sym
     const sym_idx: u64 = sym_id
 
+    if (sym_idx < in.roots.length && in.roots[sym_idx]) {
+        return empty
+    }
+
     const is_atomic = hasAtomic({
         types: source.types,
         id: source.symbol_types[sym_idx]
     })
 
+    const no_tuple_info: TupleInfo = { source_sym: null, readonly_mutable_ok: false }
+
+    const tuple_info = match {
+        is_tuple_field => aliasTupleSource({
+            source,
+            scope_index: in.tuple_index,
+            row,
+            pos,
+            sym_id
+        }),
+        _ => no_tuple_info
+    }
+
     const resolved_src: u32? = match {
         is_ref => source.expressions.lhs[row],
-        is_atomic && is_tuple_field =>
-            resolveAtomicTupleSource({
-                expressions: source.expressions,
-                row
-            }),
+        is_tuple_field => tuple_info.source_sym,
         _ => null
     }
 
@@ -102,51 +130,69 @@ export default function (in: Input): Output {
     const src = resolved_src
     const src_idx: u64 = src
 
+    if (src_idx < in.roots.length && in.roots[src_idx]) {
+        return empty
+    }
+
     if (env.is_null && !is_atomic) {
         return empty
     }
 
     const fields = source.loop_fields
 
-    const not_loop_field =
-        fields.is_null ||
-        sym_idx >= fields.symbols.length ||
-        !fields.symbols[sym_idx]
+    const not_loop_field = (
+        - fields.is_null
+        - or sym_idx >= fields.symbols.length
+        - or !fields.symbols[sym_idx]
+    )
 
     const src_input = src.is_zero && source.allow_borrow_input
+    const src_thread = src.is_zero && has_borrow && source.allow_thread_input.or_false
     const borrowed_len = borrowed_symbols.length
     const src_alias = src_idx < borrowed_len && borrowed_symbols[src_idx]
-    const src_borrowed = src_input || src_alias
+    const src_borrowed = src_input || src_thread || src_alias
 
     const safe_types =
         source.symbol_types[sym_idx] == source.symbol_types[src_idx]
 
     const not_stack = match {
         env.is_null => true,
-        _ => get({
-            index: env.stack_members,
-            key: sym_id
-        }).is_null &&
-            get({
-                index: env.stack_members,
-                key: src
-            }).is_null
+        _ => (
+            - get({ index: env.stack_members, key: sym_id }).is_null
+            - and get({ index: env.stack_members, key: src }).is_null
+        )
     }
 
-    const not_state = match {
-        env.is_null => true,
-        !env.state_active => true,
-        _ => get({
-            index: env.state_members,
-            key: sym_id
-        }).is_null &&
-            (
-                src.is_zero ||
-                    get({
-                        index: env.state_members,
-                        key: src
-                    }).is_null
-            )
+    const sym_in_state = match {
+        env.is_null || !env.state_active => false,
+        _ => get({ index: env.state_members, key: sym_id }).is_not_null
+    }
+
+    const check_input_state = (
+        - source.allow_borrow_input
+        - or source.allow_plain_input.or_false
+    )
+
+    const src_in_state = match {
+        env.is_null || !env.state_active => false,
+        src.is_zero && src_thread => true,
+        src.is_zero && check_input_state =>
+            get({ index: env.state_members, key: 0 }).is_not_null,
+        src.is_zero => false,
+        _ => get({ index: env.state_members, key: src }).is_not_null
+    }
+
+    const immutable_sym = (
+        - sym_idx >= source.mutable_symbols.length
+        - or !source.mutable_symbols[sym_idx]
+    )
+
+    const borrow_or_tuple = (src_borrowed || is_tuple_field) && immutable_sym
+
+    const same_state = match {
+        src_thread => true,
+        has_borrow || borrow_or_tuple => sym_in_state == src_in_state,
+        _ => !sym_in_state && !src_in_state
     }
 
     const distinct = sym_id != src
@@ -155,7 +201,7 @@ export default function (in: Input): Output {
         - distinct
         - and safe_types
         - and not_stack
-        - and not_state
+        - and same_state
         - and not_loop_field
     )
 
@@ -165,27 +211,46 @@ export default function (in: Input): Output {
 
     const target_name = names[src_idx]
 
-    const immutable_src =
-        src_idx >= source.mutable_symbols.length ||
-        !source.mutable_symbols[src_idx]
+    const src_never_mutated = (
+        - src_idx >= source.mutable_symbols.length
+        - or !source.mutable_symbols[src_idx]
+    )
 
-    const not_alias_src = aliases.is_null ||
-        !aliases.alias_sources.some(id => id == src)
+    const readonly_tuple_src = (
+        - is_tuple_field
+        - and immutable_sym
+        - and tuple_info.readonly_mutable_ok
+    )
 
-    const not_alias_sym = aliases.is_null ||
-        !aliases.alias_symbols.some(id => id == src)
+    const immutable_src = src_never_mutated || readonly_tuple_src
+
+    const not_alias_src = (
+        - aliases.is_null
+        - or !aliases.alias_sources.some(id => id == src)
+    )
+
+    const not_alias_sym = (
+        - aliases.is_null
+        - or !aliases.alias_symbols.some(id => id == src)
+    )
+
+    const plain_ok = (
+        - target_name.is_not_empty
+        - and immutable_src
+        - and not_alias_src
+        - and not_alias_sym
+    )
+
+    const safe_borrow = plain_ok && immutable_sym
+    const borrow_alias_ok = src_borrowed && safe_borrow
+    const plain_src_ok = src.is_not_zero || source.allow_plain_input.or_false
+    const borrow_plain_ok = !src_borrowed && plain_src_ok && safe_borrow
+    const non_borrow_ok = !src_borrowed && plain_src_ok && plain_ok
 
     const mode_ok = match {
         is_atomic => target_name.is_not_empty,
-        has_borrow => src_borrowed,
-        _ => (
-            - !src_borrowed
-            - and src.is_not_zero
-            - and target_name.is_not_empty
-            - and immutable_src
-            - and not_alias_src
-            - and not_alias_sym
-        )
+        has_borrow => borrow_alias_ok || borrow_plain_ok,
+        _ => borrow_alias_ok || non_borrow_ok
     }
 
     if (!mode_ok) {
@@ -204,81 +269,6 @@ export default function (in: Input): Output {
         sym_idx,
         src_idx,
         prev_borrowed,
-        next_borrowed: is_atomic ? src_borrowed : has_borrow
+        next_borrowed: src_borrowed
     }
-}
-
-function resolveAtomicTupleSource(req: {
-    expressions: Expressions,
-    row: u64
-}): u32? {
-    const expressions = req.expressions
-    const tuple_ref: u64 = expressions.lhs[req.row]
-    const field_idx: u64 = expressions.rhs[req.row]
-
-    if (expressions.kinds[tuple_ref] != ExpressionKind.Reference) {
-        return null
-    }
-
-    const tuple_sym = expressions.lhs[tuple_ref]
-    const expr_count = expressions.kinds.length
-    const no_sym: u32? = null
-
-    return loop({
-        idx: 0,
-        found: no_sym
-    }, {
-        while: st => st.found.is_null && st.idx < expr_count,
-        next: st => {
-            if (expressions.kinds[st.idx] == ExpressionKind.Scope) {
-                const offset: u64 = expressions.lhs[st.idx]
-                const sc: u64 = expressions.rhs[st.idx]
-
-                const hit = loop({
-                    j: 0,
-                    sym: no_sym
-                }, {
-                    while: bs => bs.sym.is_null && bs.j < sc,
-                    next: bs => {
-                        const bound =
-                            decodeOptional(expressions.extra[offset + 1 + bs.j])
-
-                        if (bound == tuple_sym) {
-                            const init_expr: u64 =
-                                expressions.extra[offset + 1 + sc + bs.j]
-
-                            const is_tuple =
-                                expressions.kinds[init_expr] == ExpressionKind.Tuple
-
-                            const in_range =
-                                is_tuple && field_idx < expressions.rhs[init_expr]
-
-                            if (in_range) {
-                                const elem_off: u64 = expressions.lhs[init_expr]
-                                const elem_expr: u64 =
-                                    expressions.extra[elem_off + field_idx]
-
-                                if (
-                                    expressions.kinds[elem_expr] ==
-                                        ExpressionKind.Reference
-                                ) {
-                                    bs.sym = expressions.lhs[elem_expr]
-                                }
-                            }
-                        }
-
-                        bs.j += 1
-                    },
-                    return: bs => bs.sym
-                })
-
-                if (hit.is_not_null) {
-                    st.found = hit
-                }
-            }
-
-            st.idx += 1
-        },
-        return: st => st.found
-    })
 }

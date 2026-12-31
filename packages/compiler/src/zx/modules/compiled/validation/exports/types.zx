@@ -1,7 +1,7 @@
 import { readU32 as readListU32 } from "core/column_view/list"
 import memory from "memory"
 
-import text from "@/zx/ir/canonical/native/text"
+import text from "@zx_ir/canonical/native/text"
 
 import { input_type_name, output_type_name } from "../../constants/const"
 
@@ -21,19 +21,11 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        input: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ input: in, index: 0, valid: true }, {
         while: current => current.valid && current.index < current.input.length,
         next: current => {
             const name = memory.readListText(in.names, in.row, current.index)
-            const id = readListU32({
-                column: in.ids,
-                row: in.row,
-                member: current.index
-            })
+            const id = readListU32({ column: in.ids, row: in.row, member: current.index })
             const function_id = current.input.function_id
 
             current.valid = text(name) && id < current.input.count

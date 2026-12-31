@@ -1,8 +1,4 @@
-export type Input = {
-    return_only: bool,
-    held: bool[],
-    written: bool[]
-}
+export type Input = { return_only: bool, held: bool[], written: bool[] }
 
 export type Output = bool
 
@@ -11,10 +7,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < in.written.length,
         next: state => {
             state.valid = !in.written[state.index]

@@ -6,26 +6,18 @@
     <If on={$in.row.is_not_null}>
         <Call
             fn="../../workflow/derive/columns"
-            in={[
-                $in.request.shortcuts,
-                $in.row
-            ]}
+            in={[$in.request.shortcuts, $in.row]}
         />
 
         <Return
-            value={{
-                shortcut: $ctx.columns
-            }}
+            value={{ shortcut: $ctx.columns }}
         />
     </If>
 
     <If on={$in.publish.is_not_null}>
         <Call
             fn="publish"
-            in={[
-                $in.request,
-                $in.publish
-            ]}
+            in={[$in.request, $in.publish]}
         />
 
         <Return value={$ctx.publish} />
@@ -61,8 +53,6 @@
     </If>
 
     <Return
-        value={{
-            shortcut: false
-        }}
+        value={{ shortcut: false }}
     />
 </Module>

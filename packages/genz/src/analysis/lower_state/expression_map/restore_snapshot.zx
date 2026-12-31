@@ -1,0 +1,53 @@
+import type {
+    ExpressionMap as Output,
+    RestoreSnapshotInput as Input
+} from "./model"
+
+export default function (in: Input): Output {
+    if (in.map.gens.is_empty || in.keys.is_empty) {
+        return in.map
+    }
+
+    return loop({
+        count: in.map.count,
+        current_gen: in.map.current_gen,
+        gens: in.map.gens,
+        values: in.map.values,
+        index: 0
+    }, {
+        while: s => s.index < in.keys.length && s.index < in.values.length,
+        next: s => {
+            const key: u64 = in.keys[s.index]
+            const prev = in.values[s.index]
+
+            if (prev.is_not_null) {
+                const gen = s.current_gen.is_zero ? 1 : s.current_gen
+
+                if (key >= s.gens.length) {
+                    const zero: u32 = 0
+                    const extra = key + 1 - s.gens.length
+                    const gens_pad: u32[] = Array.filled(extra, zero)
+                    const values_pad: u32[] = Array.filled(extra, zero)
+
+                    s.gens = s.gens.concat(gens_pad).value
+                    s.values = s.values.concat(values_pad).value
+                }
+
+                s.count = s.gens[key] == gen ? s.count : s.count + 1
+                s.current_gen = gen
+                s.gens = s.gens.with(key, gen)
+                s.values = s.values.with(key, prev)
+            } else {
+                const in_range = s.count.is_not_zero && key < s.gens.length
+
+                if (in_range && s.gens[key] == s.current_gen) {
+                    s.count -= 1
+                    s.gens = s.gens.with(key, 0)
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.omit("index")
+    })
+}

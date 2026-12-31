@@ -1,3 +1,4 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
     builtin,
     expressionStatement,
@@ -5,177 +6,72 @@ import {
     identifier,
     pointer,
     text
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+import { addFn, stdPath } from "@runtime_ast/mut"
 
-import { addFn, branchStmt, stdPath, stmtPos } from "../ast"
+import { branchCase } from "../ast"
 import intoCompound from "./into_compound"
 import intoPrimitives from "./into_primitives"
 
-import type { HashCase, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function into(mut s: RuntimeState, symbols: Symbols): void {
+    const hasher_id = identifier(s.context, "hasher")
+    const key_id = identifier(s.context, "key")
+    const wyhash_ty = stdPath(s.context, ["hash", "Wyhash"])
+    const wyhash_ptr = pointer(s.context, wyhash_ty)
+    const as_bytes = stdPath(s.context, ["mem", "asBytes"])
+    const update_fn = field(s.context, hasher_id, "update")
 
-export type Output = State
+    const key_ty = builtin(s.context, ExpressionsBuiltinName.TypeOf, [key_id])
+    const ti = builtin(s.context, ExpressionsBuiltinName.TypeInfo, [key_ty])
 
-export default function (in: Input): Output {
-    const syms = in.symbols
-
-    const hasher_id = identifier({
-        state: in.context,
-        name: "hasher"
+    const prims = intoPrimitives(s, symbols, {
+        key_id,
+        key_ty,
+        ti,
+        as_bytes,
+        update_fn
     })
 
-    const key_id = identifier({
-        state: hasher_id.state,
-        name: "key"
+    const compound = intoCompound(s, symbols, {
+        hasher_id,
+        key_id,
+        key_ty,
+        ti,
+        as_bytes,
+        update_fn
     })
 
-    const wyhash_ty = stdPath({
-        state: {
-            ...in,
-            context: key_id.state,
-            valid: in.valid && key_id.state.valid
-        },
-        parts: [
-            "hash",
-            "Wyhash"
-        ]
-    })
+    const err_msg = text(s.context, ExpressionsKind.String, "zx.Map unsupported key type")
+    const comp_err = builtin(s.context, ExpressionsBuiltinName.CompileError, [err_msg])
 
-    const wyhash_ptr = pointer({
-        state: wyhash_ty.state.context,
-        value: wyhash_ty.id
-    })
+    const fb_start = stmtPos(s)
 
-    const as_bytes = stdPath({
-        state: {
-            ...wyhash_ty.state,
-            context: wyhash_ptr.state,
-            valid: wyhash_ty.state.valid && wyhash_ptr.state.valid
-        },
-        parts: [
-            "mem",
-            "asBytes"
-        ]
-    })
+    expressionStatement(s.context, comp_err)
 
-    const update_fn = field({
-        state: as_bytes.state.context,
-        target: hasher_id.id,
-        name: "update"
-    })
+    const fallback = { start: fb_start, count: stmtPos(s) - fb_start }
+    const array_case = branchCase(s, compound.array, fallback)
+    const structure_case = branchCase(s, compound.structure, array_case)
+    const optional_case = branchCase(s, compound.optional, structure_case)
+    const float_case = branchCase(s, prims.float, optional_case)
+    const error_set_case = branchCase(s, prims.error_set, float_case)
+    const enumeration_case = branchCase(s, prims.enumeration, error_set_case)
+    const boolean_case = branchCase(s, prims.bool_case, enumeration_case)
+    const int_case = branchCase(s, prims.int, boolean_case)
+    const chained = branchCase(s, prims.str, int_case)
 
-    const key_ty = builtin({
-        state: update_fn.state,
-        name: ExpressionsBuiltinName.TypeOf,
-        arguments: [key_id.id]
-    })
-
-    const ti = builtin({
-        state: key_ty.state,
-        name: ExpressionsBuiltinName.TypeInfo,
-        arguments: [key_ty.id]
-    })
-
-    const prims = intoPrimitives({
-        state: {
-            ...as_bytes.state,
-            context: ti.state,
-            valid: as_bytes.state.valid && ti.state.valid
-        },
-        key_id: key_id.id,
-        key_ty: key_ty.id,
-        ti: ti.id,
-        as_bytes: as_bytes.id,
-        update_fn: update_fn.id
-    })
-
-    const compound = intoCompound({
-        state: prims.state,
-        hasher_id: hasher_id.id,
-        key_id: key_id.id,
-        key_ty: key_ty.id,
-        ti: ti.id,
-        as_bytes: as_bytes.id,
-        update_fn: update_fn.id
-    })
-
-    const err_msg = text({
-        state: compound.state.context,
-        kind: ExpressionsKind.String,
-        value: "zx.Map unsupported key type"
-    })
-
-    const comp_err = builtin({
-        state: err_msg.state,
-        name: ExpressionsBuiltinName.CompileError,
-        arguments: [err_msg.id]
-    })
-
-    const s_fb_pre: State = {
-        ...compound.state,
-        context: comp_err.state,
-        valid: compound.state.valid && comp_err.state.valid
-    }
-
-    const fb_start = stmtPos(s_fb_pre)
-
-    const fb_ctx = expressionStatement({
-        state: s_fb_pre.context,
-        value: comp_err.id
-    })
-
-    const s_fb_done: State = {
-        ...s_fb_pre,
-        context: fb_ctx,
-        valid: s_fb_pre.valid && fb_ctx.valid
-    }
-
-    const all_cases: HashCase[] = prims.cases.concat(compound.cases).value
-
-    const chained = loop({
-        state: s_fb_done,
-        pos: all_cases.length,
-        else_start: fb_start,
-        else_count: stmtPos(s_fb_done) - fb_start
-    }, {
-        while: x => x.pos.is_positive,
-        next: x => {
-            x.pos -= 1
-            const c = all_cases[x.pos]
-            const s_branch = stmtPos(x.state)
-
-            x.state = branchStmt({
-                state: x.state,
-                condition: c.cond,
-                yes_start: c.yes_start,
-                yes_count: c.yes_count,
-                no_start: x.else_start,
-                no_count: x.else_count
-            })
-            x.else_start = s_branch
-            x.else_count = stmtPos(x.state) - s_branch
-        },
-        return: x => x
-    })
-
-    return addFn({
-        state: chained.state,
+    addFn(s, {
         name: "hashInto",
         params: [
-            {
-                name: "hasher",
-                value: wyhash_ptr.id
-            },
-            {
-                name: "key",
-                value: syms.anytype_prim
-            }
+            { name: "hasher", value: wyhash_ptr },
+            { name: "key", value: symbols.anytype_prim }
         ],
-        return_type: syms.void_prim,
-        body_start: chained.else_start,
-        body_count: chained.else_count,
+        return_type: symbols.void_prim,
+        body_start: chained.start,
+        body_count: chained.count,
         exported: false
     })
 }

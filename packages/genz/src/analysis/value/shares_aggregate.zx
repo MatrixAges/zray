@@ -6,11 +6,7 @@ import { aggregate, unary, walkValue as walk } from "../types/reachability"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    input: u32,
-    output: u32
-}
+export type Input = { types: Table, input: u32, output: u32 }
 
 export type Output = bool
 
@@ -19,8 +15,10 @@ export default function (in: Input): Output {
     const input_form = kind(in.types.kinds[input_row])
     const input_product = aggregate(input_form)
 
-    const input_product_children =
-        input_product && in.types.second[input_row].is_not_zero
+    const input_product_children = (
+        - input_product
+        - and in.types.second[input_row].is_not_zero
+    )
 
     const input_children = (
         - unary(input_form)
@@ -36,8 +34,10 @@ export default function (in: Input): Output {
     const output_form = kind(in.types.kinds[output_row])
     const output_product = aggregate(output_form)
 
-    const output_product_children =
-        output_product && in.types.second[output_row].is_not_zero
+    const output_product_children = (
+        - output_product
+        - and in.types.second[output_row].is_not_zero
+    )
 
     const output_children = (
         - unary(output_form)
@@ -54,30 +54,14 @@ export default function (in: Input): Output {
     }
 
     if (!input_children) {
-        return contains({
-            types: in.types,
-            parent: in.output,
-            root: in.input
-        })
+        return contains({ types: in.types, parent: in.output, root: in.input })
     }
 
     if (!output_children) {
-        return contains({
-            types: in.types,
-            parent: in.input,
-            root: in.output
-        })
+        return contains({ types: in.types, parent: in.input, root: in.output })
     }
 
-    const output = walk({
-        types: in.types,
-        start: in.output,
-        other: []
-    })
+    const output = walk({ types: in.types, start: in.output, other: [] })
 
-    return walk({
-        types: in.types,
-        start: in.input,
-        other: output.slots
-    }).found
+    return walk({ types: in.types, start: in.input, other: output.slots }).found
 }

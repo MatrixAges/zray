@@ -1,3 +1,4 @@
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { NodeKind, StepNext } from "./model"
@@ -98,13 +99,35 @@ export default function (in: Input): Output {
         return doneStep(in)
     }
 
-    if (kind == ExpressionKind.Index) {
+    if (kind == ExpressionKind.Index || kind == ExpressionKind.MutWrite) {
         if (step.is_zero) {
             return visitChild(in, 1, lhs)
         }
 
         if (step == 1) {
             return visitChild(in, 2, rhs)
+        }
+
+        return doneStep(in)
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        if (step.is_zero) {
+            return visitChild(in, 1, expressions.extra[lhs])
+        }
+
+        if (rhs.is_not_zero) {
+            if (step == 1) {
+                return visitChild(in, 2, expressions.extra[lhs + 1])
+            }
+
+            if (step == 2) {
+                const def = decodeOptional(expressions.extra[lhs + 2])
+
+                if (def.is_not_null) {
+                    return visitChild(in, 3, def)
+                }
+            }
         }
 
         return doneStep(in)
@@ -124,6 +147,7 @@ export default function (in: Input): Output {
         ExpressionKind.CancelTask => lhs,
         ExpressionKind.OptionalValue => lhs,
         ExpressionKind.Unary => lhs,
+        ExpressionKind.MutRef => lhs,
         _ => expressions.extra[lhs + 1]
     }
 
@@ -143,9 +167,5 @@ function visitChild(in_step: StepInput, next_step: u64, expr_id: u64): StepOutpu
 }
 
 function doneStep(in_step: StepInput): StepOutput {
-    return {
-        state: in_step.state,
-        local: in_step.local,
-        next: StepNext.Done(true)
-    }
+    return { state: in_step.state, local: in_step.local, next: StepNext.Done(true) }
 }

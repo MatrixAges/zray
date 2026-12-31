@@ -1,0 +1,56 @@
+name: CI checks
+
+on:
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-checks-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    ZXC_RESIDENT_GENERATOR: '0'
+
+jobs:
+    rules-and-format:
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+            - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+              with:
+                  python-version: '3.12'
+            - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+              with:
+                  node-version: '22'
+            - run: npm install --global pnpm@12.5.1
+            - run: pnpm install --frozen-lockfile --ignore-scripts --filter zxc-dev-tools
+            - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+            - run: python3 scripts/check_repo_rules.py --files --skip-zxc-lint
+            - run: node scripts/format.mjs --check
+            - run: pnpm run format:prettier:check
+
+    core-tests:
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+            - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+              with:
+                  version: '0.17.1'
+            - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+              with:
+                  node-version: '22'
+            - run: npm install --global pnpm@12.5.1
+            - run: zig build test
+              working-directory: packages/simd
+            - run: zig build test -Doptimize=ReleaseSafe
+              working-directory: packages/compiler
+            - run: zig build -Doptimize=ReleaseSafe
+              working-directory: packages/cli
+            - run: zig build test -Doptimize=ReleaseSafe
+              working-directory: packages/cli
+            - run: node packages/test/tests/ergonomics/doc_examples_drift_test.ts packages/cli/zig-out/bin/zxc .
+            - run: pnpm run format:zray:check
+            - run: python3 scripts/check_repo_rules.py --files

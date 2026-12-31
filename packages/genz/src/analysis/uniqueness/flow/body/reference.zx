@@ -59,10 +59,7 @@ export default function (in: Input): Output {
         }
 
         if (shift.is_null) {
-            return {
-                ...state,
-                every: true
-            }
+            return { ...state, every: true }
         }
 
         return {
@@ -70,10 +67,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue: state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot: shift + slot
-                }
+                point: { node: target, slot: shift + slot }
             })
         }
     }
@@ -114,10 +108,7 @@ export default function (in: Input): Output {
                 const initial = push({
                     queue: state.queue,
                     first: body.prepared.first,
-                    point: {
-                        node: origin,
-                        slot
-                    }
+                    point: { node: origin, slot }
                 })
 
                 return {
@@ -148,17 +139,11 @@ export default function (in: Input): Output {
                 queue: push({
                     queue: state.queue,
                     first: body.prepared.first,
-                    point: {
-                        node: target,
-                        slot: buffer_slot
-                    }
+                    point: { node: target, slot: buffer_slot }
                 })
             }
         }
     }
 
-    return {
-        ...state,
-        every: true
-    }
+    return { ...state, every: true }
 }

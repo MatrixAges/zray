@@ -6,11 +6,7 @@ import { runAddRange, runCardinality, runToArray, runToBitmap } from "../run"
 
 import type { Run } from "../model"
 
-export type Input = {
-    container: Container,
-    start: u16,
-    end: u16
-}
+export type Input = { container: Container, start: u16, end: u16 }
 
 export type Output = Container
 
@@ -23,13 +19,7 @@ export default function containerAddRange(in: Input): Output {
         Container.Array(items) => addRangeArray(items, in.start, in.end),
         Container.Bitmap(bmp) =>
             Container.Bitmap(
-                setRange(
-                    {
-                        words: bmp.words,
-                        start: in.start,
-                        end: in.end
-                    }
-                )
+                setRange({ words: bmp.words, start: in.start, end: in.end })
             ),
         Container.Run(runs) => addRangeRun(runs, in.start, in.end)
     }

@@ -1,4 +1,5 @@
-import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind, Operator } from "@/syntax/model"
+
 import { NameKind } from "../../naming"
 import binding from "./binding"
 import { Kind } from "./model"
@@ -24,41 +25,72 @@ export default function (in: Input): Output {
     const count = node.count
     const first_edge = node.head
 
-    if (kind == ExprKind.Lambda) {
-        const empty: Issue? = null
+    const logical_op = node.operator == Operator.And || node.operator == Operator.Or
 
-        const inspected = loop({
-            row: 0,
-            issue: empty
-        }, {
-            while: names => names.row < count && names.issue.is_null,
+    const is_logical_binary = (
+        - kind == ExprKind.Binary
+        - and !node.condition_list
+        - and logical_op
+    )
+
+    const unary_chain = visit.in_logical_chain == true && kind == ExprKind.Unary
+
+    const keep_logical = (
+        - is_logical_binary
+        - or visit.match_arm_cond == true
+        - or unary_chain
+    )
+
+    const child_visit: Visit = {
+        ...visit,
+        mut_bind_rhs: null,
+        match_arm_cond: null,
+        check_slot_newline: null,
+        in_branch_cond: null,
+        in_logical_chain: keep_logical ? true : null
+    }
+
+    if (kind == ExprKind.Lambda) {
+        const empty: Issue[] = []
+
+        const issues = loop({ row: 0, issues: empty }, {
+            while: names => names.row < count,
             next: names => {
                 const edge: u64 = tree.extra_data[first_edge + names.row]
 
-                names.issue = binding({
+                const issue = binding({
                     source: in.source,
                     span: tree.parameters[edge].name,
                     kind: NameKind.Value
                 })
+
+                if (issue.is_not_null) {
+                    names.issues = names.issues.push(issue).value
+                }
+
                 names.row += 1
             },
-            return: names => names.issue
+            return: names => names.issues
         })
 
-        return {
-            work: in.work.push({
-                ...visit,
-                row: node.first,
-                nested: false
-            }).value,
-            issue: inspected
+        const next_work = in.work.push({
+            ...child_visit,
+            row: node.first,
+            nested: false,
+            check_slot_newline: true
+        }).value
+
+        if (issues.is_not_empty) {
+            return { work: next_work, issues }
         }
+
+        return { work: next_work }
     }
 
     if (kind == ExprKind.StateBlock) {
         return {
             work: in.work.push({
-                ...visit,
+                ...child_visit,
                 kind: Kind.Block,
                 row: node.first
             }).value
@@ -66,22 +98,13 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExprKind.Conditional) {
-        const child = {
-            ...visit,
-            nested: true
-        }
+        const child = { ...child_visit, nested: true }
 
         return {
-            work: in.work.push({
-                ...child,
-                row: node.third
-            }).value.push({
+            work: in.work.push({ ...child, row: node.third }).value.push({
                 ...child,
                 row: node.second
-            }).value.push({
-                ...child,
-                row: node.first
-            }).value
+            }).value.push({ ...child, row: node.first }).value
         }
     }
 
@@ -89,8 +112,9 @@ export default function (in: Input): Output {
 
     const initial = match {
         match_value && node.flag => in.work.push({
-            ...visit,
-            row: node.second
+            ...child_visit,
+            row: node.second,
+            check_slot_newline: true
         }).value,
         _ => in.work
     }
@@ -108,14 +132,24 @@ export default function (in: Input): Output {
             if (match_value) {
                 const arm = tree.arms[edge]
 
+                const arm_cond: Visit = {
+                    ...child_visit,
+                    row: arm.condition,
+                    match_arm_cond: node.first.is_zero ? true : null,
+                    in_logical_chain: null
+                }
+
                 state.work = state.work.push({
-                    ...visit,
-                    row: arm.result
-                }).value.push({
-                    ...visit,
-                    row: arm.condition
-                }).value
+                    ...child_visit,
+                    row: arm.result,
+                    check_slot_newline: true
+                }).value.push(arm_cond).value
             } else {
+                const slot_newline: bool? = match kind {
+                    ExprKind.Object => true,
+                    _ => null
+                }
+
                 const row: u64? = match kind {
                     ExprKind.Call => edge,
                     ExprKind.List => edge,
@@ -128,8 +162,9 @@ export default function (in: Input): Output {
 
                 if (row.is_not_null) {
                     state.work = state.work.push({
-                        ...visit,
-                        row
+                        ...child_visit,
+                        row,
+                        check_slot_newline: slot_newline
                     }).value
                 }
             }
@@ -138,12 +173,7 @@ export default function (in: Input): Output {
     })
 
     if (match_value && node.first.is_not_zero) {
-        return {
-            work: work.push({
-                ...visit,
-                row: node.first - 1
-            }).value
-        }
+        return { work: work.push({ ...child_visit, row: node.first - 1 }).value }
     }
 
     const arity = match kind {
@@ -157,6 +187,7 @@ export default function (in: Input): Output {
         ExprKind.Yield => 1,
         ExprKind.YieldAll => 1,
         ExprKind.Throw => 1,
+        ExprKind.Mut => 1,
         ExprKind.Call => 1,
         ExprKind.Index => 2,
         ExprKind.Range => 2,
@@ -165,23 +196,13 @@ export default function (in: Input): Output {
     }
 
     const children = match {
-        arity == 2 => work.push({
-            ...visit,
-            row: node.second
-        }).value,
+        arity == 2 => work.push({ ...child_visit, row: node.second }).value,
         _ => work
     }
 
     if (arity.is_zero) {
-        return {
-            work: children
-        }
+        return { work: children }
     }
 
-    return {
-        work: children.push({
-            ...visit,
-            row: node.first
-        }).value
-    }
+    return { work: children.push({ ...child_visit, row: node.first }).value }
 }

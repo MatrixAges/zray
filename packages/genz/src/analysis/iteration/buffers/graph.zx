@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const result = loop({
         source: in.source.expressions,
         pending: copy(in.source.roots),
-        seen: in.source.expressions.kinds.map(value => false).value,
+        seen: Array.filled(in.source.expressions.kinds.length, false),
         kinds: symbols.kinds,
         values: symbols.values
     }, {
@@ -62,8 +62,10 @@ export default function (in: Input): Output {
 
                                 entry.kinds[index] = match {
                                     previous == Definition.Missing => Definition.Value,
-                                    previous == Definition.Value &&
-                                        entry.values[index] == value => previous,
+                                    (
+                                        - previous == Definition.Value
+                                        - and entry.values[index] == value
+                                    ) => previous,
                                     _ => Definition.Conflict
                                 }
                                 entry.values[index] = value
@@ -108,9 +110,6 @@ export default function (in: Input): Output {
 
     return {
         seen: result.seen,
-        definitions: {
-            kinds: result.kinds,
-            values: result.values
-        }
+        definitions: { kinds: result.kinds, values: result.values }
     }
 }

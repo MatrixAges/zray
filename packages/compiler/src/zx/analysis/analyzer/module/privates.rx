@@ -3,41 +3,34 @@
     <Type from="../context" as="Context" />
 
     <Args
-        in={{
-            analysis: Model.Analysis,
-            module: Context.ModuleInput
-        }}
+        in={{ analysis: Model.Analysis, module: Context.ModuleInput }}
         out={Model.Analysis}
     />
 
     <If
         on={
-        $in.analysis.state.diagnostic.message.is_not_empty ||
-            $in.module.syntax.private_functions.is_empty
+        (
+            - $in.analysis.state.diagnostic.message.is_not_empty
+            - or $in.module.syntax.private_functions.is_empty
+        )
     }
     >
         <Return value={$in.analysis} />
     </If>
 
     <Call
-        fn="privates/resolve"
-        in={{
-            module: $in.module,
-            state: $in.analysis.state
-        }}
+        fn="privates.resolve"
+        in={{ module: $in.module, state: $in.analysis.state }}
     />
 
     <If on={$ctx.resolve.state.diagnostic.message.is_not_empty}>
         <Return
-            value={{
-                ...$in.analysis,
-                state: $ctx.resolve.state
-            }}
+            value={{ ...$in.analysis, state: $ctx.resolve.state }}
         />
     </If>
 
     <Call
-        fn="privates/graph"
+        fn="privates.graph"
         in={{
             signatures: $ctx.resolve.signatures,
             syntax: $in.module.syntax,
@@ -50,16 +43,13 @@
         <Return
             value={{
                 ...$in.analysis,
-                state: {
-                    ...$ctx.resolve.state,
-                    diagnostic: $ctx.graph.diagnostic
-                }
+                state: { ...$ctx.resolve.state, diagnostic: $ctx.graph.diagnostic }
             }}
         />
     </If>
 
     <Call
-        fn="privates/loop_init"
+        fn="privates.loopInit"
         in={{
             module: $in.module,
             state: $ctx.resolve.state,
@@ -75,23 +65,18 @@
     <Loop on={$in.running}>
         <Call
             module="privates/step"
-            in={{
-                state: $ctx.loop_init,
-                running: true
-            }}
+            in={{ state: $ctx.loopInit, running: true }}
         />
     </Loop>
 
     <Return
         value={{
             ...$in.analysis,
-            state: {
-                ...$ctx.step.state.state,
-                local: $in.analysis.state.local
-            },
+            state: { ...$ctx.step.state.state, local: $in.analysis.state.local },
             privates: $ctx.step.state.privates,
             private_bindings: $ctx.step.state.bindings,
             private_tuples: $ctx.step.state.tuples,
+            private_mut_masks: $ctx.step.state.mut_masks,
             private_spans: $ctx.step.state.spans,
             private_generators: $ctx.step.state.generators,
             c_exports: $ctx.step.state.c_exports

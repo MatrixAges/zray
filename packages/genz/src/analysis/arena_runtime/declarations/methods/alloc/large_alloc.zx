@@ -1,0 +1,244 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    expressionStatement,
+    field,
+    identifier,
+    optionalUnwrap,
+    result,
+    variable
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { addFn, methodCall, stdPath } from "@runtime_ast/mut"
+
+import { largeRange, nodeFromPayload } from "../large_node"
+import takeSlab from "./take_slab"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function allocLarge(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+
+    const len_id = identifier(s.context, "len")
+    const align_id = identifier(s.context, "alignment")
+    const ret_addr_id = identifier(s.context, "ret_addr")
+
+    const align_64 = methodCall(
+        s.context,
+        sym.align_type,
+        "fromByteUnits",
+        [sym.chunk_align]
+    )
+
+    const eff_align_expr = methodCall(
+        s.context,
+        align_id,
+        "max",
+        [align_64]
+    )
+
+    const eff_align_id = identifier(s.context, "eff_align")
+    const hdr_off_id = identifier(s.context, "hdr_off")
+    const max_usize_id = identifier(s.context, "max_usize")
+    const total_id = identifier(s.context, "large_total")
+    const alloc_total_id = identifier(s.context, "alloc_total")
+    const maybe_raw_id = identifier(s.context, "maybe_raw")
+    const raw_id = identifier(s.context, "raw")
+    const payload_id = identifier(s.context, "payload")
+    const node_id = identifier(s.context, "node")
+
+    const hdr_off_expr = methodCall(
+        s.context,
+        eff_align_id,
+        "toByteUnits",
+        []
+    )
+
+    const std_math = stdPath(s.context, ["math"])
+
+    const max_usize_expr = methodCall(
+        s.context,
+        std_math,
+        "maxInt",
+        [sym.usize_prim]
+    )
+
+    const max_rem = binary(
+        s.context,
+        O.Subtract,
+        max_usize_id,
+        hdr_off_id
+    )
+
+    const overflow_cond = binary(
+        s.context,
+        O.Greater,
+        len_id,
+        max_rem
+    )
+
+    const total_expr = binary(
+        s.context,
+        O.Add,
+        len_id,
+        hdr_off_id
+    )
+
+    const self_child = field(s.context, sym.self_id, "child")
+
+    const raw_alloc = methodCall(
+        s.context,
+        self_child,
+        "rawAlloc",
+        [alloc_total_id, eff_align_id, ret_addr_id]
+    )
+
+    const maybe_eq_null = binary(
+        s.context,
+        O.Equal,
+        maybe_raw_id,
+        sym.null_val
+    )
+
+    const unwrap_raw = optionalUnwrap(s.context, maybe_raw_id)
+
+    const payload_expr = binary(
+        s.context,
+        O.Add,
+        raw_id,
+        hdr_off_id
+    )
+
+    const node_expr = nodeFromPayload(s.context, sym, payload_id)
+
+    const prepend_call = methodCall(
+        s.context,
+        sym.self_id,
+        "prependNode",
+        [
+            node_id,
+            raw_id,
+            alloc_total_id,
+            eff_align_id
+        ]
+    )
+
+    const in_range = largeRange(
+        s.context,
+        sym,
+        { total: total_id, align_bytes: hdr_off_id }
+    )
+
+    const self_cache = field(s.context, sym.self_id, "cache_large")
+
+    const cache_on = binary(
+        s.context,
+        O.LogicalAnd,
+        env.debug.cache,
+        self_cache
+    )
+
+    const cacheable = binary(
+        s.context,
+        O.LogicalAnd,
+        cache_on,
+        in_range
+    )
+
+    const cache = takeSlab(s, env, {
+        total_id,
+        alloc_total_id,
+        eff_align_id,
+        hdr_off_id
+    })
+
+    const oom_start = stmtPos(s)
+
+    result(s.context, sym.null_val)
+
+    const oom_count = stmtPos(s) - oom_start
+    const fn_start = stmtPos(s)
+
+    binding(s.context, { name: "flags", type_expr: sym.u8_prim, value: env.debug.flags })
+    binding(s.context, { name: "eff_align", value: eff_align_expr })
+
+    binding(
+        s.context,
+        { name: "hdr_off", type_expr: sym.usize_prim, value: hdr_off_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "max_usize", type_expr: sym.usize_prim, value: max_usize_expr }
+    )
+
+    branch(s.context, {
+        condition: overflow_cond,
+        yes_start: oom_start,
+        yes_count: oom_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(
+        s.context,
+        { name: "large_total", type_expr: sym.usize_prim, value: total_expr }
+    )
+
+    variable(
+        s.context,
+        { name: "alloc_total", type_expr: sym.usize_prim, value: total_id }
+    )
+
+    branch(s.context, {
+        condition: cacheable,
+        yes_start: cache.start,
+        yes_count: cache.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(
+        s.context,
+        { name: "maybe_raw", type_expr: sym.opt_u8_many_ptr, value: raw_alloc }
+    )
+
+    branch(s.context, {
+        condition: maybe_eq_null,
+        yes_start: oom_start,
+        yes_count: oom_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "raw", type_expr: sym.u8_many_ptr, value: unwrap_raw })
+
+    binding(
+        s.context,
+        { name: "payload", type_expr: sym.u8_many_ptr, value: payload_expr }
+    )
+
+    binding(s.context, { name: "node", type_expr: sym.large_node_ptr, value: node_expr })
+
+    expressionStatement(s.context, prepend_call)
+    result(s.context, payload_id)
+
+    const body_count = stmtPos(s) - fn_start
+
+    addFn(s, {
+        name: "allocLarge",
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "len", value: sym.usize_prim },
+            { name: "alignment", value: sym.align_type },
+            { name: "ret_addr", value: sym.usize_prim }
+        ],
+        return_type: sym.opt_u8_many_ptr,
+        body_start: fn_start,
+        body_count: body_count,
+        exported: false
+    })
+}

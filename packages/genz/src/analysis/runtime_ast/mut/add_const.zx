@@ -1,0 +1,18 @@
+import { constant as makeConstant } from "@ast/declarations/table"
+
+import type { ConstSpec, State } from "./model"
+
+export default function addConst(mut s: State, spec: ConstSpec): void {
+    const res = makeConstant({
+        state: s.declarations,
+        value: {
+            name: spec.name.bytes,
+            type_expr: spec.type_expr,
+            value: spec.value,
+            exported: spec.exported
+        }
+    })
+
+    s.declarations = res.state
+    s.valid = s.valid && res.valid
+}

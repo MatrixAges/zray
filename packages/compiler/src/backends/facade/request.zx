@@ -65,18 +65,17 @@ import type {
 import type {
     Input as GenerationKeyFunctionInput,
     Input as GenerationFingerprintInput
-} from "../zig/fingerprint/unit/request/model"
+} from "../zig/fingerprint/unit/request"
 import type { Assembly as FunctionFilesRegisterInput } from "../zig/function_files/model"
 import type { Input as FunctionUnitPlanInput } from "../zig/function_units/model"
 import type {
-    FileNamesInput as LibraryFunctionFileNamesInput,
-    ModelInput as LibraryPublicationInput
-} from "../zig/library_publication"
+    Input as LibraryPublicationInput
+} from "../zig/library_publication/model"
 import type { Names as NativeCatalogWriteInput } from "../zig/native_catalog/model"
 import type { Input as PublicationNameInput } from "../zig/publication/model"
 import type {
     PrepareInput as RegularCallsPrepareInput,
-    ScanInput as RegularCallsScanInput
+    EdgeInput as RegularCallsEdgeInput
 } from "../zig/regular_calls/model"
 import type {
     AssembleInput as LibrarySignatureAssembleInput,
@@ -96,10 +95,7 @@ import type { Input as FunctionUnitMetaInput } from "./unit_meta/model"
 export type FlatRequest = {
     op: Operation,
     verification_requirements?: VerificationRequirementsInput,
-    library_envelope_open?: {
-        source: string,
-        ir_version: u32
-    },
+    library_envelope_open?: { source: string, ir_version: u32 },
     library_envelope_seal?: string,
     library_envelope_header?: LibraryEnvelopeHeaderInput,
     library_envelope_versions?: LibraryEnvelopeVersionsInput,
@@ -130,10 +126,9 @@ export type FlatRequest = {
     generation_key_function?: GenerationKeyFunctionInput,
     native_catalog_write?: NativeCatalogWriteInput,
     library_entry_view?: LibraryEntryViewInput,
-    library_function_file_names?: LibraryFunctionFileNamesInput,
     library_publication?: LibraryPublicationInput,
     regular_calls_prepare?: RegularCallsPrepareInput,
-    regular_calls_scan?: RegularCallsScanInput,
+    regular_calls_scan?: RegularCallsEdgeInput,
     library_signature_select?: LibrarySignatureSelectInput,
     library_signature_assemble?: LibrarySignatureAssembleInput,
     function_unit_plan?: FunctionUnitPlanInput,

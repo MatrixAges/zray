@@ -20,15 +20,13 @@
         module="../graph/expect"
         in={{
             state: $in.state,
-            values: [
-                $in.value
-            ],
+            values: [$in.value],
             targets: [],
             repeated: $in.expected,
             declared: false,
             site: {
                 source: Site.SpanSource.Assignment,
-                row: 0
+                row: $in.state.pending.assignments.left.length
             }
         }}
     />
@@ -70,10 +68,7 @@
             state: $ctx.expect.state,
             spans: $ctx.sync_spans,
             nonnull: $in.nonnull,
-            outcome: {
-                input_used: false,
-                value: $in.expected
-            }
+            outcome: { input_used: false, value: $in.expected }
         }}
     />
 </Module>

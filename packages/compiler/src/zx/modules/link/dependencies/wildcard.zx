@@ -12,21 +12,14 @@ export type Output = Status
 export default function (in: Input): Output {
     const members = in.provider.members
 
-    return loop({
-        row: 0,
-        status: Status.Ready
-    }, {
+    return loop({ row: 0, status: Status.Ready }, {
         while: state => state.status == Status.Ready && state.row < members.count,
         next: state => {
             const name =
                 (memory.readTextColumn(members.names, state.row, false).or_empty)
 
             if (name.is_not_empty) {
-                state.status = member({
-                    request: in,
-                    local: name,
-                    row: state.row
-                })
+                state.status = member({ request: in, local: name, row: state.row })
             }
 
             state.row += 1

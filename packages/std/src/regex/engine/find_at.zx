@@ -19,20 +19,13 @@ export default function findAt(in: Input): Output {
     const r = in.regex
 
     if (r.kind == EngineKind.Literal) {
-        const pos = findNext({
-            pf: r.prefilter,
-            haystack: in.text,
-            start: in.start
-        })
+        const pos = findNext({ pf: r.prefilter, haystack: in.text, start: in.start })
 
         if (pos.is_null) {
             return null
         }
 
-        return {
-            start: pos,
-            end: pos + r.exact_len
-        }
+        return { start: pos, end: pos + r.exact_len }
     }
 
     if (r.kind == EngineKind.DenseDfa && r.dfa.is_not_null) {
@@ -76,10 +69,7 @@ function findAtLimEx(r: CompiledRegex, text: u8[], start: u64): Match? {
         })
 
         if (anch.end.is_not_null) {
-            return {
-                start,
-                end: anch.end
-            }
+            return { start, end: anch.end }
         }
     }
 
@@ -116,11 +106,7 @@ function fallbackThompson(r: CompiledRegex, text: u8[], start: u64): Match? {
     }).first
 }
 
-function findAtLimExStartOnly(
-    r: CompiledRegex,
-    text: u8[],
-    start: u64
-): Match? {
+function findAtLimExStartOnly(r: CompiledRegex, text: u8[], start: u64): Match? {
     const none: Match? = null
 
     return loop({
@@ -131,11 +117,7 @@ function findAtLimExStartOnly(
     }, {
         while: s => s.pos < text.length && !s.done,
         next: s => {
-            const cand = findNext({
-                pf: r.prefilter,
-                haystack: text,
-                start: s.pos
-            })
+            const cand = findNext({ pf: r.prefilter, haystack: text, start: s.pos })
 
             if (cand.is_null) {
                 s.done = true
@@ -166,20 +148,10 @@ function findAtLimExStartOnly(
     })
 }
 
-function findAtLimExInner(
-    r: CompiledRegex,
-    text: u8[],
-    start: u64
-): Match? {
+function findAtLimExInner(r: CompiledRegex, text: u8[], start: u64): Match? {
     const pf = r.prefilter
 
-    if (findNextInner(
-        {
-            pf,
-            haystack: text,
-            start: start + pf.min_prefix
-        }
-    ).is_null) {
+    if (findNextInner({ pf, haystack: text, start: start + pf.min_prefix }).is_null) {
         return null
     }
 

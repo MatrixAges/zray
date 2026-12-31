@@ -1,0 +1,166 @@
+import allocNode from "./alloc_node"
+import allocVal from "./alloc_val"
+import findPos from "./find_pos"
+import { child_stride, key_stride, max_keys, none_node } from "./model"
+import splitChild from "./split_child"
+
+import type { OrderedMap } from "./model"
+
+export default function put<V>(mut tree: OrderedMap<V>, key: i64, value: V): bool {
+    if (tree.root == none_node) {
+        insertIntoEmpty(tree, key, value)
+
+        return false
+    }
+
+    if (tree.node_meta[tree.root].len == max_keys) {
+        const old_root = tree.root
+        const new_root = allocNode(tree, false)
+        const nr_wide: u64 = new_root
+
+        tree.node_children[nr_wide * child_stride] = old_root
+        tree.root = new_root
+
+        splitChild(tree, new_root, 0)
+    }
+
+    const path: u32[] = []
+
+    return loop({
+        cur: tree.root,
+        path,
+        updated: false,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = tree.node_meta[s.cur]
+            const pos = findPos(
+                tree.node_keys,
+                s.cur,
+                meta.len,
+                key
+            )
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+
+            if (pos < meta.len && tree.node_keys[kbase + pos] == key) {
+                const vslot = tree.node_vals[kbase + pos]
+
+                tree.values[vslot] = value
+                s.updated = true
+                s.done = true
+            } else if (meta.is_leaf) {
+                insertInLeaf(tree, {
+                    node: s.cur,
+                    pos,
+                    key,
+                    value
+                })
+                bumpAncestors(tree, s.path)
+
+                tree.size += 1
+                s.done = true
+            } else {
+                const cbase = cur_wide * child_stride
+                const child = tree.node_children[cbase + pos]
+                const next_pos = advanceChild(tree, { node: s.cur, pos, key })
+
+                if (next_pos.is_null) {
+                    const vslot = tree.node_vals[kbase + pos]
+
+                    tree.values[vslot] = value
+                    s.updated = true
+                    s.done = true
+                } else {
+                    s.path = s.path.push(s.cur).value
+
+                    if (next_pos == pos) {
+                        s.cur = child
+                    } else {
+                        s.cur = tree.node_children[cbase + next_pos]
+                    }
+                }
+            }
+        },
+        return: s => s.updated
+    })
+}
+
+function insertIntoEmpty<V>(mut tree: OrderedMap<V>, key: i64, value: V): void {
+    const root = allocNode(tree, true)
+    const vslot = allocVal(tree, value)
+    const root_wide: u64 = root
+    const kbase = root_wide * key_stride
+
+    tree.node_keys[kbase] = key
+    tree.node_vals[kbase] = vslot
+    tree.node_meta[root] = { len: 1, subtree_size: 1, is_leaf: true }
+    tree.root = root
+    tree.size = 1
+}
+
+function insertInLeaf<V>(
+    mut tree: OrderedMap<V>,
+    args: {
+        node: u32,
+        pos: u32,
+        key: i64,
+        value: V
+    }
+): void {
+    const vslot = allocVal(tree, args.value)
+    const node_wide: u64 = args.node
+    const kbase = node_wide * key_stride
+    const len = tree.node_meta[args.node].len
+
+    loop({ i: len }, {
+        while: s => s.i > args.pos,
+        next: s => {
+            tree.node_keys[kbase + s.i] = tree.node_keys[kbase + s.i - 1]
+            tree.node_vals[kbase + s.i] = tree.node_vals[kbase + s.i - 1]
+            s.i -= 1
+        }
+    })
+
+    tree.node_keys[kbase + args.pos] = args.key
+    tree.node_vals[kbase + args.pos] = vslot
+    tree.node_meta[args.node].len = len + 1
+    tree.node_meta[args.node].subtree_size += 1
+}
+
+function bumpAncestors<V>(mut tree: OrderedMap<V>, path: u32[]): void {
+    loop({ i: 0 }, {
+        while: s => s.i < path.length,
+        next: s => {
+            const p = path[s.i]
+
+            tree.node_meta[p].subtree_size += 1
+            s.i += 1
+        }
+    })
+}
+
+function advanceChild<V>(
+    mut tree: OrderedMap<V>,
+    args: { node: u32, pos: u32, key: i64 }
+): u32? {
+    const node_wide: u64 = args.node
+    const cbase = node_wide * child_stride
+    const child = tree.node_children[cbase + args.pos]
+
+    if (tree.node_meta[child].len != max_keys) {
+        return args.pos
+    }
+
+    splitChild(tree, args.node, args.pos)
+
+    const kbase = node_wide * key_stride
+    const promoted = tree.node_keys[kbase + args.pos]
+
+    if (args.key == promoted) {
+        return null
+    }
+
+    return args.key > promoted ? args.pos + 1 : args.pos
+}

@@ -9,10 +9,7 @@
 
     <Call
         fn="../project/ops.resolvePublicationPath"
-        in={[
-            $ctx.listed_root,
-            false
-        ]}
+        in={[$ctx.listed_root, false]}
     />
 
     <Call
@@ -22,9 +19,7 @@
 
     <Call
         module="../workspace/collection/run"
-        in={{
-            path: $in.configuration
-        }}
+        in={{ path: $in.configuration }}
     />
 
     <Call
@@ -40,10 +35,7 @@
 
             <Call
                 fn="../project/ops.projectMemberColumns"
-                in={[
-                    $ctx.members.paths,
-                    $ctx.members.manifests
-                ]}
+                in={[$ctx.members.paths, $ctx.members.manifests]}
             />
 
             <Call
@@ -51,10 +43,7 @@
                 in={{
                     ...$in.omit("cache_environment", "offline"),
                     root: $ctx.resolvePublicationPath,
-                    fetch: {
-                        cache: $ctx.root.path,
-                        offline: $in.offline
-                    },
+                    fetch: { cache: $ctx.root.path, offline: $in.offline },
                     members: $ctx.members.paths.length,
                     member_views: {
                         names: $ctx.projectMemberColumns.declarations.names,
@@ -86,8 +75,6 @@
     </If>
 
     <Return
-        value={{
-            status: Installation.Status.InvalidWorkspace
-        }}
+        value={{ status: Installation.Status.InvalidWorkspace }}
     />
 </Module>

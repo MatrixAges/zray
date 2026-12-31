@@ -1,3 +1,4 @@
+import readIndirectText from "core/column_view/indirect_text"
 import memory from "memory"
 
 import {
@@ -23,11 +24,7 @@ import type {
     Targets
 } from "./model"
 
-export type Cursor = {
-    position: u64,
-    required_functions: u64,
-    ids: u32[]
-}
+export type Cursor = { position: u64, required_functions: u64, ids: u32[] }
 
 export type Input = {
     calls: Targets,
@@ -41,35 +38,21 @@ export type Input = {
     post?: PostInput
 }
 
-export type Output = {
-    cursor: Cursor,
-    effect: Request,
-    post?: PostOutput
-}
+export type Output = { cursor: Cursor, effect: Request, post?: PostOutput }
 
 export default function (in: Input): Output {
     const { calls, published, zx_count, rx_end, reply } = in
 
-    const empty: Cursor = {
-        position: 0,
-        required_functions: 0,
-        ids: []
-    }
+    const empty: Cursor = { position: 0, required_functions: 0, ids: [] }
 
     const cursor = in.cursor ?? empty
 
     const initial: Output = {
         cursor,
-        effect: {
-            kind: EffectKind.Done,
-            position: cursor.position
-        }
+        effect: { kind: EffectKind.Done, position: cursor.position }
     }
 
-    const resumed = resume([
-        reply,
-        in.functions
-    ])
+    const resumed = resume([reply, in.functions])
 
     if (resumed.message.is_not_null) {
         return {
@@ -115,8 +98,10 @@ export default function (in: Input): Output {
         }
     }, {
         while: state =>
-            state.cursor < calls.kinds.length &&
-            state.output.effect.kind == EffectKind.Done,
+            (
+                - state.cursor < calls.kinds.length
+                - and state.output.effect.kind == EffectKind.Done
+            ),
         next: state => {
             const position = state.cursor
             const target = memory.readColumnIndex(calls.rows, position)
@@ -133,17 +118,9 @@ export default function (in: Input): Output {
             const id = selected.id
 
             if (action == Action.LoadLibrary) {
-                state.output.effect = {
-                    kind: EffectKind.ImportLibrary,
-                    position,
-                    target
-                }
+                state.output.effect = { kind: EffectKind.ImportLibrary, position, target }
             } else if (action == Action.CompileSetter) {
-                state.output.effect = {
-                    kind: EffectKind.CompileSetter,
-                    position,
-                    target
-                }
+                state.output.effect = { kind: EffectKind.CompileSetter, position, target }
             } else if (action == Action.CompileDispatch) {
                 state.output.effect = {
                     kind: EffectKind.CompileDispatch,
@@ -151,13 +128,29 @@ export default function (in: Input): Output {
                     target
                 }
             } else if (id.is_not_null) {
-                state.output.cursor.ids = state.output.cursor.ids.push(id).value
+                if (in.functions.mut_masks[id].is_not_zero) {
+                    const ref_name = readIndirectText({
+                        column: calls.references,
+                        index: position
+                    })
+                    const display_name = ref_name.is_empty ? "default" : ref_name
 
-                const id_u64: u64 = id
-                const required = id_u64 + 1
+                    state.output.effect = {
+                        kind: EffectKind.Reject,
+                        position,
+                        name: false,
+                        message:
+                            `RX stage cannot call function '${display_name}' with 'mut' parameters; keep RX module boundaries pure value-in/value-out`
+                    }
+                } else {
+                    state.output.cursor.ids = state.output.cursor.ids.push(id).value
 
-                if (required > state.output.cursor.required_functions) {
-                    state.output.cursor.required_functions = required
+                    const id_u64: u64 = id
+                    const required = id_u64 + 1
+
+                    if (required > state.output.cursor.required_functions) {
+                        state.output.cursor.required_functions = required
+                    }
                 }
             } else {
                 const message = match action {
@@ -181,14 +174,11 @@ export default function (in: Input): Output {
         return: state => state.output
     })
 
-    const final = {
-        ...bound,
-        cursor.position: bound.effect.position
-    }
+    const final = { ...bound, cursor.position: bound.effect.position }
 
     if (
-        bound.effect.kind == EffectKind.Done &&
-            final.cursor.required_functions > in.function_count
+        - bound.effect.kind == EffectKind.Done
+        - and final.cursor.required_functions > in.function_count
     ) {
         return {
             ...final,

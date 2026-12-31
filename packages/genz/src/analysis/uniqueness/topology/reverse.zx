@@ -6,22 +6,13 @@ export default function (in: Input): Output {
     const empty: u64[] = []
     const callers: u64[][] = in.map(row => empty).value
 
-    const result = loop({
-        callers,
-        index: 0
-    }, {
+    const result = loop({ callers, index: 0 }, {
         while: state => state.index < in.length,
         next: state => {
             const row = in[state.index]
-            const changed_initial = {
-                callers: state.callers,
-                child: 0
-            }
+            const changed_initial = { callers: state.callers, child: 0 }
 
-            const changed_scope = {
-                row,
-                index: state.index
-            }
+            const changed_scope = { row, index: state.index }
 
             const changed = loop(changed_initial, {
                 while: current => current.child < changed_scope.row.length,

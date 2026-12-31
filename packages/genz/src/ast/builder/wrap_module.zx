@@ -1,0 +1,42 @@
+import { DeclarationsKind, ExpressionsKind } from "@/printer/model"
+
+import moduleName from "./module_name"
+
+import type { Ast } from "@/printer/model"
+import type { Span } from "./model"
+import type { AstBundle as Output } from "./state"
+
+export type Input = { ast: Ast, span: Span, module_name: string }
+
+export default function (in: Input): Output {
+    const { expressions, declarations } = in.ast
+
+    const [tags, id] = expressions.tags.append(ExpressionsKind.NamespaceType)
+    const [starts, offset] = expressions.namespace_type_start.append(in.span.start)
+
+    const [decl_tags, root] = declarations.tags.append(DeclarationsKind.Constant)
+
+    const [names, index] =
+        declarations.constant_name.append(moduleName(in.module_name.bytes))
+
+    return {
+        ast: {
+            ...in.ast,
+            expressions.tags: tags,
+            expressions.offsets: expressions.offsets.push(offset).value,
+            expressions.namespace_type_start: starts,
+            expressions.namespace_type_len:
+                expressions.namespace_type_len.push(in.span.len).value,
+            declarations.tags: decl_tags,
+            declarations.offsets: declarations.offsets.push(index).value,
+            declarations.constant_name: names,
+            declarations.constant_type_expr:
+                declarations.constant_type_expr.push(null).value,
+            declarations.constant_value: declarations.constant_value.push(id).value,
+            declarations.constant_exported:
+                declarations.constant_exported.push(true).value
+        },
+        range_starts: [root],
+        range_lens: [1]
+    }
+}

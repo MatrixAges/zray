@@ -1,4 +1,6 @@
-import { encode } from "../levels"
+import integers from "std:integer"
+
+import { Alias, alias_bits, aliased_bit, encode } from "../levels"
 
 import type { Settled } from "../summary/model"
 import type { ReadColumns } from "./columns"
@@ -11,7 +13,16 @@ export default function (in: Input): Output {
 
     return {
         passed: settled.passed,
-        levels: settled.levels.map(value => encode(value)).value,
+        levels: settled.levels.map((value, idx) => {
+            const base = encode(value)
+            const alias = idx < settled.aliased.length ? settled.aliased[idx] : Alias.None
+
+            return match alias {
+                Alias.Direct => integers.narrowByte(integers.orBits(base, aliased_bit)),
+                Alias.Snapshot => integers.narrowByte(integers.orBits(base, alias_bits)),
+                Alias.None => base
+            }
+        }).value,
         reads: reads ?? {
             kinds: [],
             functions: [],

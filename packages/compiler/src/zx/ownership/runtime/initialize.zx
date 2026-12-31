@@ -1,3 +1,6 @@
+import { Ownership } from "core/symbol_table/model"
+
+import { uniform } from "../facts"
 import { Operation, State } from "../places"
 import place from "./place"
 
@@ -5,10 +8,7 @@ import type { Program } from "../ir"
 import type { Built } from "../layout"
 import type { Memory, Runtime } from "./model"
 
-export type Input = {
-    program: Program,
-    layout: Built
-}
+export type Input = { program: Program, layout: Built }
 
 export type Output = Runtime
 
@@ -26,8 +26,10 @@ export default function (in: Input): Output {
         expressions: in.program.expressions.kinds.length
     }, {
         while: current =>
-            current.states.length < current.places ||
-            current.memo.length < current.expressions,
+            (
+                - current.states.length < current.places
+                - or current.memo.length < current.expressions
+            ),
         next: current => {
             if (current.states.length < current.places) {
                 current.states = current.states.push(State.Copy).value
@@ -56,6 +58,13 @@ export default function (in: Input): Output {
         trail: []
     }
 
+    const param_owned = (
+        - in.program.symbols.ownership.is_not_empty
+        - and in.program.symbols.ownership[0] == Ownership.Owned
+    )
+
+    const param_fact = uniform(param_owned ? State.Owned : State.Borrowed)
+
     const initialized = match {
         allocated.states.is_empty => memory,
         _ => place({
@@ -64,7 +73,7 @@ export default function (in: Input): Output {
             memory,
             id: 0,
             operation: Operation.Assign,
-            fact: 3
+            fact: param_fact
         })
     }
 

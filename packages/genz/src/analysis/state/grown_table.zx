@@ -1,100 +1,145 @@
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
+import { placeStep } from "../uniqueness/order"
+import markIterInitOwners from "./grown_iter"
+
 import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
     expressions: Expressions,
     grown: bool[],
-    include_iterations: bool
+    include_iterations: bool,
+    mut_only?: bool,
+    built?: bool[],
+    type_kinds?: u8[]
 }
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
     const expressions = in.expressions
+    const mut_only = in.mut_only.or_false
     const zero: u32 = 0
 
     return loop({
         grown: in.grown,
         index: 0,
         walking: false,
+        mut_place: false,
         walk_id: zero
     }, {
         while: state => state.walking || state.index < expressions.kinds.length,
         next: state => {
             if (state.walking) {
                 const row: u64 = state.walk_id
-                const node_kind = expressions.kinds[row]
 
-                if (
-                    node_kind == ExpressionKind.Field ||
-                        node_kind == ExpressionKind.TupleField
-                ) {
-                    const owner = expressions.lhs[row]
-                    const owner_type: u64 = expressions.types[owner]
+                if (state.mut_place) {
+                    state.grown[expressions.types[row]] = true
+                }
 
-                    state.grown[owner_type] = true
-                    state.walk_id = owner
-                } else if (node_kind == ExpressionKind.Scope) {
-                    state.walk_id = expressions
-                        .extra[
-                            expressions.lhs[row]
-                        ]
+                const step = placeStep({
+                    expressions,
+                    node: state.walk_id,
+                    include_index_optional: state.mut_place
+                })
+
+                if (step.next.is_not_null) {
+                    if (step.direct) {
+                        state.grown[expressions.types[step.next]] = true
+                    }
+
+                    state.walk_id = step.next
                 } else {
                     state.walking = false
+                    state.mut_place = false
                 }
             } else {
                 const expr_kind = expressions.kinds[state.index]
 
-                if (
-                    in.include_iterations &&
-                        expr_kind == ExpressionKind.Iteration
-                ) {
-                    state.grown[
-                        expressions.types[state.index]
-                    ] = true
-                } else if (
-                    expr_kind == ExpressionKind.ListOperation ||
-                        expr_kind == ExpressionKind.ListUpdate
-                ) {
-                    const op_kind = decodeCollectionKind(
-                        expressions
-                            .extra[
-                                expressions.lhs[state.index]
-                            ]
-                    )
+                const mut_place = match expr_kind {
+                    ExpressionKind.MutRef => true,
+                    ExpressionKind.MutProject => true,
+                    ExpressionKind.MutWrite => true,
+                    _ => false
+                }
 
-                    const slice_op =
-                        expr_kind == ExpressionKind.ListOperation &&
-                        op_kind == CollectionKind.Slice
+                if (mut_place) {
+                    const lhs = expressions.lhs[state.index]
 
-                    const map_set_op =
-                        expr_kind == ExpressionKind.ListOperation &&
-                        match op_kind {
-                            CollectionKind.MapGet => true,
-                            CollectionKind.MapHas => true,
-                            CollectionKind.MapSet => true,
-                            CollectionKind.MapDelete => true,
-                            CollectionKind.SetAdd => true,
-                            CollectionKind.SetHas => true,
-                            CollectionKind.SetDelete => true,
+                    state.walk_id = match expr_kind {
+                        ExpressionKind.MutProject => expressions.extra[lhs],
+                        _ => lhs
+                    }
+
+                    if (expr_kind == ExpressionKind.MutProject) {
+                        state.grown[expressions.types[state.index]] = true
+                    }
+
+                    state.mut_place = true
+                    state.walking = true
+                } else if (!mut_only) {
+                    if (in.include_iterations && expr_kind == ExpressionKind.Iteration) {
+                        state.grown[
+                            expressions.types[state.index]
+                        ] = true
+
+                        if (in.built.is_not_null && in.type_kinds.is_not_null) {
+                            state.grown = markIterInitOwners({
+                                expressions,
+                                iter_idx: state.index,
+                                built: in.built,
+                                type_kinds: in.type_kinds,
+                                grown: state.grown
+                            })
+                        }
+                    } else if (
+                        - expr_kind == ExpressionKind.ListOperation
+                        - or expr_kind == ExpressionKind.ListUpdate
+                    ) {
+                        const op_kind = decodeCollectionKind(
+                            expressions
+                                .extra[
+                                    expressions.lhs[state.index]
+                                ]
+                        )
+
+                        const slice_op = (
+                            - expr_kind == ExpressionKind.ListOperation
+                            - and op_kind == CollectionKind.Slice
+                        )
+
+                        const map_set_op = match expr_kind {
+                            ExpressionKind.ListOperation => match op_kind {
+                                CollectionKind.MapGet => true,
+                                CollectionKind.MapHas => true,
+                                CollectionKind.MapSet => true,
+                                CollectionKind.MapDelete => true,
+                                CollectionKind.SetAdd => true,
+                                CollectionKind.SetHas => true,
+                                CollectionKind.SetDelete => true,
+                                _ => false
+                            },
                             _ => false
                         }
 
-                    const slice_view =
-                        (slice_op && expressions.rhs[state.index] == 2) ||
-                        map_set_op
-
-                    if (!slice_view) {
-                        if (expr_kind == ExpressionKind.ListOperation) {
-                            const lhs_base: u64 = expressions.lhs[state.index]
-
-                            state.walk_id = expressions.extra[lhs_base + 1]
-                        } else {
-                            state.walk_id = expressions.rhs[state.index]
+                        const is_slice_two = match slice_op {
+                            true => expressions.rhs[state.index] == 2,
+                            _ => false
                         }
-                        state.walking = true
+
+                        const slice_view = is_slice_two || map_set_op
+
+                        if (!slice_view) {
+                            if (expr_kind == ExpressionKind.ListOperation) {
+                                const lhs_base: u64 = expressions.lhs[state.index]
+
+                                state.walk_id = expressions.extra[lhs_base + 1]
+                            } else {
+                                state.walk_id = expressions.rhs[state.index]
+                            }
+                            state.walking = true
+                        }
                     }
                 }
 

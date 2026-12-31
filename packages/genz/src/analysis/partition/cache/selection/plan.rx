@@ -5,34 +5,22 @@
 
     <Call
         fn="@/analysis/host/manifest/read"
-        in={{
-            text: $in.text
-        }}
+        in={{ text: $in.text }}
     />
 
     <Call
         fn="select"
-        in={{
-            paths: $ctx.read.paths,
-            hashes: $ctx.read.hashes,
-            count: $in.count
-        }}
+        in={{ paths: $ctx.read.paths, hashes: $ctx.read.hashes, count: $in.count }}
     />
 
     <Call
         fn="order"
-        in={{
-            paths: $ctx.read.paths,
-            selected: $ctx.select.members
-        }}
+        in={{ paths: $ctx.read.paths, selected: $ctx.select.members }}
     />
 
     <Call
         fn="offsets"
-        in={{
-            members: $ctx.order,
-            count: $in.count
-        }}
+        in={{ members: $ctx.order, count: $in.count }}
     />
 
     <Return

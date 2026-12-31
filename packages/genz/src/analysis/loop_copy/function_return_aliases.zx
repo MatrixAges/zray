@@ -2,15 +2,16 @@ import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import localBindings from "./local_bindings"
-import returnCandidates from "./return_candidates"
-import slotOrigin from "./slot_origin"
+import { Alias } from "./model"
+import resultAliases from "./result_aliases"
+import traceReturn from "./trace_return"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Layout } from "../uniqueness/slots"
-import type { Output as SlotOrigin } from "./slot_origin"
 
 export type Input = {
+    rows: Alias[][],
     slot_counts: u32[],
     slot_layout: Layout,
     control: Control,
@@ -19,19 +20,15 @@ export type Input = {
     symbol_count: u64
 }
 
-export type Output = bool[]
+export type Output = Alias[]
 
 export default function (in: Input): Output {
-    const empty_bools: bool[] = []
+    const empty_aliases: Alias[] = []
     const empty_u32s: u32[] = []
 
     const { control, expressions } = in
 
-    const scan = loop({
-        si: 0,
-        max_out: 0,
-        results: empty_u32s
-    }, {
+    const scan = loop({ si: 0, max_out: 0, results: empty_u32s }, {
         while: st => st.si < control.statement_kinds.length,
         next: st => {
             if (control.statement_kinds[st.si] == StatementKind.Result) {
@@ -48,7 +45,7 @@ export default function (in: Input): Output {
                             _ => 0
                         }
 
-                        if (oc >= 2) {
+                        if (oc >= 1) {
                             st.results = st.results.push(rv).value
 
                             if (oc > st.max_out) {
@@ -64,18 +61,10 @@ export default function (in: Input): Output {
         return: st => st
     })
 
-    if (scan.max_out < 2) {
-        return empty_bools
-    }
+    const single = in.rows.is_empty && scan.max_out < 2
 
-    const candidates = returnCandidates({
-        expressions,
-        slot_counts: in.slot_counts,
-        results: scan.results
-    })
-
-    if (candidates.is_empty) {
-        return empty_bools
+    if (scan.max_out.is_zero || single) {
+        return empty_aliases
     }
 
     const bindings = localBindings({
@@ -85,84 +74,57 @@ export default function (in: Input): Output {
         symbol_count: in.symbol_count
     })
 
-    const init_aliased: bool[] = Array.filled(scan.max_out, false)
+    const init_aliased: Alias[] = Array.filled(scan.max_out, Alias.None)
 
-    const checked = loop({
-        ci: 0,
-        found: false,
-        aliased: init_aliased
-    }, {
-        while: lc => lc.ci < candidates.length,
-        next: lc => {
-            const cand = candidates[lc.ci]
-            const cand_i: u64 = cand
-            const ot: u64 = expressions.types[cand_i]
-            const oc: u64 = match {
-                ot < in.slot_counts.length => in.slot_counts[ot],
-                _ => 0
+    const flags = loop({ index: 0, flags: init_aliased }, {
+        while: s => s.index < scan.results.length,
+        next: s => {
+            const expr_id = scan.results[s.index]
+            const count: u64 = in.slot_counts[expressions.types[expr_id]]
+            const source = {
+                expressions,
+                slot_counts: in.slot_counts,
+                slot_layout: in.slot_layout,
+                bindings,
+                expr_id
             }
-            const empty_origins: SlotOrigin[] = []
 
-            const origins = loop({
-                s: 0,
-                items: empty_origins
-            }, {
-                while: o => o.s < oc,
-                next: o => {
-                    o.items = o.items.push(slotOrigin({
-                        expressions,
-                        slot_counts: in.slot_counts,
-                        slot_layout: in.slot_layout,
-                        bindings,
-                        expr_id: cand,
-                        slot: integers.narrow(o.s)
-                    })).value
-                    o.s += 1
-                },
-                return: o => o.items
-            })
+            const row = match {
+                in.rows.is_empty => resultAliases({ ...source, check_budget: false }),
+                _ => empty_aliases
+            }
 
-            const pair_res = loop({
-                i: 0,
-                j: 1,
-                found: lc.found,
-                aliased: lc.aliased
-            }, {
-                while: p => p.i + 1 < origins.length,
-                next: p => {
-                    if (p.j >= origins.length) {
-                        p.i += 1
-                        p.j = p.i + 1
-                    } else {
-                        const o1 = origins[p.i]
-                        const o2 = origins[p.j]
-                        const same_root =
-                            o1.has_root &&
-                            o2.has_root &&
-                            o1.root_sym == o2.root_sym
-                        const same = same_root && o1.root_slot == o2.root_slot
-
-                        if (same) {
-                            p.aliased[p.i] = true
-                            p.aliased[p.j] = true
-                            p.found = true
-                        }
-
-                        p.j += 1
+            s.flags = loop({ slot: 0, flags: s.flags }, {
+                while: r => r.slot < count,
+                next: r => {
+                    const aliased = match {
+                        in.rows.is_empty && r.slot < row.length => row[r.slot],
+                        in.rows.is_empty => Alias.None,
+                        _ => traceReturn({
+                            ...source,
+                            fn_return_aliases: in.rows,
+                            slot_offset: integers.narrow(r.slot)
+                        })
                     }
-                },
-                return: p => p
-            })
 
-            lc.found = pair_res.found
-            lc.aliased = pair_res.aliased
-            lc.ci += 1
+                    if (
+                        - aliased != Alias.None
+                        - and r.flags[r.slot] != Alias.Direct
+                    ) {
+                        r.flags[r.slot] = aliased
+                    }
+
+                    r.slot += 1
+                },
+                return: r => r.flags
+            })
+            s.index += 1
         },
-        return: lc => lc
+        return: s => s.flags
     })
 
     return match {
-        checked.found => checked.aliased,
-        _ => empty_bools
+        flags.some(flag => flag != Alias.None) => flags,
+        _ => empty_aliases
     }
 }

@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
     <Type from="prepare/model" as="Prep" />
-    <Type from="@/rx/analysis/inference/solve/model" as="Solve" />
+    <Type from="@/rx/analysis/inference/solve" as="Solve" />
 
     <Args in={Prep.RawInferRequest} out={M.InferOutcome} />
 
@@ -11,70 +11,59 @@
 
     <Call
         module="collect"
-        in={{
-            collect: $ctx.init_ports,
-            request: $ctx.prepare_request
-        }}
+        in={{ collect: $ctx.init_ports, request: $ctx.prepare_request }}
     />
 
     <Call
         module="defaults"
-        in={{
-            collect: $ctx.collect,
-            request: $ctx.prepare_request
-        }}
+        in={{ collect: $ctx.collect, request: $ctx.prepare_request }}
     />
 
     <If on={$ctx.defaults.reject.is_not_null}>
         <Call
-            fn="collect/finish"
-            in={{
-                collect: $ctx.defaults
-            }}
+            fn="collect.finish"
+            in={{ collect: $ctx.defaults }}
         />
 
         <Return value={$ctx.finish} />
 
         <Else>
-            <Call fn="collect/to_solve" in={$ctx.defaults} />
+            <Call fn="collect.toSolve" in={$ctx.defaults} />
 
             <Call
                 module="@/rx/analysis/inference/solve/run"
-                in={$ctx.to_solve.request}
+                in={$ctx.toSolve.request}
             />
 
             <If on={$ctx.run.outcome.action != Solve.Action.Done}>
                 <Call
-                    fn="collect/finish"
-                    in={{
-                        tail: $ctx.to_solve.tail,
-                        solve: $ctx.run
-                    }}
+                    fn="collect.finish"
+                    in={{ tail: $ctx.toSolve.tail, solve: $ctx.run }}
                 />
 
                 <Return value={$ctx.finish} />
 
                 <Else>
                     <Call
-                        fn="collect/to_signatures"
+                        fn="collect.toSignatures"
                         in={{
-                            base_counts: $ctx.to_solve.tail.base_counts,
-                            ports: $ctx.to_solve.tail.ports,
+                            base_counts: $ctx.toSolve.tail.base_counts,
+                            ports: $ctx.toSolve.tail.ports,
                             solve: $ctx.run
                         }}
                     />
 
                     <Call
                         module="../../signatures/collect_signatures"
-                        in={$ctx.to_signatures.request}
+                        in={$ctx.toSignatures.request}
                     />
 
                     <Call
-                        fn="collect/finish"
+                        fn="collect.finish"
                         in={{
-                            tail_meta: $ctx.to_solve.tail.omit("ports"),
-                            finish_ports: $ctx.to_signatures.finish_ports,
-                            node_sites: $ctx.to_signatures.node_sites,
+                            tail_meta: $ctx.toSolve.tail.omit("ports"),
+                            finish_ports: $ctx.toSignatures.finish_ports,
+                            node_sites: $ctx.toSignatures.node_sites,
                             signatures: $ctx.collect_signatures
                         }}
                     />

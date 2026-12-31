@@ -1,0 +1,349 @@
+import { type_id_string } from "core/const"
+import terminates from "core/control_table/terminates"
+import child from "core/error_effects/expression/child"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
+
+import factIndex from "./fact_index"
+import { IndexAction } from "./fact_index"
+import invalidateSym from "./invalidate_sym"
+import isBoundsAccess from "./is_bounds_access"
+import { FrameKind } from "./model"
+import mutationTarget from "./mutation_target"
+import proveAccess from "./prove_access"
+import proveFacts from "./prove_facts"
+import seedEntryFacts from "./prove_seed"
+import indexWitnesses from "./prove_witness_index"
+import simpleExpr from "./simple_expr"
+import simpleStmt from "./simple_stmt"
+import stepBlock from "./step_block"
+import stepExpr from "./step_expr"
+import { ProveMode } from "./witness_model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/function_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { CallerIndex } from "./caller_index"
+import type { Alias, Frame } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    expressions: Expressions,
+    control: Control,
+    root?: u32,
+    functions?: Table,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    function_index?: u32,
+    internal_functions?: bool[],
+    caller_index?: CallerIndex,
+    mode?: ProveMode,
+    witnesses?: Witness[],
+    types?: Types
+}
+
+export type Output = { proven: bool[], witnesses: Witness[] }
+
+export default function (in: Input): Output {
+    const empty_w: Witness[] = []
+
+    if (in.root.is_null) {
+        return { proven: [], witnesses: empty_w }
+    }
+
+    const has_access = in.expressions.kinds.some(
+        (kind, row) => match kind {
+            ExpressionKind.Index => true,
+            ExpressionKind.ListUpdate => true,
+            ExpressionKind.ListOperation => isSliceRow(in.expressions, row),
+            ExpressionKind.Call => isPairCallRow(in.expressions, row, in.types),
+            _ => false
+        }
+    )
+
+    if (!has_access) {
+        return { proven: [], witnesses: empty_w }
+    }
+
+    const { expressions, control } = in
+
+    const check_mode = in.mode.is_not_null && in.mode == ProveMode.Check
+    const supplied = in.witnesses.or_empty
+
+    const w_index = indexWitnesses({
+        witnesses: supplied,
+        expr_count: expressions.kinds.length,
+        enabled: check_mode
+    })
+
+    const root: u64 = in.root
+    const first: u64 = control.block_first[root]
+    const count: u64 = control.block_count[root]
+
+    const seeded = seedEntryFacts({
+        functions: in.functions,
+        entry_expressions: in.entry_expressions,
+        entry_control: in.entry_control,
+        function_index: in.function_index,
+        internal_functions: in.internal_functions,
+        caller_index: in.caller_index
+    })
+
+    const aliases: Alias[] = []
+    const delta: Frame[] = []
+
+    const zero: Frame = {
+        kind: FrameKind.Expr,
+        a: 0,
+        b: 0,
+        c: 0,
+        flag: false,
+        remap_from: 0,
+        remap_to: 0
+    }
+
+    return loop({
+        returns: terminates(control),
+        proven: Array.filled(expressions.kinds.length, false),
+        witnesses: empty_w,
+        facts: seeded.facts,
+        fact_index: seeded.index,
+        aliases,
+        frames: [{
+            ...zero,
+            kind: FrameKind.BlockStmt,
+            a: first,
+            b: first + count
+        }],
+        delta,
+        delta_pos: 0,
+        mutation_epoch: 0
+    }, {
+        while: s => s.delta_pos < s.delta.length || s.frames.is_not_empty,
+        next: s => {
+            if (s.delta_pos < s.delta.length) {
+                s.frames = s.frames.push(s.delta[s.delta_pos]).value
+                s.delta_pos += 1
+            } else {
+                const top = s.frames[s.frames.length - 1]
+
+                s.frames = s.frames.pop().value
+
+                if (top.kind == FrameKind.BlockStmt && top.a < top.b) {
+                    if (top.a + 1 < top.b) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.BlockStmt,
+                            a: top.a + 1,
+                            b: top.b
+                        }).value
+                    }
+
+                    const info = simpleStmt({ control, expressions, row: top.a })
+
+                    if (info.complex) {
+                        s.delta = stepBlock({
+                            control,
+                            returns: s.returns,
+                            fact_len: s.facts.length,
+                            alias_len: s.aliases.length,
+                            row: top.a
+                        })
+                        s.delta_pos = 0
+                    }
+
+                    if (info.has_alias) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.RecordAlias,
+                            a: info.alias_sym,
+                            b: info.expr_id
+                        }).value
+                    }
+
+                    if (info.has_destr) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.Destructure,
+                            a: info.destr_pl
+                        }).value
+                    }
+
+                    if (info.has_expr) {
+                        s.frames = s.frames.push({ ...zero, a: info.expr_id }).value
+                    }
+                } else if (top.kind == FrameKind.Expr) {
+                    const ex = simpleExpr({ expressions, id: top.a })
+                    const kind = expressions.kinds[top.a]
+                    const access = match {
+                        ex.is_index => true,
+                        kind == ExpressionKind.ListUpdate => true,
+                        kind == ExpressionKind.ListOperation =>
+                            isSliceRow(expressions, top.a),
+                        kind == ExpressionKind.Call =>
+                            isPairCallRow(expressions, top.a, in.types),
+                        _ => false
+                    }
+
+                    if (access) {
+                        const res = proveAccess({
+                            expressions,
+                            aliases: s.aliases,
+                            facts: s.facts,
+                            index: s.fact_index,
+                            check_mode,
+                            supplied,
+                            lookup: w_index,
+                            expr_id: top.a,
+                            types: in.types
+                        })
+
+                        if (res.proven) {
+                            s.proven[top.a] = true
+                        }
+
+                        if (res.witness.is_not_null) {
+                            s.witnesses = s.witnesses.push(res.witness).value
+                        }
+                    }
+
+                    if (
+                        - kind == ExpressionKind.MutWrite
+                        - or kind == ExpressionKind.MutRef
+                    ) {
+                        const target = mutationTarget({
+                            expressions,
+                            id: expressions.lhs[top.a]
+                        })
+
+                        if (target.is_not_null) {
+                            s.frames = s.frames.push({
+                                ...zero,
+                                kind: FrameKind.InvalidateSym,
+                                a: target.symbol
+                            }).value
+                        }
+                    }
+
+                    if (ex.is_index) {
+                        s.frames = s.frames
+                            .push({
+                                ...zero,
+                                kind: FrameKind.RecordAccessFact,
+                                a: top.a,
+                                c: s.mutation_epoch
+                            }).value
+                            .push({ ...zero, a: ex.first }).value
+                            .push({ ...zero, a: ex.second }).value
+                    } else if (ex.special) {
+                        const branched = stepExpr({
+                            expressions,
+                            fact_len: s.facts.length,
+                            alias_len: s.aliases.length,
+                            mutation_epoch: s.mutation_epoch,
+                            id: top.a
+                        })
+
+                        if (branched.is_not_null) {
+                            s.delta = branched
+                            s.delta_pos = 0
+                        }
+                    } else if (ex.has_child) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.ChildStep,
+                            a: top.a,
+                            b: 1
+                        }).value
+                        s.frames = s.frames.push({ ...zero, a: ex.first }).value
+                    }
+                } else if (top.kind == FrameKind.ChildStep) {
+                    const next_child = child({
+                        table: expressions,
+                        id: top.a,
+                        index: top.b
+                    })
+
+                    if (next_child.is_not_null) {
+                        const cid: u64 = next_child
+
+                        s.frames = s.frames.push({ ...top, b: top.b + 1 }).value
+                        s.frames = s.frames.push({ ...zero, a: cid }).value
+                    }
+                } else if (top.kind == FrameKind.InvalidateSym) {
+                    const inv = invalidateSym({
+                        facts: s.facts,
+                        aliases: s.aliases,
+                        symbol: top.a
+                    })
+
+                    s.facts = inv.facts
+                    s.aliases = inv.aliases
+                    s.mutation_epoch += 1
+                } else if (top.kind == FrameKind.RestoreCheckpoint) {
+                    if (s.facts.length > top.a) {
+                        const restored = factIndex({
+                            facts: s.facts,
+                            index: s.fact_index,
+                            action: IndexAction.PopTo(top.a)
+                        })
+
+                        s.facts = restored.facts
+                        s.fact_index = restored.index
+                    }
+
+                    if (s.aliases.length > top.b) {
+                        s.aliases = loop({ list: s.aliases }, {
+                            while: a => a.list.length > top.b,
+                            next: a => {
+                                a.list = a.list.pop().value
+                            },
+                            return: a => a.list
+                        })
+                    }
+                } else if (top.kind != FrameKind.BlockStmt) {
+                    const updated = proveFacts({
+                        expressions,
+                        control,
+                        aliases: s.aliases,
+                        facts: s.facts,
+                        index: s.fact_index,
+                        frame: top,
+                        functions: in.functions,
+                        types: in.types,
+                        mutation_epoch: s.mutation_epoch
+                    })
+
+                    s.aliases = updated.aliases
+                    s.facts = updated.facts
+                    s.fact_index = updated.index
+                }
+            }
+        },
+        return: s => ({ proven: s.proven, witnesses: s.witnesses })
+    })
+}
+
+function isSliceRow(expressions: Expressions, row: u64): bool {
+    if (expressions.rhs[row] != 2 || expressions.types[row] == type_id_string) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[row]
+
+    return decodeCollectionKind(expressions.extra[first]) == CollectionKind.Slice
+}
+
+function isPairCallRow(expressions: Expressions, row: u64, types: Types?): bool {
+    if (types.is_not_null) {
+        const tid: u64 = expressions.types[row]
+
+        if (tid >= types.kinds.length || types.kinds[tid] != kind_vector) {
+            return false
+        }
+    }
+
+    return isBoundsAccess({ expressions, row, types }).pair_call
+}

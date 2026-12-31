@@ -5,10 +5,7 @@ import { memory_order_label, memory_order_members } from "./const"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    table: Table,
-    index: u64
-}
+export type Input = { table: Table, index: u64 }
 
 export type Output = bool
 
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
 
     const first: u64 = table.first[index]
 
-    return loop({
-        pos: 0,
-        ok: true
-    }, {
+    return loop({ pos: 0, ok: true }, {
         while: cur => cur.ok && cur.pos < 6,
         next: cur => {
             cur.ok = table.names[first + cur.pos] == memory_order_members[cur.pos]

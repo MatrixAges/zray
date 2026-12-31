@@ -7,44 +7,22 @@ import equal from "./equal"
 import resolveAgainst from "./resolve_against"
 import sameVolume from "./same_volume"
 
-export type Input = [string, string]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [base, target] = in
-
-    const from = resolveAgainst([
-        base,
-        base
-    ])
-
-    const to = resolveAgainst([
-        base,
-        target
-    ])
-
-    const from_root = root([
-        from,
-        true
-    ])
-
-    const to_root = root([
-        to,
-        true
-    ])
+export default function relativeWindows(base: string, target: string): string {
+    const from = resolveAgainst(base, base)
+    const to = resolveAgainst(base, target)
+    const from_root = root(from, true)
+    const to_root = root(to, true)
 
     if (from_root.kind != to_root.kind) {
         return to
     }
 
-    const device_root =
-        to_root.kind == Kind.Device && (to.length == 3 || from.length == 3)
+    const device_root = match to_root.kind {
+        Kind.Device => to.length == 3 || from.length == 3,
+        _ => false
+    }
 
-    if (device_root || !sameVolume([
-        from_root,
-        to_root
-    ])) {
+    if (device_root || !sameVolume(from_root, to_root)) {
         return to
     }
 
@@ -52,10 +30,7 @@ export default function (in: Input): Output {
         from == "." => [from],
         _ => append([
             [],
-            {
-                path: from,
-                root: from_root
-            },
+            { path: from, root: from_root },
             true,
             false
         ])
@@ -65,35 +40,29 @@ export default function (in: Input): Output {
         to == "." => [to],
         _ => append([
             [],
-            {
-                path: to,
-                root: to_root
-            },
+            { path: to, root: to_root },
             true,
             false
         ])
     }
 
-    const common = loop(0, {
-        while: index => {
-            const shared = index < left.length && index < right.length
+    const limit = left.length < right.length ? left.length : right.length
 
-            return shared && equal([
-                left[index],
-                right[index]
-            ])
+    const common = loop({ index: 0, done: false }, {
+        while: s => !s.done && s.index < limit,
+        next: s => {
+            if (equal(left[s.index], right[s.index])) {
+                s.index += 1
+            } else {
+                s.done = true
+            }
         },
-        next: index => {
-            index += 1
-        }
+        return: s => s.index
     })
 
     const empty: string[] = []
 
-    const parents = loop({
-        items: empty,
-        index: common
-    }, {
+    const parents = loop({ items: empty, index: common }, {
         while: state => state.index < left.length,
         next: state => {
             state.items = state.items.push("..").value

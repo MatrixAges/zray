@@ -1,5 +1,5 @@
 <Module>
-    <Type from="bind/model" as="Bind" />
+    <Type from="bind" as="Bind" />
 
     <Args in={Bind.BindRequest} out={Bind.BindOutcome} />
 
@@ -25,20 +25,14 @@
                 assignment_buckets: $in.state.buf.assignment_buckets,
                 base_index: $in.state.meta.env.base_index
             },
-            active: {
-                names: $in.active_names,
-                values: $in.active_values
-            },
-            incoming: {
-                names: $in.in_names,
-                values: $in.in_values
-            },
+            active: { names: $in.active_names, values: $in.active_values },
+            incoming: { names: $in.in_names, values: $in.in_values },
             parallel: $in.parallel
         }}
     />
 
     <Call
-        fn="bind/finish_loop"
+        fn="bind.finishLoop"
         in={{
             req: $in,
             deferred: $ctx.register.deferred,
@@ -47,5 +41,5 @@
         }}
     />
 
-    <Return value={$ctx.finish_loop} />
+    <Return value={$ctx.finishLoop} />
 </Module>

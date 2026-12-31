@@ -1,0 +1,245 @@
+import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import { buffer_slot } from "../../flow/body"
+import { Definition } from "../../order"
+import { aggregate, projection, usage } from "../levels"
+
+import type { Body } from "../levels"
+
+export type Input = {
+    body: Body,
+    target: u32,
+    slot: u32,
+    entry: bool
+}
+
+export type Output = {
+    owner: u32,
+    slot: u32,
+    linear: bool,
+    updated: bool
+}?
+
+export default function (in: Input): Output {
+    const { body, target, slot, entry } = in
+
+    const table = body.expressions
+    const defs = body.facts.definitions
+    const owner: u32? = null
+    const repeated = body.facts.nodes.repeated[target]
+    const pending: { node: u32, slot: u32, depth: u32 }[] = []
+    const max_conditional_depth: u32 = 4
+    const zero_u32: u32 = 0
+
+    return loop({
+        node: target,
+        slot,
+        depth: zero_u32,
+        linear: true,
+        updated: false,
+        owner,
+        owner_slot: zero_u32,
+        pending,
+        failed: false,
+        active: true,
+        steps: 0
+    }, {
+        while: s => s.active && s.steps < table.kinds.length,
+        next: s => {
+            const tag = table.kinds[s.node]
+            const lhs = table.lhs[s.node]
+
+            if (tag == ExpressionKind.Field || tag == ExpressionKind.TupleField) {
+                const part = projection({
+                    body,
+                    target: lhs,
+                    slot: s.slot,
+                    index: table.rhs[s.node]
+                })
+
+                if (part.is_null) {
+                    s.failed = true
+                    s.active = false
+                } else {
+                    s.node = part.node
+                    s.slot = part.slot
+                }
+            } else if (tag == ExpressionKind.Object || tag == ExpressionKind.Tuple) {
+                const part = aggregate({ body, node: s.node, slot: s.slot })
+
+                if (part.is_null) {
+                    s.failed = true
+                    s.active = false
+                } else {
+                    const same_region = (
+                        - entry
+                        - or body.facts.nodes.repeated[s.node] == repeated
+                    )
+
+                    s.linear = match {
+                        !(s.linear && same_region) => false,
+                        _ => usage({
+                            body,
+                            root: integers.narrow(body.symbols + s.node),
+                            slot: s.slot,
+                            observe: false
+                        })
+                    }
+
+                    s.node = part.node
+                    s.slot = part.slot
+                }
+            } else if (tag == ExpressionKind.Scope) {
+                s.linear = match {
+                    !s.linear => false,
+                    _ => usage({
+                        body,
+                        root: integers.narrow(body.symbols + s.node),
+                        slot: s.slot,
+                        observe: false
+                    })
+                }
+
+                s.node = table.extra[lhs]
+            } else if (tag == ExpressionKind.Conditional) {
+                if (s.depth >= max_conditional_depth) {
+                    s.failed = true
+                    s.active = false
+                } else {
+                    s.linear = match {
+                        !s.linear => false,
+                        _ => usage({
+                            body,
+                            root: integers.narrow(body.symbols + s.node),
+                            slot: s.slot,
+                            observe: false
+                        })
+                    }
+
+                    const next_depth = s.depth + 1
+
+                    s.pending = s.pending.push({
+                        node: table.extra[lhs + 1],
+                        slot: s.slot,
+                        depth: next_depth
+                    }).value
+                    s.node = table.extra[lhs]
+                    s.depth = next_depth
+                }
+            } else if (
+                - tag == ExpressionKind.ListOperation
+                - or tag == ExpressionKind.ListUpdate
+            ) {
+                const update = tag == ExpressionKind.ListUpdate
+                const preserves = update || preservesBuffer(table.extra[lhs])
+
+                if (s.slot != buffer_slot || !preserves) {
+                    s.failed = true
+                    s.active = false
+                } else {
+                    s.linear = match {
+                        !s.linear => false,
+                        _ => usage({
+                            body,
+                            root: integers.narrow(body.symbols + s.node),
+                            slot: buffer_slot,
+                            observe: false
+                        })
+                    }
+
+                    s.updated = true
+                    s.node = update ? table.rhs[s.node] : table.extra[lhs + 1]
+                }
+            } else if (tag == ExpressionKind.OptionalValue) {
+                s.node = lhs
+            } else if (tag == ExpressionKind.Reference) {
+                const definition = defs.kind[lhs]
+
+                s.linear = match {
+                    !s.linear => false,
+                    _ => usage({
+                        body,
+                        root: lhs,
+                        slot: s.slot,
+                        observe: false
+                    })
+                }
+
+                if (definition == Definition.Value) {
+                    s.node = defs.value[lhs]
+                } else {
+                    const loop_id = defs.value[lhs]
+                    const is_carried = (
+                        - definition == Definition.Carried
+                        - and table.kinds[loop_id] == ExpressionKind.Iteration
+                    )
+
+                    if (!is_carried) {
+                        s.failed = true
+                        s.active = false
+                    } else if (s.owner.is_null) {
+                        s.owner = loop_id
+                        s.owner_slot = s.slot
+                    } else if (s.owner != loop_id || s.owner_slot != s.slot) {
+                        s.failed = true
+                        s.active = false
+                    }
+
+                    if (s.active) {
+                        s.linear = s.linear && defs.repeated[lhs] == repeated
+
+                        if (s.pending.is_empty) {
+                            s.active = false
+                        } else {
+                            const [rest, next_branch] = s.pending.pop()
+                            s.pending = rest
+
+                            if (next_branch.is_null) {
+                                s.active = false
+                            } else {
+                                s.node = next_branch.node
+                                s.slot = next_branch.slot
+                                s.depth = next_branch.depth
+                                s.steps = 0
+                            }
+                        }
+                    }
+                }
+            } else {
+                s.failed = true
+                s.active = false
+            }
+
+            s.steps += 1
+        },
+        return: s => {
+            const valid = !s.failed && !s.active && s.pending.is_empty
+
+            return match {
+                valid && s.owner.is_not_null => {
+                    owner: s.owner,
+                    slot: s.owner_slot,
+                    linear: s.linear,
+                    updated: s.updated
+                },
+                _ => null
+            }
+        }
+    })
+}
+
+function preservesBuffer(encoded: u32): bool {
+    return match decodeCollectionKind(encoded) {
+        CollectionKind.Pop => true,
+        CollectionKind.Push => true,
+        CollectionKind.Concat => true,
+        CollectionKind.Append => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        CollectionKind.Reverse => true,
+        CollectionKind.Sort => true,
+        _ => false
+    }
+}

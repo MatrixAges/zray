@@ -1,0 +1,123 @@
+import integers from "std:integer"
+
+import buildDebugFlags from "@/analysis/rt_debug_flags"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binding,
+    branch,
+    expressionStatement,
+    result,
+    variable as local
+} from "@/ast/emit"
+import { addFn } from "@runtime_ast/mut"
+
+import type { FlagCheck } from "@/analysis/rt_debug_flags"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Context } from "@/ast/emit"
+import type { Env } from "../../model"
+
+export default function flags(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const exits = stmtPos(s)
+
+    const prepared = buildDebugFlags(
+        s.context,
+        s.declarations,
+        {
+            declaration_base: env.arena_decls_start,
+            cache_name: "rt_debug_cache",
+            include_guard: true
+        }
+    )
+
+    s.valid = s.valid && prepared.valid
+
+    result(s.context, sym.zero)
+    result(s.context, prepared.decoded)
+
+    const { checks, mask } = prepared
+
+    const scrub = emitActive(s, mask, checks[0])
+    const nocache = emitActive(s, mask, checks[1])
+    const guard = emitActive(s, mask, checks[2])
+
+    const checks_start = stmtPos(s)
+
+    emitLookup(s.context, checks[0], scrub)
+    emitLookup(s.context, checks[1], nocache)
+    emitLookup(s.context, checks[2], guard)
+
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: env.debug.disabled,
+        yes_start: exits,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "cached", value: prepared.load })
+
+    branch(s.context, {
+        condition: prepared.ready,
+        yes_start: exits + 1,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    local(s.context, { name: "mask", type_expr: sym.u8_prim, value: sym.zero })
+
+    branch(s.context, {
+        condition: prepared.env_supported,
+        yes_start: checks_start,
+        yes_count: integers.narrow(checks.length),
+        no_start: 0,
+        no_count: 0
+    })
+
+    expressionStatement(s.context, prepared.store)
+    result(s.context, mask)
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "rtDebugFlags",
+        params: [],
+        return_type: sym.u8_prim,
+        body_start: start,
+        body_count: body_count,
+        exported: false
+    })
+}
+
+function emitActive(mut s: RuntimeState, mask: u32, check: FlagCheck): u32 {
+    const update = stmtPos(s)
+
+    assignment(s.context, mask, check.merged)
+
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: check.active,
+        yes_start: update,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return start
+}
+
+function emitLookup(mut ctx: Context, check: FlagCheck, start: u32): void {
+    branch(ctx, {
+        condition: check.env_lookup,
+        yes_start: start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0,
+        capture: "val"
+    })
+}

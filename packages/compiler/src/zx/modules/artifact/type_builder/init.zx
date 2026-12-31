@@ -10,10 +10,7 @@ export type Output = OriginIndex
 export default function (in: Input): Output {
     const empty_u32: u32[] = []
 
-    const head = loop({
-        items: empty_u32,
-        index: 0
-    }, {
+    const head = loop({ items: empty_u32, index: 0 }, {
         while: state => state.index < in.type_count,
         next: state => {
             state.items = state.items.push(max_u32).value
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
 
     const next: u32[] = in.origin_ids.map(value => max_u32).value
 
-    return loop({
-        head,
-        next,
-        index: 0
-    }, {
+    return loop({ head, next, index: 0 }, {
         while: state => state.index < in.origin_ids.length,
         next: state => {
             const id: u64 = in.origin_ids[state.index]
@@ -40,9 +33,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            head: state.head,
-            next: state.next
-        })
+        return: state => ({ head: state.head, next: state.next })
     })
 }

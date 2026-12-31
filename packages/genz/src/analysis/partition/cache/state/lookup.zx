@@ -12,16 +12,14 @@ export default function (in: Input): Output {
 
     return loop({
         start: 0,
-        seen: digests.map(digest => false).value,
-        matched: digests.map(digest => false).value
+        seen: Array.filled(digests.length, false),
+        matched: Array.filled(digests.length, false)
     }, {
         while: state => state.start < previous.length,
         next: state => {
             const newline = bytes.indexOfScalar(previous, state.start, ascii_line_feed)
             const end: u64 = newline.is_null ? previous.length : newline
-            const delimiter = loop({
-                at: state.start
-            }, {
+            const delimiter = loop({ at: state.start }, {
                 while: cursor => cursor.at < end && previous[cursor.at] != ascii_space,
                 next: cursor => {
                     cursor.at += 1
@@ -43,8 +41,10 @@ export default function (in: Input): Output {
                         const first = delimiter + 1
 
                         state.seen[position] = true
-                        state.matched[position] = end - first == digest.length &&
-                            bytes.startsWith(previous, first, digest)
+                        state.matched[position] = (
+                            - end - first == digest.length
+                            - and bytes.startsWith(previous, first, digest)
+                        )
                     }
                 }
             }

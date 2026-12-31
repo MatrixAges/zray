@@ -11,6 +11,7 @@ fn abi() type {
 }
 
 pub const RequestError = error{
+    BrokenPipe,
     AccessDenied,
     AddressFamilyUnsupported,
     AddressInUse,

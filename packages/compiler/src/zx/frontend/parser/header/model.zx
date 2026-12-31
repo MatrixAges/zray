@@ -2,16 +2,22 @@ import type { Diagnostic, Span, Token } from "../../lexer"
 import type { Tree } from "../body"
 import type { ExprState } from "../expressions/state"
 
+export type PrivateParameter = {
+    name: Span
+    value: u64
+    is_mut: bool
+}
+
 export enum HeaderPhase {
     Open,
     Input,
     Colon,
     InputName,
     ParameterEnd,
-    StoreOpen,
-    StoreName,
-    StoreClose,
-    StoreEnd,
+    ContextParam,
+    ContextColon,
+    ContextType,
+    ContextEnd,
     Close,
     ResultColon,
     ResultName,
@@ -22,17 +28,17 @@ export enum HeaderPhase {
     Done
 }
 
-export type Contract = {
-    ensures: bool,
-    predicate: u64,
-    span: Span
-}
+export type Contract = { ensures: bool, predicate: u64, span: Span }
 
 export type Control = {
     phase: HeaderPhase,
     token: Token,
-    has_store: bool,
+    context_name?: Span,
+    context_pattern?: u64,
+    default_parameters: PrivateParameter[],
+    default_return_type: u64,
     generator: bool,
+    is_named_default: bool,
     generator_return_type?: u64,
     output_seq_type?: u64,
     has_ensures: bool,

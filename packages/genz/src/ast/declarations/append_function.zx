@@ -4,15 +4,9 @@ import construct from "./function"
 
 import type { Input as Function, Columns } from "./function"
 
-export type Input = {
-    table: Columns,
-    value: Function
-}
+export type Input = { table: Columns, value: Function }
 
-export type Output = {
-    table: Columns,
-    valid: bool
-}
+export type Output = { table: Columns, valid: bool }
 
 export default function (in: Input): Output {
     const result = construct(in.value)
@@ -23,9 +17,9 @@ export default function (in: Input): Output {
         table: {
             tags: in.table.tags.concat(row.tags).value,
             offsets:
-                in.table.offsets.push(integers.narrow(
-                    in.table.function_name.length
-                )).value,
+                in.table.offsets.push(
+                    integers.narrow(in.table.function_name.length)
+                ).value,
             function_name: in.table.function_name.concat(row.function_name).value,
             function_parameters_start:
                 in.table.function_parameters_start.concat(

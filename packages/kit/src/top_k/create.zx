@@ -1,0 +1,20 @@
+import type { TopK, TopKEntry } from "./model"
+
+export default function create<T>(k: u32): TopK<T> {
+    const entries: TopKEntry[] = match k.is_zero {
+        true => [],
+        _ => Array.withCapacity(k)
+    }
+
+    const values: T?[] = match k.is_zero {
+        true => [],
+        _ => Array.withCapacity(k)
+    }
+
+    return {
+        k,
+        next_seq: 0,
+        entries,
+        values
+    }
+}

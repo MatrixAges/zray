@@ -11,51 +11,19 @@ import emitUnionFields from "./seal_union_fields"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const usize_t = primitive({ state: type_t.state, value: P.Usize })
 
-    const usize_t = primitive({
-        state: type_t.state,
-        value: P.Usize
-    })
+    const t_id = identifier({ state: usize_t.state, name: "T" })
+    const idx_id = identifier({ state: t_id.state, name: "index" })
+    const val_id = identifier({ state: idx_id.state, name: "value" })
 
-    const t_id = identifier({
-        state: usize_t.state,
-        name: "T"
-    })
+    const t_ptr = pointer({ state: val_id.state, value: t_id.id })
 
-    const idx_id = identifier({
-        state: t_id.state,
-        name: "index"
-    })
+    const zero = integer({ state: t_ptr.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
-    const val_id = identifier({
-        state: idx_id.state,
-        name: "value"
-    })
-
-    const t_ptr = pointer({
-        state: val_id.state,
-        value: t_id.id
-    })
-
-    const zero = integer({
-        state: t_ptr.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const ti = builtin({
-        state: one.state,
-        name: Builtin.TypeInfo,
-        arguments: [t_id.id]
-    })
+    const ti = builtin({ state: one.state, name: Builtin.TypeInfo, arguments: [t_id.id] })
 
     const iter = buildFieldsIter({
         context: ti.state,
@@ -65,10 +33,7 @@ export default function (in: Input): Output {
     })
 
     const st1 = emitStructFields({
-        state: {
-            ...in,
-            context: iter.context
-        },
+        state: { ...in, context: iter.context },
         type_t: type_t.id,
         usize_t: usize_t.id,
         t_id: t_id.id,

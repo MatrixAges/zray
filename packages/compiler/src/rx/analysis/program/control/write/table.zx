@@ -37,19 +37,12 @@ export type Input = {
     capture_constant: u32
 }
 
-export type Output = {
-    table: Table,
-    cursors: u32[]
-}
+export type Output = { table: Table, cursors: u32[] }
 
 export default function (in: Input): Output {
     const { capacity, units, layout, block_firsts, root, capture } = in
 
-    const cursors = initCursors({
-        units,
-        layout,
-        block_firsts
-    })
+    const cursors = initCursors({ units, layout, block_firsts })
 
     const caps = [
         capacity.statement_kinds,
@@ -62,10 +55,7 @@ export default function (in: Input): Output {
         capacity.results
     ]
 
-    const max_cap = loop({
-        index: 0,
-        limit: 0
-    }, {
+    const max_cap = loop({ index: 0, limit: 0 }, {
         while: state => state.index < caps.length,
         next: state => {
             const count: u64 = caps[state.index]
@@ -79,9 +69,7 @@ export default function (in: Input): Output {
         return: state => state.limit
     })
 
-    const init_state: Table & {
-        index: u64
-    } = {
+    const init_state: Table & { index: u64 } = {
         index: 0,
         statement_kinds: [],
         statement_payloads: [],
@@ -126,10 +114,7 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            ...state,
-            index: 0
-        })
+        return: state => ({ ...state, index: 0 })
     })
 
     const base_table: Table = loop(first_half, {
@@ -144,9 +129,7 @@ export default function (in: Input): Output {
                 state.selection_subjects = state.selection_subjects.push(0).value
                 state.selection_first = state.selection_first.push(0).value
                 state.selection_count = state.selection_count.push(0).value
-                state.selection_exhaustive = state.selection_exhaustive.push(
-                    false
-                ).value
+                state.selection_exhaustive = state.selection_exhaustive.push(false).value
             }
 
             if (state.index < capacity.case_values) {
@@ -164,10 +147,7 @@ export default function (in: Input): Output {
     })
 
     if (capture.is_null) {
-        return {
-            table: base_table,
-            cursors
-        }
+        return { table: base_table, cursors }
     }
 
     const root_u64: u64 = root
@@ -197,10 +177,7 @@ export default function (in: Input): Output {
         return: state => state.omit("index")
     })
 
-    const next_cursors = loop({
-        done: false,
-        cursors
-    }, {
+    const next_cursors = loop({ done: false, cursors }, {
         while: state => !state.done,
         next: state => {
             state.cursors[root_base + statement_lane] = in.capture_statement
@@ -210,11 +187,5 @@ export default function (in: Input): Output {
         return: state => state.cursors
     })
 
-    return {
-        table: {
-            ...base_table,
-            ...updated
-        },
-        cursors: next_cursors
-    }
+    return { table: { ...base_table, ...updated }, cursors: next_cursors }
 }

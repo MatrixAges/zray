@@ -3,19 +3,12 @@ import { ExpressionsBinaryOperator as B, ExpressionsKind as K } from "@/printer/
 
 import type { Node as Output, State } from "./model"
 
-export type Input = {
-    state: State,
-    names: string[]
-}
+export type Input = { state: State, names: string[] }
 
 export default function (in: Input): Output {
     const initial_id: u32 = 0
 
-    return loop({
-        state: in.state,
-        index: 0,
-        id: initial_id
-    }, {
+    return loop({ state: in.state, index: 0, id: initial_id }, {
         while: current => current.index < in.names.length,
         next: current => {
             const err_val = text({
@@ -32,10 +25,7 @@ export default function (in: Input): Output {
             })
 
             if (current.index.is_zero) {
-                current.state = {
-                    ...current.state,
-                    context: cmp.state
-                }
+                current.state = { ...current.state, context: cmp.state }
                 current.id = cmp.id
             } else {
                 const combined = binary({
@@ -45,18 +35,12 @@ export default function (in: Input): Output {
                     right: cmp.id
                 })
 
-                current.state = {
-                    ...current.state,
-                    context: combined.state
-                }
+                current.state = { ...current.state, context: combined.state }
                 current.id = combined.id
             }
 
             current.index += 1
         },
-        return: current => ({
-            state: current.state,
-            id: current.id
-        })
+        return: current => ({ state: current.state, id: current.id })
     })
 }

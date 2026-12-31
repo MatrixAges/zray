@@ -7,36 +7,23 @@ import pending from "./work.state"
 import type { SourceReference } from "rx_collection_host"
 import type { Work } from "./model"
 
-export type Input = {
-    work: Work,
-    paths: SourceReference[]
-}
+export type Input = { work: Work, paths: SourceReference[] }
 
 export type Output = void
 
 export default function (in: Input): Output {
     const [_, set_pending] = useState(pending)
 
-    const work = loop({
-        work: in.work,
-        index: 0
-    }, {
+    const work = loop({ work: in.work, index: 0 }, {
         while: state => state.index < in.paths.length,
         next: state => {
             const entry = in.paths[state.index]
             const key = entry.path.bytes
             const required = entry.owner.is_not_null
 
-            if (get({
-                index: state.work.required,
-                key
-            }).is_null) {
+            if (get({ index: state.work.required, key }).is_null) {
                 if (required) {
-                    const claimed = claim({
-                        index: state.work.required,
-                        key,
-                        value: 0
-                    })
+                    const claimed = claim({ index: state.work.required, key, value: 0 })
 
                     state.work.required = claimed.index
 
@@ -44,11 +31,7 @@ export default function (in: Input): Output {
                         state.work.paths = state.work.paths.push(entry).value
                     }
                 } else {
-                    const claimed = claim({
-                        index: state.work.seen,
-                        key,
-                        value: 0
-                    })
+                    const claimed = claim({ index: state.work.seen, key, value: 0 })
 
                     state.work.seen = claimed.index
 

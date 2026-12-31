@@ -13,10 +13,7 @@ import { Kind } from "./model"
 
 import type { ModuleRow, Modules } from "./model"
 
-export type Input = {
-    kind: Kind,
-    modules: Modules
-}
+export type Input = { kind: Kind, modules: Modules }
 
 export type Output = ModuleRow[]?
 
@@ -27,11 +24,7 @@ export default function (in: Input): Output {
     const prefix = kind == Kind.Generated ? module_prefix : public_prefix
     const empty: ModuleRow[] = []
 
-    return loop({
-        index: 0,
-        valid: true,
-        items: empty
-    }, {
+    return loop({ index: 0, valid: true, items: empty }, {
         while: state => state.valid && state.index < modules.count,
         next: state => {
             const index = state.index
@@ -68,11 +61,7 @@ export default function (in: Input): Output {
                         ).or_empty
                     )
 
-                state.items = state.items.push({
-                    name,
-                    path,
-                    dependencies
-                }).value
+                state.items = state.items.push({ name, path, dependencies }).value
             }
 
             state.index += 1

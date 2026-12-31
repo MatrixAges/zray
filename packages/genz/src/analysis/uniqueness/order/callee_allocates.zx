@@ -1,23 +1,10 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 import { concurrency_unavailable } from "core/error_effects/const"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
-import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
-import {
-    BinaryOperator,
-    CollectionKind,
-    ExpressionKind,
-    SystemOpKind,
-    TransformKind,
-    UnaryOperator
-} from "core/expression_table/kinds"
-import { kind_aligned_slice, kind_fixed_array } from "core/type_table/const"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import allocates from "../../functions/adapter/allocates"
-import staticCandidate from "../../static_list/candidate"
+import expressionAllocates from "./expression_allocates"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
@@ -26,6 +13,7 @@ export type Input = {
     types: Table,
     expressions: Expressions[],
     externals: u32?[],
+    mut_masks: u32[],
     pure: bool[],
     local: bool[],
     groups: string[][],
@@ -79,24 +67,46 @@ export default function (in: Input): Output {
                 _ => no_group
             }
 
-            const known_non_alloc =
-                err_group.is_not_null && !group_flags.alloc[err_group]
-            const parallel_fn =
-                err_group.is_not_null && group_flags.parallel[err_group]
+            const excludes_alloc_error = (
+                - err_group.is_not_null
+                - and !group_flags.alloc[err_group]
+            )
+            const has_capture = (
+                - !is_ext
+                - and excludes_alloc_error
+                - and in.expressions[r].kinds.includes(ExpressionKind.Capture)
+            )
+            const known_non_alloc = excludes_alloc_error && !has_capture
+            const parallel_fn = (
+                - err_group.is_not_null
+                - and group_flags.parallel[err_group]
+            )
             const opaque_fn = r >= in.externals.length || !is_pure
 
             const pure_or_local = is_pure || is_local
 
+            const ext_alloc = (
+                - is_ext
+                - and is_local
+                - and err_group.is_not_null
+                - and !known_non_alloc
+                - and !parallel_fn
+            )
+            const int_alloc = !is_ext && pure_or_local && !known_non_alloc
+
             st.known_non_allocating[r] = known_non_alloc
             st.opaque_target[r] = opaque_fn || is_ext
-            st.eligible[r] = !is_ext && pure_or_local && !known_non_alloc
-            st.self_allocates[r] =
-                opaque_fn || parallel_fn || in.expressions[r].kinds.is_empty
+            st.eligible[r] = int_alloc || ext_alloc
+            st.self_allocates[r] = (
+                - opaque_fn
+                - or parallel_fn
+                - or in.expressions[r].kinds.is_empty
+            )
             st.r += 1
         }
     })
 
-    const init_edges: u32[][] = []
+    const init_edges: u32[][] = Array.withCapacity(fn_count)
     const no_callees: u32[] = []
 
     const scanned = loop({
@@ -107,21 +117,18 @@ export default function (in: Input): Output {
         while: st => st.r < fn_count,
         next: st => {
             const r = st.r
-            const skip =
-                flags.opaque_target[r] ||
-                flags.known_non_allocating[r] ||
-                st.self_allocates[r]
+            const skip = (
+                - flags.opaque_target[r]
+                - or flags.known_non_allocating[r]
+                - or st.self_allocates[r]
+            )
 
             if (skip) {
-                st.call_edges = st.call_edges.push(no_callees).value
+                st.call_edges = st.call_edges.appendAssumeCapacity(no_callees)
             } else {
                 const exprs = in.expressions[r]
 
-                const fn_scan = loop({
-                    row: zero,
-                    allocates: false,
-                    callees: no_callees
-                }, {
+                const fn_scan = loop({ row: zero, allocates: false, callees: no_callees }, {
                     while: sc => !sc.allocates && sc.row < exprs.kinds.length,
                     next: sc => {
                         const kind = exprs.kinds[sc.row]
@@ -130,26 +137,10 @@ export default function (in: Input): Output {
                             const target_id = exprs.extra[exprs.lhs[sc.row]]
                             const target_row: u64 = target_id
 
-                            if (
-                                !isFlag(
-                                    flags.known_non_allocating,
-                                    target_row,
-                                    false
-                                )
-                            ) {
-                                if (
-                                    isFlag(
-                                        flags.opaque_target,
-                                        target_row,
-                                        true
-                                    )
-                                ) {
+                            if (!isFlag(flags.known_non_allocating, target_row, false)) {
+                                if (isFlag(flags.opaque_target, target_row, true)) {
                                     sc.allocates = true
-                                } else if (
-                                    !sc.callees.some(
-                                        item => item == target_id
-                                    )
-                                ) {
+                                } else if (!sc.callees.some(item => item == target_id)) {
                                     if (sc.callees.length >= limit) {
                                         sc.allocates = true
                                     } else {
@@ -168,9 +159,9 @@ export default function (in: Input): Output {
 
                 if (fn_scan.allocates) {
                     st.self_allocates[r] = true
-                    st.call_edges = st.call_edges.push(no_callees).value
+                    st.call_edges = st.call_edges.appendAssumeCapacity(no_callees)
                 } else {
-                    st.call_edges = st.call_edges.push(fn_scan.callees).value
+                    st.call_edges = st.call_edges.appendAssumeCapacity(fn_scan.callees)
                 }
             }
 
@@ -178,10 +169,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return loop({
-        start_row: zero,
-        result: Array.filled(fn_count, false)
-    }, {
+    return loop({ start_row: zero, result: Array.filled(fn_count, false) }, {
         while: out => out.start_row < fn_count,
         next: out => {
             const start_row = out.start_row
@@ -192,18 +180,18 @@ export default function (in: Input): Output {
                 } else {
                     const seed: u32[] = [integers.narrow(start_row)]
 
-                    const bfs = loop({
-                        queue: seed,
-                        cursor: zero,
-                        allocates: false
-                    }, {
+                    const bfs = loop({ queue: seed, cursor: zero, allocates: false }, {
                         while: state =>
-                            !state.allocates && state.cursor < state.queue.length,
+                            (
+                                - !state.allocates
+                                - and state.cursor < state.queue.length
+                            ),
                         next: state => {
                             const fn_row: u64 = state.queue[state.cursor]
-                            const done =
-                                scanned.self_allocates[fn_row] ||
-                                (fn_row < start_row && out.result[fn_row])
+                            const done = (
+                                - scanned.self_allocates[fn_row]
+                                - or (fn_row < start_row && out.result[fn_row])
+                            )
 
                             state.cursor += 1
 
@@ -221,18 +209,12 @@ export default function (in: Input): Output {
                                     next: es => {
                                         const target_id = edges[es.ei]
 
-                                        if (
-                                            !es.queue.some(
-                                                item => item == target_id
-                                            )
-                                        ) {
+                                        if (!es.queue.some(item => item == target_id)) {
                                             if (es.queue.length >= limit) {
                                                 es.allocates = true
                                             } else {
                                                 es.queue =
-                                                    es.queue.push(
-                                                        target_id
-                                                    ).value
+                                                    es.queue.push(target_id).value
                                             }
                                         }
 
@@ -265,75 +247,4 @@ function hasConcurrencyUnavailable(errors: string[]): bool {
     const target = concurrency_unavailable.bytes
 
     return errors.some(name => bytes.equals(name.bytes, target))
-}
-
-function expressionAllocates(
-    types: Table,
-    exprs: Expressions,
-    row: u64
-): bool {
-    const kind = exprs.kinds[row]
-
-    return match kind {
-        ExpressionKind.ListOperation => match decodeCollectionKind(
-            exprs.extra[exprs.lhs[row]]
-        ) {
-            CollectionKind.Slice => exprs.rhs[row] != 2,
-            CollectionKind.MapGet => false,
-            CollectionKind.MapHas => false,
-            CollectionKind.SetHas => false,
-            _ => true
-        },
-        ExpressionKind.Transform => match decodeTransformKind(
-            exprs.extra[exprs.lhs[row]]
-        ) {
-            TransformKind.Map => true,
-            TransformKind.Filter => true,
-            TransformKind.Sort => true,
-            TransformKind.ParallelMap => true,
-            _ => false
-        },
-        ExpressionKind.Template => match {
-            exprs.rhs[row] > 1 => true,
-            exprs.rhs[row] == 1 =>
-                exprs.kinds[exprs.extra[exprs.lhs[row]]] != ExpressionKind.String,
-            _ => false
-        },
-        ExpressionKind.List => match {
-            types.kinds[exprs.types[row]] == kind_fixed_array => false,
-            exprs.rhs[row].is_zero => false,
-            _ => !staticCandidate({
-                type_id: exprs.types[row],
-                types,
-                items: exprs.extra,
-                first_item: exprs.lhs[row],
-                item_count: exprs.rhs[row],
-                kinds: exprs.kinds
-            })
-        },
-        ExpressionKind.ListUpdate =>
-            types.kinds[exprs.types[row]] != kind_fixed_array &&
-            types.kinds[exprs.types[row]] != kind_aligned_slice,
-        ExpressionKind.Map => exprs.rhs[row].is_positive,
-        ExpressionKind.StoreGet => true,
-        ExpressionKind.Task => true,
-        ExpressionKind.AwaitTask => true,
-        ExpressionKind.Parallel => true,
-        ExpressionKind.Unary => match decodeUnaryOperator(exprs.rhs[row]) {
-            UnaryOperator.Copy => true,
-            UnaryOperator.ArrayWithCapacity => true,
-            _ => false
-        },
-        ExpressionKind.Binary =>
-            decodeBinaryOperator(exprs.rhs[row]) == BinaryOperator.ArrayFilled,
-        ExpressionKind.SystemOp => match decodeSystemOpKind(
-            exprs.extra[exprs.lhs[row]]
-        ) {
-            SystemOpKind.AlignedSliceAlloc => true,
-            SystemOpKind.PageRegionMap => true,
-            SystemOpKind.FixedArrayToArray => true,
-            _ => false
-        },
-        _ => false
-    }
 }

@@ -15,10 +15,7 @@ export default function (in: Input): Output {
 
     const mask = capacity - 1
 
-    return loop({
-        slot: integers.andBits(bytes.hash(key), mask),
-        done: false
-    }, {
+    return loop({ slot: integers.andBits(bytes.hash(key), mask), done: false }, {
         while: state => !state.done,
         next: state => {
             const row = buckets[state.slot]

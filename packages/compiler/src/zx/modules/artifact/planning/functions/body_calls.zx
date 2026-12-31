@@ -1,13 +1,13 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { Status } from "@/zx/analysis/semantic/extracting/planning"
+import { Status } from "@zx_analysis/semantic/extracting/planning"
 
 import dependencies from "./dependencies"
 
 import type { Contracts } from "core/contract_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Modules } from "core/native_module_table/model"
-import type { Request } from "@/zx/analysis/semantic/extracting/planning"
+import type { Request } from "@zx_analysis/semantic/extracting/planning"
 import type { Plan, Signatures } from "./model"
 
 export type Input = {
@@ -42,13 +42,12 @@ export default function (in: Input): Output {
 
     const contract_exprs = in.contracts.expressions
 
-    return loop({
-        plan: after_body,
-        ci: 0
-    }, {
+    return loop({ plan: after_body, ci: 0 }, {
         while: state =>
-            state.plan.state.status == Status.Ready &&
-            state.ci < contract_exprs.length,
+            (
+                - state.plan.state.status == Status.Ready
+                - and state.ci < contract_exprs.length
+            ),
         next: state => {
             state.plan = scanExpressions({
                 request: in.request,
@@ -74,13 +73,12 @@ function scanExpressions(req: {
 }): Plan {
     const { kinds, lhs, extra } = req.expressions
 
-    return loop({
-        plan: req.plan,
-        row: 0
-    }, {
+    return loop({ plan: req.plan, row: 0 }, {
         while: state =>
-            state.plan.state.status == Status.Ready &&
-            state.row < kinds.length,
+            (
+                - state.plan.state.status == Status.Ready
+                - and state.row < kinds.length
+            ),
         next: state => {
             if (kinds[state.row] == ExpressionKind.Call) {
                 const slot: u64 = lhs[state.row]
@@ -122,10 +120,7 @@ function includeFunction(req: {
     const index: u64 = fn_id
 
     if (index >= req.plan.functions.mapping.length) {
-        return {
-            ...req.plan,
-            state.status: Status.Invalid
-        }
+        return { ...req.plan, state.status: Status.Invalid }
     }
 
     if (req.plan.functions.mapping[index].is_not_zero) {

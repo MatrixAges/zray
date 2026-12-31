@@ -7,11 +7,7 @@ export default function (in: Input): Output {
     const empty_paths: string[] = []
     const empty_digests: string[] = []
 
-    const sorted = loop({
-        index: 0,
-        paths: empty_paths,
-        digests: empty_digests
-    }, {
+    const sorted = loop({ index: 0, paths: empty_paths, digests: empty_digests }, {
         while: state => state.index < order.length,
         next: state => {
             const row = order[state.index]
@@ -23,9 +19,5 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    return {
-        valid: true,
-        paths: sorted.paths,
-        digests: sorted.digests
-    }
+    return { valid: true, paths: sorted.paths, digests: sorted.digests }
 }

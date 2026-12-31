@@ -15,9 +15,12 @@ const modules = @import("modules.zig");
 const name_generator = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
-const ensureStandardImport = @import("ref_fn_support.zig").ensureStandardImport;
+const appendImportIfNeeded = @import("ref_fn_support.zig").appendImportIfNeeded;
+const appendReferencedNativeImports = @import("ref_fn_support.zig").appendReferencedNativeImports;
+const Rendered = @import("genz").zx.modules.Rendered;
+const RenderCache = @import("ref_fn_support.zig").RenderCache;
 pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
-pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule, OwnershipConflict };
+pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule, OwnershipConflict, SourceTooLarge };
 
 fn mapHostErr(err: anyerror) HostError {
     return switch (err) {
@@ -49,6 +52,7 @@ pub const PublicModule = struct {
 pub const SourceRoot = struct { prefix: []const u8 = "", path: []const u8 };
 
 pub const Options = struct {
+    compact: bool = true,
     signatures: bool = false,
     type_names: bool = true,
     ownership_audit_io: ?std.Io = null,
@@ -75,7 +79,11 @@ pub const Bundle = struct {
 };
 
 pub fn createCached(allocator: std.mem.Allocator, library: *const model.Result, cache: ?*Cache) Error!Bundle {
-    return create(allocator, allocator, library, cache, false, false, .{});
+    return createCachedWith(allocator, library, cache, true);
+}
+
+pub fn createCachedWith(allocator: std.mem.Allocator, library: *const model.Result, cache: ?*Cache, compact: bool) Error!Bundle {
+    return create(allocator, allocator, library, cache, false, false, .{ .compact = compact });
 }
 
 /// A bundle of files that import each other, held in memory from `output`; what building it needs only meanwhile
@@ -107,6 +115,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
     var loaded = if (keeps_memo) null else try Cache.loadMemoFor(cache, allocator, manifest_digest);
 
+    if (loaded) |*value| value.borrow_planned = true;
+
     defer if (loaded) |*value| value.deinit();
 
     if (keeps_memo) cache.?.setManifestDigest(manifest_digest);
@@ -133,17 +143,16 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         errdefer analysis.deinit();
         prof.mark("05_genz_analysis_done");
 
-        if (options.ownership_audit_io) |audit_io| try auditOwnershipFromAnalysis(audit_io, options.source_roots, options.ownership_audit_writer, program, analysis.value);
+        const identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
+        var result = modules.Batch.fromAnalysis(allocator, program, identities, cache, analysis);
 
-        var identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
+        result.names.shard_functions = file_imports;
 
-        if (file_imports) identities.functions = try functionFileNames(owned, identities.functions);
-
-        break :initialized modules.Batch.fromAnalysis(allocator, program, identities, cache, analysis);
+        break :initialized result;
     };
 
+    batch.compact = options.compact;
     batch.borrow_cached = true;
-
     const identities = batch.names;
 
     defer batch.deinit();
@@ -156,6 +165,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         loaded = null;
     }
 
+    if (options.ownership_audit_io) |audit_io| try auditOwnershipFromAnalysis(audit_io, options.source_roots, options.ownership_audit_writer, program, batch.analysis.value);
+
     var prepared_library = library.*;
     prepared_library.program = program;
     var entries_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -164,6 +175,10 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     const entries = try publishEntries(owned, entries_arena.allocator(), &prepared_library, &batch, publication, file_imports);
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
+    const prune_types = entries.roots.len <= 1;
+    const type_program = if (entries.roots.len == 1) entries.roots[0].* else program;
+    batch.reachable_functions = graph.needed;
+    batch.prune_unreachable_types = prune_types;
     batch.thread_needed = try references.thread(workspace, allocator, program, entries.roots, identities.functions, graph.needed, batch.analysis.value.value.values);
 
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular, batch.analysis.value.value.values);
@@ -173,18 +188,32 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     var type_decls: ?@import("output.zig").tree.RawSource = null;
 
     const type_source: []const u8 = if (file_imports) blk: {
-        {
-            var type_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var type_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-            defer type_arena.deinit();
+        defer type_arena.deinit();
 
-            const type_ast = try @import("genz").zx.modules.typeDeclarationNodes(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value);
+        const needed: ?[]const bool = if (prune_types or graph.count < graph.needed.len) graph.needed else null;
 
-            type_decls = try @import("output.zig").tree.extractRawSource(owned, &type_ast);
-        }
+        const type_ast = try @import("genz").zx.modules.typeDeclarationNodesReachable(
+            type_arena.allocator(),
+            std.heap.page_allocator,
+            type_program,
+            identities,
+            batch.analysis.value,
+            needed,
+            prune_types,
+        );
+
+        type_decls = try @import("output.zig").tree.extractRawSourceWith(owned, &type_ast, options.compact);
 
         break :blk &.{};
-    } else try batch.emit(owned, .types);
+    } else blk: {
+        var type_batch = batch;
+
+        type_batch.program = type_program;
+
+        break :blk try type_batch.emit(owned, .types);
+    };
 
     prof.mark("06_types_done");
 
@@ -193,7 +222,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             name: []const u8 = &.{},
             key: [32]u8 = undefined,
             fetched: Cache.Fetched = .{},
-            source: ?[]const u8 = null,
+            rendered: ?Rendered = null,
         };
 
         const EntryTask = struct {
@@ -221,23 +250,23 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
                 }
             }
             fn step(self: *@This(), index: usize, worker_output: std.mem.Allocator, scratch: *zx.Arena) modules.Error!void {
-                defer scratch.reset(8 << 20);
+                defer scratch.reset(4 << 20);
 
                 const entry_batch = &self.batches[index];
 
                 if (self.cache) |store| {
                     const found = try entry_batch.identifyWithScratch(worker_output, scratch.allocator(), .entry);
-                    const fetched = try store.fetchWithScratch(found.name, found.key, .shared, scratch.allocator());
+                    const fetched = try store.fetchRendered(found.name, found.key, scratch.allocator());
 
                     self.slots[index] = .{
                         .name = found.name,
                         .key = found.key,
                         .fetched = fetched,
-                        .source = if (fetched.source == null) try entry_batch.generate(worker_output, scratch.allocator(), .entry, null) else null,
+                        .rendered = if (fetched.source == null) try entry_batch.generateRendered(worker_output, scratch.allocator(), .entry) else null,
                     };
                 } else {
                     self.slots[index] = .{
-                        .source = try entry_batch.generate(worker_output, scratch.allocator(), .entry, null),
+                        .rendered = try entry_batch.generateRendered(worker_output, scratch.allocator(), .entry),
                     };
                 }
             }
@@ -279,38 +308,37 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         if (code != 0) return @as(modules.Error, @errorCast(@errorFromInt(@as(u16, @intCast(code)))));
 
         for (entries.modules, slots) |*facade, *slot| {
-            if (cache) |store| {
-                if (try store.record(slot.name, slot.key, &slot.fetched)) |cached_src| {
-                    facade.file.source = try owned.dupe(u8, cached_src);
-                } else {
-                    const owned_src = try owned.dupe(u8, slot.source.?);
+            const rendered = if (slot.rendered) |fresh| blk: {
+                if (cache) |store| {
+                    _ = try store.record(slot.name, slot.key, &slot.fetched);
 
-                    store.generated += 1;
-
-                    try store.put(slot.name, slot.key, owned_src);
-
-                    facade.file.source = owned_src;
+                    try RenderCache.put(store, slot.name, slot.key, fresh);
                 }
-            } else {
-                facade.file.source = try owned.dupe(u8, slot.source.?);
-            }
 
-            facade.file.imports = try ensureStandardImport(owned, facade.file.source, facade.file.imports);
+                break :blk Rendered{
+                    .source = try owned.dupe(u8, fresh.source),
+                    .uses_standard = fresh.uses_standard,
+                    .regular_calls = try Rendered.dupeCalls(owned, fresh.regular_calls),
+                };
+            } else try RenderCache.read(owned, (try cache.?.record(slot.name, slot.key, &slot.fetched)).?);
+
+            facade.file.source = rendered.source;
+            facade.file.regular_calls = rendered.regular_calls;
+            facade.file.imports = try appendReferencedNativeImports(owned, try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard), rendered.source, program.native_modules.import_names);
         }
     } else if (entries.modules.len != 0) {
         var entry_scratch: zx.Arena = .init(allocator);
 
         defer entry_scratch.deinit();
 
-        var entry_types: @import("genz").zx.modules.TypeScratch = .init(allocator);
-
-        defer entry_types.deinit();
-
         for (entries.modules, entries.batches) |*facade, *entry_batch| {
-            facade.file.source = try entry_batch.emitWithScratch(owned, entry_scratch.allocator(), &entry_types, .entry);
-            facade.file.imports = try ensureStandardImport(owned, facade.file.source, facade.file.imports);
+            const rendered = try entry_batch.emitWithDeps(owned, entry_scratch.allocator(), .entry);
 
-            entry_scratch.reset(8 << 20);
+            facade.file.source = rendered.source;
+            facade.file.regular_calls = rendered.regular_calls;
+            facade.file.imports = try appendReferencedNativeImports(owned, try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard), rendered.source, program.native_modules.import_names);
+
+            entry_scratch.reset(4 << 20);
         }
     }
 
@@ -331,11 +359,15 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     _ = entries_arena.reset(.free_all);
 
     const native_modules = try modules.nativeModules(owned, program);
-    const root_sources = try workspace.alloc([]const u8, entries.modules.len);
+    const root_calls = try workspace.alloc([]const []const u8, entries.modules.len);
+    var uses_standard = false;
 
-    for (entries.modules, root_sources) |facade, *slot| slot.* = facade.file.source;
+    for (entries.modules, root_calls) |facade, *slot| {
+        slot.* = facade.file.regular_calls;
+        uses_standard = uses_standard or modules.usesStandard(&.{facade.file});
+    }
 
-    const files = try modules.functionFilesFrom(owned, &batch, units, native_modules.import_names, root_sources, support.items);
+    const files = try modules.functionFilesFrom(owned, &batch, units, native_modules.import_names, root_calls, support.items);
 
     prof.mark("06b_funcs_done");
 
@@ -359,16 +391,62 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             .units = .{ .ids = zx.columns.pointer(@FieldType(UnitView, "ids"), &unit_ids), .regular = zx.columns.pointer(@FieldType(UnitView, "regular"), &unit_regular), .count = units.len },
         }) catch |err| return mapHostErr(err);
 
-        const sig_units = try workspace.alloc(@import("genz").zx.modules.FunctionUnit, planned.selected_rows.len);
+        const tree = @import("output.zig").tree;
+        const chunk_size = 512;
+        const selected = try workspace.alloc(@import("genz").zx.modules.FunctionUnit, planned.selected_rows.len);
+        var seen: std.StringHashMapUnmanaged(void) = .empty;
+        var count: usize = 0;
 
-        for (planned.selected_rows, sig_units) |row, *slot| slot.* = units[@intCast(row)];
+        // Preserve the lowerer's first occurrence of each module name across chunks.
+        if (selected.len > chunk_size) try seen.ensureTotalCapacity(workspace, @intCast(selected.len));
 
-        var sig_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        for (planned.selected_rows) |row| {
+            const unit = units[@intCast(row)];
 
-        defer sig_arena.deinit();
+            if (selected.len > chunk_size) {
+                const name = identities.functions[@backingInt(unit.id)];
 
-        const sig_ast = try @import("genz").zx.modules.functionSignatureDeclarations(sig_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value, sig_units, batch.thread_needed);
-        const extracted = try @import("output.zig").tree.extractRawSource(owned, &sig_ast);
+                if (seen.getOrPutAssumeCapacity(name).found_existing) continue;
+            }
+
+            selected[count] = unit;
+            count += 1;
+        }
+
+        const sig_units = selected[0..count];
+
+        const extracted = extract: {
+            const lower = @import("genz").zx.modules.functionSignatureDeclarations;
+            var sig_arena = zx.Arena.init(std.heap.page_allocator);
+
+            defer sig_arena.deinit();
+
+            const scratch = sig_arena.allocator();
+
+            if (sig_units.len <= chunk_size) {
+                const sig_ast = try lower(scratch, std.heap.page_allocator, program, identities, batch.analysis.value, sig_units, batch.thread_needed);
+
+                break :extract try tree.extractRawSourceWith(owned, &sig_ast, options.compact);
+            }
+
+            var merger: tree.RawSourceMerger = .{};
+            var start: usize = 0;
+
+            while (start < sig_units.len) {
+                const end = @min(start + chunk_size, sig_units.len);
+                const sig_ast = try lower(scratch, std.heap.page_allocator, program, identities, batch.analysis.value, sig_units[start..end], batch.thread_needed);
+                const chunk = try tree.extractRawSourceWith(scratch, &sig_ast, options.compact);
+
+                try merger.append(workspace, owned, chunk);
+
+                sig_arena.reset(512 << 10);
+
+                start = end;
+            }
+
+            break :extract try merger.finish(owned);
+        };
+
         sig_decls = extracted;
 
         const assemble = zx.facade.Operation(@import("generated_compiler_facade"), "LibrarySignatureAssemble", "library_signature_assemble");
@@ -394,16 +472,14 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         .signature_declarations = sig_decls,
         .modules = files,
         .type_names = type_names,
-        .native_modules = native_modules,
+        .native_modules = try ensureStandardNativeModule(owned, native_modules, uses_standard or modules.usesStandard(files)),
         .store_initializers = initializers.entries,
     };
 }
 
-fn resolveAuditSource(io: std.Io, alloc: std.mem.Allocator, source_roots: []const SourceRoot, raw_path: []const u8) struct { path: []const u8, text: []const u8 } {
-    const file_part = if (std.mem.indexOfScalar(u8, raw_path, '#')) |hash| raw_path[0..hash] else raw_path;
+const AuditSource = struct { path: []const u8, text: []const u8 };
 
-    if (file_part.len == 0 or file_part[0] == '<') return .{ .path = raw_path, .text = "" };
-
+fn resolveAuditSource(io: std.Io, alloc: std.mem.Allocator, source_roots: []const SourceRoot, file_part: []const u8) AuditSource {
     var best: ?SourceRoot = null;
 
     for (source_roots) |root| {
@@ -441,14 +517,26 @@ fn auditOwnershipFromAnalysis(io: std.Io, source_roots: []const SourceRoot, writ
 
     var counts: [@typeInfo(loop_copy.Reason).@"enum".field_names.len]usize = @splat(0);
     var buf: std.Io.Writer.Allocating = .init(alloc);
+    var sources: std.StringHashMapUnmanaged(AuditSource) = .empty;
+    var lines: loop_copy.LineCache = .empty;
 
     for (conflicts) |c| {
         counts[@backingInt(c.reason)] += 1;
 
         const raw_path = if (c.function_index) |i| if (i < program.functions.files.len) program.functions.files[i] else "<entry>" else "<entry>";
-        const resolved = resolveAuditSource(io, alloc, source_roots, raw_path);
+        const file = std.mem.sliceTo(raw_path, '#');
+        const virtual = file.len == 0 or file[0] == '<';
+        const key = if (virtual) raw_path else file;
+        const entry = try sources.getOrPut(alloc, key);
 
-        loop_copy.formatConflict(&buf.writer, resolved.path, resolved.text, c) catch return error.OutOfMemory;
+        if (!entry.found_existing) {
+            entry.value_ptr.* = if (virtual) .{ .path = raw_path, .text = "" } else resolveAuditSource(io, alloc, source_roots, file);
+        }
+
+        const resolved = entry.value_ptr.*;
+        const offsets = try loop_copy.cachedLines(&lines, alloc, resolved.path, resolved.text);
+
+        loop_copy.formatConflictWithLines(&buf.writer, resolved.path, resolved.text, c, offsets) catch return error.OutOfMemory;
     }
 
     const fmt = "{s}[ownership-audit] total={d} subsequent_ref={d} alias_binding={d} loop_capture={d} borrowed_input={d} shared_storage={d} missing_capacity={d} readonly_constant={d}\n";
@@ -511,14 +599,6 @@ fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, f
         .constant_only = collected.constant_only,
         .manifest_digest = collected.manifest_digest[0..32].*,
     };
-}
-
-fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) HostError![]const []const u8 {
-    if (names.len == 0) return &.{};
-
-    const publish = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryFunctionFileNames", "library_function_file_names");
-
-    return publish.executeIn(allocator, names) catch |err| return mapHostErr(err);
 }
 
 const Published = struct { modules: []PublicModule, batches: []Batch, roots: []*const zx.ir.Program };
@@ -603,13 +683,16 @@ pub const InitializerPublication = struct {
     file: modules.File,
     entry: modules.StoreInitializer,
     pub fn emit(output: std.mem.Allocator, backing: std.mem.Allocator, identity: []const u8, version: u32, program: *const ir.Program, names: Names, cache: ?*Cache) modules.Error!@This() {
+        return emitWith(output, backing, identity, version, program, names, cache, true);
+    }
+    pub fn emitWith(output: std.mem.Allocator, backing: std.mem.Allocator, identity: []const u8, version: u32, program: *const ir.Program, names: Names, cache: ?*Cache, compact: bool) modules.Error!@This() {
         const published = try Identity.create(output, .Store, identity);
         var view = program.*;
         view.file_name = published.module;
-        const source = try modules.emitBacked(output, backing, view, names, .entry, cache);
+        const rendered = try modules.emitBackedRendered(output, backing, view, names, .entry, cache, compact);
 
         return .{
-            .file = .{ .name = published.module, .source = source, .imports = try ensureStandardImport(output, source, &.{}) },
+            .file = .{ .name = published.module, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try appendImportIfNeeded(output, &.{}, "zxc_standard", rendered.uses_standard) },
             .entry = .{ .identity = published.identity, .schema_version = version, .module_name = published.module, .type_name = names.types[@backingInt(view.output_type)] },
         };
     }
@@ -666,10 +749,6 @@ pub const InitializerPublication = struct {
 
         defer emit_scratch.deinit();
 
-        var emit_types: @import("genz").zx.modules.TypeScratch = .init(batch.backing);
-
-        defer emit_types.deinit();
-
         for (planned, files, entries) |row, *file, *entry| {
             const identity = try Identity.pack(allocator, row.identity, row.prefix, row.digest);
             var scratch = std.heap.ArenaAllocator.init(batch.backing);
@@ -687,23 +766,57 @@ pub const InitializerPublication = struct {
             try local.analysis.value.reentry(scratch.allocator(), local.backing, local.program);
 
             const imports = if (local.program.expressions.kinds.len == 0 and local.program.contracts.expressions.len == 0) &.{} else try references.imports(allocator, local.backing, local.program.expressions, local.program.contracts, local.names.functions, &.{});
-            const source = try local.emitWithScratch(allocator, emit_scratch.allocator(), &emit_types, .entry);
+            const rendered = try local.emitWithDeps(allocator, emit_scratch.allocator(), .entry);
 
-            file.* = .{ .name = identity.module, .source = source, .imports = try ensureStandardImport(allocator, source, imports) };
+            file.* = .{ .name = identity.module, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try appendReferencedNativeImports(allocator, try appendImportIfNeeded(allocator, imports, "zxc_standard", rendered.uses_standard), rendered.source, local.program.native_modules.import_names) };
             entry.* = .{ .identity = identity.identity, .schema_version = row.schema_version, .module_name = identity.module, .type_name = local.names.types[@backingInt(local.program.output_type)] };
 
-            emit_scratch.reset(8 << 20);
+            emit_scratch.reset(4 << 20);
         }
 
         return .{ .files = files, .entries = entries };
     }
 };
 
+pub fn ensureStandardNativeModule(owned: std.mem.Allocator, base: zx.ir.NativeModuleTable, needed: bool) error{OutOfMemory}!zx.ir.NativeModuleTable {
+    if (!needed) return base;
+
+    const standard = comptime for (frontend.project.standard) |iface| {
+        if (std.mem.eql(u8, iface.module, "zxc_standard")) break iface;
+    } else @compileError("missing zxc_standard in the standard library catalog");
+
+    const tail = .{
+        .specifiers = standard.specifier,
+        .identities = null,
+        .import_names = standard.module,
+        .type_namespaces = &.{},
+        .type_names = &.{},
+        .type_ids = &.{},
+    };
+
+    for (base.import_names) |name| if (std.mem.eql(u8, name, tail.import_names)) return base;
+
+    const n = base.count();
+    var result: zx.ir.NativeModuleTable = undefined;
+
+    inline for (@typeInfo(zx.ir.NativeModuleTable).@"struct".field_names) |name| {
+        const column = @field(base, name);
+        const extended = try owned.alloc(std.meta.Elem(@TypeOf(column)), n + 1);
+
+        @memcpy(extended[0..n], column);
+
+        extended[n] = @field(tail, name);
+
+        @field(result, name) = extended;
+    }
+
+    return result;
+}
+
 pub const Gateway = struct {
-    const generating = @import("genz");
     const File = modules.File;
     pub const Options = struct { routes: []const Route, listen: []const u8, protocol: []const u8 = "http", security: []const u8 = "none", max_header_bytes: u32, max_body_bytes: u32 };
-    pub const Route = generating.gateway.Route;
+    pub const Route = struct { method: ?[]const u8, path: []const u8, service: u64, timeout_ms: u32 = 0 };
     const RouteError = HostError || error{MissingGatewayService};
 
     /// Gateway analysis and library linking both publish services in input order.
@@ -773,11 +886,11 @@ pub const Gateway = struct {
         const existing = if (bundle) |value| value.modules else &.{};
         const facades = if (bundle) |value| value.public_modules else &.{};
         const Columns = @typeInfo(@FieldType(Request, "existing")).optional.child;
-        const existing_cols = memory.borrowReadFields(.{ .names = "name", .sources = "source", .imports = "imports" }, existing).bind(Columns);
+        const existing_cols = memory.borrowReadFields(.{ .names = "name", .sources = "source", .imports = "imports", .regular_calls = "regular_calls" }, existing).bind(Columns);
         const public_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, facades);
         const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
+        const public_calls = memory.borrowNestedColumn([]const []const u8, &.{ "file", "regular_calls" }, facades);
         const public_imports = memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, facades);
-        const native_modules = try ensureStandardNativeModule(owned, if (bundle) |value| value.native_modules else .{});
 
         var input: Request = .{
             .library = null,
@@ -795,6 +908,7 @@ pub const Gateway = struct {
                 .names = zx.columns.pointer(@FieldType(Columns, "names"), &public_names),
                 .sources = zx.columns.pointer(@FieldType(Columns, "sources"), &public_sources),
                 .imports = zx.columns.pointer(@FieldType(Columns, "imports"), &public_imports),
+                .regular_calls = zx.columns.pointer(@FieldType(Columns, "regular_calls"), &public_calls),
             },
         };
 
@@ -810,45 +924,17 @@ pub const Gateway = struct {
         const published = emitted.published orelse return error.OutOfMemory;
         const files = try owned.alloc(File, published.modules.len);
 
-        for (published.modules, files) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .imports = try ensureStandardImport(owned, item.source, item.imports) };
+        for (published.modules, files) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .regular_calls = item.regular_calls, .imports = item.imports };
 
         return .{
             .arena = arena.*,
-            .entry = .{ .name = published.entry.name, .source = published.entry.source, .imports = try ensureStandardImport(owned, published.entry.source, published.entry.imports) },
+            .entry = .{ .name = published.entry.name, .source = published.entry.source, .regular_calls = published.entry.regular_calls, .imports = try appendReferencedNativeImports(owned, try appendImportIfNeeded(owned, published.entry.imports, "zxc_standard", input.uses_standard), published.entry.source, if (bundle) |value| value.native_modules.import_names else &.{}) },
             .modules = files,
             .types = if (bundle) |value| value.types else "",
             .type_names = if (bundle) |value| value.type_names else &.{},
-            .native_modules = native_modules,
+            .native_modules = try ensureStandardNativeModule(owned, if (bundle) |value| value.native_modules else .{}, input.uses_standard),
             .store_initializers = if (bundle) |value| value.store_initializers else &.{},
         };
-    }
-    fn ensureStandardNativeModule(owned: std.mem.Allocator, base: zx.ir.NativeModuleTable) error{OutOfMemory}!zx.ir.NativeModuleTable {
-        const tail = .{
-            .specifiers = "std:http",
-            .identities = null,
-            .import_names = "zxc_standard",
-            .type_namespaces = &.{},
-            .type_names = &.{},
-            .type_ids = &.{},
-        };
-
-        for (base.import_names) |name| if (std.mem.eql(u8, name, tail.import_names)) return base;
-
-        const n = base.count();
-        var result: zx.ir.NativeModuleTable = undefined;
-
-        inline for (@typeInfo(zx.ir.NativeModuleTable).@"struct".field_names) |name| {
-            const column = @field(base, name);
-            const extended = try owned.alloc(std.meta.Elem(@TypeOf(column)), n + 1);
-
-            @memcpy(extended[0..n], column);
-
-            extended[n] = @field(tail, name);
-
-            @field(result, name) = extended;
-        }
-
-        return result;
     }
     fn bindAndRender(owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.ValueOutput {
         if (library.exports.len != bundle.public_modules.len) return error.InvalidModule;
@@ -981,7 +1067,7 @@ pub const store_initializers = struct {
         }
 
         if (@import("ref_initializer.zig").hasRefs(sources)) {
-            return @import("ref_initializer.zig").publishAll(bundle, owned, backing, application, options.analysis.nominal_types, sources, expected, options.cache);
+            return @import("ref_initializer.zig").publishAll(bundle, owned, backing, options.analysis, sources, expected, options.cache);
         }
 
         const files = try owned.alloc(modules.File, @intCast(selected.file_count));
@@ -990,7 +1076,7 @@ pub const store_initializers = struct {
         @memcpy(files[0..bundle.modules.len], bundle.modules);
 
         for (sources, 0..) |src, row| {
-            const published = try InitializerPublication.emit(owned, backing, src.identity, src.schema_version, src.program, .{ .types = expected, .functions = &.{} }, options.cache);
+            const published = try InitializerPublication.emitWith(owned, backing, src.identity, src.schema_version, src.program, .{ .types = expected, .functions = &.{} }, options.cache, bundle.compact);
 
             files[bundle.modules.len + row] = published.file;
             entries[row] = published.entry;
@@ -998,6 +1084,14 @@ pub const store_initializers = struct {
 
         bundle.modules = files;
         bundle.store_initializers = entries;
+
+        if (sources.len != 0) {
+            var batch = try @import("ref_fn_support.zig").createBatch(scratch, backing, scratch, application, options.analysis.nominal_types, null);
+
+            defer batch.deinit();
+
+            try @import("ref_initializer.zig").reemitPrunedTypes(bundle, scratch, &batch, options.analysis, sources);
+        }
     }
     fn failure(err: anyerror) store_initializers.Error {
         return switch (err) {

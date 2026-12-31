@@ -1,31 +1,52 @@
 <Module>
     <Type from="execute" as="Adapter" />
-    <Type from="../rows" as="AST" />
 
     <Args in={Adapter.Input} out={Adapter.Output} />
 
-    <Call fn="../rows.readAstOrigin" in={$in.writer} />
-    <Call fn="../rows.astDeclarationCount" in={$in.writer} />
+    <Call fn="../rows.readOrigin" in={$in.emit} />
 
     <Call
         fn="initialize"
         in={[
-            $in,
-            $ctx.readAstOrigin,
-            $ctx.astDeclarationCount
+            $in.omit("emit"),
+            $ctx.readOrigin,
+            $in.emit.log.decl_count,
+            $in.emit.lower.names
         ]}
     />
 
-    <Call fn="context" />
+    <If on={$in.store_count.is_zero}>
+        <Call fn="context" in={$ctx.initialize} />
+
+        <Call fn="read_slot" />
+        <Call fn="read_ref_slot" />
+        <Call fn="mark_zx" />
+        <Call fn="finish" />
+
+        <Call fn="../rows.requireAllocation" in={$ctx.finish.valid} />
+
+        <Call
+            fn="publish"
+            in={{ emit: $in.emit, finish: $ctx.finish }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.publish,
+                expression: $ctx.finish.root,
+                uses_context: false
+            }}
+        />
+    </If>
+
+    <Call fn="context" in={$ctx.initialize} />
+
     <Call fn="patch" />
 
     <Task name="prepared" out={$ctx.commit}>
         <Call
             fn="commit"
-            in={{
-                changes: $ctx.patch,
-                prepared: true
-            }}
+            in={{ changes: $ctx.patch, prepared: true }}
         />
     </Task>
 
@@ -38,20 +59,14 @@
     <Task name="backing" out={$ctx.scratch_backing}>
         <Call
             fn="scratch_backing"
-            in={{
-                readable: $ctx.atomic_ref_slot,
-                claim: false
-            }}
+            in={{ readable: $ctx.atomic_ref_slot, claim: false }}
         />
     </Task>
 
     <Task name="claim" out={$ctx.scratch_backing}>
         <Call
             fn="scratch_backing"
-            in={{
-                readable: $ctx.task.backing,
-                claim: true
-            }}
+            in={{ readable: $ctx.task.backing, claim: true }}
         />
     </Task>
 
@@ -61,10 +76,7 @@
         <Call
             fn="commit"
             in={{
-                changes: {
-                    readable: $ctx.mark_zx,
-                    patch: $ctx.patch.patch
-                },
+                changes: { readable: $ctx.mark_zx, patch: $ctx.patch.patch },
                 prepared: false
             }}
         />
@@ -77,105 +89,13 @@
     <Call fn="finish" />
 
     <Call fn="../rows.requireAllocation" in={$ctx.finish.valid} />
-    <Call fn="@/ast/expressions/empty_extensions" in={{}} />
 
     <Call
-        fn="../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.finish.expressions,
-                    forms: $ctx.finish.forms,
-                    ownership: AST.AstPayloadOwnership.BorrowingText,
-                    details: {
-                        extensions: {
-                            ...$ctx.empty_extensions,
-                            ...$ctx.finish.extra
-                        }
-                    }
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../rows.appendStatementRows"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $ctx.finish.statements,
-                    variables: $ctx.finish.variables,
-                    ownership: AST.AstPayloadOwnership.Borrowed
-                }
-            }
-        ]}
-    />
-
-    <Task name="functions" out={$ctx.publishAstDeclarations}>
-        <Call
-            fn="../rows.publishAstDeclarations"
-            in={[
-                $in.writer,
-                {
-                    declaration: {
-                        functions: $ctx.finish.declarations
-                    }
-                }
-            ]}
-        />
-    </Task>
-
-    <Task name="zx_namespace" out={$ctx.publishAstDeclarations}>
-        <Call
-            fn="../rows.publishAstDeclarations"
-            in={[
-                $in.writer,
-                {
-                    declaration: {
-                        module_constants: $ctx.finish.zx_namespace
-                    }
-                }
-            ]}
-        />
-    </Task>
-
-    <Call
-        fn="../rows.appendAstFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.finish.fields,
-                    borrow_text: true
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects"
-        in={[
-            $ctx.finish.serial,
-            false
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                effects: $ctx.effects
-            }
-        ]}
+        fn="publish"
+        in={{ emit: $in.emit, finish: $ctx.finish }}
     />
 
     <Return
-        value={{
-            expression: $ctx.finish.root,
-            uses_context: true
-        }}
+        value={{ emit: $ctx.publish, expression: $ctx.finish.root, uses_context: true }}
     />
 </Module>

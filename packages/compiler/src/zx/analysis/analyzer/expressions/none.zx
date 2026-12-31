@@ -2,34 +2,33 @@ import append from "core/expression_table/append/empty"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 import type { Result } from "./model"
 
-export type Input = {
-    state: Prepared,
-    expected?: u32,
-    span: Span
-}
+export type Input = { state: Prepared, expected?: u32, span: Span }
 
 export type Output = Result
 
 export default function (in: Input): Output {
     const expected = in.expected
 
-    if (expected.is_null || row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
-        id: expected
-    }).kind != Kind.Optional) {
+    const not_optional = match {
+        expected.is_null => true,
+        _ => row({
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+            id: expected
+        }).kind != Kind.Optional
+    }
+
+    if (expected.is_null || not_optional) {
         return {
             state: {
                 ...in.state,
                 diagnostic: {
                     code: "type_mismatch",
-                    message: "null requires an optional type context",
+                    message:
+                        "null requires an optional type context; add a ': T?' type annotation or guard before returning a non-optional value",
                     start: in.span.start,
                     end: in.span.end
                 }
@@ -40,19 +39,9 @@ export default function (in: Input): Output {
 
     const result = append({
         table: in.state.local.expressions,
-        metadata: {
-            type_id: expected,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: expected, span_start: in.span.start, span_end: in.span.end },
         optional: true
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

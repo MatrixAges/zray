@@ -9,10 +9,7 @@
     <If on={$ctx.admission.message.is_not_empty}>
         <Call
             fn="admission/failure"
-            in={{
-                diagnostic: $ctx.admission,
-                type_only: $in.syntax.body.is_null
-            }}
+            in={{ diagnostic: $ctx.admission, type_only: $in.syntax.body.is_null }}
         />
 
         <Return value={$ctx.failure} />
@@ -31,60 +28,39 @@
 
     <Call
         module="module/constants"
-        in={{
-            module: $in,
-            analysis: $ctx.initial
-        }}
+        in={{ module: $in, analysis: $ctx.initial }}
     />
 
     <Call
         fn="module/prepare_external_gens"
-        in={{
-            module: $in,
-            analysis: $ctx.constants
-        }}
+        in={{ module: $in, analysis: $ctx.constants }}
     />
 
     <Call
         module="module/privates"
-        in={{
-            module: $in,
-            analysis: $ctx.prepare_external_gens
-        }}
+        in={{ module: $in, analysis: $ctx.prepare_external_gens }}
     />
 
     <Call
         module="module/body"
-        in={{
-            module: $in,
-            analysis: $ctx.privates
-        }}
+        in={{ module: $in, analysis: $ctx.privates }}
     />
 
     <Call
         fn="module/check_unused"
-        in={{
-            module: $in,
-            analysis: $ctx.body
-        }}
+        in={{ module: $in, analysis: $ctx.body }}
     />
 
     <Call module="module/exports" />
 
     <Call
         module="module/contracts"
-        in={{
-            module: $in,
-            analysis: $ctx.exports
-        }}
+        in={{ module: $in, analysis: $ctx.exports }}
     />
 
     <Call
         module="module/ownership"
-        in={{
-            module: $in,
-            analysis: $ctx.contracts
-        }}
+        in={{ module: $in, analysis: $ctx.contracts }}
     />
 
     <Call fn="module/publish" />

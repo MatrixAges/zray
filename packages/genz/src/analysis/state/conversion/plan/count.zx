@@ -1,15 +1,10 @@
-import kind from "core/type_table/kind"
-import { Kind } from "core/type_table/model"
-
+import { stateStored } from "../../locals"
 import isInput from "../is_input"
 import { Mode, Operation } from "../model"
 
 import type { Input as Source } from "../model"
 
-export type Input = {
-    source: Source,
-    operation: Operation
-}
+export type Input = { source: Source, operation: Operation }
 
 export type Output = u64
 
@@ -17,12 +12,25 @@ export default function (in: Input): Output {
     const types = in.source.types
     const row: u64 = in.source.root
 
+    const is_state_stored = match in.operation {
+        Operation.Rows => stateStored({
+            ...in.source.pick(
+                "types",
+                "selected",
+                "element_storage",
+                "state_elements"
+            ),
+            list: in.source.root
+        }),
+        _ => false
+    }
+
     return match in.operation {
         Operation.Optional => 1,
         Operation.Object => types.second[row],
         Operation.Tuple => types.second[row],
-        Operation.Rows => match {
-            kind(types.kinds[types.first[row]]) == Kind.List => 1,
+        Operation.Rows => match is_state_stored {
+            true => 1,
             _ => match {
                 isInput(in.source.mode) || in.source.mode == Mode.AbiView => 0,
                 in.source.mode == Mode.ViewAbi => 1,

@@ -1,0 +1,129 @@
+import allocBlock from "./alloc_block"
+import allocInternal from "./alloc_internal"
+import rebuildPath from "./rebuild_path"
+import writeChild from "./write_child"
+
+import type { HamtPool, MapBatch } from "./model"
+
+export default function splitLeaf<K, V>(
+    mut pool: HamtPool<K, V>,
+    mut batch: MapBatch,
+    spec: {
+        old_leaf: u32,
+        old_hash: u64,
+        new_leaf: u32,
+        new_hash: u64,
+        depth: u32,
+        path_nodes: u32[],
+        path_slots: u32[]
+    }
+): void {
+    const split_depth = findSplitDepth(spec.old_hash, spec.new_hash, spec.depth)
+    const one_u32: u32 = 1
+    const c_old = chunkAt(spec.old_hash, split_depth)
+    const c_new = chunkAt(spec.new_hash, split_depth)
+    const bm = (one_u32 << c_old) | (one_u32 << c_new)
+    const base = allocBlock(pool, 0)
+
+    if (c_old < c_new) {
+        writeChild(
+            pool,
+            0,
+            base,
+            0,
+            spec.old_leaf
+        )
+
+        writeChild(
+            pool,
+            0,
+            base,
+            1,
+            spec.new_leaf
+        )
+    } else {
+        writeChild(
+            pool,
+            0,
+            base,
+            0,
+            spec.new_leaf
+        )
+
+        writeChild(
+            pool,
+            0,
+            base,
+            1,
+            spec.old_leaf
+        )
+    }
+
+    pool.rc[spec.old_leaf] += 1
+
+    const bottom = allocInternal(pool, {
+        bm,
+        cls: 0,
+        base,
+        tx: batch.tx
+    })
+
+    const top = loop({ d: split_depth, node: bottom }, {
+        while: st => st.d > spec.depth,
+        next: st => {
+            const cur_d = st.d - 1
+            const chunk = chunkAt(spec.new_hash, cur_d)
+            const cur_bm = one_u32 << chunk
+            const cur_base = allocBlock(pool, 0)
+
+            writeChild(
+                pool,
+                0,
+                cur_base,
+                0,
+                st.node
+            )
+            st.node = allocInternal(
+                pool,
+                {
+                    bm: cur_bm,
+                    cls: 0,
+                    base: cur_base,
+                    tx: batch.tx
+                }
+            )
+            st.d = cur_d
+        },
+        return: st => st.node
+    })
+
+    rebuildPath(
+        pool,
+        batch,
+        { nodes: spec.path_nodes, slots: spec.path_slots },
+        top
+    )
+}
+
+function findSplitDepth(old_hash: u64, new_hash: u64, start: u32): u32 {
+    return loop({ d: start, done: false }, {
+        while: st => !st.done,
+        next: st => {
+            if (st.d >= 12) {
+                st.done = true
+            } else if (chunkAt(old_hash, st.d) != chunkAt(new_hash, st.d)) {
+                st.done = true
+            } else {
+                st.d += 1
+            }
+        },
+        return: st => st.d
+    })
+}
+
+function chunkAt(hash: u64, depth: u32): u32 {
+    const shift: u32 = depth * 5
+    const mask: u64 = 31
+
+    return ((hash >> shift) & mask).try_u32.or_zero
+}

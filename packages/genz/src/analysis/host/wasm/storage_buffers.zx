@@ -8,29 +8,16 @@ import variable from "./variable"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const byte = primitive({
-        state: in.tree.ast.context,
-        value: P.U8
-    })
+    const byte = primitive({ state: in.tree.ast.context, value: P.U8 })
 
     const mutable_bytes = mutableSlice({
-        state: {
-            ...in,
-            tree.ast.context: byte.state,
-            tree.extra: in.tree.extra
-        },
+        state: { ...in, tree.ast.context: byte.state, tree.extra: in.tree.extra },
         value: byte.id
     })
 
-    const empty = tuple({
-        state: mutable_bytes.state.tree.ast.context,
-        values: []
-    })
+    const empty = tuple({ state: mutable_bytes.state.tree.ast.context, values: [] })
 
-    const empty_address = address({
-        state: empty.state,
-        value: empty.id
-    })
+    const empty_address = address({ state: empty.state, value: empty.id })
 
     const storage_declared = variable({
         state: {
@@ -46,9 +33,7 @@ export default function (in: Input): Output {
     const input_declared = variable({
         state: {
             ...storage_declared,
-            tree.ast: {
-                ...storage_declared.tree.ast,
-            },
+            tree.ast: { ...storage_declared.tree.ast },
             tree.extra: storage_declared.tree.extra
         },
         name: input_name,
@@ -74,9 +59,7 @@ export default function (in: Input): Output {
 
     return {
         ...result_declared,
-        tree.ast: {
-            ...result_declared.tree.ast,
-        },
+        tree.ast: { ...result_declared.tree.ast },
         tree.extra: result_declared.tree.extra
     }
 }

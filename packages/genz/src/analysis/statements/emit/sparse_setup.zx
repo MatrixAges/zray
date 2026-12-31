@@ -1,7 +1,7 @@
 import { binary, identifier, initialize, integer } from "@/ast/context"
-import { origin } from "@/ast/rows"
-import { initialize as statements, open } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { initialize as statements, open } from "@ast/statements/builder"
+import { emitOrigin } from "@lower_state/emit"
 
 import {
     context_name,
@@ -13,11 +13,13 @@ import { claim_method, prepared_method, resolve_method } from "../../store/claim
 import { sparseBind as bind } from "../../store/transaction"
 import readValues from "./sparse_values"
 
-import type { Scope } from "@/ast/statements/builder"
+import type { Scope } from "@ast/statements/builder"
+import type { EmitState } from "@lower_state/emit"
 import type { Edit, Emit, LoweredColumn, Target } from "../../store/transaction"
 import type { Context } from "../traversal/execute"
 
 export type Input = {
+    emit: EmitState,
     context: Context,
     edit: Edit,
     result?: u32,
@@ -34,22 +36,17 @@ export type Output = Emit & Target & {
 }
 
 export default function (in: Input): Output {
-    const { context, edit } = in
-    const { writer } = context
+    const { emit, context, edit } = in
 
     const { source, columns, result } = readValues({
-        writer,
         edit,
         result: in.result.is_not_null,
         values: in.values
     })
 
-    const bases = origin(writer)
+    const bases = emitOrigin(emit)
 
-    const receiver = identifier({
-        state: initialize(bases),
-        name: context_name.bytes
-    })
+    const receiver = identifier({ state: initialize(bases), name: context_name.bytes })
 
     const claim_support = hasMethod({
         state: receiver.state,
@@ -93,29 +90,17 @@ export default function (in: Input): Output {
 
     const capture = "zx_claim"
 
-    const claim = identifier({
-        state: available.state,
-        name: capture
-    })
+    const claim = identifier({ state: available.state, name: capture })
 
-    const slot_name = slotName([
-        writer,
-        edit.slot
-    ])
+    const slot_name = slotName(edit.slot)
 
-    const local_slot = integer({
-        state: claim.state,
-        value: edit.slot
-    })
+    const local_slot = integer({ state: claim.state, value: edit.slot })
 
     const resolved = invokeZx({
         state: local_slot.state,
         target: receiver.id,
         method: resolve_method,
-        arguments: [
-            local_slot.id,
-            source
-        ],
+        arguments: [local_slot.id, source],
         fallible: false
     })
 
@@ -123,17 +108,14 @@ export default function (in: Input): Output {
     const executing = open(supported.state)
 
     const slot = bind({
-        writer,
+        emit,
         context: resolved.state,
         statements: executing.state,
         name: "zx_sparse_slot",
         value: resolved.id
     })
 
-    const missing = integer({
-        state: slot.context,
-        value: 0
-    })
+    const missing = integer({ state: slot.context, value: 0 })
 
     const same = binary({
         state: missing.state,
@@ -145,7 +127,7 @@ export default function (in: Input): Output {
     const aligned = open(slot.statements)
 
     return {
-        writer,
+        emit: slot.emit,
         context: same.state,
         statements: aligned.state,
         receiver: receiver.id,
@@ -155,11 +137,7 @@ export default function (in: Input): Output {
         claim: claim.id,
         result,
         columns,
-        scopes: [
-            supported.omit("state"),
-            executing.omit("state"),
-            aligned.omit("state")
-        ],
+        scopes: [supported.omit("state"), executing.omit("state"), aligned.omit("state")],
         enabled: enabled.id,
         available: available.id,
         matches: same.id,

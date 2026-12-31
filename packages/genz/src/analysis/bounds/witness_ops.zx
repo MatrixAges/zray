@@ -1,0 +1,31 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import applyBound from "./apply_bound"
+
+export type OpSlot = { op: BinaryOperator, amt: u64 }
+
+export type OpChain = { len: u8, items: FixedArray<OpSlot, 8> }
+
+export type Input = { chain: OpChain, base: u64, valid: bool }
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    if (!in.valid) {
+        return null
+    }
+
+    const base: u64? = in.base
+
+    return loop({ pos: in.chain.len, acc: base }, {
+        while: s => s.acc.is_not_null && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            s.acc = applyBound({
+                ...in.chain.items[s.pos],
+                base: s.acc.or_zero
+            })
+        },
+        return: s => s.acc
+    })
+}

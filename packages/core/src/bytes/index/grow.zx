@@ -5,10 +5,7 @@ import probe from "./probe"
 
 import type { Index } from "./model"
 
-export type Input = {
-    index: Index,
-    capacity: u64
-}
+export type Input = { index: Index, capacity: u64 }
 
 export type Output = Index
 
@@ -22,9 +19,7 @@ export default function (in: Input): Output {
 
     const empty: u32?[] = []
 
-    const buckets = loop({
-        values: empty
-    }, {
+    const buckets = loop({ values: empty }, {
         while: state => state.values.length < capacity,
         next: state => {
             state.values = state.values.push(null).value
@@ -32,13 +27,7 @@ export default function (in: Input): Output {
         return: state => state.values
     })
 
-    return loop({
-        index: {
-            ...in.index,
-            buckets
-        },
-        position: 0
-    }, {
+    return loop({ index: { ...in.index, buckets }, position: 0 }, {
         while: state => state.position < in.index.keys.length,
         next: state => {
             const slot = probe({

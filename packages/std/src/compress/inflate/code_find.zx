@@ -1,0 +1,46 @@
+import type { Code } from "./model"
+
+export type Input = { code: Code, word: u64 }
+
+export type Output = u64
+
+export default function codeFind(in: Input): Output {
+    const { code, word } = in
+
+    if (code.used.length < 16 || code.first.length < 17) {
+        return 0
+    }
+
+    const low15: u32 = (word & 32767).trunc_u32
+    const c: u32 = low15.bit_reverse >> 17
+
+    if (c >= code.used[15]) {
+        return 0
+    }
+
+    const max_len: u64 = code.max_len
+
+    if (max_len.is_zero || max_len > 15) {
+        return 0
+    }
+
+    const len = loop({ l: max_len }, {
+        while: s => s.l > 1 && c < code.used[s.l - 1],
+        next: s => {
+            s.l -= 1
+        },
+        return: s => s.l
+    })
+
+    const rank: u64 = (c - code.used[len - 1]) >> ((15 - len) & 31)
+    const first: u64 = code.first[len]
+    const idx = first + rank
+
+    if (idx >= code.sorted.length) {
+        return 0
+    }
+
+    const sym: u64 = code.sorted[idx]
+
+    return len | (sym << 8)
+}

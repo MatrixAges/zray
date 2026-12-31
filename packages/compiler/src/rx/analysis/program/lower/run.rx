@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="../control/model" as="Control" />
+    <Type from="../control" as="Control" />
 
     <Args in={M.Input} out={M.Output} />
 
@@ -28,14 +28,11 @@
 
     <Call
         fn="init_builder"
-        in={{
-            input: $in,
-            layout: $ctx.plan
-        }}
+        in={{ input: $in, layout: $ctx.plan }}
     />
 
     <Call
-        fn="../statements/traversal/walk"
+        fn="../statements/traversal.walk"
         in={{
             shape: $in.flow.shape.omit("calls"),
             layout: $ctx.init_builder.plan.layout,
@@ -55,11 +52,8 @@
     />
 
     <Call
-        fn="../statements/traversal/start_scan"
-        in={[
-            $ctx.pack_traversal,
-            $ctx.walk
-        ]}
+        fn="../statements/traversal.startScan"
+        in={[$ctx.pack_traversal, $ctx.walk]}
     />
 
     <Call
@@ -67,15 +61,11 @@
         in={{
             req: $in,
             state: {
-                scan: $ctx.start_scan.scan,
+                scan: $ctx.startScan.scan,
                 builder: $ctx.init_builder.builder,
                 bindings: $ctx.init_builder.bindings,
                 check_initializers: [],
-                ctrl: {
-                    reject: false,
-                    paused: false,
-                    mapping: []
-                }
+                ctrl: { reject: false, paused: false, mapping: [] }
             }
         }}
     />
@@ -94,51 +84,41 @@
     </If>
 
     <Call
-        fn="../statements/traversal/select_block"
-        in={[
-            $ctx.loop.scan,
-            $in.flow.root
-        ]}
+        fn="../statements/traversal.selectBlock"
+        in={[$ctx.loop.scan, $in.flow.root]}
     />
 
     <If
-        on={$ctx.init_builder.plan.implicit_return &&
-            !$ctx.select_block.finished_implicit}
+        on={(
+            - $ctx.init_builder.plan.implicit_return
+            - and !$ctx.selectBlock.finished_implicit
+        )}
     >
         <Call
-            fn="../control/write/result"
-            in={{
-                writer: $ctx.select_block.control.writer
-            }}
+            fn="../control/write.result"
+            in={{ writer: $ctx.selectBlock.control.writer }}
         />
 
         <Call
-            fn="../statements/traversal/apply_statement"
-            in={[
-                $ctx.select_block,
-                $ctx.result,
-                $in.flow.root
-            ]}
+            fn="../statements/traversal.applyStatement"
+            in={[$ctx.selectBlock, $ctx.result, $in.flow.root]}
         />
 
         <Call
-            fn="../control/write/block_id"
-            in={{
-                layout: $ctx.apply_statement.control.layout,
-                unit: $in.flow.root
-            }}
+            fn="../control/write.blockId"
+            in={{ layout: $ctx.applyStatement.control.layout, unit: $in.flow.root }}
         />
 
         <Call
-            fn="../control/write/finish_block"
+            fn="../control/write.finishBlock"
             in={{
-                control: $ctx.apply_statement.control,
-                block: $ctx.block_id,
+                control: $ctx.applyStatement.control,
+                block: $ctx.blockId,
                 expected: $ctx.init_builder.plan.expected
             }}
         />
 
-        <If on={!$ctx.finish_block}>
+        <If on={!$ctx.finishBlock}>
             <Return
                 value={{
                     status: Control.Status.Ready,
@@ -155,10 +135,10 @@
                     value={{
                         status: Control.Status.Ready,
                         reject: false,
-                        block: $ctx.block_id,
+                        block: $ctx.blockId,
                         block_firsts: $ctx.init_builder.plan.block_firsts,
                         block_counts: $ctx.init_builder.plan.block_counts,
-                        table: $ctx.apply_statement.table,
+                        table: $ctx.applyStatement.table,
                         builder: $ctx.loop.builder,
                         check_initializers: $ctx.loop.check_initializers
                     }}
@@ -168,23 +148,20 @@
 
         <Else>
             <Call
-                fn="../control/write/block_id"
-                in={{
-                    layout: $ctx.select_block.control.layout,
-                    unit: $in.flow.root
-                }}
+                fn="../control/write.blockId"
+                in={{ layout: $ctx.selectBlock.control.layout, unit: $in.flow.root }}
             />
 
             <Call
-                fn="../control/write/finish_block"
+                fn="../control/write.finishBlock"
                 in={{
-                    control: $ctx.select_block.control,
-                    block: $ctx.block_id,
+                    control: $ctx.selectBlock.control,
+                    block: $ctx.blockId,
                     expected: $ctx.init_builder.plan.expected
                 }}
             />
 
-            <If on={!$ctx.finish_block}>
+            <If on={!$ctx.finishBlock}>
                 <Return
                     value={{
                         status: Control.Status.Ready,
@@ -201,10 +178,10 @@
                         value={{
                             status: Control.Status.Ready,
                             reject: false,
-                            block: $ctx.block_id,
+                            block: $ctx.blockId,
                             block_firsts: $ctx.init_builder.plan.block_firsts,
                             block_counts: $ctx.init_builder.plan.block_counts,
-                            table: $ctx.select_block.table,
+                            table: $ctx.selectBlock.table,
                             builder: $ctx.loop.builder,
                             check_initializers: $ctx.loop.check_initializers
                         }}

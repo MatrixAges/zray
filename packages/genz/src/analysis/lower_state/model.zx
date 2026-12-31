@@ -1,0 +1,183 @@
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Index as MemberIndex } from "core/integer/index/model"
+import type { Table as AuxiliaryTable } from "@ast/declarations/table"
+import type { CallerIndex } from "../bounds/caller_index"
+import type { State as FunctionRequests } from "../functions/requests"
+import type { Capacity, FieldPlan } from "../iteration/fields/model"
+import type { Query } from "../state/queries"
+import type { ExpressionMap } from "./expression_map"
+import type { IterationContext, ScopeFrame, TemplateMatch } from "./scope"
+
+export type NativeTypeCatalog = {
+    import_names: string[],
+    type_ids: u32[][],
+    type_namespaces: string[][]
+}
+
+export type LoopOwnedGuard = { state_type_id: u32, state_name: u8[], guard_name: u8[] }
+
+export type OwnedRefPlan = {
+    active: bool,
+    natives: NativeTypeCatalog,
+    borrowed_symbols: bool[],
+    guard_names: u8[][],
+    move_exprs: bool[],
+    loop_guards: LoopOwnedGuard[]
+}
+
+export type LoopCapacity = Capacity & { minimum?: u32 }
+
+export type LoopCapacityScope = {
+    type_id: u32,
+    state_symbol: u32,
+    seed_name?: u8[],
+    entries: LoopCapacity[]
+}
+
+export type StringAppendLoop = {
+    state_symbol: u32,
+    buf_names: u8[][],
+    init_names: u8[][],
+    state_name: string,
+    state_type_id: u32,
+    matches: TemplateMatch[],
+    used: bool
+}
+
+export type LowerFlags = {
+    state_active: bool,
+    deferred_lists: bool,
+    value_output: bool,
+    public_value_output: bool,
+    abi_state: bool,
+    thread_state: bool,
+    thread_return: bool,
+    borrow_input: bool,
+    allow_borrowed_pointer: bool,
+    shared_types: bool,
+    may_grow: bool,
+    uses_allocator: bool,
+    allows_allocation: bool,
+    uses_io: bool,
+    uses_process: bool,
+    uses_context: bool,
+    uses_parallel: bool,
+    local_regular_function: bool,
+    loop_state_in_place: bool
+}
+
+export type TplStackBuf = { row: u32, cap: u32, element?: u32 }
+
+export type HoistedCowGuard = {
+    sym: u32,
+    field_name: u8[],
+    list_type_id: u32,
+    element: u32
+}
+
+export type MutDecision = {
+    sym: u32,
+    field_path: u32[],
+    excl: bool,
+    hoist: bool
+}
+
+export type MutBodySummary = { skipped: bool[], call_rows: u32[] }
+
+export type BodyEntry = {
+    owner: u32,
+    summary: MutBodySummary,
+    has_mut_syms: bool,
+    mut_syms: u32[]
+}
+
+export type CowOutcome = {
+    owner: u32,
+    sym: u32,
+    path: u32[],
+    flags: u8,
+    ok: bool
+}
+
+export type BodyMemo = { bodies: BodyEntry[], outcomes: CowOutcome[] }
+
+export type MutPlacement = {
+    cows: HoistedCowGuard[],
+    decisions: MutDecision[],
+    memo: BodyMemo
+}
+
+export type PlacementState = {
+    scratch_sites: bool?[],
+    scratch_loops: u32[],
+    store_backed: bool[],
+    ephemeral_getters: bool[],
+    proven_bounds: bool[],
+    stack_templates: u32[],
+    used_tpl_bufs: TplStackBuf[],
+    mut_cache: MutPlacement[],
+    used: u32
+}
+
+export type CaptureState = { name: string, label: string, failure: u32 }
+
+export type SymbolTables = {
+    state_symbols: MemberIndex,
+    stack_symbols: MemberIndex,
+    borrowed_symbols: bool[],
+    mutable_symbols: bool[],
+    mut_pointer_symbols: bool[],
+    mut_entry_shadows: u8[][],
+    mut_val_origins: u8[][],
+    mutated_const_symbols: bool[],
+    unpacked_params: u32[],
+    project_symbols: u32[],
+    projected?: { value: u32, symbol: u32, type_id: u32 },
+    void_mutation?: u32
+}
+
+export type ProgramExtra = {
+    functions?: Functions,
+    active_control?: Control,
+    active_function?: u32,
+    internal_functions?: bool[],
+    entry_expressions?: Expressions,
+    entry_control?: Control
+}
+
+export type ProgramEnv = {
+    queries: Query[],
+    expression_types: u32[],
+    has_construct: bool,
+    caller_index?: CallerIndex,
+    extra: ProgramExtra[]
+}
+
+export type LowerState = {
+    cache: ExpressionMap,
+    scoped_bindings: u32[][],
+    scope_stack: ScopeFrame[],
+    symbols: SymbolTables,
+    auxiliary: AuxiliaryTable,
+    function_requests: FunctionRequests,
+    comparisons: u32[],
+    names: u8[][],
+    used: bool[],
+    cache_reads: u64[],
+    iteration_spans: u64[][],
+    iteration_stack: IterationContext[],
+    loop_state_symbol?: u32,
+    loop_fields?: FieldPlan,
+    loop_capacities?: LoopCapacityScope,
+    string_appends: StringAppendLoop[],
+    owned_ref: OwnedRefPlan,
+    placement: PlacementState,
+    capture?: CaptureState,
+    serial: u64,
+    pending_name: string,
+    reference_storage: u64[],
+    env: ProgramEnv,
+    flags: LowerFlags
+}

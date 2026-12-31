@@ -1,9 +1,9 @@
 import strings from "std:string"
 
-import { StatementKind } from "@/zx/frontend/parser/body"
-import { Operator } from "@/zx/frontend/parser/expressions/prepare"
-import { ImportKind } from "@/zx/frontend/parser/imports"
-import { TypeKind } from "@/zx/frontend/parser/types"
+import { StatementKind } from "@frontend/parser/body"
+import { Operator } from "@frontend/parser/expressions/prepare"
+import { ImportKind } from "@frontend/parser/imports"
+import { TypeKind } from "@frontend/parser/types"
 
 import exprRef from "./expr_ref"
 import intern from "./intern"
@@ -11,19 +11,19 @@ import { EmitStmt } from "./model"
 import rebaseListenerAst from "./rebase_listener_ast"
 import stmtEmit from "./stmt_emit"
 
-import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
-import type { BlockTree, Statement } from "@/zx/frontend/parser/body"
-import type { Constant } from "@/zx/frontend/parser/constants/model"
-import type { Declaration } from "@/zx/frontend/parser/declarations"
-import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
-import type { Contract } from "@/zx/frontend/parser/header/model"
-import type { Import } from "@/zx/frontend/parser/imports"
+import type { Diagnostic, Span, Token } from "@frontend/lexer"
+import type { BlockTree, Statement } from "@frontend/parser/body"
+import type { Constant } from "@frontend/parser/constants/model"
+import type { Declaration } from "@frontend/parser/declarations"
+import type { ExprTree } from "@frontend/parser/expressions/state"
+import type { Contract } from "@frontend/parser/header/model"
+import type { Import, Prefix } from "@frontend/parser/imports"
 import type {
     PrivateFunction,
     PrivateParameter,
     Program
-} from "@/zx/frontend/parser/syntax/model"
-import type { TypeTree } from "@/zx/frontend/parser/types"
+} from "@frontend/parser/syntax/model"
+import type { TypeTree } from "@frontend/parser/types"
 import type { AstBuf, AtomPool } from "./model"
 
 export type Input = {
@@ -42,10 +42,7 @@ export type Input = {
     has_payload: bool
 }
 
-export type Output = {
-    atoms: string,
-    program: Program
-}
+export type Output = { atoms: string, program: Program }
 
 export default function (in: Input): Output {
     const rebased = rebaseListenerAst({
@@ -125,7 +122,9 @@ export default function (in: Input): Output {
             hook: false,
             value: in_tid,
             first: 0,
-            count: 0
+            count: 0,
+            type_param_first: 0,
+            type_param_count: 0
         },
         {
             name: ro.span,
@@ -136,7 +135,9 @@ export default function (in: Input): Output {
             hook: false,
             value: out_tid,
             first: 0,
-            count: 0
+            count: 0,
+            type_param_first: 0,
+            type_param_count: 0
         }
     ]
 
@@ -157,6 +158,7 @@ export default function (in: Input): Output {
     const no_u: u64? = null
     const empty_toks: Token[] = []
     const empty_sp: Span[] = []
+    const empty_prefixes: Prefix[] = []
     const empty_consts: Constant[] = []
     const empty_mts: u64?[] = []
     const empty_ctrs: Contract[] = []
@@ -167,15 +169,13 @@ export default function (in: Input): Output {
     return {
         atoms: strings.concatAll(built.buf.pool.atoms),
         program: {
-            types: {
-                ...rebased.types,
-                nodes: next_type_nodes
-            },
+            types: { ...rebased.types, nodes: next_type_nodes },
             expressions: built.buf.expressions,
             blocks: built.buf.blocks,
             tokens: empty_toks,
             comments: empty_sp,
             imports: with_extra_aliases.imports,
+            prefixes: empty_prefixes,
             import_names: with_extra_aliases.names,
             import_sources: with_extra_aliases.sources,
             declarations: decls,
@@ -185,7 +185,13 @@ export default function (in: Input): Output {
             contracts: empty_ctrs,
             private_functions: empty_privs,
             private_parameters: empty_pparams,
-            has_store: false,
+            type_params: empty_sp,
+            default_type_param_first: 0,
+            default_type_param_count: 0,
+            default_parameters: empty_pparams,
+            default_return_type: 0,
+            context_name: no_span,
+            context_pattern: no_u,
             generator: false,
             generator_return_type: no_u,
             function_start: 0,
@@ -206,20 +212,17 @@ function buildRootBlock(
         has_payload: bool,
         span: Span
     }
-): {
-    buf: AstBuf,
-    root_blk: u64
-} {
+): { buf: AstBuf, root_blk: u64 } {
     const seed = match {
         spec.is_block => extractBlockStmts(buf, spec.root),
         _ => wrapExprStmt(buf, spec.root, spec.span)
     }
 
     const with_param = match {
-        spec.has_payload && spec.param_name.is_not_null => bindParam(seed, {
-            param_name: spec.param_name,
-            span: spec.span
-        }),
+        spec.has_payload && spec.param_name.is_not_null => bindParam(
+            seed,
+            { param_name: spec.param_name, span: spec.span }
+        ),
         _ => seed
     }
 
@@ -232,10 +235,7 @@ function buildRootBlock(
         span: spec.span
     })
 
-    return {
-        buf: blk.buf,
-        root_blk: blk.id
-    }
+    return { buf: blk.buf, root_blk: blk.id }
 }
 
 function bindParam(
@@ -259,20 +259,14 @@ function bindParam(
         span: req.span
     })
 
-    return {
-        buf: cs.buf,
-        stmts: [cs.id].concat(seed.stmts).value
-    }
+    return { buf: cs.buf, stmts: [cs.id].concat(seed.stmts).value }
 }
 
 function extractBlockStmts(buf: AstBuf, blk_idx: u64): { buf: AstBuf, stmts: u64[] } {
     const blk = buf.blocks.blocks[blk_idx]
     const empty_u: u64[] = []
 
-    const stmts = loop({
-        pos: 0,
-        out: empty_u
-    }, {
+    const stmts = loop({ pos: 0, out: empty_u }, {
         while: st => st.pos < blk.count,
         next: st => {
             const si: u64 = buf.blocks.extra_data[blk.head + st.pos]
@@ -290,10 +284,7 @@ function wrapExprStmt(
     buf: AstBuf,
     expr_idx: u64,
     span: Span
-): {
-    buf: AstBuf,
-    stmts: u64[]
-} {
+): { buf: AstBuf, stmts: u64[] } {
     const new_si = buf.blocks.statements.length
 
     const eval_stmt: Statement = {

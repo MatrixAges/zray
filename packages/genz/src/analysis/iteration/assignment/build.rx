@@ -10,12 +10,7 @@
 
         <Call
             fn="publish"
-            in={{
-                frame: $in.frame,
-                writer: $in.writer,
-                state: $ctx.direct,
-                mark: $in.mark
-            }}
+            in={{ emit: $in.emit, state: $ctx.direct, mark: $in.mark }}
         />
 
         <Return value={$ctx.publish} />
@@ -23,31 +18,27 @@
 
     <Call
         fn="snapshot"
-        in={{
-            state: $ctx.initialize.state,
-            value: $in.value
-        }}
+        in={{ state: $ctx.initialize.state, value: $in.value }}
     />
 
     <Call
         fn="collect"
         in={{
+            emit: $in.emit,
             source: $in.facts,
             state: $ctx.snapshot.state,
             type_id: $in.type_id,
             target: $in.target,
-            value: $ctx.snapshot.id
+            value: $ctx.snapshot.id,
+            active: $in.active,
+            root_target: $in.target,
+            reset_fields: $in.reset_fields
         }}
     />
 
     <Call
         fn="publish"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            state: $ctx.collect,
-            mark: $in.mark
-        }}
+        in={{ emit: $in.emit, state: $ctx.collect, mark: $in.mark }}
     />
 
     <Return value={$ctx.publish} />

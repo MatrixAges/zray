@@ -1,13 +1,6 @@
-import type {
-    Document,
-    ValidationRows as Output
-} from "../../../package_rules/registry/model"
+import type { Document, ValidationRows } from "package_rules/registry/model"
 
-export type Input = [Document, u64]
-
-export default function (in: Input): Output {
-    const [document, limit] = in
-
+export default function rows(document: Document, limit: u64): ValidationRows {
     return {
         format: document.format_version,
         count: document.packages.length,

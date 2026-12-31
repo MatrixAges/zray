@@ -1,8 +1,8 @@
-import { summary } from "@/zx/ownership/facts"
-import { drop as finish, join, restore } from "@/zx/ownership/loops/activations"
-import { State } from "@/zx/ownership/places"
-import { drop } from "@/zx/ownership/runtime/snapshots"
-import { WorkAction, pop, push, top } from "@/zx/ownership/runtime/work"
+import { summary } from "^ownership/facts"
+import { drop as finish, join, restore } from "^ownership/loops/activations"
+import { State } from "^ownership/places"
+import { drop } from "^runtime/snapshots"
+import { WorkAction, pop, push, top } from "^runtime/work"
 
 import type { Machine } from "../../model"
 
@@ -44,10 +44,7 @@ export default function (in: Input): Output {
                     value: current.value
                 })
 
-                current.memory = {
-                    ...current.memory,
-                    forest: joined.forest
-                }
+                current.memory = { ...current.memory, forest: joined.forest }
                 current.loops = joined.loops
                 current.work = push({
                     work: current.work,
@@ -63,10 +60,8 @@ export default function (in: Input): Output {
                 })
             } else {
                 const value = current.loops.exits[frame.index]
-                const moved = summary({
-                    forest: current.memory.forest,
-                    fact: value
-                }) == State.Moved
+                const moved = summary({ forest: current.memory.forest, fact: value }) ==
+                    State.Moved
 
                 current.memory = restore({
                     types: current.program.types,

@@ -222,7 +222,7 @@ test "generator G1a: diagnostics reject function*, yield*, async, $store, contra
         \\    yield in
         \\}
         ,
-        ")",
+        ":",
     );
 
     // 7. generator accessing legacy $store parameter via export type Output = Seq<T>
@@ -236,7 +236,7 @@ test "generator G1a: diagnostics reject function*, yield*, async, $store, contra
         \\    yield in
         \\}
         ,
-        ")",
+        ":",
     );
 
     // 8. generator with contracts

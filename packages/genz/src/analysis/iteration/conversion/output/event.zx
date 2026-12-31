@@ -14,33 +14,14 @@ export default function (in: Input): Output {
     const entering = source.plan.entering[state.index]
 
     const emitted = match {
-        entering => enter({
-            source,
-            state,
-            node
-        }),
-        kind == Operation.Optional => optional({
-            source,
-            state,
-            node
-        }),
-        is_object || is_tuple => aggregate({
-            source,
-            state,
-            node
-        }),
+        entering => enter({ source, state, node }),
+        kind == Operation.Optional => optional({ source, state, node }),
+        is_object || is_tuple => aggregate({ source, state, node }),
         _ => state
     }
 
     return {
         construct: !entering && (is_object || is_tuple),
-        step: {
-            source: in.source,
-            state: {
-                ...in.state,
-                emitted
-            },
-            node
-        }
+        step: { source: in.source, state: { ...in.state, emitted }, node }
     }
 }

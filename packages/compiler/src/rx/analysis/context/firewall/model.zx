@@ -1,0 +1,34 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Table } from "core/type_table/model"
+
+export type ScopePolicy = {
+    root: string,
+    external: bool,
+    package_name: string,
+    allowed_caps: string[],
+    allow_ffi: bool,
+    via_chain: string[]
+}
+
+export type Input = {
+    functions: Complete,
+    table: Table,
+    native_specifiers: string[],
+    entry_expressions: Expressions,
+    entry_input_type: u32,
+    entry_roots: u32[],
+    scopes: ScopePolicy[],
+    windows: bool
+}
+
+export type Violation = { path: string, message: string }
+
+export type Output = Violation?
+
+export type Owner = {
+    scope?: u64,
+    path: string,
+    leaf: bool,
+    cap?: string
+}

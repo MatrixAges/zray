@@ -2,20 +2,12 @@ import integers from "std:integer"
 
 import type { Control } from "../model"
 
-export type Input = {
-    table: Control,
-    first: u64
-}
+export type Input = { table: Control, first: u64 }
 
-export type Output = {
-    table: Control,
-    id: u32
-}
+export type Output = { table: Control, id: u32 }
 
 export default function (in: Input): Output {
-    const [block_first, id] = in.table.block_first.append(
-        integers.narrow(in.first)
-    )
+    const [block_first, id] = in.table.block_first.append(integers.narrow(in.first))
 
     return {
         table: {
@@ -23,9 +15,7 @@ export default function (in: Input): Output {
             block_first,
             block_count:
                 in.table.block_count.push(
-                    integers.narrow(
-                        in.table.statement_kinds.length - in.first
-                    )
+                    integers.narrow(in.table.statement_kinds.length - in.first)
                 ).value
         },
         id: id

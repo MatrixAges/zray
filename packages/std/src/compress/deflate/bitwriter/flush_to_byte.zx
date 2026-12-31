@@ -12,16 +12,8 @@ export default function flushToByte(in: Input): Output {
     if (flushed.bitcount.is_not_zero) {
         const last = (flushed.bitbuf & 255).try_u8.or_zero
 
-        return {
-            out: flushed.out.appendAssumeCapacity(last),
-            bitbuf: 0,
-            bitcount: 0
-        }
+        return { out: flushed.out.appendAssumeCapacity(last), bitbuf: 0, bitcount: 0 }
     }
 
-    return {
-        out: flushed.out,
-        bitbuf: 0,
-        bitcount: 0
-    }
+    return { out: flushed.out, bitbuf: 0, bitcount: 0 }
 }

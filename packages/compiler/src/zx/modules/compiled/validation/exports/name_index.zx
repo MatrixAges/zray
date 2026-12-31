@@ -11,13 +11,7 @@ export default function (in: Input): Output {
     const { index_capacity } = in
 
     if (index_capacity.is_zero || count < 2) {
-        return {
-            valid: unique({
-                names,
-                count
-            }),
-            export_index: []
-        }
+        return { valid: unique({ names, count }), export_index: [] }
     }
 
     const empty: u64[] = []
@@ -29,11 +23,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return loop({
-        buckets,
-        row: 0,
-        valid: true
-    }, {
+    return loop({ buckets, row: 0, valid: true }, {
         while: state => state.valid && state.row < count,
         next: state => {
             const row = state.row
@@ -50,9 +40,6 @@ export default function (in: Input): Output {
                 state.row += 1
             }
         },
-        return: state => ({
-            valid: state.valid,
-            export_index: state.buckets
-        })
+        return: state => ({ valid: state.valid, export_index: state.buckets })
     })
 }

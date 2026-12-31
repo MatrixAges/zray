@@ -1,0 +1,278 @@
+import {
+    binary,
+    builtin,
+    conditional,
+    field,
+    identifier,
+    integer,
+    pointer,
+    text,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import { addConst, binChain, structType, wrapper } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colTypes(mut s: RuntimeState, symbols: Symbols): void {
+    emitPayloadFlags(mut s, symbols)
+    emitColStructs(mut s, symbols)
+}
+
+function emitPayloadFlags(mut s: RuntimeState, symbols: Symbols): void {
+    const sk_sz = builtin(s.context, F.SizeOf, [symbols.stored_key])
+    const v_sz = builtin(s.context, F.SizeOf, [symbols.v])
+    const k_sz = builtin(s.context, F.SizeOf, [symbols.k])
+
+    const has_key_val = binary(
+        s.context,
+        B.Greater,
+        sk_sz,
+        symbols.zero
+    )
+
+    const has_val_val = binary(
+        s.context,
+        B.Greater,
+        v_sz,
+        symbols.zero
+    )
+
+    const ti_v = builtin(s.context, F.TypeInfo, [symbols.v])
+
+    const is_ptr = binary(
+        s.context,
+        B.Equal,
+        ti_v,
+        text(s.context, K.EnumLiteral, "pointer")
+    )
+
+    const ptr_sz = field(s.context, field(s.context, ti_v, "pointer"), "size")
+
+    const is_slice = binary(
+        s.context,
+        B.Equal,
+        ptr_sz,
+        text(s.context, K.EnumLiteral, "slice")
+    )
+
+    const has_slice_val = binary(
+        s.context,
+        B.LogicalAnd,
+        is_ptr,
+        is_slice
+    )
+
+    const ti_k = builtin(s.context, F.TypeInfo, [symbols.k])
+
+    const is_k_int = binary(
+        s.context,
+        B.Equal,
+        ti_k,
+        text(s.context, K.EnumLiteral, "int")
+    )
+
+    const k_bits = field(s.context, field(s.context, ti_k, "int"), "bits")
+
+    const k_bits_le = binary(
+        s.context,
+        B.LessEqual,
+        k_bits,
+        integer(s.context, 64)
+    )
+
+    const fast_int = binary(
+        s.context,
+        B.LogicalAnd,
+        is_k_int,
+        k_bits_le
+    )
+
+    const is_k_enum = binary(
+        s.context,
+        B.Equal,
+        ti_k,
+        text(s.context, K.EnumLiteral, "enum")
+    )
+
+    const k_sz_le8 = binary(
+        s.context,
+        B.LessEqual,
+        k_sz,
+        integer(s.context, 8)
+    )
+
+    const fast_enum = binary(
+        s.context,
+        B.LogicalAnd,
+        is_k_enum,
+        k_sz_le8
+    )
+
+    const fast_scalar = binary(
+        s.context,
+        B.LogicalOr,
+        fast_int,
+        fast_enum
+    )
+
+    const k_sz_gt8 = binary(
+        s.context,
+        B.Greater,
+        k_sz,
+        integer(s.context, 8)
+    )
+
+    const not_fast = unary(s.context, U.Not, identifier(s.context, "is_fast_scalar_key"))
+
+    const need_hash = binChain(
+        s.context,
+        B.LogicalOr,
+        [symbols.is_str_key_id, k_sz_gt8, not_fast]
+    )
+
+    const plain_val = binChain(s.context, B.LogicalOr, [
+        binary(
+            s.context,
+            B.Equal,
+            ti_v,
+            text(s.context, K.EnumLiteral, "int")
+        ),
+        binary(
+            s.context,
+            B.Equal,
+            ti_v,
+            text(s.context, K.EnumLiteral, "float")
+        ),
+        binary(
+            s.context,
+            B.Equal,
+            ti_v,
+            text(s.context, K.EnumLiteral, "bool")
+        ),
+        binary(
+            s.context,
+            B.Equal,
+            ti_v,
+            text(s.context, K.EnumLiteral, "enum")
+        )
+    ])
+
+    addFlag(
+        mut s,
+        symbols,
+        { name: "has_key_payload", value: has_key_val, exported: true }
+    )
+
+    addFlag(
+        mut s,
+        symbols,
+        { name: "has_val_payload", value: has_val_val, exported: true }
+    )
+
+    addFlag(
+        mut s,
+        symbols,
+        { name: "has_slice_val", value: has_slice_val, exported: true }
+    )
+
+    addFlag(
+        mut s,
+        symbols,
+        { name: "is_fast_scalar_key", value: fast_scalar, exported: false }
+    )
+
+    addFlag(
+        mut s,
+        symbols,
+        { name: "need_cached_hash", value: need_hash, exported: true }
+    )
+
+    addFlag(
+        mut s,
+        symbols,
+        { name: "is_plain_scalar_val", value: plain_val, exported: true }
+    )
+}
+
+function addFlag(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: { name: string, value: u32, exported: bool }
+): void {
+    addConst(s, {
+        name: spec.name,
+        type_expr: symbols.bool_prim,
+        value: spec.value,
+        exported: spec.exported
+    })
+}
+
+function emitColStructs(mut s: RuntimeState, symbols: Symbols): void {
+    const sk_many = wrapper(s, K.ManyPointer, symbols.stored_key)
+    const u8_many = wrapper(s, K.ManyPointer, symbols.u8_prim)
+    const v_many = wrapper(s, K.ManyPointer, symbols.v)
+    const us_ptr = pointer(s.context, symbols.usize_prim)
+    const v_ptr = pointer(s.context, symbols.v)
+
+    const keys_ptr = conditional(
+        s.context,
+        { condition: symbols.has_key_payload_id, yes: sk_many, no: u8_many }
+    )
+
+    const vals_ptr = conditional(
+        s.context,
+        { condition: symbols.has_val_payload_id, yes: v_many, no: symbols.void_prim }
+    )
+
+    const val_cap_ptr = conditional(
+        s.context,
+        { condition: symbols.has_slice_val_id, yes: us_ptr, no: symbols.void_prim }
+    )
+
+    const col_pair = structType(
+        s,
+        [
+            { name: "keys", value: symbols.keys_ptr_ty },
+            { name: "vals", value: symbols.vals_ptr_ty }
+        ]
+    )
+
+    const slice_entry = structType(
+        s,
+        [
+            { name: "val", value: v_ptr },
+            { name: "val_cap", value: symbols.val_cap_ptr_ty }
+        ]
+    )
+
+    addConst(s, {
+        name: "KeysPtr",
+        type_expr: symbols.type_prim,
+        value: keys_ptr,
+        exported: true
+    })
+
+    addConst(s, {
+        name: "ValsPtr",
+        type_expr: symbols.type_prim,
+        value: vals_ptr,
+        exported: true
+    })
+
+    addConst(s, {
+        name: "ValCapPtr",
+        type_expr: symbols.type_prim,
+        value: val_cap_ptr,
+        exported: true
+    })
+
+    addConst(s, { name: "ColPair", value: col_pair, exported: true })
+    addConst(s, { name: "SliceEntry", value: slice_entry, exported: true })
+}

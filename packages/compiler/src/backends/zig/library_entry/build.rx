@@ -5,10 +5,7 @@
 
     <Call
         module="@/library/entry_view/select"
-        in={{
-            ...$in,
-            initializer: null
-        }}
+        in={{ ...$in, initializer: null }}
     />
 
     <If on={$ctx.select.is_not_null && $in.function_id.is_not_null}>
@@ -16,7 +13,7 @@
             <Call fn="parameter" in={$ctx.select.input_types} />
 
             <Call
-                module="@/zx/modules/forward_entry/build"
+                module="@zx_modules/forward_entry/build"
                 in={{
                     parameter: $ctx.parameter.symbol,
                     function_id: $in.function_id,
@@ -28,17 +25,12 @@
             />
 
             <Return
-                value={{
-                    selected: $ctx.select,
-                    forwarded: $ctx.build
-                }}
+                value={{ selected: $ctx.select, forwarded: $ctx.build }}
             />
         </If>
     </If>
 
     <Return
-        value={{
-            selected: $ctx.select
-        }}
+        value={{ selected: $ctx.select }}
     />
 </Module>

@@ -1,6 +1,6 @@
-import { assignment, branch, open, result } from "@/ast/statements/builder"
+import { assignment, branch, open, result } from "@ast/statements/builder"
 
-import type { State as Statements } from "@/ast/statements/builder"
+import type { State as Statements } from "@ast/statements/builder"
 
 export type Input = {
     statements: Statements,
@@ -23,7 +23,10 @@ export default function (in: Input): Output {
     })
 
     const body = match {
-        in.pending_target.is_not_null && in.pending_value.is_not_null => assignment({
+        (
+            - in.pending_target.is_not_null
+            - and in.pending_value.is_not_null
+        ) => assignment({
             state: s_depth,
             target: in.pending_target,
             value: in.pending_value
@@ -32,13 +35,7 @@ export default function (in: Input): Output {
     }
 
     return branch({
-        scope: {
-            ...scope,
-            state: result({
-                state: body,
-                value: null
-            })
-        },
+        scope: { ...scope, state: result({ state: body, value: null }) },
         condition: in.condition,
         capture: null
     })

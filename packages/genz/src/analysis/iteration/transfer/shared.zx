@@ -4,17 +4,10 @@ import { ExpressionsBinaryOperator } from "@/printer/model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const initial = boolean({
-        state: in.context,
-        value: false
-    })
+    const initial = boolean({ state: in.context, value: false })
 
     return loop({
-        state: {
-            ...in,
-            context: initial.state,
-            values.shared: initial.id
-        },
+        state: { ...in, context: initial.state, values.shared: initial.id },
         index: 0
     }, {
         while: current => current.index < in.source.history.types.length,

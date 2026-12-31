@@ -60,10 +60,13 @@ export default function (in: Input): Output {
             const previous = current.previous_mapping
             const expected = previous.is_null ? id : previous[id]
 
-            current.valid =
-                current.names[current.index] ==
-                current.value.names[current.index] &&
-                expected == current.mapping[candidate]
+            const expected_name = current.names[current.index]
+            const actual_name = current.value.names[current.index]
+
+            current.valid = (
+                - expected_name == actual_name
+                - and expected == current.mapping[candidate]
+            )
             current.index += 1
         },
         return: state => state.valid

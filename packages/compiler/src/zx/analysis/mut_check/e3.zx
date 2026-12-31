@@ -1,0 +1,25 @@
+import locate from "@frontend/line_map"
+
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+
+export type Input = {
+    path: string,
+    borrow_span: Span,
+    access_span: Span,
+    source_bytes: u8[]
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const lc = locate({ source: in.source_bytes, offset: in.borrow_span.start })
+
+    return {
+        code: "ownership",
+        message:
+            `overlapping access to '${in.path}' while borrowed as 'mut' at ${lc.line}:${lc.column}; bind read-only values to a local constant first`,
+        start: in.access_span.start,
+        end: in.access_span.end
+    }
+}

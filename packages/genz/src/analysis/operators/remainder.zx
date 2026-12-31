@@ -5,36 +5,24 @@ import type { Node as Output } from "../../ast/context"
 import type { State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const wide = primitive({
-        state: in.context,
-        value: in.policy.wide
-    })
+    const wide = primitive({ state: in.context, value: in.policy.wide })
 
     const left = builtin({
         state: wide.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            wide.id,
-            in.source.left
-        ]
+        arguments: [wide.id, in.source.left]
     })
 
     const right = builtin({
         state: left.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            wide.id,
-            in.source.right
-        ]
+        arguments: [wide.id, in.source.right]
     })
 
     const remainder = builtin({
         state: right.state,
         name: ExpressionsBuiltinName.Rem,
-        arguments: [
-            left.id,
-            right.id
-        ]
+        arguments: [left.id, right.id]
     })
 
     const narrowed = builtin({
@@ -46,9 +34,6 @@ export default function (in: Input): Output {
     return builtin({
         state: narrowed.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.source.type_expr,
-            narrowed.id
-        ]
+        arguments: [in.source.type_expr, narrowed.id]
     })
 }

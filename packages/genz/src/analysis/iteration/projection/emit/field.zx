@@ -13,10 +13,7 @@ export default function (in: Input): Output {
     const index = in.state.index
 
     const projected: Node = match {
-        in.source.plan.unboxed[index] => {
-            state: in.state.context,
-            id: in.state.value
-        },
+        in.source.plan.unboxed[index] => { state: in.state.context, id: in.state.value },
         _ => field({
             state: in.state.context,
             target: in.state.value,
@@ -25,11 +22,7 @@ export default function (in: Input): Output {
     }
 
     if (!in.source.plan.buffered[index]) {
-        return {
-            ...in.state,
-            context: projected.state,
-            value: projected.id
-        }
+        return { ...in.state, context: projected.state, value: projected.id }
     }
 
     const prepared = project({
@@ -62,9 +55,6 @@ export default function (in: Input): Output {
         ...in.state,
         context: value.state,
         value: value.id,
-        fields: concat({
-            left: in.state.fields,
-            right: values
-        })
+        fields: concat({ left: in.state.fields, right: values })
     }
 }

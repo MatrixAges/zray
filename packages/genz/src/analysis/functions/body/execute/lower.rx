@@ -6,6 +6,7 @@
     <If on={$in.source.adapter.is_not_null}>
         <Return
             value={{
+                emit: $in.source.emit,
                 state: {
                     stage: Phase.Stage.Prelude,
                     value: $in.value,
@@ -36,10 +37,7 @@
     <If on={$in.tx_plan.is_not_null}>
         <Call
             module="lower_with_plan"
-            in={{
-                ...$in,
-                tx_plan: $in.tx_plan
-            }}
+            in={{ ...$in, tx_plan: $in.tx_plan }}
         />
 
         <Return value={$ctx.lower_with_plan} />
@@ -48,30 +46,40 @@
     <Call fn="transaction_plan" in={$in.source} />
 
     <If
-        on={!$in.source.prototype_only &&
-            $ctx.transaction_plan.dispatch_cid.is_not_null &&
-            $in.source.transaction.source.function_modules.is_null}
+        on={(
+            - !$in.source.prototype_only
+            - and $ctx.transaction_plan.dispatch_cid.is_not_null
+            - and $in.source.transaction.source.function_modules.is_null
+        )}
     >
         <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.source.writer,
-                {
+            fn="@lower_state/emit.emitPublish"
+            in={{
+                state: $in.source.emit,
+                publication: {
                     function_request: {
                         id: $ctx.transaction_plan.dispatch_cid,
                         variant: $ctx.transaction_plan.dispatch_variant
                     }
                 }
-            ]}
+            }}
         />
+
+        <Call
+            module="lower_with_plan"
+            in={{
+                ...$in,
+                source: { ...$in.source, emit: $ctx.emitPublish.state },
+                tx_plan: $ctx.transaction_plan
+            }}
+        />
+
+        <Return value={$ctx.lower_with_plan} />
     </If>
 
     <Call
         module="lower_with_plan"
-        in={{
-            ...$in,
-            tx_plan: $ctx.transaction_plan
-        }}
+        in={{ ...$in, tx_plan: $ctx.transaction_plan }}
     />
 
     <Return value={$ctx.lower_with_plan} />

@@ -12,18 +12,16 @@ export default function (in: Input): Output {
     const first: u64 = source.types.first[index]
     const count: u64 = source.types.second[index]
 
-    return loop({
-        state: in,
-        index: 0,
-        next_edit: 0
-    }, {
+    return loop({ state: in, index: 0, next_edit: 0 }, {
         while: current => current.index < count,
         next: current => {
             const name =
                 source.types.field_names[first + current.index].bytes
 
-            const edit = current.next_edit < source.changed.length &&
-                source.changed[current.next_edit] == current.index
+            const edit = (
+                - current.next_edit < source.changed.length
+                - and source.changed[current.next_edit] == current.index
+            )
 
             const value: Node = match {
                 source.mode == Mode.Rebuild => {
@@ -34,11 +32,7 @@ export default function (in: Input): Output {
                     }
                 },
                 _ => wrap({
-                    node: field({
-                        state: current.state,
-                        target: source.value,
-                        name
-                    }),
+                    node: field({ state: current.state, target: source.value, name }),
                     borrowed: source.borrowed[current.index]
                 })
             }

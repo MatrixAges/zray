@@ -1,0 +1,243 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    field,
+    identifier,
+    subscript
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { castExpr, memcpyStmt, orderDigit } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Buckets = {
+    fill_id: u32,
+    cur_id: u32,
+    classify: WhileSpec,
+    prefix: WhileSpec
+}
+
+export default function phase1(mut s: RuntimeState, syms: Symbols): Buckets {
+    const fill_id = identifier(s.context, "fill".bytes)
+    const cur_id = identifier(s.context, "cur".bytes)
+    const wblk_id = identifier(s.context, "wblk".bytes)
+    const f_id = identifier(s.context, "f".bytes)
+    const nf_id = identifier(s.context, "nf".bytes)
+    const wstart_id = identifier(s.context, "wstart".bytes)
+    const bstart_id = identifier(s.context, "bstart".bytes)
+    const total_blk = identifier(s.context, "total_blk".bytes)
+    const c_id = identifier(s.context, "c".bytes)
+    const bend_id = identifier(s.context, "bend".bytes)
+    const items_len = field(s.context, syms.items, "len".bytes)
+
+    const i_lt_len = binary(
+        s.context,
+        Op.Less,
+        syms.i,
+        items_len
+    )
+
+    const item_i = subscript(s.context, syms.items, syms.i)
+
+    const b_digit = orderDigit(
+        s,
+        syms,
+        { item: syms.v, shift: syms.shift, mask: syms.sixty_three }
+    )
+
+    const fill_b = subscript(s.context, fill_id, syms.b)
+
+    const f_us = castExpr(
+        s.context,
+        syms.usize_prim,
+        fill_b,
+        false
+    )
+
+    const b_mul_64 = binary(
+        s.context,
+        Op.Multiply,
+        syms.b,
+        syms.sixty_four
+    )
+
+    const tmp_slot = binary(
+        s.context,
+        Op.Add,
+        b_mul_64,
+        f_id
+    )
+
+    const tmp_at = subscript(s.context, syms.tmp_buf, tmp_slot)
+
+    const nf_val = binary(
+        s.context,
+        Op.Add,
+        f_id,
+        syms.one
+    )
+
+    const nf_eq_64 = binary(
+        s.context,
+        Op.Equal,
+        nf_id,
+        syms.sixty_four
+    )
+
+    const wstart_val = binary(
+        s.context,
+        Op.Multiply,
+        wblk_id,
+        syms.sixty_four
+    )
+
+    const wend_val = binary(
+        s.context,
+        Op.Add,
+        wstart_id,
+        syms.sixty_four
+    )
+
+    const bend_val = binary(
+        s.context,
+        Op.Add,
+        bstart_id,
+        syms.sixty_four
+    )
+
+    const wblk_p1 = binary(
+        s.context,
+        Op.Add,
+        wblk_id,
+        syms.one
+    )
+
+    const cur_b = subscript(s.context, cur_id, syms.b)
+
+    const curb_p1 = binary(
+        s.context,
+        Op.Add,
+        cur_b,
+        syms.one
+    )
+
+    const nf_u8 = castExpr(
+        s.context,
+        syms.u8_prim,
+        nf_id,
+        true
+    )
+
+    const i_p1 = binary(
+        s.context,
+        Op.Add,
+        syms.i,
+        syms.one
+    )
+
+    const b_lt_64 = binary(
+        s.context,
+        Op.Less,
+        syms.b,
+        syms.sixty_four
+    )
+
+    const tot_next = binary(
+        s.context,
+        Op.Add,
+        total_blk,
+        c_id
+    )
+
+    const bend_b = subscript(s.context, bend_id, syms.b)
+
+    const b_p1 = binary(
+        s.context,
+        Op.Add,
+        syms.b,
+        syms.one
+    )
+
+    const full_start = stmtPos(s)
+
+    binding(s.context, { name: "wstart", type_expr: syms.usize_prim, value: wstart_val })
+
+    binding(s.context, { name: "bstart", type_expr: syms.usize_prim, value: b_mul_64 })
+
+    memcpyStmt(s, {
+        dst: syms.items,
+        dst_start: wstart_id,
+        dst_end: wend_val,
+        src: syms.tmp_buf,
+        src_start: bstart_id,
+        src_end: bend_val
+    })
+
+    assignment(s.context, wblk_id, wblk_p1)
+    assignment(s.context, cur_b, curb_p1)
+    assignment(s.context, fill_b, syms.zero)
+
+    const full_count = stmtPos(s) - full_start
+
+    const partial_start = stmtPos(s)
+
+    assignment(s.context, fill_b, nf_u8)
+
+    const partial_count = stmtPos(s) - partial_start
+
+    const classify_start = stmtPos(s)
+
+    binding(s.context, { name: "v", value: item_i })
+
+    binding(s.context, { name: "b", type_expr: syms.usize_prim, value: b_digit })
+
+    binding(s.context, { name: "f", type_expr: syms.usize_prim, value: f_us })
+
+    assignment(s.context, tmp_at, syms.v)
+
+    binding(s.context, { name: "nf", type_expr: syms.usize_prim, value: nf_val })
+
+    branch(s.context, {
+        condition: nf_eq_64,
+        yes_start: full_start,
+        yes_count: full_count,
+        no_start: partial_start,
+        no_count: partial_count
+    })
+
+    assignment(s.context, syms.i, i_p1)
+
+    const classify_count = stmtPos(s) - classify_start
+
+    const prefix_start = stmtPos(s)
+
+    binding(s.context, { name: "c", type_expr: syms.usize_prim, value: cur_b })
+
+    assignment(s.context, cur_b, total_blk)
+    assignment(s.context, total_blk, tot_next)
+    assignment(s.context, bend_b, total_blk)
+    assignment(s.context, syms.b, b_p1)
+
+    const prefix_count = stmtPos(s) - prefix_start
+
+    return {
+        fill_id,
+        cur_id,
+        classify: {
+            condition: i_lt_len,
+            body_start: classify_start,
+            body_count: classify_count
+        },
+        prefix: {
+            condition: b_lt_64,
+            body_start: prefix_start,
+            body_count: prefix_count
+        }
+    }
+}

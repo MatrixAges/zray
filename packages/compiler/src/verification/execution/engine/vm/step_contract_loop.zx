@@ -8,11 +8,7 @@ import exprFrame from "./expr_frame"
 import type { Output as DefineOut } from "../graph"
 import type { Frame, Returned, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -25,19 +21,13 @@ export default function (in: Input): Output {
     if (f.stage == 1) {
         const got = vm.evals[vm.evals.length - 1]
 
-        const vm1: Vm = {
-            ...vm,
-            evals: vm.evals.pop().value
-        }
+        const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
         const term =
             vm1.state.pool.nodes[got.value].scalar ?? smt_false
 
         if (f.contract_mode == ContractMode.Entry) {
-            const unsafe_s = exclude({
-                left: f.path,
-                right: got.safe
-            })
+            const unsafe_s = exclude({ left: f.path, right: got.safe })
 
             const ud: DefineOut = match {
                 unsafe_s != smt_false => defineTerm({
@@ -47,10 +37,7 @@ export default function (in: Input): Output {
                     start: 0,
                     end: 0
                 }),
-                _ => ({
-                    state: vm1.state,
-                    name: ""
-                })
+                _ => ({ state: vm1.state, name: "" })
             }
 
             const viols1 = match {
@@ -60,10 +47,7 @@ export default function (in: Input): Output {
 
             const pred_def = defineTerm({
                 state: ud.state,
-                expression: conjoin({
-                    left: got.safe,
-                    right: term
-                }),
+                expression: conjoin({ left: got.safe, right: term }),
                 file: f.active.file_name,
                 start: 0,
                 end: 0
@@ -71,10 +55,7 @@ export default function (in: Input): Output {
 
             const next_p = defineTerm({
                 state: pred_def.state,
-                expression: conjoin({
-                    left: f.path,
-                    right: pred_def.name
-                }),
+                expression: conjoin({ left: f.path, right: pred_def.name }),
                 file: f.active.file_name,
                 start: 0,
                 end: 0
@@ -95,10 +76,7 @@ export default function (in: Input): Output {
 
         const pred_def = defineTerm({
             state: vm1.state,
-            expression: conjoin({
-                left: got.safe,
-                right: term
-            }),
+            expression: conjoin({ left: got.safe, right: term }),
             file: f.active.file_name,
             start: 0,
             end: 0
@@ -125,9 +103,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const next_i = loop({
-        i: f.index
-    }, {
+    const next_i = loop({ i: f.index }, {
         while: s => s.i < kinds.length && kinds[s.i] != f.contract_kind,
         next: s => {
             s.i += 1
@@ -143,23 +119,14 @@ export default function (in: Input): Output {
         }
 
         const env: u32[] = match f.contract_mode {
-            ContractMode.Entry => [
-                f.arg_val
-            ],
-            _ => [
-                f.arg_val,
-                f.ret_val
-            ]
+            ContractMode.Entry => [f.arg_val],
+            _ => [f.arg_val, f.ret_val]
         }
 
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 1,
-                    index: next_i
-                })
+                .with(top, { ...f, stage: 1, index: next_i })
                 .push(exprFrame({
                     active: c_act,
                     env,

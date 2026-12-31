@@ -2,8 +2,8 @@ import appendConstant from "core/control_table/append/constant"
 
 import { bindSubject } from "../../selection"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Blocks } from "../../blocks"
 
 export type Input = {
@@ -15,19 +15,11 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    blocks: Blocks,
-    symbol: u32
-}
+export type Output = { state: Prepared, blocks: Blocks, symbol: u32 }
 
 export default function (in: Input): Output {
     if (in.can_reuse) {
-        return {
-            state: in.state,
-            blocks: in.blocks,
-            symbol: 0
-        }
+        return { state: in.state, blocks: in.blocks, symbol: 0 }
     }
 
     const bound = bindSubject({

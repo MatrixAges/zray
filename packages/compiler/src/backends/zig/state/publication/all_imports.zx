@@ -1,15 +1,9 @@
-export type Input = {
-    imports: string[],
-    dispose_modules: string[]
-}
+export type Input = { imports: string[], dispose_modules: string[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    return loop({
-        pos: 0,
-        out: copy(in.imports)
-    }, {
+    return loop({ pos: 0, out: copy(in.imports) }, {
         while: cur => cur.pos < in.dispose_modules.length,
         next: cur => {
             const d = in.dispose_modules[cur.pos]

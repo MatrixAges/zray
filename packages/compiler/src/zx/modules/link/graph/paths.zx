@@ -2,10 +2,7 @@ import memory from "memory"
 
 import type { TextColumn } from "memory"
 
-export type Input = {
-    source: TextColumn,
-    count: u64
-}
+export type Input = { source: TextColumn, count: u64 }
 
 export type Output = u8[][]
 
@@ -14,18 +11,11 @@ export default function (in: Input): Output {
 
     const empty: u8[][] = []
 
-    return loop({
-        row: 0,
-        paths: empty
-    }, {
+    return loop({ row: 0, paths: empty }, {
         while: state => state.row < count,
         next: state => {
             const path =
-                memory.readTextColumn(
-                    source,
-                    state.row,
-                    false
-                ).or_empty.bytes
+                memory.readTextColumn(source, state.row, false).or_empty.bytes
 
             state.paths = state.paths.push(path).value
             state.row += 1

@@ -13,15 +13,14 @@ export default function (in: Input): Output {
     const no_update: WatchUpdate? = null
 
     if (in.seeded && in.ready_index < in.ready_queue.length) {
-        const popped = loop({
-            index: in.ready_index,
-            ready: none
-        }, {
+        const popped = loop({ index: in.ready_index, ready: none }, {
             while: state => state.ready.is_null && state.index < in.ready_queue.length,
             next: state => {
                 const item = in.ready_queue[state.index]
-                const skip = item.lane == WatchLane.Index && in
-                    .index_resolved[item.row]
+                const skip = (
+                    - item.lane == WatchLane.Index
+                    - and in .index_resolved[item.row]
+                )
 
                 if (!skip) {
                     state.ready = item
@@ -72,8 +71,10 @@ export default function (in: Input): Output {
         next: state => {
             const node = in.watch.events[state.pos]
             const slot: u64 = node
-            const has_head =
-                slot < in.watch.head.length && in.watch.head[slot].is_not_zero
+            const has_head = (
+                - slot < in.watch.head.length
+                - and in.watch.head[slot].is_not_zero
+            )
 
             const seen = has_head && state.cleared.includes(node)
 
@@ -90,8 +91,10 @@ export default function (in: Input): Output {
                         const idx = walk.cur - 1
                         const pos_idx: u64 = idx
                         const item = in.watch.items[pos_idx]
-                        const skip =
-                            item.lane == WatchLane.Index && in.index_resolved[item.row]
+                        const skip = (
+                            - item.lane == WatchLane.Index
+                            - and in.index_resolved[item.row]
+                        )
 
                         if (!skip) {
                             const root = representative({
@@ -99,8 +102,10 @@ export default function (in: Input): Output {
                                 value: item.root
                             })
                             const tag = in.kinds[root]
-                            const is_seq =
-                                item.lane != WatchLane.NonNull && tag == Kind.Sequence
+                            const is_seq = (
+                                - item.lane != WatchLane.NonNull
+                                - and tag == Kind.Sequence
+                            )
                             const blocked = tag == Kind.Unknown || is_seq
 
                             if (!blocked) {
@@ -145,11 +150,7 @@ export default function (in: Input): Output {
             const tag = in.kinds[root]
             const blocked = tag == Kind.Unknown || tag == Kind.Sequence
 
-            const item: WatchItem = {
-                lane: WatchLane.Length,
-                row: state.row,
-                root
-            }
+            const item: WatchItem = { lane: WatchLane.Length, row: state.row, root }
 
             if (!blocked) {
                 state.ready = state.ready.push(item).value

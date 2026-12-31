@@ -20,20 +20,10 @@ export default function (in: Input): Output {
         const offset: u64 = expressions.offsets[row]
         const owner = expressions.field_target[offset]
 
-        if (identifier({
-            expressions,
-            base: in.base,
-            id: owner
-        })) {
+        if (identifier({ expressions, base: in.base, id: owner })) {
             return true
         }
     }
 
-    return in.arguments.some(
-        id => identifier({
-            expressions,
-            base: in.base,
-            id
-        })
-    )
+    return in.arguments.some(id => identifier({ expressions, base: in.base, id }))
 }

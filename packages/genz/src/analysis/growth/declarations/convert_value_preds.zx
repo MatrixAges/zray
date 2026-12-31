@@ -6,7 +6,7 @@ import {
     field,
     identifier,
     text
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -15,12 +15,9 @@ import {
 
 import { dst_name, src_name } from "./const"
 
-import type { State } from "./model"
-
-export type Input = State
+import type { Context } from "@/ast/emit"
 
 export type Output = {
-    state: State,
     dst: u32,
     src: u32,
     src_deref: u32,
@@ -32,183 +29,95 @@ export type Output = {
     c_from: u32
 }
 
-export default function (in: Input): Output {
-    const dst = identifier({
-        state: in.context,
-        name: dst_name.bytes
-    })
+export default function convertValuePreds(mut ctx: Context): Output {
+    const dst = identifier(ctx, dst_name.bytes)
+    const src = identifier(ctx, src_name.bytes)
+    const src_deref = dereference(ctx, src)
 
-    const src = identifier({
-        state: dst.state,
-        name: src_name.bytes
-    })
+    const src_ty = builtin(ctx, F.TypeOf, [src_deref])
 
-    const src_deref = dereference({
-        state: src.state,
-        value: src.id
-    })
+    const eq_same = binary(
+        ctx,
+        B.Equal,
+        dst,
+        src_ty
+    )
 
-    const src_ty = builtin({
-        state: src_deref.state,
-        name: F.TypeOf,
-        arguments: [src_deref.id]
-    })
+    const c_same = comptimeExpr(ctx, eq_same)
 
-    const eq_same = binary({
-        state: src_ty.state,
-        operator: B.Equal,
-        left: dst.id,
-        right: src_ty.id
-    })
+    const src_ti = builtin(ctx, F.TypeInfo, [src_ty])
 
-    const c_same = comptimeExpr({
-        state: eq_same.state,
-        value: eq_same.id
-    })
+    const ptr_lit = text(ctx, K.EnumLiteral, "pointer")
 
-    const src_ti = builtin({
-        state: c_same.state,
-        name: F.TypeInfo,
-        arguments: [src_ty.id]
-    })
+    const is_ptr = binary(
+        ctx,
+        B.Equal,
+        src_ti,
+        ptr_lit
+    )
 
-    const ptr_lit = text({
-        state: src_ti.state,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
+    const ptr_info = field(ctx, src_ti, "pointer")
+    const ptr_size = field(ctx, ptr_info, "size")
+    const one_lit = text(ctx, K.EnumLiteral, "one")
 
-    const is_ptr = binary({
-        state: ptr_lit.state,
-        operator: B.Equal,
-        left: src_ti.id,
-        right: ptr_lit.id
-    })
+    const is_one = binary(
+        ctx,
+        B.Equal,
+        ptr_size,
+        one_lit
+    )
 
-    const ptr_info = field({
-        state: is_ptr.state,
-        target: src_ti.id,
-        name: "pointer"
-    })
+    const ptr_one = binary(
+        ctx,
+        B.LogicalAnd,
+        is_ptr,
+        is_one
+    )
 
-    const ptr_size = field({
-        state: ptr_info.state,
-        target: ptr_info.id,
-        name: "size"
-    })
+    const c_ptr = comptimeExpr(ctx, ptr_one)
 
-    const one_lit = text({
-        state: ptr_size.state,
-        kind: K.EnumLiteral,
-        value: "one"
-    })
+    const dst_ti = builtin(ctx, F.TypeInfo, [dst])
 
-    const is_one = binary({
-        state: one_lit.state,
-        operator: B.Equal,
-        left: ptr_size.id,
-        right: one_lit.id
-    })
+    const opt_lit = text(ctx, K.EnumLiteral, "optional")
 
-    const ptr_one = binary({
-        state: is_one.state,
-        operator: B.LogicalAnd,
-        left: is_ptr.id,
-        right: is_one.id
-    })
+    const is_opt = binary(
+        ctx,
+        B.Equal,
+        dst_ti,
+        opt_lit
+    )
 
-    const c_ptr = comptimeExpr({
-        state: ptr_one.state,
-        value: ptr_one.id
-    })
+    const c_opt = comptimeExpr(ctx, is_opt)
 
-    const dst_ti = builtin({
-        state: c_ptr.state,
-        name: F.TypeInfo,
-        arguments: [dst.id]
-    })
+    const opt_info = field(ctx, dst_ti, "optional")
+    const opt_child = field(ctx, opt_info, "child")
 
-    const opt_lit = text({
-        state: dst_ti.state,
-        kind: K.EnumLiteral,
-        value: "optional"
-    })
+    const struct_lit = text(ctx, K.EnumLiteral, "struct")
 
-    const is_opt = binary({
-        state: opt_lit.state,
-        operator: B.Equal,
-        left: dst_ti.id,
-        right: opt_lit.id
-    })
+    const is_struct = binary(
+        ctx,
+        B.Equal,
+        dst_ti,
+        struct_lit
+    )
 
-    const c_opt = comptimeExpr({
-        state: is_opt.state,
-        value: is_opt.id
-    })
+    const c_struct = comptimeExpr(ctx, is_struct)
 
-    const opt_info = field({
-        state: c_opt.state,
-        target: dst_ti.id,
-        name: "optional"
-    })
+    const from_slice_text = text(ctx, K.String, "fromSlice")
 
-    const opt_child = field({
-        state: opt_info.state,
-        target: opt_info.id,
-        name: "child"
-    })
+    const has_from = builtin(ctx, F.HasDecl, [dst, from_slice_text])
 
-    const struct_lit = text({
-        state: opt_child.state,
-        kind: K.EnumLiteral,
-        value: "struct"
-    })
-
-    const is_struct = binary({
-        state: struct_lit.state,
-        operator: B.Equal,
-        left: dst_ti.id,
-        right: struct_lit.id
-    })
-
-    const c_struct = comptimeExpr({
-        state: is_struct.state,
-        value: is_struct.id
-    })
-
-    const from_slice_text = text({
-        state: c_struct.state,
-        kind: K.String,
-        value: "fromSlice"
-    })
-
-    const has_from = builtin({
-        state: from_slice_text.state,
-        name: F.HasDecl,
-        arguments: [
-            dst.id,
-            from_slice_text.id
-        ]
-    })
-
-    const c_from = comptimeExpr({
-        state: has_from.state,
-        value: has_from.id
-    })
+    const c_from = comptimeExpr(ctx, has_from)
 
     return {
-        state: {
-            ...in,
-            context: c_from.state
-        },
-        dst: dst.id,
-        src: src.id,
-        src_deref: src_deref.id,
-        c_same: c_same.id,
-        c_ptr: c_ptr.id,
-        c_opt: c_opt.id,
-        opt_child: opt_child.id,
-        c_struct: c_struct.id,
-        c_from: c_from.id
+        dst,
+        src,
+        src_deref,
+        c_same,
+        c_ptr,
+        c_opt,
+        opt_child,
+        c_struct,
+        c_from
     }
 }

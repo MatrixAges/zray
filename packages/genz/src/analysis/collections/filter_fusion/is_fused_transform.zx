@@ -1,0 +1,95 @@
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
+
+import countRefs from "./count_refs"
+
+import type { ExprRows } from "./model"
+
+export type Input = { rows: ExprRows, filter_id: u32 }
+
+export type Output = bool
+
+export default function isFusedFilterTransform(in: Input): Output {
+    const { rows, filter_id } = in
+
+    const filter_idx: u64 = filter_id
+
+    if (filter_idx >= rows.kinds.length) {
+        return false
+    }
+
+    if (rows.kinds[filter_idx] != ExpressionKind.Transform) {
+        return false
+    }
+
+    const extra_idx: u64 = rows.lhs[filter_idx]
+
+    if (decodeTransformKind(rows.extra[extra_idx]) != TransformKind.Filter) {
+        return false
+    }
+
+    const tf_match = findUniqueTupleField(rows, filter_id)
+
+    if (tf_match.is_null) {
+        return false
+    }
+
+    if (countRefs({ rows, target: filter_id }) != 1) {
+        return false
+    }
+
+    const len_match = findUniqueLength(rows, tf_match)
+
+    if (len_match.is_null) {
+        return false
+    }
+
+    return countRefs({ rows, target: tf_match }) == 1
+}
+
+function findUniqueTupleField(rows: ExprRows, filter_id: u32): u32? {
+    const total = rows.kinds.length
+    const zero_u32: u32 = 0
+
+    return loop({ idx: 0, found: zero_u32, matches: 0 }, {
+        while: s => s.idx < total,
+        next: s => {
+            const is_match = (
+                - rows.kinds[s.idx] == ExpressionKind.TupleField
+                - and rows.lhs[s.idx] == filter_id
+                - and rows.rhs[s.idx].is_zero
+            )
+
+            if (is_match) {
+                s.found = s.idx.trunc_u32
+                s.matches += 1
+            }
+
+            s.idx += 1
+        },
+        return: s => s.matches == 1 ? s.found : null
+    })
+}
+
+function findUniqueLength(rows: ExprRows, tf_id: u32): u32? {
+    const total = rows.kinds.length
+    const zero_u32: u32 = 0
+
+    return loop({ idx: 0, found: zero_u32, matches: 0 }, {
+        while: s => s.idx < total,
+        next: s => {
+            const is_match = (
+                - rows.kinds[s.idx] == ExpressionKind.Length
+                - and rows.lhs[s.idx] == tf_id
+            )
+
+            if (is_match) {
+                s.found = s.idx.trunc_u32
+                s.matches += 1
+            }
+
+            s.idx += 1
+        },
+        return: s => s.matches == 1 ? s.found : null
+    })
+}

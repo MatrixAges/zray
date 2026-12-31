@@ -1,0 +1,112 @@
+import {
+    alignedConstSlice,
+    binary,
+    builtin,
+    call,
+    field,
+    identifier,
+    integer,
+    slice
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "./model"
+
+export type Input = {
+    t_id: u32,
+    val_keys: u32,
+    val_cap: u32,
+    val_mask: u32,
+    val_slots: u32,
+    free_fn: u32,
+    u8_many_ptr: u32
+}
+
+export type Output = {
+    free_cols: u32,
+    mask_nz: u32,
+    bcount_expr: u32,
+    raw_ptr: u32,
+    free_buckets: u32
+}
+
+export default function dropMapBucketExprs(
+    mut ctx: Context,
+    syms: Symbols,
+    spec: Input
+): Output {
+    const bcount_id = identifier(ctx, "bcount")
+    const raw_id = identifier(ctx, "raw")
+
+    const col_raw_fn = field(ctx, spec.t_id, "colRawSlice")
+
+    const col_raw_slc = call(
+        ctx,
+        col_raw_fn,
+        [spec.val_keys, spec.val_cap],
+        false
+    )
+
+    const free_cols = call(
+        ctx,
+        spec.free_fn,
+        [col_raw_slc],
+        false
+    )
+
+    const mask_nz = binary(
+        ctx,
+        B.NotEqual,
+        spec.val_mask,
+        syms.zero
+    )
+
+    const mask_usize = builtin(ctx, F.As, [syms.size, spec.val_mask])
+
+    const bcount_expr = binary(
+        ctx,
+        B.Add,
+        mask_usize,
+        syms.one
+    )
+
+    const align_slots = builtin(ctx, F.AlignCast, [spec.val_slots])
+    const ptr_cast = builtin(ctx, F.PtrCast, [align_slots])
+    const raw_ptr = builtin(ctx, F.As, [spec.u8_many_ptr, ptr_cast])
+
+    const five = integer(ctx, 5)
+
+    const raw_bytes = binary(
+        ctx,
+        B.Multiply,
+        bcount_id,
+        five
+    )
+
+    const raw_slc = slice(ctx, { target: raw_id, start: syms.zero, end: raw_bytes })
+
+    const aligned_raw = builtin(ctx, F.AlignCast, [raw_slc])
+
+    const aligned_u8 = alignedConstSlice(ctx, 64, syms.byte_type)
+
+    const cast_raw = builtin(ctx, F.As, [aligned_u8, aligned_raw])
+
+    const free_buckets = call(
+        ctx,
+        spec.free_fn,
+        [cast_raw],
+        false
+    )
+
+    return {
+        free_cols,
+        mask_nz,
+        bcount_expr,
+        raw_ptr,
+        free_buckets
+    }
+}

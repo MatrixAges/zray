@@ -14,20 +14,13 @@
 
     <Call
         fn="ops.observe"
-        in={{
-            operation: Snapshot.Operation.Read,
-            path: $in.path,
-            started: $in.started
-        }}
+        in={{ operation: Snapshot.Operation.Read, path: $in.path, started: $in.started }}
     />
 
     <If on={$ctx.observe.physical_path.is_not_null}>
         <Call
             fn="verified_version"
-            in={[
-                $ctx.observe.before,
-                $ctx.observe.after
-            ]}
+            in={[$ctx.observe.before, $ctx.observe.after]}
         />
 
         <Return

@@ -4,14 +4,15 @@ import { scalar_bool, scalar_i64, scalar_u64, scalar_u8 } from "core/type_table/
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { vectorArithmetic } from "@/zx/ir/canonical/expressions/rules"
+import { vectorArithmetic } from "@zx_ir/canonical/expressions/rules"
 
 import finish from "./binary_finish"
+import shiftBounds from "./shift_bounds"
 import vectorType from "./vector_type"
 
 import type { BinaryOperator } from "core/expression_table/kinds"
 import type { TypeRow } from "core/type_table/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../../model"
 import type { Result } from "../model"
 
@@ -34,10 +35,7 @@ export default function (in: Input): Output {
     const element = in.target.first
 
     const amount = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: right
     })
 
@@ -59,7 +57,11 @@ export default function (in: Input): Output {
     const message = match {
         in.shift && (!integer || !valid_amount) =>
             "vector shift requires integer lanes and an unsigned scalar or matching unsigned lanes",
-        in.shift => "",
+        in.shift => shiftBounds({
+            expressions: in.state.local.expressions,
+            node: in.right,
+            left_type: element
+        }),
         left != right => "vector operands must have the same type",
         in.equality => "",
         vectorArithmetic({operator: in.operator, element}) => "",
@@ -89,10 +91,7 @@ export default function (in: Input): Output {
             lanes,
             span: in.span
         }),
-        _ => {
-            state: in.state,
-            value: in.right
-        }
+        _ => { state: in.state, value: in.right }
     }
 
     if (operand.state.diagnostic.message.is_not_empty) {
@@ -136,11 +135,7 @@ function broadcast(arg: {
 
     const result = append({
         table: splat.state.local.expressions,
-        metadata: {
-            type_id: splat.id,
-            span_start,
-            span_end
-        },
+        metadata: { type_id: splat.id, span_start, span_end },
         operator: UnaryOperator.VecSplat,
         operand: value
     })

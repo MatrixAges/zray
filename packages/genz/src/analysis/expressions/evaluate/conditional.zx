@@ -1,23 +1,23 @@
+import { scopeReferences } from "@/analysis/aggregate/execute"
+
 import emit from "./conditional_result"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@lower_state/emit"
 import type { Output as Branches } from "./conditional_operands"
 import type { Expression } from "./requests"
 
 export type Pending = {
-    writer: AstWriter,
     branches: Branches,
     layout: bool,
+    reference_base?: u64,
     condition?: u32,
     yes?: u32
 }
 
-export type Input = {
-    pending: Pending,
-    value?: u32
-}
+export type Input = { emit: EmitState, pending: Pending, value?: u32 }
 
 export type Output = {
+    emit: EmitState,
     pending?: Pending,
     operand?: Expression,
     expression?: u32
@@ -25,54 +25,53 @@ export type Output = {
 
 export default function (in: Input): Output {
     const { pending, value } = in
-    const { writer, branches, layout, condition, yes } = pending
+    const { branches, layout, condition, yes } = pending
 
     if (value.is_null) {
-        return {
-            pending,
-            operand: {
-                id: branches.test,
-                layout: false
-            }
-        }
+        return { emit: in.emit, pending, operand: { id: branches.test, layout: false } }
     }
 
     if (condition.is_null) {
         return {
+            emit: in.emit,
             pending: {
                 ...pending,
+                reference_base: in.emit.lower.reference_storage.length,
                 condition: value
             },
-            operand: {
-                id: branches.yes,
-                layout
-            }
+            operand: { id: branches.yes, layout }
         }
     }
+
+    const scoped = scopeReferences({
+        emit: in.emit,
+        value,
+        reference_base: pending.reference_base.or_zero,
+        result_id: yes.is_null ? branches.yes : branches.no
+    })
 
     if (yes.is_null) {
         return {
+            emit: scoped.emit,
             pending: {
                 ...pending,
-                yes: value
+                reference_base: scoped.emit.lower.reference_storage.length,
+                yes: scoped.value
             },
-            operand: {
-                id: branches.no,
-                layout
-            }
+            operand: { id: branches.no, layout }
         }
     }
 
-    return {
-        expression: emit([
-            writer,
-            {
-                shared: branches.shared,
-                vector_select: branches.vector_select,
-                condition,
-                yes,
-                no: value
-            }
-        ])
-    }
+    const res = emit([
+        scoped.emit,
+        {
+            shared: branches.shared,
+            vector_select: branches.vector_select,
+            condition,
+            yes,
+            no: scoped.value
+        }
+    ])
+
+    return { emit: res.emit, expression: res.value }
 }

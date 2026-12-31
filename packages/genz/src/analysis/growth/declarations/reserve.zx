@@ -1,43 +1,29 @@
-import { call, identifier } from "@/ast/context"
-import { result } from "@/ast/statements/builder"
+import { call, identifier } from "@/ast/emit"
 
 import { allocate_name } from "../const"
 import complete from "./complete"
 import { Method } from "./model"
+import { result } from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const { symbols } = in
+export default function reserve(mut s: GrowthState, syms: Symbols): void {
+    const allocate = identifier(s.context, allocate_name.bytes)
 
-    const allocate = identifier({
-        state: in.context,
-        name: allocate_name.bytes
-    })
-
-    const allocated = call({
-        state: allocate.state,
-        callee: allocate.id,
-        arguments: [
-            symbols.element,
-            symbols.allocator,
-            symbols.items,
-            symbols.count,
-            symbols.yes,
-            symbols.zero
+    const allocated = call(
+        s.context,
+        allocate,
+        [
+            syms.element,
+            syms.allocator,
+            syms.items,
+            syms.count,
+            syms.yes,
+            syms.zero
         ],
-        fallible: true
-    })
+        true
+    )
 
-    return complete({
-        state: {
-            ...in,
-            context: allocated.state,
-            statements: result({
-                state: in.statements,
-                value: allocated.id
-            })
-        },
-        method: Method.Reserve
-    })
+    result(s, allocated)
+    complete(s, syms, Method.Reserve)
 }

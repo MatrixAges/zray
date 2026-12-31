@@ -1,0 +1,54 @@
+import type { Matrix } from "./model"
+
+export default function transpose(m: Matrix): Matrix {
+    const out: f64[] = Array.filled(m.rows * m.cols, 0.0)
+
+    if (m.rows.is_zero || m.cols.is_zero) {
+        return { rows: m.cols, cols: m.rows, data: out }
+    }
+
+    transposeInto(mut out, m)
+
+    return { rows: m.cols, cols: m.rows, data: out }
+}
+
+function transposeInto(mut out: f64[], m: Matrix): void {
+    const block: u64 = 32
+    const rows = m.rows
+    const cols = m.cols
+
+    loop({ ii: 0 }, {
+        while: si => si.ii < rows,
+        next: si => {
+            const r_end = si.ii + block < rows ? si.ii + block : rows
+
+            loop({ jj: 0 }, {
+                while: sj => sj.jj < cols,
+                next: sj => {
+                    const c_end = sj.jj + block < cols ? sj.jj + block : cols
+
+                    loop({ i: si.ii }, {
+                        while: sr => sr.i < r_end,
+                        next: sr => {
+                            const src_row = sr.i * cols
+
+                            loop({ j: sj.jj }, {
+                                while: sc => sc.j < c_end,
+                                next: sc => {
+                                    out[sc.j * rows + sr.i] = m.data[src_row + sc.j]
+                                    sc.j += 1
+                                }
+                            })
+
+                            sr.i += 1
+                        }
+                    })
+
+                    sj.jj += block
+                }
+            })
+
+            si.ii += block
+        }
+    })
+}

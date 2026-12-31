@@ -5,21 +5,13 @@ import namedMembers from "./named_members"
 
 import type { MatchResult as Output, Members } from "./model"
 
-export type Input = {
-    members: Members,
-    identity: string,
-    matched: string[]
-}
+export type Input = { members: Members, identity: string, matched: string[] }
 
 export default function (in: Input): Output {
     const { members, identity } = in
     const { bindings, stores, entries } = members
 
-    const after_entries = loop({
-        position: 0,
-        valid: true,
-        matched: in.matched
-    }, {
+    const after_entries = loop({ position: 0, valid: true, matched: in.matched }, {
         while: state => state.valid && state.position < entries.count,
         next: state => {
             const id = memory.readColumnOptionalU32(entries, state.position)
@@ -31,10 +23,7 @@ export default function (in: Input): Output {
                     identity,
                     matched: state.matched
                 }),
-                _ => ({
-                    valid: true,
-                    matched: state.matched
-                })
+                _ => ({ valid: true, matched: state.matched })
             }
 
             if (!res.valid) {
@@ -54,10 +43,7 @@ export default function (in: Input): Output {
 
             state.position += 1
         },
-        return: state => ({
-            valid: state.valid,
-            matched: state.matched
-        })
+        return: state => ({ valid: state.valid, matched: state.matched })
     })
 
     return loop({
@@ -71,12 +57,7 @@ export default function (in: Input): Output {
 
             state.position += 1
 
-            if (
-                memory.readColumnOptionalU8(
-                    bindings.intrinsic,
-                    position
-                ).is_null
-            ) {
+            if (memory.readColumnOptionalU8(bindings.intrinsic, position).is_null) {
                 const id = memory.readColumnOptionalU32(bindings.id, position)
 
                 if (id.is_null) {
@@ -94,9 +75,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            valid: state.valid,
-            matched: state.matched
-        })
+        return: state => ({ valid: state.valid, matched: state.matched })
     })
 }

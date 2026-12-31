@@ -1,16 +1,17 @@
-import type { Cursor as Output } from "./execute_model"
+import type { Cursor as Output, RowOutput } from "./execute_model"
 
-export type Input = [Output, u32]
+export type Input = [Output, RowOutput]
 
 export default function (in: Input): Output {
-    const [cursor, root] = in
+    const [cursor, row] = in
 
     const index = cursor.index + 1
 
     return {
         ...cursor,
+        state: row.state,
         index,
-        converted: cursor.converted.push(root).value,
+        converted: cursor.converted.push(row.root).value,
         running: index < cursor.jobs.slots.length
     }
 }

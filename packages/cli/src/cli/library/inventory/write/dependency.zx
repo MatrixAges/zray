@@ -9,15 +9,8 @@ export type Input = Dependency
 export type Output = string
 
 export default function (in: Input): Output {
-    const name = text({
-        value: in.name,
-        indent: "      "
-    })
-
-    const header = text({
-        value: in.header,
-        indent: "      "
-    })
+    const name = text({ value: in.name, indent: "      " })
+    const header = text({ value: in.header, indent: "      " })
 
     const relocations = block({
         items: in.include_relocations.map(item => include(item)).value,

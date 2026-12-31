@@ -1,0 +1,70 @@
+import strings from "std:string"
+
+import parent from "./parent"
+
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string, bool]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [fs, path, follow] = in
+
+    if (path.bytes.includes('\0')) {
+        throw error.InvalidPath
+    }
+
+    const parts = components(path)
+
+    return loop({
+        parts,
+        i: 0,
+        base: "/",
+        hops: 0
+    }, {
+        while: s => s.i < s.parts.length,
+        next: s => {
+            const part = s.parts[s.i]
+            s.i += 1
+
+            if (part == "..") {
+                s.base = parent(s.base)
+            } else {
+                const prefix = s.base == "/" ? "" : s.base
+                const key = `${prefix}/${part}`
+                const target = fs.symlinks.get(key)
+                const pending = s.i < s.parts.length
+                const expand = follow || pending
+
+                if (target.is_not_null && expand) {
+                    if (s.hops >= 40) {
+                        throw error.SymLinkLoop
+                    }
+
+                    const rest = s.parts.slice(s.i, s.parts.length)
+                    s.parts = components(target).concat(rest).value
+                    s.i = 0
+                    s.hops += 1
+
+                    if (strings.startsWith(target, "/")) {
+                        s.base = "/"
+                    }
+                } else {
+                    if (pending && fs.files.has(key)) {
+                        throw error.NotDir
+                    }
+
+                    s.base = key
+                }
+            }
+        },
+        return: s => s.base
+    })
+}
+
+function components(path: string): string[] {
+    const parts = strings.split(path, "/")
+
+    return parts.filter(p => p.is_not_empty && p != ".").value
+}

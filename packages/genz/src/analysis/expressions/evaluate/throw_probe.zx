@@ -9,26 +9,19 @@ export type Input = {
     id: u32
 }
 
-export type Output = {
-    matched: bool,
-    operand: u32,
-    type_id: u32
-}
+export type Output = { matched: bool, operand: u32, type_id: u32 }
 
 export default function (in: Input): Output {
     const pos: u64 = in.id
 
-    const matched =
-        pos < in.kinds.length &&
-        in.kinds[pos] == ExpressionKind.Unary &&
-        decodeUnaryOperator(in.rhs[pos]) == UnaryOperator.Throw
+    const matched = (
+        - pos < in.kinds.length
+        - and in.kinds[pos] == ExpressionKind.Unary
+        - and decodeUnaryOperator(in.rhs[pos]) == UnaryOperator.Throw
+    )
 
     if (!matched) {
-        return {
-            matched: false,
-            operand: 0,
-            type_id: 0
-        }
+        return { matched: false, operand: 0, type_id: 0 }
     }
 
     return {

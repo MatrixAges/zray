@@ -30,27 +30,27 @@ zig-out/bin/zxc format packages/cli/examples/quote.zx --check
 
 저장소의 `quote.zx` 예제는 가격, 할인, 활성화 플래그, 부동소수점 계수를 명시적으로 받습니다.
 
-```typescript
+```zx
 export type Input = {
-  amount: u64
-  discount: u64
-  enabled: bool
-  factor: f32
+    amount: u64
+    discount: u64
+    enabled: bool
+    factor: f32
 }
 
 export type Output = {
-  amount: u64
-  factor: f32
+    amount: u64
+    factor: f32
 }
 
 export default function (in: Input): Output {
-  const adjusted_factor = in.factor * 0.5
+    const adjusted_factor = in.factor * 0.5
 
-  if (!in.enabled || in.discount > in.amount) {
-    return { amount: in.amount, factor: adjusted_factor }
-  }
+    if (!in.enabled || in.discount > in.amount) {
+        return { amount: in.amount, factor: adjusted_factor }
+    }
 
-  return { amount: in.amount - in.discount, factor: adjusted_factor }
+    return { amount: in.amount - in.discount, factor: adjusted_factor }
 }
 ```
 

@@ -3,10 +3,7 @@ import integers from "std:integer"
 
 import type { Cursor as Input, Escape as Output } from "./model"
 
-export type Quad = {
-    value?: u64,
-    after: u64
-}
+export type Quad = { value?: u64, after: u64 }
 
 export default function (in: Input): Output {
     const first = hex(in)
@@ -32,10 +29,7 @@ function encode(source: string, point: u64, end: u64): Output {
             return { after: end }
         }
 
-        const second = hex({
-            source,
-            offset: end + 2
-        })
+        const second = hex({ source, offset: end + 2 })
 
         const low = second.value
 
@@ -59,20 +53,13 @@ function encode(source: string, point: u64, end: u64): Output {
         ]
     }
 
-    return {
-        after: end,
-        value
-    }
+    return { after: end, value }
 }
 
 function hex(cursor: Input): Quad {
     const { source, offset } = cursor
 
-    const result = loop({
-        cursor: offset,
-        value: 0,
-        valid: true
-    }, {
+    const result = loop({ cursor: offset, value: 0, valid: true }, {
         while: state => {
             const room = state.cursor < source.length
             const pending = state.cursor - offset < 4

@@ -14,17 +14,11 @@
     <If on={$ctx.step.phase == Collection.Phase.Done && $ctx.step.issue.is_not_null}>
         <Call
             fn="../../compilation/stage_diagnostic"
-            in={{
-                path: $ctx.step.issue.path,
-                message: $ctx.step.issue.message
-            }}
+            in={{ path: $ctx.step.issue.path, message: $ctx.step.issue.message }}
         />
 
         <Return
-            value={{
-                ...$ctx.step,
-                diagnostic: $ctx.stage_diagnostic
-            }}
+            value={{ ...$ctx.step, diagnostic: $ctx.stage_diagnostic }}
         />
     </If>
 

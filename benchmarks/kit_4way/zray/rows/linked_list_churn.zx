@@ -1,0 +1,92 @@
+import {
+    empty,
+    iterForward,
+    moveToFront,
+    pushBack,
+    pushFront,
+    remove
+} from "kit/linked_list"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { LinkedList } from "kit/linked_list"
+
+export type Input = void
+
+export type Output = u64
+
+export default function linkedListChurn(): Output {
+    const list0: LinkedList<u64> = empty()
+    const active0: u32[] = []
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({
+        i: 0,
+        acc: init_acc,
+        active_slots: active0,
+        list: list0
+    }, {
+        while: s => s.i < 120000,
+        next: s => {
+            const r = mix(s.i +% 0x9e3779b97f4a7c15)
+            const op = r & 3
+
+            const should_push = (
+                - s.active_slots.length < 256
+                - or (op < 2 && s.active_slots.length < 1024)
+            )
+
+            if (should_push) {
+                const val = r >> 8
+
+                if ((r & 1).is_zero) {
+                    const slot = pushBack(mut s.list, val)
+
+                    s.active_slots = s.active_slots.push(slot).value
+                    s.acc = fold({ acc: s.acc, x: slot })
+                } else {
+                    const slot = pushFront(mut s.list, val)
+
+                    s.active_slots = s.active_slots.push(slot).value
+                    s.acc = fold({ acc: s.acc, x: slot })
+                }
+            } else if (op == 2) {
+                const idx = (r >> 16) % s.active_slots.length
+                const slot = s.active_slots[idx]
+
+                const moved = moveToFront(mut s.list, slot)
+
+                if (!moved) {
+                    s.acc = s.acc ^ 1
+                }
+
+                s.acc = fold({ acc: s.acc, x: slot })
+            } else {
+                const idx = (r >> 16) % s.active_slots.length
+                const slot = s.active_slots[idx]
+                const [next_slots, last_slot] = s.active_slots.pop()
+
+                s.active_slots = next_slots
+
+                if (idx < s.active_slots.length && last_slot.is_not_null) {
+                    s.active_slots[idx] = last_slot
+                }
+
+                const removed = remove(mut s.list, slot)
+
+                s.acc = fold({ acc: s.acc, x: removed.or_zero })
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, list: s.list })
+    })
+
+    const acc_items = iterForward(done.list).reduce(
+        (acc, v) => fold({ acc, x: v }),
+        done.acc
+    )
+
+    return fold({ acc: acc_items, x: done.list.count })
+}

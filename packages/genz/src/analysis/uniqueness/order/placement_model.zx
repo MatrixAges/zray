@@ -24,8 +24,10 @@ export type Source = {
 export type FunctionReads = Complete.Pick(
     "store_modes",
     "expressions",
+    "control",
     "input_types",
-    "output_types"
+    "output_types",
+    "mut_masks"
 )
 
 export type Request = Source & {
@@ -33,6 +35,7 @@ export type Request = Source & {
     first: u64,
     count: u64,
     store_count: u64,
+    txn_sym?: u64,
     thread: bool
 }
 
@@ -40,6 +43,7 @@ export type Input = {
     source: Source,
     order: Plan,
     store_count: u64,
+    txn_sym?: u64,
     thread: bool
 }
 
@@ -47,5 +51,6 @@ export type Output = {
     sites: bool?[],
     iterations: u32[],
     store_backed: bool[],
-    ephemeral_getters: bool[]
+    ephemeral_getters: bool[],
+    stack_templates: u32[]
 }

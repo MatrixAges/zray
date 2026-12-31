@@ -2,25 +2,16 @@ import integers from "std:integer"
 
 import { object, path } from "@/ast/context"
 import { append as field } from "@/ast/fields"
-import { binding } from "@/ast/statements/builder"
+import { binding } from "@ast/statements/builder"
 
 import { init_name, arena_name, state_type, state_name } from "../const"
 
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const target = path({
-        state: in.context,
-        path: [state_type]
-    })
+    const target = path({ state: in.context, path: [state_type] })
 
-    const arena = path({
-        state: target.state,
-        path: [
-            init_name,
-            arena_name
-        ]
-    })
+    const arena = path({ state: target.state, path: [init_name, arena_name] })
 
     const fields = field({
         table: in.fields,

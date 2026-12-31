@@ -1,9 +1,9 @@
 import integers from "std:integer"
 import row from "core/type_table/row"
 
-import { summary, uniform } from "@/zx/ownership/facts"
-import { referenceType } from "@/zx/ownership/ir"
-import { State } from "@/zx/ownership/places"
+import { summary, uniform } from "^ownership/facts"
+import { referenceType } from "^ownership/ir"
+import { State } from "^ownership/places"
 
 import borrow from "../../borrowing/run_execute"
 
@@ -21,26 +21,17 @@ export default function (in: Input): Output {
         id: integers.narrow(element_input)
     }).first
 
-    const borrowed =
-        referenceType({
-            types: machine.program.types,
-            id: element
-        }) ||
-        summary({
-            forest: machine.memory.forest,
-            fact: machine.value
-        }) == State.Borrowed ||
-        summary({
-            forest: machine.memory.forest,
-            fact: machine.value
-        }) == State.Loaned
+    const is_ref = referenceType({ types: machine.program.types, id: element })
+    const value_state = summary({ forest: machine.memory.forest, fact: machine.value })
+
+    const borrowed = (
+        - is_ref
+        - or value_state == State.Borrowed
+        - or value_state == State.Loaned
+    )
 
     if (!borrowed) {
-        return {
-            ...machine,
-            memory: machine.memory,
-            value: uniform(State.Owned)
-        }
+        return { ...machine, memory: machine.memory, value: uniform(State.Owned) }
     }
 
     const memory = borrow({
@@ -63,9 +54,5 @@ export default function (in: Input): Output {
         permanent: true
     })
 
-    return {
-        ...machine,
-        memory: updated,
-        value: uniform(State.Borrowed)
-    }
+    return { ...machine, memory: updated, value: uniform(State.Borrowed) }
 }

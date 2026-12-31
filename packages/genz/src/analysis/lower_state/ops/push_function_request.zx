@@ -1,0 +1,15 @@
+import { push as pushRequest } from "../../functions/requests"
+
+import type { LowerState as Output } from "../model"
+import type { PushFunctionRequestInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.state,
+        function_requests: pushRequest({
+            state: in.state.function_requests,
+            id: in.id,
+            variant: in.variant
+        })
+    }
+}

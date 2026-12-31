@@ -4,37 +4,20 @@ import type { Entry } from "../declarations"
 
 export type Input = Entry[]
 
-export type Export = {
-    name: string,
-    type_id: u32
-}
+export type Export = { name: string, type_id: u32 }
 
-export type Output = {
-    exports: Export[],
-    names: string[],
-    types: u32[]
-}
+export type Output = { exports: Export[], names: string[], types: u32[] }
 
 export default function (in: Input): Output {
-    const empty: Output = {
-        exports: [],
-        names: [],
-        types: []
-    }
+    const empty: Output = { exports: [], names: [], types: [] }
 
-    return loop({
-        row: 0,
-        output: empty
-    }, {
+    return loop({ row: 0, output: empty }, {
         while: state => state.row < in.length,
         next: state => {
             const imports = in[state.row].imports
 
             if (imports.is_not_null) {
-                state.output = loop({
-                    row: 0,
-                    ...state.output
-                }, {
+                state.output = loop({ row: 0, ...state.output }, {
                     while: group => group.row < imports.qualified.length,
                     next: group => {
                         const entry = imports.qualified[group.row]

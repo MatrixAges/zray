@@ -9,10 +9,7 @@ export type Output = string
 export default function (in: Input): Output {
     const empty: string[] = []
 
-    const quoted = loop({
-        index: 0,
-        items: empty
-    }, {
+    const quoted = loop({ index: 0, items: empty }, {
         while: state => state.index < in.length,
         next: state => {
             state.items = state.items.push(quote(in[state.index])).value

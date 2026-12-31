@@ -5,23 +5,12 @@ import { call, identifier, initialize } from "@/ast/context"
 import type { Input as Bases } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
 
-export type Input = {
-    name: u8[],
-    arguments: u32[],
-    bases: Bases
-}
+export type Input = { name: u8[], arguments: u32[], bases: Bases }
 
-export type Output = {
-    expressions: Expressions,
-    root: u32,
-    valid: bool
-}
+export type Output = { expressions: Expressions, root: u32, valid: bool }
 
 export default function (in: Input): Output {
-    const callee = identifier({
-        state: initialize(in.bases),
-        name: in.name
-    })
+    const callee = identifier({ state: initialize(in.bases), name: in.name })
 
     const result = call({
         state: callee.state,

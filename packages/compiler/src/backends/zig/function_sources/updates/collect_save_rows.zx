@@ -1,18 +1,11 @@
-export type Input = {
-    positions: u64[],
-    prev: u64[],
-    head: u64
-}
+export type Input = { positions: u64[], prev: u64[], head: u64 }
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
     const empty: u64[] = []
 
-    return loop({
-        earlier: in.head,
-        rows: empty
-    }, {
+    return loop({ earlier: in.head, rows: empty }, {
         while: state => state.earlier.is_not_zero,
         next: state => {
             const previous = state.earlier - 1

@@ -1,18 +1,16 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.TargetRequest} out={Flow.BoundTarget} />
+    <Args in={Flow.TargetRequest} out={Flow.BoundTargetOutput} />
 
     <Call
         module="bind_target"
         in={{
+            emit: $in.emit,
             ast: $in.ast,
             target: $in.target,
             evaluated: $in.evaluated,
-            spans: {
-                parts: [],
-                last: 0
-            },
+            spans: { parts: [], last: 0 },
             represented: $in.represented,
             clip: $in.represented && $in.kind != Flow.CollectionKind.Slice
         }}

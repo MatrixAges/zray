@@ -14,10 +14,7 @@ export type Input = {
     value: u64
 }
 
-export type Output = {
-    forest: Forest,
-    loops: Activations
-}
+export type Output = { forest: Forest, loops: Activations }
 
 export default function (in: Input): Output {
     const seen = in.loops.seen[in.index]
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
             right: in.value,
             action: RewriteAction.Join
         }),
-        _ => {
-            forest: in.memory.forest,
-            fact: in.value
-        }
+        _ => { forest: in.memory.forest, fact: in.value }
     }
 
     const result = loop({
@@ -61,10 +55,7 @@ export default function (in: Input): Output {
                         right: fact,
                         action: RewriteAction.Join
                     }),
-                    _ => {
-                        forest: current.forest,
-                        fact
-                    }
+                    _ => { forest: current.forest, fact }
                 }
 
                 current.forest = joined.forest
@@ -78,8 +69,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        forest: result.forest,
-        loops: result.loops
-    }
+    return { forest: result.forest, loops: result.loops }
 }

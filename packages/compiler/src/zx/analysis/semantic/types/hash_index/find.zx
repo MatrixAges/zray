@@ -19,30 +19,25 @@ export default function (in: Input): Output {
         return null
     }
 
-    const head = link([
-        in.index,
-        in.hash
-    ])
+    const head = link([in.index, in.hash])
 
     const missing: u32? = null
 
-    return loop({
-        link: head.head,
-        found: missing
-    }, {
-        while: state => state.link.is_not_zero,
+    return loop({ link: head.head, found: missing }, {
+        while: state => state.link.is_not_zero && state.found.is_null,
         next: state => {
             const id = state.link - 1
             const index: u64 = id
 
-            if (in.index.hashes[index] == in.hash && equal({
-                left: row({
-                    table: in.table,
-                    index
-                }),
-                right: in.expected
-            })) {
-                state.found = id
+            if (in.index.hashes[index] == in.hash) {
+                if (
+                    equal({
+                        left: row({ table: in.table, index }),
+                        right: in.expected
+                    })
+                ) {
+                    state.found = id
+                }
             }
 
             state.link = in.index.next_in_bucket[index]

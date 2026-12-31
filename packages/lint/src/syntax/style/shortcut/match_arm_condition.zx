@@ -1,0 +1,63 @@
+import bytes from "std:bytes"
+import { ascii_carriage_return, ascii_line_feed } from "core/ascii/const"
+import { borrowU8Range } from "memory"
+
+import { width } from "@/condition"
+
+import {
+    match_arm_width,
+    msg_match_arm_flatten,
+    msg_match_arm_list
+} from "./const"
+
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    if (in.match_arm_cond != true) {
+        return null
+    }
+
+    const node = in.body.expressions.nodes[in.row]
+
+    if (node.condition_list) {
+        return null
+    }
+
+    if (node.expression_list) {
+        return { span: node.span, message: msg_match_arm_flatten }
+    }
+
+    if (node.condition_terms > 3) {
+        return null
+    }
+
+    if (node.span.end < node.span.start || node.span.end > in.source.length) {
+        return null
+    }
+
+    const text =
+        borrowU8Range(in.source, node.span.start, node.span.end - node.span.start)
+
+    const has_lf = bytes.indexOfScalar(text, 0, ascii_line_feed).is_not_null
+    const has_cr = bytes.indexOfScalar(text, 0, ascii_carriage_return).is_not_null
+
+    const wrapped = has_lf || has_cr
+
+    const wide = (
+        - text.length > match_arm_width
+        - and width(text) > match_arm_width
+    )
+
+    if (wrapped || wide) {
+        const message =
+            node.condition_terms >= 2 ? msg_match_arm_list : msg_match_arm_flatten
+
+        return { span: node.span, message }
+    }
+
+    return null
+}

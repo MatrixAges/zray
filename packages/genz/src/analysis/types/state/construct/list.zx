@@ -2,7 +2,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { namespace_name } from "@/analysis/runtime/const"
-import { ExpressionsKind } from "@/printer/model"
+import { call_regular, ExpressionsKind } from "@/printer/model"
 
 import { slice_type } from "../const"
 
@@ -21,13 +21,28 @@ export default function (in: Input): Output {
 
     const inline_union = child_kind == Kind.TaggedUnion
 
-    const stored = source.element_storage[index] &&
-        (source.selected[child] || inline_union)
+    const stored = (
+        - source.element_storage[index]
+        - and (source.selected[child] || inline_union)
+    )
 
-    const inline_aggregate =
-        child_kind == Kind.Object || child_kind == Kind.Tuple || inline_union
+    const inline_aggregate = (
+        - child_kind == Kind.Object
+        - or child_kind == Kind.Tuple
+        - or inline_union
+    )
+
+    const flags = source.state_elements
+
+    const state_stored = (
+        - index < flags.length
+        - and flags[index]
+        - and source.selected[child]
+        - and child < state.values.length
+    )
 
     const element = match {
+        state_stored => state.values[child],
         stored && child_kind == Kind.List =>
             state.values[child],
         stored && inline_aggregate =>
@@ -64,6 +79,7 @@ export default function (in: Input): Output {
         field_target,
         field_name: state.field_name.push(slice_type.bytes).value,
         call_callee,
+        call_kind: state.call_kind.push(call_regular).value,
         call_arguments: state.call_arguments.push([element]).value
     }
 }

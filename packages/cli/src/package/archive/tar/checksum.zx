@@ -8,24 +8,18 @@ import {
     signed_byte_minimum
 } from "./const"
 
-export type Input = {
-    source: u8[],
-    offset: u64,
-    expected: u64
-}
+export type Input = { source: u8[], offset: u64, expected: u64 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        index: 0,
-        total: 0,
-        signed_offset: 0
-    }, {
+    return loop({ index: 0, total: 0, signed_offset: 0 }, {
         while: state => state.index < block_size,
         next: state => {
-            const field = state.index >= checksum_offset &&
-                state.index < checksum_offset + checksum_width
+            const field = (
+                - state.index >= checksum_offset
+                - and state.index < checksum_offset + checksum_width
+            )
             const byte = field ? ascii_space : in.source[in.offset + state.index]
 
             state.total += byte
@@ -38,8 +32,10 @@ export default function (in: Input): Output {
         },
         return: state => {
             const space: u64 = ascii_space
-            const empty = in.expected.is_zero &&
-                state.total == checksum_width * space
+            const empty = (
+                - in.expected.is_zero
+                - and state.total == checksum_width * space
+            )
             const unsigned = state.total == in.expected
             const signed = state.total == in.expected + state.signed_offset
 

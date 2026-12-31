@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="flow/model" as="Ops" />
+    <Type from="flow" as="Ops" />
 
     <Args
         in={{
@@ -12,19 +12,16 @@
     />
 
     <Call
-        fn="flow/open_mod"
-        in={{
-            collect: $in.collect,
-            mod: $in.mod
-        }}
+        fn="flow.openMod"
+        in={{ collect: $in.collect, mod: $in.mod }}
     />
 
     <Loop on={!$in.flow.done && $in.collect.reject.is_null}>
         <Call
             module="mod_step"
             in={{
-                collect: $ctx.open_mod.collect,
-                flow: $ctx.open_mod.flow,
+                collect: $ctx.openMod.collect,
+                flow: $ctx.openMod.flow,
                 mod: $in.mod,
                 req: $in.req
             }}
@@ -32,17 +29,11 @@
     </Loop>
 
     <Call
-        fn="flow/finish_mod"
-        in={{
-            collect: $ctx.mod_step.collect,
-            flow: $ctx.mod_step.flow
-        }}
+        fn="flow.finishMod"
+        in={{ collect: $ctx.mod_step.collect, flow: $ctx.mod_step.flow }}
     />
 
     <Return
-        value={{
-            collect: $ctx.finish_mod,
-            flow: $ctx.mod_step.flow
-        }}
+        value={{ collect: $ctx.finishMod, flow: $ctx.mod_step.flow }}
     />
 </Module>

@@ -10,6 +10,7 @@ export enum Policy {
     Module,
     Call,
     Import,
+    Prefix,
     Type,
     Field,
     Route
@@ -27,6 +28,8 @@ export enum Issue {
     ModuleChildren,
     ModuleFunction,
     ImportModule,
+    PrefixName,
+    PrefixTarget,
     TypeSource,
     TypeAlias,
     FieldName,
@@ -49,10 +52,7 @@ export type Reference = {
     has_children: bool
 }
 
-export type Finding = {
-    issue: Issue,
-    index: u64
-}
+export type Finding = { issue: Issue, index: u64 }
 
 export type Diagnostic = {
     index?: u64,

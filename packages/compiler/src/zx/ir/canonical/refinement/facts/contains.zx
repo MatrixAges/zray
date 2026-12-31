@@ -1,9 +1,6 @@
 import type { Facts } from "./model"
 
-export type Input = {
-    facts: Facts,
-    symbol: u32
-}
+export type Input = { facts: Facts, symbol: u32 }
 
 export type Output = bool
 
@@ -17,9 +14,10 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.found && current.index < current.values.length,
         next: current => {
-            current.found =
-                !current.projected[current.index] &&
-                current.values[current.index] == current.symbol
+            current.found = (
+                - !current.projected[current.index]
+                - and current.values[current.index] == current.symbol
+            )
             current.index += 1
         },
         return: state => state.found

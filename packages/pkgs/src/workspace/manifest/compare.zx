@@ -17,11 +17,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { manifests, locked, paths, count, local, length } = in
 
-    return loop({
-        row: 0,
-        ordinal: in.ordinal,
-        valid: true
-    }, {
+    return loop({ row: 0, ordinal: in.ordinal, valid: true }, {
         while: s => s.valid && s.row < length,
         next: s => {
             const row = s.row
@@ -30,10 +26,7 @@ export default function (in: Input): Output {
                     paths,
                     count,
                     ordinal: s.ordinal,
-                    path: readText([
-                        in.locked_paths,
-                        row
-                    ])
+                    path: readText([in.locked_paths, row])
                 })
 
                 if (position.is_null) {

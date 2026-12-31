@@ -15,7 +15,8 @@ export default function (in: Input): Output {
         capture: source.capture,
         start: in.loop_start,
         count: in.loop_count,
-        index: null
+        index: null,
+        capture_reference: source.capture_reference
     })
 
     const completed = breakValue({
@@ -28,6 +29,7 @@ export default function (in: Input): Output {
     const count = source.outer_count + completed.table.tags.length
 
     const result = block({
+        synthetic: true,
         table: in.context.expressions,
         base: source.expression_base,
         label: source.label,

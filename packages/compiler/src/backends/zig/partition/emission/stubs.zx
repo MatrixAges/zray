@@ -1,0 +1,27 @@
+import type { Demands } from "../demand/model"
+import type { Root } from "../layout/model"
+import type { Shard } from "../placement/model"
+
+export type Input = [string[], Shard]
+
+export type Output = {
+    names: string[],
+    demand: Demands,
+    root?: Root,
+    row: u64,
+    chunks: u8[][],
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const [names, shard] = in
+
+    return {
+        names,
+        demand: shard.stubs,
+        root: shard.root,
+        row: 0,
+        chunks: [],
+        valid: true
+    }
+}

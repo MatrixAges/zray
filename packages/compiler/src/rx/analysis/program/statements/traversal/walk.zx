@@ -32,11 +32,7 @@ export default function (in: Input): Output {
 
     const root_context: u64 = 0
 
-    const root_local: FrameLocal = {
-        position: 0,
-        cases: 0,
-        started: false
-    }
+    const root_local: FrameLocal = { position: 0, cases: 0, started: false }
 
     const res: { state: Event[], value: u64 } = walk({
         state: empty_events,
@@ -57,16 +53,9 @@ export default function (in: Input): Output {
                 StepNext.Visit(child) => {
                     state,
                     local,
-                    next: Walk.Visit({
-                        node: child,
-                        context: frame.context + 1
-                    })
+                    next: Walk.Visit({ node: child, context: frame.context + 1 })
                 },
-                StepNext.Done(done) => {
-                    state,
-                    local,
-                    next: Walk.Done(done)
-                }
+                StepNext.Done(done) => { state, local, next: Walk.Done(done) }
             }
         }
     })
@@ -80,11 +69,7 @@ function stepFrame(req: {
     local: FrameLocal,
     child_ret: u64,
     cfg: Input
-}): {
-    state: Event[],
-    local: FrameLocal,
-    next: StepNext
-} {
+}): { state: Event[], local: FrameLocal, next: StepNext } {
     const { shape, layout, borrow_root } = req.cfg
 
     const node = req.node
@@ -179,11 +164,7 @@ function stepFrame(req: {
 
     return {
         state: events,
-        local: {
-            position,
-            cases,
-            started: true
-        },
+        local: { position, cases, started: true },
         next: match {
             child.is_not_null => StepNext.Visit(child),
             _ => StepNext.Done(done_ret)

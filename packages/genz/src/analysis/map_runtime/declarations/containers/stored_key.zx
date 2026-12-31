@@ -1,0 +1,341 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    binary,
+    binding,
+    branch,
+    call,
+    comptime as comptimeExpr,
+    constSlice,
+    dereference,
+    field,
+    identifier,
+    integer,
+    result,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+import {
+    addFn,
+    callId,
+    errorUnion,
+    methodCall,
+    stdPath,
+    wrapper
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function storedKeyHelpers(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    is_str_key_id: u32
+): void {
+    const umbra_id = identifier(s.context, "UmbraStr")
+    const ct_str = comptimeExpr(s.context, is_str_key_id)
+
+    emitToStoredKey(
+        s,
+        symbols,
+        umbra_id,
+        ct_str
+    )
+
+    emitEqlStoredKey(
+        s,
+        symbols,
+        umbra_id,
+        ct_str
+    )
+
+    emitHashStoredKey(s, symbols, ct_str)
+    emitPromoteStoredKey(s, symbols, ct_str)
+}
+
+function emitToStoredKey(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    umbra_id: u32,
+    ct_str: u32
+): void {
+    const key_id = identifier(s.context, "key")
+
+    const from_call = methodCall(
+        s.context,
+        umbra_id,
+        "fromSlice",
+        [key_id]
+    )
+
+    const yes_start = stmtPos(s)
+
+    result(s.context, from_call)
+
+    const yes_count = stmtPos(s) - yes_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: ct_str,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, key_id)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "toStoredKey",
+        params: [{ name: "key", value: symbols.k }],
+        return_type: symbols.stored_key,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitEqlStoredKey(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    umbra_id: u32,
+    ct_str: u32
+): void {
+    const a_id = identifier(s.context, "a")
+    const b_id = identifier(s.context, "b")
+
+    const umbra_eql = methodCall(
+        s.context,
+        umbra_id,
+        "eql",
+        [a_id, b_id]
+    )
+
+    const key_eql = callId(s.context, "eqlKey", [a_id, b_id])
+
+    const yes_start = stmtPos(s)
+
+    result(s.context, umbra_eql)
+
+    const yes_count = stmtPos(s) - yes_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: ct_str,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, key_eql)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "eqlStoredKey",
+        params: [
+            { name: "a", value: symbols.stored_key },
+            { name: "b", value: symbols.stored_key }
+        ],
+        return_type: symbols.bool_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}
+
+function emitHashStoredKey(mut s: RuntimeState, symbols: Symbols, ct_str: u32): void {
+    const key_ptr_ty = wrapper(s, K.ConstPointer, symbols.stored_key)
+    const key_ptr_id = identifier(s.context, "key_ptr")
+
+    const as_slc = methodCall(
+        s.context,
+        key_ptr_id,
+        "asSlice",
+        []
+    )
+
+    const hash_str = callId(s.context, "hashKey", [as_slc])
+    const hash_raw = callId(s.context, "hashKey", [dereference(s.context, key_ptr_id)])
+
+    const yes_start = stmtPos(s)
+
+    result(s.context, hash_str)
+
+    const yes_count = stmtPos(s) - yes_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: ct_str,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, hash_raw)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "hashStoredKey",
+        params: [{ name: "key_ptr", value: key_ptr_ty }],
+        return_type: symbols.u64_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}
+
+function emitPromoteStoredKey(mut s: RuntimeState, symbols: Symbols, ct_str: u32): void {
+    const alloc_ty = stdPath(s.context, ["mem", "Allocator"])
+    const ret_ty = errorUnion(s, { payload: symbols.stored_key, inferred: true })
+    const str_slice_ty = constSlice(s.context, symbols.u8_prim)
+
+    const dst_id = identifier(s.context, "dst")
+    const src_arena_id = identifier(s.context, "src_arena")
+    const map_id = identifier(s.context, "map")
+    const map_alloc_id = identifier(s.context, "map_alloc")
+    const raw_k_id = identifier(s.context, "raw_k")
+    const stats_id = identifier(s.context, "stats")
+    const claim_id = identifier(s.context, "claim")
+    const promote_fn_id = identifier(s.context, "promoteFn")
+    const k_len_id = identifier(s.context, "k_len")
+    const prom_k_id = identifier(s.context, "prom_k")
+    const twelve = integer(s.context, 12)
+
+    const k_len_call = methodCall(
+        s.context,
+        raw_k_id,
+        "len",
+        []
+    )
+
+    const le12 = binary(
+        s.context,
+        O.LessEqual,
+        k_len_id,
+        twelve
+    )
+
+    const raw_addr = address(s.context, raw_k_id)
+
+    const slc_call = methodCall(
+        s.context,
+        raw_addr,
+        "asSlice",
+        []
+    )
+
+    const prom_str = tryValue(
+        s.context,
+        call(
+            s.context,
+            promote_fn_id,
+            [
+                str_slice_ty,
+                dst_id,
+                src_arena_id,
+                map_id,
+                map_alloc_id,
+                slc_call,
+                stats_id,
+                claim_id
+            ],
+            false
+        )
+    )
+
+    const prom_k_ptr = field(s.context, prom_k_id, "ptr")
+
+    const with_ptr = methodCall(
+        s.context,
+        raw_k_id,
+        "withPtr",
+        [prom_k_ptr]
+    )
+
+    const prom_generic = tryValue(
+        s.context,
+        call(
+            s.context,
+            promote_fn_id,
+            [
+                symbols.k,
+                dst_id,
+                src_arena_id,
+                map_id,
+                map_alloc_id,
+                raw_k_id,
+                stats_id,
+                claim_id
+            ],
+            false
+        )
+    )
+
+    const inline_ret_start = stmtPos(s)
+
+    result(s.context, raw_k_id)
+
+    const inline_ret_count = stmtPos(s) - inline_ret_start
+
+    const yes_start = stmtPos(s)
+
+    binding(s.context, { name: "k_len", value: k_len_call })
+
+    branch(s.context, {
+        condition: le12,
+        yes_start: inline_ret_start,
+        yes_count: inline_ret_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "prom_k", value: prom_str })
+    result(s.context, with_ptr)
+
+    const yes_count = stmtPos(s) - yes_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: ct_str,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, prom_generic)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "promoteStoredKey",
+        params: [
+            { name: "dst", value: alloc_ty },
+            { name: "src_arena", value: symbols.anytype_prim },
+            { name: "map", value: symbols.anytype_prim },
+            { name: "map_alloc", value: alloc_ty },
+            { name: "raw_k", value: symbols.stored_key },
+            { name: "stats", value: symbols.anytype_prim },
+            { name: "claim", value: symbols.anytype_prim },
+            { name: "promoteFn", value: symbols.anytype_prim, comptime_parameter: true }
+        ],
+        return_type: ret_ty,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

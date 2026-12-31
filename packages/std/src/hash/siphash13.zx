@@ -1,0 +1,73 @@
+import bytes from "std:bytes"
+
+import type { SipKey, SipState } from "./model"
+
+export type Input = { key: SipKey, data: u8[] }
+
+export type Output = u64
+
+export default function siphash13(in: Input): Output {
+    const { k0, k1 } = in.key
+
+    const data = in.data
+
+    const initial: SipState = {
+        v0: k0 ^ 0x736f6d6570736575,
+        v1: k1 ^ 0x646f72616e646f6d,
+        v2: k0 ^ 0x6c7967656e657261,
+        v3: k1 ^ 0x7465646279746573
+    }
+
+    const blocks = loop({ pos: 0, state: initial }, {
+        while: s => data.length - s.pos >= 8,
+        next: s => {
+            s.state = compress(s.state, bytes.readU64Le(data, s.pos))
+            s.pos = s.pos + 8
+        }
+    })
+
+    const length_byte = (data.length & 255) << 56
+
+    const tail = loop({ pos: blocks.pos, word: length_byte }, {
+        while: s => s.pos < data.length,
+        next: s => {
+            const byte: u64 = data[s.pos]
+            const shift = (s.pos - blocks.pos) * 8
+
+            s.word = s.word | (byte << shift)
+            s.pos = s.pos + 1
+        }
+    })
+
+    const last = compress(blocks.state, tail.word)
+    const final = sipRound(sipRound(sipRound({ ...last, v2: last.v2 ^ 255 })))
+
+    return (final.v0 ^ final.v1) ^ (final.v2 ^ final.v3)
+}
+
+function compress(state: SipState, word: u64): SipState {
+    const mixed = sipRound({ ...state, v3: state.v3 ^ word })
+
+    return { ...mixed, v0: mixed.v0 ^ word }
+}
+
+function sipRound(s: SipState): SipState {
+    const a = s.v0 +% s.v1
+    const b = rotate(s.v1, 13) ^ a
+    const c = s.v2 +% s.v3
+    const d = rotate(s.v3, 16) ^ c
+
+    const v0 = rotate(a, 32) +% d
+    const sum = c +% b
+
+    return {
+        v0,
+        v1: rotate(b, 17) ^ sum,
+        v2: rotate(sum, 32),
+        v3: rotate(d, 21) ^ v0
+    }
+}
+
+function rotate(x: u64, bits: u64): u64 {
+    return (x << bits) | (x >> (64 - bits))
+}

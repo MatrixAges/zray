@@ -4,25 +4,20 @@ import type {
     Variables as StatementVariables
 } from "@/ast/context"
 import type { ModelColumns as DeclarationConstants } from "@/ast/declarations"
-import type { Table as DeclarationTable } from "@/ast/declarations/table"
 import type { Columns as FieldColumns } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
-import type { ScopeColumns } from "@/ast/statements/builder"
 import type {
     Arms,
     Declarations as PrinterDeclarations,
     ExpressionsKind,
     ExpressionsPrimitive
 } from "@/printer/model"
+import type { Table as DeclarationTable } from "@ast/declarations/table"
+import type { ScopeColumns } from "@ast/statements/builder"
 
-export type Span = {
-    start: u32,
-    len: u32
-}
+export type Span = { start: u32, len: u32 }
 
-export type AlignedFieldColumns = FieldColumns & {
-    alignment: u32[]
-}
+export type AlignedFieldColumns = FieldColumns & { alignment: u32[] }
 
 export type TypeDefinitionsExpressions = {
     tags: ExpressionsKind[],
@@ -45,6 +40,7 @@ export type TypeDefinitionsExpressions = {
     error_union_errors: u8[][]?[],
     error_union_inferred: bool[],
     call_callee: u32[],
+    call_kind: u8[],
     call_arguments: u32[][],
     tuple_type: u32[][],
     enum_type_members: u8[][][],
@@ -83,20 +79,11 @@ export type MergedAst = {
     root_spans: Span[]
 }
 
-export type ExpressionState = {
-    table: MergedExpressions,
-    counts: u32[]
-}
+export type ExpressionState = { table: MergedExpressions, counts: u32[] }
 
-export type StatementState = {
-    table: MergedStatements,
-    counts: u32[]
-}
+export type StatementState = { table: MergedStatements, counts: u32[] }
 
-export type DeclarationState = {
-    table: MergedDeclarations,
-    counts: u32[]
-}
+export type DeclarationState = { table: MergedDeclarations, counts: u32[] }
 
 export type MergedState = {
     expressions: ExpressionState,
@@ -165,6 +152,18 @@ export type ArenaExtra = {
     container_type_declarations_len: u32[]
 }
 
+export type JsonCodecExtra = MapExtra & {
+    error_set: u8[][][],
+    return_value: u32?[],
+    selection_subject: u32[],
+    selection_arms_start: u32[],
+    selection_arms_len: u32[],
+    catch_scope_value: u32[],
+    catch_scope_capture: u8[]?[],
+    catch_scope_body_start: u32[],
+    catch_scope_body_len: u32[]
+}
+
 export type GrowthChunk = {
     context: ContextState,
     statements: StatementColumns,
@@ -175,6 +174,7 @@ export type GrowthChunk = {
     extra: GrowthExtra,
     valid: bool,
     uses_allocator: bool,
+    needs_mem_copy: bool,
     declaration_start: u32
 }
 
@@ -202,6 +202,19 @@ export type ArenaChunk = {
     declaration_start: u32
 }
 
+export type JsonCodecChunk = {
+    context: ContextState,
+    statements: StatementColumns,
+    variables: StatementVariables,
+    fields: FieldColumns,
+    declarations: DeclarationTable,
+    extra: JsonCodecExtra,
+    arms: Arms,
+    valid: bool,
+    uses_allocator: bool,
+    declaration_start: u32
+}
+
 export type BundleInput = {
     abi: AbiTypeChunk,
     state: StateTypeChunk,
@@ -212,7 +225,10 @@ export type BundleInput = {
     mem?: MapChunk,
     page_region?: MapChunk,
     parallel_map?: MapChunk,
+    json_codec?: JsonCodecChunk,
     expression_base: u32,
+    statement_base: u32,
+    field_base: u32,
     declaration_base: u32,
     exported: bool
 }

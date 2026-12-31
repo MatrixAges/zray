@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import { ascii_dot, ascii_equals } from "core/ascii/const"
+import { ascii_at, ascii_dot, ascii_equals } from "core/ascii/const"
 
 import { Kind, next as nextToken } from "../lex"
 import imported from "./imported"
@@ -24,19 +24,13 @@ export default function (in: Input): Output {
 
     const end = first + count
 
-    const empty_token: Token = {
-        start: 0,
-        end: 0,
-        kind: Kind.End
-    }
+    const empty_token: Token = { start: 0, end: 0, kind: Kind.End }
 
     const abi_alias: u8[]? = null
     const sig_alias: u8[]? = null
     const abi = "zxc_abi"
     const signatures = "zxc_signatures"
     const standard = "zxc_standard"
-    const ast_rows = "ast_rows"
-    const lowering_host = "lowering_host"
     const import_builtin = "@import"
     const const_keyword = "const"
     const empty_bytes: u8[] = ""
@@ -56,7 +50,11 @@ export default function (in: Input): Output {
         sig_used: scope.signatures.used.slice(),
         sig_whole: scope.signatures.whole
     }, {
-        while: state => state.offset < state.source.length || state.row < end,
+        while: state => (
+            - state.offset < state.source.length
+            - or state.rescan
+            - or state.row < end
+        ),
         next: state => {
             if (state.offset >= state.source.length) {
                 state.offset = 0
@@ -75,99 +73,114 @@ export default function (in: Input): Output {
                 state.saw_dot = false
             } else {
                 const source = state.source
-                const token = nextToken({
-                    source,
-                    start: state.offset
-                })
+                const token = nextToken({ source, start: state.offset })
                 const previous = state.previous
                 const before = state.before
-                const spelling = bytes.slice(source, token.start, token.end)
-                const after = {
-                    source,
-                    start: token.end
-                }
-                const dot_prev = source[previous.start] == ascii_dot
-                const single_prev = previous.end == previous.start + 1
-                const member_access = single_prev && dot_prev
+                const after = { source, start: token.end }
 
-                const dot_here =
-                    token.end == token.start + 1 && source[token.start] == ascii_dot
+                const single_prev = previous.end == previous.start + 1
+                const member_access = single_prev && source[previous.start] == ascii_dot
+                const dot_here = (
+                    - token.end == token.start + 1
+                    - and source[token.start] == ascii_dot
+                )
 
                 if (member_access || dot_here) {
                     state.saw_dot = true
                 }
 
                 if (token.kind == Kind.Identifier && !member_access) {
+                    const len = token.end - token.start
+                    const b0 = source[token.start]
                     const abi_ref = state.abi_alias
                     const sig_ref = state.sig_alias
-                    const next_token = nextToken(after)
-                    const is_const_keyword =
-                        previous.kind == Kind.Identifier &&
-                        bytes.equals(
-                            bytes.slice(
-                                source,
-                                previous.start,
-                                previous.end
-                            ),
-                            const_keyword
+                    const tok_bytes = bytes.slice(source, token.start, token.end)
+                    const matches_abi = match {
+                        abi_ref.is_null => false,
+                        _ => (
+                            - len == abi_ref.length
+                            - and b0 == abi_ref[0]
+                            - and bytes.equals(tok_bytes, abi_ref)
                         )
-                    const is_assign =
-                        next_token.end == next_token.start + 1 &&
-                        source[next_token.start] == ascii_equals
-                    const is_const_decl = is_const_keyword && is_assign
-                    const matches_abi =
-                        abi_ref.is_not_null && bytes.equals(spelling, abi_ref)
-                    const matches_sig =
-                        sig_ref.is_not_null && bytes.equals(spelling, sig_ref)
+                    }
+                    const matches_sig = match {
+                        sig_ref.is_null => false,
+                        _ => (
+                            - len == sig_ref.length
+                            - and b0 == sig_ref[0]
+                            - and bytes.equals(tok_bytes, sig_ref)
+                        )
+                    }
 
-                    if (!is_const_decl && matches_abi) {
-                        if (!state.abi_whole) {
-                            const hit = mark({
-                                index: sources.abi,
-                                member: selector(after)
-                            })
+                    if (matches_abi || matches_sig) {
+                        const next_token = nextToken(after)
+                        const prev_bytes = bytes.slice(
+                            source,
+                            previous.start,
+                            previous.end
+                        )
+                        const is_const_keyword = (
+                            - previous.kind == Kind.Identifier
+                            - and bytes.equals(prev_bytes, const_keyword)
+                        )
+                        const is_assign = (
+                            - next_token.end == next_token.start + 1
+                            - and source[next_token.start] == ascii_equals
+                        )
+                        const is_const_decl = is_const_keyword && is_assign
 
-                            if (hit.whole) {
-                                state.abi_whole = true
-                            } else if (hit.target.is_not_null) {
-                                state.abi_used[hit.target] = true
+                        if (!is_const_decl) {
+                            if (matches_abi && !state.abi_whole) {
+                                const hit = mark({
+                                    index: sources.abi,
+                                    member: selector(after)
+                                })
+
+                                if (hit.whole) {
+                                    state.abi_whole = true
+                                } else if (hit.target.is_not_null) {
+                                    state.abi_used[hit.target] = true
+                                }
+                            }
+
+                            if (matches_sig && !state.sig_whole) {
+                                const hit = mark({
+                                    index: sources.signatures,
+                                    member: selector(after)
+                                })
+
+                                if (hit.whole) {
+                                    state.sig_whole = true
+                                } else if (hit.target.is_not_null) {
+                                    state.sig_used[hit.target] = true
+                                }
                             }
                         }
                     }
-
-                    if (!is_const_decl && matches_sig) {
-                        if (!state.sig_whole) {
-                            const hit = mark({
-                                index: sources.signatures,
-                                member: selector(after)
-                            })
-
-                            if (hit.whole) {
-                                state.sig_whole = true
-                            } else if (hit.target.is_not_null) {
-                                state.sig_used[hit.target] = true
-                            }
-                        }
-                    }
-                } else if (
-                    token.kind == Kind.Builtin &&
-                        bytes.equals(spelling, import_builtin)
-                ) {
-                    const call = imported(after)
+                } else if (token.kind == Kind.Builtin) {
+                    const tok_bytes = bytes.slice(source, token.start, token.end)
+                    const is_import = (
+                        - token.end - token.start == import_builtin.length
+                        - and source[token.start] == ascii_at
+                        - and bytes.equals(tok_bytes, import_builtin)
+                    )
+                    const call = is_import ? imported(after) : null
 
                     if (call.is_not_null) {
-                        const has_eq = source[previous.start] == ascii_equals
-                        const at_binding =
-                            before.kind == Kind.Identifier && has_eq
+                        const has_eq = (
+                            - single_prev
+                            - and source[previous.start] == ascii_equals
+                        )
+                        const at_binding = (
+                            - before.kind == Kind.Identifier
+                            - and has_eq
+                        )
                         const binding: u8[]? = match {
                             at_binding =>
                                 bytes.slice(source, before.start, before.end),
                             _ => null
                         }
-                        const selected = selector({
-                            source,
-                            start: call.end
-                        })
+                        const selected = selector({ source, start: call.end })
 
                         if (bytes.equals(call.module, abi)) {
                             if (selected.is_null && binding.is_not_null) {
@@ -177,10 +190,7 @@ export default function (in: Input): Output {
 
                                 state.abi_alias = binding
                             } else if (!state.abi_whole) {
-                                const hit = mark({
-                                    index: sources.abi,
-                                    member: selected
-                                })
+                                const hit = mark({ index: sources.abi, member: selected })
 
                                 if (hit.whole) {
                                     state.abi_whole = true
@@ -208,17 +218,7 @@ export default function (in: Input): Output {
                                 }
                             }
                         } else if (!state.abi_whole) {
-                            const mod = call.module
-                            const is_std = bytes.equals(mod, standard)
-                            const is_ast = bytes.equals(mod, ast_rows)
-                            const is_host = bytes.equals(mod, lowering_host)
-                            const needs_native = (
-                                - is_std
-                                - or is_ast
-                                - or is_host
-                            )
-
-                            if (needs_native) {
+                            if (bytes.equals(call.module, standard)) {
                                 const native = mark({
                                     index: sources.abi,
                                     member: "native"
@@ -247,14 +247,8 @@ export default function (in: Input): Output {
             }
         },
         return: state => ({
-            abi: {
-                used: state.abi_used,
-                whole: state.abi_whole
-            },
-            signatures: {
-                used: state.sig_used,
-                whole: state.sig_whole
-            }
+            abi: { used: state.abi_used, whole: state.abi_whole },
+            signatures: { used: state.sig_used, whole: state.sig_whole }
         })
     })
 }

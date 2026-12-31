@@ -1,32 +1,33 @@
 <Module>
     <Type from="flow_model" as="Flow" />
     <Type from="../../step/model" as="Step" />
-    <Type from="../../parameters/layout" as="Parameters" />
 
     <Args in={Flow.Prepared} out={Flow.Outcome} />
 
     <If on={$in.source.schedule.assignment == Step.Assignment.Projected}>
         <Call
+            fn="seed_declaration"
+            in={$in.source.renewals.pick("first", "end")}
+        />
+
+        <Call
             module="declare_state"
             in={{
-                ...$in.source.pick(
-                    "frame",
-                    "writer",
-                    "type_id",
-                    "initial_state",
-                    "changed_name"
-                ),
+                ...$in.source.pick("type_id", "initial_state", "changed_name"),
+                emit: $in.body.emit,
                 name: $in.source.seed_name,
-                layout: Parameters.Layout.State,
-                mutable: $in.source.renewals.first != $in.source.renewals.end
+                ...$ctx.seed_declaration
             }}
         />
 
         <Call
             module="first_condition"
             in={[
-                $in,
-                $ctx.declare_state
+                {
+                    ...$in,
+                    body: { ...$in.body.omit("emit"), emit: $ctx.declare_state.emit }
+                },
+                $ctx.declare_state.mark
             ]}
         />
 
@@ -35,10 +36,7 @@
 
     <Call
         module="first_condition"
-        in={[
-            $in,
-            null
-        ]}
+        in={[$in, null]}
     />
 
     <Return value={$ctx.first_condition} />

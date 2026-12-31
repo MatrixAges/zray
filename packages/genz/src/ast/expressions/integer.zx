@@ -3,11 +3,7 @@ import header from "./header"
 
 import type { Columns, Result } from "./model"
 
-export type Input = {
-    table: Columns,
-    base: u32,
-    value: u64
-}
+export type Input = { table: Columns, base: u32, value: u64 }
 
 export type Output = Result
 
@@ -21,11 +17,7 @@ export default function (in: Input): Output {
 
     if (!result.valid) {
         return {
-            table: {
-                ...in.table,
-                tags: result.tags,
-                offsets: result.offsets
-            },
+            table: { ...in.table, tags: result.tags, offsets: result.offsets },
             id: result.id,
             valid: false
         }

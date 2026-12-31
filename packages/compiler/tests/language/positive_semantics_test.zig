@@ -68,3 +68,59 @@ test "positive analyze: multiple sibling dotted updates and optional coercion" {
         \\}
     , null);
 }
+
+test "positive analyze: chained optional coalesce T? ?? T? -> T? and final fallback T" {
+    try h.analyzeCase(
+        \\export type Input = { a?: u64, b?: u64, c?: u64, fallback: u64 }
+        \\export type Output = { opt: u64?, val: u64 }
+        \\export default function (in: Input): Output {
+        \\  const opt = in.a ?? in.b ?? in.c
+        \\  const val = in.a ?? in.b ?? in.fallback
+        \\  return { opt, val }
+        \\}
+    , null);
+}
+
+test "positive analyze: coalesce preserves empty list literal, integer literal, map mut projection, and match arm probing" {
+    try h.analyzeCase(
+        \\export type Input = { xs?: u32[], b?: u8, m: Map<string, u32[]>, flag: bool, other?: u32[] }
+        \\export type Output = u32[]
+        \\export default function (in: Input): Output {
+        \\  const list = in.xs ?? []
+        \\  const byte_val: u8 = in.b ?? 1
+        \\  const maybe_list: u32[]? = match in.flag { true => in.xs ?? in.other, _ => null }
+        \\  const copy_m = copy(in.m)
+        \\  mut bucket = copy_m.get("k") ?? []
+        \\  bucket = bucket.push(byte_val).value
+        \\  return (maybe_list ?? list).concat(bucket).value
+        \\}
+    , null);
+}
+
+test "positive analyze: Map.values, Map.keys, Set.values borrowed views and filter" {
+    try h.analyzeCase(
+        \\export type Input = { m: Map<string, u64>, s: Set<u32> }
+        \\export type Output = { vals: u64[], keys: string[], svals: u32[], pos: u64 }
+        \\export default function (in: Input): Output {
+        \\  const vals = in.m.values
+        \\  const keys = in.m.keys
+        \\  const svals = in.s.values
+        \\  const pos = in.m.values.filter(v => v > 0).value.length
+        \\  return { vals, keys, svals, pos }
+        \\}
+    , null);
+}
+
+test "positive analyze: Map.values.length released before mut map projection" {
+    try h.analyzeCase(
+        \\export type Input = { m: Map<string, u64> }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\  const m = copy(in.m)
+        \\  const n = m.values.length
+        \\  mut slot = m.get("a") ?? 0
+        \\  slot += 1
+        \\  return n + slot
+        \\}
+    , null);
+}

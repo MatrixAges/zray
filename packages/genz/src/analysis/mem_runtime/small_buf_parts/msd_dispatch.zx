@@ -1,0 +1,185 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, branch, builtin, identifier, integer, result } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import { castExpr } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Dispatch = {
+    equal: BranchSpec,
+    stack: BranchSpec,
+    top: u32,
+    fallback: u32
+}
+
+export default function msdDispatch(
+    mut s: RuntimeState,
+    syms: Symbols,
+    items_len: u32
+): Dispatch {
+    const top_rb_id = identifier(s.context, "top_rb".bytes)
+    const n_10 = integer(s.context, 10)
+    const n_12 = integer(s.context, 12)
+    const n_1024 = integer(s.context, 1024)
+
+    const varies_eq_0 = binary(
+        s.context,
+        Op.Equal,
+        syms.varies,
+        syms.zero
+    )
+
+    const le_256 = binary(
+        s.context,
+        Op.LessEqual,
+        items_len,
+        syms.two_fifty_six
+    )
+
+    const le_1024 = binary(
+        s.context,
+        Op.LessEqual,
+        items_len,
+        n_1024
+    )
+
+    const try_256 = callId(s.context, "tryStackMsd", [
+        syms.t,
+        syms.two_fifty_six,
+        syms.eight,
+        syms.items,
+        syms.varies,
+        syms.tmp_buf
+    ])
+
+    const try_1024 = callId(s.context, "tryStackMsd", [
+        syms.t,
+        n_1024,
+        n_10,
+        syms.items,
+        syms.varies,
+        syms.tmp_buf
+    ])
+
+    const try_4096 = callId(s.context, "tryStackMsd", [
+        syms.t,
+        syms.four_k,
+        n_12,
+        syms.items,
+        syms.varies,
+        syms.tmp_buf
+    ])
+
+    const clz_v = builtin(s.context, Fn.Clz, [syms.varies])
+
+    const top_raw = binary(
+        s.context,
+        Op.Subtract,
+        syms.sixty_four,
+        clz_v
+    )
+
+    const top_val = castExpr(
+        s.context,
+        syms.u8_prim,
+        top_raw,
+        true
+    )
+
+    const call_msd = callId(s.context, "radixSortMsdBuf", [
+        syms.t,
+        syms.items,
+        top_rb_id,
+        syms.tmp_buf
+    ])
+
+    const equal_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const small_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const small_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: try_256,
+        yes_start: small_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const small_count = stmtPos(s) - small_start
+
+    const medium_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const medium_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: try_1024,
+        yes_start: medium_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const medium_count = stmtPos(s) - medium_start
+
+    const large_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const large_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: try_4096,
+        yes_start: large_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const large_count = stmtPos(s) - large_start
+
+    const wide_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: le_1024,
+        yes_start: medium_start,
+        yes_count: medium_count,
+        no_start: large_start,
+        no_count: large_count
+    })
+
+    const wide_count = stmtPos(s) - wide_start
+
+    return {
+        equal: {
+            condition: varies_eq_0,
+            yes_start: equal_ret_start,
+            yes_count: 1,
+            no_start: 0,
+            no_count: 0
+        },
+        stack: {
+            condition: le_256,
+            yes_start: small_start,
+            yes_count: small_count,
+            no_start: wide_start,
+            no_count: wide_count
+        },
+        top: top_val,
+        fallback: call_msd
+    }
+}

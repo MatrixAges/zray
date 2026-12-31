@@ -1,72 +1,206 @@
-import { ImportKind } from "@/zx/frontend/parser/imports"
+import memory from "memory"
+
+import { ImportKind } from "@frontend/parser/imports"
 
 import { default_export } from "../const"
 import explicitName from "../explicit_name"
 
-import type { Input, Outcome } from "./model"
+import type { TextColumn } from "memory"
+import type { GeneratorImport, Input, Outcome } from "./model"
 
-export type Output = {
-    handled: bool,
-    outcome: Outcome
-}
+export type Output = { handled: bool, outcome: Outcome, skipped_names: string[] }
 
 export default function (in: Input): Output {
     const gen_idx = in.generator_module
 
-    if (gen_idx.is_null) {
-        return passThrough(in)
+    if (gen_idx.is_not_null) {
+        return handleGeneratorModule(in, gen_idx)
     }
 
-    const reexports_default = in.reexport && hasDefaultSource(in)
+    const export_names = in.generator_export_names
 
-    const bad_reexport =
-        in.reexport && (in.kind == ImportKind.Function || reexports_default)
-
-    if (bad_reexport) {
-        return fail(in, "re-exporting a generator function is not supported")
+    if (export_names.is_null) {
+        return passThrough()
     }
 
-    if (in.kind != ImportKind.Function) {
-        return passThrough(in)
+    if (in.generator_export_modules.is_empty || in.kind == ImportKind.TypeOnly) {
+        return passThrough()
     }
 
-    if (in.wildcard) {
-        return fail(in, "namespace import of a generator module is not supported")
+    if (in.reexport && in.wildcard) {
+        return {
+            handled: false,
+            outcome: emptyOutcome(
+                collectAllExports(export_names, in.generator_export_modules)
+            ),
+            skipped_names: []
+        }
     }
 
-    if (in.names.count != 1) {
-        return fail(in, "default generator import requires one binding")
+    if (in.kind != ImportKind.Enumeration || in.wildcard) {
+        return passThrough()
     }
 
-    const local_name = explicitName([in.names, 0]).local
+    const matched = collectNamedExports(in, export_names)
+
+    const all_matched = (
+        - matched.gens.is_not_empty
+        - and matched.skipped.length == in.names.count
+    )
 
     return {
-        handled: true,
-        outcome: {
-            message: "",
-            start: 0,
-            end: 0,
-            aliases: [],
-            constants: [],
-            functions: [],
-            reexports: [],
-            generator_import: {
-                name: local_name,
-                module_idx: gen_idx
-            }
-        }
+        handled: all_matched,
+        outcome: emptyOutcome(matched.gens),
+        skipped_names: matched.skipped
     }
 }
 
-function hasDefaultSource(input: Input): bool {
+function handleGeneratorModule(input: Input, gen_idx: u64): Output {
+    if (input.reexport && input.kind == ImportKind.Function) {
+        return fail(input, "re-exporting a generator function is not supported")
+    }
+
+    if (input.reexport && input.kind == ImportKind.Enumeration) {
+        if (input.wildcard) {
+            return passThrough()
+        }
+
+        const matched = collectDefaultReexports(input, gen_idx)
+
+        if (matched.bare_default) {
+            return fail(input, "re-exporting a generator function is not supported")
+        }
+
+        const all_matched = (
+            - matched.gens.is_not_empty
+            - and matched.skipped.length == input.names.count
+        )
+
+        return {
+            handled: all_matched,
+            outcome: emptyOutcome(matched.gens),
+            skipped_names: matched.skipped
+        }
+    }
+
+    if (input.kind != ImportKind.Function) {
+        return passThrough()
+    }
+
+    if (input.wildcard) {
+        return fail(input, "namespace import of a generator module is not supported")
+    }
+
+    if (input.names.count != 1) {
+        return fail(input, "default generator import requires one binding")
+    }
+
+    const local_name = explicitName([input.names, 0]).local
+
+    return {
+        handled: true,
+        outcome: emptyOutcome([{ name: local_name, module_idx: gen_idx }]),
+        skipped_names: []
+    }
+}
+
+function collectDefaultReexports(
+    input: Input,
+    gen_idx: u64
+): { gens: GeneratorImport[], skipped: string[], bare_default: bool } {
+    const empty_gens: GeneratorImport[] = []
+    const empty_skips: string[] = []
+
     return loop({
         row: 0,
-        found: false
+        gens: empty_gens,
+        skipped: empty_skips,
+        bare_default: false
     }, {
-        while: state => !state.found && state.row < input.names.count,
+        while: state => !state.bare_default && state.row < input.names.count,
         next: state => {
-            if (explicitName([input.names, state.row]).original == default_export) {
-                state.found = true
+            const entry = explicitName([input.names, state.row])
+
+            if (entry.original == default_export) {
+                if (entry.local == default_export) {
+                    state.bare_default = true
+                } else {
+                    state.gens =
+                        state.gens.push({ name: entry.local, module_idx: gen_idx }).value
+                    state.skipped = state.skipped.push(entry.original).value
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.pick("gens", "skipped", "bare_default")
+    })
+}
+
+function collectAllExports(export_names: TextColumn, modules: u32[]): GeneratorImport[] {
+    const empty_gens: GeneratorImport[] = []
+    const mod_len = modules.length
+    const name_len = export_names.count
+    const limit = mod_len < name_len ? mod_len : name_len
+
+    return loop({ row: 0, gens: empty_gens }, {
+        while: state => state.row < limit,
+        next: state => {
+            const name = memory.readTextColumn(export_names, state.row, false).or_empty
+            state.gens = state.gens.push({
+                name,
+                module_idx: modules[state.row]
+            }).value
+            state.row += 1
+        },
+        return: state => state.gens
+    })
+}
+
+function collectNamedExports(
+    input: Input,
+    export_names: TextColumn
+): { gens: GeneratorImport[], skipped: string[] } {
+    const empty_gens: GeneratorImport[] = []
+    const empty_skips: string[] = []
+    const modules = input.generator_export_modules
+
+    return loop({ row: 0, gens: empty_gens, skipped: empty_skips }, {
+        while: state => state.row < input.names.count,
+        next: state => {
+            const entry = explicitName([input.names, state.row])
+            const match_idx =
+                findExportIndex(export_names, modules.length, entry.original)
+
+            if (match_idx.is_not_null) {
+                state.gens = state.gens.push({
+                    name: entry.local,
+                    module_idx: modules[match_idx]
+                }).value
+                state.skipped = state.skipped.push(entry.original).value
+            }
+
+            state.row += 1
+        },
+        return: state => state.pick("gens", "skipped")
+    })
+}
+
+function findExportIndex(
+    export_names: TextColumn,
+    module_count: u64,
+    target: string
+): u64? {
+    const limit = module_count < export_names.count ? module_count : export_names.count
+    const none: u64? = null
+
+    return loop({ row: 0, found: none }, {
+        while: state => state.found.is_null && state.row < limit,
+        next: state => {
+            const name = memory.readTextColumn(export_names, state.row, false).or_empty
+
+            if (name == target) {
+                state.found = state.row
             }
 
             state.row += 1
@@ -75,20 +209,21 @@ function hasDefaultSource(input: Input): bool {
     })
 }
 
-function passThrough(input: Input): Output {
+function emptyOutcome(generator_imports: GeneratorImport[]): Outcome {
     return {
-        handled: false,
-        outcome: {
-            message: "",
-            start: 0,
-            end: 0,
-            aliases: [],
-            constants: [],
-            functions: [],
-            reexports: [],
-            generator_import: null
-        }
+        message: "",
+        start: 0,
+        end: 0,
+        aliases: [],
+        constants: [],
+        functions: [],
+        reexports: [],
+        generator_imports
     }
+}
+
+function passThrough(): Output {
+    return { handled: false, outcome: emptyOutcome([]), skipped_names: [] }
 }
 
 function fail(input: Input, message: string): Output {
@@ -102,7 +237,8 @@ function fail(input: Input, message: string): Output {
             constants: [],
             functions: [],
             reexports: [],
-            generator_import: null
-        }
+            generator_imports: []
+        },
+        skipped_names: []
     }
 }

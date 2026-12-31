@@ -9,6 +9,7 @@ import {
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import systemJsonOp from "./system_json_op"
 import systemMemoryOp from "./system_memory_op"
 import typed from "./typed"
 
@@ -31,7 +32,7 @@ export default function (in: Input): Output {
 
     const op_code = expressions.extra[lhs]
 
-    if (op_code > 24) {
+    if (op_code > 28) {
         return false
     }
 
@@ -51,53 +52,79 @@ export default function (in: Input): Output {
         }
 
         const elem = table.first[in.type_id]
+        const elem_scalar = elem >= scalar_bool && elem <= scalar_i64
 
-        return elem >= scalar_bool && elem <= scalar_i64 &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[first],
-                type_id: elem
-            })
+        const val_ok = typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first],
+            type_id: elem
+        })
+
+        return elem_scalar && val_ok
     }
 
     if (op == SystemOpKind.AlignedSliceAlloc) {
         const header_ok = count == 1 && flags.is_zero
         const kind_ok = in.target == Kind.AlignedSlice
 
-        return header_ok && kind_ok &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[first],
-                type_id: scalar_u64
-            })
+        if (!header_ok || !kind_ok) {
+            return false
+        }
+
+        return typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first],
+            type_id: scalar_u64
+        })
     }
 
     if (op == SystemOpKind.PageRegionMap) {
         const header_ok = count == 1 && flags.is_zero
         const kind_ok = in.target == Kind.PageRegion
 
-        return header_ok && kind_ok &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[first],
-                type_id: scalar_u64
-            })
+        if (!header_ok || !kind_ok) {
+            return false
+        }
+
+        return typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first],
+            type_id: scalar_u64
+        })
     }
 
     if (op == SystemOpKind.FixedArrayFilled) {
         const header_ok = count == 1 && flags.is_zero
 
-        return header_ok &&
-            in.target == Kind.FixedArray &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[first],
-                type_id: table.first[in.type_id]
-            })
+        if (!header_ok || in.target != Kind.FixedArray) {
+            return false
+        }
+
+        return typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first],
+            type_id: table.first[in.type_id]
+        })
+    }
+
+    const json_res = systemJsonOp({
+        op,
+        expressions,
+        table,
+        index: context.index,
+        first,
+        count,
+        flags,
+        type_id: in.type_id,
+        target: in.target
+    })
+
+    if (json_res.is_not_null) {
+        return json_res
     }
 
     if (count.is_zero) {
@@ -152,17 +179,22 @@ export default function (in: Input): Output {
         const shape_ok = count == 2 && in.type_id == scalar_void
         const order_ok = flags <= 5 && flags != 2 && flags != 4
 
-        return shape_ok && order_ok &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[first + 1],
-                type_id: elem
-            })
+        if (!shape_ok || !order_ok) {
+            return false
+        }
+
+        return typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first + 1],
+            type_id: elem
+        })
     }
 
-    const is_cmpxchg =
-        op == SystemOpKind.AtomicCmpXchgWeak || op == SystemOpKind.AtomicCmpXchgStrong
+    const is_cmpxchg = (
+        - op == SystemOpKind.AtomicCmpXchgWeak
+        - or op == SystemOpKind.AtomicCmpXchgStrong
+    )
 
     if (is_cmpxchg) {
         const ok_ord = flags & 255
@@ -183,31 +215,37 @@ export default function (in: Input): Output {
             return false
         }
 
-        return typed({
+        const val1_ok = typed({
             expressions,
             index: context.index,
             id: expressions.extra[first + 1],
             type_id: elem
-        }) &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[first + 2],
-                type_id: elem
-            })
+        })
+
+        const val2_ok = typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first + 2],
+            type_id: elem
+        })
+
+        return val1_ok && val2_ok
     }
 
     const rmw_shape = count == 2 && elem != scalar_bool
     const rmw_order = flags >= 1 && flags <= 5
     const rmw_ok = rmw_shape && in.type_id == elem
 
-    return rmw_ok && rmw_order &&
-        typed({
-            expressions,
-            index: context.index,
-            id: expressions.extra[first + 1],
-            type_id: elem
-        })
+    if (!rmw_ok || !rmw_order) {
+        return false
+    }
+
+    return typed({
+        expressions,
+        index: context.index,
+        id: expressions.extra[first + 1],
+        type_id: elem
+    })
 }
 
 function validCmpXchgFlags(ok_ord: u32, fail_ord: u32): bool {

@@ -9,7 +9,7 @@ export type Output = bool
 export default function (in: Input): Output {
     return loop({
         pending: copy(in.roots),
-        seen: in.expressions.kinds.map(kind => false).value,
+        seen: Array.filled(in.expressions.kinds.length, false),
         valid: true
     }, {
         while: state => state.valid && state.pending.is_not_empty,
@@ -20,10 +20,7 @@ export default function (in: Input): Output {
 
             if (!state.seen[id]) {
                 state.seen[id] = true
-                state.valid = allowed({
-                    source: in,
-                    id
-                })
+                state.valid = allowed({ source: in, id })
 
                 const nested_initial = {
                     pending: state.pending,
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
                     active: state.valid
                 }
 
-                const nested_scope = {
-                    source: in,
-                    id
-                }
+                const nested_scope = { source: in, id }
 
                 const nested = loop(nested_initial, {
                     while: current => current.active,

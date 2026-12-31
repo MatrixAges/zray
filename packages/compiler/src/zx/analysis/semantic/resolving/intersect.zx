@@ -19,42 +19,23 @@ export default function (in: Input): Output {
     if (!head.waiting) {
         const next = replace({
             state: in,
-            frame: {
-                ...head,
-                waiting: true,
-                index: in.result
-            }
+            frame: { ...head, waiting: true, index: in.result }
         })
 
         const right = frame({
             operation: Operation.Node,
             name: head.name,
-            reference: {
-                enumeration: false,
-                index: head.position
-            }
+            reference: { enumeration: false, index: head.position }
         })
 
-        return {
-            ...next,
-            frames: next.frames.push(right).value
-        }
+        return { ...next, frames: next.frames.push(right).value }
     }
 
-    const tables = {
-        base: in.context.base,
-        delta: in.delta
-    }
+    const tables = { base: in.context.base, delta: in.delta }
 
-    const left = fields({
-        tables,
-        id: integers.narrow(head.index)
-    })
+    const left = fields({ tables, id: integers.narrow(head.index) })
 
-    const right = fields({
-        tables,
-        id: in.result
-    })
+    const right = fields({ tables, id: in.result })
 
     if (left.is_null || right.is_null) {
         return fail({
@@ -65,10 +46,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const combined = merge({
-        left,
-        right
-    })
+    const combined = merge({ left, right })
 
     if (combined.is_null) {
         return fail({
@@ -79,8 +57,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return publish({
-        state: in,
-        fields: combined
-    })
+    return publish({ state: in, fields: combined })
 }

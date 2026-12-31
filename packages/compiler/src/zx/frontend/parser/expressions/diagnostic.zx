@@ -11,10 +11,11 @@ export default function (in: Input): Output {
     const lexical_index = in.control.lexical_diagnostic
 
     if (lexical_index.is_not_zero) {
+        const streams = in.prepared.lexical.interpolations
+
         return match {
             lexical_index == 1 => in.prepared.lexical.lexed.diagnostic,
-            _ => in.prepared.lexical.interpolations[lexical_index -
-                2].lexed.diagnostic
+            _ => streams[lexical_index - 2].lexed.diagnostic
         }
     }
 

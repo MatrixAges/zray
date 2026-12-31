@@ -1,6 +1,5 @@
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 import type { Binding, Input as Prepared, Output as Built } from "../model"
 
 export type Operands = Expressions.Pick(
@@ -11,42 +10,16 @@ export type Operands = Expressions.Pick(
     "extra"
 )
 
-export type Input = {
-    lower: Lowering,
-    writer: AstWriter,
-    expressions: Operands,
-    store_backed: bool[],
-    id: u32
-}
+export type Input = { expressions: Operands, store_backed: bool[], id: u32 }
 
-export type Publication = {
-    lower: Lowering,
-    writer: AstWriter,
-    built: Built
-}
+export type Publication = { emit: EmitState, built: Built }
 
-export type Cursor = {
-    source: Input,
-    target?: Binding,
-    index?: Binding
-}
+export type Cursor = { source: Input, target?: Binding, index?: Binding }
 
-export type Progress = {
-    cursor: Cursor,
-    value?: u32
-}
+export type Progress = { emit: EmitState, cursor: Cursor, value?: u32 }
 
-export type Request = {
-    cursor: Cursor,
-    child: u32
-}
+export type Request = { cursor: Cursor, child: u32 }
 
-export type Plan = {
-    request?: Request,
-    ready?: Prepared
-}
+export type Plan = { emit: EmitState, request?: Request, ready?: Prepared }
 
-export type Result = {
-    request?: Request,
-    expression?: u32
-}
+export type Result = { emit: EmitState, request?: Request, expression?: u32 }

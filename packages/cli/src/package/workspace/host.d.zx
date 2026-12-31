@@ -6,7 +6,15 @@ export type YamlExport = {
 
 export type YamlDependency = {
     name: string,
-    requirement: string
+    requirement: string,
+    caps?: string[],
+    allow_ffi?: bool
+}
+
+export type YamlGrant = {
+    via: string[],
+    caps: string[],
+    allow_ffi: bool
 }
 
 export type YamlNativeInterface = {
@@ -55,6 +63,11 @@ export type YamlLint = {
     no_comments?: bool
 }
 
+export type YamlPathPrefix = {
+    name: string,
+    target: string
+}
+
 export type ManifestData = {
     name: string,
     version: string,
@@ -65,13 +78,15 @@ export type ManifestData = {
     lint?: YamlLint,
     dependencies: YamlDependency[],
     dev_dependencies: YamlDependency[],
+    grants: YamlGrant[],
     workspace?: string[],
     native_interfaces: YamlNativeInterface[],
     externals: YamlExternal[],
     native_modules: YamlNativeModule[],
     libraries: string[],
     include_paths: string[],
-    library_paths: string[]
+    library_paths: string[],
+    prefixes: YamlPathPrefix[]
 }
 
 export type ManifestIssue = {

@@ -1,0 +1,41 @@
+import isShortLexSmaller from "./is_short_lex_smaller"
+import { ShrinkPhase } from "./model"
+
+import type { ShrinkState } from "./model"
+
+export type Input = { state: ShrinkState, candidate: u8[], still_fails: bool }
+
+export type Output = ShrinkState
+
+export default function reportOutcome(in: Input): Output {
+    const st = in.state
+
+    if (st.phase == ShrinkPhase.Done) {
+        return st
+    }
+
+    const accepted = in.still_fails && isShortLexSmaller({ a: in.candidate, b: st.best })
+
+    if (st.phase == ShrinkPhase.BinaryReduce) {
+        if (accepted) {
+            return { ...st, best: in.candidate, changed: true }
+        }
+
+        const value: u64 = in.candidate[st.index]
+
+        return { ...st, low: value + 1 }
+    }
+
+    if (!accepted) {
+        return { ...st, index: st.index + 1 }
+    }
+
+    const index = st.phase == ShrinkPhase.DeleteChunk ? st.index : st.index + 1
+
+    return {
+        ...st,
+        best: in.candidate,
+        index,
+        changed: true
+    }
+}

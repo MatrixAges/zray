@@ -1,0 +1,25 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { ExpressionsBuiltinName } from "../../printer/model"
+import type { Context } from "./model"
+
+export default function builtin(
+    mut ctx: Context,
+    name: ExpressionsBuiltinName,
+    arguments: u32[]
+): u32 {
+    const offset = ctx.expressions.builtin_name.length
+    const id = exprHeader(ctx, ExpressionsKind.Builtin, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.builtin_name = ctx.expressions.builtin_name.push(name).value
+
+    ctx.expressions.builtin_arguments =
+        ctx.expressions.builtin_arguments.push(arguments).value
+
+    return id
+}

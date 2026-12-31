@@ -691,9 +691,7 @@ test "S3b-2a rejects unsafe Parallel, missing State, reassignment, nested call, 
     );
 }
 
-test "S3b-2b codegen emits Refs, init, ensureRef, disposeRefs, readRefSlot, ref_sync_lock, and requires_io" {
-    const allocator = std.testing.allocator;
-
+fn inferRefState(allocator: std.mem.Allocator) !struct { rx_analysis.module.Result, compiler.AnalysisResult } {
     const main_rx =
         \\<Module>
         \\    <Args in={u64} out={u64} />
@@ -735,7 +733,7 @@ test "S3b-2b codegen emits Refs, init, ensureRef, disposeRefs, readRefSlot, ref_
         .{ .path = "use_all.zx", .source = use_all_zx },
     });
 
-    defer res.deinit();
+    errdefer res.deinit();
 
     if (res.value == .diagnostic) {
         std.debug.print("S3b-2b codegen unexpected diag ({s}): {s}\n", .{ res.value.diagnostic.code, res.value.diagnostic.message });
@@ -743,16 +741,63 @@ test "S3b-2b codegen emits Refs, init, ensureRef, disposeRefs, readRefSlot, ref_
 
     try std.testing.expect(res.value == .contract);
 
-    const contract = res.value.contract;
-
-    var analyzed = compiler.AnalysisResult{
+    return .{ res, .{
         .arena = std.heap.ArenaAllocator.init(allocator),
-        .value = .{ .ir = contract.program },
-        .nominal_types = contract.nominal_types,
-    };
+        .value = .{ .ir = res.value.contract.program },
+        .nominal_types = res.value.contract.nominal_types,
+    } };
+}
 
+test "split State keeps owned ref IO capability and prunes unreachable ABI types" {
+    const allocator = std.testing.allocator;
+    var res, var analyzed = try inferRefState(allocator);
+
+    defer res.deinit();
     defer analyzed.deinit();
 
+    const contract = &res.value.contract;
+    const scratch = analyzed.arena.allocator();
+    const marker = "unreachable_state_dead_marker";
+    var types: compiler.ir.TypeStorage = .{};
+
+    try types.appendDelta(scratch, contract.program.types);
+    try types.append(scratch, .{ .object = .{ .names = &.{marker}, .types = &.{@backingInt(contract.program.input_type)}, .len = 1 } });
+
+    analyzed.value.ir.types = types.view();
+
+    const initializers = try rx_analysis.store.collectInitializers(scratch, contract.store_definitions, &contract.program, &.{});
+    const patched = try scratch.dupe(@TypeOf(initializers[0]), initializers);
+    const programs = try scratch.alloc(compiler.ir.Program, patched.len);
+
+    for (patched, programs) |*init, *program| {
+        program.* = init.program.*;
+        program.types = types.view();
+        init.program = program;
+    }
+
+    var bundle = try compiler.zig.emitModules(allocator, &analyzed);
+
+    defer bundle.deinit();
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, marker) == null);
+    try compiler.zig.store_initializers.append(&bundle, .{ .analysis = &analyzed, .borrowed_initializers = patched });
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, marker) == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "#capability") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "count") != null);
+
+    for (bundle.store_initializers) |init| {
+        if (init.ref_kind == 1 and init.init_io and init.dispose_module.len != 0) break;
+    } else return error.MissingOwnedIoInitializer;
+}
+
+test "S3b-2b codegen emits Refs, init, ensureRef, disposeRefs, readRefSlot, ref_sync_lock, and requires_io" {
+    const allocator = std.testing.allocator;
+    var res, var analyzed = try inferRefState(allocator);
+
+    defer res.deinit();
+    defer analyzed.deinit();
+
+    const contract = &res.value.contract;
     var bundle = try compiler.zig.emitModules(allocator, &analyzed);
 
     defer bundle.deinit();
@@ -967,7 +1012,7 @@ test "S3b-2c local atomic useRef<T>: scalar/enum, conditional/loop/lambda, per-C
     const src = state_src orelse return error.MissingState;
 
     for ([_][]const u8{
-        "((std).atomic).Value(",
+        "std.atomic.Value(",
         "pub fn atomicRefSlot(",
     }) |needle| {
         if (std.mem.indexOf(u8, src, needle) == null) {

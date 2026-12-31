@@ -5,21 +5,10 @@ import { decode, emit } from "../../literals"
 import type { Columns } from "@/ast/rows"
 import type { Input } from "../../literals"
 
-export type Output = Columns & {
-    root: u32,
-    valid: bool
-}
+export type Output = Columns & { root: u32, valid: bool }
 
 export default function (in: Input): Output {
-    const emitted = emit({
-        literal: decode(in),
-        type_expr: in.type_expr,
-        base: in.base
-    })
+    const emitted = emit({ literal: decode(in), type_expr: in.type_expr, base: in.base })
 
-    return {
-        ...literalColumns(emitted.nodes),
-        root: emitted.root,
-        valid: emitted.valid
-    }
+    return { ...literalColumns(emitted.nodes), root: emitted.root, valid: emitted.valid }
 }

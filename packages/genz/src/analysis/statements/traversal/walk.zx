@@ -30,10 +30,7 @@ export default function (in: Input): Output {
         selection_depth: 0
     }
 
-    const root_node: BlockNode = {
-        first: in.first,
-        count: in.count
-    }
+    const root_node: BlockNode = { first: in.first, count: in.count }
 
     const root_context: u64 = 0
 
@@ -67,24 +64,14 @@ export default function (in: Input): Output {
                 StepNext.Visit(child) => {
                     state,
                     local,
-                    next: Walk.Visit({
-                        node: child,
-                        context: frame.context + 1
-                    })
+                    next: Walk.Visit({ node: child, context: frame.context + 1 })
                 },
-                StepNext.Done(done) => {
-                    state,
-                    local,
-                    next: Walk.Done(done)
-                }
+                StepNext.Done(done) => { state, local, next: Walk.Done(done) }
             }
         }
     })
 
-    return {
-        flat: false,
-        ...res.state.omit("active", "live", "selections")
-    }
+    return { flat: false, ...res.state.omit("active", "live", "selections") }
 }
 
 function stepFrame(req: {
@@ -93,11 +80,7 @@ function stepFrame(req: {
     scope: u64,
     local: BlockLocal,
     rows: Rows
-}): {
-    state: WalkState,
-    local: BlockLocal,
-    next: StepNext
-} {
+}): { state: WalkState, local: BlockLocal, next: StepNext } {
     const no_child: u32? = null
 
     const done = loop({
@@ -226,9 +209,5 @@ function stepFrame(req: {
         }
     }
 
-    return {
-        state: next_state,
-        local: next_local,
-        next: StepNext.Done(0)
-    }
+    return { state: next_state, local: next_local, next: StepNext.Done(0) }
 }

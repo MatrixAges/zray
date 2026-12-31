@@ -4,20 +4,17 @@ import { scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
-import { name as readName } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
-import { construct, payload } from "@/zx/analysis/analyzer/types"
+import { contains as containsCapability } from "^analyzer/capability"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
+import { construct, payload } from "^analyzer/types"
 
 import items from "../../items"
 import { Action, Phase } from "../model"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    owner: string
-}
+export type Input = { work: Work, owner: string }
 
 export type Output = Work
 
@@ -59,10 +56,7 @@ export default function (in: Input): Output {
             })
         }
 
-        const hint = payload({
-            types: work.state.types,
-            expected: work.expected
-        })
+        const hint = payload({ types: work.state.types, expected: work.expected })
 
         const target = row({
             tables: {
@@ -124,10 +118,7 @@ export default function (in: Input): Output {
             })
         }
 
-        const hint = payload({
-            types: work.state.types,
-            expected: work.expected
-        })
+        const hint = payload({ types: work.state.types, expected: work.expected })
 
         const target = row({
             tables: {
@@ -192,20 +183,14 @@ export default function (in: Input): Output {
             })
         }
 
-        const hint = payload({
-            types: work.state.types,
-            expected: work.expected
-        })
+        const hint = payload({ types: work.state.types, expected: work.expected })
 
         const tables = {
             base: work.state.types.context.base,
             delta: work.state.types.delta
         }
 
-        const target = row({
-            tables,
-            id: hint.or_zero
-        })
+        const target = row({ tables, id: hint.or_zero })
 
         if (hint.is_null || target.kind != Kind.FixedArray) {
             return fail({
@@ -287,10 +272,7 @@ export default function (in: Input): Output {
     })
 
     if (region.state.diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state: region.state
-        }
+        return { ...work, state: region.state }
     }
 
     return {

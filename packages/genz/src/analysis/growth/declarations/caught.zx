@@ -1,44 +1,16 @@
-import { catchScope as makeConstruct } from "@/ast/expressions"
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
 
-import type { State, Node as Output } from "./model"
+import type { GrowthState, Range } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32,
-    first: u32,
-    count: u32
-}
+export default function caught(mut s: GrowthState, value: u32, body: Range): u32 {
+    const offset = s.extra.catch_scope_value.length
+    const id = exprHeader(s.context, ExpressionsKind.CatchScope, offset)
 
-export default function (in: Input): Output {
-    const state = in.state
+    s.extra.catch_scope_value = s.extra.catch_scope_value.push(value).value
+    s.extra.catch_scope_capture = s.extra.catch_scope_capture.push(null).value
+    s.extra.catch_scope_body_start = s.extra.catch_scope_body_start.push(body.first).value
+    s.extra.catch_scope_body_len = s.extra.catch_scope_body_len.push(body.count).value
 
-    const node = makeConstruct({
-        table: {
-            ...state.context.expressions.pick("tags", "offsets"),
-            ...state.extra.pick(
-                "catch_scope_value",
-                "catch_scope_capture",
-                "catch_scope_body_start",
-                "catch_scope_body_len"
-            )
-        },
-        base: state.context.source.expression_base,
-        value: in.value,
-        start: in.first,
-        count: in.count
-    })
-
-    return {
-        id: node.id,
-        state: {
-            ...state,
-            context.expressions.tags: node.table.tags,
-            context.expressions.offsets: node.table.offsets,
-            context.valid: state.context.valid && node.valid,
-            extra: {
-                ...state.extra,
-                ...node.table.omit("tags", "offsets")
-            }
-        }
-    }
+    return id.or_zero
 }

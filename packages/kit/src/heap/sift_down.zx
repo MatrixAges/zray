@@ -1,0 +1,65 @@
+import type { HeapEntry, IndexedHeap } from "./model"
+
+export default function siftDown<T>(mut heap: IndexedHeap<T>, start_pos: u32): void {
+    const len = heap.entries.length
+
+    loop({ pos: start_pos, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const pos_wide: u64 = s.pos
+            const base: u64 = (pos_wide << 2) + 1
+
+            if (base >= len) {
+                s.done = true
+            } else {
+                const cur_priority = heap.entries[s.pos].priority
+                const cur_slot = heap.entries[s.pos].slot
+                const best_pos = findBestChildPos(heap.entries, heap.is_max, base)
+                const best_priority = heap.entries[best_pos].priority
+                const best_slot = heap.entries[best_pos].slot
+                const cur: HeapEntry = { priority: cur_priority, slot: cur_slot }
+                const best: HeapEntry = { priority: best_priority, slot: best_slot }
+
+                if (comesBefore(heap.is_max, best, cur)) {
+                    heap.entries[s.pos] = best
+                    heap.entries[best_pos] = cur
+                    heap.pos_by_slot[best_slot] = s.pos
+                    heap.pos_by_slot[cur_slot] = best_pos
+                    s.pos = best_pos
+                } else {
+                    s.done = true
+                }
+            }
+        }
+    })
+}
+
+function findBestChildPos(entries: HeapEntry[], is_max: bool, base: u64): u32 {
+    const len = entries.length
+    const first_pos = base.try_u32.or_zero
+    const first_entry = entries[first_pos]
+
+    return loop({ offset: 1, best_pos: first_pos, best_entry: first_entry }, {
+        while: s => s.offset < 4 && base + s.offset < len,
+        next: s => {
+            const idx = (base + s.offset).try_u32.or_zero
+            const cand = entries[idx]
+
+            if (comesBefore(is_max, cand, s.best_entry)) {
+                s.best_pos = idx
+                s.best_entry = cand
+            }
+
+            s.offset += 1
+        },
+        return: s => s.best_pos
+    })
+}
+
+function comesBefore(is_max: bool, a: HeapEntry, b: HeapEntry): bool {
+    if (a.priority != b.priority) {
+        return is_max ? a.priority > b.priority : a.priority < b.priority
+    }
+
+    return a.slot < b.slot
+}

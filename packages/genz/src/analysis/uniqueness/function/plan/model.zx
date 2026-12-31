@@ -2,10 +2,7 @@ import type { Table } from "core/type_table/model"
 import type { Planned } from "../../replay/ordered"
 import type { Body, Carried, Context, Knowledge, Read } from "../levels"
 
-export type Snapshot = {
-    known: Knowledge[],
-    carried: Carried
-}
+export type Snapshot = { known: Knowledge[], carried: Carried }
 
 export type Input = {
     context: Context,
@@ -19,16 +16,9 @@ export type Input = {
 
 export type Working = Output.Omit("needed", "keys", "writable")
 
-export type Stage = {
-    source: Input,
-    working: Working
-}
+export type Stage = { source: Input, working: Working }
 
-export type Selected = {
-    working: Working,
-    keys: u64[],
-    writable: u64[]
-}
+export type Selected = { working: Working, keys: u64[], writable: u64[] }
 
 export type Output = {
     known: Knowledge[],
@@ -54,8 +44,6 @@ export type Published = Planned
 
 export type Visit = Input.Omit("state")
 
-export type Generation = Visit & {
-    independent: bool
-}
+export type Generation = Visit & { independent: bool }
 
 export type Solve = Generation.Omit("time")

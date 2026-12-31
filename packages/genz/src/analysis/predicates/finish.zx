@@ -1,12 +1,80 @@
 import integers from "std:integer"
 
-import { boolean } from "../../ast/context"
+import {
+    boolean,
+    identifier,
+    integer,
+    primitive,
+    variable
+} from "../../ast/context"
 import { block } from "../../ast/expressions"
 import { breakValue, empty, forLoop } from "../../ast/statements"
+import { ExpressionsPrimitive } from "../../printer/model"
 
 import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.is_count) {
+        const counter_name: u8[] = in.source.counter_name ?? "__zx_fcnt".bytes
+        const u64_ty = primitive({ state: in.context, value: ExpressionsPrimitive.U64 })
+        const zero = integer({ state: u64_ty.state, value: 0 })
+
+        const declared = variable({
+            state: zero.state,
+            name: counter_name,
+            type_expr: u64_ty.id,
+            value: zero.id
+        })
+
+        const loop = forLoop({
+            table: declared.statements,
+            base: in.main_start,
+            iterable: in.source.source,
+            capture: in.source.capture,
+            start: in.loop_start,
+            count: integers.narrow(in.source.element_count + 1),
+            index: null,
+            capture_reference: in.source.capture_reference
+        })
+
+        const count_ref = identifier({ state: declared, name: counter_name })
+
+        const completed = breakValue({
+            table: loop.table,
+            base: in.main_start,
+            label: in.source.label,
+            value: count_ref.id
+        })
+
+        const result = block({
+            synthetic: true,
+            table: count_ref.state.expressions,
+            base: in.source.expression_base,
+            label: in.source.label,
+            start: in.outer_start,
+            count: integers.narrow(in.source.outer_count + 3)
+        })
+
+        const valid = (
+            - in.valid
+            - and count_ref.state.valid
+            - and loop.valid
+            - and completed.valid
+            - and result.valid
+        )
+
+        return {
+            expressions: result.table,
+            forms: count_ref.state.forms,
+            stop: in.stop,
+            decision: in.decision,
+            main: completed.table,
+            variables: count_ref.state.variables,
+            root: result.id,
+            valid
+        }
+    }
+
     const loop = forLoop({
         table: empty({}),
         base: in.main_start,
@@ -14,23 +82,22 @@ export default function (in: Input): Output {
         capture: in.source.capture,
         start: in.loop_start,
         count: integers.narrow(in.source.element_count + 1),
-        index: null
+        index: null,
+        capture_reference: in.source.capture_reference
     })
 
-    const identity = boolean({
-        state: in.context,
-        value: in.identity
-    })
+    const complete = boolean({ state: in.context, value: in.complete_value })
 
     const completed = breakValue({
         table: loop.table,
         base: in.main_start,
         label: in.source.label,
-        value: identity.id
+        value: complete.id
     })
 
     const result = block({
-        table: identity.state.expressions,
+        synthetic: true,
+        table: complete.state.expressions,
         base: in.source.expression_base,
         label: in.source.label,
         start: in.outer_start,
@@ -39,7 +106,7 @@ export default function (in: Input): Output {
 
     const valid = (
         - in.valid
-        - and identity.state.valid
+        - and complete.state.valid
         - and loop.valid
         - and completed.valid
         - and result.valid
@@ -47,10 +114,11 @@ export default function (in: Input): Output {
 
     return {
         expressions: result.table,
-        forms: identity.state.forms,
+        forms: complete.state.forms,
         stop: in.stop,
         decision: in.decision,
         main: completed.table,
+        variables: null,
         root: result.id,
         valid
     }

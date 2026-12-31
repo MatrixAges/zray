@@ -1,11 +1,8 @@
-import eligible from "@/analysis/state/borrowing/eligible_prototype"
+import eligible from "@state_analysis/borrowing/eligible_prototype"
 
 import type { Input as Body } from "./model"
 
-export type Input = {
-    source: Body,
-    state_active: bool
-}
+export type Input = { source: Body, state_active: bool }
 
 export type Output = bool
 
@@ -17,6 +14,7 @@ export default function (in: Input): Output {
     return eligible({
         types: in.source.placement.types,
         input_id: in.source.input_id,
+        mut_mask: in.source.mut_mask,
         state_active: in.state_active,
         borrowed: in.source.borrowed,
         thread: in.source.thread,

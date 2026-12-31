@@ -1,15 +1,13 @@
+import type { Layout } from "@rx_syntax/tree/layout"
 import type {
+    RefProviderMode,
     ResolveProviderInput,
+    ResolveRefProviderInput,
     ResolveStateProviderInput
-} from "@/rx/analysis/context"
-import type { Scope } from "@/rx/analysis/store/access"
-import type { Layout } from "@/rx/syntax/tree/layout"
+} from "^analysis/context"
+import type { Scope } from "^analysis/store/access"
 
-export type Reducer = {
-    name: string,
-    extra: bool,
-    payload?: u32
-}
+export type Reducer = { name: string, extra: bool, payload?: u32 }
 
 export type Slice = {
     identity: string,
@@ -26,11 +24,7 @@ export type Dispatch = Scope & {
     slices: Slice[]
 }
 
-export type Listener = {
-    event: bool,
-    root: string,
-    payload?: u32
-}
+export type Listener = { event: bool, root: string, payload?: u32 }
 
 export type Emit = {
     event?: string,
@@ -39,11 +33,7 @@ export type Emit = {
     listeners: Listener[]
 }
 
-export type Edge = {
-    dependency: bool,
-    offset: u64,
-    source?: u64
-}
+export type Edge = { dependency: bool, offset: u64, source?: u64 }
 
 export type Definition = {
     name: string,
@@ -55,9 +45,13 @@ export type Definition = {
 }
 
 export type Provider = ResolveProviderInput.Pick("owner", "contexts") &
-    ResolveStateProviderInput.Pick("roots") & {
+    ResolveStateProviderInput.Pick("roots") &
+    ResolveRefProviderInput.Pick("refs") & {
+        scope?: string,
+        ref_target?: string,
         context?: string,
         has_value: bool,
+        has_args: bool,
         state?: string,
         capability?: string,
         with_offset?: u64,
@@ -72,11 +66,7 @@ export type Provider = ResolveProviderInput.Pick("owner", "contexts") &
 
 export type ProviderScope = ResolveProviderInput.Pick("defs", "state_decls")
 
-export type Issue = {
-    attribute: string,
-    code: string,
-    message: string
-}
+export type Issue = { attribute: string, code: string, message: string }
 
 export type Target = {
     identity: string,
@@ -94,5 +84,16 @@ export type Plan = {
     payload?: u32,
     source?: u64,
     context?: string,
-    root?: string
+    root?: string,
+    scope_exit?: bool,
+    ref_identity?: string,
+    ref_name?: string,
+    ref_mode?: RefProviderMode,
+    ref_value_type?: u32,
+    ref_arg_type?: u32,
+    ref_owned?: bool,
+    ref_sync?: bool,
+    ref_def?: u64,
+    ref_local_idx?: u64,
+    ref_dispose_fn?: u32
 }

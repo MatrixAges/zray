@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     return bytes.join(
         "",
         [
-            stores({
-                prefix: in.prefix,
-                stores: in.stores
-            }),
+            stores({ prefix: in.prefix, stores: in.stores }),
             bytes.encodeU64Le(in.mode == StoreMode.transaction ? 0 : 1)
         ]
     )

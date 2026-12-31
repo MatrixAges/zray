@@ -19,22 +19,22 @@ import type { Operand } from "./model"
 import type { Input, Outcome as Output } from "./progress"
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { emit, cursor, value } = in
     const { source } = cursor
     const { projection, operand, action } = source
 
     if (source.action == ReadAction.Empty) {
-        return complete({
-            source,
-            raw: false
-        })
+        return complete({ emit, source, raw: false })
     }
 
     const target_kind = source.members.type_kinds[source.target_type]
 
     if (target_kind == kind_vector) {
-        const read = action == ReadAction.TupleField || action == ReadAction.Index ||
-            action == ReadAction.Length
+        const read = (
+            - action == ReadAction.TupleField
+            - or action == ReadAction.Index
+            - or action == ReadAction.Length
+        )
 
         if (read) {
             return vector(in)
@@ -52,13 +52,16 @@ export default function (in: Input): Output {
     }
 
     if (target_kind == kind_aligned_slice) {
-        const aligned_read =
-            action == ReadAction.Length || action == ReadAction.Index
+        const aligned_read = (
+            - action == ReadAction.Length
+            - or action == ReadAction.Index
+        )
 
         const direct_aligned = aligned_read && value.is_not_null
 
         if (direct_aligned && cursor.index_target.is_null) {
             return list({
+                emit,
                 source,
                 value,
                 raw: true
@@ -68,6 +71,7 @@ export default function (in: Input): Output {
 
     if (cursor.index_target.is_not_null && value.is_not_null) {
         return list({
+            emit,
             source,
             value: cursor.index_target,
             raw: cursor.raw.or_false,
@@ -75,16 +79,29 @@ export default function (in: Input): Output {
         })
     }
 
+    const is_umbra_keys = (
+        - source.umbra_keys_map.or_false
+        - or source.umbra_keys_set.or_false
+    )
+
     const projecting = action == ReadAction.Field || action == ReadAction.TupleField
     const list_read = action == ReadAction.Index || action == ReadAction.Length
 
     const projection_needed = projecting || list_read
-    const allow_raw = value.is_null && !source.iteration && projection_needed
+
+    const allow_raw = (
+        - value.is_null
+        - and !source.iteration
+        - and projection_needed
+        - and !is_umbra_keys
+    )
 
     const planned = match {
         cursor.path.is_not_null => cursor.path.source,
         allow_raw && projection.is_not_null => rawProjection({
-            ...source.pick("frame", "writer", "operand"),
+            symbols: emit.lower.symbols,
+            iterations: emit.lower.iteration_stack,
+            operand: source.operand,
             projection,
             type_id: source.target_type,
             nested: list_read
@@ -94,6 +111,7 @@ export default function (in: Input): Output {
 
     if (planned.is_not_null) {
         const current = path({
+            emit,
             source: planned,
             cursor: cursor.path,
             value
@@ -101,25 +119,29 @@ export default function (in: Input): Output {
 
         if (current.request.is_not_null) {
             return {
+                emit: current.emit,
+                used_symbol: current.used_symbol,
                 work: {
-                    cursor: {
-                        ...cursor,
-                        path: current.cursor
-                    },
+                    cursor: { ...cursor, path: current.cursor },
                     operand: current.request
                 }
             }
         }
 
-        return complete({
-            source,
-            value: current.root,
-            raw: true
-        })
+        return {
+            ...complete({
+                emit: current.emit,
+                source,
+                value: current.root,
+                raw: true
+            }),
+            used_symbol: current.used_symbol
+        }
     }
 
     if (value.is_not_null) {
         return complete({
+            emit,
             source,
             value,
             raw: false
@@ -128,23 +150,11 @@ export default function (in: Input): Output {
 
     const request: Operand = match {
         projecting && !source.iteration && projection.is_not_null => {
-            ...anchor({
-                anchors: projection.anchors,
-                operand
-            }),
+            ...anchor({ anchors: projection.anchors, operand }),
             allow_pointer: true
         },
-        _ => {
-            id: operand,
-            layout: false,
-            allow_pointer: projecting
-        }
+        _ => { id: operand, layout: false, allow_pointer: projecting }
     }
 
-    return {
-        work: {
-            cursor,
-            operand: request
-        }
-    }
+    return { emit, work: { cursor, operand: request } }
 }

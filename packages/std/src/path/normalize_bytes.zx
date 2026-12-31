@@ -96,26 +96,21 @@ function collectSegments(raw: u8[], prefix: RootInfo, windows: bool): Span[] {
                 if (seg_len.is_positive && !isDot(raw, seg_start, seg_end)) {
                     if (isDotDot(raw, seg_start, seg_end)) {
                         const count = s.parts.length
-                        const can_pop =
-                            count.is_positive && !spanIsDotDot(raw, s.parts[count - 1])
+                        const can_pop = (
+                            - count.is_positive
+                            - and !spanIsDotDot(raw, s.parts[count - 1])
+                        )
 
                         if (can_pop) {
                             s.parts = s.parts.slice(0, count - 1)
                         } else if (!absolute) {
-                            s.parts = s.parts.push(
-                                {
-                                    start: seg_start,
-                                    end: seg_end
-                                }
-                            ).value
-                        }
-                    } else {
-                        s.parts = s.parts.push(
-                            {
+                            s.parts = s.parts.push({
                                 start: seg_start,
                                 end: seg_end
-                            }
-                        ).value
+                            }).value
+                        }
+                    } else {
+                        s.parts = s.parts.push({ start: seg_start, end: seg_end }).value
                     }
                 }
             }

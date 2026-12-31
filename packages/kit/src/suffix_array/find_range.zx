@@ -1,0 +1,41 @@
+import comparePattern from "./compare_pattern"
+
+import type { SuffixArray } from "./model"
+
+export default function findRange(sa: SuffixArray, pattern: u8[]): [u64, u64] {
+    if (pattern.is_empty || sa.sa.is_empty) {
+        return [0, 0]
+    }
+
+    const n = sa.sa.length
+
+    const lo = loop({ lo: 0, hi: n }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + ((s.hi - s.lo) >> 1)
+
+            if (comparePattern(sa, sa.sa[mid], pattern).is_negative) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+
+    const hi = loop({ lo, hi: n }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + ((s.hi - s.lo) >> 1)
+
+            if (comparePattern(sa, sa.sa[mid], pattern).is_non_positive) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+
+    return [lo, hi]
+}

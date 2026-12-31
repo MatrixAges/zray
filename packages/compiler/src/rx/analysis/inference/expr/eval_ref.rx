@@ -1,7 +1,7 @@
 <Module>
-    <Type from="../bindings/model" as="Bindings" />
+    <Type from="../bindings" as="Bindings" />
     <Type from="../scope/model" as="Scope" />
-    <Type from="@/zx/frontend/parser/expressions/state/model" as="Syntax" />
+    <Type from="@frontend/parser/expressions/state" as="Syntax" />
 
     <Args
         in={{
@@ -42,20 +42,14 @@
 
     <Call
         fn="pick_facts"
-        in={[
-            $in.refine,
-            $in.nonnull
-        ]}
+        in={[$in.refine, $in.nonnull]}
     />
 
     <Call
         module="../scope/read"
         in={{
             topology: $in.topology,
-            active: {
-                names: $in.binding_names,
-                values: $in.binding_values
-            },
+            active: { names: $in.binding_names, values: $in.binding_values },
             name: $ctx.ref_query.name,
             start: 0,
             facts: $ctx.pick_facts,

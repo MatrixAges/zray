@@ -7,10 +7,7 @@
 
     <If on={!$ctx.header}>
         <Return
-            value={{
-                valid: false,
-                export_index: []
-            }}
+            value={{ valid: false, export_index: [] }}
         />
     </If>
 
@@ -18,10 +15,7 @@
 
     <If on={$ctx.validate.is_null}>
         <Return
-            value={{
-                valid: false,
-                export_index: []
-            }}
+            value={{ valid: false, export_index: [] }}
         />
     </If>
 
@@ -29,24 +23,16 @@
 
     <If on={!$ctx.surface.valid}>
         <Return
-            value={{
-                valid: false,
-                export_index: []
-            }}
+            value={{ valid: false, export_index: [] }}
         />
     </If>
 
     <Call
         fn="validation/stores"
-        in={{
-            tables: $in.graph.program.context.functions.stores
-        }}
+        in={{ tables: $in.graph.program.context.functions.stores }}
     />
 
     <Return
-        value={{
-            valid: $ctx.stores,
-            export_index: $ctx.surface.export_index
-        }}
+        value={{ valid: $ctx.stores, export_index: $ctx.surface.export_index }}
     />
 </Module>

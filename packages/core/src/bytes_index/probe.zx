@@ -15,11 +15,7 @@ export default function (in: Input): Output {
 
     const hash = bytes.hash(in.key)
 
-    return loop({
-        slot: hash % capacity,
-        remaining: capacity,
-        done: false
-    }, {
+    return loop({ slot: hash % capacity, remaining: capacity, done: false }, {
         while: state => !state.done,
         next: state => {
             const entry = in.buckets[state.slot]
@@ -32,8 +28,8 @@ export default function (in: Input): Output {
                 const end = in.offsets[id + 1]
 
                 if (
-                    end - start == in.key.length &&
-                        bytes.startsWith(in.arena, start, in.key)
+                    - end - start == in.key.length
+                    - and bytes.startsWith(in.arena, start, in.key)
                 ) {
                     state.done = true
                 } else {

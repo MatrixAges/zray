@@ -12,10 +12,10 @@ pub const is_bootstrap_generator = true;
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
-    const args = try init.minimal.args.toSlice(allocator);
+    const args = init.minimal.args.toSlice(allocator) catch |err| return failMain("args", "", err);
 
     if (args.len >= 2 and std.mem.eql(u8, args[1], "--report-unreferenced")) {
-        try @import("report_unreferenced.zig").run(init, args[2..]);
+        @import("report_unreferenced.zig").run(init, args[2..]) catch |err| return failMain("report_unreferenced", "", err);
 
         return;
     }
@@ -23,23 +23,31 @@ pub fn main(init: std.process.Init) !void {
     const kind = compiler.resident_protocol.command(args);
 
     return switch (kind) {
-        .Missing => error.MissingCommand,
-        .Unknown => error.UnknownCommand,
-        .Incomplete => error.OutputCountMismatch,
-        .StandardAbi => @import("generate_types.zig").generate(init, args[2]),
-        .Manifest, .Partitioned => @import("resident/service.zig").run(init, .{
-            .manifest = args[2],
-            .output = args[3],
-            .cache = args[4],
-            .partitions = if (kind == .Partitioned) try std.fmt.parseInt(u32, args[6], 10) else 0,
-        }),
-        .Serve, .Warm => @import("resident/service.zig").serve(init, args[2], if (kind == .Warm) .{
-            .manifest = args[3],
-            .output = args[4],
-            .cache = args[2],
-            .partitions = try std.fmt.parseInt(u32, args[5], 10),
-            .write = false,
-        } else null),
+        .Missing => failMain("command", "", error.MissingCommand),
+        .Unknown => failMain("command", if (args.len >= 2) args[1] else "", error.UnknownCommand),
+        .Incomplete => failMain("command", if (args.len >= 2) args[1] else "", error.OutputCountMismatch),
+        .StandardAbi => @import("generate_types.zig").generate(init, args[2]) catch |err| failMain("standard_abi", args[2], err),
+        .Manifest, .Partitioned => blk: {
+            const partitions = if (kind == .Partitioned) std.fmt.parseInt(u32, args[6], 10) catch |err| return failMain("parse_partitions", args[6], err) else 0;
+
+            break :blk @import("resident/service.zig").run(init, .{
+                .manifest = args[2],
+                .output = args[3],
+                .cache = args[4],
+                .partitions = partitions,
+            });
+        },
+        .Serve, .Warm => blk: {
+            const warm: ?Request = if (kind == .Warm) .{
+                .manifest = args[3],
+                .output = args[4],
+                .cache = args[2],
+                .partitions = std.fmt.parseInt(u32, args[5], 10) catch |err| return failMain("parse_partitions", args[5], err),
+                .write = false,
+            } else null;
+
+            break :blk @import("resident/service.zig").serve(init, args[2], warm);
+        },
     };
 }
 
@@ -47,13 +55,29 @@ pub fn main(init: std.process.Init) !void {
 /// partition count. Without `write` it only analyzes, leaving the output as it is.
 pub const Request = compiler.resident_protocol.Request;
 
+fn failStage(stage: []const u8, manifest_path: []const u8, err: anyerror) anyerror {
+    if (err != error.InvalidParserSource and err != error.InvalidParserModule) {
+        std.debug.print("generate-parser: stage={s} manifest={s} err={s}\n", .{ stage, manifest_path, @errorName(err) });
+    }
+
+    return err;
+}
+
+fn failMain(stage: []const u8, target: []const u8, err: anyerror) anyerror {
+    if (err != error.InvalidParserSource and err != error.InvalidParserModule) {
+        std.debug.print("generate-parser: stage={s} target={s} err={s}\n", .{ stage, target, @errorName(err) });
+    }
+
+    return err;
+}
+
 /// Runs `request` and returns its summary line, or nothing when the output is already current.
 pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, request: Request) ![]const u8 {
-    const loaded = try manifest_loader.load(io, allocator, request.manifest);
+    const loaded = manifest_loader.load(io, allocator, request.manifest) catch |err| return failStage("manifest_load", request.manifest, err);
     const manifest_source = loaded.source;
     const project = loaded.project;
 
-    if (project.entries.len == 0) return error.EmptyEntrySet;
+    if (project.entries.len == 0) return failStage("manifest_entries", request.manifest, error.EmptyEntrySet);
 
     var one_shot_inputs: ?std.heap.ArenaAllocator = if (resident.request == null) .init(std.heap.page_allocator) else null;
 
@@ -65,7 +89,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     for (project.roots) |root| {
         const trimmed = std.mem.trimEnd(u8, root.alias_root orelse root.prefix, "/\\");
 
-        if (trimmed.len != 0) try alias_roots_list.append(allocator, trimmed);
+        if (trimmed.len != 0) alias_roots_list.append(allocator, trimmed) catch |err| return failStage("prepare_request", request.manifest, err);
     }
 
     extras: for (loaded.extra_alias_roots) |extra| {
@@ -73,11 +97,11 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
             if (std.mem.eql(u8, existing, extra)) continue :extras;
         }
 
-        try alias_roots_list.append(allocator, extra);
+        alias_roots_list.append(allocator, extra) catch |err| return failStage("prepare_request", request.manifest, err);
     }
 
     const alias_roots = alias_roots_list.items;
-    const stamp_path = if (request.write) try std.fs.path.join(allocator, &.{ request.output, publication.stamp_name }) else "";
+    const stamp_path = if (request.write) std.fs.path.join(allocator, &.{ request.output, publication.stamp_name }) catch |err| return failStage("prepare_request", request.manifest, err) else "";
     const workflow = @import("generated_generation_request");
     const StepInput = workflow.Input;
     const Input = @FieldType(StepInput, "input");
@@ -109,7 +133,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .manifest = manifest_source,
         .partitions = request.partitions,
         .cache = request.cache,
-        .cwd = if (request.write) try std.process.currentPathAlloc(io, allocator) else "",
+        .cwd = if (request.write) std.process.currentPathAlloc(io, allocator) catch |err| return failStage("prepare_request", request.manifest, err) else "",
         .now = now_val,
     };
 
@@ -119,22 +143,24 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const ReadResult = @FieldType(PlanStage, "external_read");
     const Batch = std.meta.Elem(@FieldType(CatalogStage, "batches"));
     const step1: StepInput = .{ .input = input, .catalog = null, .plan = null, .finalize = null };
-    const stage1 = try workflow.executeIn(scratch, step1, io);
+    const stage1 = workflow.executeIn(scratch, step1, io) catch |err| return failStage("workflow_stage1", request.manifest, err);
 
-    if (stage1.phase == .Done) return try allocator.dupe(u8, stage1.text.?);
+    if (stage1.phase == .Done) return allocator.dupe(u8, stage1.text.?) catch |err| failStage("copy_summary", request.manifest, err);
 
     const observed = stage1.observed.?;
     const root_reads = stage1.root_reads.?;
-    const batches = try scratch.alloc(Batch, root_reads.len);
+    const batches = scratch.alloc(Batch, root_reads.len) catch |err| return failStage("alloc_batches", request.manifest, err);
 
     for (root_reads, batches) |read_req, *batch| {
-        batch.* = (try readRequestFiles(ReadResult, resident, request.write, scratch, io, read_req)).documents;
+        const read_res = readRequestFiles(ReadResult, resident, request.write, scratch, io, read_req) catch |err| return failStage("read_roots", request.manifest, err);
+
+        batch.* = read_res.documents;
     }
 
     const catalog_val: CatalogStage = .{ .observed = observed, .batches = batches };
     const step2: StepInput = .{ .input = input, .catalog = catalog_val, .plan = null, .finalize = null };
-    const stage2 = try workflow.executeIn(scratch, step2, io);
-    const ext_read = try readRequestFiles(ReadResult, resident, request.write, scratch, io, stage2.interface_read.?);
+    const stage2 = workflow.executeIn(scratch, step2, io) catch |err| return failStage("workflow_stage2", request.manifest, err);
+    const ext_read = readRequestFiles(ReadResult, resident, request.write, scratch, io, stage2.interface_read.?) catch |err| return failStage("read_interfaces", request.manifest, err);
 
     const plan_val: PlanStage = .{
         .observed = observed,
@@ -151,8 +177,8 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .finalize = null,
     };
 
-    const stage3 = try workflow.executeIn(scratch, step3, io);
-    const source_roots = try allocator.alloc(compiler.zig.LibrarySourceRoot, project.roots.len);
+    const stage3 = workflow.executeIn(scratch, step3, io) catch |err| return failStage("workflow_stage3", request.manifest, err);
+    const source_roots = allocator.alloc(compiler.zig.LibrarySourceRoot, project.roots.len) catch |err| return failStage("alloc_roots", request.manifest, err);
 
     for (project.roots, source_roots) |root, *dst| dst.* = .{ .prefix = root.prefix, .path = root.path };
 
@@ -173,35 +199,35 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     var one_shot_finalize: ?FinalizeStage = null;
 
     const summary = switch (stage3.phase) {
-        .Done => return try allocator.dupe(u8, stage3.text.?),
+        .Done => return allocator.dupe(u8, stage3.text.?) catch |err| failStage("copy_summary", request.manifest, err),
         .CompileFail => {
-            _ = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots);
+            _ = prepareInputs(owned, resident, stage3.preparation.?, alias_roots, project.path_prefixes) catch |err| return failStage("prepare_inputs", request.manifest, err);
 
-            return @errorFromInt(stage3.failure.?);
+            return failStage("compile_fail", request.manifest, @errorFromInt(stage3.failure.?));
         },
-        .Restore => try generation.restore(target, resident.analysisAt(@intCast(stage3.cached.?)), project.entries.len),
+        .Restore => generation.restore(target, resident.analysisAt(@intCast(stage3.cached.?)), project.entries.len) catch |err| return failStage("generation_restore", request.manifest, err),
         .Compile => blk: {
             if (resident.request == null and (observed.enabled or observed.snapshot != null)) {
                 finalize_arena = .init(std.heap.page_allocator);
-                one_shot_finalize = try cloneFinalizeStage(FinalizeStage, finalize_arena.?.allocator(), observed, batches, stage3.external.?, stage3.digest.?);
+                one_shot_finalize = cloneFinalizeStage(FinalizeStage, finalize_arena.?.allocator(), observed, batches, stage3.external.?, stage3.digest.?) catch |err| return failStage("clone_finalize", request.manifest, err);
             }
 
-            const prepared = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots);
+            const prepared = prepareInputs(owned, resident, stage3.preparation.?, alias_roots, project.path_prefixes) catch |err| return failStage("prepare_inputs", request.manifest, err);
             const emission = stage3.emission.?;
             const fp = emission.fingerprints;
             const width = @sizeOf(fingerprint.Digest);
-            const digests = try owned.alloc(analysis.project.ModuleDigest, fp.digests.len);
+            const digests = owned.alloc(analysis.project.ModuleDigest, fp.digests.len) catch |err| return failStage("prepare_digests", request.manifest, err);
             const one_shot = resident.request == null;
 
             for (digests, fp.digests) |*slot, row| {
                 slot.* = .{
-                    .path = if (one_shot) try owned.dupe(u8, row.path) else row.path,
+                    .path = if (one_shot) owned.dupe(u8, row.path) catch |err| return failStage("prepare_digests", request.manifest, err) else row.path,
                     .digest = row.digest[0..width].*,
                 };
             }
 
             const reg = emission.registered;
-            const bindings = try materializeInterfaces(owned, resident, reg);
+            const bindings = materializeInterfaces(owned, resident, reg) catch |err| return failStage("materialize_interfaces", request.manifest, err);
             const frame_digest = fp.content[0..width].*;
             const shape_digest = fp.shape[0..width].*;
             const fp_digest = fp.digest[0..width].*;
@@ -215,19 +241,20 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
             compiler.profile.mark("01_inputs_done");
 
-            break :blk try generation.run(target, owned, project.entries, .{
+            break :blk generation.run(target, owned, project.entries, .{
                 .modules = prepared.modules,
                 .sources = prepared.sources,
                 .interfaces = bindings[0..external_count],
                 .internal_modules = bindings[external_count..],
                 .packages = prepared.packages,
                 .alias_roots = alias_roots,
+                .path_prefixes = prepared.path_prefixes,
                 .frame = frame_digest,
                 .shape = shape_digest,
                 .rx_digests = digests,
                 .fingerprint = fp_digest,
                 .frontend_arenas = if (one_shot_inputs) |*inputs_arena| .{ .inputs = inputs_arena } else null,
-            });
+            }) catch |err| return failStage("generation_run", request.manifest, err);
         },
         else => unreachable,
     };
@@ -243,7 +270,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
             .finalize = finalize_val,
         };
 
-        _ = try workflow.executeIn(finalize_scratch, step4, io);
+        _ = workflow.executeIn(finalize_scratch, step4, io) catch |err| return failStage("workflow_finalize", request.manifest, err);
     }
 
     return summary;
@@ -253,6 +280,7 @@ const PreparedInputs = struct {
     sources: []const compiler.project.Source,
     modules: generation.PartitionedModules,
     packages: []const compiler.project.Package,
+    path_prefixes: []const compiler.project.PathPrefix,
 };
 
 fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool, allocator: std.mem.Allocator, io: std.Io, input: anytype) !ReadResult {
@@ -449,7 +477,7 @@ fn resolveOneShotSource(owned: std.mem.Allocator, resident: *Resident, path: []c
     return owned.dupe(u8, source);
 }
 
-fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, alias_roots: []const []const u8) !PreparedInputs {
+fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, alias_roots: []const []const u8, manifest_prefixes: []const @import("generation_manifest.zig").Prefix) !PreparedInputs {
     const catalog = plan.catalog;
     const templates = try owned.alloc(compiler.project.Resource, catalog.templates.len);
     const sources = try owned.alloc(compiler.project.Source, catalog.sources.len);
@@ -488,6 +516,15 @@ fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, a
         };
     }
 
+    const path_prefixes = try owned.alloc(compiler.project.PathPrefix, manifest_prefixes.len);
+
+    for (manifest_prefixes, path_prefixes) |src_prefix, *slot| {
+        slot.* = .{
+            .name = if (one_shot) try owned.dupe(u8, src_prefix.name) else try resident.retainText(owned, src_prefix.name),
+            .target = if (one_shot) try owned.dupe(u8, src_prefix.target) else try resident.retainText(owned, src_prefix.target),
+        };
+    }
+
     const input = try owned.alloc(@import("rx").TextSource, catalog.modules.len);
 
     for (input, catalog.modules) |*slot, doc| slot.* = .{
@@ -496,11 +533,12 @@ fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, a
         .alias_root = (compiler.project.Options{ .entry = "", .alias_roots = alias_roots }).aliasRoot(doc.path, ""),
         .packages = packages,
         .package_prefixes = alias_roots,
+        .path_prefixes = path_prefixes,
     };
 
     const digest = plan.package_digest[0..@sizeOf(fingerprint.Digest)].*;
 
-    return .{ .sources = sources, .modules = try resident.modules.prepare(owned, input, digest), .packages = packages };
+    return .{ .sources = sources, .modules = try resident.modules.prepare(owned, input, digest), .packages = packages, .path_prefixes = path_prefixes };
 }
 
 fn cloneFinalizeStage(comptime FinalizeStage: type, allocator: std.mem.Allocator, observed: anytype, batches: anytype, external: anytype, digest: []const u8) !FinalizeStage {

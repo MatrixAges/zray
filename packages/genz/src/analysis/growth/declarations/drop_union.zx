@@ -1,0 +1,116 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "@/printer/model"
+import { stdPath } from "@runtime_ast/mut"
+
+import { drop_name, drop_union_name } from "../const"
+import complete from "./complete"
+import { idx_name, value_name } from "./const"
+import { Method } from "./model"
+import { branch, evaluate, open, result } from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export default function dropUnion(mut s: GrowthState, syms: Symbols): void {
+    const t_id = syms.element
+    const idx = identifier(s.context, idx_name.bytes)
+    const val = identifier(s.context, value_name.bytes)
+
+    const ti = builtin(s.context, F.TypeInfo, [t_id])
+    const ti_union = field(s.context, ti, "union")
+    const field_names = field(s.context, ti_union, "field_names")
+    const field_types = field(s.context, ti_union, "field_types")
+    const len = field(s.context, field_names, "len")
+
+    const less = binary(
+        s.context,
+        B.Less,
+        idx,
+        len
+    )
+
+    const cond = comptimeExpr(s.context, less)
+    const fname = subscript(s.context, field_names, idx)
+    const ftype = subscript(s.context, field_types, idx)
+
+    const active_tag_fn = stdPath(s.context, ["meta", "activeTag"])
+
+    const active_tag = call(
+        s.context,
+        active_tag_fn,
+        [val],
+        false
+    )
+
+    const tag_fn = stdPath(s.context, ["meta", "Tag"])
+
+    const tag_ty = call(
+        s.context,
+        tag_fn,
+        [t_id],
+        false
+    )
+
+    const tag_member = builtin(s.context, F.Field, [tag_ty, fname])
+
+    const tag_match = binary(
+        s.context,
+        B.Equal,
+        active_tag,
+        tag_member
+    )
+
+    const payload = builtin(s.context, F.Field, [val, fname])
+
+    const drop_fn = identifier(s.context, drop_name.bytes)
+
+    const call_drop = call(
+        s.context,
+        drop_fn,
+        [ftype, syms.allocator, payload],
+        false
+    )
+
+    const next_idx = binary(
+        s.context,
+        B.Add,
+        idx,
+        syms.one
+    )
+
+    const union_fn = identifier(s.context, drop_union_name.bytes)
+
+    const step_call = call(
+        s.context,
+        union_fn,
+        [
+            t_id,
+            next_idx,
+            syms.allocator,
+            val
+        ],
+        false
+    )
+
+    const yes_scope = open(s)
+    const match_scope = open(s)
+
+    evaluate(s, call_drop, false)
+    result(s, null)
+    branch(s, match_scope, { condition: tag_match })
+
+    evaluate(s, step_call, false)
+    branch(s, yes_scope, { condition: cond })
+
+    complete(s, syms, Method.DropUnion)
+}

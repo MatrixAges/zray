@@ -1,6 +1,6 @@
 import { kind_optional } from "core/type_table/const"
 
-import { contains as present } from "@/zx/analysis/semantic/resolving"
+import { contains as present } from "@zx_analysis/semantic/resolving"
 
 export type Input = {
     names: string[],
@@ -15,20 +15,18 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        index: 0,
-        narrowed: empty
-    }, {
+    return loop({ index: 0, narrowed: empty }, {
         while: state => state.index < in.names.length,
         next: state => {
             const type_id = in.types[state.index]
             const row: u64 = type_id
-            const narrowed = match {
-                in.kinds[row] == kind_optional &&
-                    present({
-                        name: in.names[state.index],
-                        names: in.facts
-                    }) => in.children[row],
+            const is_opt = in.kinds[row] == kind_optional
+            const has_fact = present({
+                name: in.names[state.index],
+                names: in.facts
+            })
+            const narrowed = match is_opt && has_fact {
+                true => in.children[row],
                 _ => type_id
             }
 

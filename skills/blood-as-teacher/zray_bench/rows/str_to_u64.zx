@@ -1,0 +1,16 @@
+import integers from "std:integer"
+
+export type Input = string[]
+
+export type Output = u64
+
+export default function strToU64(in: Input): Output {
+    return loop({ i: 0, sum: 0 }, {
+        while: s => s.i < in.length,
+        next: s => {
+            s.sum = s.sum +% integers.parseDecimalU64(in[s.i]).or_zero
+            s.i += 1
+        },
+        return: s => s.sum
+    })
+}

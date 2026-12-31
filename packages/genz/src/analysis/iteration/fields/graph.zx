@@ -8,17 +8,14 @@ import type { Graph, Input } from "./model"
 export type Output = Graph
 
 export default function (in: Input): Output {
-    const pending: u32[] = [
-        in.condition,
-        in.body
-    ]
+    const pending: u32[] = [in.condition, in.body]
 
     const result = loop({
         input: in,
         pending,
-        seen: in.expressions.kinds.map(kind => false).value,
-        states: in.expressions.kinds.map(kind => false).value,
-        symbols: in.symbol_types.map(type_id => false).value,
+        seen: Array.filled(in.expressions.kinds.length, false),
+        states: Array.filled(in.expressions.kinds.length, false),
+        symbols: Array.filled(in.symbol_types.length, false),
         valid: true
     }, {
         while: current => current.valid && current.pending.is_not_empty,
@@ -68,13 +65,17 @@ export default function (in: Input): Output {
                         if (next.is_null) {
                             items.active = false
                         } else {
-                            items.valid =
-                                items.input.expressions.types[next] !=
-                                items.input.state_type || forwarded({
+                            const next_type = items.input.expressions.types[next]
+                            const matches_state = next_type == items.input.state_type
+
+                            items.valid = match matches_state {
+                                false => true,
+                                _ => forwarded({
                                     table: items.input.expressions,
                                     id: items.id,
                                     index: items.index
                                 })
+                            }
                             items.pending = items.pending.push(next).value
                             items.index += 1
                         }

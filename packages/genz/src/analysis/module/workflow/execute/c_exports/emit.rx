@@ -1,19 +1,17 @@
 <Module>
     <Type from="model" as="CExport" />
+    <Type from="@lower_state/emit" as="Emit" />
 
-    <Args in={CExport.EmitInput} out={bool} />
+    <Args in={CExport.EmitInput} out={Emit.EmitState} />
 
     <Call
         fn="cursor"
-        in={[
-            $in,
-            0
-        ]}
+        in={[$in, 0]}
     />
 
     <Loop on={$in.running}>
         <Call module="emit_one" />
     </Loop>
 
-    <Return value={true} />
+    <Return value={$ctx.emit_one.emit} />
 </Module>

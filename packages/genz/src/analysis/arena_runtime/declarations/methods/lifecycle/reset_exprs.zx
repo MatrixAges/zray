@@ -1,25 +1,16 @@
-import { fieldsOf, idents } from "@/analysis/map_runtime/declarations/ast"
-import {
-    binary,
-    builtin,
-    field,
-    optionalUnwrap,
-    slice
-} from "@/ast/context"
+import { binary, builtin, field, optionalUnwrap, slice } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
+import { fieldsOf, idents, methodCall, stdPath } from "@runtime_ast/mut"
 
-import { methodCall, stdPath } from "../../ast"
 import headerConst from "../header_const"
 
-import type { State } from "../../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../../model"
 
-export type Input = State
-
-export type Output = {
-    state: State,
+export type ResetExprs = {
     header_expr: u32,
     self_first: u32,
     self_cur: u32,
@@ -45,184 +36,122 @@ export type Output = {
     free_call: u32
 }
 
-export default function (in: Input): Output {
-    const sym = in.symbols
-    const header_expr = headerConst(in)
+export default function resetExprs(mut ctx: Context, sym: Symbols): ResetExprs {
+    const header_expr = headerConst(ctx, sym)
+    const align_type = stdPath(ctx, ["mem", "Alignment"])
 
-    const align_type = stdPath({
-        state: header_expr.state,
-        parts: [
-            "mem",
-            "Alignment"
-        ]
-    })
+    const chunk_align = methodCall(
+        ctx,
+        align_type,
+        "fromByteUnits",
+        [sym.chunk_align]
+    )
 
-    const chunk_align = methodCall({
-        state: align_type.state,
-        target: align_type.id,
-        member: "fromByteUnits",
-        arguments: [sym.chunk_align]
-    })
+    const self_fields = fieldsOf(ctx, sym.self_id, [
+        "first",
+        "current",
+        "end",
+        "inline_end",
+        "child"
+    ])
 
-    const self_fields = fieldsOf({
-        state: chunk_align.state.context,
-        target: sym.self_id,
-        names: [
-            "first",
-            "current",
-            "end",
-            "inline_end",
-            "child"
-        ]
-    })
+    const self_first = self_fields[0]
+    const self_cur = self_fields[1]
+    const self_end = self_fields[2]
+    const self_inline_end = self_fields[3]
+    const self_child = self_fields[4]
 
-    const self_first = self_fields.ids[0]
-    const self_cur = self_fields.ids[1]
-    const self_end = self_fields.ids[2]
-    const self_inline_end = self_fields.ids[3]
-    const self_child = self_fields.ids[4]
+    const local_ids = idents(ctx, [
+        "limit",
+        "header",
+        "retained",
+        "prev",
+        "cur",
+        "chunk",
+        "next_retained",
+        "drop_chunk",
+        "doomed",
+        "raw"
+    ])
 
-    const local_ids = idents({
-        state: self_fields.state,
-        names: [
-            "limit",
-            "header",
-            "retained",
-            "prev",
-            "cur",
-            "chunk",
-            "next_retained",
-            "drop",
-            "doomed",
-            "raw"
-        ]
-    })
+    const limit_id = local_ids[0]
+    const hdr_id = local_ids[1]
+    const retained_id = local_ids[2]
+    const prev_id = local_ids[3]
+    const cur_id = local_ids[4]
+    const chunk_id = local_ids[5]
+    const next_retained_id = local_ids[6]
+    const drop_id = local_ids[7]
+    const doomed_id = local_ids[8]
+    const raw_id = local_ids[9]
 
-    const limit_id = local_ids.ids[0]
-    const hdr_id = local_ids.ids[1]
-    const retained_id = local_ids.ids[2]
-    const prev_id = local_ids.ids[3]
-    const cur_id = local_ids.ids[4]
-    const chunk_id = local_ids.ids[5]
-    const next_retained_id = local_ids.ids[6]
-    const drop_id = local_ids.ids[7]
-    const doomed_id = local_ids.ids[8]
-    const raw_id = local_ids.ids[9]
+    const cur_ne_null = binary(
+        ctx,
+        O.NotEqual,
+        cur_id,
+        sym.null_val
+    )
 
-    const cur_ne_null = binary({
-        state: local_ids.state,
-        operator: O.NotEqual,
-        left: cur_id,
-        right: sym.null_val
-    })
+    const unwrap_cur = optionalUnwrap(ctx, cur_id)
+    const chunk_fields = fieldsOf(ctx, chunk_id, ["size", "next"])
+    const chunk_size = chunk_fields[0]
+    const chunk_next = chunk_fields[1]
 
-    const unwrap_cur = optionalUnwrap({
-        state: cur_ne_null.state,
-        value: cur_id
-    })
+    const next_retained_expr = binary(
+        ctx,
+        O.SaturatingAdd,
+        retained_id,
+        chunk_size
+    )
 
-    const chunk_fields = fieldsOf({
-        state: unwrap_cur.state,
-        target: chunk_id,
-        names: ["size", "next"]
-    })
+    const within_limit = binary(
+        ctx,
+        O.LessEqual,
+        next_retained_id,
+        limit_id
+    )
 
-    const chunk_size = chunk_fields.ids[0]
-    const chunk_next = chunk_fields.ids[1]
+    const prev_ne_null = binary(
+        ctx,
+        O.NotEqual,
+        prev_id,
+        sym.null_val
+    )
 
-    const next_retained_expr = binary({
-        state: chunk_fields.state,
-        operator: O.SaturatingAdd,
-        left: retained_id,
-        right: chunk_size
-    })
+    const unwrap_prev = optionalUnwrap(ctx, prev_id)
+    const prev_next = field(ctx, unwrap_prev, "next")
 
-    const within_limit = binary({
-        state: next_retained_expr.state,
-        operator: O.LessEqual,
-        left: next_retained_id,
-        right: limit_id
-    })
+    const drop_ne_null = binary(
+        ctx,
+        O.NotEqual,
+        drop_id,
+        sym.null_val
+    )
 
-    const prev_ne_null = binary({
-        state: within_limit.state,
-        operator: O.NotEqual,
-        left: prev_id,
-        right: sym.null_val
-    })
+    const unwrap_drop = optionalUnwrap(ctx, drop_id)
+    const doomed_fields = fieldsOf(ctx, doomed_id, ["next", "size"])
+    const doomed_next = doomed_fields[0]
+    const doomed_size = doomed_fields[1]
+    const cast_raw = builtin(ctx, B.PtrCast, [doomed_id])
 
-    const unwrap_prev = optionalUnwrap({
-        state: prev_ne_null.state,
-        value: prev_id
-    })
+    const total_len = binary(
+        ctx,
+        O.Add,
+        hdr_id,
+        doomed_size
+    )
 
-    const prev_next = field({
-        state: unwrap_prev.state,
-        target: unwrap_prev.id,
-        name: "next"
-    })
+    const raw_slice = slice(ctx, { target: raw_id, start: sym.zero, end: total_len })
 
-    const drop_ne_null = binary({
-        state: prev_next.state,
-        operator: O.NotEqual,
-        left: drop_id,
-        right: sym.null_val
-    })
-
-    const unwrap_drop = optionalUnwrap({
-        state: drop_ne_null.state,
-        value: drop_id
-    })
-
-    const doomed_fields = fieldsOf({
-        state: unwrap_drop.state,
-        target: doomed_id,
-        names: ["next", "size"]
-    })
-
-    const doomed_next = doomed_fields.ids[0]
-    const doomed_size = doomed_fields.ids[1]
-
-    const cast_raw = builtin({
-        state: doomed_fields.state,
-        name: B.PtrCast,
-        arguments: [doomed_id]
-    })
-
-    const total_len = binary({
-        state: cast_raw.state,
-        operator: O.Add,
-        left: hdr_id,
-        right: doomed_size
-    })
-
-    const raw_slice = slice({
-        state: total_len.state,
-        target: raw_id,
-        start: sym.zero,
-        end: total_len.id
-    })
-
-    const reset_base: State = {
-        ...chunk_align.state,
-        context: raw_slice.state,
-        valid: chunk_align.state.valid && raw_slice.state.valid
-    }
-
-    const free_call = methodCall({
-        state: reset_base,
-        target: self_child,
-        member: "rawFree",
-        arguments: [
-            raw_slice.id,
-            chunk_align.id,
-            sym.zero
-        ]
-    })
+    const free_call = methodCall(
+        ctx,
+        self_child,
+        "rawFree",
+        [raw_slice, chunk_align, sym.zero]
+    )
 
     return {
-        state: free_call.state,
-        header_expr: header_expr.id,
+        header_expr,
         self_first,
         self_cur,
         self_end,
@@ -233,17 +162,17 @@ export default function (in: Input): Output {
         chunk_id,
         next_retained_id,
         drop_id,
-        cur_ne_null: cur_ne_null.id,
-        unwrap_cur: unwrap_cur.id,
+        cur_ne_null,
+        unwrap_cur,
         chunk_next,
-        next_retained_expr: next_retained_expr.id,
-        within_limit: within_limit.id,
-        prev_ne_null: prev_ne_null.id,
-        prev_next: prev_next.id,
-        drop_ne_null: drop_ne_null.id,
-        unwrap_drop: unwrap_drop.id,
+        next_retained_expr,
+        within_limit,
+        prev_ne_null,
+        prev_next,
+        drop_ne_null,
+        unwrap_drop,
         doomed_next,
-        cast_raw: cast_raw.id,
-        free_call: free_call.id
+        cast_raw,
+        free_call
     }
 }

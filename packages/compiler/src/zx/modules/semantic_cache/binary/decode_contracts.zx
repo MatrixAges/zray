@@ -14,10 +14,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    contracts: Contracts
-}
+export type Output = { stream: Stream, contracts: Contracts }
 
 export default function (in: Input): Output {
     const raw_kinds = readU8s(in)
@@ -41,15 +38,16 @@ export default function (in: Input): Output {
     const sym_count: u64 = sym_count_res.value
     const empty_syms: Symbols[] = []
 
-    const sym_limit_ok = sym_count_res.stream.valid &&
-        sym_count <= sym_count_res.stream.starts.length - sym_count_res.stream.col_pos
+    const sym_s = sym_count_res.stream
+
+    const sym_limit_ok = match {
+        sym_s.valid => sym_count <= sym_s.starts.length - sym_s.col_pos,
+        _ => false
+    }
 
     const syms_res = loop({
         index: 0,
-        stream: {
-            ...sym_count_res.stream,
-            valid: sym_limit_ok
-        },
+        stream: { ...sym_count_res.stream, valid: sym_limit_ok },
         items: empty_syms
     }, {
         while: state => state.stream.valid && state.index < sym_count,
@@ -66,15 +64,16 @@ export default function (in: Input): Output {
     const expr_count: u64 = expr_count_res.value
     const empty_exprs: Expressions[] = []
 
-    const expr_limit_ok = expr_count_res.stream.valid &&
-        expr_count <= expr_count_res.stream.starts.length - expr_count_res.stream.col_pos
+    const expr_s = expr_count_res.stream
+
+    const expr_limit_ok = match {
+        expr_s.valid => expr_count <= expr_s.starts.length - expr_s.col_pos,
+        _ => false
+    }
 
     const exprs_res = loop({
         index: 0,
-        stream: {
-            ...expr_count_res.stream,
-            valid: expr_limit_ok
-        },
+        stream: { ...expr_count_res.stream, valid: expr_limit_ok },
         items: empty_exprs
     }, {
         while: state => state.stream.valid && state.index < expr_count,

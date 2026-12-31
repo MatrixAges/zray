@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+import { object } from "@/ast/emit"
+
+import type { Columns } from "@/ast/fields"
+import type { ObjectValuesSpec, State } from "./model"
+
+export default function objectValues(mut s: State, spec: ObjectValuesSpec): u32 {
+    const offset = integers.narrow(s.fields.name.length)
+    const first = s.source.bases.field_base + offset
+    const count = integers.narrow(spec.names.length)
+
+    const id = object(s.context, { type_expr: spec.type_expr, first, count })
+
+    if (spec.names.is_not_empty) {
+        const next_fields = loop({ table: s.fields, pos: 0 }, {
+            while: cur => cur.pos < spec.names.length,
+            next: cur => {
+                pushValueField(
+                    mut cur.table,
+                    spec.names[cur.pos],
+                    spec.values[cur.pos]
+                )
+
+                cur.pos += 1
+            },
+            return: cur => cur.table
+        })
+
+        s.fields = next_fields
+    }
+
+    s.valid = s.valid && s.context.valid
+
+    return id
+}
+
+function pushValueField(mut table: Columns, name: u8[], value: u32): void {
+    table.name = table.name.push(name).value
+    table.value = table.value.push(value).value
+    table.default_value = table.default_value.push(null).value
+    table.comptime_parameter = table.comptime_parameter.push(false).value
+}

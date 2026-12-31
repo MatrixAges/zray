@@ -9,25 +9,18 @@ import {
 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import { construct } from "@/zx/analysis/analyzer/types"
+import { construct } from "^analyzer/types"
 
 import { Op } from "./model"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Candidate } from "@/zx/analysis/semantic/types"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Candidate } from "^analysis/semantic/types"
+import type { Prepared } from "^analyzer/model"
 import type { Layout, Plan } from "./model"
 
-export type Input = {
-    plan: Plan,
-    slots: u64[][]
-}
+export type Input = { plan: Plan, slots: u64[][] }
 
-export type Output = {
-    span: Span,
-    state: Prepared,
-    layout: Layout
-}
+export type Output = { span: Span, state: Prepared, layout: Layout }
 
 export default function (in: Input): Output {
     const { plan, slots } = in
@@ -177,7 +170,10 @@ export default function (in: Input): Output {
             has_reply => {
                 ...base,
                 label: strings.join("", [label, cursor_init_suffix]),
-                fields: {names: ["Init"], types: [payloads[0]]}
+                fields: {
+                    names: ["Init"],
+                    types: [payloads[0]]
+                }
             },
             _ => null
         }

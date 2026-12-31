@@ -2,10 +2,7 @@ import { Kind } from "core/type_table/model"
 
 import type { Entry } from "./model"
 
-export type Input = {
-    left: Entry,
-    right: Entry
-}
+export type Input = { left: Entry, right: Entry }
 
 export type Output = bool
 
@@ -18,6 +15,14 @@ export default function (in: Input): Output {
 
     if (kind == Kind.PageRegion) {
         return true
+    }
+
+    if (kind == Kind.TypeParam || kind == Kind.TypeTemplate) {
+        return (
+            - in.left.first == in.right.first
+            - and in.left.second == in.right.second
+            - and in.left.label == in.right.label
+        )
     }
 
     const first_only = match kind {
@@ -47,7 +52,22 @@ export default function (in: Input): Output {
     }
 
     if (kind == Kind.NativeReference) {
-        return in.left.label == in.right.label && in.left.first == in.right.first
+        if (in.left.label != in.right.label || in.left.second != in.right.second) {
+            return false
+        }
+
+        if ((in.left.second & 1).is_not_zero) {
+            const left_name = in.left.names[in.left.offset]
+            const right_name = in.right.names[in.right.offset]
+
+            return (
+                - in.left.count == 1
+                - and in.right.count == 1
+                - and left_name == right_name
+            )
+        }
+
+        return in.left.first == in.right.first
     }
 
     const labeled = match kind {
@@ -76,11 +96,15 @@ export default function (in: Input): Output {
                 index >= count => false,
                 _ => match kind {
                     Kind.Object =>
-                        in.left.field_names[a] == in.right.field_names[b] &&
-                        in.left.field_types[a] == in.right.field_types[b],
+                        (
+                            - in.left.field_names[a] == in.right.field_names[b]
+                            - and in.left.field_types[a] == in.right.field_types[b]
+                        ),
                     Kind.TaggedUnion =>
-                        in.left.field_names[a] == in.right.field_names[b] &&
-                        in.left.field_types[a] == in.right.field_types[b],
+                        (
+                            - in.left.field_names[a] == in.right.field_names[b]
+                            - and in.left.field_types[a] == in.right.field_types[b]
+                        ),
                     Kind.Tuple => in.left.children[a] == in.right.children[b],
                     _ => in.left.names[a] == in.right.names[b]
                 }

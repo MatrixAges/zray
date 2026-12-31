@@ -19,27 +19,18 @@
 
         <If on={$in.has_rx.is_null}>
             <Return
-                value={{
-                    phase: Check.Phase.Done,
-                    result: {
-                        valid: false
-                    }
-                }}
+                value={{ phase: Check.Phase.Done, result: { valid: false } }}
             />
         </If>
 
         <If on={$in.buckets[$in.index].calls.is_empty || $in.has_rx == true}>
             <Return
-                value={{
-                    phase: Check.Phase.FunctionSignatures
-                }}
+                value={{ phase: Check.Phase.FunctionSignatures }}
             />
         </If>
 
         <Return
-            value={{
-                phase: Check.Phase.FunctionAnalyze
-            }}
+            value={{ phase: Check.Phase.FunctionAnalyze }}
         />
     </If>
 
@@ -53,10 +44,7 @@
             <Return
                 value={{
                     phase: Check.Phase.Done,
-                    result: {
-                        valid: false,
-                        diagnostic: $ctx.rejected_member
-                    }
+                    result: { valid: false, diagnostic: $ctx.rejected_member }
                 }}
             />
         </If>
@@ -64,10 +52,7 @@
         <If on={!$in.signatures.default_call}>
             <Call
                 module="../project/check_types"
-                in={{
-                    index: $in.index + 1,
-                    buckets: $in.buckets
-                }}
+                in={{ index: $in.index + 1, buckets: $in.buckets }}
             />
 
             <Return value={$ctx.check_types} />
@@ -88,46 +73,30 @@
 
                 <Call
                     fn="delegate_result"
-                    in={{
-                        path: $in.path,
-                        found: $ctx.has_delegate
-                    }}
+                    in={{ path: $in.path, found: $ctx.has_delegate }}
                 />
 
                 <If on={$ctx.delegate_result.valid}>
                     <Call
                         module="../project/check_types"
-                        in={{
-                            index: $in.index + 1,
-                            buckets: $in.buckets
-                        }}
+                        in={{ index: $in.index + 1, buckets: $in.buckets }}
                     />
 
                     <Return value={$ctx.check_types} />
                 </If>
 
                 <Return
-                    value={{
-                        phase: Check.Phase.Done,
-                        result: $ctx.delegate_result
-                    }}
+                    value={{ phase: Check.Phase.Done, result: $ctx.delegate_result }}
                 />
             </If>
         </If>
 
         <Return
-            value={{
-                phase: Check.Phase.FunctionAnalyze
-            }}
+            value={{ phase: Check.Phase.FunctionAnalyze }}
         />
     </If>
 
     <Return
-        value={{
-            phase: Check.Phase.Done,
-            result: {
-                valid: false
-            }
-        }}
+        value={{ phase: Check.Phase.Done, result: { valid: false } }}
     />
 </Module>

@@ -12,12 +12,13 @@ import {
     unary
 } from "@/ast/context"
 import { appendValues as appendFields } from "@/ast/fields"
-import { binding, branch, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsUnaryOperator as UOp
 } from "@/printer/model"
+import { binding, branch, open, result } from "@ast/statements/builder"
 
 import { ptr_forward_key_name } from "../storage/const"
 import { addFunction, manyPointer } from "./ast"
@@ -33,16 +34,10 @@ export default function (in: Input): Output {
 
     const { state, ids } = prog
 
-    const child_id = identifier({
-        state: state.context,
-        name: "Child"
-    })
+    const child_id = identifier({ state: state.context, name: "Child" })
 
     const s_many_child = manyPointer({
-        state: {
-            ...state,
-            context: child_id.state
-        },
+        state: { ...state, context: child_id.state },
         value: child_id.id
     })
 
@@ -52,11 +47,7 @@ export default function (in: Input): Output {
         name: "len"
     })
 
-    const val_ptr = field({
-        state: val_len.state,
-        target: ids.val_id,
-        name: "ptr"
-    })
+    const val_ptr = field({ state: val_len.state, target: ids.val_id, name: "ptr" })
 
     const len_zero = binary({
         state: val_ptr.state,
@@ -71,23 +62,13 @@ export default function (in: Input): Output {
         arguments: [val_ptr.id]
     })
 
-    const addr_id = identifier({
-        state: addr_expr.state,
-        name: "addr"
-    })
-
-    const ac_fn = identifier({
-        state: addr_id.state,
-        name: "arenaContains"
-    })
+    const addr_id = identifier({ state: addr_expr.state, name: "addr" })
+    const ac_fn = identifier({ state: addr_id.state, name: "arenaContains" })
 
     const in_arena = call({
         state: ac_fn.state,
         callee: ac_fn.id,
-        arguments: [
-            ids.src_id,
-            addr_id.id
-        ],
+        arguments: [ids.src_id, addr_id.id],
         fallible: false
     })
 
@@ -102,20 +83,15 @@ export default function (in: Input): Output {
         name: ptr_forward_key_name.bytes
     })
 
-    const key_fields_start =
-        in.source.bases.field_base +
-        integers.narrow(s_many_child.state.fields.name.length)
+    const key_fields_start = (
+        - in.source.bases.field_base
+        - add integers.narrow(s_many_child.state.fields.name.length)
+    )
 
     const fields_with_key = appendFields({
         table: s_many_child.state.fields,
-        names: [
-            "ptr",
-            "len"
-        ],
-        values: [
-            addr_id.id,
-            val_len.id
-        ]
+        names: ["ptr", "len"],
+        values: [addr_id.id, val_len.id]
     })
 
     const key_obj = object({
@@ -125,10 +101,7 @@ export default function (in: Input): Output {
         count: 2
     })
 
-    const key_id = identifier({
-        state: key_obj.state,
-        name: "key"
-    })
+    const key_id = identifier({ state: key_obj.state, name: "key" })
 
     const map_get = invoke({
         state: key_id.state,
@@ -137,10 +110,7 @@ export default function (in: Input): Output {
         arguments: [key_id.id]
     })
 
-    const cached_id = identifier({
-        state: map_get.state,
-        name: "cached"
-    })
+    const cached_id = identifier({ state: map_get.state, name: "cached" })
 
     const align_cached = builtin({
         state: cached_id.state,
@@ -154,10 +124,7 @@ export default function (in: Input): Output {
         arguments: [align_cached.id]
     })
 
-    const ptr_id = identifier({
-        state: ptr_cached.state,
-        name: "ptr"
-    })
+    const ptr_id = identifier({ state: ptr_cached.state, name: "ptr" })
 
     const cached_slice = slice({
         state: ptr_id.state,
@@ -171,15 +138,13 @@ export default function (in: Input): Output {
     const s0 = branch({
         scope: {
             ...s0_scope,
-            state: result({
-                state: s0_scope.state,
-                value: ids.val_id
-            })
+            state: result({ state: s0_scope.state, value: ids.val_id })
         },
         condition: len_zero.id
     })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "addr",
         type_expr: null,
@@ -192,15 +157,13 @@ export default function (in: Input): Output {
     const s2 = branch({
         scope: {
             ...s2_scope,
-            state: result({
-                state: s2_scope.state,
-                value: ids.val_id
-            })
+            state: result({ state: s2_scope.state, value: ids.val_id })
         },
         condition: not_in_arena.id
     })
 
     const s3 = binding({
+        synthetic: constant_temp,
         state: s2,
         name: "key",
         type_expr: null,
@@ -211,6 +174,7 @@ export default function (in: Input): Output {
     const hit_scope = open(s3)
 
     const hit_b1 = binding({
+        synthetic: constant_temp,
         state: hit_scope.state,
         name: "ptr",
         type_expr: s_many_child.id,
@@ -218,16 +182,10 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const hit_b2 = result({
-        state: hit_b1,
-        value: cached_slice.id
-    })
+    const hit_b2 = result({ state: hit_b1, value: cached_slice.id })
 
     const s4 = branch({
-        scope: {
-            ...hit_scope,
-            state: hit_b2
-        },
+        scope: { ...hit_scope, state: hit_b2 },
         condition: map_get.id,
         capture: "cached"
     })

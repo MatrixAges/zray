@@ -1,0 +1,152 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    expressionStatement,
+    field,
+    identifier,
+    invoke,
+    subscript
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BindingSpec, BranchSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export default function cacheOrFree(
+    mut s: RuntimeState,
+    sym: Symbols,
+    spec: {
+        enabled: u32,
+        owner: BindingSpec,
+        class_name: u8[],
+        node: u32,
+        total: u32,
+        free_call: u32
+    }
+): BranchSpec {
+    const total = spec.total
+
+    const mask = binary(
+        s.context,
+        O.Subtract,
+        total,
+        sym.one
+    )
+
+    const low_bits = binary(
+        s.context,
+        O.BitAnd,
+        total,
+        mask
+    )
+
+    const full_slab = binary(
+        s.context,
+        O.Equal,
+        low_bits,
+        sym.zero
+    )
+
+    const can_recycle = binary(
+        s.context,
+        O.LogicalAnd,
+        spec.enabled,
+        full_slab
+    )
+
+    const owner = identifier(s.context, spec.owner.name)
+    const bytes = field(s.context, owner, "large_cached_bytes")
+
+    const available = binary(
+        s.context,
+        O.Subtract,
+        sym.large_limit,
+        bytes
+    )
+
+    const fits = binary(
+        s.context,
+        O.LessEqual,
+        total,
+        available
+    )
+
+    const cls = identifier(s.context, spec.class_name)
+
+    const class_expr = invoke(
+        s.context,
+        ["largeClass"],
+        [total],
+        false
+    )
+
+    const cache = field(s.context, owner, "large_cache")
+    const head = subscript(s.context, cache, cls)
+    const prev = field(s.context, spec.node, "prev")
+    const next = field(s.context, spec.node, "next")
+
+    const updated = binary(
+        s.context,
+        O.Add,
+        bytes,
+        total
+    )
+
+    const bytes_zero = binary(
+        s.context,
+        O.Equal,
+        bytes,
+        sym.zero
+    )
+
+    const init_cache_start = stmtPos(s)
+
+    assignment(s.context, cache, sym.large_cache_default)
+
+    const init_cache_count = stmtPos(s) - init_cache_start
+    const store_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: bytes_zero,
+        yes_start: init_cache_start,
+        yes_count: init_cache_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: spec.class_name, value: class_expr })
+    assignment(s.context, prev, sym.null_val)
+    assignment(s.context, next, head)
+    assignment(s.context, head, spec.node)
+    assignment(s.context, bytes, updated)
+
+    const store_count = stmtPos(s) - store_start
+    const free_start = stmtPos(s)
+
+    expressionStatement(s.context, spec.free_call)
+
+    const free_count = stmtPos(s) - free_start
+    const start = stmtPos(s)
+
+    binding(s.context, spec.owner)
+
+    branch(s.context, {
+        condition: fits,
+        yes_start: store_start,
+        yes_count: store_count,
+        no_start: free_start,
+        no_count: free_count
+    })
+
+    return {
+        condition: can_recycle,
+        yes_start: start,
+        yes_count: stmtPos(s) - start,
+        no_start: free_start,
+        no_count: free_count
+    }
+}

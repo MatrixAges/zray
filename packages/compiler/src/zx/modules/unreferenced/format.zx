@@ -84,10 +84,7 @@ function merged(report: Report): string {
         ",\n  \"exports_count\": ",
         `${report.exports_count}`,
         ",\n  \"unreferenced_files\": ",
-        arrayText(files.map(item => quote({
-            text: item.path,
-            indent: "    "
-        })).value),
+        arrayText(files.map(item => quote({ text: item.path, indent: "    " })).value),
         ",\n  \"unreferenced_exports\": ",
         arrayText(exports.map(item => exportText(item)).value),
         "\n}"
@@ -99,30 +96,17 @@ function arrayText(items: string[]): string {
         return "[]"
     }
 
-    return strings.concatAll([
-        "[\n    ",
-        strings.join(",\n    ", items),
-        "\n  ]"
-    ])
+    return strings.concatAll(["[\n    ", strings.join(",\n    ", items), "\n  ]"])
 }
 
 function exportText(item: Finding): string {
     return strings.concatAll([
         "{\n      \"path\": ",
-        quote({
-            text: item.path,
-            indent: "      "
-        }),
+        quote({ text: item.path, indent: "      " }),
         ",\n      \"kind\": ",
-        quote({
-            text: label(item.export_kind),
-            indent: "      "
-        }),
+        quote({ text: label(item.export_kind), indent: "      " }),
         ",\n      \"name\": ",
-        quote({
-            text: item.name,
-            indent: "      "
-        }),
+        quote({ text: item.name, indent: "      " }),
         ",\n      \"line\": ",
         `${item.line}`,
         ",\n      \"col\": ",

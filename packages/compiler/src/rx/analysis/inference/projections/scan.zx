@@ -3,11 +3,7 @@ import { Kind } from "../unification"
 
 import type { Kind as ShapeKind } from "../unification"
 
-export type Input = {
-    targets: u32[],
-    kinds: ShapeKind[],
-    parents: u32[]
-}
+export type Input = { targets: u32[], kinds: ShapeKind[], parents: u32[] }
 
 export type Output = u64?
 
@@ -15,10 +11,7 @@ export default function (in: Input): Output {
     const parents = in.parents
     const missing: u64? = null
 
-    return loop({
-        row: 0,
-        pending: missing
-    }, {
+    return loop({ row: 0, pending: missing }, {
         while: state => state.pending.is_null && state.row < in.targets.length,
         next: state => {
             const row = state.row

@@ -1,38 +1,26 @@
 <Module>
     <Type from="model" as="Publication" />
-    <Type from="@/zx/analysis/semantic/merging/publication/model" as="Tail" />
+    <Type from="@zx_analysis/semantic/merging/publication" as="Tail" />
 
     <Args in={Publication.Types} out={Tail.Plan} />
 
     <If on={$in.scalars.is_not_null}>
         <Call
-            fn="@/zx/modules/compiled/loading/type_delta"
-            in={{
-                base: $in.scalars,
-                delta: $in.plan.delta,
-                existing_count: 0
-            }}
+            fn="^modules/compiled/loading/type_delta"
+            in={{ base: $in.scalars, delta: $in.plan.delta, existing_count: 0 }}
         />
 
         <Call
-            module="@/zx/analysis/semantic/merging/publication/write"
-            in={{
-                ...$in.target,
-                delta: $ctx.type_delta,
-                origins: $in.plan.origins
-            }}
+            module="@zx_analysis/semantic/merging/publication/write"
+            in={{ ...$in.target, delta: $ctx.type_delta, origins: $in.plan.origins }}
         />
 
         <Return value={$ctx.write} />
     </If>
 
     <Call
-        module="@/zx/analysis/semantic/merging/publication/write"
-        in={{
-            ...$in.target,
-            delta: $in.plan.delta,
-            origins: $in.plan.origins
-        }}
+        module="@zx_analysis/semantic/merging/publication/write"
+        in={{ ...$in.target, delta: $in.plan.delta, origins: $in.plan.origins }}
     />
 
     <Return value={$ctx.write} />

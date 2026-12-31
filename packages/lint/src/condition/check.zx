@@ -7,6 +7,10 @@ import {
     shortcut_terms,
     pipeline_steps,
     expression_width,
+    expression_list_width,
+    nested_expression_list,
+    multiline_expression_item,
+    wide_expression_item,
     short_pipeline,
     multiline_pipeline,
     wide_condition,
@@ -25,7 +29,8 @@ export enum Mode {
     Pipeline,
     Item,
     Ternary,
-    Bullet
+    Bullet,
+    ExpressionItem
 }
 
 export type Input = {
@@ -52,8 +57,9 @@ export default function (in: Input): Output {
         return !in.list && in.terms > shortcut_terms ? complex_shortcut : null
     }
 
-    const multiline = bytes.indexOfScalar(in.text, 0, ascii_line_feed).is_not_null ||
-        bytes.indexOfScalar(in.text, 0, ascii_carriage_return).is_not_null
+    const has_lf = bytes.indexOfScalar(in.text, 0, ascii_line_feed).is_not_null
+    const has_cr = bytes.indexOfScalar(in.text, 0, ascii_carriage_return).is_not_null
+    const multiline = has_lf || has_cr
 
     if (in.mode == Mode.Ternary) {
         return in.nested || multiline ? complex_ternary : null
@@ -65,6 +71,18 @@ export default function (in: Input): Output {
         }
 
         return multiline ? multiline_pipeline : null
+    }
+
+    if (in.mode == Mode.ExpressionItem) {
+        if (in.nested) {
+            return nested_expression_list
+        }
+
+        if (multiline) {
+            return multiline_expression_item
+        }
+
+        return width(in.text) > expression_list_width ? wide_expression_item : null
     }
 
     if (in.nested) {

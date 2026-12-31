@@ -1,7 +1,7 @@
 import appendProjection from "core/expression_table/append/projection"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 
 export type Input = {
     state: Prepared,
@@ -12,10 +12,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     const projected = appendProjection({
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.state,
-            local.expressions: projected.table
-        },
+        state: { ...in.state, local.expressions: projected.table },
         value: projected.id
     }
 }

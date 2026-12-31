@@ -1,0 +1,186 @@
+import integers from "std:integer"
+
+import factScan from "./fact_scan"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import isUnsigned from "./unsigned"
+import { no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    local_facts?: Fact[],
+    fact_c?: u32,
+    key: PathKey,
+    cur_id: u32
+}
+
+export type Output = { rhs_expr: u32, len: u64, fact_idx: u32 }?
+
+export default function (in: Input): Output {
+    if (!in.key.valid) {
+        return null
+    }
+
+    if (in.fact_c.is_not_null) {
+        return followWitnessFact(in, in.fact_c)
+    }
+
+    const outer = scanFacts(in, in.facts, in.index)
+    const locals = in.local_facts.or_empty
+    const local = locals.is_not_empty ? scanLocal(in, locals) : null
+
+    if (local.is_null) {
+        return outer
+    }
+
+    if (outer.is_null || local.len > outer.len) {
+        return local
+    }
+
+    return outer
+}
+
+function followWitnessFact(input: Input, fc: u32): Output {
+    if (fc == no_fact || fc >= input.facts.length) {
+        return null
+    }
+
+    const fact = input.facts[fc]
+    const rhs = validCandidate(input, fact)
+
+    if (rhs.is_null) {
+        return null
+    }
+
+    return { rhs_expr: rhs, len: fact.len, fact_idx: fc }
+}
+
+function scanFacts(input: Input, facts: Fact[], index: FactIndex?): Output {
+    const { start, prev } = factScan({
+        index,
+        count: facts.length,
+        symbol: input.key.symbol,
+        by_array: false
+    })
+
+    const zero_u32: u32 = 0
+    const zero_u64: u64 = 0
+
+    const best = loop({
+        slot: start,
+        found: false,
+        rhs_expr: zero_u32,
+        len: zero_u64,
+        fact_idx: no_fact
+    }, {
+        while: s => s.slot.is_positive,
+        next: s => {
+            const pos = prev.is_not_null ? s.slot - 1 : facts.length - s.slot
+            const fact = facts[pos]
+
+            s.slot = prev.is_not_null ? prev[pos] : s.slot - 1
+            const rhs = validCandidate(input, fact)
+            const better = rhs.is_not_null && (!s.found || fact.len > s.len)
+
+            if (better) {
+                s.found = true
+                s.rhs_expr = rhs
+                s.len = fact.len
+                s.fact_idx = integers.narrow(pos)
+            }
+        }
+    })
+
+    if (!best.found) {
+        return null
+    }
+
+    return { rhs_expr: best.rhs_expr, len: best.len, fact_idx: best.fact_idx }
+}
+
+function scanLocal(input: Input, facts: Fact[]): Output {
+    const zero_u32: u32 = 0
+    const zero_u64: u64 = 0
+
+    const best = loop({
+        pos: facts.length,
+        found: false,
+        rhs_expr: zero_u32,
+        len: zero_u64
+    }, {
+        while: s => s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const fact = facts[s.pos]
+            const rhs = validCandidate(input, fact)
+            const better = rhs.is_not_null && (!s.found || fact.len > s.len)
+
+            if (better) {
+                s.found = true
+                s.rhs_expr = rhs
+                s.len = fact.len
+            }
+        }
+    })
+
+    if (!best.found) {
+        return null
+    }
+
+    return { rhs_expr: best.rhs_expr, len: best.len, fact_idx: no_fact }
+}
+
+function validCandidate(input: Input, fact: Fact): u32? {
+    const valid_kind = (
+        - fact.kind == FactKind.LessVar
+        - and fact.arr.valid
+        - and fact.arr.field_depth.is_zero
+    )
+
+    if (!valid_kind || !sameKey({ a: fact.idx, b: input.key })) {
+        return null
+    }
+
+    const rhs = lookupAlias(input.aliases, fact.arr.symbol)
+
+    if (rhs.is_null || rhs == input.cur_id) {
+        return null
+    }
+
+    const expr_id: u64 = rhs
+
+    if (
+        - expr_id >= input.expressions.types.length
+        - or !isUnsigned(input.expressions.types[expr_id])
+    ) {
+        return null
+    }
+
+    return rhs
+}
+
+function lookupAlias(aliases: Alias[], symbol: u32): u32? {
+    const zero: u32 = 0
+    const none: u32? = null
+
+    return loop({ pos: aliases.length, found: false, val: zero }, {
+        while: s => !s.found && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const a = aliases[s.pos]
+
+            if (a.symbol == symbol && a.field.is_null) {
+                s.found = true
+                s.val = a.value
+            }
+        },
+        return: s => s.found ? s.val : none
+    })
+}

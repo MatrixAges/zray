@@ -1,0 +1,32 @@
+export type DiffPair = {
+    a: u8[],
+    b: u8[]
+}
+
+export type Input = u64
+
+export type Output = DiffPair
+
+export default function genDiffCorpus(in: Input): Output {
+    const a0: u8[] = Array.withCapacity(in * 10)
+    const b0: u8[] = Array.withCapacity(in * 11)
+
+    return loop({ i: 0, a: a0, b: b0 }, {
+        while: s => s.i < in,
+        next: s => {
+            s.a = s.a.concatText(`line ${s.i}\n`).value
+
+            if ((s.i % 20).is_zero) {
+                s.b = s.b.concatText(`line ${s.i} changed\n`).value
+            } else {
+                s.b = s.b.concatText(`line ${s.i}\n`).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            a: s.a,
+            b: s.b.concatText("extra tail\n").value
+        })
+    })
+}

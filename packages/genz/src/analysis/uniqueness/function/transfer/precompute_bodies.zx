@@ -3,6 +3,7 @@ import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import { bits_per_word, visited as empty } from "../../flow/body"
+import { usage } from "../levels"
 import emptyOrigin from "./empty_origin"
 import qualify from "./qualify"
 import repetitionTargets from "./repetition_targets"
@@ -16,11 +17,11 @@ export type Input = {
     slots: u64
 }
 
-export type Output = u64[]
+export type Output = { rep_body_ok: u64[], body_local: u64[] }
 
 export default function (in: Input): Output {
     if (in.repeated.is_empty) {
-        return []
+        return { rep_body_ok: [], body_local: [] }
     }
 
     const body = in.body
@@ -33,6 +34,7 @@ export default function (in: Input): Output {
 
     return loop({
         rep_body_ok,
+        body_local: empty_u64,
         index: 0,
         slot: 0
     }, {
@@ -42,13 +44,12 @@ export default function (in: Input): Output {
             const owner_idx: u64 = owner
             const kind = expressions.kinds[owner_idx]
             const lhs: u64 = expressions.lhs[owner_idx]
-            const is_rep =
-                kind == ExpressionKind.Iteration ||
-                (
-                    kind == ExpressionKind.Transform &&
-                        decodeTransformKind(expressions.extra[lhs]) ==
-                        TransformKind.Reduce
-                )
+            const is_rep = match kind {
+                ExpressionKind.Iteration => true,
+                ExpressionKind.Transform =>
+                    decodeTransformKind(expressions.extra[lhs]) == TransformKind.Reduce,
+                _ => false
+            }
 
             const base = first[symbols + owner_idx]
             const end = first[symbols + owner_idx + 1]
@@ -68,35 +69,59 @@ export default function (in: Input): Output {
                     rep_body_ok: empty_u64
                 })
 
-                const body_ok = rep.valid &&
-                    qualify({
-                        body,
-                        needed: in.needed,
-                        limit: 0,
-                        transfers: empty_u64,
-                        rep_body_ok: empty_u64,
-                        node: rep.body,
-                        slot: slot_u32,
-                        check_body: false
-                    })
+                const query = {
+                    body,
+                    needed: in.needed,
+                    limit: 0,
+                    transfers: empty_u64,
+                    rep_body_ok: empty_u64,
+                    node: rep.body,
+                    slot: slot_u32,
+                    check_body: false
+                }
 
-                const ok = !rep.matched ||
-                    body_ok ||
-                    emptyOrigin({ body, node: owner, slot: slot_u32 })
+                const body_ok = rep.valid && qualify({ ...query, self_owner: null })
+                const ok = (
+                    - !rep.matched
+                    - or body_ok
+                    - or emptyOrigin({ body, node: owner, slot: slot_u32 })
+                )
+
+                const bit = (base - base_first) + state.slot
+                const word = bit / bits_per_word
+                const mask = integers.bitMask(bit % bits_per_word)
 
                 if (ok) {
-                    const bit = (base - base_first) + state.slot
-                    const word = bit / bits_per_word
+                    state.rep_body_ok[word] =
+                        integers.orBits(state.rep_body_ok[word], mask)
+                }
 
-                    state.rep_body_ok[word] = integers.orBits(
-                        state.rep_body_ok[word],
-                        integers.bitMask(bit % bits_per_word)
+                if (kind == ExpressionKind.Iteration && rep.valid) {
+                    const linear = usage({
+                        body,
+                        root: expressions.extra[lhs + 2],
+                        slot: slot_u32,
+                        observe: false
+                    })
+
+                    const local = (
+                        - linear
+                        - and (body_ok || qualify({ ...query, self_owner: owner }))
                     )
+
+                    if (local) {
+                        if (state.body_local.is_empty) {
+                            state.body_local = Array.filled(state.rep_body_ok.length, 0)
+                        }
+
+                        state.body_local[word] =
+                            integers.orBits(state.body_local[word], mask)
+                    }
                 }
 
                 state.slot += 1
             }
         },
-        return: state => state.rep_body_ok
+        return: state => state.pick("rep_body_ok", "body_local")
     })
 }

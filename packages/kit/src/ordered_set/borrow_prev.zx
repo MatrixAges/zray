@@ -1,0 +1,73 @@
+import { child_stride, key_stride, none_node } from "./model"
+import recomputeSize from "./recompute_size"
+
+import type { OrderedSet } from "./model"
+
+export default function borrowPrev(mut set: OrderedSet, parent: u32, idx: u32): void {
+    const parent_wide: u64 = parent
+    const pbase_k = parent_wide * key_stride
+    const pbase_c = parent_wide * child_stride
+    const child = set.node_children[pbase_c + idx]
+    const left = set.node_children[pbase_c + idx - 1]
+    const child_wide: u64 = child
+    const left_wide: u64 = left
+    const cbase_k = child_wide * key_stride
+    const cbase_c = child_wide * child_stride
+    const lbase_k = left_wide * key_stride
+    const lbase_c = left_wide * child_stride
+    const c_len = set.node_meta[child].len
+    const l_len = set.node_meta[left].len
+    const is_leaf = set.node_meta[child].is_leaf
+
+    shiftChildRight(set, {
+        cbase_k,
+        cbase_c,
+        c_len,
+        is_leaf
+    })
+
+    set.node_keys[cbase_k] = set.node_keys[pbase_k + idx - 1]
+    set.node_keys[pbase_k + idx - 1] = set.node_keys[lbase_k + l_len - 1]
+    set.node_keys[lbase_k + l_len - 1] = 0
+
+    if (!is_leaf) {
+        set.node_children[cbase_c] = set.node_children[lbase_c + l_len]
+        set.node_children[lbase_c + l_len] = none_node
+    }
+
+    set.node_meta[left].len = l_len - 1
+    set.node_meta[child].len = c_len + 1
+
+    recomputeSize(set, left)
+    recomputeSize(set, child)
+    recomputeSize(set, parent)
+}
+
+function shiftChildRight(
+    mut set: OrderedSet,
+    args: {
+        cbase_k: u64,
+        cbase_c: u64,
+        c_len: u32,
+        is_leaf: bool
+    }
+): void {
+    loop({ i: args.c_len }, {
+        while: s => s.i.is_not_zero,
+        next: s => {
+            set.node_keys[args.cbase_k + s.i] = set.node_keys[args.cbase_k + s.i - 1]
+            s.i -= 1
+        }
+    })
+
+    if (!args.is_leaf) {
+        loop({ i: args.c_len + 1 }, {
+            while: s => s.i.is_not_zero,
+            next: s => {
+                set.node_children[args.cbase_c + s.i] =
+                    set.node_children[args.cbase_c + s.i - 1]
+                s.i -= 1
+            }
+        })
+    }
+}

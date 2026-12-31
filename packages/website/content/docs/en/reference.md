@@ -1,15 +1,17 @@
 ### RX vocabulary
 
-| Construct                   | Responsibility                             |
-| --------------------------- | ------------------------------------------ |
-| `Module`                    | Root of an ordinary workflow file          |
-| `Call`                      | Invoke an RX service or ZX function        |
-| `Task`                      | Name a related group of steps              |
-| `Parallel`                  | Compose independent tasks or calls         |
-| `Switch`, `Case`, `Default` | Select a branch                            |
-| `Return`                    | Return the workflow result                 |
-| `Emit`                      | Describe an outgoing business event        |
-| `Import`                    | Declare an optional composition dependency |
+| Construct                   | Responsibility                                |
+| --------------------------- | --------------------------------------------- |
+| `Module`                    | Root of an ordinary workflow file             |
+| `Prefix`                    | Declare a file-local path prefix alias        |
+| `Call`                      | Invoke an RX service or ZX function           |
+| `Task`                      | Name a related group of steps                 |
+| `Parallel`                  | Compose independent tasks or calls            |
+| `Switch`, `Case`, `Default` | Select a branch                               |
+| `Return`                    | Return the workflow result                    |
+| `Emit`                      | Describe an outgoing business event           |
+| `Provider`                  | Scope a state, context, or capability binding |
+| `Import`                    | Declare an optional composition dependency    |
 
 `Task` does not directly contain another `Task`. `Case` and `Default` belong inside `Switch`.
 
@@ -26,19 +28,21 @@ Gateway and Store names describe their business boundary. They do not replace th
 
 ### Attribute contracts
 
-| Tag                  | Required attributes                   | Optional attributes / restrictions      |
-| -------------------- | ------------------------------------- | --------------------------------------- |
-| `Module`             | None                                  | No name; ordinary `.rx` root            |
-| `Call`               | `in`, exactly one of `fn` / `service` | `out`; `setter` only with `fn`          |
-| `Import`             | `from`                                | No alias; dependency only               |
-| `Task`               | `name`                                | Nonempty; no direct nested `Task`       |
-| `Parallel`           | None                                  | Nonempty; only `Task` / `Call` children |
-| `Switch`             | `on`                                  | `Case` / `Default` children             |
-| `Case`               | `value`                               | Unique within its switch; nonempty body |
-| `Default`            | None                                  | At most one per switch; nonempty body   |
-| `Return`             | `value`                               | Leaf                                    |
-| `Emit`               | `event`, `value`                      | Leaf                                    |
-| Module-level `Store` | `from`                                | Optional `as` namespace                 |
+| Tag                  | Required attributes                                                                    | Optional attributes / restrictions                                                                                                                           |
+| -------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Module`             | None                                                                                   | No name; ordinary `.rx` root                                                                                                                                 |
+| `Prefix`             | `as`, `from`                                                                           | Top of `Module` before `Type`, `State`, `Args`, steps                                                                                                        |
+| `Call`               | `in`, exactly one of `fn` / `service`                                                  | `out`; `setter` only with `fn`                                                                                                                               |
+| `Import`             | `from`                                                                                 | No alias; dependency only                                                                                                                                    |
+| `Task`               | `name`                                                                                 | Nonempty; no direct nested `Task`                                                                                                                            |
+| `Parallel`           | None                                                                                   | Nonempty; only `Task` / `Call` children                                                                                                                      |
+| `Switch`             | `on`                                                                                   | `Case` / `Default` children                                                                                                                                  |
+| `Case`               | `value`                                                                                | Unique within its switch; nonempty body                                                                                                                      |
+| `Default`            | None                                                                                   | At most one per switch; nonempty body                                                                                                                        |
+| `Return`             | `value`                                                                                | Leaf                                                                                                                                                         |
+| `Emit`               | `event`, `value`                                                                       | Leaf                                                                                                                                                         |
+| `Provider`           | One of: `state`; `context` + `value`; or `capability` + `with` (`cap` or `cap.method`) | `args` (only with `capability` + `with`); wraps `0..N` child steps and restores outer binding at `</Provider>`, or self-closes for remaining enclosing block |
+| Module-level `Store` | `from`                                                                                 | Optional `as` namespace                                                                                                                                      |
 
 Attributes are validated as part of the current structural model. Expression strings such as `$in` and `$ctx.result` require host interpretation; the RX package does not currently parse or type-check them against ZX.
 
@@ -55,4 +59,4 @@ zxc input.zx --out output.zig
 zxc format input.zx --check
 ```
 
-Use the path to the locally built `zxc` binary if it is not on `PATH`. The CLI resolves `@/` imports from its current working directory. Ordinary relative imports resolve against their importing file.
+Use the path to the locally built `zxc` binary if it is not on `PATH`. `@/` resolves from the owning package root (or the CLI working directory when no project manifest exists). Ordinary relative imports (`./`, `../`, `../../`) and `..N/` resolve against their importing file; `^<dir>/` matches ancestor directories inside the package root; `@<prefix>/` resolves via file-local `Prefix` / `import prefix` or `pkg.yaml` `prefixes`; and scoped packages use `~scope/pkg`.

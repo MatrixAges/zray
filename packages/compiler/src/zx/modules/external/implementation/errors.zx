@@ -2,14 +2,10 @@ import { check as checkName, NameKind } from "lint/naming"
 
 import { slot, slots } from "../../native/validation"
 
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "@zx_analysis/semantic/resolving"
 
-export type Input = {
-    errors?: string[],
-    fallible: bool,
-    span: Span
-}
+export type Input = { errors?: string[], fallible: bool, span: Span }
 
 export type Output = Diagnostic
 
@@ -44,21 +40,18 @@ export default function (in: Input): Output {
         message: ""
     }, {
         while: current =>
-            current.message.is_empty && current.index < current.names.length,
+            (
+                - current.message.is_empty
+                - and current.index < current.names.length
+            ),
         next: current => {
             const name = current.names[current.index]
 
-            if (!checkName({
-                name,
-                kind: NameKind.TypeDecl
-            })) {
+            if (!checkName({ name, kind: NameKind.TypeDecl })) {
                 current.code = "naming"
                 current.message = "error names must use PascalCase"
             } else {
-                const selected = slot({
-                    slots: current.slots,
-                    name
-                })
+                const selected = slot({ slots: current.slots, name })
 
                 if (selected.found) {
                     current.code = "name"

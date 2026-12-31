@@ -24,44 +24,35 @@ export default function (in: Input): Output {
     const unboxed = source.unboxed[index]
     const name = state.source.names[index]
     const fresh = in.fresh
+    const product = target == Kind.Object || target == Kind.Tuple
+    const val_alias = product && state.source.val_aliases_abi[index]
+    const view_alias = product && state.source.view_aliases_abi[index]
 
     const constructed = match {
-        unboxed => state,
+        unboxed || val_alias => state,
         target == Kind.List => list(in),
-        _ => aggregate({
-            state,
-            start: in.start,
-            view: false
-        })
+        _ => aggregate({ state, start: in.start, view: false })
     }
 
     const child = match {
-        unboxed => scalarWrapper({
-            types: source.types,
-            id: integers.narrow(index)
-        }),
+        unboxed => scalarWrapper({ types: source.types, id: integers.narrow(index) }),
         _ => null
     }
 
-    const declaration_value = match {
-        child.is_not_null => source.abi_types[child],
-        _ => in.value - 1
-    }
-
     const declaration = match {
-        fresh => appendDeclaration({
+        fresh && !val_alias => appendDeclaration({
             table: constructed.declarations,
             value: {
                 name: name.bytes,
                 type_expr: null,
-                value: declaration_value,
+                value: match {
+                    child.is_not_null => source.abi_types[child],
+                    _ => in.value - 1
+                },
                 exported: source.exported
             }
         }),
-        _ => {
-            table: constructed.declarations,
-            valid: true
-        }
+        _ => { table: constructed.declarations, valid: true }
     }
 
     const [ident1, ident_off1] = constructed.identifier.append(name.bytes)
@@ -75,7 +66,7 @@ export default function (in: Input): Output {
         identifier: ident1
     }
 
-    if (target != Kind.Object && target != Kind.Tuple) {
+    if (!product) {
         return named
     }
 
@@ -84,7 +75,7 @@ export default function (in: Input): Output {
     const view_name = viewName(name)
 
     const viewed = match {
-        changed => aggregate({
+        changed && !view_alias => aggregate({
             state: named,
             start: in.value + 1,
             view: true
@@ -94,8 +85,10 @@ export default function (in: Input): Output {
 
     const fresh_view = in.fresh_view
 
+    const alias = view_alias || (!changed && val_alias)
+
     const view_declaration = match {
-        fresh_view => appendDeclaration({
+        fresh_view && !alias => appendDeclaration({
             table: viewed.declarations,
             value: {
                 name: view_name.bytes,
@@ -104,10 +97,7 @@ export default function (in: Input): Output {
                 exported: source.exported
             }
         }),
-        _ => {
-            table: viewed.declarations,
-            valid: true
-        }
+        _ => { table: viewed.declarations, valid: true }
     }
 
     const published = {

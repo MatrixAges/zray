@@ -7,10 +7,7 @@ import typeKey from "./types_bundle/type_key"
 import type { Stores } from "core/store_table/model"
 import type { TypePrefix } from "./model"
 
-export type Input = {
-    prefix: TypePrefix,
-    stores: Stores
-}
+export type Input = { prefix: TypePrefix, stores: Stores }
 
 export type Output = u8[]
 
@@ -20,12 +17,7 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { type_parts } = loop(
-        {
-            index: start_index,
-            type_parts: [
-                bytes.encodeU64Le(stores.types.length)
-            ]
-        },
+        { index: start_index, type_parts: [bytes.encodeU64Le(stores.types.length)] },
         {
             while: state => state.index < stores.types.length,
             next: state => {

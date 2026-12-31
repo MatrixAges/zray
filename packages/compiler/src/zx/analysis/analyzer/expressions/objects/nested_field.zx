@@ -2,7 +2,7 @@ import project from "core/expression_table/append/projection"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 
 export type Input = {
     table: Expressions,
@@ -12,10 +12,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    table: Expressions,
-    id: u32
-}
+export type Output = { table: Expressions, id: u32 }
 
 export default function (in: Input): Output {
     const expr_idx: u64 = in.expr
@@ -36,8 +33,10 @@ export default function (in: Input): Output {
                 pos: 0
             }, {
                 while: cur =>
-                    cur.pos < cur.count &&
-                    cur.indices[cur.first + cur.pos] != cur.target,
+                    (
+                        - cur.pos < cur.count
+                        - and cur.indices[cur.first + cur.pos] != cur.target
+                    ),
                 next: cur => { cur.pos += 1 }
             })
 

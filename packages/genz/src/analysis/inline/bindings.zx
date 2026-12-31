@@ -8,28 +8,22 @@ export type Input = {
     id: u64,
     nested: bool,
     symbol?: u32,
+    borrow?: bool,
     value: u32
 }
 
-export type Output = {
-    symbols: u32?[],
-    values: u32[],
-    borrows: bool[]
-}
+export type Output = { symbols: u32?[], values: u32[], borrows: bool[] }
 
 export default function (in: Input): Output {
     const value_kind = in.table.kinds[in.value]
-    const borrow = in.symbol.is_not_null && value_kind == ExpressionKind.Reference
+    const inferred = in.symbol.is_not_null && value_kind == ExpressionKind.Reference
+    const borrow = in.borrow ?? inferred
     const symbols: u32?[] = [in.symbol]
     const values: u32[] = [in.value]
     const borrows: bool[] = [borrow]
 
     if (!in.nested) {
-        return {
-            symbols,
-            values,
-            borrows
-        }
+        return { symbols, values, borrows }
     }
 
     const lhs: u64 = in.table.lhs[in.id]
@@ -56,20 +50,14 @@ export default function (in: Input): Output {
                 current.values.push(
                     current.table.extra[current.position + count]
                 ).value
+
+            const borrow_index = current.position + 2 * count
+
             current.borrows =
-                current.borrows.push(
-                    (
-                        current.table.extra[current.position +
-                            2 * count].is_not_zero
-                    )
-                ).value
+                current.borrows.push(current.table.extra[borrow_index].is_not_zero).value
             current.position += 1
         }
     })
 
-    return {
-        symbols: result.symbols,
-        values: result.values,
-        borrows: result.borrows
-    }
+    return { symbols: result.symbols, values: result.values, borrows: result.borrows }
 }

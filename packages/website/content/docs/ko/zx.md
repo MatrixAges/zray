@@ -10,17 +10,13 @@ TypeScript 유사 구문은 완전한 호환성을 뜻하지 않습니다. ZX는
 
 ZX는 TypeScript와 비슷한 언어이며 JavaScript는 아닙니다. 입력과 출력 타입을 선언하고 기본 함수를 내보내세요. 다음 최소 계산은 입력 금액을 그대로 반환합니다.
 
-```typescript
-export type Input = {
-  amount: u64
-}
+```zx
+export type Input = { amount: u64 }
 
-export type Output = {
-  amount: u64
-}
+export type Output = { amount: u64 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount }
+    return { amount: in.amount }
 }
 ```
 
@@ -74,4 +70,4 @@ const label = match status {
 }
 ```
 
-조건은 소스 순서대로 확인하며 선택된 결과만 평가합니다. 값 모드의 대상은 한 번만 평가하고 void가 아닌 스칼라 또는 열거형이어야 합니다. 마지막에 유일한 `_` 분기가 필요하며 후행 쉼표를 허용합니다. 결과 타입은 일치해야 합니다. 논리곱에는 `&&`를 사용합니다. 범위, 구조 분해, 연쇄 비교는 지원하지 않습니다.
+조건은 소스 순서대로 확인하며 선택된 결과만 평가합니다. 값 모드의 대상은 한 번만 평가하고 void가 아닌 스칼라 또는 열거형이어야 합니다. 마지막에 유일한 `_` 분기가 필요하며 후행 쉼표를 허용합니다. 결과 타입은 일치해야 합니다. `&&`와 `||`를 괄호 없이 섞어 쓰지 마세요(`a || (b && c)`). `match { ... }` 분기의 다항 조건이 줄바꿈되거나 60컬럼을 넘으면 분기 안에서 인라인 `condition` 리스트 `( - a - and/or b ) => result`를 직접 사용하세요. 줄바꿈되거나 60컬럼을 넘는 단일 항 분기, 그리고 60컬럼을 넘는 리스트 항목은 바깥 `const` 바인딩으로 평탄화하세요. 연쇄 비교와 객체/튜플 패턴 구조 분해는 지원하지 않습니다.

@@ -1,0 +1,13 @@
+import type { Output } from "./stubs"
+
+export type Input = [Output, u8[][]?]
+
+export default function (in: Input): Output {
+    const [state, chunks] = in
+
+    if (chunks.is_null) {
+        return { ...state, valid: false }
+    }
+
+    return { ...state, row: state.row + 1, chunks: state.chunks.concat(chunks).value }
+}

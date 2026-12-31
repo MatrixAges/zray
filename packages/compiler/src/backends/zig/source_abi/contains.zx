@@ -2,10 +2,7 @@ import bytes from "std:bytes"
 
 import type { Bindings } from "./model"
 
-export type Input = {
-    modules: Bindings,
-    identity: string
-}
+export type Input = { modules: Bindings, identity: string }
 
 export type Output = bool
 
@@ -17,10 +14,15 @@ export default function (in: Input): Output {
         found: false
     }, {
         while: current =>
-            !current.found && current.index < current.modules.specifiers.length,
+            (
+                - !current.found
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
-            const key = current.modules.identities[current.index] ??
-                current.modules.specifiers[current.index]
+            const key = (
+                - current.modules.identities[current.index]
+                - coalesce current.modules.specifiers[current.index]
+            )
 
             current.found = bytes.equals(key.bytes, current.identity)
             current.index += 1

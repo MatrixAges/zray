@@ -1,0 +1,14 @@
+import addMember from "../../members/add"
+
+import type { LowerState as Output } from "../model"
+import type { SymbolKeyInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.state,
+        symbols.state_symbols: addMember({
+            index: in.state.symbols.state_symbols,
+            key: in.key
+        })
+    }
+}

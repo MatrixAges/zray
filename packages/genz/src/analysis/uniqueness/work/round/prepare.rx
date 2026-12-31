@@ -8,10 +8,7 @@
         module="prepare_summaries"
         in={{
             ...$in.pick("phase", "exhausted"),
-            facts: {
-                ...$in.facts,
-                active: $in.queue.active
-            }
+            facts: { ...$in.facts, active: $in.queue.active }
         }}
     />
 
@@ -19,10 +16,7 @@
 
     <Call
         fn="budget"
-        in={{
-            cursor: $ctx.fill.cursor,
-            capacity: $in.queue.capacity
-        }}
+        in={{ cursor: $ctx.fill.cursor, capacity: $in.queue.capacity }}
     />
 
     <If on={$in.phase == Program.Phase.Plan}>

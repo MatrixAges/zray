@@ -1,4 +1,4 @@
-import { Keyword, Symbol } from "@/zx/frontend/lexer"
+import { Keyword, Symbol } from "@frontend/lexer"
 
 import { consume, fail, frame, Phase, FrameKind } from "../state"
 
@@ -12,11 +12,11 @@ export default function (in: Input): Output {
     const start = in.control.token.span.start
     const depth = in.control.depth
 
+    const streams = in.prepared.lexical.interpolations
+
     const tokens = match {
         in.control.stream.is_zero => in.prepared.lexical.lexed.tokens,
-        _ =>
-            in.prepared.lexical.interpolations[in.control.stream -
-                1].lexed.tokens
+        _ => streams[in.control.stream - 1].lexed.tokens
     }
 
     const next_index = in.control.index + 1
@@ -71,11 +71,7 @@ export default function (in: Input): Output {
 
     if (in.control.token.word == Keyword.Throw) {
         const continuation = {
-            ...frame({
-                kind: FrameKind.Throw,
-                start,
-                depth
-            }),
+            ...frame({ kind: FrameKind.Throw, start, depth }),
             minimum: in.control.minimum,
             allow_lambda: in.control.allow_lambda
         }
@@ -94,8 +90,10 @@ export default function (in: Input): Output {
 
     const is_not = has_next && tokens[next_index].symbol == Symbol.Not
 
-    const attached =
-        has_next && tokens[next_index].span.start == in.control.token.span.end
+    const attached = (
+        - has_next
+        - and tokens[next_index].span.start == in.control.token.span.end
+    )
 
     const propagate = (
         - is_try
@@ -111,11 +109,7 @@ export default function (in: Input): Output {
         _ => FrameKind.Cancel
     }
 
-    const continuation = frame({
-        kind: kind,
-        start,
-        depth
-    })
+    const continuation = frame({ kind: kind, start, depth })
 
     const frames = in.frames.push(continuation).value
 

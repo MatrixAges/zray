@@ -47,17 +47,11 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (!plain({
-        flags: in.flags,
-        id: in.id
-    })) {
+    if (!plain({ flags: in.flags, id: in.id })) {
         return null
     }
 
-    const cached = lookup({
-        ...in.cache.omit("values"),
-        key: in.id
-    })
+    const cached = lookup({ ...in.cache.omit("values"), key: in.id })
 
     if (cached.is_not_null) {
         return null

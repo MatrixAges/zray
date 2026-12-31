@@ -1,0 +1,10 @@
+# Wave 637 Summary (`MVS-6c` / `AR-22` `arena_runtime` & `mem_runtime` `mut` AST Emit Rollout)
+
+**Result**: Added 6 shared `mut` AST primitives (`ast/emit/{comptime,block_scope,for_loop,path,invoke}.zx` + specs, `runtime_ast/mut/struct_type.zx`) and migrated `arena_runtime/declarations/` (`7,835 -> 5,852L`, deleted `build.rx`, `arena.rx` -> `<Call fn="build">`) and `mem_runtime/` (`11,776 -> 9,363L`, separated `MemState` + `stmt/` helpers, deleted 6 `.rx` pipelines, `mem.rx` -> `<Call fn="build">`) (`RAW -4,069L`, `PROD_ZIG: +0 -0`), achieving bit-exact 3-stage self-compile and cutting `zxc-bootstrap` by `-432,864 B` (`-2.49%`) and `smoke_stage1` wall time to `10.44–10.47s`.
+
+- **Metrics (3-Stage Fixed Point, Binary & Codegen Delta, Smoke, & Tests)**:
+    - Bootstrap: `w637-stage1 == w637-stage2 == w637-stage3` bit-exact (`16,986,192 B` / `16.20 MiB`, `-432,864 B` vs `w636-stage3`, SHA-256 `4f3a976f7399ec5e0e38c0e071c442bbce15d091882f10c61f6f8efa7e49d223`).
+    - Monolithic `functions.zig` (`-Dgenerated-partitions=0`): `main/functions.zig` `20,411,407 B` (`-78,671 B`), `execution/functions.zig` `19,554,672 B` (`-83,806 B`); root `./zig-out/bin/zxc` `33,503,712 B` (default `ReleaseSafe`).
+    - 3x idle `smoke_stage1.py`: `10.45s / 268MB`, `10.44s / 266MB`, `10.47s / 268MB` (`ast_check=PASS`, `-0.27s` vs `w636-stage3`'s `10.71–10.73s`).
+    - Tests: `w637-stage1` 7 core suites + `w637-stage3` all 12 suites (`test-m2a`, `test-m2b`, `test-fs2b`, `test-simd-semantics`, `test-mut`, `test-bt17` normal & `ZXC_RT_SCRUB=1 ZXC_RT_GUARD=1`, `test-map-set`, `test-ownership-contracts`, `test-zc-zero-copy`, `test-state`, `test-cz1`, `test-arena`) all passed cleanly.
+- **Verification & Config**: `zxc format --check`, `zxc lint`, `test_repo_rules.py` (`23/23`), `check_repo_rules.py` (`REPO_RULES=PASS`), and `audit_wave.py --base HEAD --wave-gate --check-serve --unreferenced-bin` (`AUDIT=PASS`, `unref == 0`, `PROD_ZIG: +0 -0`) all passed; promoted `w637-stage3`, removed stale stage bins, enabled `CODEX_DELEGATION=on` (`CODEX_SPEED_TIER=fast`, `high`).

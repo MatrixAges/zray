@@ -1,4 +1,4 @@
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import findUpdaterRefs from "../find_updater_refs"
 import commitWrite from "./commit_write"
@@ -9,8 +9,8 @@ import stmtEmit from "./stmt_emit"
 import updaterLambda from "./updater_lambda"
 import writeLocalSetter from "./write_local_setter"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { Span } from "@frontend/lexer"
+import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Analyzed, WriteCall } from "../model"
 import type { AstBuf, DraftWrap, ExprRef } from "./model"
 
@@ -68,10 +68,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const has_prior =
-        in.draft_target.base_name.is_not_empty ||
-        (in.cur_expr.base_name.is_not_empty &&
-            in.cur_expr.base_name != `__snap_${in.wc.used_idx}`)
+    const cur_base = in.cur_expr.base_name
+    const non_snap = cur_base.is_not_empty && cur_base != `__snap_${in.wc.used_idx}`
+    const has_prior = in.draft_target.base_name.is_not_empty || non_snap
 
     const refs = match {
         in.override_arg.is_not_null => no_refs,
@@ -92,18 +91,16 @@ export default function (in: Input): Output {
             body: arg_idx,
             span: in.orig_expressions.nodes[arg_idx].span
         }),
-        _ => {
-            buf: in.buf,
-            id: arg_idx
-        }
+        _ => { buf: in.buf, id: arg_idx }
     }
 
     const prep_arg_buf = prep_arg.buf
     const prep_arg_id = prep_arg.id
 
-    const orig_is_lambda =
-        in.override_arg.is_null &&
-        in.orig_expressions.nodes[arg_idx].kind == ExprKind.Lambda
+    const orig_is_lambda = (
+        - in.override_arg.is_null
+        - and in.orig_expressions.nodes[arg_idx].kind == ExprKind.Lambda
+    )
 
     const is_lambda = match {
         in.override_arg.is_not_null => in.override_is_lambda,
@@ -133,10 +130,7 @@ export default function (in: Input): Output {
                 body_id: prep_arg_id,
                 span: in.span
             }),
-            _ => {
-                buf: tgt.buf,
-                id: prep_arg_id
-            }
+            _ => { buf: tgt.buf, id: prep_arg_id }
         }
 
         const up = stmtEmit({
@@ -167,10 +161,7 @@ export default function (in: Input): Output {
                 body_id: prep_arg_id,
                 span: in.span
             }),
-            _ => {
-                buf: prep_arg_buf,
-                id: prep_arg_id
-            }
+            _ => { buf: prep_arg_buf, id: prep_arg_id }
         }
 
         return commitWrite({
@@ -208,10 +199,7 @@ export default function (in: Input): Output {
             body_id: prep_arg_id,
             span: in.span
         }),
-        _ => {
-            buf: inner_lhs.buf,
-            id: prep_arg_id
-        }
+        _ => { buf: inner_lhs.buf, id: prep_arg_id }
     }
 
     const up = stmtEmit({

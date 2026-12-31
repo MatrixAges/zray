@@ -20,27 +20,15 @@ export default function (in: Input): Output {
         "    output reg input_ready,\n",
         "    output reg output_valid,\n",
         "    input wire output_ready,\n",
-        ports({
-            ports: inputs,
-            prefix: wire_input
-        }),
-        ports({
-            ports: outputs,
-            prefix: reg_output
-        }),
+        ports({ ports: inputs, prefix: wire_input }),
+        ports({ ports: outputs, prefix: reg_output }),
         "    output reg fault\n);\n\nwire core_fault;\nreg skid_valid;\nreg skid_fault;\n"
     ])
 
-    const wires = loop({
-        row: 0,
-        parts: [head]
-    }, {
+    const wires = loop({ row: 0, parts: [head] }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const w: u64 = readU16({
-                ...outputs.widths,
-                row: s.row
-            })
+            const w: u64 = readU16({ ...outputs.widths, row: s.row })
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)
             const line =
                 `wire [${w - 1}:0] core_${name};\nreg [${w - 1}:0] skid_${name};\n`
@@ -51,10 +39,7 @@ export default function (in: Input): Output {
         return: s => s.parts
     })
 
-    const with_inst = loop({
-        row: 0,
-        parts: wires.push(`\n${core_name} core(\n`).value
-    }, {
+    const with_inst = loop({ row: 0, parts: wires.push(`\n${core_name} core(\n`).value }, {
         while: s => s.row < inputs.count,
         next: s => {
             const name = (memory.readTextColumn(inputs.names, s.row, false).or_empty)
@@ -65,10 +50,7 @@ export default function (in: Input): Output {
         return: s => s.parts
     })
 
-    const with_outs = loop({
-        row: 0,
-        parts: with_inst
-    }, {
+    const with_outs = loop({ row: 0, parts: with_inst }, {
         while: s => s.row < outputs.count,
         next: s => {
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)
@@ -92,16 +74,10 @@ export default function (in: Input): Output {
         "        skid_fault <= 1'b0;\n"
     ])
 
-    const with_reset = loop({
-        row: 0,
-        parts: with_outs.push(reset_head).value
-    }, {
+    const with_reset = loop({ row: 0, parts: with_outs.push(reset_head).value }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const w: u64 = readU16({
-                ...outputs.widths,
-                row: s.row
-            })
+            const w: u64 = readU16({ ...outputs.widths, row: s.row })
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)
             const line = `        ${name} <= ${w}'d0;\n        skid_${name} <= ${w}'d0;\n`
 
@@ -121,10 +97,7 @@ export default function (in: Input): Output {
         "                input_ready <= 1'b1;\n"
     ])
 
-    const with_drain = loop({
-        row: 0,
-        parts: with_reset.push(drain_head).value
-    }, {
+    const with_drain = loop({ row: 0, parts: with_reset.push(drain_head).value }, {
         while: s => s.row < outputs.count,
         next: s => {
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)
@@ -143,10 +116,7 @@ export default function (in: Input): Output {
         "                if (accept_in && !core_fault) begin\n"
     ])
 
-    const with_pass = loop({
-        row: 0,
-        parts: with_drain.push(pass_head).value
-    }, {
+    const with_pass = loop({ row: 0, parts: with_drain.push(pass_head).value }, {
         while: s => s.row < outputs.count,
         next: s => {
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)
@@ -168,10 +138,7 @@ export default function (in: Input): Output {
         "            if (!core_fault) begin\n"
     ])
 
-    const with_cap = loop({
-        row: 0,
-        parts: with_pass.push(cap_head).value
-    }, {
+    const with_cap = loop({ row: 0, parts: with_pass.push(cap_head).value }, {
         while: s => s.row < outputs.count,
         next: s => {
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)

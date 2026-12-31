@@ -1,0 +1,233 @@
+import { child, ExpressionKind } from "core/expression_table"
+import { scalar_string, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Expressions } from "core/expression_table"
+import type { Table } from "core/type_table/model"
+import type { Request } from "./model"
+
+export type Input = {
+    source: Request,
+    pos: u64,
+    sym_id: u32,
+    order: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, pos, sym_id, order } = in
+
+    const expressions = source.expressions
+    const types = source.types
+    const n = expressions.kinds.length
+
+    const fix = computeSymView({
+        expressions,
+        types,
+        order,
+        sym_id
+    })
+
+    if (!fix.converged) {
+        return false
+    }
+
+    const sym_view = fix.sym_view
+
+    if (source.result < n && sym_view[source.result]) {
+        return false
+    }
+
+    const values = source.selection.values
+    const used = source.selection.used
+
+    const sel_ok = loop({ k: pos + 1, ok: true }, {
+        while: s => s.ok && s.k < values.length,
+        next: s => {
+            const is_used = s.k >= used.length || used[s.k]
+            const v = values[s.k]
+            const is_view = v < n && sym_view[v]
+
+            if (is_used && is_view) {
+                s.ok = false
+            }
+
+            s.k += 1
+        },
+        return: s => s.ok
+    })
+
+    if (!sel_ok) {
+        return false
+    }
+
+    return loop({ idx: 0, ok: true }, {
+        while: s => s.ok && s.idx < order.length,
+        next: s => {
+            s.ok = consumerSafe({
+                expressions,
+                types,
+                sym_view,
+                row: order[s.idx]
+            })
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function computeSymView(req: {
+    expressions: Expressions,
+    types: Table,
+    order: u32[],
+    sym_id: u32
+}): { converged: bool, sym_view: bool[] } {
+    const { expressions, types, order, sym_id } = req
+
+    const n = expressions.kinds.length
+
+    return loop({ pass: 0, sym_view: Array.filled(n, false), converged: false }, {
+        while: st => !st.converged && st.pass < 6,
+        next: st => {
+            const step = loop({ idx: 0, sym_view: st.sym_view, changed: false }, {
+                while: it => it.idx < order.length,
+                next: it => {
+                    const row: u64 = order[it.idx]
+
+                    if (!it.sym_view[row]) {
+                        const rk = expressions.kinds[row]
+
+                        const non_scalar = match {
+                            row < expressions.types.length =>
+                                !isScalarRow(types, expressions.types[row]),
+                            _ => true
+                        }
+
+                        const is_target_ref = (
+                            - rk == ExpressionKind.Reference
+                            - and expressions.lhs[row] == sym_id
+                            - and non_scalar
+                        )
+
+                        const is_proj = (
+                            - rk == ExpressionKind.Field
+                            - or rk == ExpressionKind.TupleField
+                        )
+
+                        const base: u64 = expressions.lhs[row]
+
+                        const is_view_proj = (
+                            - is_proj
+                            - and non_scalar
+                            - and base < n
+                            - and it.sym_view[base]
+                        )
+
+                        if (is_target_ref || is_view_proj) {
+                            it.sym_view[row] = true
+                            it.changed = true
+                        }
+                    }
+
+                    it.idx += 1
+                },
+                return: it => it
+            })
+
+            st.sym_view = step.sym_view
+            st.converged = !step.changed
+            st.pass += 1
+        },
+        return: st => ({ converged: st.converged, sym_view: st.sym_view })
+    })
+}
+
+function consumerSafe(req: {
+    expressions: Expressions,
+    types: Table,
+    sym_view: bool[],
+    row: u64
+}): bool {
+    const { expressions, types, sym_view, row } = req
+
+    const n = expressions.kinds.length
+    const pk = expressions.kinds[row]
+    const base: u64 = expressions.lhs[row]
+
+    if (pk == ExpressionKind.Field || pk == ExpressionKind.TupleField) {
+        return true
+    }
+
+    const p_scalar = match {
+        row < expressions.types.length => isScalarRow(types, expressions.types[row]),
+        _ => false
+    }
+
+    const base_view = base < n && sym_view[base]
+
+    if (pk == ExpressionKind.Index) {
+        const idx: u64 = expressions.rhs[row]
+        const bad_idx = idx < n && sym_view[idx]
+        const bad_base = base_view && !p_scalar
+
+        return !bad_idx && !bad_base
+    }
+
+    if (pk == ExpressionKind.Length || pk == ExpressionKind.Unary) {
+        return !base_view || p_scalar
+    }
+
+    return loop({ ci: 0, ok: true, done: false }, {
+        while: c => c.ok && !c.done,
+        next: c => {
+            const item = child({ table: expressions, id: row, index: c.ci })
+
+            if (item.is_null) {
+                c.done = true
+            } else if (item < n && sym_view[item]) {
+                c.ok = false
+            } else {
+                c.ci += 1
+            }
+        },
+        return: c => c.ok
+    })
+}
+
+function isScalarRow(types: Table, id: u32): bool {
+    const type_count = types.kinds.length
+
+    const base = loop({ cur: id, steps: 0 }, {
+        while: s => (
+            - s.cur < type_count
+            - and s.steps < type_count
+            - and kind(types.kinds[s.cur]) == Kind.Optional
+        ),
+        next: s => {
+            s.cur = types.first[s.cur]
+            s.steps += 1
+        },
+        return: s => s.cur
+    })
+
+    if (base >= type_count) {
+        return false
+    }
+
+    const k = kind(types.kinds[base])
+
+    if (k == Kind.Scalar) {
+        const s = types.first[base]
+
+        return s != scalar_void && s != scalar_string
+    }
+
+    return match k {
+        Kind.Vector => true,
+        Kind.ErrorSet => true,
+        Kind.Enumeration => true,
+        _ => false
+    }
+}

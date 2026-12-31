@@ -1,0 +1,245 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import irBranches from "./ir_branches"
+import { BranchQuery } from "./ir_branches"
+import irControlBind from "./ir_control_bind"
+import { ControlBindQuery } from "./ir_control_bind"
+import irIndex from "./ir_index"
+import { Query as IndexQuery } from "./ir_index"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export enum LookupQuery {
+    FindUniqueConstant({ control: Control, sym: u32 }),
+    InsideIterBody({ table: Expressions, target: u32 }),
+    ScopeBindingRhs({
+        table: Expressions,
+        control?: Control,
+        sym: u32,
+        ref_node?: u32,
+        cross_iteration?: bool,
+        include_mut_bind?: bool
+    }),
+    ScopeBindingByRhs({
+        table: Expressions,
+        control?: Control,
+        live?: bool[],
+        rhs: u32
+    }),
+    BranchExclusion({
+        table: Expressions,
+        links: TreeLinks,
+        sym: u32,
+        node: u32
+    })
+}
+
+export type Input = LookupQuery
+
+export type Output = { ok: bool, expr?: u32 }
+
+export default function (in: Input): Output {
+    return match in {
+        LookupQuery.FindUniqueConstant(q) =>
+            irControlBind(
+                ControlBindQuery.UniqueConstant({ control: q.control, sym: q.sym })
+            ),
+        LookupQuery.InsideIterBody(q) => {
+            ok: insideIterBody(q.table, q.target),
+            expr: null
+        },
+        LookupQuery.ScopeBindingRhs(q) => scopeBindingRhs(q),
+        LookupQuery.ScopeBindingByRhs(q) =>
+            irControlBind(
+                ControlBindQuery.BindingByRhs({
+                    table: q.table,
+                    control: q.control,
+                    live: q.live,
+                    rhs: q.rhs
+                })
+            ),
+        LookupQuery.BranchExclusion(q) => {
+            ok: branchExclusion(
+                q.table,
+                q.links,
+                q.sym,
+                q.node
+            ),
+            expr: null
+        }
+    }
+}
+
+function insideIterBody(table: Expressions, target: u32): bool {
+    if (target >= table.kinds.length) {
+        return false
+    }
+
+    return loop({ row: 0, hit: false }, {
+        while: s => !s.hit && s.row < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.row] == ExpressionKind.Iteration) {
+                const base: u64 = table.lhs[s.row]
+                const cond = table.extra[base + 4]
+                const body = table.extra[base + 5]
+
+                if (reaches(table, [cond, target], false)) {
+                    s.hit = true
+                } else {
+                    s.hit = reaches(table, [body, target], false)
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function scopeBindingRhs(q: {
+    table: Expressions,
+    control?: Control,
+    sym: u32,
+    ref_node?: u32,
+    cross_iteration?: bool,
+    include_mut_bind?: bool
+}): Output {
+    const table = q.table
+    const control = q.control
+    const sym = q.sym
+    const ref_node = q.ref_node
+    const empty: u32? = null
+    const skip_iter = !(q.cross_iteration.or_false)
+
+    const scoped = loop({ row: 0, found: empty, any_match: false }, {
+        while: s => s.found.is_null && s.row < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.row] == ExpressionKind.Scope) {
+                const first: u64 = table.lhs[s.row]
+                const count: u64 = table.rhs[s.row]
+
+                const match_idx = loop({ k: 0, idx: count }, {
+                    while: b => b.idx == count && b.k < count,
+                    next: b => {
+                        if (table.extra[first + 1 + b.k] == sym) {
+                            b.idx = b.k
+                        }
+
+                        b.k += 1
+                    },
+                    return: b => b.idx
+                })
+
+                if (match_idx < count) {
+                    s.any_match = true
+                    const val = table.extra[first + 1 + count + match_idx]
+
+                    if (ref_node.is_null) {
+                        s.found = val
+                    } else if (reaches(table, [
+                        table.extra[first],
+                        ref_node
+                    ], skip_iter)) {
+                        s.found = val
+                    } else {
+                        const later = loop({ j: match_idx + 1, hit: false }, {
+                            while: l => !l.hit && l.j < count,
+                            next: l => {
+                                const r = table.extra[first + 1 + count + l.j]
+
+                                l.hit = reaches(table, [r, ref_node], skip_iter)
+                                l.j += 1
+                            },
+                            return: l => l.hit
+                        })
+
+                        if (later) {
+                            s.found = val
+                        }
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => ({ found: s.found, any_match: s.any_match })
+    })
+
+    if (scoped.found.is_not_null) {
+        return { ok: true, expr: scoped.found }
+    }
+
+    if (scoped.any_match || control.is_null) {
+        return { ok: false, expr: null }
+    }
+
+    const constant = irControlBind(ControlBindQuery.UniqueConstant({ control, sym })).expr
+
+    const mut_val: u32? = match {
+        constant.is_null && q.include_mut_bind.or_false =>
+            irControlBind(ControlBindQuery.UniqueMutBind({ control, sym })).expr,
+        _ => null
+    }
+
+    const cand = constant.is_not_null ? constant : mut_val
+
+    if (cand.is_null) {
+        return { ok: false, expr: null }
+    }
+
+    const blocked_iter = (
+        - ref_node.is_not_null
+        - and skip_iter
+        - and insideIterBody(table, ref_node)
+    )
+
+    if (blocked_iter) {
+        return { ok: false, expr: null }
+    }
+
+    return { ok: true, expr: cand }
+}
+
+function reaches(table: Expressions, edge: [u32, u32], skip_iter: bool): bool {
+    return irIndex(IndexQuery.Reaches({
+        table,
+        root: edge.value,
+        target: edge.part,
+        skip_iteration_body: skip_iter
+    })).ok
+}
+
+function branchExclusion(
+    table: Expressions,
+    links: TreeLinks,
+    sym: u32,
+    node: u32
+): bool {
+    return loop({ row: 0, ok: true }, {
+        while: s => s.ok && s.row < table.kinds.length,
+        next: s => {
+            const is_other = (
+                - s.row != node
+                - and table.kinds[s.row] == ExpressionKind.Reference
+                - and table.lhs[s.row] == sym
+            )
+
+            if (is_other) {
+                s.ok = irBranches(
+                    BranchQuery.MutuallyExclusive({
+                        table,
+                        links,
+                        a: node,
+                        b: integers.narrow(s.row)
+                    })
+                ).ok
+            }
+
+            s.row += 1
+        },
+        return: s => s.ok
+    })
+}

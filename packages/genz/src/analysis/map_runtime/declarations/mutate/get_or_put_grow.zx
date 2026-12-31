@@ -1,0 +1,155 @@
+import {
+    assignment,
+    binary,
+    binding,
+    call,
+    dereference,
+    errdefer,
+    expressionStatement,
+    field,
+    optionalUnwrap,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId, idents, methodCall } from "@runtime_ast/mut"
+
+import { allocBuckets } from "../ast"
+import insert from "./get_or_put_insert"
+import mapObject from "./map_object"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Exprs } from "./get_or_put_exprs"
+
+export default function getOrPutGrow(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    e: Exprs
+): void {
+    const { env } = e
+
+    const ids = idents(s.context, [
+        "new_cap",
+        "new_bcount",
+        "new_cols",
+        "new_ctrl",
+        "new_slots"
+    ])
+
+    const cap = ids[0]
+    const bcount = ids[1]
+    const cols = ids[2]
+    const ctrl = ids[3]
+    const slots = ids[4]
+
+    const new_len_expr = binary(
+        s.context,
+        O.Add,
+        env.self_len,
+        symbols.one
+    )
+
+    const buckets = callId(s.context, "capacityFor", [new_len_expr])
+    const max_load = callId(s.context, "maxLoad", [bcount])
+
+    binding(s.context, { name: "new_bcount", value: buckets })
+    binding(s.context, { name: "new_cap", type_expr: symbols.u32_prim, value: max_load })
+
+    const alloc = callId(s.context, "allocCols", [symbols.allocator, cap])
+    const checked = tryValue(s.context, alloc)
+
+    binding(s.context, { name: "new_cols", value: checked })
+
+    const new_keys = field(s.context, cols, "keys")
+    const new_vals = field(s.context, cols, "vals")
+    const raw_slice = callId(s.context, "colRawSlice", [new_keys, cap])
+
+    const free = call(
+        s.context,
+        env.free_fn,
+        [raw_slice],
+        false
+    )
+
+    errdefer(s.context, free)
+
+    allocBuckets(s, symbols, {
+        alloc_target: symbols.allocator,
+        bcount,
+        raw_name: "new_raw",
+        slots_name: "new_slots",
+        ctrl_name: "new_ctrl"
+    })
+
+    const self_keys = field(s.context, symbols.self_id, "keys")
+    const self_vals = field(s.context, symbols.self_id, "vals")
+
+    const copy_cols = callId(s.context, "copyColsFrom", [
+        new_keys,
+        new_vals,
+        cap,
+        self_keys,
+        self_vals,
+        env.self_cap,
+        env.self_len,
+        symbols.yes
+    ])
+
+    const mask = binary(
+        s.context,
+        O.Subtract,
+        bcount,
+        symbols.one
+    )
+
+    const target = dereference(s.context, symbols.self_id)
+
+    const rehash = callId(s.context, "rehashBuckets", [
+        new_keys,
+        cap,
+        env.self_len,
+        ctrl,
+        slots,
+        mask
+    ])
+
+    const free_old = callId(
+        s.context,
+        "freeOldBuffers",
+        [target, symbols.allocator, symbols.yes]
+    )
+
+    const growth = binary(
+        s.context,
+        O.Subtract,
+        cap,
+        env.self_len
+    )
+
+    const grown = mapObject(s, {
+        keys_ptr: new_keys,
+        vals_ptr: new_vals,
+        len: env.self_len,
+        cap,
+        ctrl_ptr: ctrl,
+        slots_ptr: slots,
+        bucket_mask: mask,
+        growth_left: growth
+    })
+
+    const find = methodCall(
+        s.context,
+        symbols.self_id,
+        "findBucket",
+        [env.sk_id, e.h, symbols.yes]
+    )
+
+    const bucket = optionalUnwrap(s.context, find)
+
+    expressionStatement(s.context, copy_cols)
+    expressionStatement(s.context, rehash)
+    expressionStatement(s.context, free_old)
+    assignment(s.context, target, grown)
+
+    insert(s.context, { exprs: e, bucket, growth: e.next_growth })
+}

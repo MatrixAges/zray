@@ -6,15 +6,8 @@ import requestTypes from "../request_types"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const unit = primitive({
-        state: in.context,
-        value: P.Void
-    })
-
-    const byte = primitive({
-        state: unit.state,
-        value: P.U8
-    })
+    const unit = primitive({ state: in.context, value: P.Void })
+    const byte = primitive({ state: unit.state, value: P.U8 })
 
     const parameters = requestTypes({
         state: byte.state,

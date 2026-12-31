@@ -1,0 +1,152 @@
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Input as Bases, State as Context, Variables } from "@/ast/context"
+import type { Columns as Fields } from "@/ast/fields"
+import type { Columns as StatementColumns } from "@/ast/statements"
+import type { Arms } from "@/printer/model"
+import type { Table as Declarations } from "@ast/declarations/table"
+import type { State as RuntimeState } from "@runtime_ast/mut"
+import type { GrowthInput } from "../string_append"
+
+export type {
+    ConstSpec,
+    ContainerSpec,
+    Extra as RuntimeExtra,
+    FieldSpec,
+    FnSpec,
+    State as RuntimeState
+} from "@runtime_ast/mut"
+
+export type Input = {
+    bases: Bases,
+    exported: bool,
+    declaration_base: u32,
+    types: TypeTable,
+    abi_types: u32[],
+    growth_scan?: GrowthInput,
+    pre_scan?: ScanResult
+}
+
+export type CodecExtra = {
+    error_set: u8[][][],
+    return_value: u32?[],
+    selection_subject: u32[],
+    selection_arms_start: u32[],
+    selection_arms_len: u32[],
+    catch_scope_value: u32[],
+    catch_scope_capture: u8[]?[],
+    catch_scope_body_start: u32[],
+    catch_scope_body_len: u32[]
+}
+
+export type JsonCodecExtra = {
+    optional_type: u32[],
+    mutable_slice: u32[],
+    many_pointer: u32[],
+    const_pointer: u32[],
+    tuple_type: u32[][],
+    struct_type_start: u32[],
+    struct_type_len: u32[],
+    container_type_fields_start: u32[],
+    container_type_fields_len: u32[],
+    container_type_declarations_start: u32[],
+    container_type_declarations_len: u32[],
+    error_union_payload: u32[],
+    error_union_errors: u8[][]?[],
+    error_union_inferred: bool[],
+    error_set: u8[][][],
+    return_value: u32?[],
+    selection_subject: u32[],
+    selection_arms_start: u32[],
+    selection_arms_len: u32[],
+    catch_scope_value: u32[],
+    catch_scope_capture: u8[]?[],
+    catch_scope_body_start: u32[],
+    catch_scope_body_len: u32[]
+}
+
+export type ArmSpec = { value?: u32, capture?: string, result: u32 }
+
+export type ScanResult = {
+    active: bool,
+    decode_roots: u32[],
+    try_decode_roots: u32[],
+    encode_roots: u32[],
+    encode_pretty_roots: u32[],
+    decode_types: u32[],
+    encode_types: u32[],
+    pretty_types: u32[],
+    decode_needed: bool[],
+    encode_needed: bool[],
+    pretty_needed: bool[]
+}
+
+export type Symbols = {
+    u8_prim: u32,
+    u16_prim: u32,
+    u32_prim: u32,
+    u64_prim: u32,
+    i8_prim: u32,
+    i32_prim: u32,
+    i64_prim: u32,
+    f32_prim: u32,
+    f64_prim: u32,
+    usize_prim: u32,
+    bool_prim: u32,
+    void_prim: u32,
+    anytype_prim: u32,
+    zero: u32,
+    one: u32,
+    two: u32,
+    four: u32,
+    eight: u32,
+    sixteen: u32,
+    yes: u32,
+    no: u32,
+    null_val: u32,
+    unit_val: u32,
+    undef_val: u32,
+    empty_obj: u32,
+    u8_const_slice: u32,
+    u8_slice: u32,
+    usize_ptr: u32,
+    alloc_type: u32,
+    alloc_id: u32,
+    decode_err_id: u32,
+    encode_err_id: u32,
+    key_span_id: u32,
+    enc_buf_id: u32,
+    enc_buf_ptr: u32,
+    vec16_u8: u32,
+    vec16_i8: u32,
+    vec_quote: u32,
+    vec_bs: u32,
+    vec_ctrl_i8: u32,
+    vec_ctrl_u8: u32,
+    bytes_id: u32,
+    at_id: u32,
+    p_id: u32,
+    depth_id: u32,
+    buf_id: u32,
+    val_id: u32,
+    step_id: u32
+}
+
+export type State = {
+    source: Input,
+    rt: RuntimeState,
+    extra: CodecExtra,
+    arms: Arms
+}
+
+export type Output = {
+    context: Context,
+    statements: StatementColumns,
+    variables: Variables,
+    fields: Fields,
+    declarations: Declarations,
+    extra: JsonCodecExtra,
+    arms: Arms,
+    valid: bool,
+    uses_allocator: bool,
+    declaration_start: u32
+}

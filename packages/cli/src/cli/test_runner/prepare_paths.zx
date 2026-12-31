@@ -1,0 +1,22 @@
+import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
+import fs from "std:fs"
+import path from "std:path"
+
+export type Input = { self_exe: string, root: string, cache_dir?: string }
+
+export type Output = { compiler_digest: string, cache_dir: string }
+
+export default function (in: Input): Output {
+    const exe_bytes = fs.readFile({ path: in.self_exe, max_bytes: 536870912 })
+    const compiler_digest = encoding.encodeHex(crypto.blake3(exe_bytes))
+    const cwd = fs.realpath(".")
+
+    const cache_opt = in.cache_dir.or_empty
+    const fallback = `${in.root}/.zxc/test-cache`
+    const raw_dir = cache_opt.is_not_empty ? cache_opt : fallback
+
+    const cache_dir = path.resolve({ cwd, paths: [raw_dir] })
+
+    return { compiler_digest, cache_dir }
+}

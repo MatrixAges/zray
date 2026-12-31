@@ -1,5 +1,5 @@
 import type { Scoped } from "@/analysis/simd/execute/model"
-import type { Input as ListSelection } from "@/analysis/state/list"
+import type { Input as ListSelection } from "@state_analysis/list"
 import type { Input as Request } from "../model"
 
 export type Input = [Request, u32, ListSelection]
@@ -10,8 +10,7 @@ export default function (in: Input): Output {
     const [source, result_type, list_selection] = in
 
     return {
-        frame: source.ast.lower,
-        writer: source.ast.writer,
+        emit: source.ast.emit,
         analysis: {
             types: source.ast.elements.types,
             expressions: source.expressions,

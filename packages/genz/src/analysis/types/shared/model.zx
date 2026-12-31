@@ -18,24 +18,23 @@ export type Input = {
     abi: AbiInput,
     selected: bool[],
     borrowed: bool[],
+    val_aliases_abi: bool[],
+    view_aliases_abi: bool[],
     keys: u8[],
     states: u32[],
     state_layouts: u32[],
     views: u32[],
     abi_layouts: u32[],
+    sparse_abi_ids?: u32[],
+    sparse_abi_values?: u32[],
+    sparse_abi_layouts?: u32[],
+    sparse_shared?: Entry[],
     request: Request
 }
 
-export type Lookup = {
-    found: bool,
-    value: u32,
-    layout: u32
-}
+export type Lookup = { found: bool, value: u32, layout: u32 }
 
-export type Frame = {
-    request: Request,
-    next: u64
-}
+export type Frame = { request: Request, next: u64 }
 
 export type Decision = {
     dependency?: Request,
@@ -62,8 +61,4 @@ export type Plan = {
     valid: bool
 }
 
-export type Output = {
-    expressions: Expressions,
-    entries: Entry[],
-    valid: bool
-}
+export type Output = { expressions: Expressions, entries: Entry[], valid: bool }

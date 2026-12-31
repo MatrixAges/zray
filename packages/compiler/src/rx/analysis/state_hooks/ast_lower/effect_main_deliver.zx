@@ -3,16 +3,9 @@ import { EmitAction } from "./effect_main_emit"
 
 import type { AstBuf, RewriteFrame } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    rest_in: RewriteFrame[],
-    child_blk: u64
-}
+export type Input = { buf: AstBuf, rest_in: RewriteFrame[], child_blk: u64 }
 
-export type Output = {
-    buf: AstBuf,
-    stack: RewriteFrame[]
-}
+export type Output = { buf: AstBuf, stack: RewriteFrame[] }
 
 export default function (in: Input): Output {
     const { buf, rest_in, child_blk } = in
@@ -121,10 +114,7 @@ export default function (in: Input): Output {
             case_bodies: empty_u
         }
 
-        return {
-            buf,
-            stack: outer_rest.concat([parent, updated_sw, next_child]).value
-        }
+        return { buf, stack: outer_rest.concat([parent, updated_sw, next_child]).value }
     }
 
     const new_sw = effectMainEmit({

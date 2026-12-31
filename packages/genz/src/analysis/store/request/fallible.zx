@@ -2,10 +2,7 @@ import { errorType as construct } from "../lifecycle"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    payload: u32
-}
+export type Input = { state: State, payload: u32 }
 
 export default function (in: Input): Output {
     const result = construct({
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
         state: {
             ...in.state,
             context: result.context,
-            extra: {
-                ...in.state.extra,
-                ...result.extra
-            }
+            extra: { ...in.state.extra, ...result.extra }
         }
     }
 }

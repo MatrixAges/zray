@@ -1,0 +1,31 @@
+import crypto from "std:crypto"
+
+import { body_domain, combined_domain, interface_domain } from "../const"
+import members from "../members"
+
+import type { MemberRows } from "../model"
+import type { DualDigest } from "./model"
+
+export type Input = { interface_parts: u8[][], body_parts: u8[][], members?: MemberRows }
+
+export type Output = DualDigest
+
+export default function (in: Input): Output {
+    const interface_digest = interfaceDigest(in.interface_parts, in.members)
+    const body_prefix: u8[][] = [body_domain]
+    const body_digest = crypto.sha256Parts(body_prefix.concat(in.body_parts).value)
+    const digest = crypto.sha256Parts([combined_domain, interface_digest, body_digest])
+
+    return { digest, interface_digest, body_digest }
+}
+
+function interfaceDigest(parts: u8[][], member_rows: MemberRows?): u8[] {
+    const prefix: u8[][] = [interface_domain]
+    const base = crypto.sha256Parts(prefix.concat(parts).value)
+
+    if (member_rows.is_not_null) {
+        return members([member_rows, base])
+    }
+
+    return base
+}

@@ -2,21 +2,14 @@ import represented from "./layout_represented"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    id: u32
-}
+export type Input = { types: Table, id: u32 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const stack: u32[] = [in.id]
 
-    return loop({
-        types: in.types,
-        stack,
-        found: false
-    }, {
+    return loop({ types: in.types, stack, found: false }, {
         while: current => !current.found && current.stack.is_not_empty,
         next: current => {
             const index: u64 = current.stack[current.stack.length - 1]

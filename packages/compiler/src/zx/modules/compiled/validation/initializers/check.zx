@@ -5,17 +5,14 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import memory from "memory"
 
-import text from "@/zx/ir/canonical/native/text"
+import text from "@zx_ir/canonical/native/text"
 
 import { store_identity_prefix } from "../../constants/const"
 import slots from "./slots"
 
 import type { Graph } from "../../model"
 
-export type Input = {
-    graph: Graph,
-    index: u64
-}
+export type Input = { graph: Graph, index: u64 }
 
 export type Output = bool
 
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
     const identity =
         (memory.readTextColumn(initializers.identities, in.index, false).or_empty)
 
-    const index: u64 = readU32({
-        ...initializers.functions,
-        row: in.index
-    })
+    const index: u64 = readU32({ ...initializers.functions, row: in.index })
 
     const functions = in.graph.program.context.functions
     const table = in.graph.program.context.table
@@ -79,9 +73,11 @@ export default function (in: Input): Output {
         return: state => state.valid
     })
 
-    return pure && slots({
+    const valid_slots = slots({
         stores: functions.stores,
         identity,
         type_id: functions.output_types[index]
     })
+
+    return pure && valid_slots
 }

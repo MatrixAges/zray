@@ -2,22 +2,13 @@ import type { Entry } from "./registry"
 
 export type Input = Entry?[]
 
-export type Output = {
-    logical: string[],
-    physical: string[]
-}
+export type Output = { logical: string[], physical: string[] }
 
 export default function (in: Input): Output {
     const logical: string[] = []
     const physical: string[] = []
 
-    return loop({
-        index: 0,
-        paths: {
-            logical,
-            physical
-        }
-    }, {
+    return loop({ index: 0, paths: { logical, physical } }, {
         while: row => row.index < in.length,
         next: row => {
             const entry = in[row.index]

@@ -3,13 +3,14 @@ import { scalar_i64, scalar_u8 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { assume } from "@/zx/ir/canonical/refinement"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { assume } from "@zx_ir/canonical/refinement"
 
 import classify from "./classify"
 import untypedNumber from "./untyped_number"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { Span } from "@frontend/lexer"
+import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Prepared } from "../../model"
 
 export type Input = {
@@ -24,6 +25,7 @@ export type Input = {
 export type Output = {
     state: Prepared,
     expected?: u32,
+    optional_peer?: u32,
     left: u32
 }
 
@@ -31,11 +33,14 @@ export default function (in: Input): Output {
     const expressions = in.state.local.expressions
     const index: u64 = in.left
 
+    const is_opt_val = expressions.kinds[index] == ExpressionKind.OptionalValue
+
     const left =
         match {
-            in.operator == BinaryOperator.Coalesce &&
-                expressions.kinds[index] ==
-                ExpressionKind.OptionalValue => expressions.lhs[index],
+            (
+                - in.operator == BinaryOperator.Coalesce
+                - and is_opt_val
+            ) => expressions.lhs[index],
             _ => in.left
         }
 
@@ -43,10 +48,7 @@ export default function (in: Input): Output {
 
     if (in.operator == BinaryOperator.Coalesce) {
         const target = row({
-            tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: type_id
         })
 
@@ -66,9 +68,16 @@ export default function (in: Input): Output {
             }
         }
 
+        const rhs_kind = in.tree.nodes[in.right].kind
+
+        if (rhs_kind == ExprKind.Null) {
+            return { state: in.state, expected: type_id, left }
+        }
+
         return {
             state: in.state,
             expected: target.first,
+            optional_peer: type_id,
             left
         }
     }
@@ -76,16 +85,10 @@ export default function (in: Input): Output {
     const flags = classify(in.operator)
 
     if (flags.shift) {
-        const untyped = untypedNumber({
-            tree: in.tree,
-            node: in.right
-        })
+        const untyped = untypedNumber({ tree: in.tree, node: in.right })
 
         const target = row({
-            tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: type_id
         })
 
@@ -112,19 +115,13 @@ export default function (in: Input): Output {
 
     const integer_left = type_id >= scalar_u8 && type_id <= scalar_i64
 
-    const peer = !flags.logical && integer_left && !untypedNumber({
-        tree: in.tree,
-        node: in.right
-    })
+    const peer = (
+        - !flags.logical
+        - and integer_left
+        - and !untypedNumber({ tree: in.tree, node: in.right })
+    )
 
     const expected: u32? = peer ? null : type_id
 
-    return {
-        state: {
-            ...in.state,
-            local.refinement: refinement
-        },
-        expected,
-        left
-    }
+    return { state: { ...in.state, local.refinement: refinement }, expected, left }
 }

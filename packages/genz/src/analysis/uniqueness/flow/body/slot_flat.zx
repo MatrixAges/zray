@@ -14,11 +14,7 @@ export type Input = {
     narrowed: bool
 }
 
-export type Output = {
-    held: bool[],
-    out_held: u32[],
-    changed: bool
-}
+export type Output = { held: bool[], out_held: u32[], changed: bool }
 
 export default function (in: Input): Output {
     const walked = walk({
@@ -36,14 +32,7 @@ export default function (in: Input): Output {
         reached: in.current.held
     })
 
-    const merged = retain({
-        held: walked,
-        text: in.text
-    })
+    const merged = retain({ held: walked, text: in.text })
 
-    return {
-        held: merged.reached,
-        out_held: [],
-        changed: merged.changed || in.narrowed
-    }
+    return { held: merged.reached, out_held: [], changed: merged.changed || in.narrowed }
 }

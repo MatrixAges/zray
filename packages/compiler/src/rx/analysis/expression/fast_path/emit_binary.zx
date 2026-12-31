@@ -1,7 +1,9 @@
-import { Operator } from "@/zx/frontend/parser/expressions/prepare"
-import { ExprKind, node } from "@/zx/frontend/parser/expressions/state"
+import prefix parser_expr from "@frontend/parser/expressions"
 
-import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import { Operator } from "@parser_expr/prepare"
+import { ExprKind, node } from "@parser_expr/state"
+
+import type { ExprNode } from "@parser_expr/state"
 
 export type Input = {
     nodes: ExprNode[],
@@ -10,11 +12,7 @@ export type Input = {
     op: Operator
 }
 
-export type Output = {
-    ok: bool,
-    root: u64,
-    nodes: ExprNode[]
-}
+export type Output = { ok: bool, root: u64, nodes: ExprNode[] }
 
 export default function (in: Input): Output {
     const { nodes, left, right, op } = in
@@ -24,22 +22,14 @@ export default function (in: Input): Output {
     const depth = (l_node.depth > r_node.depth ? l_node.depth : r_node.depth) + 1
 
     if (depth > 200) {
-        return {
-            ok: false,
-            root: 0,
-            nodes
-        }
+        return { ok: false, root: 0, nodes }
     }
 
     const logical = op == Operator.And || op == Operator.Or
     const total = l_node.condition_terms + r_node.condition_terms
 
     if (logical && total > 3) {
-        return {
-            ok: false,
-            root: 0,
-            nodes
-        }
+        return { ok: false, root: 0, nodes }
     }
 
     const condition_terms = logical ? total : 1
@@ -55,14 +45,13 @@ export default function (in: Input): Output {
         second: right,
         operator: op,
         condition_terms,
-        condition_list: false
+        condition_list: false,
+        expression_list: false,
+        parenthesized: false,
+        outer_span: { start: 0, end: 0 }
     }
 
     const root = nodes.length
 
-    return {
-        ok: true,
-        root,
-        nodes: nodes.push(bin).value
-    }
+    return { ok: true, root, nodes: nodes.push(bin).value }
 }

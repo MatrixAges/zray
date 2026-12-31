@@ -1,13 +1,13 @@
+import { pctx_local_slot_mask } from "core/store_table/const"
+
 import { boolean, field } from "@/ast/context"
 
-import retainSlotName from "../retain_slot_name"
+import slotName from "../slot_name"
 
-import type { AstWriter } from "ast_rows"
 import type { State as Context } from "@/ast/context"
 
 export type Input = {
     context: Context,
-    writer: AstWriter,
     self: u32,
     parent: u32,
     readable: bool[],
@@ -17,23 +17,24 @@ export type Input = {
 export type Output = {
     context: Context,
     self_slots: u32[],
-    parent_slots: u32[]
+    parent_slots: u32[],
+    local_flags: u32[]
 }
 
 export default function (in: Input): Output {
-    const empty_slots: u32[] = []
+    const slots_init: u32[] = []
 
     return loop({
         context: in.context,
-        self_slots: empty_slots,
-        parent_slots: empty_slots,
+        self_slots: slots_init,
+        parent_slots: slots_init,
+        local_flags: slots_init,
         index: 0
     }, {
         while: current => current.index < in.mapping.length,
         next: current => {
             const step = collectSlotPair({
                 context: current.context,
-                writer: in.writer,
                 self: in.self,
                 parent: in.parent,
                 readable: in.readable[current.index],
@@ -44,6 +45,7 @@ export default function (in: Input): Output {
             current.context = step.context
             current.self_slots = current.self_slots.push(step.self_id).value
             current.parent_slots = current.parent_slots.push(step.parent_id).value
+            current.local_flags = current.local_flags.push(step.flag_id).value
             current.index += 1
         },
         return: current => current.omit("index")
@@ -52,7 +54,6 @@ export default function (in: Input): Output {
 
 function collectSlotPair(req: {
     context: Context,
-    writer: AstWriter,
     self: u32,
     parent: u32,
     readable: bool,
@@ -61,42 +62,48 @@ function collectSlotPair(req: {
 }): {
     context: Context,
     self_id: u32,
-    parent_id: u32
+    parent_id: u32,
+    flag_id: u32
 } {
+    const is_loc = (req.mapped_index & pctx_local_slot_mask).is_not_zero
+    const flag_node = boolean({ state: req.context, value: is_loc })
+
     if (!req.readable) {
-        const placeholder = boolean({
-            state: req.context,
-            value: false
-        })
+        const placeholder = boolean({ state: flag_node.state, value: false })
 
         return {
             context: placeholder.state,
             self_id: placeholder.id,
-            parent_id: placeholder.id
+            parent_id: placeholder.id,
+            flag_id: flag_node.id
         }
     }
 
     const self_f = field({
-        state: req.context,
+        state: flag_node.state,
         target: req.self,
-        name: retainSlotName([
-            req.writer,
-            req.index
-        ])
+        name: slotName(req.index)
     })
+
+    if (is_loc) {
+        return {
+            context: self_f.state,
+            self_id: self_f.id,
+            parent_id: self_f.id,
+            flag_id: flag_node.id
+        }
+    }
 
     const parent_f = field({
         state: self_f.state,
         target: req.parent,
-        name: retainSlotName([
-            req.writer,
-            req.mapped_index
-        ])
+        name: slotName(req.mapped_index)
     })
 
     return {
         context: parent_f.state,
         self_id: self_f.id,
-        parent_id: parent_f.id
+        parent_id: parent_f.id,
+        flag_id: flag_node.id
     }
 }

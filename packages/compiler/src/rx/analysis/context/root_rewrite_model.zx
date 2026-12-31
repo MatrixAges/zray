@@ -1,19 +1,10 @@
-import type { Kind } from "@/rx/analysis/project/flow/traversal"
+import type { Kind } from "^analysis/project/flow/traversal"
 
-export type Unit = {
-    first: u32,
-    count: u32
-}
+export type Unit = { first: u32, count: u32 }
 
-export type RootDecl = {
-    identity: string,
-    slice_identities: string[]
-}
+export type RootDecl = { identity: string, slice_identities: string[] }
 
-export type RootProviderDecl = {
-    call_idx: u32,
-    root_identity: string
-}
+export type RootProviderDecl = { call_idx: u32, root_identity: string }
 
 export type CloneSpec = {
     orig_fn_id: u32,
@@ -24,27 +15,13 @@ export type CloneSpec = {
     store_new: string[]
 }
 
-export type CallRewrite = {
-    call_idx: u32,
-    new_fn_id: u32
-}
+export type CallRewrite = { call_idx: u32, new_fn_id: u32 }
 
-export type GetterRewrite = {
-    call_idx: u32,
-    getter_idx: u32,
-    new_path: string
-}
+export type GetterRewrite = { call_idx: u32, getter_idx: u32, new_path: string }
 
-export type NeededInit = {
-    base_identity: string,
-    scoped_identity: string
-}
+export type NeededInit = { base_identity: string, scoped_identity: string }
 
-export type RootFrame = {
-    next_idx: u32,
-    end_idx: u32,
-    saved_roots: u64
-}
+export type RootFrame = { next_idx: u32, end_idx: u32, saved_roots: u64 }
 
 export type RootScanState = {
     ok: bool,
@@ -53,6 +30,7 @@ export type RootScanState = {
     error_message: string,
     frames: RootFrame[],
     active: string[],
+    scope_saves: u64[],
     clones: CloneSpec[],
     rewrites: CallRewrite[],
     getter_rewrites: GetterRewrite[],
@@ -82,6 +60,7 @@ export type Input = {
     case_bodies: Unit[],
     call_fn_ids: u32[],
     call_provider_flags: bool[],
+    call_provider_scopes: u8[],
     call_getter_starts: u32[],
     call_getter_counts: u32[],
     call_getter_paths: string[],

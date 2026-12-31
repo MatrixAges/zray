@@ -1,12 +1,12 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 
-import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
+import { reference, symbol } from "^analyzer/collections/building"
 
 import { projectField as project } from "../generator"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Arm, Bindings, Layout } from "./model"
 
 export type Input = {
@@ -52,9 +52,11 @@ export default function (in: Input): Output {
         span
     })
 
-    const {state: projected, value: target} = reference(
-        {state: bound, symbol: capture, span}
-    )
+    const {state: projected, value: target} = reference({
+        state: bound,
+        symbol: capture,
+        span
+    })
 
     return loop({
         state: projected,
@@ -95,8 +97,8 @@ export default function (in: Input): Output {
                     while: r => r.k < arm.end,
                     next: r => {
                         if (
-                            kinds[r.k] == ExpressionKind.Reference &&
-                                r.lhs[r.k] == old_id
+                            - kinds[r.k] == ExpressionKind.Reference
+                            - and r.lhs[r.k] == old_id
                         ) {
                             r.lhs[r.k] = fresh.symbol
                         }
@@ -115,10 +117,7 @@ export default function (in: Input): Output {
                     return: o => o.outputs
                 })
 
-                s.state = {
-                    ...fresh.state,
-                    local.expressions.lhs: rewritten.lhs
-                }
+                s.state = { ...fresh.state, local.expressions.lhs: rewritten.lhs }
                 s.outputs = next_outputs
                 s.bindings.symbols = s.bindings.symbols.push(fresh.symbol).value
             } else {
@@ -131,14 +130,12 @@ export default function (in: Input): Output {
             s.bindings.borrows = s.bindings.borrows.push(false).value
             s.i += 1
         },
-        return: s => (
-            {
-                state: s.state,
-                bindings: s.bindings,
-                outputs: s.outputs,
-                capture,
-                claimed: s.claimed
-            }
-        )
+        return: s => ({
+            state: s.state,
+            bindings: s.bindings,
+            outputs: s.outputs,
+            capture,
+            claimed: s.claimed
+        })
     })
 }

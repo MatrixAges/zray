@@ -1,9 +1,9 @@
 import { scalar_void } from "core/type_table/const"
 
-import { append } from "@/zx/analysis/analyzer/bindings"
-import { name as readName } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { append } from "^analyzer/bindings"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
 import items from "../../items"
 import { Phase, Action } from "../model"
@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     const resolved = unionPattern(in)
 
     if (resolved.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state.diagnostic: resolved.diagnostic
-        }
+        return { ...in, state.diagnostic: resolved.diagnostic }
     }
 
     const variant_id = resolved.variant_id
@@ -142,11 +139,7 @@ export default function (in: Input): Output {
     })
 
     if (added.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state.local: added.local,
-            state.diagnostic: added.diagnostic
-        }
+        return { ...in, state.local: added.local, state.diagnostic: added.diagnostic }
     }
 
     const symbol_id: u32? = added.id

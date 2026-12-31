@@ -12,10 +12,7 @@ import { duplicate_member } from "./const"
 import type { Candidate as Output, State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const allocator = identifier({
-        state: in.context,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: in.context, name: allocator_name.bytes })
 
     const callee = match {
         in.source.selected => runtimeRef({
@@ -31,15 +28,8 @@ export default function (in: Input): Output {
     }
 
     const args = match {
-        in.source.selected => [
-            in.source.element,
-            allocator.id,
-            in.source.items
-        ],
-        _ => [
-            in.source.element,
-            in.source.items
-        ]
+        in.source.selected => [in.source.element, allocator.id, in.source.items],
+        _ => [in.source.element, in.source.items]
     }
 
     const result = call({
@@ -66,24 +56,12 @@ export default function (in: Input): Output {
     })
 
     const hinted = evaluate({
-        state: {
-            context: hint.state,
-            body: {
-                tags: [],
-                offsets: []
-            }
-        },
+        state: { context: hint.state, body: { tags: [], offsets: [] } },
         value: hint.id,
         discard: false
     })
 
-    const bound = bind({
-        state: hinted,
-        value: result.id
-    })
+    const bound = bind({ state: hinted, value: result.id })
 
-    return {
-        ...bound.state,
-        id: bound.id
-    }
+    return { ...bound.state, id: bound.id }
 }

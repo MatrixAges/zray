@@ -23,10 +23,7 @@ export default function (in: Input): Output {
         while: state => state.invalid_name.is_null && state.cursor < keys.count,
         next: state => {
             const row = state.cursor
-            const key = readKey({
-                keys,
-                row
-            })
+            const key = readKey({ keys, row })
 
             if (roots && key.is_empty) {
                 state.invalid_name = row

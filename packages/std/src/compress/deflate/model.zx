@@ -1,8 +1,4 @@
-export type BitWriter = {
-    out: u8[],
-    bitbuf: u64,
-    bitcount: u32
-}
+export type BitWriter = { out: u8[], bitbuf: u64, bitcount: u32 }
 
 export type LevelConfig = {
     max_chain: u64,
@@ -11,15 +7,15 @@ export type LevelConfig = {
     max_insert: u64
 }
 
-export type MatchResult = {
-    len: u64,
-    dist: u64
-}
+export type MatchResult = { len: u64, dist: u64 }
 
-export type HuffmanNode = {
-    freq: u64,
-    parent: u16,
-    depth: u8
+export type HuffmanNode = { freq: u64, parent: u16, depth: u8 }
+
+export type HuffmanWork = {
+    packed_syms: u64[],
+    nodes: HuffmanNode[],
+    bl_count: u16[],
+    next_code: u16[]
 }
 
 export type EmitScratch = {
@@ -34,8 +30,5 @@ export type EmitScratch = {
     precode_cw: u16[],
     rle_items: u16[],
     combined: u8[],
-    packed_syms: u64[],
-    nodes: HuffmanNode[],
-    bl_count: u16[],
-    next_code: u16[]
+    work: HuffmanWork
 }

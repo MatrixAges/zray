@@ -1,11 +1,18 @@
-import append from "core/expression_table/append/conditional"
-import { ValueKind } from "core/expression_table/append/model"
-import appendValue from "core/expression_table/append/value"
+import prefix expr_append from "core/expression_table/append"
+
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+import { scalar_bool, scalar_u64 } from "core/type_table/const"
+
+import appendBinary from "@expr_append/binary"
+import append from "@expr_append/conditional"
+import { ValueKind } from "@expr_append/model"
+import appendUnary from "@expr_append/unary"
+import appendValue from "@expr_append/value"
 
 import push from "../building/push/push"
 import { TransformOp } from "../model"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Result } from "../../expressions"
 import type { Prepared } from "../../model"
 
@@ -29,6 +36,48 @@ export default function (in: Input): Output {
             value: in.value,
             span: in.span
         })
+    }
+
+    if (in.kind == TransformOp.FilterEmpty) {
+        const neg = appendUnary({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: scalar_bool,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: UnaryOperator.Not,
+            operand: in.value
+        })
+
+        return { state: { ...in.state, local.expressions: neg.table }, value: neg.id }
+    }
+
+    if (in.kind == TransformOp.FilterCount) {
+        const flag = appendUnary({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: scalar_u64,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: UnaryOperator.BoolToInt,
+            operand: in.value
+        })
+
+        const sum = appendBinary({
+            table: flag.table,
+            metadata: {
+                type_id: scalar_u64,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: BinaryOperator.WrapAdd,
+            left: in.previous,
+            right: flag.id
+        })
+
+        return { state: { ...in.state, local.expressions: sum.table }, value: sum.id }
     }
 
     if (in.kind == TransformOp.Find || in.kind == TransformOp.FindIndex) {
@@ -58,20 +107,11 @@ export default function (in: Input): Output {
             no: in.previous
         })
 
-        return {
-            state: {
-                ...in.state,
-                local.expressions: cond.table
-            },
-            value: cond.id
-        }
+        return { state: { ...in.state, local.expressions: cond.table }, value: cond.id }
     }
 
     if (in.kind != TransformOp.Filter) {
-        return {
-            state: in.state,
-            value: in.value
-        }
+        return { state: in.state, value: in.value }
     }
 
     const yes = push({
@@ -98,11 +138,5 @@ export default function (in: Input): Output {
         no: in.previous
     })
 
-    return {
-        state: {
-            ...yes.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...yes.state, local.expressions: result.table }, value: result.id }
 }

@@ -1,0 +1,240 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { irBranches, BranchQuery } from "@/analysis/ir/lookup"
+
+import targetSymUsesSafe from "./drop_scope_safe"
+import targetLookup from "./drop_target_lookup"
+import { TargetLookupQuery } from "./drop_target_lookup"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "@/analysis/ir/lookup"
+
+export type IterStep = { iter_row: u32, loop_sym: u32, field_id?: u32 }
+
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    control: Control,
+    live: bool[],
+    links: TreeLinks,
+    sym: u32,
+    ref_node: u32,
+    field_id: u32
+}
+
+export type Output = {
+    ok: bool,
+    exprs: u32[],
+    loop_sym?: u32,
+    iters: IterStep[]
+}
+
+export default function (in: Input): Output {
+    const { table, types, control, live, links, sym, ref_node, field_id } = in
+
+    const fail: Output = {
+        ok: false,
+        exprs: [],
+        loop_sym: null,
+        iters: []
+    }
+
+    const src = targetLookup(
+        TargetLookupQuery.SymSource({
+            table,
+            control,
+            sym,
+            ref_node
+        })
+    )
+
+    const iter_row = src.iter_row
+
+    if (iter_row.is_not_null) {
+        const matched = targetLookup(
+            TargetLookupQuery.MatchIterField({
+                table,
+                control,
+                iter_row,
+                field_id
+            })
+        )
+
+        const m_expr = matched.expr
+        const m_sym = matched.loop_sym
+
+        if (m_expr.is_null || m_sym.is_null) {
+            return fail
+        }
+
+        return {
+            ok: true,
+            exprs: [m_expr],
+            loop_sym: m_sym,
+            iters: [{ iter_row, loop_sym: m_sym, field_id }]
+        }
+    }
+
+    const rhs = src.rhs
+
+    if (rhs.is_null) {
+        return fail
+    }
+
+    if (!targetSymUsesSafe({
+        table,
+        types,
+        live,
+        links,
+        sym,
+        field_id
+    })) {
+        return fail
+    }
+
+    return resolveFieldRhs({
+        table,
+        types,
+        control,
+        live,
+        links,
+        rhs,
+        field_id
+    })
+}
+
+function resolveFieldRhs(q: {
+    table: Expressions,
+    types: TypeTable,
+    control: Control,
+    live: bool[],
+    links: TreeLinks,
+    rhs: u32,
+    field_id: u32
+}): Output {
+    const { table, types, control, live, links, rhs, field_id } = q
+
+    const work: u32[] = [rhs]
+    const seen: bool[] = Array.filled(table.kinds.length, false)
+    const empty_exprs: u32[] = []
+    const empty_iters: IterStep[] = []
+    const empty_sym: u32? = null
+
+    return loop({
+        work,
+        seen,
+        steps: 0,
+        ok: true,
+        exprs: empty_exprs,
+        iters: empty_iters,
+        loop_sym: empty_sym
+    }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 128,
+        next: s => {
+            const cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (cur >= table.kinds.length) {
+                s.ok = false
+            } else if (!s.seen[cur]) {
+                s.seen[cur] = true
+                const branched = irBranches(BranchQuery.PushBranches({ table, cur }))
+
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else {
+                    const k = table.kinds[cur]
+
+                    if (k == ExpressionKind.Object) {
+                        const val = irObject(
+                            ObjectQuery.ObjectField({ table, obj: cur, field_id })
+                        ).expr
+
+                        if (val.is_null) {
+                            s.ok = false
+                        } else {
+                            s.exprs = s.exprs.push(val).value
+                        }
+                    } else if (k == ExpressionKind.Iteration) {
+                        const matched = targetLookup(
+                            TargetLookupQuery.MatchIterField({
+                                table,
+                                control,
+                                iter_row: cur,
+                                field_id
+                            })
+                        )
+
+                        const m_expr = matched.expr
+                        const m_sym = matched.loop_sym
+
+                        if (m_expr.is_null || m_sym.is_null) {
+                            s.ok = false
+                        } else {
+                            s.exprs = s.exprs.push(m_expr).value
+
+                            if (s.loop_sym.is_null) {
+                                s.loop_sym = m_sym
+                            }
+
+                            s.iters = s.iters.push({
+                                iter_row: cur,
+                                loop_sym: m_sym,
+                                field_id
+                            }).value
+                        }
+                    } else if (k == ExpressionKind.Reference) {
+                        const inner_sym = table.lhs[cur]
+
+                        const inner_src = targetLookup(
+                            TargetLookupQuery.SymSource({
+                                table,
+                                control,
+                                sym: inner_sym,
+                                ref_node: cur
+                            })
+                        )
+
+                        const iter_row = inner_src.iter_row
+                        const inner_rhs = inner_src.rhs
+
+                        if (iter_row.is_not_null) {
+                            s.work = s.work.push(iter_row).value
+                        } else if (inner_rhs.is_not_null) {
+                            const safe = targetSymUsesSafe({
+                                table,
+                                types,
+                                live,
+                                links,
+                                sym: inner_sym,
+                                field_id
+                            })
+
+                            if (safe) {
+                                s.work = s.work.push(inner_rhs).value
+                            } else {
+                                s.ok = false
+                            }
+                        } else {
+                            s.ok = false
+                        }
+                    } else {
+                        s.ok = false
+                    }
+                }
+            }
+        },
+        return: s => ({
+            ok: s.ok && s.work.is_empty && s.exprs.is_not_empty,
+            exprs: s.exprs,
+            loop_sym: s.loop_sym,
+            iters: s.iters
+        })
+    })
+}

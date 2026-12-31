@@ -1,0 +1,92 @@
+import { Names } from "@/analysis/binding/scope/model"
+import { reserveContext } from "@/analysis/functions/body/execute/driver"
+import { scanExprFlags } from "@/analysis/ir"
+
+import type { Control } from "core/control_table/model"
+import type { Flags as EntryFlags } from "@/analysis/entry/model"
+import type { ActiveBody, ProgramContext, ProgramExtra } from "@/analysis/lower_state"
+import type { EmitState } from "@lower_state/emit"
+import type { AdapterFlags } from "../kind/operation"
+
+export type Input = {
+    emit: EmitState,
+    program: ProgramContext,
+    body: ActiveBody,
+    flags: EntryFlags,
+    id: u32,
+    regular: bool,
+    return_adapter_flags: bool
+}
+
+export type Output = { emit: EmitState, body: ActiveBody, adapter_flags?: AdapterFlags }
+
+export default function (in: Input): Output {
+    const idx: u64 = in.id
+    const program = in.program
+    const body = in.body
+    const lower = in.emit.lower
+
+    const may_grow = match {
+        idx < program.growth_functions.length => program.growth_functions[idx],
+        _ => true
+    }
+
+    const ef = scanExprFlags(body.expressions.kinds)
+    const has_indexed_iter = ef.has_iter && (ef.has_idx || ef.has_update)
+    const has_local_mut = ef.has_idx && ef.has_mut_op && ef.has_mut_proj
+    const need_ctrl = body.mut_mask.is_not_zero || has_indexed_iter || has_local_mut
+    const no_ctrl: Control? = null
+    const prev_extra = lower.env.extra
+    const empty_extra: ProgramExtra[] = []
+
+    const next_extra: ProgramExtra[] = match {
+        prev_extra.is_not_empty => [{
+            ...prev_extra[0],
+            active_control: need_ctrl ? body.control : no_ctrl,
+            active_function: body.self_function
+        }],
+        need_ctrl => [{
+            functions: null,
+            active_control: body.control,
+            active_function: body.self_function,
+            internal_functions: null,
+            entry_expressions: null,
+            entry_control: null
+        }],
+        _ => empty_extra
+    }
+
+    const updated_lower = {
+        ...lower,
+        env.expression_types: body.expressions.types,
+        env.extra: next_extra,
+        env.has_construct: true,
+        flags.may_grow: may_grow,
+        flags.local_regular_function: in.regular
+    }
+
+    const reserved = reserveContext({
+        lower: updated_lower,
+        symbols: body.symbols.types.length,
+        expressions: body.expressions.kinds.length,
+        program_expressions: body.expressions.kinds.length,
+        name_source: Names.Own
+    })
+
+    const next_body: ActiveBody = { ...body, entry_flags: in.flags }
+
+    const adapter_flags: AdapterFlags? = match {
+        in.return_adapter_flags => {
+            tasks: in.flags.tasks,
+            io: in.flags.io,
+            process: in.flags.process
+        },
+        _ => null
+    }
+
+    return {
+        emit: { log: in.emit.log, cache: in.emit.cache, lower: reserved },
+        body: next_body,
+        adapter_flags
+    }
+}

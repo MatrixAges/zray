@@ -1,5 +1,6 @@
 import type { StatementValue } from "ast_rows"
 import type { Index } from "core/integer/index/model"
+import type { EmitState } from "../../lower_state/emit"
 import type { Work as Simd } from "../../simd/execute/model"
 import type {
     Prepared as SortPreparation,
@@ -10,22 +11,22 @@ import type {
     Prepared as SortWorkerPrepared
 } from "../../sorting/worker/execute/step_model"
 import type { WorkerState } from "../../tasks/worker/execute"
-import type { Collection, Input, Symbols } from "./model"
+import type { Ast, Collection, Input, Symbols, UmbraSource } from "./model"
 
 export type { StatementValue } from "ast_rows"
 
-export type SortWorker = {
-    prepared: SortPreparation,
-    worker: SortWorkerPrepared
-}
+export type EmittedRoot = { emit: EmitState, root: u32 }
 
-export type SortBody = SortWorker & {
-    value: u32,
-    state: WorkerState
-}
+export type ContextSpan = { emit: EmitState, span: u64 }
+
+export type SortWorker = { prepared: SortPreparation, worker: SortWorkerPrepared }
+
+export type SortBody = SortWorker & { value: u32, state: WorkerState }
+
+export type SavedCollection = Collection.Omit("ast") & { ast: Ast.Omit("emit") }
 
 export type CollectionTail = {
-    source: Collection,
+    source: SavedCollection,
     map: bool,
     in_place?: bool,
     needs_allocator: bool,
@@ -35,21 +36,20 @@ export type CollectionTail = {
     statements: u64
 }
 
+export type CollectionPrepared = { emit: EmitState, tail: CollectionTail }
+
+export type FinishCollection = { emit: EmitState, tail: CollectionTail }
+
 export type Scope = {
     source_type: u32,
     result_type: u32,
-    symbols: Symbols
+    symbols: Symbols,
+    umbra_source: UmbraSource
 }
 
-export type Scoped = {
-    source: Input,
-    scope: Scope
-}
+export type Scoped = { source: Input, scope: Scope }
 
-export type ScopedMembers = {
-    members: Index,
-    scope: Scope
-}
+export type ScopedMembers = { members: Index, scope: Scope }
 
 export type ScalarCursor = {
     scope: Scope,
@@ -61,11 +61,7 @@ export type ScalarCursor = {
     callback?: u32
 }
 
-export type ScalarReceipt = {
-    source: Input,
-    cursor: ScalarCursor,
-    value: u32
-}
+export type ScalarReceipt = { source: Input, cursor: ScalarCursor, value: u32 }
 
 export type ScalarEmission = {
     source: Input,
@@ -81,15 +77,9 @@ export enum WorkKind {
     Scalar(ScalarCursor)
 }
 
-export type Work = {
-    child: u32,
-    kind: WorkKind
-}
+export type Work = { child: u32, kind: WorkKind }
 
-export type Receipt = {
-    work: Work,
-    value: u32
-}
+export type Receipt = { work: Work, value: u32 }
 
 export enum Phase {
     Start,
@@ -99,10 +89,7 @@ export enum Phase {
     Receipt(Receipt)
 }
 
-export type Request = {
-    source: Input,
-    phase: Phase
-}
+export type Request = { source: Input, phase: Phase }
 
 export enum Outcome {
     Root(u32),
@@ -111,3 +98,5 @@ export enum Outcome {
     SortWorker(SortWorker),
     Work(Work)
 }
+
+export type Dispatch = { emit: EmitState, outcome: Outcome }

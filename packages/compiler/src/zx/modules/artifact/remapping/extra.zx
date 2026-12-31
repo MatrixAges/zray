@@ -7,10 +7,7 @@ import { Kind } from "./model"
 import type { Input as CallRows } from "core/expression_table/calls"
 import type { Mapping } from "./model"
 
-export type Input = {
-    expressions: CallRows,
-    mapping: Mapping
-}
+export type Input = { expressions: CallRows, mapping: Mapping }
 
 export type Output = u32[]
 
@@ -19,20 +16,14 @@ export default function (in: Input): Output {
 
     if (mapping.kind == Kind.Dense) {
         return remapCalls({
-            expressions: {
-                ...expressions,
-                extra: expressions.extra.slice()
-            },
+            expressions: { ...expressions, extra: expressions.extra.slice() },
             mapping: mapping.dense
         })
     }
 
     const { kinds, lhs } = expressions
 
-    return loop({
-        row: 0,
-        extra: expressions.extra.slice()
-    }, {
+    return loop({ row: 0, extra: expressions.extra.slice() }, {
         while: state => state.row < kinds.length,
         next: state => {
             if (kinds[state.row] == ExpressionKind.Call) {

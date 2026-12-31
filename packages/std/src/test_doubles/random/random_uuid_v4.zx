@@ -1,0 +1,51 @@
+import rand from "std:rand"
+import { useState } from "std:state"
+
+import random from "./random.state"
+
+export type Input = void
+
+export type Output = string
+
+export default function randomUuidV4(in: Input): Output {
+    const [snap, set_random] = useState(random)
+
+    const result = rand.fillBytesScalar({ state: snap, count: 16 })
+    const raw = result.bytes
+    const hex: u8[] = "0123456789abcdef"
+    const empty: u8[] = []
+
+    const out = loop({ pos: 0, buf: empty }, {
+        while: s => s.pos < 16 && s.pos < raw.length,
+        next: s => {
+            const p = s.pos
+            const needs_dash = (
+                - p == 4
+                - or p == 6
+                - or p == 8
+                - or p == 10
+            )
+
+            if (needs_dash) {
+                s.buf = s.buf.push(45).value
+            }
+
+            const orig = raw[p]
+
+            const byte: u8 = match p {
+                6 => (orig & 15) | 64,
+                8 => (orig & 63) | 128,
+                _ => orig
+            }
+
+            s.buf = s.buf.push(hex[byte >> 4]).value
+            s.buf = s.buf.push(hex[byte & 15]).value
+            s.pos = p + 1
+        },
+        return: s => s.buf
+    })
+
+    set_random(result.state)
+
+    return out.unsafe_utf8_string
+}

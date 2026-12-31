@@ -1,22 +1,15 @@
 import empty from "core/function_table/empty"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import type { FunctionImports, Functions } from "../../analyzer"
 import type { Request } from "../../analyzer/expressions"
 import type { CompileInput } from "../input"
 import type { Analysis } from "../model"
 
-export type Input = {
-    input: CompileInput,
-    analysis: Analysis
-}
+export type Input = { input: CompileInput, analysis: Analysis }
 
-export type Output = {
-    request: Request,
-    imports: FunctionImports,
-    functions: Functions
-}
+export type Output = { request: Request, imports: FunctionImports, functions: Functions }
 
 export default function (in: Input): Output {
     const bindings = in.analysis.state.local.expression_bindings
@@ -35,11 +28,13 @@ export default function (in: Input): Output {
             columns: in.input.import_columns,
             locals: [],
             local_tuples: null,
+            mut_masks: null,
             count: in.input.import_columns.count
         },
         _ => {
             locals: [],
             local_tuples: null,
+            mut_masks: null,
             count: 0
         }
     }
@@ -50,6 +45,7 @@ export default function (in: Input): Output {
                 "input_types",
                 "output_types",
                 "ownership",
+                "mut_masks",
                 "stores",
                 "expressions",
                 "control",
@@ -73,7 +69,10 @@ export default function (in: Input): Output {
                 tree: in.input.syntax.expressions,
                 blocks: in.input.syntax.blocks,
                 constant_values: in.input.constant_values,
-                native: null
+                type_only_imports: null,
+                native: null,
+                context_name: null,
+                context_pattern: null
             },
             node: in.input.syntax.result,
             expected: in.input.expected

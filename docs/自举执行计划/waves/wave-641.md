@@ -1,0 +1,11 @@
+# Wave 641 Summary (Nested `zx.Arena` Root `pool` Sharing, `DX-68(1)` `branchCols` Dedup, & `interner_100k` Parity)
+
+**Result**: Unwrapped nested `zx.Arena.init(parent.allocator())` onto the root `child` allocator with shared `pool: ?*@This()` `large_cache` across `takeSlab`/`cacheSlab`/`clearDirect` (`PROD_ZIG: +0 -0`), eliminating nested double `64B` header inflation and per-iteration `mmap`/`munmap` on `> 2 MiB` buffers; completed `DX-68(1)` by extracting shared `ast/emit/branch_cols.zx` for `branch.zx` and `mem_runtime/ast/fold_branches.zx`; aligned `interner_100k` with Blood `gen_keys_a` (`"k0".."k99999"`) and added nested `zx.Arena` pool unit tests in `bt17_memory_model_test.zig`. Kept `MVS-6` and `BT-21` unchecked pending `brc_10m` (`Plan 642`).
+
+- **Metrics (3-Stage Fixed Point, Binary & Codegen Delta, Smoke, Blood Benchmarks, & Tests)**:
+    - Bootstrap: `w641-stage2 == w641-stage3` bit-exact (`14,786,112 B` / `14.10 MiB`, **`-16,416 B`** vs `w640-stage3` `14,802,528 B`, SHA-256 `0da2b214419ab682f6056c38d9a8b781c79b244fb3e86125f544fab51a27d1db`).
+    - Monolithic `functions.zig` (`-Dgenerated-partitions=0`): `main/functions.zig` `20,140,749 B`, `execution/functions.zig` `19,290,074 B`; root `./zig-out/bin/zxc` `32,411,056 B`.
+    - 3x idle `smoke_stage1.py`: `10.17s / 253MB`, `10.26s / 254MB`, `10.18s / 253MB` (`ast_check=PASS`).
+    - Isolated Blood benchmarks (`run_bench.py --assert-target`, 7/7 non-1BRC `MVS-6` + `--group BT-21` ALL PASS, `0` checksum mismatches): `interner_100k` **`0.361ms` (`0.85x` Blood) / `12.62 MiB` (`1.49x` Blood, page reclaims `1,771 -> 989`, `104.2M` instr vs Blood `115.6M`)**; `nested_map_vec_mut` `0.39x / 1.35x`, `alloc_churn_mixed` `0.73x / 1.09x`, `map_insert_u64` `0.81x / 0.90x`, `str_push` `1.00x / 1.00x`, `forest_lru_64x64` `0.67x / 1.26x`, `map_count_words` `0.98x / 0.97x`.
+    - Tests: `w641-stage1` 7 core suites + `w641-stage3` all 12 suites + `ZXC_RT_SCRUB=1 ZXC_RT_GUARD=1 test-bt17` all passed cleanly.
+- **Verification**: `test_repo_rules.py`, `check_repo_rules.py`, and `audit_wave.py --base HEAD --wave-gate --check-serve --unreferenced-bin` (`AUDIT=PASS`, `unref == 0`, `PROD_ZIG: +0 -0`) passed; promoted `w641-stage3` and cleaned stale stage binaries.

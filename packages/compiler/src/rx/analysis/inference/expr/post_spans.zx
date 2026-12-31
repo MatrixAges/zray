@@ -15,9 +15,7 @@ export default function (in: Input): Output {
 
     const next_nodes = match {
         spans.nodes.length >= nodes_len => spans.nodes,
-        _ => loop({
-            items: spans.nodes
-        }, {
+        _ => loop({ items: spans.nodes }, {
             while: s => s.items.length < nodes_len,
             next: s => {
                 s.items = s.items.push(span).value
@@ -28,9 +26,7 @@ export default function (in: Input): Output {
 
     const next_nonnull = match {
         spans.nonnull.length >= nonnull_len => spans.nonnull,
-        _ => loop({
-            items: spans.nonnull
-        }, {
+        _ => loop({ items: spans.nonnull }, {
             while: s => s.items.length < nonnull_len,
             next: s => {
                 s.items = s.items.push(span).value
@@ -41,9 +37,7 @@ export default function (in: Input): Output {
 
     const next_uses = match {
         spans.value_uses.length >= uses_len => spans.value_uses,
-        _ => loop({
-            items: spans.value_uses
-        }, {
+        _ => loop({ items: spans.value_uses }, {
             while: s => s.items.length < uses_len,
             next: s => {
                 s.items = s.items.push(span).value

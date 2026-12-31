@@ -1,9 +1,9 @@
 import strings from "std:string"
 import { cursor_next_prefix, cursor_start_prefix } from "core/type_table/const"
 
-import { alias as findAlias } from "@/zx/analysis/semantic/resolving"
-import { position } from "@/zx/modules/binding"
-import { capability_hook_intrinsic } from "@/zx/modules/intrinsic"
+import { position } from "@zx_modules/binding"
+import { capability_hook_intrinsic } from "@zx_modules/intrinsic"
+import { alias as findAlias } from "^analysis/semantic/resolving"
 
 import { identity, read as readBinding } from "../../imports"
 import declared from "./declared"
@@ -20,36 +20,38 @@ export default function (in: Input): Output {
 
     const alias_count = aliases.row_count + aliases.names.length
 
-    return loop({
-        input: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ input: in, index: 0, valid: true }, {
         while: current =>
-            current.valid && current.index < current.input.bindings.count,
+            (
+                - current.valid
+                - and current.index < current.input.bindings.count
+            ),
         next: current => {
             const bindings = current.input.bindings
             const index = current.index
-            const binding = readBinding({
-                imports: bindings,
-                index
-            })
+            const binding = readBinding({ imports: bindings, index })
             const { name, namespace, id, input_type, output_type, intrinsic } = binding
 
-            const internal_cursor =
-                namespace.is_null &&
-                (strings.startsWith(name, cursor_start_prefix) ||
-                    strings.startsWith(name, cursor_next_prefix))
+            const cursor_name = (
+                - strings.startsWith(name, cursor_start_prefix)
+                - or strings.startsWith(name, cursor_next_prefix)
+            )
+            const internal_cursor = (
+                - namespace.is_null
+                - and cursor_name
+            )
+            const is_declared = declared({
+                source_text: current.input.source_text,
+                native: current.input.native,
+                syntax: current.input.syntax,
+                name: namespace ?? name,
+                kind: DeclarationKind.Callable
+            })
 
-            current.valid =
-                internal_cursor ||
-                declared({
-                    source_text: current.input.source_text,
-                    native: current.input.native,
-                    syntax: current.input.syntax,
-                    name: namespace ?? name,
-                    kind: DeclarationKind.Callable
-                })
+            current.valid = (
+                - internal_cursor
+                - or is_declared
+            )
 
             const local = namespace ?? name
             const constants = current.input.constants
@@ -63,10 +65,7 @@ export default function (in: Input): Output {
             }
 
             if (current.valid && constants.is_not_null) {
-                current.valid = position({
-                    names: constants.names,
-                    name: local
-                }).is_null
+                current.valid = position({ names: constants.names, name: local }).is_null
             }
 
             if (current.valid) {
@@ -79,16 +78,20 @@ export default function (in: Input): Output {
                     valid: true
                 }, {
                     while: previous =>
-                        previous.valid && previous.index < previous.limit,
+                        (
+                            - previous.valid
+                            - and previous.index < previous.limit
+                        ),
                     next: previous => {
                         const earlier = identity({
                             imports: previous.bindings,
                             index: previous.index
                         })
 
-                        previous.valid =
-                            earlier.name != previous.name ||
-                            (earlier.namespace.or_empty) != previous.namespace
+                        previous.valid = (
+                            - earlier.name != previous.name
+                            - or (earlier.namespace.or_empty) != previous.namespace
+                        )
                         previous.index += 1
                     },
                     return: state => state.valid
@@ -98,12 +101,18 @@ export default function (in: Input): Output {
             if (current.valid) {
                 if (intrinsic.is_not_null) {
                     const kind_count = current.input.table.kinds.length
-                    const cap_ports =
-                        id.is_null && input_type.is_null && output_type.is_not_null
+                    const cap_ports = (
+                        - id.is_null
+                        - and input_type.is_null
+                        - and output_type.is_not_null
+                    )
 
                     const valid_cap = cap_ports && output_type < kind_count
-                    const valid_plain =
-                        id.is_null && input_type.is_null && output_type.is_null
+                    const valid_plain = (
+                        - id.is_null
+                        - and input_type.is_null
+                        - and output_type.is_null
+                    )
 
                     current.valid = match {
                         intrinsic == capability_hook_intrinsic => valid_cap,

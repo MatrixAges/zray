@@ -2,17 +2,17 @@ import { SystemOpKind } from "core/expression_table/kinds"
 import { scalar_bool, scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import { construct } from "@/zx/analysis/analyzer/types"
 import {
     findMemoryOrder,
     memoryOrderCandidate
-} from "@/zx/analysis/semantic/types/memory_order"
+} from "^analysis/semantic/types/memory_order"
+import { construct } from "^analyzer/types"
 
 import { Action, Phase } from "../model"
 
 import type { TypeRow } from "core/type_table/model"
-import type { Span } from "@/zx/frontend/lexer"
-import type { Prepared } from "../../../model"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Work } from "../model"
 
 export type Input = {
@@ -29,8 +29,10 @@ export type Output = Work
 export default function (in: Input): Output {
     const { work, call_node, name, target, args, span } = in
 
-    const in_draft =
-        work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null
+    const in_draft = (
+        - work.frames.drafts.is_not_empty
+        - or work.state.local.draft_symbol.is_not_null
+    )
 
     if (in_draft) {
         return fail({
@@ -72,8 +74,10 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const is_cmpxchg =
-        op == SystemOpKind.AtomicCmpXchgWeak || op == SystemOpKind.AtomicCmpXchgStrong
+    const is_cmpxchg = (
+        - op == SystemOpKind.AtomicCmpXchgWeak
+        - or op == SystemOpKind.AtomicCmpXchgStrong
+    )
 
     const elem = target.first
 
@@ -105,17 +109,11 @@ export default function (in: Input): Output {
     const mo = ensureMemoryOrder(work.state, span)
 
     if (mo.state.diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state: mo.state
-        }
+        return { ...work, state: mo.state }
     }
 
     const result_info = match {
-        op == SystemOpKind.AtomicStore => {
-            state: mo.state,
-            id: scalar_void
-        },
+        op == SystemOpKind.AtomicStore => { state: mo.state, id: scalar_void },
         is_cmpxchg => construct({
             state: mo.state,
             candidate: {
@@ -124,25 +122,16 @@ export default function (in: Input): Output {
                 second: 0,
                 label: "",
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             },
             span
         }),
-        _ => {
-            state: mo.state,
-            id: elem
-        }
+        _ => { state: mo.state, id: elem }
     }
 
     if (result_info.state.diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state: result_info.state
-        }
+        return { ...work, state: result_info.state }
     }
 
     const expected_args: u32[] = match {
@@ -182,27 +171,17 @@ export default function (in: Input): Output {
     }
 }
 
-function ensureMemoryOrder(state: Prepared, span: Span): {
-    state: Prepared,
-    id: u32
-} {
+function ensureMemoryOrder(state: Prepared, span: Span): { state: Prepared, id: u32 } {
     const existing = findMemoryOrder({
         base: state.types.context.base,
         delta: state.types.delta
     })
 
     if (existing.is_not_null) {
-        return {
-            state,
-            id: existing
-        }
+        return { state, id: existing }
     }
 
-    return construct({
-        state,
-        candidate: memoryOrderCandidate({}),
-        span
-    })
+    return construct({ state, candidate: memoryOrderCandidate({}), span })
 }
 
 function fail(req: {

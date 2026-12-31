@@ -1,31 +1,20 @@
 import type { Cursor } from "../model"
 
-export type Input = Cursor & {
-    limit: u64
-}
+export type Input = Cursor & { limit: u64 }
 
-export type Output = {
-    amount: u64,
-    negative: bool
-}
+export type Output = { amount: u64, negative: bool }
 
 export default function (in: Input): Output {
     const { source, offset, limit } = in
 
     if (offset == source.length) {
-        return {
-            amount: 0,
-            negative: false
-        }
+        return { amount: 0, negative: false }
     }
 
     const first = source[offset]
     const signed = first == '+' || first == '-'
 
-    const amount = loop({
-        index: signed ? offset + 1 : offset,
-        value: 0
-    }, {
+    const amount = loop({ index: signed ? offset + 1 : offset, value: 0 }, {
         while: state => state.index < source.length && state.value < limit,
         next: state => {
             const byte = source[state.index]
@@ -39,8 +28,5 @@ export default function (in: Input): Output {
         return: state => state.value >= limit ? limit : state.value
     })
 
-    return {
-        amount,
-        negative: first == '-'
-    }
+    return { amount, negative: first == '-' }
 }

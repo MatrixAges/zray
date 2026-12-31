@@ -2,19 +2,12 @@ import insert from "core/integer/index/insert"
 
 import type { Last as Positions } from "../reads"
 
-export type Input = {
-    bound: Positions,
-    symbol: u32,
-    position: u64
-}
+export type Input = { bound: Positions, symbol: u32, position: u64 }
 
 export type Output = Positions
 
 export default function (in: Input): Output {
-    const inserted = insert({
-        index: in.bound.index,
-        key: in.symbol
-    })
+    const inserted = insert({ index: in.bound.index, key: in.symbol })
 
     return {
         index: inserted.index,

@@ -29,10 +29,7 @@ export type Output = LexerState
 export default function (in: Input): Output {
     if (in.state.mode == Mode.CharEscape) {
         if (in.byte == ascii_lower_x) {
-            return {
-                ...in.state,
-                mode: Mode.CharHex1
-            }
+            return { ...in.state, mode: Mode.CharHex1 }
         }
 
         const escaped_ok = (
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
             })
         }
 
-        return {
-            ...in.state,
-            mode: Mode.Char
-        }
+        return { ...in.state, mode: Mode.Char }
     }
 
     if (in.state.mode == Mode.CharHex1 || in.state.mode == Mode.CharHex2) {
@@ -90,10 +84,7 @@ export default function (in: Input): Output {
             start: in.state.start,
             end: in.state.offset + 1,
             comment: false,
-            state: {
-                ...in.state,
-                mode: Mode.Idle
-            }
+            state: { ...in.state, mode: Mode.Idle }
         })
     }
 
@@ -107,8 +98,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        ...in.state,
-        mode: in.byte == ascii_backslash ? Mode.CharEscape : Mode.Char
-    }
+    return { ...in.state, mode: in.byte == ascii_backslash ? Mode.CharEscape : Mode.Char }
 }

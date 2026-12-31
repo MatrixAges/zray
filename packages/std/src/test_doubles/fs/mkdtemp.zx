@@ -1,0 +1,36 @@
+import { useState } from "std:state"
+
+import ensureDirs from "./ensure_dirs"
+import state from "./fs.state"
+import resolve from "./resolve"
+
+export type Input = string
+
+export type Output = string
+
+export default function mkdtemp(in: Input): Output {
+    const [fs, set_fs] = useState(state)
+
+    const found = loop({ id: fs.next_tmp, path: "", done: false }, {
+        while: s => !s.done,
+        next: s => {
+            s.id += 1
+            const suffix = padded(s.id)
+            s.path = resolve(fs, `${in}${suffix}`, false)
+            s.done = !fs.mtimes.has(s.path)
+        }
+    })
+
+    const tree = ensureDirs(fs, found.path, true)
+
+    set_fs({ ...tree, next_tmp: found.id })
+
+    return `${in}${padded(found.id)}`
+}
+
+function padded(id: u64): string {
+    const digits = `${id}`
+    const zeros = "000000".slice(0, 6 -| digits.length)
+
+    return `${zeros}${digits}`
+}

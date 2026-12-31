@@ -12,11 +12,7 @@ export enum TapeNumberKind {
     Double
 }
 
-export type Output = {
-    kind: u8,
-    bits: u64,
-    next: u64
-}
+export type Output = { kind: u8, bits: u64, next: u64 }
 
 export default function parseTapeNumber(in: Input): Output {
     const raw = in.raw
@@ -55,11 +51,7 @@ export default function parseTapeNumber(in: Input): Output {
     const scientific = marker == 69 || marker == 101
 
     const exp: Exponent = match {
-        scientific => scanExponent({
-            raw,
-            start: digits.pos + 1,
-            limit
-        }),
+        scientific => scanExponent({ raw, start: digits.pos + 1, limit }),
         _ => { next: digits.pos, power: 342, underflow: false }
     }
 
@@ -94,11 +86,7 @@ export default function parseTapeNumber(in: Input): Output {
         if (!negative || n.is_not_zero) {
             const kind: u8 = !negative && n > 9223372036854775807 ? 1 : 0
 
-            return {
-                kind,
-                bits: negative ? 0 -% n : n,
-                next
-            }
+            return { kind, bits: negative ? 0 -% n : n, next }
         }
     }
 

@@ -13,9 +13,7 @@ export default function (in: Input): Output {
     const [plan, id] = in
 
     if (plan.route == Route.Fallback || plan.route == Route.Binary) {
-        return {
-            regular: plan.probe
-        }
+        return { regular: plan.probe }
     }
 
     const term: LowerTerm? = match plan.route {
@@ -29,10 +27,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return {
-        term: {
-            id,
-            operation: term
-        }
-    }
+    return { term: { id, operation: term } }
 }

@@ -8,11 +8,7 @@
         <Case value={Collection.Phase.ParseXml}>
             <If on={$in.parsed}>
                 <Return
-                    value={{
-                        ...$in,
-                        phase: Collection.Phase.ValidateXml,
-                        waiting: true
-                    }}
+                    value={{ ...$in, phase: Collection.Phase.ValidateXml, waiting: true }}
                 />
             </If>
         </Case>
@@ -21,19 +17,12 @@
             <If on={$in.validation.is_not_null}>
                 <Call
                     fn="analyze_gateway"
-                    in={{
-                        validation: $in.validation,
-                        execution: $in.gateway_execution
-                    }}
+                    in={{ validation: $in.validation, execution: $in.gateway_execution }}
                 />
 
                 <If on={$ctx.analyze_gateway}>
                     <Return
-                        value={{
-                            ...$in,
-                            phase: Collection.Phase.Gateway,
-                            waiting: true
-                        }}
+                        value={{ ...$in, phase: Collection.Phase.Gateway, waiting: true }}
                     />
                 </If>
 
@@ -54,11 +43,7 @@
                 <Loop on={$in.index < $in.routes.service_routes.length}>
                     <Call
                         module="services"
-                        in={{
-                            root: $in.root,
-                            routes: $in.routes,
-                            index: 0
-                        }}
+                        in={{ root: $in.root, routes: $in.routes, index: 0 }}
                     />
                 </Loop>
 
@@ -70,9 +55,6 @@
     </Switch>
 
     <Return
-        value={{
-            ...$in,
-            phase: Collection.Phase.Done
-        }}
+        value={{ ...$in, phase: Collection.Phase.Done }}
     />
 </Module>

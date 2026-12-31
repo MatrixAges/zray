@@ -1,19 +1,13 @@
 import integers from "std:integer"
 
-import { constant } from "@/ast/declarations/builder"
 import { namespace } from "@/ast/expressions"
+import { constant } from "@ast/declarations/builder"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    values: u32[]
-}
+export type Input = { state: State, values: u32[] }
 
-export type Output = {
-    state: State,
-    value: u32
-}
+export type Output = { state: State, value: u32 }
 
 export default function (in: Input): Output {
     const start = in.state.declarations.tags.length
@@ -25,7 +19,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.declarations.valid && current.index < current.values.length,
+            (
+                - current.declarations.valid
+                - and current.index < current.values.length
+            ),
         next: current => {
             current.declarations = constant({
                 state: current.declarations,
@@ -42,9 +39,7 @@ export default function (in: Input): Output {
         table: in.state.expressions,
         base: in.state.source.expression_base,
         start:
-            integers.narrow(
-                in.state.source.declaration_base + start
-            ),
+            integers.narrow(in.state.source.declaration_base + start),
         count: integers.narrow(result.declarations.tags.length - start)
     })
 

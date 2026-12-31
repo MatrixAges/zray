@@ -6,20 +6,12 @@ export default function (in: Input): Output {
     const { next } = in
 
     if (next == in.ids.length) {
-        return {
-            id: 0,
-            form: Form.Done,
-            next
-        }
+        return { id: 0, form: Form.Done, next }
     }
 
     const id = in.ids[next]
     const local = in.externals[id].is_null
     const form = local ? in.forms[next] : Form.Native
 
-    return {
-        id,
-        form,
-        next: next + 1
-    }
+    return { id, form, next: next + 1 }
 }

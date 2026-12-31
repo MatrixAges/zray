@@ -20,15 +20,9 @@ export type RootSliceDecl = {
     identity: string
 }
 
-export type RootDeclInput = {
-    def_idx: u64,
-    owner: string,
-    refs: SliceRefInfo[]
-}
+export type RootDeclInput = { def_idx: u64, owner: string, refs: SliceRefInfo[] }
 
-export type ResolvedRoot = {
-    identities: string[]
-}
+export type ResolvedRoot = { identities: string[] }
 
 export type Input = {
     defs: StateDefInfo[],
@@ -146,37 +140,34 @@ export default function (in: Input): Output {
 
 function findSlice(
     slices: RootSliceDecl[],
-    args: {
-        def_idx: u64,
-        default_slice: bool,
-        ref: SliceRefInfo
-    }
+    args: { def_idx: u64, default_slice: bool, ref: SliceRefInfo }
 ): string? {
     const empty: string? = null
 
-    return loop({
-        pos: 0,
-        found: empty
-    }, {
+    return loop({ pos: 0, found: empty }, {
         while: c => c.pos < slices.length && c.found.is_null,
         next: c => {
             const sl = slices[c.pos]
 
             if (sl.def_idx == args.def_idx) {
                 const is_def_slot = sl.is_default || args.default_slice
-                const is_def_ref =
-                    args.ref.import_source.is_not_null && args.ref.import_is_default
+                const is_def_ref = (
+                    - args.ref.import_source.is_not_null
+                    - and args.ref.import_is_default
+                )
                 const match_default = is_def_ref && is_def_slot
 
+                const has_src = args.ref.import_source.is_not_null
                 const wanted: string = match {
-                    args.ref.import_source.is_not_null &&
-                        args.ref.import_export.is_not_null =>
-                        args.ref.import_export,
+                    !has_src => args.ref.local_name,
+                    args.ref.import_export.is_not_null => args.ref.import_export,
                     _ => args.ref.local_name
                 }
 
-                const has_named_exp =
-                    sl.export_name.is_not_null && sl.export_name == wanted
+                const has_named_exp = (
+                    - sl.export_name.is_not_null
+                    - and sl.export_name == wanted
+                )
                 const has_match_name = has_named_exp || sl.name == wanted
                 const match_named = !is_def_ref && has_match_name
 

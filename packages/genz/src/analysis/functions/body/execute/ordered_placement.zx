@@ -1,6 +1,6 @@
-import select from "@/analysis/uniqueness/order/placement/placement"
+import select from "@uniqueness/order/placement/placement"
 
-import type { Output, Request, Plan } from "@/analysis/uniqueness/order"
+import type { Output, Request, Plan } from "@uniqueness/order"
 
 export type Input = [Request, Plan]
 
@@ -13,10 +13,12 @@ export default function (in: Input): Output {
             "first",
             "count",
             "store_count",
+            "txn_sym",
             "thread"
         ),
         order,
         store_count: source.store_count,
+        txn_sym: source.txn_sym,
         thread: source.thread
     })
 }

@@ -3,7 +3,7 @@ import aggregate from "./aggregate"
 import borrowed from "./borrowed"
 import enter from "./enter"
 import optional from "./optional"
-import rows from "./rows/exit"
+import { exit as rows } from "./rows"
 import taggedUnion from "./tagged_union"
 
 import type { Event as Output, Traversal as Input } from "./model"
@@ -13,11 +13,7 @@ export default function (in: Input): Output {
 
     const node: u64 = source.plan.events[state.index]
 
-    const step = {
-        source,
-        state,
-        node
-    }
+    const step = { source, state, node }
 
     const entering = source.plan.entering[state.index]
     const kind = source.plan.kinds[node]
@@ -34,10 +30,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        step: {
-            ...step,
-            state: prepared
-        },
+        step: { ...step, state: prepared },
         enter_rows: entering && kind == Operation.Rows
     }
 }

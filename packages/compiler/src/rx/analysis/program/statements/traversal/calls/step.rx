@@ -9,7 +9,7 @@
 
         <If on={$ctx.read_request.is_not_null}>
             <Call
-                module="@/rx/analysis/program/linking/call/publish"
+                module="^program/linking/call/publish"
                 in={{
                     call: $ctx.read_request,
                     parallel: $in.parallel_position.is_not_null
@@ -52,10 +52,7 @@
 
             <Return
                 value={{
-                    effect: {
-                        ...$ctx.publish_call,
-                        emit_call: $ctx.publish
-                    },
+                    effect: { ...$ctx.publish_call, emit_call: $ctx.publish },
                     reject: false
                 }}
             />
@@ -74,10 +71,6 @@
     </If>
 
     <Return
-        value={{
-            effect: {},
-            reject: false,
-            prepare_call: $in.item
-        }}
+        value={{ effect: {}, reject: false, prepare_call: $in.item }}
     />
 </Module>

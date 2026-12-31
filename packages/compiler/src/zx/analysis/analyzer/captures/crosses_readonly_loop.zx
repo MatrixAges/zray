@@ -1,0 +1,29 @@
+import { CaptureMode } from "../run_captures"
+
+import type { Captures } from "../run_captures"
+
+export type Input = { captures: Captures, symbol: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const frames = in.captures.frames
+
+    return loop({ frame: in.captures.current, hit: false }, {
+        while: s => !s.hit && s.frame.is_not_null,
+        next: s => {
+            const cur = s.frame
+
+            if (cur.is_not_null) {
+                if (in.symbol >= frames.sym_starts[cur]) {
+                    s.frame = null
+                } else if (frames.modes[cur] == CaptureMode.LoopReadonly) {
+                    s.hit = true
+                } else {
+                    s.frame = frames.parents[cur]
+                }
+            }
+        },
+        return: s => s.hit
+    })
+}

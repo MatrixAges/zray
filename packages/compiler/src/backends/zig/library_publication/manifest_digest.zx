@@ -24,10 +24,7 @@ export default function (in: Input): Output {
     ]
 
     const parts = match {
-        in.export_count.is_not_zero => loop({
-            index: 0,
-            parts: header
-        }, {
+        in.export_count.is_not_zero => loop({ index: 0, parts: header }, {
             while: state => state.index < in.export_count,
             next: state => {
                 const name = memory.readTextColumn(
@@ -44,29 +41,20 @@ export default function (in: Input): Output {
                 state.parts = state.parts
                     .push(name.bytes).value
                     .push(nul).value
-                    .push(
-                        path.bytes
-                    ).value
-                    .push(
-                        nul
-                    ).value
+                    .push(path.bytes).value
+                    .push(nul).value
                 state.index += 1
             },
             return: state => state.parts
         }),
-        _ => loop({
-            index: 0,
-            parts: header
-        }, {
+        _ => loop({ index: 0, parts: header }, {
             while: state => state.index < in.function_files.length,
             next: state => {
                 state.parts = state.parts
                     .push(
                         in.function_files[state.index].bytes
                     ).value
-                    .push(
-                        nul
-                    ).value
+                    .push(nul).value
                 state.index += 1
             },
             return: state => state.parts

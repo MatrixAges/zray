@@ -12,26 +12,15 @@ import type { Diagnostic } from "../delivery/effect"
 
 export type Input = External
 
-export type Binding = {
-    row: u64,
-    name: string,
-    namespace?: string
-}
+export type Binding = { row: u64, name: string, namespace?: string }
 
-export type Output = {
-    bindings: Binding[],
-    issue?: Diagnostic
-}
+export type Output = { bindings: Binding[], issue?: Diagnostic }
 
 export default function (in: Input): Output {
     const namespace: string? = null
     const bindings: Binding[] = []
 
-    const keys: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const keys: Index = { keys: [], values: [], buckets: [] }
 
     const { specifiers, exports, specifier, local } = in
 
@@ -48,13 +37,8 @@ export default function (in: Input): Output {
             const row = state.index
 
             if (
-                (
-                    memory.readTextColumn(
-                        specifiers.items,
-                        row,
-                        false
-                    ).or_empty
-                ) == specifier
+                (memory.readTextColumn(specifiers.items, row, false).or_empty) ==
+                    specifier
             ) {
                 const export_name = memory.readTextColumn(exports, row, true)
                 const claimed = claim({

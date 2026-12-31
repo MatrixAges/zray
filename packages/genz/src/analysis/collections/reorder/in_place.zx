@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     })
 
     if (in.source.selected) {
-        const owned = permission({
-            state: value.state,
-            value: in.source.value
-        })
+        const owned = permission({ state: value.state, value: in.source.value })
 
         const allocator = identifier({
             state: owned.state,
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
             state: allocator.state,
             target: allocator.id,
             path: ["dupe"],
-            arguments: [
-                in.source.element,
-                in.source.source
-            ]
+            arguments: [in.source.element, in.source.source]
         }))
 
         const chosen = conditional({
@@ -43,23 +37,12 @@ export default function (in: Input): Output {
         })
 
         const buffer = bind({
-            state: {
-                context: chosen.state,
-                body: in.body
-            },
+            state: { context: chosen.state, body: in.body },
             value: chosen.id
         })
 
-        return {
-            ...in,
-            ...buffer.state,
-            root: buffer.id
-        }
+        return { ...in, ...buffer.state, root: buffer.id }
     }
 
-    return {
-        ...in,
-        context: value.state,
-        root: value.id
-    }
+    return { ...in, context: value.state, root: value.id }
 }

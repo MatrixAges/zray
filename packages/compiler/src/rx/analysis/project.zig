@@ -248,9 +248,21 @@ const InferencePhase = struct {
 
             contract.store_definitions = try registry.publish(self.allocator, self.frame.definitions, contract, reuse == .Frame);
         }
+        fn collectStandard(allocator: std.mem.Allocator, node: rx.ast.Node, specs: *std.ArrayList([]const u8)) std.mem.Allocator.Error!void {
+            for (node.attributes) |attr| {
+                if (std.mem.startsWith(u8, attr.value, "std:")) try specs.append(allocator, attr.value);
+            }
 
+            for (node.children) |child| try collectStandard(allocator, child, specs);
+        }
         fn normalize(self: *State) Error!void {
-            const augmented = try frontend.project.standard_sources.augment(self.allocator, self.options.sources, self.options.project);
+            var specs: std.ArrayList([]const u8) = .empty;
+
+            defer specs.deinit(self.allocator);
+
+            for (self.options.modules) |mod| try collectStandard(self.allocator, mod.node, &specs);
+
+            const augmented = try frontend.project.standard_sources.augmentWithSpecifiers(self.allocator, self.options.sources, self.options.project, specs.items);
 
             self.options.sources = augmented.sources;
             self.options.project = augmented.options;
@@ -274,8 +286,11 @@ const InferencePhase = struct {
 
             const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPartitionProjectSources", "rx_partition_project_sources");
             const paths_col = zx.memory.borrowTextColumn("path", prepared);
+            var part_arena = std.heap.ArenaAllocator.init(self.backing);
 
-            const parted = rule.executeCanonical(self.allocator, .{
+            defer part_arena.deinit();
+
+            const parted = rule.executeCanonical(part_arena.allocator(), .{
                 .root_dir = self.options.project.root_dir,
                 .paths = zx.columns.pointer(@FieldType(rule.ValueInput, "paths"), &paths_col),
                 .count = prepared.len,
@@ -295,7 +310,7 @@ const InferencePhase = struct {
             for (parted.state_indices, parted.state_paths, parted.state_needs_rel, app_states) |idx, path, needs_rel, *dst| {
                 dst.* = prepared[@intCast(idx)];
 
-                dst.path = if (!needs_rel) path else blk: {
+                dst.path = if (!needs_rel) try self.allocator.dupe(u8, path) else blk: {
                     const rel = try std.fs.path.relative(self.allocator, self.options.project.root_dir, null, self.options.project.root_dir, dst.path);
 
                     if (@import("builtin").os.tag == .windows) std.mem.replaceScalar(u8, rel, '\\', '/');
@@ -365,6 +380,7 @@ pub const Derivation = struct {
             for (items) |*source| {
                 source.packages = self.project_options.packages;
                 source.package_prefixes = self.project_options.alias_roots;
+                source.path_prefixes = self.project_options.path_prefixes;
 
                 const raw_root = self.project_options.aliasRoot(source.path, "");
 
@@ -381,7 +397,9 @@ pub const Derivation = struct {
                 defer temporary.free(owner);
 
                 const import_scope = frontend.project.ImportScope.init(self.project_options.package_scopes, owner);
+
                 source.packages = import_scope.dependencies(self.project_options.packages);
+                source.path_prefixes = import_scope.pathPrefixes(self.project_options.path_prefixes);
                 const raw_root = self.project_options.aliasRoot(owner, import_scope.root(self.project_options.root_dir));
 
                 source.alias_root = try relativeAliasRoot(allocator, self.project_options.root_dir, raw_root);
@@ -738,6 +756,8 @@ pub const Derivation = struct {
         self.entries = &.{};
 
         self.prefetched.deinit(self.backing);
+
+        if (self.options.history == null and self.cache.bulk_syntax) self.cache.releaseHeaderSyntax();
 
         const values = &self.signatures_data.?;
 

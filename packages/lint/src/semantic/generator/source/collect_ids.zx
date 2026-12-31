@@ -1,18 +1,13 @@
 import bytes from "std:bytes"
 
-import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind } from "@/syntax"
+
 import walkScope from "./walk_scope"
 
 import type { Span } from "@/source"
-import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
-import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
-import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type { BlockTree, ExprTree, Program } from "@/syntax"
 
-export type Input = {
-    source: u8[],
-    header: Program,
-    name: Span
-}
+export type Input = { source: u8[], header: Program, name: Span }
 
 export type Output = u64[]
 
@@ -35,10 +30,7 @@ export default function (in: Input): Output {
         _ => empty_u64
     }
 
-    return loop({
-        i: 0,
-        refs: root_refs
-    }, {
+    return loop({ i: 0, refs: root_refs }, {
         while: cur => cur.i < header.private_functions.length,
         next: cur => {
             cur.refs = collectScopeIds({
@@ -67,10 +59,7 @@ function collectScopeIds(arg: {
 
     const walked = walkScope({ blocks, exprs, root_block: body_block })
 
-    return loop({
-        i: 0,
-        out: acc
-    }, {
+    return loop({ i: 0, out: acc }, {
         while: st => st.i < walked.exprs.length,
         next: st => {
             const e = walked.exprs[st.i]
@@ -81,10 +70,11 @@ function collectScopeIds(arg: {
             const sp = node.span
             const span_valid = sp.start < sp.end && sp.end <= source.length
 
-            const matched =
-                node.kind == ExprKind.Identifier &&
-                span_valid &&
-                bytes.equals(source.slice(sp.start, sp.end), target)
+            const matched = (
+                - node.kind == ExprKind.Identifier
+                - and span_valid
+                - and bytes.equals(source.slice(sp.start, sp.end), target)
+            )
 
             if (matched) {
                 st.out = st.out.push(e).value

@@ -1,4 +1,4 @@
-import type { Program } from "../../../zx/frontend/parser/syntax/model"
+import type { Program } from "@/syntax/model"
 import type { Span } from "../../source"
 
 export enum Kind {
@@ -8,7 +8,9 @@ export enum Kind {
     Pattern,
     Item,
     Condition,
-    Pipeline
+    Pipeline,
+    ExpressionList,
+    ExpressionItem
 }
 
 export type Visit = {
@@ -16,18 +18,16 @@ export type Visit = {
     row: u64,
     nested: bool,
     item: bool,
-    anchor?: u64
+    anchor?: u64,
+    mut_bind_rhs?: bool,
+    match_arm_cond?: bool,
+    check_slot_newline?: bool,
+    in_logical_chain?: bool,
+    in_branch_cond?: bool
 }
 
-export type Issue = {
-    span: Span,
-    naming: bool,
-    message: string
-}
+export type Issue = { span: Span, naming: bool, message: string }
 
-export type State = {
-    work: Visit[],
-    issue?: Issue
-}
+export type State = { work: Visit[], issue?: Issue, issues?: Issue[] }
 
 export type Header = Program

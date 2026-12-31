@@ -36,16 +36,13 @@ export default function (in: Input): Output {
                 const target: u64 = in.expressions.lhs[s.cur]
                 const f_idx: u64 = in.expressions.rhs[s.cur]
                 const start_bt: u64 = in.expressions.types[target]
-                const bt = loop({
-                    t: start_bt,
-                    depth: 0,
-                    done: false
-                }, {
+                const bt = loop({ t: start_bt, depth: 0, done: false }, {
                     while: u => !u.done && u.depth < 8,
                     next: u => {
-                        const in_bounds =
-                            u.t < in.types.kinds.length &&
-                            u.t < in.types.first.length
+                        const in_bounds = (
+                            - u.t < in.types.kinds.length
+                            - and u.t < in.types.first.length
+                        )
 
                         if (!in_bounds) {
                             u.done = true
@@ -63,20 +60,25 @@ export default function (in: Input): Output {
                     valid_bt => kind(in.types.kinds[bt]),
                     _ => Kind.Scalar
                 }
-                const is_named_aggregate =
-                    target_kind == Kind.Object ||
-                    target_kind == Kind.TaggedUnion
-                const bt_ok =
-                    valid_bt &&
-                    is_named_aggregate &&
-                    bt < in.types.first.length
-                const has_fields =
-                    bt_ok &&
-                    bt < in.types.second.length &&
-                    f_idx < in.types.second[bt]
+                const is_named_aggregate = (
+                    - target_kind == Kind.Object
+                    - or target_kind == Kind.TaggedUnion
+                )
+                const bt_ok = (
+                    - valid_bt
+                    - and is_named_aggregate
+                    - and bt < in.types.first.length
+                )
+                const has_fields = (
+                    - bt_ok
+                    - and bt < in.types.second.length
+                    - and f_idx < in.types.second[bt]
+                )
                 const f_offset = has_fields ? in.types.first[bt] + f_idx : 0
-                const valid_field =
-                    has_fields && f_offset < in.types.field_names.length
+                const valid_field = (
+                    - has_fields
+                    - and f_offset < in.types.field_names.length
+                )
                 const f_name =
                     valid_field ? in.types.field_names[f_offset] : "field"
 
@@ -87,28 +89,32 @@ export default function (in: Input): Output {
 
                 s.parts = s.parts.push(`${tuple_idx}`).value
                 s.cur = in.expressions.lhs[s.cur]
-            } else if (
-                k == ExpressionKind.OptionalValue ||
-                    k == ExpressionKind.Some
-            ) {
+            } else if (k == ExpressionKind.OptionalValue || k == ExpressionKind.Some) {
                 s.cur = in.expressions.lhs[s.cur]
-            } else if (
-                k == ExpressionKind.Unary &&
-                    decodeUnaryOperator(in.expressions.rhs[s.cur]) ==
-                    UnaryOperator.StringBytes
-            ) {
-                s.parts = s.parts.push("bytes").value
-                s.saw_bytes = true
-                s.cur = in.expressions.lhs[s.cur]
+            } else if (k == ExpressionKind.Unary) {
+                const unary_op = decodeUnaryOperator(in.expressions.rhs[s.cur])
+
+                if (unary_op == UnaryOperator.StringBytes) {
+                    s.parts = s.parts.push("bytes").value
+                    s.saw_bytes = true
+                    s.cur = in.expressions.lhs[s.cur]
+                } else if (unary_op == UnaryOperator.MapValues) {
+                    s.parts = s.parts.push("values").value
+                    s.cur = in.expressions.lhs[s.cur]
+                } else if (unary_op == UnaryOperator.MapKeys) {
+                    s.parts = s.parts.push("keys").value
+                    s.cur = in.expressions.lhs[s.cur]
+                } else if (unary_op == UnaryOperator.SetValues) {
+                    s.parts = s.parts.push("values").value
+                    s.cur = in.expressions.lhs[s.cur]
+                } else {
+                    s.done = true
+                }
             } else {
                 s.done = true
             }
         },
-        return: s => ({
-            cur: s.cur,
-            parts: s.parts,
-            saw_bytes: s.saw_bytes
-        })
+        return: s => ({ cur: s.cur, parts: s.parts, saw_bytes: s.saw_bytes })
     })
 
     const base = match in.expressions.kinds[walk.cur] {
@@ -126,10 +132,7 @@ export default function (in: Input): Output {
         _ => walk.saw_bytes ? "string" : "list"
     }
 
-    return loop({
-        idx: walk.parts.length,
-        text: base
-    }, {
+    return loop({ idx: walk.parts.length, text: base }, {
         while: s => s.idx.is_positive,
         next: s => {
             s.idx -= 1

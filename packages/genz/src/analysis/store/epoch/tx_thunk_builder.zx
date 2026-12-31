@@ -1,11 +1,11 @@
 import integers from "std:integer"
 
 import { tuple } from "@/ast/context"
-import { constant } from "@/ast/declarations/table"
 import { container, header } from "@/ast/expressions"
 import { append as appendField } from "@/ast/fields"
-import { evaluate, result } from "@/ast/statements/builder"
 import { ExpressionsKind as K } from "@/printer/model"
+import { constant } from "@ast/declarations/table"
+import { evaluate, result } from "@ast/statements/builder"
 
 import { tx_apply_thunk_name } from "../storage/const"
 import { addFunction } from "./ast"
@@ -87,13 +87,7 @@ export default function (in: Input): Output {
 
     const st2 = rep.state
 
-    const disc_outer = tuple({
-        state: st2.context,
-        values: [
-            rep.la_arg,
-            rep.map_arg
-        ]
-    })
+    const disc_outer = tuple({ state: st2.context, values: [rep.la_arg, rep.map_arg] })
 
     const cont = container({
         table: {
@@ -129,14 +123,8 @@ export default function (in: Input): Output {
                 },
                 valid: disc_outer.state.valid && cont.valid
             },
-            extra: {
-                ...st2.extra,
-                ...cont.table.omit("tags", "offsets")
-            },
-            statements: result({
-                state: st2_disc,
-                value: cont.id
-            })
+            extra: { ...st2.extra, ...cont.table.omit("tags", "offsets") },
+            statements: result({ state: st2_disc, value: cont.id })
         },
         name: tx_apply_thunk_name.bytes,
         names: [

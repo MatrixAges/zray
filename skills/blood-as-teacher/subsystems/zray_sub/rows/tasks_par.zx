@@ -1,0 +1,29 @@
+import foldTasksResult from "./tasks_fold"
+import emitTaskItem from "./tasks_item"
+import makeRange from "./tasks_range"
+
+import type { TaskObj } from "./tasks_item"
+
+export type Input = bool
+
+export type Output = u64
+
+export default function runTasksPacked(in: Input): Output {
+    const rows = makeRange(32)
+    const result = rows.parallelMap(r => emitShard(r * 128, 128))
+
+    return foldTasksResult({ result, verify: in })
+}
+
+function emitShard(first: u64, count: u64): TaskObj[] {
+    const out: TaskObj[] = Array.withCapacity(count)
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < count,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(emitTaskItem(first + s.i))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

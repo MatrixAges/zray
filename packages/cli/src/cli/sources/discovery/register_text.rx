@@ -8,19 +8,13 @@
     <If on={$in.path.is_not_null}>
         <Call
             fn="has_seen"
-            in={{
-                paths: $state.seen.paths,
-                path: $in.path
-            }}
+            in={{ paths: $state.seen.paths, path: $in.path }}
         />
 
         <If on={!$ctx.has_seen}>
             <Call
                 fn="find_known"
-                in={{
-                    known: $in.known,
-                    path: $in.path
-                }}
+                in={{ known: $in.known, path: $in.path }}
             />
 
             <Return
@@ -35,10 +29,6 @@
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Discovery.Phase.AdvanceImport,
-            index: $in.index + 1
-        }}
+        value={{ ...$in, phase: Discovery.Phase.AdvanceImport, index: $in.index + 1 }}
     />
 </Module>

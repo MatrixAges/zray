@@ -4,9 +4,9 @@ import { cursor_state_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import contains from "@/zx/analysis/semantic/querying/contains"
+import contains from "^analysis/semantic/querying/contains"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../../model"
 
 export type Input = {
@@ -17,10 +17,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    captures: u32[]
-}
+export type Output = { state: Prepared, captures: u32[] }
 
 export default function (in: Input): Output {
     const captures: u32[] = []
@@ -34,8 +31,10 @@ export default function (in: Input): Output {
         span: in.span
     }, {
         while: current =>
-            current.index < current.state.local.expressions.kinds.length &&
-            current.state.diagnostic.message.is_empty,
+            (
+                - current.index < current.state.local.expressions.kinds.length
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const expressions = current.state.local.expressions
             const kind = expressions.kinds[current.index]
@@ -55,20 +54,32 @@ export default function (in: Input): Output {
                         id: type_id,
                         native_references: true
                     })
-                    const target = row({
-                        tables,
-                        id: type_id
-                    })
+                    const target = row({ tables, id: type_id })
 
-                    const cursor = target.kind == Kind.TaggedUnion &&
-                        strings.startsWith(target.label, cursor_state_prefix)
+                    const cursor = (
+                        - target.kind == Kind.TaggedUnion
+                        - and strings.startsWith(target.label, cursor_state_prefix)
+                    )
 
-                    const linear =
-                        cursor ||
-                        target.kind == Kind.Task ||
-                        target.kind == Kind.PageRegion
+                    const linear = (
+                        - cursor
+                        - or target.kind == Kind.Task
+                        - or target.kind == Kind.PageRegion
+                    )
 
-                    if (host || linear) {
+                    const mut_symbols = current.state.local.mut_symbols
+
+                    if (symbol < mut_symbols.length && mut_symbols[symbol]) {
+                        const name = current.state.local.symbols.names[symbol]
+
+                        current.state.diagnostic = {
+                            code: "ownership",
+                            message:
+                                `'mut' projection '${name}' cannot live across a 'yield' suspension or closure capture`,
+                            start: current.span.start,
+                            end: current.span.end
+                        }
+                    } else if (host || linear) {
                         current.state.diagnostic = {
                             code: host && !cursor ? "capability" : "ownership",
                             message: match {
@@ -89,7 +100,10 @@ export default function (in: Input): Output {
                             found: false
                         }, {
                             while: item =>
-                                item.index < item.values.length && !item.found,
+                                (
+                                    - item.index < item.values.length
+                                    - and !item.found
+                                ),
                             next: item => {
                                 item.found =
                                     item.values[item.index] == item.symbol
@@ -131,8 +145,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.state,
-        captures: result.captures
-    }
+    return { state: result.state, captures: result.captures }
 }

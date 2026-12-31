@@ -1,0 +1,11 @@
+import { address, builtin, expressionStatement } from "@/ast/emit"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+
+export default function memsetZero(mut s: RuntimeState, target: u32, val: u32): void {
+    const ptr = address(s.context, target)
+    const call = builtin(s.context, Fn.Memset, [ptr, val])
+
+    expressionStatement(s.context, call)
+}

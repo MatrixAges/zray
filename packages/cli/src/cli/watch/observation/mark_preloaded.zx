@@ -3,10 +3,7 @@ import { FactKind } from "./model"
 import type { Slot } from "snapshot_host"
 import type { AdmissionDecision, Publication } from "./model"
 
-export type Input = {
-    decision: AdmissionDecision,
-    slot: Slot
-}
+export type Input = { decision: AdmissionDecision, slot: Slot }
 
 export type Output = AdmissionDecision
 
@@ -33,13 +30,7 @@ export default function (in: Input): Output {
         return in.decision
     }
 
-    const marked: Publication = {
-        ...publication,
-        backend_preloaded: true
-    }
+    const marked: Publication = { ...publication, backend_preloaded: true }
 
-    return {
-        ...in.decision,
-        publication: marked
-    }
+    return { ...in.decision, publication: marked }
 }

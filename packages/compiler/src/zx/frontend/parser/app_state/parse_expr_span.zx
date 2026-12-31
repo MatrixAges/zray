@@ -1,21 +1,14 @@
-import { expression as parseExpr } from "@/zx/frontend/parser/body"
-import { emptyTree as emptyBody } from "@/zx/frontend/parser/body/state"
-import { emptyTree, start as exprStart } from "@/zx/frontend/parser/expressions/state"
-import { initial as typeInitial } from "@/zx/frontend/parser/types"
+import { expression as parseExpr } from "^parser/body"
+import { emptyTree as emptyBody } from "^parser/body/state"
+import { emptyTree, start as exprStart } from "^parser/expressions/state"
+import { initial as typeInitial } from "^parser/types"
 
-import type { Diagnostic, Span } from "@/zx/frontend/lexer"
-import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
+import type { Diagnostic, Span } from "@frontend/lexer"
+import type { PreparedInput } from "^parser/expressions/prepare"
 
-export type Input = {
-    prepared: PreparedInput,
-    start: u64
-}
+export type Input = { prepared: PreparedInput, start: u64 }
 
-export type Output = {
-    span: Span,
-    index: u64,
-    diagnostic: Diagnostic
-}
+export type Output = { span: Span, index: u64, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const tokens = in.prepared.lexical.lexed.tokens
@@ -25,10 +18,7 @@ export default function (in: Input): Output {
         expression: exprStart({
             prepared: in.prepared,
             tree: emptyTree(),
-            types: typeInitial({
-                start: in.start,
-                depth: 0
-            }),
+            types: typeInitial({ start: in.start, depth: 0 }),
             start: in.start,
             depth: 0,
             minimum: 0,
@@ -50,10 +40,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        span: {
-            start: first.span.start,
-            end: control.last_end
-        },
+        span: { start: first.span.start, end: control.last_end },
         index: control.index,
         diagnostic
     }

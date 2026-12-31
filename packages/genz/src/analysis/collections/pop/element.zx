@@ -9,17 +9,13 @@ export default function (in: Input): Output {
     const source = {
         ...in.element,
         value: in.source.root,
-        field_base: in.source.source.bases.field_base +
-            integers.narrow(in.source.state.fields.name.length)
+        field_base: (
+            - in.source.source.bases.field_base
+            - add integers.narrow(in.source.state.fields.name.length)
+        )
     }
 
     const work = initialize(source)
 
-    return {
-        ...work,
-        state: {
-            ...work.state,
-            ...in.source.state
-        }
-    }
+    return { ...work, state: { ...work.state, ...in.source.state } }
 }

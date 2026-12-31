@@ -1,0 +1,14 @@
+import { max_u32, max_u64, type_id_u8, type_id_u16, type_id_u32 } from "core/const"
+
+export type Input = u32
+
+export type Output = { width: u64, maximum: u64 }
+
+export default function (in: Input): Output {
+    return match in {
+        type_id_u8 => { width: 8, maximum: 255 },
+        type_id_u16 => { width: 16, maximum: 65535 },
+        type_id_u32 => { width: 32, maximum: max_u32 },
+        _ => { width: 64, maximum: max_u64 }
+    }
+}

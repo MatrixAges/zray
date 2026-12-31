@@ -5,10 +5,7 @@ import range from "./range"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    table: Expressions,
-    id: u64
-}
+export type Input = { table: Expressions, id: u64 }
 
 export type Output = u32[]
 
@@ -29,6 +26,7 @@ export default function (in: Input): Output {
         ExpressionKind.Field => true,
         ExpressionKind.TupleField => true,
         ExpressionKind.Unary => true,
+        ExpressionKind.MutRef => true,
         _ => false
     }
 
@@ -44,11 +42,26 @@ export default function (in: Input): Output {
         return [table.extra[offset + 1]]
     }
 
-    if (kind == ExpressionKind.Index) {
+    if (kind == ExpressionKind.Index || kind == ExpressionKind.MutWrite) {
         return [
             table.lhs[in.id],
             table.rhs[in.id]
         ]
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        if (count.is_zero) {
+            return [table.extra[offset]]
+        }
+
+        const default_val = decodeOptional(table.extra[offset + 2])
+
+        const pair: u32[] = [
+            table.extra[offset],
+            table.extra[offset + 1]
+        ]
+
+        return default_val.is_null ? pair : pair.push(default_val).value
     }
 
     if (kind == ExpressionKind.Binary) {
@@ -152,9 +165,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Scope) {
         return range({
             items: table.extra,
-            first:
-                offset + 1 +
-                count,
+            first: offset + 1 + count,
             count: count,
             prefix: empty
         }).push(table.extra[offset]).value
@@ -175,12 +186,10 @@ export default function (in: Input): Output {
             while: current => current.position < current.end,
             next: current => {
                 current.items =
-                    current.items.concat(
-                        [
-                            current.table.extra[current.position],
-                            current.table.extra[current.position + count]
-                        ]
-                    ).value
+                    current.items.concat([
+                        current.table.extra[current.position],
+                        current.table.extra[current.position + count]
+                    ]).value
                 current.position += 1
             },
             return: state => state.items
@@ -192,9 +201,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Object) {
         const return_input = range({
             items: table.extra,
-            first:
-                offset + 1 +
-                count,
+            first: offset + 1 + count,
             count: count,
             prefix: empty
         })
@@ -220,9 +227,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.UnionMatch) {
         const results = range({
             items: table.extra,
-            first:
-                offset + 2 +
-                2 * count,
+            first: offset + 2 + 2 * count,
             count: count,
             prefix: [table.extra[offset]]
         })

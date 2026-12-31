@@ -1,9 +1,6 @@
 import type { Environment, Input as Candidate } from "../match/model"
 
-export type Input = {
-    environment?: Environment,
-    id: u32
-}
+export type Input = { environment?: Environment, id: u32 }
 
 export type Output = Candidate?
 
@@ -17,6 +14,7 @@ export default function (in: Input): Output {
     return {
         ...environment,
         id: in.id,
-        evaluated: true
+        evaluated: true,
+        fallback_previous: null
     }
 }

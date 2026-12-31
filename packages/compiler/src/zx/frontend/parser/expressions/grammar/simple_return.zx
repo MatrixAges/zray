@@ -1,4 +1,4 @@
-import { Symbol } from "@/zx/frontend/lexer"
+import { Symbol } from "@frontend/lexer"
 
 import flushExtra from "../../extra_flush"
 import { Operator } from "../prepare"
@@ -32,6 +32,7 @@ export default function (in: Input): Output {
             FrameKind.Yield => true,
             FrameKind.YieldAll => true,
             FrameKind.Throw => true,
+            FrameKind.MutArg => true,
             _ => false
         }
     )
@@ -45,23 +46,28 @@ export default function (in: Input): Output {
             FrameKind.Yield => ExprKind.Yield,
             FrameKind.YieldAll => ExprKind.YieldAll,
             FrameKind.Throw => ExprKind.Throw,
+            FrameKind.MutArg => ExprKind.Mut,
             _ => ExprKind.Cancel
         }
+
+        const node_end =
+            kind == ExprKind.Mut ? in.state.tree.nodes[result].span.end : end
 
         const value = {
             ...node({
                 kind: kind,
                 start,
-                end,
+                end: node_end,
                 depth: child_depth + 1
             }),
             first: result
         }
 
-        const full_expr =
-            kind == ExprKind.Yield ||
-            kind == ExprKind.YieldAll ||
-            kind == ExprKind.Throw
+        const full_expr = (
+            - kind == ExprKind.Yield
+            - or kind == ExprKind.YieldAll
+            - or kind == ExprKind.Throw
+        )
 
         const control = {
             ...in.state.control,
@@ -97,8 +103,11 @@ export default function (in: Input): Output {
             count: lambda ? in.frame.count : 0
         })
 
-        const logical_not =
-            !lambda && !in.frame.flag && in.frame.operator != Operator.BitNot
+        const logical_not = (
+            - !lambda
+            - and !in.frame.flag
+            - and in.frame.operator != Operator.BitNot
+        )
 
         const condition_terms = match {
             logical_not =>
@@ -119,8 +128,11 @@ export default function (in: Input): Output {
             head: flushed.head,
             count: in.frame.count,
             condition_terms: condition_terms,
-            condition_list: logical_not &&
-                in.state.tree.nodes[result].condition_list
+            expression_list: false,
+            condition_list: (
+                - logical_not
+                - and in.state.tree.nodes[result].condition_list
+            )
         }
 
         const control = {
@@ -133,10 +145,7 @@ export default function (in: Input): Output {
         return emit({
             state: {
                 prepared: in.state.prepared,
-                tree: {
-                    ...in.state.tree,
-                    extra_data: flushed.extra_data
-                },
+                tree: { ...in.state.tree, extra_data: flushed.extra_data },
                 types: in.state.types,
                 frames: in.state.frames,
                 control: control
@@ -147,11 +156,7 @@ export default function (in: Input): Output {
 
     if (in.frame.kind == FrameKind.Index) {
         if (in.state.control.token.symbol != Symbol.CloseBracket) {
-            return fail({
-                state: in.state,
-                code: "syntax",
-                message: "]"
-            })
+            return fail({ state: in.state, code: "syntax", message: "]" })
         }
 
         const target_depth = in.state.tree.nodes[in.frame.first].depth
@@ -168,11 +173,7 @@ export default function (in: Input): Output {
             second: result
         }
 
-        const control = {
-            ...in.state.control,
-            depth,
-            primary_start: start
-        }
+        const control = { ...in.state.control, depth, primary_start: start }
 
         return emit({
             state: consume({
@@ -191,11 +192,7 @@ export default function (in: Input): Output {
 
     if (in.frame.kind == FrameKind.ConditionalYes) {
         if (in.state.control.token.symbol != Symbol.Colon) {
-            return fail({
-                state: in.state,
-                code: "syntax",
-                message: ":"
-            })
+            return fail({ state: in.state, code: "syntax", message: ":" })
         }
 
         const allow_lambda = in.frame.allow_lambda
@@ -235,9 +232,7 @@ export default function (in: Input): Output {
             start: in.state.tree.nodes[in.frame.first].span.start,
             end,
             depth:
-                (
-                    condition_depth > branch_depth ? condition_depth : branch_depth
-                ) + 1
+                (condition_depth > branch_depth ? condition_depth : branch_depth) + 1
         }),
         first: in.frame.first,
         second: in.frame.second,
@@ -245,10 +240,7 @@ export default function (in: Input): Output {
     }
 
     return finishBinary({
-        state: emit({
-            state: in.state,
-            node: computed_value
-        }),
+        state: emit({ state: in.state, node: computed_value }),
         frame: in.frame
     })
 }

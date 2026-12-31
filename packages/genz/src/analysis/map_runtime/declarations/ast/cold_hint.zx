@@ -1,0 +1,11 @@
+import { builtin, expressionStatement, text } from "@/ast/emit"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+
+export default function coldHint(mut ctx: Context): void {
+    const cold = text(ctx, ExpressionsKind.EnumLiteral, "cold")
+    const hint = builtin(ctx, ExpressionsBuiltinName.BranchHint, [cold])
+
+    expressionStatement(ctx, hint)
+}

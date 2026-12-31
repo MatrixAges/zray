@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function pointer(mut ctx: Context, value: u32): u32 {
+    const offset = ctx.forms.pointer.length
+    const id = exprHeader(ctx, ExpressionsKind.Pointer, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.pointer = ctx.forms.pointer.push(value).value
+
+    return id
+}

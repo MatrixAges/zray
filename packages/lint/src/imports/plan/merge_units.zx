@@ -13,20 +13,13 @@ export type Input = {
 export type Output = Unit[]
 
 export default function (in: Input): Output {
-    const merged = loop({
-        left: in.start,
-        right: in.mid,
-        out: in.merged
-    }, {
+    const merged = loop({ left: in.start, right: in.mid, out: in.merged }, {
         while: state => state.left < in.mid && state.right < in.end,
         next: state => {
             const left_item = in.source[state.left]
             const right_item = in.source[state.right]
 
-            if (lessThan({
-                left: left_item,
-                right: right_item
-            })) {
+            if (lessThan({ left: left_item, right: right_item })) {
                 state.out = state.out.push(left_item).value
                 state.left += 1
             } else {
@@ -37,10 +30,7 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    const with_left = loop({
-        pos: merged.left,
-        out: merged.out
-    }, {
+    const with_left = loop({ pos: merged.left, out: merged.out }, {
         while: tail => tail.pos < in.mid,
         next: tail => {
             tail.out = tail.out.push(in.source[tail.pos]).value
@@ -49,10 +39,7 @@ export default function (in: Input): Output {
         return: tail => tail.out
     })
 
-    return loop({
-        pos: merged.right,
-        out: with_left
-    }, {
+    return loop({ pos: merged.right, out: with_left }, {
         while: tail => tail.pos < in.end,
         next: tail => {
             tail.out = tail.out.push(in.source[tail.pos]).value

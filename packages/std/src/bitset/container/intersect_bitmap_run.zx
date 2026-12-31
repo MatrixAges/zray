@@ -7,10 +7,7 @@ import wrapArray from "./wrap_array"
 
 import type { BitmapData, Run } from "../model"
 
-export type Input = {
-    bmp: BitmapData,
-    runs: Run[]
-}
+export type Input = { bmp: BitmapData, runs: Run[] }
 
 export type Output = Container?
 
@@ -46,11 +43,7 @@ export default function bitmapIntersectRun(in: Input): Output {
     return normalizeContainer(Container.Bitmap({ words, card }))
 }
 
-function copyRunWords(
-    bufs: { dst: u64[], src: u64[] },
-    s32: u32,
-    e32: u32
-): u64[] {
+function copyRunWords(bufs: { dst: u64[], src: u64[] }, s32: u32, e32: u32): u64[] {
     const zero64: u64 = 0
     const all_ones = ~zero64
     const w0: u64 = s32 >> 6

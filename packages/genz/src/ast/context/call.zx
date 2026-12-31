@@ -5,6 +5,7 @@ import type { State, Node } from "./model"
 export type Input = {
     state: State,
     callee: u32,
+    call_kind?: u8,
     arguments: u32[],
     fallible: bool
 }
@@ -16,6 +17,7 @@ export default function (in: Input): Output {
         table: in.state.expressions,
         base: in.state.source.expression_base,
         callee: in.callee,
+        call_kind: in.call_kind,
         arguments: in.arguments
     })
 

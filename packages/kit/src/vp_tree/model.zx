@@ -1,0 +1,22 @@
+export const none_node: u32 = u32.max
+
+export enum Metric {
+    L2,
+    L1,
+    Cosine
+}
+
+export type VpHit<T> = { index: u32, distance: f64, value: T }
+
+export type VpTree<T> = {
+    dims: u32,
+    metric: Metric,
+    coords: f64[],
+    mu: f64[],
+    inside: u32[],
+    outside: u32[],
+    orig_indices: u32[],
+    values: T[],
+    root: u32,
+    size: u64
+}

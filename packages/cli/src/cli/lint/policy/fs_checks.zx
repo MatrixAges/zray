@@ -1,30 +1,35 @@
+import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
 import { parent } from "@/standard/path"
 
 import ancestor from "./ancestor"
-import { bypass_message, self_message, zig_import, zx_syntax } from "./const"
+import {
+    bypass_message,
+    rx_import,
+    self_message,
+    zig_import,
+    zx_syntax
+} from "./const"
 import hasLocalNativeInterface from "./native_interface"
 import regular from "./regular"
-import resolveImportTarget from "./resolve_target"
+import resolveTarget from "./resolve_target"
 import workspaceIndex from "./workspace_index"
 
-import type { Finding, Paths } from "./model"
+import type { Finding, LocalPrefix, Paths } from "./model"
 
 export type Input = {
     item: Finding,
     paths: Paths,
+    local_prefixes: LocalPrefix[],
     source: string
 }
 
-export type Output = {
-    message?: string,
-    target?: string
-}
+export type Output = { message?: string, target?: string, is_prefix?: bool }
 
 export default function (in: Input): Output {
-    const { item, paths, source } = in
+    const { item, paths, local_prefixes, source } = in
 
     const current = paths.directory
 
@@ -50,41 +55,47 @@ export default function (in: Input): Output {
         }
     }
 
+    const is_rx = item.kind == rx_import
     const syntax = item.kind == zx_syntax
+    const issue: Output = { message: item.text }
 
-    const issue: Output = {
-        message: item.text
+    const raw = match {
+        is_rx => item.text,
+        item.end > item.start + 2 =>
+            encoding.sliceBytes(source, item.start + 1, item.end - 1),
+        _ => ""
     }
 
-    if (item.end <= item.start + 2) {
-        if (syntax) {
-            return issue
+    if (raw.is_empty) {
+        return match syntax {
+            true => issue,
+            _ => {}
         }
-
-        return {}
     }
 
-    const raw = encoding.sliceBytes(source, item.start + 1, item.end - 1)
-
-    const norm = match {
-        raw.length > 3 && strings.endsWith(raw, ".zx") =>
-            encoding.sliceBytes(raw, 0, raw.length - 3),
-        _ => raw
-    }
+    const norm = normalizePath(raw, is_rx && item.extra == "fn")
 
     if (syntax) {
         const self_import = strings.startsWith(item.text, "barrel-self-import:")
         const explicit = strings.startsWith(item.text, "barrel-explicit-index:")
-
         const report = (!self_import && !explicit) || self_import != (norm == "./index")
 
         if (report) {
             return issue
         }
 
-        const base = resolveImportTarget([paths, norm])
+        const resolved = resolveTarget({
+            paths,
+            local_prefixes,
+            norm,
+            is_rx: false
+        })
 
-        if (base.is_not_null && regular(`${base}/index.zx`)) {
+        if (resolved.issue.is_not_null) {
+            return { message: resolved.issue, is_prefix: resolved.is_prefix }
+        }
+
+        if (resolved.target.is_not_null && regular(`${resolved.target}/index.zx`)) {
             return {}
         }
 
@@ -95,22 +106,49 @@ export default function (in: Input): Output {
         return issue
     }
 
-    if (norm == "./" || strings.endsWith(norm, "/index")) {
+    if (is_rx && isSelfOrIndexRx(norm)) {
         return {}
     }
 
-    const target = resolveImportTarget([paths, norm])
+    const is_zx_index = norm == "./" || strings.endsWith(norm, "/index")
+
+    if (!is_rx && is_zx_index) {
+        return {}
+    }
+
+    const resolved = resolveTarget({
+        paths,
+        local_prefixes,
+        norm,
+        is_rx
+    })
+
+    if (resolved.issue.is_not_null) {
+        return { message: resolved.issue, is_prefix: resolved.is_prefix }
+    }
+
+    const target = resolved.target
 
     if (target.is_null) {
         return {}
     }
 
-    const direct = regular(`${target}.zx`)
+    const has_rx = regular(`${target}.rx`) || regular(`${target}/index.rx`)
+    const has_zx = regular(`${target}.zx`) || regular(`${target}/index.zx`)
+
+    const is_rx_target = match {
+        item.extra == "module" => has_rx || !has_zx,
+        _ => has_rx && !has_zx
+    }
+
+    if (is_rx && is_rx_target) {
+        return {}
+    }
+
+    const direct = regular(`${target}.zx`) || regular(`${target}.rx`)
 
     if (target == current && !direct) {
-        return {
-            message: self_message
-        }
+        return { message: self_message }
     }
 
     const parent_dir = parent(target)
@@ -119,22 +157,50 @@ export default function (in: Input): Output {
         return {}
     }
 
-    const barrel =
-        !direct && (regular(`${target}/index.zx`) || workspaceIndex([current, norm]))
+    const barrel = match {
+        direct => false,
+        regular(`${target}/index.zx`) => true,
+        _ => workspaceIndex([current, norm])
+    }
 
     if (barrel) {
         return {}
     }
 
     if (regular(`${parent_dir}/index.zx`)) {
-        return {
-            message: bypass_message
-        }
+        return { message: bypass_message }
     }
 
-    return {
-        target
+    return { target }
+}
+
+function normalizePath(raw: string, strip_fn_member: bool): string {
+    const has_ext = strings.endsWith(raw, ".zx") || strings.endsWith(raw, ".rx")
+
+    if (raw.length > 3 && has_ext) {
+        return encoding.sliceBytes(raw, 0, raw.length - 3)
     }
+
+    if (!strip_fn_member) {
+        return raw
+    }
+
+    const last_slash = bytes.lastIndexOfScalar(raw.bytes, '/')
+    const min_dot: u64 = last_slash.is_null ? 1 : last_slash + 2
+    const dot = bytes.lastIndexOfScalar(raw.bytes, '.')
+
+    if (dot.is_not_null && dot >= min_dot) {
+        return encoding.sliceBytes(raw, 0, dot)
+    }
+
+    return raw
+}
+
+function isSelfOrIndexRx(norm: string): bool {
+    const is_dot = norm == "." || norm == "./"
+    const is_idx = norm == "index" || norm == "./index"
+
+    return is_dot || is_idx || strings.endsWith(norm, "/index")
 }
 
 function isSystemSource(dir: string): bool {
@@ -142,11 +208,15 @@ function isSystemSource(dir: string): bool {
         return false
     }
 
-    const in_std_src = strings.indexOf(dir, "/std/src/").is_not_null ||
-        strings.endsWith(dir, "/std/src")
+    const in_std_src = (
+        - strings.indexOf(dir, "/std/src/").is_not_null
+        - or strings.endsWith(dir, "/std/src")
+    )
 
-    const in_cli_src = strings.indexOf(dir, "/cli/src/").is_not_null ||
-        strings.endsWith(dir, "/cli/src")
+    const in_cli_src = (
+        - strings.indexOf(dir, "/cli/src/").is_not_null
+        - or strings.endsWith(dir, "/cli/src")
+    )
 
     return in_std_src || in_cli_src
 }

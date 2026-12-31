@@ -18,12 +18,18 @@ export default function (in: Input): Output {
     if (in.kind == ExpressionKind.Task) {
         const lhs: u64 = expressions.lhs[in.payload]
 
-        if (in.target != Kind.Task || !typed({
+        if (in.target != Kind.Task) {
+            return false
+        }
+
+        const task_body_ok = typed({
             expressions,
             index: context.index,
             id: expressions.extra[lhs],
             type_id: table.first[in.type_id]
-        })) {
+        })
+
+        if (!task_body_ok) {
             return false
         }
 
@@ -44,13 +50,16 @@ export default function (in: Input): Output {
                     context.expressions.extra[current.first + current.index]
                 const symbol_index: u64 = symbol
 
-                if (
-                    symbol_index >= context.symbols.types.length ||
+                const invalid_symbol = match {
+                    symbol_index >= context.symbols.types.length => true,
+                    _ =>
                         kind(
                             context.table
                                 .kinds[context.symbols.types[symbol_index]]
                         ) == Kind.Task
-                ) {
+                }
+
+                if (invalid_symbol) {
                     current.valid = false
                 } else {
                     const duplicate = loop({
@@ -62,12 +71,14 @@ export default function (in: Input): Output {
                         found: false
                     }, {
                         while: previous =>
-                            !previous.found && previous.index < previous.limit,
+                            (
+                                - !previous.found
+                                - and previous.index < previous.limit
+                            ),
                         next: previous => {
-                            previous.found =
-                                previous.captures[previous.first +
-                                    previous.index] ==
-                                previous.symbol
+                            const slot = previous.first + previous.index
+
+                            previous.found = previous.captures[slot] == previous.symbol
                             previous.index += 1
                         }
                     })
@@ -97,8 +108,10 @@ export default function (in: Input): Output {
     const child_type_index: u64 = child_type
 
     if (in.kind == ExpressionKind.AwaitTask) {
-        return kind(table.kinds[child_type_index]) == Kind.Task &&
-            table.first[child_type_index] == in.type_id
+        return (
+            - kind(table.kinds[child_type_index]) == Kind.Task
+            - and table.first[child_type_index] == in.type_id
+        )
     }
 
     if (in.kind == ExpressionKind.CancelTask) {
@@ -116,23 +129,24 @@ export default function (in: Input): Output {
     const result = table.children[first + 1]
 
     if (
-        kind(table.kinds[errors]) != Kind.Optional ||
-            kind(
-                table.kinds[table.first[errors]]
-            ) != Kind.ErrorSet
+        - kind(table.kinds[errors]) != Kind.Optional
+        - or kind(table.kinds[table.first[errors]]) != Kind.ErrorSet
     ) {
         return false
     }
 
-    return match {
-        child_type.is_zero => result.is_zero,
-        _ => kind(
-            table.kinds[result]
-        ) == Kind.Optional && typed({
-            expressions,
-            index: context.index,
-            id: child,
-            type_id: table.first[result]
-        })
+    if (child_type.is_zero) {
+        return result.is_zero
     }
+
+    if (kind(table.kinds[result]) != Kind.Optional) {
+        return false
+    }
+
+    return typed({
+        expressions,
+        index: context.index,
+        id: child,
+        type_id: table.first[result]
+    })
 }

@@ -1,23 +1,17 @@
+import type { Entry as SharedEntry } from "@/analysis/types/shared"
 import type { Resource } from "../../resources/model"
 import type { Input as Conversion, Plan, Mode, Operation } from "../model"
 
 export type Input = {
     source: Conversion,
     states: u32[],
-    views: u32[]
+    views: u32[],
+    sparse_shared?: SharedEntry[]
 }
 
-export type Query = {
-    source: Input,
-    type_id: u32,
-    mode: Mode
-}
+export type Query = { source: Input, type_id: u32, mode: Mode }
 
-export type Decision = {
-    operation: Operation,
-    mode: Mode,
-    resource: Resource
-}
+export type Decision = { operation: Operation, mode: Mode, resource: Resource }
 
 export type Candidate = {
     type_id: u32,
@@ -37,7 +31,4 @@ export type Walk = {
     complete: bool
 }
 
-export type Step = {
-    source: Input,
-    state: Walk
-}
+export type Step = { source: Input, state: Walk }

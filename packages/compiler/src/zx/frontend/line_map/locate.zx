@@ -1,0 +1,14 @@
+import lineStarts from "./line_starts"
+import locateOffset from "./locate_offset"
+
+import type { LinePosition } from "./model"
+
+export type Input = { source: u8[], offset: u64 }
+
+export type Output = LinePosition
+
+export default function (in: Input): Output {
+    const clamped = in.offset <= in.source.length ? in.offset : in.source.length
+
+    return locateOffset({ lines: lineStarts(in.source), offset: clamped })
+}

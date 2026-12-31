@@ -1,0 +1,2430 @@
+namespace kit_bench;
+
+priv const K5_FNV_INIT: u64 = 0xcbf29ce484222325u64
+priv const K5_FNV_PRIME: u64 = 0x100000001b3u64
+priv const K5_NONE_U32: u32 = 4294967295u32
+priv const K5_U64_MAX: u64 = 0xffffffffffffffffu64
+
+@inline
+@overflow(wrap)
+priv fn k5_mix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn k5_fold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * K5_FNV_PRIME
+}
+
+@inline
+@overflow(wrap)
+priv fn k5_mix_hash(key_id: u32) -> u64 {
+    k5_mix(key_id.to_u64())
+}
+
+@inline
+@overflow(wrap)
+priv fn k5_popcount_u32(x0: u32) -> u32 {
+    let x: u64 = x0.to_u64()
+    x = x - ((x >> 1) & 0x55555555u64)
+    x = (x & 0x33333333u64) + ((x >> 2) & 0x33333333u64)
+    x = (x + (x >> 4)) & 0x0f0f0f0fu64
+    (((x * 0x01010101u64) >> 24) & 0xffu64).to_u32()
+}
+
+@inline
+priv fn k5_scale_float(v: f64, fallback: u64) -> u64 {
+    if v == v && v < 1000000000000.0 {
+        let s: f64 = v * 10000.0
+        if s <= 0.0 { 0u64 } else { (s + 0.5).to_u64() }
+    } else {
+        fallback
+    }
+}
+
+priv fn k5_fold_u32_vec(acc0: u64, xs: view std.Vec<u32>) -> u64 {
+    let acc: u64 = k5_fold(acc0, xs.len())
+    for i: u64 in 0..xs.len() {
+        acc = k5_fold(acc, xs[i].to_u64())
+    }
+    acc
+}
+
+priv struct K5CsrGraph {
+    node_count: u32
+    offsets: std.Vec<u32>
+    targets: std.Vec<u32>
+    weights: std.Vec<f64>
+}
+
+priv struct K5CompRes {
+    count: u32
+    comp_of: std.Vec<u32>
+}
+
+priv struct K5DijkRes {
+    dist: std.Vec<f64>
+    prev: std.Vec<u32>
+}
+
+priv fn k5_csr_from_edges(
+    node_count: u32,
+    froms: view std.Vec<u32>,
+    tos: view std.Vec<u32>,
+    weights: view std.Vec<f64>
+) -> K5CsrGraph {
+    let n: u64 = node_count.to_u64()
+    let counts: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let offsets: std.Vec<u32> = std.Vec.filled<u32>(n + 1u64, 0u32)
+    for i: u64 in 0..froms.len() {
+        let u: u32 = froms[i]
+        let v: u32 = tos[i]
+        if u < node_count && v < node_count {
+            let ui: u64 = u.to_u64()
+            counts[ui] = counts[ui] + 1u32
+        }
+    }
+    let acc: u32 = 0u32
+    for i: u64 in 0..n {
+        let c: u32 = counts[i]
+        counts[i] = acc
+        offsets[i] = acc
+        acc = acc + c
+    }
+    offsets[n] = acc
+    let total: u64 = acc.to_u64()
+    let targets: std.Vec<u32> = std.Vec.filled<u32>(total, 0u32)
+    let out_weights: std.Vec<f64> = std.Vec.filled<f64>(total, 0.0)
+    for i: u64 in 0..froms.len() {
+        let u: u32 = froms[i]
+        let v: u32 = tos[i]
+        if u < node_count && v < node_count {
+            let ui: u64 = u.to_u64()
+            let pos: u32 = counts[ui]
+            targets[pos.to_u64()] = v
+            out_weights[pos.to_u64()] = weights[i]
+            counts[ui] = pos + 1u32
+        }
+    }
+    K5CsrGraph { node_count, offsets, targets, weights: out_weights }
+}
+
+priv fn k5_bfs(csr: view K5CsrGraph, start: u32) -> std.Vec<u32> {
+    let n: u64 = csr.node_count.to_u64()
+    let visited: std.Vec<bool> = std.Vec.filled<bool>(n, false)
+    let queue: std.Vec<u32> = std.Vec.with_capacity<u32>(n)
+    queue.push(start)
+    visited[start.to_u64()] = true
+    let head: u64 = 0u64
+    let edge: u32 = csr.offsets[start.to_u64()]
+    let edge_end: u32 = csr.offsets[start.to_u64() + 1u64]
+    while edge < edge_end || head + 1u64 < queue.len() {
+        if edge < edge_end {
+            let v: u32 = csr.targets[edge.to_u64()]
+            edge = edge + 1u32
+            if !visited[v.to_u64()] {
+                visited[v.to_u64()] = true
+                queue.push(v)
+            }
+        } else {
+            head = head + 1u64
+            let u: u64 = queue[head].to_u64()
+            edge = csr.offsets[u]
+            edge_end = csr.offsets[u + 1u64]
+        }
+    }
+    queue
+}
+
+priv fn k5_dfs(csr: view K5CsrGraph, start: u32) -> std.Vec<u32> {
+    let n: u64 = csr.node_count.to_u64()
+    let visited: std.Vec<bool> = std.Vec.filled<bool>(n, false)
+    let order: std.Vec<u32> = std.Vec.with_capacity<u32>(n)
+    let node_stack: std.Vec<u32> = std.Vec.with_capacity<u32>(n)
+    let edge_stack: std.Vec<u32> = std.Vec.with_capacity<u32>(n)
+    visited[start.to_u64()] = true
+    order.push(start)
+    node_stack.push(start)
+    edge_stack.push(csr.offsets[start.to_u64()])
+    while node_stack.len() > 0u64 {
+        let top: u64 = node_stack.len() - 1u64
+        let u: u64 = node_stack[top].to_u64()
+        let e: u32 = edge_stack[top]
+        let edge_end: u32 = csr.offsets[u + 1u64]
+        if e < edge_end {
+            edge_stack[top] = e + 1u32
+            let v: u32 = csr.targets[e.to_u64()]
+            if !visited[v.to_u64()] {
+                visited[v.to_u64()] = true
+                order.push(v)
+                node_stack.push(v)
+                edge_stack.push(csr.offsets[v.to_u64()])
+            }
+        } else {
+            let _ = node_stack.pop() ?? 0u32
+            let _ = edge_stack.pop() ?? 0u32
+        }
+    }
+    order
+}
+
+priv fn k5_dsu_find(mut parent: std.Vec<u32>, x0: u32) -> u32 {
+    let x: u32 = x0
+    while parent[x.to_u64()] != x {
+        let p: u32 = parent[x.to_u64()]
+        parent[x.to_u64()] = parent[p.to_u64()]
+        x = parent[x.to_u64()]
+    }
+    x
+}
+
+priv fn k5_weak_components(csr: view K5CsrGraph) -> K5CompRes {
+    let n: u64 = csr.node_count.to_u64()
+    let parent: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let rank: std.Vec<u8> = std.Vec.filled<u8>(n, 0u8)
+    for i: u64 in 0..n {
+        parent[i] = i.to_u32()
+    }
+    for u: u64 in 0..n {
+        let e: u32 = csr.offsets[u]
+        let edge_end: u32 = csr.offsets[u + 1u64]
+        while e < edge_end {
+            let v: u32 = csr.targets[e.to_u64()]
+            let ru: u32 = k5_dsu_find(mut parent, u.to_u32())
+            let rv: u32 = k5_dsu_find(mut parent, v)
+            if ru != rv {
+                let rui: u64 = ru.to_u64()
+                let rvi: u64 = rv.to_u64()
+                if rank[rui] < rank[rvi] {
+                    parent[rui] = rv
+                } else if rank[rui] > rank[rvi] {
+                    parent[rvi] = ru
+                } else {
+                    parent[rvi] = ru
+                    rank[rui] = rank[rui] + 1u8
+                }
+            }
+            e = e + 1u32
+        }
+    }
+    let root_to_comp: std.Vec<u32> = std.Vec.filled<u32>(n, K5_NONE_U32)
+    let comp_of: std.Vec<u32> = std.Vec.filled<u32>(n, K5_NONE_U32)
+    let next_comp: u32 = 0u32
+    for i: u64 in 0..n {
+        let r: u64 = k5_dsu_find(mut parent, i.to_u32()).to_u64()
+        if root_to_comp[r] == K5_NONE_U32 {
+            root_to_comp[r] = next_comp
+            next_comp = next_comp + 1u32
+        }
+        comp_of[i] = root_to_comp[r]
+    }
+    K5CompRes { count: next_comp, comp_of }
+}
+
+priv fn k5_tarjan_scc(csr: view K5CsrGraph) -> K5CompRes {
+    let n: u64 = csr.node_count.to_u64()
+    let disc: std.Vec<u32> = std.Vec.filled<u32>(n, K5_NONE_U32)
+    let low: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let on_stack: std.Vec<bool> = std.Vec.filled<bool>(n, false)
+    let comp_of: std.Vec<u32> = std.Vec.filled<u32>(n, K5_NONE_U32)
+    let scc_stack: std.Vec<u32> = std.Vec.with_capacity<u32>(n)
+    let frame_nodes: std.Vec<u32> = std.Vec.with_capacity<u32>(n)
+    let frame_edges: std.Vec<u32> = std.Vec.with_capacity<u32>(n)
+    let timer: u32 = 0u32
+    let comp_count: u32 = 0u32
+    let start: u64 = 0u64
+
+    while frame_nodes.len() > 0u64 || start < n {
+        if frame_nodes.len() == 0u64 {
+            let node: u32 = start.to_u32()
+            start = start + 1u64
+            let ni: u64 = node.to_u64()
+            if disc[ni] == K5_NONE_U32 {
+                disc[ni] = timer
+                low[ni] = timer
+                timer = timer + 1u32
+                on_stack[ni] = true
+                scc_stack.push(node)
+                frame_nodes.push(node)
+                frame_edges.push(csr.offsets[ni])
+            }
+        } else {
+            let top: u64 = frame_nodes.len() - 1u64
+            let u: u32 = frame_nodes[top]
+            let ui: u64 = u.to_u64()
+            let e: u32 = frame_edges[top]
+            let edge_end: u32 = csr.offsets[ui + 1u64]
+            if e < edge_end {
+                frame_edges[top] = e + 1u32
+                let v: u32 = csr.targets[e.to_u64()]
+                let vi: u64 = v.to_u64()
+                if disc[vi] == K5_NONE_U32 {
+                    disc[vi] = timer
+                    low[vi] = timer
+                    timer = timer + 1u32
+                    on_stack[vi] = true
+                    scc_stack.push(v)
+                    frame_nodes.push(v)
+                    frame_edges.push(csr.offsets[vi])
+                } else if on_stack[vi] && disc[vi] < low[ui] {
+                    low[ui] = disc[vi]
+                }
+            } else {
+                let _ = frame_nodes.pop() ?? 0u32
+                let _ = frame_edges.pop() ?? 0u32
+                if low[ui] == disc[ui] {
+                    while scc_stack.len() > 0u64 {
+                        let popped: u32 = scc_stack.pop() ?? 0u32
+                        on_stack[popped.to_u64()] = false
+                        comp_of[popped.to_u64()] = comp_count
+                        if popped == u { break }
+                    }
+                    comp_count = comp_count + 1u32
+                }
+                if frame_nodes.len() > 0u64 {
+                    let parent: u64 = frame_nodes[frame_nodes.len() - 1u64].to_u64()
+                    if low[ui] < low[parent] {
+                        low[parent] = low[ui]
+                    }
+                }
+            }
+        }
+    }
+    K5CompRes { count: comp_count, comp_of }
+}
+
+priv fn k5_k_core(csr: view K5CsrGraph) -> std.Vec<u32> {
+    let n: u64 = csr.node_count.to_u64()
+    let counts: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    for u: u64 in 0..n {
+        let e: u32 = csr.offsets[u]
+        let edge_end: u32 = csr.offsets[u + 1u64]
+        while e < edge_end {
+            let v: u64 = csr.targets[e.to_u64()].to_u64()
+            if v != u {
+                counts[u] = counts[u] + 1u32
+                counts[v] = counts[v] + 1u32
+            }
+            e = e + 1u32
+        }
+    }
+    let raw_off: std.Vec<u32> = std.Vec.filled<u32>(n + 1u64, 0u32)
+    let acc: u32 = 0u32
+    for i: u64 in 0..n {
+        let c: u32 = counts[i]
+        counts[i] = acc
+        raw_off[i] = acc
+        acc = acc + c
+    }
+    raw_off[n] = acc
+    let raw_tgt: std.Vec<u32> = std.Vec.filled<u32>(acc.to_u64(), 0u32)
+    for u: u64 in 0..n {
+        let e: u32 = csr.offsets[u]
+        let edge_end: u32 = csr.offsets[u + 1u64]
+        while e < edge_end {
+            let v: u32 = csr.targets[e.to_u64()]
+            let vi: u64 = v.to_u64()
+            if vi != u {
+                let p0: u32 = counts[u]
+                let p1: u32 = counts[vi]
+                raw_tgt[p0.to_u64()] = v
+                counts[u] = p0 + 1u32
+                raw_tgt[p1.to_u64()] = u.to_u32()
+                counts[vi] = p1 + 1u32
+            }
+            e = e + 1u32
+        }
+    }
+    let seen: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let offsets: std.Vec<u32> = std.Vec.filled<u32>(n + 1u64, 0u32)
+    let targets: std.Vec<u32> = std.Vec.with_capacity<u32>(acc.to_u64())
+    let stamp: u32 = 1u32
+    for u: u64 in 0..n {
+        let e: u32 = raw_off[u]
+        let edge_end: u32 = raw_off[u + 1u64]
+        while e < edge_end {
+            let v: u32 = raw_tgt[e.to_u64()]
+            if seen[v.to_u64()] != stamp {
+                seen[v.to_u64()] = stamp
+                targets.push(v)
+            }
+            e = e + 1u32
+        }
+        stamp = stamp + 1u32
+        offsets[u + 1u64] = targets.len().to_u32()
+    }
+    let deg: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let max_deg: u32 = 0u32
+    for u: u64 in 0..n {
+        let d: u32 = offsets[u + 1u64] - offsets[u]
+        deg[u] = d
+        if d > max_deg { max_deg = d }
+    }
+    let bin_len: u64 = max_deg.to_u64() + 1u64
+    let bin: std.Vec<u32> = std.Vec.filled<u32>(bin_len, 0u32)
+    for u: u64 in 0..n {
+        let di: u64 = deg[u].to_u64()
+        bin[di] = bin[di] + 1u32
+    }
+    acc = 0u32
+    for d: u64 in 0..bin_len {
+        let num: u32 = bin[d]
+        bin[d] = acc
+        acc = acc + num
+    }
+    let pos: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    let vert: std.Vec<u32> = std.Vec.filled<u32>(n, 0u32)
+    for u: u64 in 0..n {
+        let di: u64 = deg[u].to_u64()
+        let p: u32 = bin[di]
+        pos[u] = p
+        vert[p.to_u64()] = u.to_u32()
+        bin[di] = p + 1u32
+    }
+    let d_back: u32 = max_deg
+    while d_back > 0u32 {
+        bin[d_back.to_u64()] = bin[d_back.to_u64() - 1u64]
+        d_back = d_back - 1u32
+    }
+    bin[0] = 0u32
+    for i: u64 in 0..n {
+        let v: u64 = vert[i].to_u64()
+        let e: u32 = offsets[v]
+        let e_end: u32 = offsets[v + 1u64]
+        while e < e_end {
+            let w: u32 = targets[e.to_u64()]
+            let wi: u64 = w.to_u64()
+            if deg[wi] > deg[v] {
+                let du: u64 = deg[wi].to_u64()
+                let pw: u64 = pos[wi].to_u64()
+                let pu: u64 = bin[du].to_u64()
+                let u_node: u32 = vert[pu]
+                if w != u_node {
+                    pos[wi] = pu.to_u32()
+                    vert[pw] = u_node
+                    pos[u_node.to_u64()] = pw.to_u32()
+                    vert[pu] = w
+                }
+                bin[du] = bin[du] + 1u32
+                deg[wi] = deg[wi] - 1u32
+            }
+            e = e + 1u32
+        }
+    }
+    deg
+}
+
+@derive(Copy)
+priv struct K5HeapEntry {
+    priority: f64
+    slot: u32
+}
+
+@derive(Copy)
+priv struct K5DijkPop {
+    priority: f64
+    value: u32
+}
+
+priv struct K5MinHeapU32 {
+    entries: std.Vec<K5HeapEntry>
+    pos_by_slot: std.Vec<u32>
+    values: std.Vec<u32>
+    free: std.Vec<u32>
+}
+
+@inline
+priv fn k5_heap_less(a: K5HeapEntry, b: K5HeapEntry) -> bool {
+    if a.priority != b.priority { a.priority < b.priority } else { a.slot < b.slot }
+}
+
+priv fn k5_heap_sift_up(mut heap: K5MinHeapU32, start: u64) {
+    let item: K5HeapEntry = heap.entries[start]
+    let pos: u64 = start
+    while pos > 0u64 {
+        let parent: u64 = (pos - 1u64) >> 2
+        let p_item: K5HeapEntry = heap.entries[parent]
+        if !k5_heap_less(item, p_item) { break }
+        heap.entries[pos] = p_item
+        heap.pos_by_slot[p_item.slot.to_u64()] = pos.to_u32()
+        pos = parent
+    }
+    heap.entries[pos] = item
+    heap.pos_by_slot[item.slot.to_u64()] = pos.to_u32()
+}
+
+priv fn k5_heap_sift_down(mut heap: K5MinHeapU32, start: u64) {
+    let len: u64 = heap.entries.len()
+    let item: K5HeapEntry = heap.entries[start]
+    let pos: u64 = start
+    while true {
+        let base: u64 = (pos << 2) + 1u64
+        if base >= len { break }
+        let best: u64 = base
+        let best_item: K5HeapEntry = heap.entries[base]
+        let end: u64 = if base + 4u64 < len { base + 4u64 } else { len }
+        let c: u64 = base + 1u64
+        while c < end {
+            let cand: K5HeapEntry = heap.entries[c]
+            if k5_heap_less(cand, best_item) {
+                best = c
+                best_item = cand
+            }
+            c = c + 1u64
+        }
+        if !k5_heap_less(best_item, item) { break }
+        heap.entries[pos] = best_item
+        heap.pos_by_slot[best_item.slot.to_u64()] = pos.to_u32()
+        pos = best
+    }
+    heap.entries[pos] = item
+    heap.pos_by_slot[item.slot.to_u64()] = pos.to_u32()
+}
+
+priv fn k5_heap_push(mut heap: K5MinHeapU32, priority: f64, value: u32) -> u32 {
+    let slot: u32 = if heap.free.len() > 0u64 {
+        let reused: u32 = heap.free.pop() ?? 0u32
+        heap.values[reused.to_u64()] = value
+        reused
+    } else {
+        let idx: u32 = heap.values.len().to_u32()
+        heap.values.push(value)
+        heap.pos_by_slot.push(K5_NONE_U32)
+        idx
+    }
+    let pos: u64 = heap.entries.len()
+    heap.entries.push(K5HeapEntry { priority, slot })
+    heap.pos_by_slot[slot.to_u64()] = pos.to_u32()
+    k5_heap_sift_up(mut heap, pos)
+    slot
+}
+
+priv fn k5_heap_pop(mut heap: K5MinHeapU32) -> std.Option<K5DijkPop> {
+    if heap.entries.len() == 0u64 { return std.Option.None {} }
+    let root: K5HeapEntry = heap.entries[0]
+    let val: u32 = heap.values[root.slot.to_u64()]
+    heap.pos_by_slot[root.slot.to_u64()] = K5_NONE_U32
+    heap.free.push(root.slot)
+    let last: K5HeapEntry = heap.entries.pop() ?? root
+    if heap.entries.len() > 0u64 {
+        heap.entries[0] = last
+        heap.pos_by_slot[last.slot.to_u64()] = 0u32
+        k5_heap_sift_down(mut heap, 0u64)
+    }
+    std.Option.Some { value: K5DijkPop { priority: root.priority, value: val } }
+}
+
+priv fn k5_heap_update(mut heap: K5MinHeapU32, slot: u32, new_priority: f64) -> bool {
+    let sidx: u64 = slot.to_u64()
+    if sidx >= heap.pos_by_slot.len() { return false }
+    let pos: u32 = heap.pos_by_slot[sidx]
+    if pos == K5_NONE_U32 { return false }
+    let pidx: u64 = pos.to_u64()
+    let old_priority: f64 = heap.entries[pidx].priority
+    heap.entries[pidx].priority = new_priority
+    if new_priority < old_priority {
+        k5_heap_sift_up(mut heap, pidx)
+    } else if new_priority > old_priority {
+        k5_heap_sift_down(mut heap, pidx)
+    }
+    true
+}
+
+priv fn k5_dijkstra(csr: view K5CsrGraph, start: u32) -> K5DijkRes {
+    let n: u64 = csr.node_count.to_u64()
+    let dist: std.Vec<f64> = std.Vec.filled<f64>(n, 1e300)
+    let prev: std.Vec<u32> = std.Vec.filled<u32>(n, K5_NONE_U32)
+    let heap_slot: std.Vec<u32> = std.Vec.filled<u32>(n, K5_NONE_U32)
+    let pq: K5MinHeapU32 = K5MinHeapU32 { entries: [], pos_by_slot: [], values: [], free: [] }
+    dist[start.to_u64()] = 0.0
+    heap_slot[start.to_u64()] = k5_heap_push(mut pq, 0.0, start)
+    while pq.entries.len() > 0u64 {
+        match k5_heap_pop(mut pq) {
+            .Some(item) => {
+                let u: u32 = item.value
+                let ui: u64 = u.to_u64()
+                heap_slot[ui] = K5_NONE_U32
+                if item.priority <= dist[ui] {
+                    let base_dist: f64 = dist[ui]
+                    let e: u32 = csr.offsets[ui]
+                    let edge_end: u32 = csr.offsets[ui + 1u64]
+                    while e < edge_end {
+                        let v: u32 = csr.targets[e.to_u64()]
+                        let w: f64 = csr.weights[e.to_u64()]
+                        if w >= 0.0 {
+                            let cand: f64 = base_dist + w
+                            let vi: u64 = v.to_u64()
+                            if cand < dist[vi] {
+                                dist[vi] = cand
+                                prev[vi] = u
+                                let slot: u32 = heap_slot[vi]
+                                if slot == K5_NONE_U32 {
+                                    heap_slot[vi] = k5_heap_push(mut pq, cand, v)
+                                } else if !k5_heap_update(mut pq, slot, cand) {
+                                    heap_slot[vi] = k5_heap_push(mut pq, cand, v)
+                                }
+                            }
+                        }
+                        e = e + 1u32
+                    }
+                }
+            },
+            .None => { break },
+        }
+    }
+    K5DijkRes { dist, prev }
+}
+
+priv fn k5_page_rank(csr: view K5CsrGraph, damping: f64, iters: u32) -> std.Vec<f64> {
+    let n: u64 = csr.node_count.to_u64()
+    let n_f: f64 = n.to_f64()
+    let base: f64 = (1.0 - damping) / n_f
+    let rank: std.Vec<f64> = std.Vec.filled<f64>(n, 1.0 / n_f)
+    let incoming: std.Vec<f64> = std.Vec.filled<f64>(n, 0.0)
+    for _it: u32 in 0..iters {
+        let dangling_sum: f64 = 0.0
+        for u: u64 in 0..n {
+            let e0: u32 = csr.offsets[u]
+            let e1: u32 = csr.offsets[u + 1u64]
+            if e0 == e1 {
+                dangling_sum = dangling_sum + rank[u]
+            } else {
+                let deg: f64 = (e1 - e0).to_u64().to_f64()
+                let share: f64 = rank[u] / deg
+                let e: u32 = e0
+                while e < e1 {
+                    let vi: u64 = csr.targets[e.to_u64()].to_u64()
+                    incoming[vi] = incoming[vi] + share
+                    e = e + 1u32
+                }
+            }
+        }
+        let offset: f64 = base + damping * (dangling_sum / n_f)
+        for i: u64 in 0..n {
+            rank[i] = offset + damping * incoming[i]
+            incoming[i] = 0.0
+        }
+    }
+    rank
+}
+
+@overflow(wrap)
+priv fn row_graph_csr_algos() -> u64 {
+    let n: u32 = 1024u32
+    let m: u64 = 5120u64
+    let froms: std.Vec<u32> = std.Vec.with_capacity<u32>(m)
+    let tos: std.Vec<u32> = std.Vec.with_capacity<u32>(m)
+    let weights: std.Vec<f64> = std.Vec.with_capacity<f64>(m)
+    for i: u64 in 0..m {
+        froms.push((k5_mix(i) % n.to_u64()).to_u32())
+        tos.push((k5_mix(i + 0x9e3779b97f4a7c15u64) % n.to_u64()).to_u32())
+        weights.push(((k5_mix(i + 0x517cc1b727220a95u64) & 255u64) + 1u64).to_f64())
+    }
+    let csr: K5CsrGraph = k5_csr_from_edges(n, froms, tos, weights)
+    let bfs_order: std.Vec<u32> = k5_bfs(csr, 0u32)
+    let dfs_order: std.Vec<u32> = k5_dfs(csr, 0u32)
+    let wcc: K5CompRes = k5_weak_components(csr)
+    let scc: K5CompRes = k5_tarjan_scc(csr)
+    let core: std.Vec<u32> = k5_k_core(csr)
+    let dijk: K5DijkRes = k5_dijkstra(csr, 0u32)
+    let ranks: std.Vec<f64> = k5_page_rank(csr, 0.85, 8u32)
+
+    let acc: u64 = K5_FNV_INIT
+    acc = k5_fold_u32_vec(acc, bfs_order)
+    acc = k5_fold_u32_vec(acc, dfs_order)
+    acc = k5_fold_u32_vec(k5_fold(acc, wcc.count.to_u64()), wcc.comp_of)
+    acc = k5_fold_u32_vec(k5_fold(acc, scc.count.to_u64()), scc.comp_of)
+    acc = k5_fold_u32_vec(acc, core)
+
+    acc = k5_fold(acc, dijk.dist.len())
+    for i: u64 in 0..dijk.dist.len() {
+        acc = k5_fold(acc, k5_scale_float(dijk.dist[i], K5_U64_MAX))
+        acc = k5_fold(acc, dijk.prev[i].to_u64())
+    }
+
+    acc = k5_fold(acc, ranks.len())
+    for i: u64 in 0..ranks.len() {
+        acc = k5_fold(acc, k5_scale_float(ranks[i], 0u64))
+    }
+    acc
+}
+
+@inline
+priv fn k5_chunk_at(hash: u64, depth: u32) -> u32 {
+    ((hash >> (depth.to_u64() * 5u64)) & 31u64).to_u32()
+}
+
+@inline
+priv fn k5_bit_at(chunk: u32) -> u32 {
+    (1u64 << chunk.to_u64()).to_u32()
+}
+
+@inline
+priv fn k5_class_for_count(count: u32) -> u8 {
+    if count <= 2u32 { 0u8 }
+    else if count <= 4u32 { 1u8 }
+    else if count <= 8u32 { 2u8 }
+    else if count <= 16u32 { 3u8 }
+    else { 4u8 }
+}
+
+@derive(Copy)
+priv struct K5Snap {
+    root: u32
+    size: u64
+    tx: u32
+}
+
+priv struct K5HamtPool {
+    key_to_id: std.Map<u64, u32>
+    next_key_id: u32
+    values: std.Vec<u64>
+    free_vals: std.Vec<u32>
+    c2: std.Vec<u32>
+    c4: std.Vec<u32>
+    c8: std.Vec<u32>
+    c16: std.Vec<u32>
+    c32: std.Vec<u32>
+    free_c2: std.Vec<u32>
+    free_c4: std.Vec<u32>
+    free_c8: std.Vec<u32>
+    free_c16: std.Vec<u32>
+    free_c32: std.Vec<u32>
+    bitmap: std.Vec<u32>
+    child_class: std.Vec<u8>
+    child_base: std.Vec<u32>
+    owner_tx: std.Vec<u32>
+    rc: std.Vec<u32>
+    is_leaf: std.Vec<bool>
+    leaf_key_id: std.Vec<u32>
+    leaf_val_slot: std.Vec<u32>
+    free_nodes: std.Vec<u32>
+    live_nodes: u64
+    next_tx: u32
+    empty_snap: K5Snap
+}
+
+priv fn k5_map_new() -> K5HamtPool {
+    K5HamtPool {
+        key_to_id: std.Map.new<u64, u32>(),
+        next_key_id: 0u32,
+        values: [],
+        free_vals: [],
+        c2: [],
+        c4: [],
+        c8: [],
+        c16: [],
+        c32: [],
+        free_c2: [],
+        free_c4: [],
+        free_c8: [],
+        free_c16: [],
+        free_c32: [],
+        bitmap: [],
+        child_class: [],
+        child_base: [],
+        owner_tx: [],
+        rc: [],
+        is_leaf: [],
+        leaf_key_id: [],
+        leaf_val_slot: [],
+        free_nodes: [],
+        live_nodes: 0u64,
+        next_tx: 1u32,
+        empty_snap: K5Snap { root: K5_NONE_U32, size: 0u64, tx: 0u32 },
+    }
+}
+
+priv fn k5_take_blk(mut buf: std.Vec<u32>, mut free: std.Vec<u32>, cap: u64) -> u32 {
+    if free.len() > 0u64 {
+        return free.pop() ?? 0u32
+    }
+    let base: u32 = buf.len().to_u32()
+    for _i: u64 in 0..cap {
+        buf.push(K5_NONE_U32)
+    }
+    base
+}
+
+priv fn k5_map_alloc_blk(mut pool: K5HamtPool, cls: u8) -> u32 {
+    if cls == 0u8 { k5_take_blk(mut pool.c2, mut pool.free_c2, 2u64) }
+    else if cls == 1u8 { k5_take_blk(mut pool.c4, mut pool.free_c4, 4u64) }
+    else if cls == 2u8 { k5_take_blk(mut pool.c8, mut pool.free_c8, 8u64) }
+    else if cls == 3u8 { k5_take_blk(mut pool.c16, mut pool.free_c16, 16u64) }
+    else { k5_take_blk(mut pool.c32, mut pool.free_c32, 32u64) }
+}
+
+priv fn k5_map_free_blk(mut pool: K5HamtPool, cls: u8, base: u32) {
+    if cls == 0u8 { pool.free_c2.push(base) }
+    else if cls == 1u8 { pool.free_c4.push(base) }
+    else if cls == 2u8 { pool.free_c8.push(base) }
+    else if cls == 3u8 { pool.free_c16.push(base) }
+    else { pool.free_c32.push(base) }
+}
+
+priv fn k5_map_read_ch(pool: view K5HamtPool, cls: u8, base: u32, slot: u32) -> u32 {
+    let idx: u64 = base.to_u64() + slot.to_u64()
+    if cls == 0u8 { pool.c2[idx] }
+    else if cls == 1u8 { pool.c4[idx] }
+    else if cls == 2u8 { pool.c8[idx] }
+    else if cls == 3u8 { pool.c16[idx] }
+    else { pool.c32[idx] }
+}
+
+priv fn k5_map_write_ch(mut pool: K5HamtPool, cls: u8, base: u32, slot: u32, ch: u32) {
+    let idx: u64 = base.to_u64() + slot.to_u64()
+    if cls == 0u8 { pool.c2[idx] = ch }
+    else if cls == 1u8 { pool.c4[idx] = ch }
+    else if cls == 2u8 { pool.c8[idx] = ch }
+    else if cls == 3u8 { pool.c16[idx] = ch }
+    else { pool.c32[idx] = ch }
+}
+
+priv fn k5_map_alloc_int(mut pool: K5HamtPool, bm: u32, cls: u8, base: u32, tx: u32) -> u32 {
+    pool.live_nodes = pool.live_nodes + 1u64
+    if pool.free_nodes.len() > 0u64 {
+        let id: u32 = pool.free_nodes.pop() ?? 0u32
+        let ui: u64 = id.to_u64()
+        pool.bitmap[ui] = bm
+        pool.child_class[ui] = cls
+        pool.child_base[ui] = base
+        pool.owner_tx[ui] = tx
+        pool.rc[ui] = 1u32
+        pool.is_leaf[ui] = false
+        pool.leaf_key_id[ui] = K5_NONE_U32
+        pool.leaf_val_slot[ui] = K5_NONE_U32
+        id
+    } else {
+        let id: u32 = pool.rc.len().to_u32()
+        pool.bitmap.push(bm)
+        pool.child_class.push(cls)
+        pool.child_base.push(base)
+        pool.owner_tx.push(tx)
+        pool.rc.push(1u32)
+        pool.is_leaf.push(false)
+        pool.leaf_key_id.push(K5_NONE_U32)
+        pool.leaf_val_slot.push(K5_NONE_U32)
+        id
+    }
+}
+
+priv fn k5_map_alloc_leaf(mut pool: K5HamtPool, key_id: u32, value: u64, tx: u32) -> u32 {
+    let vslot: u32 = if pool.free_vals.len() > 0u64 {
+        let recycled: u32 = pool.free_vals.pop() ?? 0u32
+        pool.values[recycled.to_u64()] = value
+        recycled
+    } else {
+        let idx: u32 = pool.values.len().to_u32()
+        pool.values.push(value)
+        idx
+    }
+    pool.live_nodes = pool.live_nodes + 1u64
+    if pool.free_nodes.len() > 0u64 {
+        let id: u32 = pool.free_nodes.pop() ?? 0u32
+        let ui: u64 = id.to_u64()
+        pool.bitmap[ui] = 0u32
+        pool.child_class[ui] = 0u8
+        pool.child_base[ui] = K5_NONE_U32
+        pool.owner_tx[ui] = tx
+        pool.rc[ui] = 1u32
+        pool.is_leaf[ui] = true
+        pool.leaf_key_id[ui] = key_id
+        pool.leaf_val_slot[ui] = vslot
+        id
+    } else {
+        let id: u32 = pool.rc.len().to_u32()
+        pool.bitmap.push(0u32)
+        pool.child_class.push(0u8)
+        pool.child_base.push(K5_NONE_U32)
+        pool.owner_tx.push(tx)
+        pool.rc.push(1u32)
+        pool.is_leaf.push(true)
+        pool.leaf_key_id.push(key_id)
+        pool.leaf_val_slot.push(vslot)
+        id
+    }
+}
+
+priv fn k5_map_intern(mut pool: K5HamtPool, key: u64) -> u32 {
+    if pool.key_to_id.get_view(key) is .Some(id_v) {
+        return id_v.to_owned()
+    }
+    let next_id: u32 = pool.next_key_id
+    pool.next_key_id = next_id + 1u32
+    pool.key_to_id.insert(key, next_id)
+    next_id
+}
+
+priv fn k5_map_retain(mut pool: K5HamtPool, snap: K5Snap) {
+    if snap.root != K5_NONE_U32 {
+        let ri: u64 = snap.root.to_u64()
+        pool.rc[ri] = pool.rc[ri] + 1u32
+    }
+}
+
+priv fn k5_map_release_node(mut pool: K5HamtPool, node: u32) {
+    if node == K5_NONE_U32 { return }
+    let stack: std.Vec<u32> = [node]
+    while stack.len() > 0u64 {
+        let cur: u32 = stack.pop() ?? K5_NONE_U32
+        if cur == K5_NONE_U32 { continue }
+        let ci: u64 = cur.to_u64()
+        let cur_rc: u32 = pool.rc[ci]
+        if cur_rc == 0u32 { continue }
+        pool.rc[ci] = cur_rc - 1u32
+        if cur_rc != 1u32 { continue }
+        if pool.is_leaf[ci] {
+            let vslot: u32 = pool.leaf_val_slot[ci]
+            if vslot != K5_NONE_U32 {
+                pool.values[vslot.to_u64()] = 0u64
+                pool.free_vals.push(vslot)
+                pool.leaf_val_slot[ci] = K5_NONE_U32
+            }
+            pool.free_nodes.push(cur)
+            pool.live_nodes = pool.live_nodes - 1u64
+        } else {
+            let bm: u32 = pool.bitmap[ci]
+            let cls: u8 = pool.child_class[ci]
+            let base: u32 = pool.child_base[ci]
+            let count: u32 = k5_popcount_u32(bm)
+            let i: u32 = 0u32
+            while i < count {
+                stack.push(k5_map_read_ch(pool, cls, base, i))
+                i = i + 1u32
+            }
+            k5_map_free_blk(mut pool, cls, base)
+            pool.bitmap[ci] = 0u32
+            pool.child_base[ci] = K5_NONE_U32
+            pool.free_nodes.push(cur)
+            pool.live_nodes = pool.live_nodes - 1u64
+        }
+    }
+}
+
+priv fn k5_map_release(mut pool: K5HamtPool, snap: K5Snap) {
+    k5_map_release_node(mut pool, snap.root)
+}
+
+priv fn k5_map_begin(mut pool: K5HamtPool, snap: K5Snap) -> K5Snap {
+    let tx: u32 = pool.next_tx
+    pool.next_tx = tx + 1u32
+    k5_map_retain(mut pool, snap)
+    K5Snap { root: snap.root, size: snap.size, tx }
+}
+
+priv fn k5_map_commit(mut pool: K5HamtPool, batch: K5Snap) -> K5Snap {
+    pool.next_tx = pool.next_tx + 1u32
+    batch
+}
+
+priv fn k5_map_get(pool: view K5HamtPool, snap: K5Snap, key: u64) -> std.Option<u64> {
+    if snap.root == K5_NONE_U32 { return std.Option.None {} }
+    let key_id: u32 = if pool.key_to_id.get_view(key) is .Some(id_v) {
+        id_v.to_owned()
+    } else {
+        return std.Option.None {}
+    }
+    let hash: u64 = k5_mix_hash(key_id)
+    let cur: u32 = snap.root
+    let depth: u32 = 0u32
+    while true {
+        let ci: u64 = cur.to_u64()
+        if pool.is_leaf[ci] {
+            if pool.leaf_key_id[ci] == key_id {
+                return std.Option.Some { value: pool.values[pool.leaf_val_slot[ci].to_u64()] }
+            }
+            return std.Option.None {}
+        }
+        let chunk: u32 = k5_chunk_at(hash, depth)
+        let bit: u32 = k5_bit_at(chunk)
+        let bm: u32 = pool.bitmap[ci]
+        if (bm & bit) == 0u32 { return std.Option.None {} }
+        let slot: u32 = k5_popcount_u32(bm & (bit - 1u32))
+        cur = k5_map_read_ch(pool, pool.child_class[ci], pool.child_base[ci], slot)
+        depth = depth + 1u32
+    }
+    std.Option.None {}
+}
+
+priv fn k5_map_rebuild(
+    mut pool: K5HamtPool,
+    mut batch: K5Snap,
+    path_nodes: view std.Vec<u32>,
+    path_slots: view std.Vec<u32>,
+    initial_child: u32
+) {
+    let i: u64 = path_nodes.len()
+    let child: u32 = initial_child
+    while true {
+        if i == 0u64 {
+            let old_root: u32 = batch.root
+            batch.root = child
+            k5_map_release_node(mut pool, old_root)
+            return
+        }
+        i = i - 1u64
+        let parent: u32 = path_nodes[i]
+        let pi: u64 = parent.to_u64()
+        let slot: u32 = path_slots[i]
+        let p_cls: u8 = pool.child_class[pi]
+        let p_base: u32 = pool.child_base[pi]
+        let p_bm: u32 = pool.bitmap[pi]
+        if pool.owner_tx[pi] == batch.tx && pool.rc[pi] == 1u32 {
+            let old_ch: u32 = k5_map_read_ch(pool, p_cls, p_base, slot)
+            k5_map_write_ch(mut pool, p_cls, p_base, slot, child)
+            k5_map_release_node(mut pool, old_ch)
+            return
+        }
+        let count: u32 = k5_popcount_u32(p_bm)
+        let new_base: u32 = k5_map_alloc_blk(mut pool, p_cls)
+        let j: u32 = 0u32
+        while j < count {
+            if j == slot {
+                k5_map_write_ch(mut pool, p_cls, new_base, j, child)
+            } else {
+                let ch: u32 = k5_map_read_ch(pool, p_cls, p_base, j)
+                k5_map_write_ch(mut pool, p_cls, new_base, j, ch)
+                pool.rc[ch.to_u64()] = pool.rc[ch.to_u64()] + 1u32
+            }
+            j = j + 1u32
+        }
+        child = k5_map_alloc_int(mut pool, p_bm, p_cls, new_base, batch.tx)
+    }
+}
+
+priv fn k5_map_set_mut(mut pool: K5HamtPool, mut batch: K5Snap, key: u64, value: u64) {
+    let key_id: u32 = k5_map_intern(mut pool, key)
+    if batch.root == K5_NONE_U32 {
+        batch.root = k5_map_alloc_leaf(mut pool, key_id, value, batch.tx)
+        batch.size = 1u64
+        return
+    }
+    let new_hash: u64 = k5_mix_hash(key_id)
+    let path_nodes: std.Vec<u32> = std.Vec.with_capacity<u32>(16u64)
+    let path_slots: std.Vec<u32> = std.Vec.with_capacity<u32>(16u64)
+    let cur: u32 = batch.root
+    let depth: u32 = 0u32
+    let slot: u32 = 0u32
+    let bit: u32 = 0u32
+    let hit_empty: bool = false
+    while !pool.is_leaf[cur.to_u64()] {
+        let ci: u64 = cur.to_u64()
+        let chunk: u32 = k5_chunk_at(new_hash, depth)
+        bit = k5_bit_at(chunk)
+        let bm: u32 = pool.bitmap[ci]
+        slot = k5_popcount_u32(bm & (bit - 1u32))
+        if (bm & bit) == 0u32 {
+            hit_empty = true
+            break
+        }
+        path_nodes.push(cur)
+        path_slots.push(slot)
+        cur = k5_map_read_ch(pool, pool.child_class[ci], pool.child_base[ci], slot)
+        depth = depth + 1u32
+    }
+    if hit_empty {
+        let new_leaf: u32 = k5_map_alloc_leaf(mut pool, key_id, value, batch.tx)
+        batch.size = batch.size + 1u64
+        let ci: u64 = cur.to_u64()
+        let old_bm: u32 = pool.bitmap[ci]
+        let old_cls: u8 = pool.child_class[ci]
+        let old_base: u32 = pool.child_base[ci]
+        let old_count: u32 = k5_popcount_u32(old_bm)
+        let new_bm: u32 = old_bm | bit
+        let new_cls: u8 = k5_class_for_count(old_count + 1u32)
+        if pool.owner_tx[ci] == batch.tx && pool.rc[ci] == 1u32 {
+            if new_cls == old_cls {
+                let i: u32 = old_count
+                while i > slot {
+                    let ch: u32 = k5_map_read_ch(pool, old_cls, old_base, i - 1u32)
+                    k5_map_write_ch(mut pool, old_cls, old_base, i, ch)
+                    i = i - 1u32
+                }
+                k5_map_write_ch(mut pool, old_cls, old_base, slot, new_leaf)
+                pool.bitmap[ci] = new_bm
+            } else {
+                let new_base: u32 = k5_map_alloc_blk(mut pool, new_cls)
+                let j: u32 = 0u32
+                while j < old_count {
+                    let ch: u32 = k5_map_read_ch(pool, old_cls, old_base, j)
+                    let dst: u32 = if j < slot { j } else { j + 1u32 }
+                    k5_map_write_ch(mut pool, new_cls, new_base, dst, ch)
+                    j = j + 1u32
+                }
+                k5_map_write_ch(mut pool, new_cls, new_base, slot, new_leaf)
+                k5_map_free_blk(mut pool, old_cls, old_base)
+                pool.bitmap[ci] = new_bm
+                pool.child_class[ci] = new_cls
+                pool.child_base[ci] = new_base
+            }
+            return
+        }
+        let new_base: u32 = k5_map_alloc_blk(mut pool, new_cls)
+        let j: u32 = 0u32
+        while j < old_count {
+            let ch: u32 = k5_map_read_ch(pool, old_cls, old_base, j)
+            let dst: u32 = if j < slot { j } else { j + 1u32 }
+            k5_map_write_ch(mut pool, new_cls, new_base, dst, ch)
+            pool.rc[ch.to_u64()] = pool.rc[ch.to_u64()] + 1u32
+            j = j + 1u32
+        }
+        k5_map_write_ch(mut pool, new_cls, new_base, slot, new_leaf)
+        let new_node: u32 = k5_map_alloc_int(mut pool, new_bm, new_cls, new_base, batch.tx)
+        k5_map_rebuild(mut pool, mut batch, path_nodes, path_slots, new_node)
+        return
+    }
+    let ci: u64 = cur.to_u64()
+    let old_key_id: u32 = pool.leaf_key_id[ci]
+    if old_key_id == key_id {
+        if pool.owner_tx[ci] == batch.tx && pool.rc[ci] == 1u32 {
+            pool.values[pool.leaf_val_slot[ci].to_u64()] = value
+        } else {
+            let new_leaf: u32 = k5_map_alloc_leaf(mut pool, key_id, value, batch.tx)
+            k5_map_rebuild(mut pool, mut batch, path_nodes, path_slots, new_leaf)
+        }
+        return
+    }
+    let new_leaf: u32 = k5_map_alloc_leaf(mut pool, key_id, value, batch.tx)
+    let old_hash: u64 = k5_mix_hash(old_key_id)
+    batch.size = batch.size + 1u64
+    let split_depth: u32 = depth
+    while split_depth < 12u32 && k5_chunk_at(old_hash, split_depth) == k5_chunk_at(new_hash, split_depth) {
+        split_depth = split_depth + 1u32
+    }
+    let c_old: u32 = k5_chunk_at(old_hash, split_depth)
+    let c_new: u32 = k5_chunk_at(new_hash, split_depth)
+    let bm: u32 = k5_bit_at(c_old) | k5_bit_at(c_new)
+    let base: u32 = k5_map_alloc_blk(mut pool, 0u8)
+    if c_old < c_new {
+        k5_map_write_ch(mut pool, 0u8, base, 0u32, cur)
+        k5_map_write_ch(mut pool, 0u8, base, 1u32, new_leaf)
+    } else {
+        k5_map_write_ch(mut pool, 0u8, base, 0u32, new_leaf)
+        k5_map_write_ch(mut pool, 0u8, base, 1u32, cur)
+    }
+    pool.rc[ci] = pool.rc[ci] + 1u32
+    let top: u32 = k5_map_alloc_int(mut pool, bm, 0u8, base, batch.tx)
+    let d: u32 = split_depth
+    while d > depth {
+        d = d - 1u32
+        let cbm: u32 = k5_bit_at(k5_chunk_at(new_hash, d))
+        let cbase: u32 = k5_map_alloc_blk(mut pool, 0u8)
+        k5_map_write_ch(mut pool, 0u8, cbase, 0u32, top)
+        top = k5_map_alloc_int(mut pool, cbm, 0u8, cbase, batch.tx)
+    }
+    k5_map_rebuild(mut pool, mut batch, path_nodes, path_slots, top)
+}
+
+priv fn k5_map_set(mut pool: K5HamtPool, snap: K5Snap, key: u64, value: u64) -> K5Snap {
+    let batch: K5Snap = k5_map_begin(mut pool, snap)
+    k5_map_set_mut(mut pool, mut batch, key, value)
+    k5_map_commit(mut pool, batch)
+}
+
+@overflow(wrap)
+priv fn row_persistent_map_hamt() -> u64 {
+    let base_count: u64 = 16384u64
+    let step_count: u64 = 500u64
+    let probe_count: u64 = 2000u64
+    let pool: K5HamtPool = k5_map_new()
+    let empty_s: K5Snap = pool.empty_snap
+    let batch0: K5Snap = k5_map_begin(mut pool, empty_s)
+    for i: u64 in 0..base_count {
+        k5_map_set_mut(mut pool, mut batch0, k5_mix(i + 1u64), (i * 3u64) + 7u64)
+    }
+    let base_snap: K5Snap = k5_map_commit(mut pool, batch0)
+    let snaps: std.Vec<K5Snap> = std.Vec.with_capacity<K5Snap>(step_count)
+    let acc: u64 = k5_fold(K5_FNV_INIT, base_snap.size)
+    let cur: K5Snap = base_snap
+    for i: u64 in 0..step_count {
+        let next: K5Snap = k5_map_set(mut pool, cur, k5_mix(i + base_count + 1u64), (i * 11u64) + 3u64)
+        acc = k5_fold(acc, next.size)
+        snaps.push(next)
+        cur = next
+    }
+    let drag_batch: K5Snap = k5_map_begin(mut pool, base_snap)
+    for i: u64 in 0..step_count {
+        k5_map_set_mut(mut pool, mut drag_batch, k5_mix(i + 1u64), (i * 17u64) + 19u64)
+    }
+    let drag_snap: K5Snap = k5_map_commit(mut pool, drag_batch)
+    for q: u64 in 0..probe_count {
+        let idx: u64 = k5_mix(q + 0x9e3779b97f4a7c15u64) % (base_count + step_count)
+        let key: u64 = k5_mix(idx + 1u64)
+        match k5_map_get(pool, base_snap, key) {
+            .Some(v) => { acc = k5_fold(k5_fold(acc, 1u64), v) },
+            .None => { acc = k5_fold(k5_fold(acc, 0u64), 0u64) },
+        }
+        match k5_map_get(pool, drag_snap, key) {
+            .Some(v) => { acc = k5_fold(k5_fold(acc, 1u64), v) },
+            .None => { acc = k5_fold(k5_fold(acc, 0u64), 0u64) },
+        }
+    }
+    let bad: u64 = 0u64
+    for i: u64 in 0..step_count {
+        let exp: u64 = (i * 3u64) + 7u64
+        match k5_map_get(pool, base_snap, k5_mix(i + 1u64)) {
+            .Some(v) => { if v != exp { bad = bad + 1u64 } },
+            .None => { bad = bad + 1u64 },
+        }
+    }
+    for i: u64 in 0..snaps.len() {
+        k5_map_release(mut pool, snaps[i])
+    }
+    k5_map_release(mut pool, drag_snap)
+    k5_map_release(mut pool, base_snap)
+    k5_fold(k5_fold(acc, bad), pool.live_nodes)
+}
+
+priv struct K5HamtSetPool {
+    key_to_id: std.Map<u64, u32>
+    next_key_id: u32
+    c2: std.Vec<u32>
+    c4: std.Vec<u32>
+    c8: std.Vec<u32>
+    c16: std.Vec<u32>
+    c32: std.Vec<u32>
+    free_c2: std.Vec<u32>
+    free_c4: std.Vec<u32>
+    free_c8: std.Vec<u32>
+    free_c16: std.Vec<u32>
+    free_c32: std.Vec<u32>
+    bitmap: std.Vec<u32>
+    child_class: std.Vec<u8>
+    child_base: std.Vec<u32>
+    owner_tx: std.Vec<u32>
+    rc: std.Vec<u32>
+    is_leaf: std.Vec<bool>
+    leaf_key_id: std.Vec<u32>
+    free_nodes: std.Vec<u32>
+    live_nodes: u64
+    next_tx: u32
+    empty_snap: K5Snap
+}
+
+priv fn k5_set_new() -> K5HamtSetPool {
+    K5HamtSetPool {
+        key_to_id: std.Map.new<u64, u32>(),
+        next_key_id: 0u32,
+        c2: [],
+        c4: [],
+        c8: [],
+        c16: [],
+        c32: [],
+        free_c2: [],
+        free_c4: [],
+        free_c8: [],
+        free_c16: [],
+        free_c32: [],
+        bitmap: [],
+        child_class: [],
+        child_base: [],
+        owner_tx: [],
+        rc: [],
+        is_leaf: [],
+        leaf_key_id: [],
+        free_nodes: [],
+        live_nodes: 0u64,
+        next_tx: 1u32,
+        empty_snap: K5Snap { root: K5_NONE_U32, size: 0u64, tx: 0u32 },
+    }
+}
+
+priv fn k5_set_alloc_blk(mut pool: K5HamtSetPool, cls: u8) -> u32 {
+    if cls == 0u8 { k5_take_blk(mut pool.c2, mut pool.free_c2, 2u64) }
+    else if cls == 1u8 { k5_take_blk(mut pool.c4, mut pool.free_c4, 4u64) }
+    else if cls == 2u8 { k5_take_blk(mut pool.c8, mut pool.free_c8, 8u64) }
+    else if cls == 3u8 { k5_take_blk(mut pool.c16, mut pool.free_c16, 16u64) }
+    else { k5_take_blk(mut pool.c32, mut pool.free_c32, 32u64) }
+}
+
+priv fn k5_set_free_blk(mut pool: K5HamtSetPool, cls: u8, base: u32) {
+    if cls == 0u8 { pool.free_c2.push(base) }
+    else if cls == 1u8 { pool.free_c4.push(base) }
+    else if cls == 2u8 { pool.free_c8.push(base) }
+    else if cls == 3u8 { pool.free_c16.push(base) }
+    else { pool.free_c32.push(base) }
+}
+
+priv fn k5_set_read_ch(pool: view K5HamtSetPool, cls: u8, base: u32, slot: u32) -> u32 {
+    let idx: u64 = base.to_u64() + slot.to_u64()
+    if cls == 0u8 { pool.c2[idx] }
+    else if cls == 1u8 { pool.c4[idx] }
+    else if cls == 2u8 { pool.c8[idx] }
+    else if cls == 3u8 { pool.c16[idx] }
+    else { pool.c32[idx] }
+}
+
+priv fn k5_set_write_ch(mut pool: K5HamtSetPool, cls: u8, base: u32, slot: u32, ch: u32) {
+    let idx: u64 = base.to_u64() + slot.to_u64()
+    if cls == 0u8 { pool.c2[idx] = ch }
+    else if cls == 1u8 { pool.c4[idx] = ch }
+    else if cls == 2u8 { pool.c8[idx] = ch }
+    else if cls == 3u8 { pool.c16[idx] = ch }
+    else { pool.c32[idx] = ch }
+}
+
+priv fn k5_set_alloc_int(mut pool: K5HamtSetPool, bm: u32, cls: u8, base: u32, tx: u32) -> u32 {
+    pool.live_nodes = pool.live_nodes + 1u64
+    if pool.free_nodes.len() > 0u64 {
+        let id: u32 = pool.free_nodes.pop() ?? 0u32
+        let ui: u64 = id.to_u64()
+        pool.bitmap[ui] = bm
+        pool.child_class[ui] = cls
+        pool.child_base[ui] = base
+        pool.owner_tx[ui] = tx
+        pool.rc[ui] = 1u32
+        pool.is_leaf[ui] = false
+        pool.leaf_key_id[ui] = K5_NONE_U32
+        id
+    } else {
+        let id: u32 = pool.rc.len().to_u32()
+        pool.bitmap.push(bm)
+        pool.child_class.push(cls)
+        pool.child_base.push(base)
+        pool.owner_tx.push(tx)
+        pool.rc.push(1u32)
+        pool.is_leaf.push(false)
+        pool.leaf_key_id.push(K5_NONE_U32)
+        id
+    }
+}
+
+priv fn k5_set_alloc_leaf(mut pool: K5HamtSetPool, key_id: u32, tx: u32) -> u32 {
+    pool.live_nodes = pool.live_nodes + 1u64
+    if pool.free_nodes.len() > 0u64 {
+        let id: u32 = pool.free_nodes.pop() ?? 0u32
+        let ui: u64 = id.to_u64()
+        pool.bitmap[ui] = 0u32
+        pool.child_class[ui] = 0u8
+        pool.child_base[ui] = K5_NONE_U32
+        pool.owner_tx[ui] = tx
+        pool.rc[ui] = 1u32
+        pool.is_leaf[ui] = true
+        pool.leaf_key_id[ui] = key_id
+        id
+    } else {
+        let id: u32 = pool.rc.len().to_u32()
+        pool.bitmap.push(0u32)
+        pool.child_class.push(0u8)
+        pool.child_base.push(K5_NONE_U32)
+        pool.owner_tx.push(tx)
+        pool.rc.push(1u32)
+        pool.is_leaf.push(true)
+        pool.leaf_key_id.push(key_id)
+        id
+    }
+}
+
+priv fn k5_set_intern(mut pool: K5HamtSetPool, key: u64) -> u32 {
+    if pool.key_to_id.get_view(key) is .Some(id_v) {
+        return id_v.to_owned()
+    }
+    let next_id: u32 = pool.next_key_id
+    pool.next_key_id = next_id + 1u32
+    pool.key_to_id.insert(key, next_id)
+    next_id
+}
+
+priv fn k5_set_release_node(mut pool: K5HamtSetPool, node: u32) {
+    if node == K5_NONE_U32 { return }
+    let stack: std.Vec<u32> = [node]
+    while stack.len() > 0u64 {
+        let cur: u32 = stack.pop() ?? K5_NONE_U32
+        if cur == K5_NONE_U32 { continue }
+        let ci: u64 = cur.to_u64()
+        let cur_rc: u32 = pool.rc[ci]
+        if cur_rc == 0u32 { continue }
+        pool.rc[ci] = cur_rc - 1u32
+        if cur_rc != 1u32 { continue }
+        if pool.is_leaf[ci] {
+            pool.free_nodes.push(cur)
+            pool.live_nodes = pool.live_nodes - 1u64
+        } else {
+            let bm: u32 = pool.bitmap[ci]
+            let cls: u8 = pool.child_class[ci]
+            let base: u32 = pool.child_base[ci]
+            let count: u32 = k5_popcount_u32(bm)
+            let i: u32 = 0u32
+            while i < count {
+                stack.push(k5_set_read_ch(pool, cls, base, i))
+                i = i + 1u32
+            }
+            k5_set_free_blk(mut pool, cls, base)
+            pool.bitmap[ci] = 0u32
+            pool.child_base[ci] = K5_NONE_U32
+            pool.free_nodes.push(cur)
+            pool.live_nodes = pool.live_nodes - 1u64
+        }
+    }
+}
+
+priv fn k5_set_begin(mut pool: K5HamtSetPool, snap: K5Snap) -> K5Snap {
+    let tx: u32 = pool.next_tx
+    pool.next_tx = tx + 1u32
+    if snap.root != K5_NONE_U32 {
+        let ri: u64 = snap.root.to_u64()
+        pool.rc[ri] = pool.rc[ri] + 1u32
+    }
+    K5Snap { root: snap.root, size: snap.size, tx }
+}
+
+priv fn k5_set_commit(mut pool: K5HamtSetPool, batch: K5Snap) -> K5Snap {
+    pool.next_tx = pool.next_tx + 1u32
+    batch
+}
+
+priv fn k5_set_has(pool: view K5HamtSetPool, snap: K5Snap, key: u64) -> bool {
+    if snap.root == K5_NONE_U32 { return false }
+    let key_id: u32 = if pool.key_to_id.get_view(key) is .Some(id_v) {
+        id_v.to_owned()
+    } else {
+        return false
+    }
+    let hash: u64 = k5_mix_hash(key_id)
+    let cur: u32 = snap.root
+    let depth: u32 = 0u32
+    while true {
+        let ci: u64 = cur.to_u64()
+        if pool.is_leaf[ci] { return pool.leaf_key_id[ci] == key_id }
+        let bit: u32 = k5_bit_at(k5_chunk_at(hash, depth))
+        let bm: u32 = pool.bitmap[ci]
+        if (bm & bit) == 0u32 { return false }
+        let slot: u32 = k5_popcount_u32(bm & (bit - 1u32))
+        cur = k5_set_read_ch(pool, pool.child_class[ci], pool.child_base[ci], slot)
+        depth = depth + 1u32
+    }
+    false
+}
+
+priv fn k5_set_rebuild(
+    mut pool: K5HamtSetPool,
+    mut batch: K5Snap,
+    path_nodes: view std.Vec<u32>,
+    path_slots: view std.Vec<u32>,
+    depth_limit: u64,
+    initial_child: u32
+) {
+    let i: u64 = depth_limit
+    let child: u32 = initial_child
+    while true {
+        if i == 0u64 {
+            let old_root: u32 = batch.root
+            batch.root = child
+            k5_set_release_node(mut pool, old_root)
+            return
+        }
+        i = i - 1u64
+        let parent: u32 = path_nodes[i]
+        let pi: u64 = parent.to_u64()
+        let slot: u32 = path_slots[i]
+        let p_cls: u8 = pool.child_class[pi]
+        let p_base: u32 = pool.child_base[pi]
+        let p_bm: u32 = pool.bitmap[pi]
+        if pool.owner_tx[pi] == batch.tx && pool.rc[pi] == 1u32 {
+            let old_ch: u32 = k5_set_read_ch(pool, p_cls, p_base, slot)
+            k5_set_write_ch(mut pool, p_cls, p_base, slot, child)
+            k5_set_release_node(mut pool, old_ch)
+            return
+        }
+        let count: u32 = k5_popcount_u32(p_bm)
+        let new_base: u32 = k5_set_alloc_blk(mut pool, p_cls)
+        let j: u32 = 0u32
+        while j < count {
+            if j == slot {
+                k5_set_write_ch(mut pool, p_cls, new_base, j, child)
+            } else {
+                let ch: u32 = k5_set_read_ch(pool, p_cls, p_base, j)
+                k5_set_write_ch(mut pool, p_cls, new_base, j, ch)
+                pool.rc[ch.to_u64()] = pool.rc[ch.to_u64()] + 1u32
+            }
+            j = j + 1u32
+        }
+        child = k5_set_alloc_int(mut pool, p_bm, p_cls, new_base, batch.tx)
+    }
+}
+
+priv fn k5_set_add_mut(mut pool: K5HamtSetPool, mut batch: K5Snap, key: u64) {
+    let key_id: u32 = k5_set_intern(mut pool, key)
+    if batch.root == K5_NONE_U32 {
+        batch.root = k5_set_alloc_leaf(mut pool, key_id, batch.tx)
+        batch.size = 1u64
+        return
+    }
+    let new_hash: u64 = k5_mix_hash(key_id)
+    let path_nodes: std.Vec<u32> = std.Vec.with_capacity<u32>(16u64)
+    let path_slots: std.Vec<u32> = std.Vec.with_capacity<u32>(16u64)
+    let cur: u32 = batch.root
+    let depth: u32 = 0u32
+    let slot: u32 = 0u32
+    let bit: u32 = 0u32
+    let hit_empty: bool = false
+    while !pool.is_leaf[cur.to_u64()] {
+        let ci: u64 = cur.to_u64()
+        bit = k5_bit_at(k5_chunk_at(new_hash, depth))
+        let bm: u32 = pool.bitmap[ci]
+        slot = k5_popcount_u32(bm & (bit - 1u32))
+        if (bm & bit) == 0u32 {
+            hit_empty = true
+            break
+        }
+        path_nodes.push(cur)
+        path_slots.push(slot)
+        cur = k5_set_read_ch(pool, pool.child_class[ci], pool.child_base[ci], slot)
+        depth = depth + 1u32
+    }
+    if hit_empty {
+        let new_leaf: u32 = k5_set_alloc_leaf(mut pool, key_id, batch.tx)
+        batch.size = batch.size + 1u64
+        let ci: u64 = cur.to_u64()
+        let old_bm: u32 = pool.bitmap[ci]
+        let old_cls: u8 = pool.child_class[ci]
+        let old_base: u32 = pool.child_base[ci]
+        let old_count: u32 = k5_popcount_u32(old_bm)
+        let new_bm: u32 = old_bm | bit
+        let new_cls: u8 = k5_class_for_count(old_count + 1u32)
+        if pool.owner_tx[ci] == batch.tx && pool.rc[ci] == 1u32 {
+            if new_cls == old_cls {
+                let i: u32 = old_count
+                while i > slot {
+                    let ch: u32 = k5_set_read_ch(pool, old_cls, old_base, i - 1u32)
+                    k5_set_write_ch(mut pool, old_cls, old_base, i, ch)
+                    i = i - 1u32
+                }
+                k5_set_write_ch(mut pool, old_cls, old_base, slot, new_leaf)
+                pool.bitmap[ci] = new_bm
+            } else {
+                let new_base: u32 = k5_set_alloc_blk(mut pool, new_cls)
+                let j: u32 = 0u32
+                while j < old_count {
+                    let ch: u32 = k5_set_read_ch(pool, old_cls, old_base, j)
+                    let dst: u32 = if j < slot { j } else { j + 1u32 }
+                    k5_set_write_ch(mut pool, new_cls, new_base, dst, ch)
+                    j = j + 1u32
+                }
+                k5_set_write_ch(mut pool, new_cls, new_base, slot, new_leaf)
+                k5_set_free_blk(mut pool, old_cls, old_base)
+                pool.bitmap[ci] = new_bm
+                pool.child_class[ci] = new_cls
+                pool.child_base[ci] = new_base
+            }
+            return
+        }
+        let new_base: u32 = k5_set_alloc_blk(mut pool, new_cls)
+        let j: u32 = 0u32
+        while j < old_count {
+            let ch: u32 = k5_set_read_ch(pool, old_cls, old_base, j)
+            let dst: u32 = if j < slot { j } else { j + 1u32 }
+            k5_set_write_ch(mut pool, new_cls, new_base, dst, ch)
+            pool.rc[ch.to_u64()] = pool.rc[ch.to_u64()] + 1u32
+            j = j + 1u32
+        }
+        k5_set_write_ch(mut pool, new_cls, new_base, slot, new_leaf)
+        let new_node: u32 = k5_set_alloc_int(mut pool, new_bm, new_cls, new_base, batch.tx)
+        k5_set_rebuild(mut pool, mut batch, path_nodes, path_slots, path_nodes.len(), new_node)
+        return
+    }
+    let ci: u64 = cur.to_u64()
+    let old_key_id: u32 = pool.leaf_key_id[ci]
+    if old_key_id == key_id { return }
+    let new_leaf: u32 = k5_set_alloc_leaf(mut pool, key_id, batch.tx)
+    let old_hash: u64 = k5_mix_hash(old_key_id)
+    batch.size = batch.size + 1u64
+    let split_depth: u32 = depth
+    while split_depth < 12u32 && k5_chunk_at(old_hash, split_depth) == k5_chunk_at(new_hash, split_depth) {
+        split_depth = split_depth + 1u32
+    }
+    let c_old: u32 = k5_chunk_at(old_hash, split_depth)
+    let c_new: u32 = k5_chunk_at(new_hash, split_depth)
+    let bm: u32 = k5_bit_at(c_old) | k5_bit_at(c_new)
+    let base: u32 = k5_set_alloc_blk(mut pool, 0u8)
+    if c_old < c_new {
+        k5_set_write_ch(mut pool, 0u8, base, 0u32, cur)
+        k5_set_write_ch(mut pool, 0u8, base, 1u32, new_leaf)
+    } else {
+        k5_set_write_ch(mut pool, 0u8, base, 0u32, new_leaf)
+        k5_set_write_ch(mut pool, 0u8, base, 1u32, cur)
+    }
+    pool.rc[ci] = pool.rc[ci] + 1u32
+    let top: u32 = k5_set_alloc_int(mut pool, bm, 0u8, base, batch.tx)
+    let d: u32 = split_depth
+    while d > depth {
+        d = d - 1u32
+        let cbm: u32 = k5_bit_at(k5_chunk_at(new_hash, d))
+        let cbase: u32 = k5_set_alloc_blk(mut pool, 0u8)
+        k5_set_write_ch(mut pool, 0u8, cbase, 0u32, top)
+        top = k5_set_alloc_int(mut pool, cbm, 0u8, cbase, batch.tx)
+    }
+    k5_set_rebuild(mut pool, mut batch, path_nodes, path_slots, path_nodes.len(), top)
+}
+
+priv fn k5_set_del_mut(mut pool: K5HamtSetPool, mut batch: K5Snap, key: u64) {
+    if batch.root == K5_NONE_U32 { return }
+    let key_id: u32 = if pool.key_to_id.get_view(key) is .Some(id_v) {
+        id_v.to_owned()
+    } else {
+        return
+    }
+    let hash: u64 = k5_mix_hash(key_id)
+    let path_nodes: std.Vec<u32> = std.Vec.with_capacity<u32>(16u64)
+    let path_slots: std.Vec<u32> = std.Vec.with_capacity<u32>(16u64)
+    let path_bits: std.Vec<u32> = std.Vec.with_capacity<u32>(16u64)
+    let cur: u32 = batch.root
+    let depth: u32 = 0u32
+    while !pool.is_leaf[cur.to_u64()] {
+        let ci: u64 = cur.to_u64()
+        let bit: u32 = k5_bit_at(k5_chunk_at(hash, depth))
+        let bm: u32 = pool.bitmap[ci]
+        if (bm & bit) == 0u32 { return }
+        let slot: u32 = k5_popcount_u32(bm & (bit - 1u32))
+        path_nodes.push(cur)
+        path_slots.push(slot)
+        path_bits.push(bit)
+        cur = k5_set_read_ch(pool, pool.child_class[ci], pool.child_base[ci], slot)
+        depth = depth + 1u32
+    }
+    if pool.leaf_key_id[cur.to_u64()] != key_id { return }
+    batch.size = batch.size - 1u64
+    let plen: u64 = path_nodes.len()
+    while plen > 0u64 {
+        let idx: u64 = plen - 1u64
+        let parent: u32 = path_nodes[idx]
+        let pi: u64 = parent.to_u64()
+        let slot: u32 = path_slots[idx]
+        let bit: u32 = path_bits[idx]
+        let old_bm: u32 = pool.bitmap[pi]
+        let old_cls: u8 = pool.child_class[pi]
+        let old_base: u32 = pool.child_base[pi]
+        let old_count: u32 = k5_popcount_u32(old_bm)
+        if old_count == 1u32 {
+            plen = idx
+            continue
+        }
+        let new_bm: u32 = old_bm & (bit ^ 0xffffffffu32)
+        let new_count: u32 = old_count - 1u32
+        let new_cls: u8 = k5_class_for_count(new_count)
+        if pool.owner_tx[pi] == batch.tx && pool.rc[pi] == 1u32 {
+            let dead: u32 = k5_set_read_ch(pool, old_cls, old_base, slot)
+            if new_cls == old_cls {
+                let j: u32 = slot
+                while j + 1u32 < old_count {
+                    let ch: u32 = k5_set_read_ch(pool, old_cls, old_base, j + 1u32)
+                    k5_set_write_ch(mut pool, old_cls, old_base, j, ch)
+                    j = j + 1u32
+                }
+                k5_set_write_ch(mut pool, old_cls, old_base, new_count, K5_NONE_U32)
+                pool.bitmap[pi] = new_bm
+            } else {
+                let new_base: u32 = k5_set_alloc_blk(mut pool, new_cls)
+                let dst: u32 = 0u32
+                let j: u32 = 0u32
+                while j < old_count {
+                    if j != slot {
+                        let ch: u32 = k5_set_read_ch(pool, old_cls, old_base, j)
+                        k5_set_write_ch(mut pool, new_cls, new_base, dst, ch)
+                        dst = dst + 1u32
+                    }
+                    j = j + 1u32
+                }
+                k5_set_free_blk(mut pool, old_cls, old_base)
+                pool.bitmap[pi] = new_bm
+                pool.child_class[pi] = new_cls
+                pool.child_base[pi] = new_base
+            }
+            k5_set_release_node(mut pool, dead)
+            return
+        }
+        let new_base: u32 = k5_set_alloc_blk(mut pool, new_cls)
+        let dst: u32 = 0u32
+        let j: u32 = 0u32
+        while j < old_count {
+            if j != slot {
+                let ch: u32 = k5_set_read_ch(pool, old_cls, old_base, j)
+                k5_set_write_ch(mut pool, new_cls, new_base, dst, ch)
+                pool.rc[ch.to_u64()] = pool.rc[ch.to_u64()] + 1u32
+                dst = dst + 1u32
+            }
+            j = j + 1u32
+        }
+        let new_node: u32 = k5_set_alloc_int(mut pool, new_bm, new_cls, new_base, batch.tx)
+        k5_set_rebuild(mut pool, mut batch, path_nodes, path_slots, idx, new_node)
+        return
+    }
+    let old_root: u32 = batch.root
+    batch.root = K5_NONE_U32
+    k5_set_release_node(mut pool, old_root)
+}
+
+@overflow(wrap)
+priv fn row_persistent_set_hamt() -> u64 {
+    let base_count: u64 = 16384u64
+    let step_count: u64 = 500u64
+    let probe_count: u64 = 4000u64
+    let pool: K5HamtSetPool = k5_set_new()
+    let empty_s: K5Snap = pool.empty_snap
+    let batch0: K5Snap = k5_set_begin(mut pool, empty_s)
+    for i: u64 in 0..base_count {
+        k5_set_add_mut(mut pool, mut batch0, k5_mix(i + 101u64))
+    }
+    let base_snap: K5Snap = k5_set_commit(mut pool, batch0)
+    let snaps: std.Vec<K5Snap> = std.Vec.with_capacity<K5Snap>(step_count)
+    let acc: u64 = k5_fold(K5_FNV_INIT, base_snap.size)
+    let cur: K5Snap = base_snap
+    for i: u64 in 0..step_count {
+        let b: K5Snap = k5_set_begin(mut pool, cur)
+        if (i & 1u64) == 0u64 {
+            k5_set_add_mut(mut pool, mut b, k5_mix(i + base_count + 101u64))
+        } else {
+            k5_set_del_mut(mut pool, mut b, k5_mix((i / 2u64) + 101u64))
+        }
+        let next: K5Snap = k5_set_commit(mut pool, b)
+        acc = k5_fold(acc, next.size)
+        snaps.push(next)
+        cur = next
+    }
+    for q: u64 in 0..probe_count {
+        let idx: u64 = k5_mix(q + 0x517cc1b727220a95u64) % 17000u64
+        let key: u64 = k5_mix(idx + 101u64)
+        acc = k5_fold(acc, if k5_set_has(pool, base_snap, key) { 1u64 } else { 0u64 })
+        acc = k5_fold(acc, if k5_set_has(pool, cur, key) { 1u64 } else { 0u64 })
+    }
+    for i: u64 in 0..snaps.len() {
+        k5_set_release_node(mut pool, snaps[i].root)
+    }
+    k5_set_release_node(mut pool, base_snap.root)
+    k5_fold(acc, pool.live_nodes)
+}
+
+@derive(Copy)
+priv struct K5VecSnap {
+    root: u32
+    tail: u32
+    len: u32
+    shift: u32
+    tx: u32
+}
+
+@derive(Copy)
+priv struct K5VecRelFrame {
+    id: u32
+    level: u32
+}
+
+@derive(Copy)
+priv struct K5VecPop {
+    snap: K5VecSnap
+    has_val: bool
+    value: u64
+}
+
+priv struct K5VecPool {
+    branches: std.Vec<u32>
+    branch_owner: std.Vec<u32>
+    branch_rc: std.Vec<u32>
+    free_branches: std.Vec<u32>
+    live_branches: u64
+    leaves: std.Vec<u64>
+    leaf_owner: std.Vec<u32>
+    leaf_rc: std.Vec<u32>
+    free_leaves: std.Vec<u32>
+    live_leaves: u64
+    next_tx: u32
+    empty_snap: K5VecSnap
+}
+
+@inline
+priv fn k5_tail_offset(len: u32) -> u32 {
+    if len < 32u32 { 0u32 } else { ((len - 1u32) >> 5) << 5 }
+}
+
+priv fn k5_vec_new() -> K5VecPool {
+    K5VecPool {
+        branches: [],
+        branch_owner: [],
+        branch_rc: [],
+        free_branches: [],
+        live_branches: 0u64,
+        leaves: [],
+        leaf_owner: [],
+        leaf_rc: [],
+        free_leaves: [],
+        live_leaves: 0u64,
+        next_tx: 1u32,
+        empty_snap: K5VecSnap { root: K5_NONE_U32, tail: K5_NONE_U32, len: 0u32, shift: 5u32, tx: 0u32 },
+    }
+}
+
+priv fn k5_vec_alloc_br(mut pool: K5VecPool, tx: u32) -> u32 {
+    pool.live_branches = pool.live_branches + 1u64
+    if pool.free_branches.len() > 0u64 {
+        let id: u32 = pool.free_branches.pop() ?? 0u32
+        let base: u64 = id.to_u64() * 32u64
+        for i: u64 in 0..32u64 {
+            pool.branches[base + i] = K5_NONE_U32
+        }
+        pool.branch_owner[id.to_u64()] = tx
+        pool.branch_rc[id.to_u64()] = 1u32
+        id
+    } else {
+        let id: u32 = pool.branch_rc.len().to_u32()
+        for _i: u64 in 0..32u64 {
+            pool.branches.push(K5_NONE_U32)
+        }
+        pool.branch_owner.push(tx)
+        pool.branch_rc.push(1u32)
+        id
+    }
+}
+
+priv fn k5_vec_clone_br(mut pool: K5VecPool, src: u32, level: u32, tx: u32) -> u32 {
+    let dst: u32 = k5_vec_alloc_br(mut pool, tx)
+    let sbase: u64 = src.to_u64() * 32u64
+    let dbase: u64 = dst.to_u64() * 32u64
+    for i: u64 in 0..32u64 {
+        let ch: u32 = pool.branches[sbase + i]
+        pool.branches[dbase + i] = ch
+        if ch != K5_NONE_U32 {
+            let chi: u64 = ch.to_u64()
+            if level == 5u32 {
+                pool.leaf_rc[chi] = pool.leaf_rc[chi] + 1u32
+            } else {
+                pool.branch_rc[chi] = pool.branch_rc[chi] + 1u32
+            }
+        }
+    }
+    dst
+}
+
+priv fn k5_vec_alloc_lf(mut pool: K5VecPool, tx: u32) -> u32 {
+    pool.live_leaves = pool.live_leaves + 1u64
+    if pool.free_leaves.len() > 0u64 {
+        let id: u32 = pool.free_leaves.pop() ?? 0u32
+        let base: u64 = id.to_u64() * 32u64
+        for i: u64 in 0..32u64 {
+            pool.leaves[base + i] = 0u64
+        }
+        pool.leaf_owner[id.to_u64()] = tx
+        pool.leaf_rc[id.to_u64()] = 1u32
+        id
+    } else {
+        let id: u32 = pool.leaf_rc.len().to_u32()
+        for _i: u64 in 0..32u64 {
+            pool.leaves.push(0u64)
+        }
+        pool.leaf_owner.push(tx)
+        pool.leaf_rc.push(1u32)
+        id
+    }
+}
+
+priv fn k5_vec_clone_lf(mut pool: K5VecPool, src: u32, tx: u32) -> u32 {
+    let dst: u32 = k5_vec_alloc_lf(mut pool, tx)
+    let sbase: u64 = src.to_u64() * 32u64
+    let dbase: u64 = dst.to_u64() * 32u64
+    for i: u64 in 0..32u64 {
+        pool.leaves[dbase + i] = pool.leaves[sbase + i]
+    }
+    dst
+}
+
+priv fn k5_vec_rel_lf(mut pool: K5VecPool, id: u32) {
+    if id == K5_NONE_U32 { return }
+    let ui: u64 = id.to_u64()
+    let rc: u32 = pool.leaf_rc[ui]
+    if rc == 0u32 { return }
+    pool.leaf_rc[ui] = rc - 1u32
+    if rc == 1u32 {
+        pool.free_leaves.push(id)
+        pool.live_leaves = pool.live_leaves - 1u64
+    }
+}
+
+priv fn k5_vec_rel_br(mut pool: K5VecPool, root: u32, shift: u32) {
+    if root == K5_NONE_U32 { return }
+    let stack: std.Vec<K5VecRelFrame> = [K5VecRelFrame { id: root, level: shift }]
+    while stack.len() > 0u64 {
+        let f: K5VecRelFrame = stack.pop() ?? K5VecRelFrame { id: K5_NONE_U32, level: 5u32 }
+        if f.id == K5_NONE_U32 { continue }
+        let ui: u64 = f.id.to_u64()
+        let rc: u32 = pool.branch_rc[ui]
+        if rc == 0u32 { continue }
+        pool.branch_rc[ui] = rc - 1u32
+        if rc != 1u32 { continue }
+        let base: u64 = ui * 32u64
+        for i: u64 in 0..32u64 {
+            let ch: u32 = pool.branches[base + i]
+            if ch == K5_NONE_U32 { continue }
+            pool.branches[base + i] = K5_NONE_U32
+            if f.level == 5u32 {
+                k5_vec_rel_lf(mut pool, ch)
+            } else {
+                stack.push(K5VecRelFrame { id: ch, level: f.level - 5u32 })
+            }
+        }
+        pool.free_branches.push(f.id)
+        pool.live_branches = pool.live_branches - 1u64
+    }
+}
+
+priv fn k5_vec_release(mut pool: K5VecPool, snap: K5VecSnap) {
+    k5_vec_rel_br(mut pool, snap.root, snap.shift)
+    k5_vec_rel_lf(mut pool, snap.tail)
+}
+
+priv fn k5_vec_begin(mut pool: K5VecPool, snap: K5VecSnap) -> K5VecSnap {
+    let tx: u32 = pool.next_tx
+    pool.next_tx = tx + 1u32
+    if snap.root != K5_NONE_U32 {
+        let ri: u64 = snap.root.to_u64()
+        pool.branch_rc[ri] = pool.branch_rc[ri] + 1u32
+    }
+    if snap.tail != K5_NONE_U32 {
+        let ti: u64 = snap.tail.to_u64()
+        pool.leaf_rc[ti] = pool.leaf_rc[ti] + 1u32
+    }
+    K5VecSnap { root: snap.root, tail: snap.tail, len: snap.len, shift: snap.shift, tx }
+}
+
+priv fn k5_vec_commit(mut pool: K5VecPool, batch: K5VecSnap) -> K5VecSnap {
+    pool.next_tx = pool.next_tx + 1u32
+    batch
+}
+
+priv fn k5_vec_get(pool: view K5VecPool, snap: K5VecSnap, idx: u32) -> std.Option<u64> {
+    if idx >= snap.len { return std.Option.None {} }
+    if idx >= k5_tail_offset(snap.len) {
+        return std.Option.Some { value: pool.leaves[snap.tail.to_u64() * 32u64 + (idx & 31u32).to_u64()] }
+    }
+    let cur: u32 = snap.root
+    let level: u32 = snap.shift
+    while true {
+        let slot: u64 = ((idx.to_u64() >> level.to_u64()) & 31u64)
+        let ch: u32 = pool.branches[cur.to_u64() * 32u64 + slot]
+        if level == 5u32 {
+            return std.Option.Some { value: pool.leaves[ch.to_u64() * 32u64 + (idx & 31u32).to_u64()] }
+        }
+        cur = ch
+        level = level - 5u32
+    }
+    std.Option.None {}
+}
+
+priv fn k5_vec_new_path(mut pool: K5VecPool, level: u32, leaf: u32, tx: u32) -> u32 {
+    let cur: u32 = leaf
+    let lv: u32 = 5u32
+    while lv <= level {
+        let br: u32 = k5_vec_alloc_br(mut pool, tx)
+        pool.branches[br.to_u64() * 32u64] = cur
+        cur = br
+        lv = lv + 5u32
+    }
+    cur
+}
+
+priv fn k5_vec_ensure_br(mut pool: K5VecPool, id: u32, level: u32, tx: u32) -> u32 {
+    let ui: u64 = id.to_u64()
+    if pool.branch_owner[ui] == tx && pool.branch_rc[ui] == 1u32 { return id }
+    let copy_id: u32 = k5_vec_clone_br(mut pool, id, level, tx)
+    k5_vec_rel_br(mut pool, id, level)
+    copy_id
+}
+
+priv fn k5_vec_push_tail(mut pool: K5VecPool, level: u32, parent0: u32, leaf_idx: u32, tail: u32, tx: u32) -> u32 {
+    let parent: u32 = k5_vec_ensure_br(mut pool, parent0, level, tx)
+    let slot: u64 = (leaf_idx.to_u64() >> level.to_u64()) & 31u64
+    let base: u64 = parent.to_u64() * 32u64
+    if level == 5u32 {
+        pool.branches[base + slot] = tail
+        return parent
+    }
+    let existing: u32 = pool.branches[base + slot]
+    if existing != K5_NONE_U32 {
+        pool.branches[base + slot] = k5_vec_push_tail(mut pool, level - 5u32, existing, leaf_idx, tail, tx)
+    } else {
+        pool.branches[base + slot] = k5_vec_new_path(mut pool, level - 5u32, tail, tx)
+    }
+    parent
+}
+
+priv fn k5_vec_push_mut(mut pool: K5VecPool, mut batch: K5VecSnap, value: u64) {
+    if batch.tail == K5_NONE_U32 {
+        let t: u32 = k5_vec_alloc_lf(mut pool, batch.tx)
+        pool.leaves[t.to_u64() * 32u64] = value
+        batch.tail = t
+        batch.len = 1u32
+        return
+    }
+    let tail_len: u32 = batch.len - k5_tail_offset(batch.len)
+    if tail_len < 32u32 {
+        let ti: u64 = batch.tail.to_u64()
+        if pool.leaf_owner[ti] != batch.tx || pool.leaf_rc[ti] != 1u32 {
+            let nt: u32 = k5_vec_clone_lf(mut pool, batch.tail, batch.tx)
+            k5_vec_rel_lf(mut pool, batch.tail)
+            batch.tail = nt
+        }
+        pool.leaves[batch.tail.to_u64() * 32u64 + tail_len.to_u64()] = value
+        batch.len = batch.len + 1u32
+        return
+    }
+    let old_tail: u32 = batch.tail
+    let leaf_idx: u32 = batch.len - 32u32
+    let cap_lim: u64 = 1u64 << (batch.shift.to_u64() + 5u64)
+    if batch.root == K5_NONE_U32 {
+        let r: u32 = k5_vec_alloc_br(mut pool, batch.tx)
+        pool.branches[r.to_u64() * 32u64] = old_tail
+        batch.root = r
+        batch.shift = 5u32
+    } else if leaf_idx.to_u64() >= cap_lim {
+        let new_root: u32 = k5_vec_alloc_br(mut pool, batch.tx)
+        pool.branches[new_root.to_u64() * 32u64] = batch.root
+        pool.branches[new_root.to_u64() * 32u64 + 1u64] = k5_vec_new_path(mut pool, batch.shift, old_tail, batch.tx)
+        batch.root = new_root
+        batch.shift = batch.shift + 5u32
+    } else {
+        batch.root = k5_vec_push_tail(mut pool, batch.shift, batch.root, leaf_idx, old_tail, batch.tx)
+    }
+    let nt: u32 = k5_vec_alloc_lf(mut pool, batch.tx)
+    pool.leaves[nt.to_u64() * 32u64] = value
+    batch.tail = nt
+    batch.len = batch.len + 1u32
+}
+
+priv fn k5_vec_set_mut(mut pool: K5VecPool, mut batch: K5VecSnap, idx: u32, value: u64) -> bool {
+    if idx >= batch.len { return false }
+    if idx >= k5_tail_offset(batch.len) {
+        let ti: u64 = batch.tail.to_u64()
+        if pool.leaf_owner[ti] != batch.tx || pool.leaf_rc[ti] != 1u32 {
+            let nt: u32 = k5_vec_clone_lf(mut pool, batch.tail, batch.tx)
+            k5_vec_rel_lf(mut pool, batch.tail)
+            batch.tail = nt
+        }
+        pool.leaves[batch.tail.to_u64() * 32u64 + (idx & 31u32).to_u64()] = value
+        return true
+    }
+    batch.root = k5_vec_ensure_br(mut pool, batch.root, batch.shift, batch.tx)
+    let cur: u32 = batch.root
+    let level: u32 = batch.shift
+    while true {
+        let slot: u64 = (idx.to_u64() >> level.to_u64()) & 31u64
+        let base: u64 = cur.to_u64() * 32u64
+        let ch: u32 = pool.branches[base + slot]
+        if level == 5u32 {
+            let ci: u64 = ch.to_u64()
+            if pool.leaf_owner[ci] != batch.tx || pool.leaf_rc[ci] != 1u32 {
+                let nl: u32 = k5_vec_clone_lf(mut pool, ch, batch.tx)
+                pool.branches[base + slot] = nl
+                k5_vec_rel_lf(mut pool, ch)
+                pool.leaves[nl.to_u64() * 32u64 + (idx & 31u32).to_u64()] = value
+            } else {
+                pool.leaves[ci * 32u64 + (idx & 31u32).to_u64()] = value
+            }
+            return true
+        }
+        let next_br: u32 = k5_vec_ensure_br(mut pool, ch, level - 5u32, batch.tx)
+        pool.branches[base + slot] = next_br
+        cur = next_br
+        level = level - 5u32
+    }
+    false
+}
+
+priv fn k5_vec_get_leaf_at(pool: view K5VecPool, root: u32, shift: u32, idx: u32) -> u32 {
+    let cur: u32 = root
+    let level: u32 = shift
+    while true {
+        let slot: u64 = (idx.to_u64() >> level.to_u64()) & 31u64
+        let ch: u32 = pool.branches[cur.to_u64() * 32u64 + slot]
+        if level == 5u32 { return ch }
+        cur = ch
+        level = level - 5u32
+    }
+    K5_NONE_U32
+}
+
+priv fn k5_vec_pop_tail(mut pool: K5VecPool, level: u32, parent0: u32, leaf_idx: u32, tx: u32) -> u32 {
+    let parent: u32 = k5_vec_ensure_br(mut pool, parent0, level, tx)
+    let slot: u64 = (leaf_idx.to_u64() >> level.to_u64()) & 31u64
+    let base: u64 = parent.to_u64() * 32u64
+    if level == 5u32 {
+        let old_leaf: u32 = pool.branches[base + slot]
+        pool.branches[base + slot] = K5_NONE_U32
+        k5_vec_rel_lf(mut pool, old_leaf)
+    } else {
+        let child: u32 = pool.branches[base + slot]
+        pool.branches[base + slot] = k5_vec_pop_tail(mut pool, level - 5u32, child, leaf_idx, tx)
+    }
+    if slot == 0u64 && pool.branches[base] == K5_NONE_U32 {
+        k5_vec_rel_br(mut pool, parent, level)
+        return K5_NONE_U32
+    }
+    parent
+}
+
+priv fn k5_vec_pop_mut(mut pool: K5VecPool, mut batch: K5VecSnap) -> std.Option<u64> {
+    if batch.len == 0u32 { return std.Option.None {} }
+    if batch.len == 1u32 {
+        let val: u64 = pool.leaves[batch.tail.to_u64() * 32u64]
+        k5_vec_rel_lf(mut pool, batch.tail)
+        batch.tail = K5_NONE_U32
+        batch.root = K5_NONE_U32
+        batch.len = 0u32
+        batch.shift = 5u32
+        return std.Option.Some { value: val }
+    }
+    let tail_len: u32 = batch.len - k5_tail_offset(batch.len)
+    let val: u64 = pool.leaves[batch.tail.to_u64() * 32u64 + (tail_len - 1u32).to_u64()]
+    if tail_len > 1u32 {
+        batch.len = batch.len - 1u32
+        return std.Option.Some { value: val }
+    }
+    k5_vec_rel_lf(mut pool, batch.tail)
+    let new_tail_idx: u32 = batch.len - 2u32
+    let new_tail: u32 = k5_vec_get_leaf_at(pool, batch.root, batch.shift, new_tail_idx)
+    pool.leaf_rc[new_tail.to_u64()] = pool.leaf_rc[new_tail.to_u64()] + 1u32
+    let new_root: u32 = k5_vec_pop_tail(mut pool, batch.shift, batch.root, new_tail_idx, batch.tx)
+    let new_shift: u32 = batch.shift
+    while new_shift > 5u32 && new_root != K5_NONE_U32 && pool.branches[new_root.to_u64() * 32u64 + 1u64] == K5_NONE_U32 {
+        let child: u32 = pool.branches[new_root.to_u64() * 32u64]
+        pool.branch_rc[child.to_u64()] = pool.branch_rc[child.to_u64()] + 1u32
+        k5_vec_rel_br(mut pool, new_root, new_shift)
+        new_root = child
+        new_shift = new_shift - 5u32
+    }
+    batch.root = new_root
+    batch.tail = new_tail
+    batch.shift = new_shift
+    batch.len = batch.len - 1u32
+    std.Option.Some { value: val }
+}
+
+@overflow(wrap)
+priv fn row_persistent_vec_trie() -> u64 {
+    let base_count: u64 = 32768u64
+    let set_count: u64 = 1000u64
+    let pp_count: u64 = 500u64
+    let read_count: u64 = 4000u64
+    let pool: K5VecPool = k5_vec_new()
+    let empty_s: K5VecSnap = pool.empty_snap
+    let batch0: K5VecSnap = k5_vec_begin(mut pool, empty_s)
+    for i: u64 in 0..base_count {
+        k5_vec_push_mut(mut pool, mut batch0, k5_mix(i + 202u64))
+    }
+    let base_snap: K5VecSnap = k5_vec_commit(mut pool, batch0)
+    let snaps: std.Vec<K5VecSnap> = std.Vec.with_capacity<K5VecSnap>(set_count + pp_count)
+    let acc: u64 = k5_fold(K5_FNV_INIT, base_snap.len.to_u64())
+    let cur: K5VecSnap = base_snap
+    for i: u64 in 0..set_count {
+        let idx: u32 = (k5_mix(i + 0x9e3779b97f4a7c15u64) % base_count).to_u32()
+        let b: K5VecSnap = k5_vec_begin(mut pool, cur)
+        let _ = k5_vec_set_mut(mut pool, mut b, idx, k5_mix(i + 50000u64))
+        let next: K5VecSnap = k5_vec_commit(mut pool, b)
+        acc = k5_fold(acc, next.len.to_u64())
+        snaps.push(next)
+        cur = next
+    }
+    for i: u64 in 0..pp_count {
+        let b: K5VecSnap = k5_vec_begin(mut pool, cur)
+        if (i & 1u64) == 0u64 {
+            k5_vec_push_mut(mut pool, mut b, k5_mix(i + 60000u64))
+            let next: K5VecSnap = k5_vec_commit(mut pool, b)
+            acc = k5_fold(acc, next.len.to_u64())
+            snaps.push(next)
+            cur = next
+        } else {
+            let pv: u64 = match k5_vec_pop_mut(mut pool, mut b) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            let next: K5VecSnap = k5_vec_commit(mut pool, b)
+            acc = k5_fold(k5_fold(acc, next.len.to_u64()), pv)
+            snaps.push(next)
+            cur = next
+        }
+    }
+    for q: u64 in 0..read_count {
+        let idx: u32 = (k5_mix(q + 0x2545f4914f6cdd1du64) % base_count).to_u32()
+        let vb: u64 = match k5_vec_get(pool, base_snap, idx) {
+            .Some(v) => v,
+            .None => 0u64,
+        }
+        let vc: u64 = match k5_vec_get(pool, cur, idx) {
+            .Some(v) => v,
+            .None => 0u64,
+        }
+        acc = k5_fold(k5_fold(acc, vb), vc)
+    }
+    for i: u64 in 0..snaps.len() {
+        k5_vec_release(mut pool, snaps[i])
+    }
+    k5_vec_release(mut pool, base_snap)
+    k5_fold(k5_fold(acc, pool.live_branches), pool.live_leaves)
+}
+
+@derive(Copy)
+priv struct K5StackSnap {
+    head: u32
+    len: u32
+}
+
+@derive(Copy)
+priv struct K5StackPop {
+    snap: K5StackSnap
+    value: u64
+}
+
+priv struct K5StackPool {
+    values: std.Vec<u64>
+    nexts: std.Vec<u32>
+    rc: std.Vec<u32>
+    free_nodes: std.Vec<u32>
+    live_nodes: u64
+    empty_snap: K5StackSnap
+}
+
+priv fn k5_stk_new() -> K5StackPool {
+    K5StackPool {
+        values: [],
+        nexts: [],
+        rc: [],
+        free_nodes: [],
+        live_nodes: 0u64,
+        empty_snap: K5StackSnap { head: K5_NONE_U32, len: 0u32 },
+    }
+}
+
+priv fn k5_stk_release(mut pool: K5StackPool, snap: K5StackSnap) {
+    let cur: u32 = snap.head
+    while cur != K5_NONE_U32 {
+        let ci: u64 = cur.to_u64()
+        let rc: u32 = pool.rc[ci]
+        if rc == 0u32 { break }
+        pool.rc[ci] = rc - 1u32
+        if rc != 1u32 { break }
+        let nxt: u32 = pool.nexts[ci]
+        pool.values[ci] = 0u64
+        pool.nexts[ci] = K5_NONE_U32
+        pool.free_nodes.push(cur)
+        pool.live_nodes = pool.live_nodes - 1u64
+        cur = nxt
+    }
+}
+
+priv fn k5_stk_push(mut pool: K5StackPool, snap: K5StackSnap, value: u64) -> K5StackSnap {
+    if snap.head != K5_NONE_U32 {
+        let hi: u64 = snap.head.to_u64()
+        pool.rc[hi] = pool.rc[hi] + 1u32
+    }
+    pool.live_nodes = pool.live_nodes + 1u64
+    let id: u32 = if pool.free_nodes.len() > 0u64 {
+        let recycled: u32 = pool.free_nodes.pop() ?? 0u32
+        let ri: u64 = recycled.to_u64()
+        pool.values[ri] = value
+        pool.nexts[ri] = snap.head
+        pool.rc[ri] = 1u32
+        recycled
+    } else {
+        let idx: u32 = pool.rc.len().to_u32()
+        pool.values.push(value)
+        pool.nexts.push(snap.head)
+        pool.rc.push(1u32)
+        idx
+    }
+    K5StackSnap { head: id, len: snap.len + 1u32 }
+}
+
+priv fn k5_stk_pop(mut pool: K5StackPool, snap: K5StackSnap) -> K5StackPop {
+    if snap.head == K5_NONE_U32 {
+        return K5StackPop { snap: pool.empty_snap, value: 0u64 }
+    }
+    let ci: u64 = snap.head.to_u64()
+    let val: u64 = pool.values[ci]
+    let nxt: u32 = pool.nexts[ci]
+    if nxt != K5_NONE_U32 {
+        pool.rc[nxt.to_u64()] = pool.rc[nxt.to_u64()] + 1u32
+    }
+    K5StackPop { snap: K5StackSnap { head: nxt, len: snap.len - 1u32 }, value: val }
+}
+
+@overflow(wrap)
+priv fn row_persistent_stack_share() -> u64 {
+    let base_depth: u64 = 4096u64
+    let fork_count: u64 = 512u64
+    let push_count: u64 = 32u64
+    let pop_count: u64 = 16u64
+    let pool: K5StackPool = k5_stk_new()
+    let base: K5StackSnap = pool.empty_snap
+    for i: u64 in 0..base_depth {
+        let prev: K5StackSnap = base
+        base = k5_stk_push(mut pool, prev, k5_mix(i + 303u64))
+        k5_stk_release(mut pool, prev)
+    }
+    let acc: u64 = k5_fold(K5_FNV_INIT, base.len.to_u64())
+    for f: u64 in 0..fork_count {
+        let cur: K5StackSnap = base
+        for p: u64 in 0..push_count {
+            let prev: K5StackSnap = cur
+            cur = k5_stk_push(mut pool, prev, k5_mix((f * 64u64) + p + 10000u64))
+            if p != 0u64 { k5_stk_release(mut pool, prev) }
+        }
+        for _p: u64 in 0..pop_count {
+            let prev: K5StackSnap = cur
+            let res: K5StackPop = k5_stk_pop(mut pool, prev)
+            k5_stk_release(mut pool, prev)
+            acc = k5_fold(acc, res.value)
+            cur = res.snap
+        }
+        acc = k5_fold(acc, cur.len.to_u64())
+        k5_stk_release(mut pool, cur)
+    }
+    k5_stk_release(mut pool, base)
+    k5_fold(acc, pool.live_nodes)
+}
+
+priv struct K5History {
+    past: std.Vec<K5VecSnap>
+    head: u32
+    count: u32
+    max_history: u32
+    present: K5VecSnap
+    future: std.Vec<K5VecSnap>
+}
+
+priv fn k5_hist_commit(mut h: K5History, next: K5VecSnap, mut evicted: std.Vec<K5VecSnap>) {
+    while evicted.len() > 0u64 {
+        let _ = evicted.pop() ?? next
+    }
+    while h.future.len() > 0u64 {
+        evicted.push(h.future.pop() ?? next)
+    }
+    if h.count < h.max_history {
+        let idx: u64 = ((h.head + h.count) % h.max_history).to_u64()
+        h.past[idx] = h.present
+        h.count = h.count + 1u32
+    } else {
+        evicted.push(h.past[h.head.to_u64()])
+        h.past[h.head.to_u64()] = h.present
+        h.head = (h.head + 1u32) % h.max_history
+    }
+    h.present = next
+}
+
+priv fn k5_hist_undo(mut h: K5History) -> bool {
+    if h.count == 0u32 { return false }
+    h.future.push(h.present)
+    h.count = h.count - 1u32
+    let idx: u64 = ((h.head + h.count) % h.max_history).to_u64()
+    h.present = h.past[idx]
+    true
+}
+
+priv fn k5_hist_redo(mut h: K5History) -> bool {
+    if h.future.len() == 0u64 { return false }
+    let fs: K5VecSnap = h.future.pop() ?? h.present
+    let idx: u64 = ((h.head + h.count) % h.max_history).to_u64()
+    h.past[idx] = h.present
+    h.count = h.count + 1u32
+    h.present = fs
+    true
+}
+
+priv fn k5_hist_tlen(h: view K5History) -> u32 {
+    h.count + h.future.len().to_u32() + 1u32
+}
+
+priv fn k5_hist_jump(mut h: K5History, target: u32) -> bool {
+    if target >= k5_hist_tlen(h) { return false }
+    while h.count > target {
+        let _ = k5_hist_undo(mut h)
+    }
+    while h.count < target {
+        let _ = k5_hist_redo(mut h)
+    }
+    true
+}
+
+priv fn k5_hist_clear(mut h: K5History, mut dropped: std.Vec<K5VecSnap>) {
+    while dropped.len() > 0u64 {
+        let _ = dropped.pop() ?? h.present
+    }
+    let i: u32 = 0u32
+    while i < h.count {
+        let idx: u64 = ((h.head + i) % h.max_history).to_u64()
+        dropped.push(h.past[idx])
+        i = i + 1u32
+    }
+    while h.future.len() > 0u64 {
+        dropped.push(h.future.pop() ?? h.present)
+    }
+    h.head = 0u32
+    h.count = 0u32
+}
+
+@overflow(wrap)
+priv fn row_history_time_travel() -> u64 {
+    let base_len: u64 = 128u64
+    let step_count: u64 = 2000u64
+    let pool: K5VecPool = k5_vec_new()
+    let empty_s: K5VecSnap = pool.empty_snap
+    let batch0: K5VecSnap = k5_vec_begin(mut pool, empty_s)
+    for i: u64 in 0..base_len {
+        k5_vec_push_mut(mut pool, mut batch0, k5_mix(i + 404u64))
+    }
+    let base_snap: K5VecSnap = k5_vec_commit(mut pool, batch0)
+    let past0: std.Vec<K5VecSnap> = std.Vec.filled<K5VecSnap>(64u64, base_snap)
+    let hist: K5History = K5History { past: past0, head: 0u32, count: 0u32, max_history: 64u32, present: base_snap, future: [] }
+    let evicted: std.Vec<K5VecSnap> = []
+    let acc: u64 = K5_FNV_INIT
+    for step: u64 in 0..step_count {
+        let phase: u64 = step & 63u64
+        if phase == 16u64 {
+            let did_u: bool = k5_hist_undo(mut hist)
+            acc = k5_fold(acc, if did_u { 1u64 } else { 0u64 })
+        } else if phase == 17u64 {
+            let did_r: bool = k5_hist_redo(mut hist)
+            acc = k5_fold(acc, if did_r { 1u64 } else { 0u64 })
+        } else if phase == 48u64 {
+            let tl: u32 = k5_hist_tlen(hist)
+            if tl != 0u32 {
+                let target: u32 = (k5_mix(step) % tl.to_u64()).to_u32()
+                let did_j: bool = k5_hist_jump(mut hist, target)
+                acc = k5_fold(acc, if did_j { 1u64 } else { 0u64 })
+            }
+        } else {
+            let cur_present: K5VecSnap = hist.present
+            let cur_len: u64 = cur_present.len.to_u64()
+            let b: K5VecSnap = k5_vec_begin(mut pool, cur_present)
+            let i0: u32 = (k5_mix((step * 4u64) + 1u64) % cur_len).to_u32()
+            let i1: u32 = (k5_mix((step * 4u64) + 2u64) % cur_len).to_u32()
+            let i2: u32 = (k5_mix((step * 4u64) + 3u64) % cur_len).to_u32()
+            let ok0: bool = k5_vec_set_mut(mut pool, mut b, i0, k5_mix((step * 4u64) + 1001u64))
+            let ok1: bool = k5_vec_set_mut(mut pool, mut b, i1, k5_mix((step * 4u64) + 1002u64))
+            let ok2: bool = k5_vec_set_mut(mut pool, mut b, i2, k5_mix((step * 4u64) + 1003u64))
+            k5_vec_push_mut(mut pool, mut b, k5_mix((step * 4u64) + 1004u64))
+            let next_snap: K5VecSnap = k5_vec_commit(mut pool, b)
+            k5_hist_commit(mut hist, next_snap, mut evicted)
+            for i: u64 in 0..evicted.len() {
+                k5_vec_release(mut pool, evicted[i])
+            }
+            let b0: u64 = if ok0 { 1u64 } else { 0u64 }
+            let b1: u64 = if ok1 { 2u64 } else { 0u64 }
+            let b2: u64 = if ok2 { 4u64 } else { 0u64 }
+            acc = k5_fold(acc, b0 + b1 + b2)
+        }
+        let now_present: K5VecSnap = hist.present
+        let probe_idx: u32 = (k5_mix(step + 0x9e3779b97f4a7c15u64) % now_present.len.to_u64()).to_u32()
+        let sv: u64 = match k5_vec_get(pool, now_present, probe_idx) {
+            .Some(v) => v,
+            .None => 0u64,
+        }
+        acc = k5_fold(k5_fold(acc, now_present.len.to_u64()), sv)
+    }
+    k5_hist_clear(mut hist, mut evicted)
+    for i: u64 in 0..evicted.len() {
+        k5_vec_release(mut pool, evicted[i])
+    }
+    k5_vec_release(mut pool, hist.present)
+    k5_fold(k5_fold(acc, pool.live_branches), pool.live_leaves)
+}

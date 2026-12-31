@@ -1,0 +1,276 @@
+import fold from "../fold"
+
+import type { DiffPair } from "./gen_diff"
+
+export type DiffLines = {
+    starts: u64[],
+    ends: u64[]
+}
+
+export type DiffMarks = {
+    deleted: bool[],
+    inserted: bool[]
+}
+
+export type Input = DiffPair
+
+export type Output = u64
+
+export default function diff10k(in: Input): Output {
+    const la = splitLinesDiff(in.a)
+    const lb = splitLinesDiff(in.b)
+
+    const marks = myersDiff(
+        in.a,
+        la,
+        in.b,
+        lb
+    )
+
+    const del_stats = loop({ i: 0, dels: 0, dlen: 0 }, {
+        while: s => s.i < la.starts.length,
+        next: s => {
+            if (marks.deleted[s.i]) {
+                s.dels += 1
+                s.dlen += (la.ends[s.i] - la.starts[s.i]) + 1
+            }
+
+            s.i += 1
+        },
+        return: s => ({ dels: s.dels, dlen: s.dlen })
+    })
+
+    const add_stats = loop({ j: 0, adds: 0, alen: 0 }, {
+        while: s => s.j < lb.starts.length,
+        next: s => {
+            if (marks.inserted[s.j]) {
+                s.adds += 1
+                s.alen += (lb.ends[s.j] - lb.starts[s.j]) + 1
+            }
+
+            s.j += 1
+        },
+        return: s => ({ adds: s.adds, alen: s.alen })
+    })
+
+    const f0 = fold({ acc: add_stats.adds, x: del_stats.dels })
+    const f1 = fold({ acc: f0, x: add_stats.alen })
+
+    return fold({ acc: f1, x: del_stats.dlen })
+}
+
+function splitLinesDiff(src: u8[]): DiffLines {
+    const starts0: u64[] = []
+    const ends0: u64[] = []
+
+    return loop({ at: 0, starts: starts0, ends: ends0 }, {
+        while: s => s.at < src.length,
+        next: s => {
+            const start = s.at
+
+            const end = loop({ p: s.at, done: false }, {
+                while: q => !q.done && q.p < src.length,
+                next: q => {
+                    if (src[q.p] == 10) {
+                        q.done = true
+                    } else {
+                        q.p += 1
+                    }
+                },
+                return: q => q.p
+            })
+
+            s.starts = s.starts.push(start).value
+            s.ends = s.ends.push(end).value
+            s.at = end < src.length ? end + 1 : end
+        },
+        return: s => ({ starts: s.starts, ends: s.ends })
+    })
+}
+
+function lineEq(
+    a: u8[],
+    la: DiffLines,
+    b: u8[],
+    lb: DiffLines,
+    pair: { i: u64, j: u64 }
+): bool {
+    const alen = la.ends[pair.i] - la.starts[pair.i]
+    const blen = lb.ends[pair.j] - lb.starts[pair.j]
+
+    if (alen != blen) {
+        return false
+    }
+
+    return a.slice(la.starts[pair.i], la.ends[pair.i]) ==
+        b.slice(lb.starts[pair.j], lb.ends[pair.j])
+}
+
+function advanceSnake(
+    a: u8[],
+    la: DiffLines,
+    b: u8[],
+    lb: DiffLines,
+    init: {
+        x: i64,
+        y: i64,
+        n: i64,
+        m: i64
+    }
+): { x: i64, y: i64 } {
+    return loop({ x: init.x, y: init.y, ok: true }, {
+        while: q => q.ok && q.x < init.n && q.y < init.m,
+        next: q => {
+            if (lineEq(
+                a,
+                la,
+                b,
+                lb,
+                {
+                    i: q.x.try_u64.or_zero,
+                    j: q.y.try_u64.or_zero
+                }
+            )) {
+                q.x += 1
+                q.y += 1
+            } else {
+                q.ok = false
+            }
+        },
+        return: q => ({ x: q.x, y: q.y })
+    })
+}
+
+function myersDiff(
+    a: u8[],
+    la: DiffLines,
+    b: u8[],
+    lb: DiffLines
+): DiffMarks {
+    const n: i64 = la.starts.length.try_i64.or_zero
+    const m: i64 = lb.starts.length.try_i64.or_zero
+    const max_len: u64 = la.starts.length + lb.starts.length
+    const off: i64 = max_len.try_i64.or_zero + 1
+    const total: u64 = (2 * max_len) + 3
+    const zero_i64: i64 = 0
+    const zero32: i32 = 0
+    const v0: i32[] = Array.filled(total, zero32)
+    const win0: i32[][] = []
+
+    const forward = loop({
+        d: zero_i64,
+        k: zero_i64,
+        phase: 0,
+        found: false,
+        v: v0,
+        windows: win0
+    }, {
+        while: s => !s.found,
+        next: s => {
+            if (s.phase == 0) {
+                const wlen: u64 = ((2 * s.d) + 3).try_u64.or_zero
+                const w0: i32[] = Array.withCapacity(wlen)
+
+                const w = loop({ kk: -(s.d + 1), lim: s.d + 1, out: w0 }, {
+                    while: q => q.kk <= q.lim,
+                    next: q => {
+                        const vi = (off + q.kk).try_u64.or_zero
+
+                        q.out = q.out.appendAssumeCapacity(s.v[vi])
+                        q.kk += 1
+                    },
+                    return: q => q.out
+                })
+
+                s.windows = s.windows.push(w).value
+                s.k = -s.d
+                s.phase = 1
+            } else if (s.k <= s.d) {
+                const k = s.k
+                const go_down =
+                    k == -s.d ||
+                    (
+                        k != s.d &&
+                            s.v[(off + k - 1).try_u64.or_zero] <
+                            s.v[(off + k + 1).try_u64.or_zero]
+                    )
+                const x_start: i64 = match go_down {
+                    true => s.v[(off + k + 1).try_u64.or_zero],
+                    _ => s.v[(off + k - 1).try_u64.or_zero] + 1
+                }
+                const y_start: i64 = x_start - k
+                const end_xy = advanceSnake(
+                    a,
+                    la,
+                    b,
+                    lb,
+                    {
+                        x: x_start,
+                        y: y_start,
+                        n,
+                        m
+                    }
+                )
+
+                s.v[(off + k).try_u64.or_zero] = end_xy.x.try_i32.or_zero
+
+                if (end_xy.x >= n && end_xy.y >= m) {
+                    s.found = true
+                } else {
+                    s.k += 2
+                }
+            } else {
+                s.d += 1
+                s.phase = 0
+            }
+        },
+        return: s => s.windows
+    })
+
+    const del0: bool[] = Array.filled(la.starts.length, false)
+    const ins0: bool[] = Array.filled(lb.starts.length, false)
+
+    return loop({
+        dd: forward.length.try_i64.or_zero - 1,
+        x: n,
+        y: m,
+        deleted: del0,
+        inserted: ins0
+    }, {
+        while: s => s.dd >= 0,
+        next: s => {
+            const w = forward[s.dd.try_u64.or_zero]
+            const base = s.dd + 1
+            const k = s.x - s.y
+            const pick_plus =
+                k == -s.dd ||
+                (
+                    k != s.dd &&
+                        w[(base + k - 1).try_u64.or_zero] <
+                        w[(base + k + 1).try_u64.or_zero]
+                )
+            const prev_k = pick_plus ? k + 1 : k - 1
+            const prev_x: i64 = w[(base + prev_k).try_u64.or_zero]
+            const prev_y: i64 = prev_x - prev_k
+            const diag = s.x - prev_x < s.y - prev_y ? s.x - prev_x : s.y - prev_y
+            const x_mid = diag > 0 ? s.x - diag : s.x
+            const y_mid = diag > 0 ? s.y - diag : s.y
+
+            s.x = x_mid
+            s.y = y_mid
+
+            if (s.dd > 0) {
+                if (s.x == prev_x) {
+                    s.inserted[(s.y - 1).try_u64.or_zero] = true
+                    s.y -= 1
+                } else {
+                    s.deleted[(s.x - 1).try_u64.or_zero] = true
+                    s.x -= 1
+                }
+            }
+
+            s.dd -= 1
+        },
+        return: s => ({ deleted: s.deleted, inserted: s.inserted })
+    })
+}

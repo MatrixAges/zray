@@ -1,0 +1,193 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    field,
+    integer,
+    result,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+import { addFn, callId, idents, methodCall, wrapper } from "@runtime_ast/mut"
+
+import { coldHint, probeBit, probeInit, probeNext } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function getSlow(mut s: RuntimeState, symbols: Symbols): void {
+    const opt_u32 = wrapper(s, K.OptionalType, symbols.u32_prim)
+
+    const ids = idents(s.context, [
+        "key",
+        "h",
+        "tag",
+        "gmask",
+        "g",
+        "step",
+        "ms",
+        "b",
+        "slot"
+    ])
+
+    const key_id = ids[0]
+    const h_id = ids[1]
+    const tag_id = ids[2]
+    const gmask_id = ids[3]
+    const g_id = ids[4]
+    const step_id = ids[5]
+    const ms_id = ids[6]
+    const b_id = ids[7]
+    const slot_id = ids[8]
+
+    const n15 = integer(s.context, 15)
+    const n128 = integer(s.context, 128)
+
+    const self_mask = field(s.context, symbols.self_id, "bucket_mask")
+    const self_ctrl = field(s.context, symbols.self_id, "ctrl")
+    const self_slots = field(s.context, symbols.self_id, "slots")
+
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        self_mask,
+        n15
+    )
+
+    const step_zero = binary(
+        s.context,
+        O.Equal,
+        step_id,
+        symbols.zero
+    )
+
+    const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
+    const match_tag = callId(s.context, "matchByte", [self_ctrl, g_id, tag_id])
+    const match_em = callId(s.context, "matchByte", [self_ctrl, g_id, n128])
+    const pbit = probeBit(s.context, symbols, { g: g_id, ms: ms_id })
+    const slot_at = subscript(s.context, self_slots, b_id)
+
+    const entry_key = methodCall(
+        s.context,
+        symbols.self_id,
+        "keyAt",
+        [slot_id]
+    )
+
+    const ms_nz = binary(
+        s.context,
+        O.NotEqual,
+        ms_id,
+        symbols.zero
+    )
+
+    const em_nz = binary(
+        s.context,
+        O.NotEqual,
+        match_em,
+        symbols.zero
+    )
+
+    const eql_call = callId(s.context, "eqlStoredKey", [entry_key, key_id])
+
+    const next_probe = probeNext(s, { step: step_id, g: g_id, gmask: gmask_id })
+
+    const ret_null_start = stmtPos(s)
+
+    result(s.context, symbols.null_val)
+
+    const ret_null_count = stmtPos(s) - ret_null_start
+
+    const ret_slot_start = stmtPos(s)
+
+    result(s.context, slot_id)
+
+    const ret_slot_count = stmtPos(s) - ret_slot_start
+
+    const clr_start = stmtPos(s)
+
+    assignment(s.context, ms_id, pbit.ms_next)
+
+    const clr_count = stmtPos(s) - clr_start
+
+    const inner_start = stmtPos(s)
+
+    binding(s.context, { name: "b", value: pbit.b_expr })
+    binding(s.context, { name: "slot", value: slot_at })
+
+    branch(s.context, {
+        condition: eql_call,
+        yes_start: ret_slot_start,
+        yes_count: ret_slot_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, ms_id, pbit.ms_next)
+
+    const inner_count = stmtPos(s) - inner_start
+
+    const outer_start = stmtPos(s)
+
+    variable(s.context, { name: "ms", type_expr: symbols.u64_prim, value: match_tag })
+
+    branch(s.context, {
+        condition: step_zero,
+        yes_start: clr_start,
+        yes_count: clr_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    whileLoop(
+        s.context,
+        { condition: ms_nz, body_start: inner_start, body_count: inner_count }
+    )
+
+    branch(s.context, {
+        condition: em_nz,
+        yes_start: ret_null_start,
+        yes_count: ret_null_count,
+        no_start: next_probe.start,
+        no_count: next_probe.count
+    })
+
+    const outer_count = stmtPos(s) - outer_start
+
+    const body_start = stmtPos(s)
+
+    coldHint(s.context)
+    binding(s.context, { name: "gmask", type_expr: symbols.u32_prim, value: gmask_expr })
+    variable(s.context, { name: "g", type_expr: symbols.u32_prim, value: init_g })
+
+    variable(
+        s.context,
+        { name: "step", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
+
+    whileLoop(
+        s.context,
+        { condition: symbols.yes, body_start: outer_start, body_count: outer_count }
+    )
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "getSlow",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.stored_key },
+            { name: "h", value: symbols.u64_prim },
+            { name: "tag", value: symbols.u8_prim }
+        ],
+        return_type: opt_u32,
+        body_start,
+        body_count,
+        no_inline: true,
+        exported: false
+    })
+}

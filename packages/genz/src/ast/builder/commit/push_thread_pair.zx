@@ -6,25 +6,15 @@ import rebaseOffsets from "../rebase_offsets"
 
 import type { AstState } from "../state"
 
-export type Input = {
-    state: AstState,
-    layout: u32
-}
+export type Output = { input_type: u32, output_type: u32 }
 
-export type Output = {
-    state: AstState,
-    input_type: u32,
-    output_type: u32
-}
-
-export default function (in: Input): Output {
-    const prev = in.state.expressions.table
-    const base = integers.narrow(prev.tags.length)
+export default function pushThreadPair(mut state: AstState, layout: u32): Output {
+    const base = integers.narrow(state.expressions.table.tags.length)
 
     const rebased = rebaseOffsets({
         indices: [33, 29],
         offsets: [0, 0],
-        counts: in.state.expressions.counts
+        counts: state.expressions.counts
     })
 
     const next_tags: ExpressionsKind[] = [
@@ -32,21 +22,19 @@ export default function (in: Input): Output {
         ExpressionsKind.Primitive
     ]
 
-    return {
-        state: {
-            ...in.state,
-            expressions: {
-                table: {
-                    ...prev,
-                    tags: prev.tags.concat(next_tags).value,
-                    offsets: prev.offsets.concat(rebased.offsets).value,
-                    pointer: prev.pointer.push(in.layout).value,
-                    primitive: prev.primitive.push(ExpressionsPrimitive.Void).value
-                },
-                counts: rebased.counts
-            }
-        },
-        input_type: base,
-        output_type: base + 1
-    }
+    state.expressions.table.tags =
+        state.expressions.table.tags.concat(next_tags).value
+
+    state.expressions.table.offsets =
+        state.expressions.table.offsets.concat(rebased.offsets).value
+
+    state.expressions.table.pointer =
+        state.expressions.table.pointer.push(layout).value
+
+    state.expressions.table.primitive =
+        state.expressions.table.primitive.push(ExpressionsPrimitive.Void).value
+
+    state.expressions.counts = rebased.counts
+
+    return { input_type: base, output_type: base + 1 }
 }

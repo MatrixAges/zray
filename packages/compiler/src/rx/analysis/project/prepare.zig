@@ -14,17 +14,31 @@ const CalleeInput = zx.facade.Operation(@import("generated_execution_rx_facade")
 const CalleeTargets = zx.facade.DerefOne(@FieldType(CalleeInput, "calls"));
 pub const CalleeKind = std.meta.Elem(@FieldType(CalleeTargets, "kinds"));
 pub const TxOp = enum { none, begin, commit };
+pub const ProviderScope = enum(u8) { none, enter, exit };
+pub const RefProviderMode = enum(u8) { none = 0, value = 1, args = 2, init = 3 };
 
 pub const DispatchTarget = struct {
     reducer: ?*const @import("../app_state.zig").SliceReducer = null,
     slice_identity: []const u8 = "",
     slice_type: zx.ir.TypeId = @fromBackingInt(@intCast(0)),
     tx_op: TxOp = .none,
+    provider_scope: ProviderScope = .none,
     provider_context: ?[]const u8 = null,
     provider_type: ?zx.ir.TypeId = null,
     provider_capability: ?[]const u8 = null,
     provider_with_source: ?usize = null,
+    provider_args: ?*const rx.ast.Attribute = null,
     provider_state_root: ?[]const u8 = null,
+    provider_ref: ?[]const u8 = null,
+    provider_ref_name: ?[]const u8 = null,
+    provider_ref_mode: RefProviderMode = .none,
+    provider_ref_type: ?zx.ir.TypeId = null,
+    provider_ref_owned: bool = false,
+    provider_ref_sync: bool = false,
+    provider_ref_def: ?usize = null,
+    provider_ref_idx: ?usize = null,
+    provider_ref_dispose_fn: ?zx.ir.FunctionId = null,
+    provider_arg_text: ?[]const u8 = null,
     emit_event: ?[]const u8 = null,
 };
 
@@ -311,7 +325,8 @@ const InvocationPreparation = struct {
     const Publication = Opt.child(Opt.ptr(entry.ValueOutput, "Checked"), "publication");
     const Route = @FieldType(Publication, "route");
     const CalleeRoute = @FieldType(Publication, "callee");
-    const Member = std.meta.Elem(@FieldType(@FieldType(frontend.project.signature_project.Module, "signature"), "members"));
+    const SignatureBody = @FieldType(frontend.project.signature_project.Module, "signature");
+    const Member = std.meta.Elem(@FieldType(SignatureBody, "members"));
     const member_fields = .{ .names = "name", .kinds = "kind", .stores = "has_store" };
 
     pub const Invocation = struct {
@@ -335,15 +350,17 @@ const InvocationPreparation = struct {
         catalog_instances: memory.TextColumn = undefined,
         catalog_artifacts: memory.TextColumn = undefined,
         compiled_members: CompiledMembers = undefined,
-        compiled_admission: CompiledAdmission = .{ .member = null, .setter = false },
+        compiled_admission: CompiledAdmission = .{ .member = null, .setter = false, .name = null },
         compiled_member: CompiledMember = undefined,
         compiled_check: Opt.ptr(CompiledView, "check") = undefined,
         compiled_names: memory.TextColumn = undefined,
         signature_view: SignatureView = undefined,
         sources: Opt.ptr(SignatureView, "sources") = undefined,
         type_only: memory.ReadColumn = undefined,
+        mut_masks: memory.ReadColumn = undefined,
         members: Opt.ptr(SignatureView, "members") = undefined,
         member_columns: memory.ListFields(member_fields) = undefined,
+        member_mut_masks: memory.ListColumn = undefined,
         pub fn initViews(self: *Invocation) void {
             self.reference = self.loader.references.view(@TypeOf(self.reference), .call);
             self.edges = .{ .references = self.reference, .edge = self.loader.references.position };
@@ -352,10 +369,13 @@ const InvocationPreparation = struct {
 
             self.sources = .{ .zx_count = signatures.graph.sources.zx_count, .rx_end = signatures.graph.sources.rx_end };
             self.type_only = memory.borrowNestedColumn(bool, &.{ "signature", "type_only" }, signatures.modules);
+            self.mut_masks = memory.borrowNestedColumn(u32, &.{ "signature", "ports", "mut_mask" }, signatures.modules);
             self.member_columns = memory.borrowListFields(&.{ "signature", "members" }, member_fields, signatures.modules);
+            self.member_mut_masks = memory.borrowListPath(u32, &.{ "signature", "members" }, &.{ "ports", "mut_mask" }, signatures.modules);
 
             self.member_columns.fill(&self.members);
 
+            self.members.mut_masks = zx.columns.pointer(@FieldType(@TypeOf(self.members), "mut_masks"), @as(*const memory.ListColumn, &self.member_mut_masks));
             self.members.callable = @backingInt(Member.Kind.callable);
 
             self.signature_view = .{
@@ -363,6 +383,7 @@ const InvocationPreparation = struct {
                 .sources = self.sources,
                 .forwards = signatures.forwards,
                 .type_only = zx.columns.pointer(@FieldType(SignatureView, "type_only"), @as(*const @TypeOf(self.type_only), &self.type_only)),
+                .mut_masks = zx.columns.pointer(@FieldType(SignatureView, "mut_masks"), @as(*const @TypeOf(self.mut_masks), &self.mut_masks)),
                 .members = self.members,
             };
 
@@ -420,9 +441,11 @@ const InvocationPreparation = struct {
         return loader.fail(Flow.borrow(rx.ast.Location, issue.location).*, issue.code, issue.message);
     }
     fn failLibrary(state: *const Invocation, issue: anytype) Loader.Error {
-        return state.loader.fail(state.attributes.module.?.value_location, issue.code, issue.message);
+        const attr = state.attributes.module orelse state.attributes.function;
+
+        return state.loader.fail(attr.?.value_location, issue.code, issue.message);
     }
-    fn prepareCall(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, previous: @FieldType(Opt.ptr(entry.ValueOutput, "PendingCall"), "previous")) Loader.Error!bool {
+    fn prepareCall(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, previous: @FieldType(Opt.ptr(entry.ValueOutput, "PendingCall"), "previous"), is_shorthand: bool) Loader.Error!bool {
         const raw_node = Flow.borrow(rx.ast.Node, node).*;
 
         if (std.mem.eql(u8, raw_node.name, "Dispatch") or std.mem.eql(u8, raw_node.name, "Emit") or std.mem.eql(u8, raw_node.name, "Provider")) {
@@ -470,6 +493,7 @@ const InvocationPreparation = struct {
             },
             .owner = if (edge.target == .source) edge.target.source else 0,
             .reference = if (state.attributes.function) |attribute| attribute.value else "",
+            .callee_name = if (state.attributes.function orelse state.attributes.module) |attribute| attribute.value else "",
             .named = edge.named,
             .declared_setter = state.attributes.setter != null,
             .setter = state.setter != null,
@@ -551,23 +575,35 @@ const InvocationPreparation = struct {
 
         const port_type = try publishCall(&state, publication.edge.?, publication.route, publication.callee, publication.module, publication.signature, publication.member, publication.ports);
 
-        if (opened.source.argument == null and port_type != @backingInt(void_type)) if (previous) |prev| {
-            var prev_attr: ?[]const u8 = null;
-            var prev_type: ?u32 = null;
+        if (opened.source.argument == null and port_type != @backingInt(void_type)) {
+            var bound_prev = false;
 
-            if (prev.call) |row| {
-                const prior = loader.calls.get(row);
+            if (previous) |prev| {
+                var prev_attr: ?[]const u8 = null;
+                var prev_type: ?u32 = null;
 
-                if (prior.dispatch == null or (prior.dispatch.?.provider_context == null and prior.dispatch.?.provider_capability == null and prior.dispatch.?.provider_state_root == null and prior.dispatch.?.emit_event == null)) {
-                    prev_attr = std.mem.asBytes(prior.name_source);
-                    prev_type = if (prior.callee == .signature) @backingInt(prior.callee.signature.output_type) else null;
+                if (prev.call) |row| {
+                    const prior = loader.calls.get(row);
+
+                    if (prior.dispatch == null or (prior.dispatch.?.provider_scope == .none and prior.dispatch.?.provider_context == null and prior.dispatch.?.provider_capability == null and prior.dispatch.?.provider_state_root == null and prior.dispatch.?.provider_ref == null and prior.dispatch.?.emit_event == null)) {
+                        prev_attr = std.mem.asBytes(prior.name_source);
+                        prev_type = if (prior.callee == .signature) @backingInt(prior.callee.signature.output_type) else null;
+                    }
+                }
+
+                const prev_out = try runStep(scratch, "PreviousCall", .{ .previous = prev, .layout = layout.*, .previous_attribute = prev_attr, .port_type = prev_type });
+
+                if (prev_out.PreviousName) |name| {
+                    try installPrevious(loader, loader.calls.len - 1, try loader.allocator.dupe(u8, name));
+
+                    bound_prev = true;
                 }
             }
 
-            const prev_out = try runStep(scratch, "PreviousCall", .{ .previous = prev, .layout = layout.*, .previous_attribute = prev_attr, .port_type = prev_type });
-
-            if (prev_out.PreviousName) |name| try installPrevious(loader, loader.calls.len - 1, try loader.allocator.dupe(u8, name));
-        };
+            if (!bound_prev and port_type != null and !is_shorthand) {
+                return loader.fail(state.node.location, "missing_attribute", "Call.fn needs in or a preceding output in the same sequence");
+            }
+        }
 
         return publication.local;
     }
@@ -585,6 +621,17 @@ const InvocationPreparation = struct {
 
             if (op.kind == .Original) {
                 dst.* = .{ .name = src.name, .location = src.location, .attributes = src.attributes, .children = nodes[@intCast(op.child_start)..][0..@intCast(op.child_count)], .text = src.text };
+            } else if (op.kind == .ProviderEnter) {
+                const attrs = try a.alloc(rx.ast.Attribute, src.attributes.len + 1);
+
+                @memcpy(attrs[0..src.attributes.len], src.attributes);
+
+                attrs[src.attributes.len] = .{ .name = "__scope", .value = "enter", .kind = .string, .location = src.location, .value_location = src.location };
+                dst.* = .{ .name = "Provider", .location = src.location, .attributes = attrs };
+            } else if (op.kind == .ProviderExit) {
+                const attrs = try a.dupe(rx.ast.Attribute, &.{.{ .name = "__scope", .value = "exit", .kind = .string, .location = src.location, .value_location = src.location }});
+
+                dst.* = .{ .name = "Provider", .location = src.location, .attributes = attrs };
             } else {
                 const tag = if (op.kind == .TxBegin) "begin" else "commit";
                 const attrs = try a.dupe(rx.ast.Attribute, &.{.{ .name = "__tx", .value = tag, .kind = .string, .location = src.location, .value_location = src.location }});
@@ -631,6 +678,7 @@ const InvocationPreparation = struct {
         const Def = std.meta.Elem(@FieldType(Req, "definitions"));
         const Ctx = std.meta.Elem(@FieldType(Req, "contexts"));
         const Root = std.meta.Elem(@FieldType(Req, "roots"));
+        const Ref = std.meta.Elem(@FieldType(Req, "refs"));
         const void_id = frontend.types.scalarId(.void);
         const is_dispatch = std.mem.eql(u8, raw_node.name, "Dispatch");
         const is_emit = std.mem.eql(u8, raw_node.name, "Emit");
@@ -641,6 +689,7 @@ const InvocationPreparation = struct {
         var defs: []Def = &.{};
         var contexts: std.ArrayList(Ctx) = .empty;
         var roots: std.ArrayList(Root) = .empty;
+        var refs: std.ArrayList(Ref) = .empty;
 
         if (is_dispatch) for (loader.definitions, 0..) |def, d| for (def.slices, 0..) |slice, i| {
             const reducers = try scratch.alloc(Reducer, slice.reducers.len);
@@ -654,24 +703,44 @@ const InvocationPreparation = struct {
         };
 
         if (is_provider) {
-            edges = try scratch.alloc(Edge, if (rx.findAttribute(raw_node, "with") != null) loader.references.edges.len else 0);
+            const scope_attr = rx.findAttribute(raw_node, "__scope");
+            const is_exit_scope = if (scope_attr) |sa| std.mem.eql(u8, sa.value, "exit") else false;
 
-            for (edges, 0..) |*row, i| {
-                const e = loader.references.edges[i];
+            if (!is_exit_scope) {
+                edges = try scratch.alloc(Edge, if (rx.findAttribute(raw_node, "with") != null) loader.references.edges.len else 0);
 
-                row.* = .{ .dependency = e.reference == .dependency, .offset = e.location.offset, .source = if (e.target == .source) e.target.source else null };
-            }
+                for (edges, 0..) |*row, i| {
+                    const e = loader.references.edges[i];
 
-            defs = try scratch.alloc(Def, loader.definitions.len);
+                    row.* = .{ .dependency = e.reference == .dependency, .offset = e.location.offset, .source = if (e.target == .source) e.target.source else null };
+                }
 
-            const has_ctx = rx.findAttribute(raw_node, "context") != null;
-            const has_state = rx.findAttribute(raw_node, "state") != null;
+                defs = try scratch.alloc(Def, loader.definitions.len);
 
-            for (loader.definitions, defs, 0..) |def, *row, i| {
-                row.* = .{ .name = def.name, .source_path = def.source_path, .contexts = def.contexts.len, .slices = def.slices.len, .roots = def.roots.len, .refs = def.refs.len };
+                const has_ctx = rx.findAttribute(raw_node, "context") != null;
+                const has_state = rx.findAttribute(raw_node, "state") != null;
+                const has_ref = rx.findAttribute(raw_node, "ref") != null;
 
-                if (has_ctx) for (def.contexts) |it| try contexts.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default, .value_type = @backingInt(it.value_type) });
-                if (has_state) for (def.roots) |it| try roots.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default });
+                for (loader.definitions, defs, 0..) |def, *row, i| {
+                    row.* = .{ .name = def.name, .source_path = def.source_path, .contexts = def.contexts.len, .slices = def.slices.len, .roots = def.roots.len, .refs = def.refs.len };
+
+                    if (has_ctx) for (def.contexts) |it| try contexts.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default, .value_type = @backingInt(it.value_type) });
+                    if (has_state) for (def.roots) |it| try roots.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default });
+
+                    if (has_ref) for (def.refs) |it| try refs.append(scratch, .{
+                        .def_idx = i,
+                        .identity = it.identity,
+                        .name = it.name,
+                        .export_name = it.export_name,
+                        .is_default = it.is_default,
+                        .value_type = @backingInt(it.value_type.?),
+                        .owned = it.owned,
+                        .sync = it.sync,
+                        .has_init_body = it.init_body_source != null,
+                        .init_arg_type = if (it.init_arg_type) |t| @backingInt(t) else null,
+                        .dispose_fn_id = if (it.dispose_fn_id) |f| @backingInt(f) else null,
+                    });
+                }
             }
         }
 
@@ -692,13 +761,17 @@ const InvocationPreparation = struct {
             .definitions = defs,
             .contexts = contexts.items,
             .roots = roots.items,
+            .refs = refs.items,
             .children = if (is_provider) if (loader.module_node) |mn| std.mem.sliceAsBytes(mn.children) else &.{} else &.{},
         }) catch |err| return loadError(err);
 
         if (out.issue) |issue| return loader.fail(Flow.borrow(rx.ast.Location, issue.location).*, try loader.allocator.dupe(u8, issue.code), try loader.allocator.dupe(u8, issue.message));
 
         const index = loader.calls.len;
+        const out_has_ref = out.provider_ref != null;
         var input_attr: ?*const rx.ast.Attribute = null;
+        var provider_args: ?*const rx.ast.Attribute = null;
+        var provider_arg_text: ?[]const u8 = null;
         var getters: []const Store.Binding = &.{};
 
         if (out.arg) |arg| {
@@ -712,6 +785,8 @@ const InvocationPreparation = struct {
                 attr.name = "in";
             }
 
+            if (out_has_ref) provider_arg_text = try loader.allocator.dupe(u8, arg.value);
+
             const parsed = try loader.inputs.parse(attr.*, loader.owner);
 
             if (parsed.diagnostic()) |issue| return loader.fail(val_loc, @tagName(issue.code), issue.message);
@@ -721,6 +796,11 @@ const InvocationPreparation = struct {
 
                 if (arg.check_getters) getters = try extractStoreGetters(loader, scratch, Declarations.attribute(arg.raw_attr), parsed);
                 try loader.recordArgument(index, parsed);
+            } else if (out.provider_capability != null) {
+                if (arg.check_getters) getters = try extractStoreGetters(loader, scratch, Declarations.attribute(arg.raw_attr), parsed);
+                try loader.recordArgument(index, parsed);
+
+                provider_args = attr;
             }
         }
 
@@ -743,12 +823,24 @@ const InvocationPreparation = struct {
                 .slice_identity = slice_identity,
                 .slice_type = @fromBackingInt(out.slice_type),
                 .tx_op = if (out.tx_begin) |b| (if (b) .begin else .commit) else .none,
+                .provider_scope = @enumFromInt(@intFromEnum(out.provider_scope)),
                 .emit_event = if (out.emit_event) |ev| try loader.allocator.dupe(u8, ev) else null,
                 .provider_context = if (out.provider_context) |c| try loader.allocator.dupe(u8, c) else null,
                 .provider_type = if (out.provider_type) |pt| @fromBackingInt(pt) else null,
                 .provider_capability = if (out.provider_capability) |c| try loader.allocator.dupe(u8, c) else null,
                 .provider_with_source = if (out.provider_with_source) |s| @intCast(s) else null,
+                .provider_args = provider_args,
                 .provider_state_root = if (out.provider_state_root) |r| try loader.allocator.dupe(u8, r) else null,
+                .provider_ref = if (out.provider_ref) |r| try loader.allocator.dupe(u8, r) else null,
+                .provider_ref_name = if (out.provider_ref_name) |rn| try loader.allocator.dupe(u8, rn) else null,
+                .provider_ref_mode = @enumFromInt(out.provider_ref_mode orelse 0),
+                .provider_ref_type = if (out_has_ref) @fromBackingInt(out.out_type) else null,
+                .provider_ref_owned = out.provider_ref_owned orelse false,
+                .provider_ref_sync = out.provider_ref_sync orelse false,
+                .provider_ref_def = if (out.provider_ref_def) |d| @intCast(d) else null,
+                .provider_ref_idx = if (out.provider_ref_local_idx) |ri| @intCast(ri) else null,
+                .provider_ref_dispose_fn = if (out.provider_ref_dispose_fn) |fn_id| @fromBackingInt(fn_id) else null,
+                .provider_arg_text = provider_arg_text,
             },
         });
 
@@ -761,7 +853,7 @@ const InvocationPreparation = struct {
         defer scratch.deinit();
 
         const layout = comptime rx.astLayout(FlowLayout);
-        loader.local_calls = try prepareCall(loader, scratch.allocator(), &layout, std.mem.asBytes(&source), null);
+        loader.local_calls = try prepareCall(loader, scratch.allocator(), &layout, std.mem.asBytes(&source), null, true);
 
         return index;
     }
@@ -776,7 +868,7 @@ const InvocationPreparation = struct {
             break :selected state.compiled_member;
         } else null;
 
-        state.compiled_admission = .{ .member = member, .setter = state.setter != null };
+        state.compiled_admission = .{ .member = member, .setter = state.setter != null, .name = state.admission.callee_name };
 
         state.compiled_check = .{
             .words = binding.checked,
@@ -908,7 +1000,7 @@ const InvocationPreparation = struct {
                     return Flow.retain(loader.allocator, plan);
                 },
                 .PendingCall => |pending| {
-                    const local = try prepareCall(loader, alloc, &layout, pending.node, pending.previous);
+                    const local = try prepareCall(loader, alloc, &layout, pending.node, pending.previous, false);
 
                     out = try runStep(alloc, "ResumeCall", .{
                         .cursor = pending.cursor,

@@ -5,21 +5,18 @@
 
     <Call
         module="classify"
-        in={{
-            path: $in.path
-        }}
+        in={{ path: $in.path }}
     />
 
     <If
-        on={$ctx.classify.kind == Snapshot.PathKind.Directory ||
-            $ctx.classify.kind == Snapshot.PathKind.File}
+        on={(
+            - $ctx.classify.kind == Snapshot.PathKind.Directory
+            - or $ctx.classify.kind == Snapshot.PathKind.File
+        )}
     >
         <Call
             module="read_content"
-            in={{
-                ...$in,
-                directory: $ctx.classify.kind == Snapshot.PathKind.Directory
-            }}
+            in={{ ...$in, directory: $ctx.classify.kind == Snapshot.PathKind.Directory }}
         />
 
         <Return value={$ctx.read_content} />

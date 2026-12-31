@@ -1,0 +1,152 @@
+import { ExpressionKind } from "core/expression_table"
+
+import { unwrapScopes } from "@/analysis/ir"
+
+import aliasTupleEscape from "./alias_tuple_escape"
+import aliasTupleReach from "./alias_tuple_reach"
+
+import type { Expressions } from "core/expression_table"
+import type { Request } from "./model"
+
+export type TupleScopeRow = { sym: u32, init_expr: u32 }
+
+export type TupleScopeIndex = { valid: bool, rows: TupleScopeRow[] }
+
+export type Input = {
+    source: Request,
+    scope_index: TupleScopeIndex,
+    row: u64,
+    pos: u64,
+    sym_id: u32
+}
+
+export type Output = { source_sym?: u32, readonly_mutable_ok: bool }
+
+export default function (in: Input): Output {
+    const { source, scope_index, row, pos, sym_id } = in
+
+    const src = resolveTupleFieldSource(source.expressions, scope_index, row)
+
+    if (src.is_null) {
+        return { source_sym: null, readonly_mutable_ok: false }
+    }
+
+    const src_id = src
+    const src_idx: u64 = src_id
+
+    const not_mutable = (
+        - src_idx >= source.mutable_symbols.length
+        - or !source.mutable_symbols[src_idx]
+    )
+
+    if (not_mutable) {
+        return { source_sym: src_id, readonly_mutable_ok: true }
+    }
+
+    if (source.in_place_state.is_not_null && source.in_place_state == src_id) {
+        return { source_sym: src_id, readonly_mutable_ok: false }
+    }
+
+    const reached = aliasTupleReach({
+        source,
+        pos,
+        src: src_id,
+        sym_id
+    })
+
+    if (!reached.ok) {
+        return { source_sym: src_id, readonly_mutable_ok: false }
+    }
+
+    const ok = aliasTupleEscape({
+        source,
+        pos,
+        sym_id,
+        order: reached.order
+    })
+
+    return { source_sym: src_id, readonly_mutable_ok: ok }
+}
+
+function resolveTupleFieldSource(
+    expressions: Expressions,
+    scope_index: TupleScopeIndex,
+    row: u64
+): u32? {
+    const expr_count = expressions.kinds.length
+
+    if (!scope_index.valid || row >= expr_count) {
+        return null
+    }
+
+    const tuple_ref: u64 = unwrapScopes({
+        table: expressions,
+        start: expressions.lhs[row],
+        empty_only: true
+    })
+
+    const field_idx: u64 = expressions.rhs[row]
+
+    const bad_ref = (
+        - tuple_ref >= expr_count
+        - or expressions.kinds[tuple_ref] != ExpressionKind.Reference
+    )
+
+    if (bad_ref) {
+        return null
+    }
+
+    const tuple_sym = expressions.lhs[tuple_ref]
+    const extra_len = expressions.extra.length
+    const rows = scope_index.rows
+    const no_sym: u32? = null
+
+    return loop({ i: 0, found: no_sym, conflict: false }, {
+        while: st => !st.conflict && st.i < rows.length,
+        next: st => {
+            const entry = rows[st.i]
+
+            if (entry.sym == tuple_sym) {
+                const init_expr: u64 = entry.init_expr
+
+                const is_tup = match {
+                    init_expr < expr_count =>
+                        expressions.kinds[init_expr] == ExpressionKind.Tuple,
+                    _ => false
+                }
+
+                const elem_off: u64 = is_tup ? expressions.lhs[init_expr] : 0
+                const in_range = (
+                    - is_tup
+                    - and field_idx < expressions.rhs[init_expr]
+                    - and elem_off + field_idx < extra_len
+                )
+                const elem_expr: u64 = match {
+                    in_range =>
+                        unwrapScopes({
+                            table: expressions,
+                            start: expressions.extra[elem_off + field_idx],
+                            empty_only: true
+                        }),
+                    _ => expr_count
+                }
+                const is_elem_ref = (
+                    - elem_expr < expr_count
+                    - and expressions.kinds[elem_expr] == ExpressionKind.Reference
+                )
+                const cand: u32? = is_elem_ref ? expressions.lhs[elem_expr] : no_sym
+
+                if (cand.is_null) {
+                    st.conflict = true
+                } else if (st.found.is_null) {
+                    st.found = cand
+                } else if (st.found != cand) {
+                    st.conflict = true
+                }
+            }
+
+            st.i += 1
+        },
+        return: st => !st.conflict ? st.found : no_sym
+    })
+}

@@ -393,6 +393,15 @@ fn buildTestEntriesManifest(io: std.Io, allocator: std.mem.Allocator, repo_root:
 
     try appendDependency(&yaml, allocator, "fixtures", fixtures);
     try appendDependency(&yaml, allocator, "probe", probe);
+
+    if (loaded.path_prefixes.len != 0) {
+        try yaml.appendSlice(allocator, "\nprefixes:\n");
+
+        for (loaded.path_prefixes) |p| {
+            try yaml.print(allocator, "  '{s}': {s}\n", .{ p.name, p.target });
+        }
+    }
+
     try yaml.appendSlice(allocator, "\nnative_interfaces:\n");
 
     for (parsed.interfaces) |iface| {

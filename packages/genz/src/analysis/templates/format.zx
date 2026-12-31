@@ -1,62 +1,125 @@
 import {
     scalar_bool,
-    scalar_string,
     scalar_f32,
-    scalar_f64
+    scalar_f64,
+    scalar_string
 } from "core/type_table/const"
 
+import { fresh } from "../../ast"
+import {
+    binding,
+    constSlice,
+    field,
+    identifier,
+    integer,
+    primitive,
+    text
+} from "../../ast/context"
+import {
+    constant_temp_operand,
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "../../printer/model"
 import boolean from "./boolean"
+import { piece_prefix } from "./const"
 import decimal from "./decimal"
 import float from "./float"
 
-import type { State } from "./model"
+import type { FormattedPiece, State } from "./model"
 
 export type Input = State
 
 export type Output = State
 
 export default function (in: Input): Output {
+    const raw_pieces = in.normalized.pieces
+
     const result = loop({
         context: in.context,
-        strings: in.strings,
+        pieces: in.pieces,
+        uses_alloc: in.uses_alloc,
         index: 0
     }, {
-        while: current => current.context.valid && current.index < in.source.item_count,
+        while: current => current.context.valid && current.index < raw_pieces.length,
         next: current => {
-            const item: u64 = in.source.items[in.source.first_item + current.index]
-            const type_id: u64 = in.source.expression_types[item]
-            const scalar = in.source.types.first[type_id]
-            const input = {
-                state: current.context,
-                value: in.source.values[current.index]
-            }
+            const piece = raw_pieces[current.index]
 
-            const value = match scalar {
-                scalar_string => {
+            if (piece.is_literal) {
+                const lit = text({
                     state: current.context,
-                    id: in.source.values[current.index]
-                },
-                scalar_bool => boolean(input),
-                scalar_f32 => float({
-                    ...input,
-                    scratch: in.source.scratch
-                }),
-                scalar_f64 => float({
-                    ...input,
-                    scratch: in.source.scratch
-                }),
-                _ => decimal(input)
+                    kind: ExpressionsKind.String,
+                    value: piece.bytes
+                })
+
+                const len = integer({ state: lit.state, value: piece.bytes.length })
+
+                current.context = len.state
+                current.pieces = current.pieces.push({
+                    is_literal: true,
+                    val_id: lit.id,
+                    len_id: len.id
+                }).value
+            } else {
+                const scalar = piece.scalar
+                const input = { state: current.context, value: piece.expr_id }
+
+                const value = match scalar {
+                    scalar_string => { state: current.context, id: piece.expr_id },
+                    scalar_bool => boolean(input),
+                    scalar_f32 => float({ ...input, scratch: in.source.scratch }),
+                    scalar_f64 => float({ ...input, scratch: in.source.scratch }),
+                    _ => decimal({ ...input, shared_types: in.source.shared_types })
+                }
+
+                if (scalar == scalar_f32 || scalar == scalar_f64) {
+                    current.uses_alloc = true
+                }
+
+                const u8_prim = primitive({
+                    state: value.state,
+                    value: ExpressionsPrimitive.U8
+                })
+
+                const slice_ty = constSlice({ state: u8_prim.state, value: u8_prim.id })
+
+                const name = fresh({
+                    serial: slice_ty.state.serial,
+                    prefix: piece_prefix
+                })
+
+                const bound = binding({
+                    synthetic: constant_temp_operand,
+                    state: { ...slice_ty.state, serial: name.serial },
+                    name: name.name,
+                    type_expr: slice_ty.id,
+                    value: value.id
+                })
+
+                const p_ident = identifier({ state: bound, name: name.name })
+
+                const p_len = field({
+                    state: p_ident.state,
+                    target: p_ident.id,
+                    name: "len".bytes
+                })
+
+                current.context = p_len.state
+                current.pieces = current.pieces.push({
+                    is_literal: false,
+                    val_id: p_ident.id,
+                    len_id: p_len.id
+                }).value
             }
 
-            current.context = value.state
-            current.strings = current.strings.push(value.id).value
             current.index += 1
         }
     })
 
     return {
         source: in.source,
+        normalized: in.normalized,
         context: result.context,
-        strings: result.strings
+        pieces: result.pieces,
+        uses_alloc: result.uses_alloc
     }
 }

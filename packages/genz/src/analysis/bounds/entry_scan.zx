@@ -1,0 +1,346 @@
+import terminates from "core/control_table/terminates"
+import child from "core/error_effects/expression/child"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import measureArg from "./entry_measure"
+import extractCallRels from "./entry_relations"
+import intersectSummary from "./entry_scan_intersect"
+import { IntersectAction } from "./entry_scan_intersect"
+import factIndex from "./fact_index"
+import { IndexAction } from "./fact_index"
+import invalidateSym from "./invalidate_sym"
+import { FrameKind } from "./model"
+import mutationTarget from "./mutation_target"
+import proveFacts from "./prove_facts"
+import simpleExpr from "./simple_expr"
+import simpleStmt from "./simple_stmt"
+import stepBlock from "./step_block"
+import stepExpr from "./step_expr"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { IterBinding } from "./entry_measure"
+import type { Summary } from "./entry_scan_intersect"
+import type { Alias, Fact, Frame } from "./model"
+
+export type Input = {
+    functions: Functions,
+    exprs: Expressions,
+    ctrl: Control,
+    root?: u32,
+    acc: Summary & { target: u32 }
+}
+
+export type Output = Summary
+
+export default function (in: Input): Output {
+    const { functions, exprs, ctrl, acc } = in
+
+    if (in.root.is_null || in.root >= ctrl.block_first.length) {
+        return {
+            has_calls: acc.has_calls,
+            whole_min: acc.whole_min,
+            fields: acc.fields,
+            rels: acc.rels
+        }
+    }
+
+    const root: u64 = in.root
+    const first: u64 = ctrl.block_first[root]
+    const count: u64 = ctrl.block_count[root]
+    const empty_facts: Fact[] = []
+
+    const empty_idx = factIndex({
+        facts: empty_facts,
+        index: {
+            head_idx: [],
+            head_arr: [],
+            prev_idx: [],
+            prev_arr: []
+        },
+        action: IndexAction.Empty
+    })
+
+    const aliases: Alias[] = []
+    const delta: Frame[] = []
+    const iters: IterBinding[] = []
+
+    const zero: Frame = {
+        kind: FrameKind.Expr,
+        a: 0,
+        b: 0,
+        c: 0,
+        flag: false,
+        remap_from: 0,
+        remap_to: 0
+    }
+
+    return loop({
+        returns: terminates(ctrl),
+        facts: empty_idx.facts,
+        fact_index: empty_idx.index,
+        aliases,
+        iters,
+        frames: [{
+            ...zero,
+            kind: FrameKind.BlockStmt,
+            a: first,
+            b: first + count
+        }],
+        delta,
+        delta_pos: 0,
+        mutation_epoch: 0,
+        steps: 0,
+        has_calls: acc.has_calls,
+        whole_min: acc.whole_min,
+        fields: acc.fields,
+        rels: acc.rels
+    }, {
+        while: s =>
+            (
+                - s.steps < 32768
+                - and (s.delta_pos < s.delta.length || s.frames.is_not_empty)
+            ),
+        next: s => {
+            s.steps += 1
+
+            if (s.delta_pos < s.delta.length) {
+                s.frames = s.frames.push(s.delta[s.delta_pos]).value
+                s.delta_pos += 1
+            } else {
+                const top = s.frames[s.frames.length - 1]
+
+                s.frames = s.frames.pop().value
+
+                if (top.kind == FrameKind.BlockStmt && top.a < top.b) {
+                    if (top.a + 1 < top.b) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.BlockStmt,
+                            a: top.a + 1,
+                            b: top.b
+                        }).value
+                    }
+
+                    const info = simpleStmt({
+                        control: ctrl,
+                        expressions: exprs,
+                        row: top.a
+                    })
+
+                    if (info.complex) {
+                        s.delta = stepBlock({
+                            control: ctrl,
+                            returns: s.returns,
+                            fact_len: s.facts.length,
+                            alias_len: s.aliases.length,
+                            row: top.a
+                        })
+                        s.delta_pos = 0
+                    }
+
+                    if (info.has_alias) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.RecordAlias,
+                            a: info.alias_sym,
+                            b: info.expr_id
+                        }).value
+                    }
+
+                    if (info.has_destr) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.Destructure,
+                            a: info.destr_pl
+                        }).value
+                    }
+
+                    if (info.has_expr) {
+                        s.frames = s.frames.push({ ...zero, a: info.expr_id }).value
+                    }
+                } else if (top.kind == FrameKind.Expr) {
+                    const kind = exprs.kinds[top.a]
+
+                    if (kind == ExpressionKind.Call) {
+                        const lhs: u64 = exprs.lhs[top.a]
+                        const callee = exprs.extra[lhs]
+
+                        if (callee == acc.target) {
+                            const arg = exprs.extra[lhs + 1]
+
+                            const call_info = measureArg({
+                                functions,
+                                exprs,
+                                aliases: s.aliases,
+                                iters: s.iters,
+                                arg
+                            })
+
+                            const call_rels = extractCallRels({
+                                exprs,
+                                aliases: s.aliases,
+                                facts: s.facts,
+                                index: s.fact_index,
+                                arg
+                            })
+
+                            const next = intersectSummary(IntersectAction.Summary({
+                                cur: {
+                                    has_calls: s.has_calls,
+                                    whole_min: s.whole_min,
+                                    fields: s.fields,
+                                    rels: s.rels
+                                },
+                                call: { ...call_info, rels: call_rels }
+                            })).summary
+
+                            if (next.is_not_null) {
+                                s.has_calls = next.has_calls
+                                s.whole_min = next.whole_min
+                                s.fields = next.fields
+                                s.rels = next.rels
+                            }
+                        }
+                    }
+
+                    if (
+                        - kind == ExpressionKind.MutWrite
+                        - or kind == ExpressionKind.MutRef
+                    ) {
+                        const target = mutationTarget({
+                            expressions: exprs,
+                            id: exprs.lhs[top.a]
+                        })
+
+                        if (target.is_not_null) {
+                            s.frames = s.frames.push({
+                                ...zero,
+                                kind: FrameKind.InvalidateSym,
+                                a: target.symbol
+                            }).value
+                        }
+                    }
+
+                    const ex = simpleExpr({ expressions: exprs, id: top.a })
+
+                    if (ex.is_index) {
+                        s.frames = s.frames
+                            .push({
+                                ...zero,
+                                kind: FrameKind.RecordAccessFact,
+                                a: top.a,
+                                c: s.mutation_epoch
+                            }).value
+                            .push({ ...zero, a: ex.first }).value
+                            .push({ ...zero, a: ex.second }).value
+                    } else if (ex.special) {
+                        const branched = stepExpr({
+                            expressions: exprs,
+                            fact_len: s.facts.length,
+                            alias_len: s.aliases.length,
+                            mutation_epoch: s.mutation_epoch,
+                            id: top.a
+                        })
+
+                        if (branched.is_not_null) {
+                            if (kind == ExpressionKind.Iteration) {
+                                s.frames = s.frames.push({
+                                    ...zero,
+                                    kind: FrameKind.PopIter
+                                }).value
+                            }
+
+                            s.delta = branched
+                            s.delta_pos = 0
+                        }
+                    } else if (ex.has_child) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.ChildStep,
+                            a: top.a,
+                            b: 1
+                        }).value
+                        s.frames = s.frames.push({ ...zero, a: ex.first }).value
+                    }
+                } else if (top.kind == FrameKind.ChildStep) {
+                    const next_child = child({ table: exprs, id: top.a, index: top.b })
+
+                    if (next_child.is_not_null) {
+                        const cid: u64 = next_child
+
+                        s.frames = s.frames.push({ ...top, b: top.b + 1 }).value
+                        s.frames = s.frames.push({ ...zero, a: cid }).value
+                    }
+                } else if (top.kind == FrameKind.PopIter) {
+                    if (s.iters.is_not_empty) {
+                        s.iters = s.iters.pop().value
+                    }
+                } else if (top.kind == FrameKind.InvalidateSym) {
+                    const inv = invalidateSym({
+                        facts: s.facts,
+                        aliases: s.aliases,
+                        symbol: top.a
+                    })
+
+                    s.facts = inv.facts
+                    s.aliases = inv.aliases
+                    s.mutation_epoch += 1
+                } else if (top.kind == FrameKind.RestoreCheckpoint) {
+                    if (s.facts.length > top.a) {
+                        const restored = factIndex({
+                            facts: s.facts,
+                            index: s.fact_index,
+                            action: IndexAction.PopTo(top.a)
+                        })
+
+                        s.facts = restored.facts
+                        s.fact_index = restored.index
+                    }
+
+                    if (s.aliases.length > top.b) {
+                        s.aliases = loop({ list: s.aliases }, {
+                            while: a => a.list.length > top.b,
+                            next: a => {
+                                a.list = a.list.pop().value
+                            },
+                            return: a => a.list
+                        })
+                    }
+                } else if (top.kind != FrameKind.BlockStmt) {
+                    if (top.kind == FrameKind.Captures) {
+                        const istart: u64 = exprs.lhs[top.a]
+
+                        s.iters = s.iters.push({
+                            iter_id: top.a.trunc_u32,
+                            param: exprs.extra[istart + 2],
+                            cond_param: exprs.extra[istart + 1],
+                            aliases: copy(s.aliases)
+                        }).value
+                    }
+
+                    const updated = proveFacts({
+                        expressions: exprs,
+                        control: ctrl,
+                        aliases: s.aliases,
+                        facts: s.facts,
+                        index: s.fact_index,
+                        frame: top,
+                        mutation_epoch: s.mutation_epoch
+                    })
+
+                    s.aliases = updated.aliases
+                    s.facts = updated.facts
+                    s.fact_index = updated.index
+                }
+            }
+        },
+        return: s => ({
+            has_calls: s.has_calls,
+            whole_min: s.whole_min,
+            fields: s.fields,
+            rels: s.rels
+        })
+    })
+}

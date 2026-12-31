@@ -10,22 +10,12 @@ export type Input = {
     separator: u8
 }
 
-export type Output = {
-    absolute: string,
-    relative: string,
-    within: bool
-}
+export type Output = { absolute: string, relative: string, within: bool }
 
 export default function (in: Input): Output {
-    const absolute = resolvePathParts([
-        in.project_root,
-        in.configured
-    ])
+    const absolute = resolvePathParts([in.project_root, in.configured])
 
-    const relative = relativeFrom([
-        in.root,
-        absolute
-    ])
+    const relative = relativeFrom([in.root, absolute])
 
     return {
         absolute,

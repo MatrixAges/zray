@@ -7,29 +7,34 @@ export type { Change, Environment } from "../../object_update/match/model"
 
 export { default as decodeOptional } from "core/expression_table/decode/optional"
 
+export type Arm = {
+    scope?: u32,
+    sibling?: u64,
+    nested?: u32,
+    condition?: u32,
+    field?: u32,
+    value?: u32,
+    extra_fields: u32[],
+    extra_values: u32[]
+}
+
 export type Candidates = {
     bindings: u32[],
     previous: u32[],
     types: u32[],
     branches: Arm[][],
     field_indices: u32[],
-    field_values: u32[]
+    field_values: u32[],
+    extra_fields: u32[][],
+    extra_values: u32[][],
+    all_changed: bool[]
 }
 
-export type Bindings = {
-    bindings: u32[],
-    symbols: u32[],
-    result: u32
-}
+export type Bindings = { bindings: u32[], symbols: u32[], result: u32 }
 
-export type Source = Bindings & {
-    matching: Environment,
-    in_place_state?: u32
-}
+export type Source = Bindings & { matching: Environment, in_place_state?: u32 }
 
-export type Job = Source & {
-    names: u8[][]
-}
+export type Job = Source & { names: u8[][] }
 
 export type Input = Bindings & {
     expressions: Expressions,
@@ -55,10 +60,7 @@ export type Active = Plan & {
 
 export type Output = Active?
 
-export type Preparation = {
-    source: Input,
-    last: Last
-}
+export type Preparation = { source: Input, last: Last }
 
 export type Work = Plan & {
     source: Input,
@@ -73,19 +75,6 @@ export type Scan = {
     source: Source,
     found: Candidates,
     row: u64,
-    running: bool
-}
-
-export type Add = Scan.Pick("found", "row") & {
-    change: Change,
-    branches: Arm[]
-}
-
-export type Arm = {
-    scope?: u32,
-    sibling?: u64,
-    nested?: u32,
-    condition?: u32,
-    field?: u32,
-    value?: u32
+    running: bool,
+    active_state?: u32
 }

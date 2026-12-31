@@ -1,14 +1,14 @@
-import type { AstOrigin } from "ast_rows"
+import type { LogOrigin } from "@/ast/log"
 import type { Plan } from "../../state/conversion"
-import type { Input as Output } from "../../state/conversion/emit/model"
+import type { Input as Output } from "../../state/conversion/emit"
 import type { Output as Resources } from "../../state/resources/resolve"
 import type { PrepareCursor } from "./model"
 
 export type Input = {
     cursor: PrepareCursor,
     plan: Plan,
-    resources: Resources,
-    bases: AstOrigin
+    resources: Resources.Omit("state"),
+    bases: LogOrigin
 }
 
 export default function (in: Input): Output {
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         ...in.bases,
         ...in.resources,
         plan: in.plan,
-        referenced: in.cursor.preparation.resources.referenced,
+        referenced: in.cursor.emit.cache.borrowed,
         unboxed: in.cursor.preparation.unboxed,
         operands: null,
         value: 0,

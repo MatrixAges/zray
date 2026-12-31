@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const first: u64 = types.first[id]
     const end = first + types.second[id]
 
-    return loop({
-        index: first,
-        valid: true
-    }, {
+    return loop({ index: first, valid: true }, {
         while: state => state.valid && state.index < end,
         next: state => {
             state.valid = scalar({

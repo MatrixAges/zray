@@ -2,11 +2,7 @@ import simd from "std:simd"
 
 import type { Digest64 } from "../hash"
 
-export type Input = {
-    out: u8[],
-    digest: Digest64,
-    rem: u64
-}
+export type Input = { out: u8[], digest: Digest64, rem: u64 }
 
 export type Output = u8[]
 
@@ -16,51 +12,30 @@ export default function appendDigest512(in: Input): Output {
     if (in.rem >= 64) {
         return in.out
             .appendSliceAssumeCapacity(
-                simd.u64ToBytesLe(
-                    d.h0.byte_swap
-                )
+                simd.u64ToBytesLe(d.h0.byte_swap)
             )
             .appendSliceAssumeCapacity(
-                simd.u64ToBytesLe(
-                    d.h1.byte_swap
-                )
+                simd.u64ToBytesLe(d.h1.byte_swap)
             )
             .appendSliceAssumeCapacity(
-                simd.u64ToBytesLe(
-                    d.h2.byte_swap
-                )
+                simd.u64ToBytesLe(d.h2.byte_swap)
             )
             .appendSliceAssumeCapacity(
-                simd.u64ToBytesLe(
-                    d.h3.byte_swap
-                )
+                simd.u64ToBytesLe(d.h3.byte_swap)
             )
             .appendSliceAssumeCapacity(
-                simd.u64ToBytesLe(
-                    d.h4.byte_swap
-                )
+                simd.u64ToBytesLe(d.h4.byte_swap)
             )
             .appendSliceAssumeCapacity(
-                simd.u64ToBytesLe(
-                    d.h5.byte_swap
-                )
+                simd.u64ToBytesLe(d.h5.byte_swap)
             )
             .appendSliceAssumeCapacity(
-                simd.u64ToBytesLe(
-                    d.h6.byte_swap
-                )
+                simd.u64ToBytesLe(d.h6.byte_swap)
             )
-            .appendSliceAssumeCapacity(
-                simd.u64ToBytesLe(
-                    d.h7.byte_swap
-                )
-            )
+            .appendSliceAssumeCapacity(simd.u64ToBytesLe(d.h7.byte_swap))
     }
 
-    return loop({
-        out: in.out,
-        i: 0
-    }, {
+    return loop({ out: in.out, i: 0 }, {
         while: s => s.i < in.rem,
         next: s => {
             const word = pickWord(d, s.i >> 3)

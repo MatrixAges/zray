@@ -9,10 +9,7 @@ export type Output = bool
 export default function writes(in: Input): Output {
     const [control, first, count] = in
 
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: state => !state.found && state.index < count,
         next: state => {
             const index = first + state.index
@@ -25,23 +22,25 @@ export default function writes(in: Input): Output {
                 const yes: u64 = control.branch_yes[payload]
                 const no: u64 = control.branch_no[payload]
 
-                state.found = writes([
+                const yes_writes = writes([
                     control,
                     control.block_first[yes],
                     control.block_count[yes]
-                ]) || writes([
-                    control,
-                    control.block_first[no],
-                    control.block_count[no]
                 ])
+
+                state.found = match {
+                    yes_writes => true,
+                    _ => writes([
+                        control,
+                        control.block_first[no],
+                        control.block_count[no]
+                    ])
+                }
             } else if (kind == StatementKind.Switch) {
                 const first: u64 = control.selection_first[payload]
                 const count: u64 = control.selection_count[payload]
 
-                state.found = loop({
-                    index: 0,
-                    found: false
-                }, {
+                state.found = loop({ index: 0, found: false }, {
                     while: cases => !cases.found && cases.index < count,
                     next: cases => {
                         const child: u64 = control.case_bodies[first + cases.index]

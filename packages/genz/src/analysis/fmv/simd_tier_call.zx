@@ -8,10 +8,7 @@ import tierName from "./tier_name"
 
 import type { Body } from "../functions/body/execute/phase"
 
-export type Input = {
-    body: Body,
-    expr_id: u32
-}
+export type Input = { body: Body, expr_id: u32 }
 
 export type Output = u32?
 
@@ -42,8 +39,11 @@ export default function (in: Input): Output {
         const ext_info = functions.external
         const has_effects = ext_info.io[ext] || ext_info.process[ext]
 
-        const has_runtime =
-            ext_info.fallible[ext] || ext_info.allocators[ext] || has_effects
+        const has_runtime = (
+            - ext_info.fallible[ext]
+            - or ext_info.allocators[ext]
+            - or has_effects
+        )
 
         if (has_runtime) {
             return null
@@ -65,8 +65,8 @@ export default function (in: Input): Output {
         const function_files = body.transaction.source.function_files
 
         if (
-            callee >= function_files.length ||
-                !isStdOsSimdTierFile(function_files[callee])
+            - callee >= function_files.length
+            - or !isStdOsSimdTierFile(function_files[callee])
         ) {
             return null
         }
@@ -84,10 +84,7 @@ export default function (in: Input): Output {
 
     const first: u64 = types.first[type_id]
 
-    const names_ok = loop({
-        idx: 0,
-        ok: true
-    }, {
+    const names_ok = loop({ idx: 0, ok: true }, {
         while: s => s.ok && s.idx < simd_tier_count,
         next: s => {
             if (types.names[first + s.idx] != tierName(s.idx)) {
@@ -125,9 +122,5 @@ function endsWithText(haystack: u8[], suffix: string): bool {
         return false
     }
 
-    return bytes.startsWithText(
-        haystack,
-        haystack.length - suffix.length,
-        suffix
-    )
+    return bytes.startsWithText(haystack, haystack.length - suffix.length, suffix)
 }

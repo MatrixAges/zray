@@ -26,10 +26,7 @@ export default function (in: Input): Output {
     if (f.stage == 3) {
         const safe1 = conjoin({
             left: f.safe_a,
-            right: implies({
-                cond: f.text_a,
-                body: got.safe
-            })
+            right: implies({ cond: f.text_a, body: got.safe })
         })
 
         const merged = iteVal({
@@ -41,16 +38,9 @@ export default function (in: Input): Output {
 
         const next_step = f.index + 1
 
-        const vm2: Vm = {
-            ...vm,
-            state.pool: merged.pool
-        }
+        const vm2: Vm = { ...vm, state.pool: merged.pool }
 
-        const c_env = setBinding({
-            env: copy(f.env),
-            sym: cond_sym,
-            val: merged.id
-        })
+        const c_env = setBinding({ env: copy(f.env), sym: cond_sym, val: merged.id })
 
         const next_stage: u32 = next_step < max_unroll ? 2 : 4
 
@@ -78,26 +68,17 @@ export default function (in: Input): Output {
 
     const safe1 = conjoin({
         left: f.safe_a,
-        right: implies({
-            cond: f.text_a,
-            body: got.safe
-        })
+        right: implies({ cond: f.text_a, body: got.safe })
     })
 
     const safe2 = conjoin({
         left: safe1,
-        right: negate(conjoin({
-            left: f.text_a,
-            right: c_end
-        }))
+        right: negate(conjoin({ left: f.text_a, right: c_end }))
     })
 
     return {
         ...vm,
         stack: vm.stack.pop().value,
-        evals: vm.evals.push({
-            value: f.val_a,
-            safe: safe2
-        }).value
+        evals: vm.evals.push({ value: f.val_a, safe: safe2 }).value
     }
 }

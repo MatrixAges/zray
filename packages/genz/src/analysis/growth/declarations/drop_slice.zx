@@ -1,0 +1,163 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    slice,
+    subscript,
+    text,
+    unary
+} from "@/ast/emit"
+import {
+    constant_temp,
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import { assignment, binding, branch, evaluate, open, result, whileLoop } from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export type Input = {
+    t_id: u32,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32
+}
+
+export default function dropSlice(mut s: GrowthState, syms: Symbols, spec: Input): void {
+    const from_txt = text(s.context, K.String, "fromSlice")
+    const ptr_txt = text(s.context, K.String, "ptr")
+    const len_txt = text(s.context, K.String, "len")
+    const cap_txt = text(s.context, K.String, "cap")
+
+    const has_from = builtin(s.context, F.HasDecl, [spec.t_id, from_txt])
+    const has_ptr = builtin(s.context, F.HasField, [spec.t_id, ptr_txt])
+    const has_len = builtin(s.context, F.HasField, [spec.t_id, len_txt])
+    const has_cap = builtin(s.context, F.HasField, [spec.t_id, cap_txt])
+
+    const a1 = binary(
+        s.context,
+        B.LogicalAnd,
+        has_from,
+        has_ptr
+    )
+
+    const a2 = binary(
+        s.context,
+        B.LogicalAnd,
+        a1,
+        has_len
+    )
+
+    const a3 = binary(
+        s.context,
+        B.LogicalAnd,
+        a2,
+        has_cap
+    )
+
+    const c_slice = comptimeExpr(s.context, a3)
+
+    const val_ptr = field(s.context, spec.val_id, "ptr")
+    const val_len = field(s.context, spec.val_id, "len")
+    const val_cap = field(s.context, spec.val_id, "cap")
+
+    const cap_nz = binary(
+        s.context,
+        B.NotEqual,
+        val_cap,
+        syms.zero
+    )
+
+    const ptr_ft = builtin(s.context, F.FieldType, [spec.t_id, ptr_txt])
+    const ptr_ti = builtin(s.context, F.TypeInfo, [ptr_ft])
+
+    const ptr_info = field(s.context, ptr_ti, "pointer")
+    const elem_expr = field(s.context, ptr_info, "child")
+    const elem_id = identifier(s.context, "Elem")
+
+    const elem_plain = call(
+        s.context,
+        spec.plain_fn,
+        [elem_id],
+        false
+    )
+
+    const elem_nonplain = unary(s.context, U.Not, elem_plain)
+
+    const c_elem_nonplain = comptimeExpr(s.context, elem_nonplain)
+    const idx_id = identifier(s.context, "slice_idx")
+
+    const idx_lt = binary(
+        s.context,
+        B.Less,
+        idx_id,
+        val_len
+    )
+
+    const elem_at = subscript(s.context, val_ptr, idx_id)
+
+    const drop_elem = call(
+        s.context,
+        spec.drop_fn,
+        [elem_id, syms.allocator, elem_at],
+        false
+    )
+
+    const next_idx = binary(
+        s.context,
+        B.Add,
+        idx_id,
+        syms.one
+    )
+
+    const free_fn = field(s.context, syms.allocator, "free")
+
+    const buf_slc = slice(s.context, { target: val_ptr, start: syms.zero, end: val_cap })
+
+    const free_buf = call(
+        s.context,
+        free_fn,
+        [buf_slc],
+        false
+    )
+
+    const yes_scope = open(s)
+    const cap_scope = open(s)
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: "Elem",
+        value: elem_expr,
+        mutable: false
+    })
+
+    const elem_scope = open(s)
+
+    binding(s, {
+        name: "slice_idx",
+        type_expr: syms.size,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const lp_scope = open(s)
+
+    evaluate(s, drop_elem, false)
+    assignment(s, idx_id, next_idx)
+
+    whileLoop(s, lp_scope, idx_lt)
+
+    branch(s, elem_scope, { condition: c_elem_nonplain })
+
+    evaluate(s, free_buf, false)
+    branch(s, cap_scope, { condition: cap_nz })
+
+    result(s, null)
+    branch(s, yes_scope, { condition: c_slice })
+}

@@ -24,29 +24,19 @@ export default function (in: Input): Output {
                     "mem",
                     "copy"
                 ],
-                _ => [
-                    "zx",
-                    "mem",
-                    "copy"
-                ]
+                _ => ["zx", "mem", "copy"]
             }
         })
 
         const value = call({
             state: callee.state,
             callee: callee.id,
-            arguments: [
-                in.target,
-                in.source
-            ],
+            arguments: [in.target, in.source],
             fallible: false
         })
 
         return evaluate({
-            state: {
-                context: value.state,
-                body: in.state.body
-            },
+            state: { context: value.state, body: in.state.body },
             value: value.id,
             discard: false
         })
@@ -55,17 +45,11 @@ export default function (in: Input): Output {
     const value = builtin({
         state: in.state.context,
         name: Builtin.Memcpy,
-        arguments: [
-            in.target,
-            in.source
-        ]
+        arguments: [in.target, in.source]
     })
 
     return evaluate({
-        state: {
-            context: value.state,
-            body: in.state.body
-        },
+        state: { context: value.state, body: in.state.body },
         value: value.id,
         discard: false
     })

@@ -1,10 +1,11 @@
+import { ExpressionKind } from "core/expression_table/kinds"
 import { borrowU32Range } from "memory"
 
 import filterTrivial from "@/analysis/aggregate/operands/filter_trivial"
 
 import type {
     ModelSource as ObjectSource
-} from "@/analysis/expressions/aggregate/execute/object"
+} from "@expr_analysis/aggregate/execute/object"
 import type { Evaluation } from "./model"
 
 export type Input = Evaluation
@@ -29,14 +30,19 @@ export default function (in: Input): Output {
 
     const raw_evaluation = borrowU32Range(in.expressions.extra, first, count)
 
-    const field_values = borrowU32Range(
-        in.expressions.extra,
-        (base + 1 + fields),
-        fields
-    )
+    const field_indices = borrowU32Range(in.expressions.extra, base + 1, fields)
+
+    const field_values = borrowU32Range(in.expressions.extra, (base + 1 + fields), fields)
 
     const evaluation = match {
-        in.object.thread_return => raw_evaluation,
+        in.object.thread_return => filterThreadReturn({
+            kinds: in.expressions.kinds,
+            lhs: in.expressions.lhs,
+            rhs: in.expressions.rhs,
+            operands: raw_evaluation,
+            field_indices,
+            field_values
+        }),
         _ => filterTrivial({
             kinds: in.expressions.kinds,
             lhs: in.expressions.lhs,
@@ -46,8 +52,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        frame: in.frame,
-        writer: in.writer,
+        emit: in.emit,
         id: in.id,
         layout_only: in.object.layout_only,
         thread_return: in.object.thread_return,
@@ -58,4 +63,115 @@ export default function (in: Input): Output {
         evaluation,
         cache_reads: in.object.cache_reads
     }
+}
+
+function isRootSelfReference(kinds: ExpressionKind[], lhs: u32[], id: u32): bool {
+    const row: u64 = id
+
+    return kinds[row] == ExpressionKind.Reference && lhs[row].is_zero
+}
+
+function isUnchangedSelfField(
+    req: {
+        kinds: ExpressionKind[],
+        lhs: u32[],
+        rhs: u32[],
+        field_indices: u32[],
+        field_values: u32[]
+    },
+    id: u32
+): bool {
+    const row: u64 = id
+
+    if (req.kinds[row] != ExpressionKind.Field) {
+        return false
+    }
+
+    if (!isRootSelfReference(req.kinds, req.lhs, req.lhs[row])) {
+        return false
+    }
+
+    const field_idx = req.rhs[row]
+
+    return loop({ index: 0, seen_self: false, valid: true }, {
+        while: state => state.valid && state.index < req.field_values.length,
+        next: state => {
+            if (req.field_values[state.index] == id) {
+                if (req.field_indices[state.index] == field_idx) {
+                    state.seen_self = true
+                } else {
+                    state.valid = false
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => state.valid && state.seen_self
+    })
+}
+
+function shouldDropThreadOperand(
+    req: {
+        kinds: ExpressionKind[],
+        lhs: u32[],
+        rhs: u32[],
+        operands: u32[],
+        field_indices: u32[],
+        field_values: u32[]
+    },
+    id: u32
+): bool {
+    if (isRootSelfReference(req.kinds, req.lhs, id)) {
+        return !req.field_values.includes(id)
+    }
+
+    return isUnchangedSelfField(req.omit("operands"), id)
+}
+
+function filterThreadReturn(req: {
+    kinds: ExpressionKind[],
+    lhs: u32[],
+    rhs: u32[],
+    operands: u32[],
+    field_indices: u32[],
+    field_values: u32[]
+}): u32[] {
+    const { operands } = req
+
+    if (operands.is_empty) {
+        return operands
+    }
+
+    const kept: u32[] = []
+
+    const scanned = loop({ index: 0, dropped: false, kept }, {
+        while: state => state.index < operands.length,
+        next: state => {
+            const id = operands[state.index]
+
+            if (shouldDropThreadOperand(req, id)) {
+                if (!state.dropped) {
+                    state.kept = loop({ prefix: 0, out: state.kept }, {
+                        while: fill => fill.prefix < state.index,
+                        next: fill => {
+                            fill.out = fill.out.push(operands[fill.prefix]).value
+                            fill.prefix += 1
+                        },
+                        return: fill => fill.out
+                    })
+                    state.dropped = true
+                }
+            } else if (state.dropped) {
+                state.kept = state.kept.push(id).value
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (!scanned.dropped) {
+        return operands
+    }
+
+    return scanned.kept
 }

@@ -5,10 +5,7 @@ import origin from "./origin"
 import type { Output as Selected } from "../../contracts/ports"
 import type { Batch, Cursor as Input, DeclaredPort } from "./model"
 
-export type Output = {
-    batch: Batch,
-    cursor: Input
-}
+export type Output = { batch: Batch, cursor: Input }
 
 export default function (in: Input): Output {
     const { request, start, row } = in
@@ -16,11 +13,7 @@ export default function (in: Input): Output {
 
     const selected: Selected? = match {
         start == owners.length => null,
-        _ => pickPorts({
-            owners,
-            types,
-            start
-        })
+        _ => pickPorts({ owners, types, start })
     }
 
     const end = selected.is_null ? modules : selected.owner
@@ -29,25 +22,14 @@ export default function (in: Input): Output {
         selected.is_null => null,
         _ => {
             row: selected.owner,
-            offset: origin({
-                origins,
-                row: selected.owner
-            }),
+            offset: origin({ origins, row: selected.owner }),
             input: selected.input,
             output: selected.output
         }
     }
 
     return {
-        batch: {
-            first: row,
-            offsets: inferred({
-                origins,
-                first: row,
-                end
-            }),
-            declared
-        },
+        batch: { first: row, offsets: inferred({ origins, first: row, end }), declared },
         cursor: {
             request,
             row: selected.is_null ? modules : selected.owner + 1,

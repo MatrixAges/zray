@@ -2,10 +2,7 @@ import strings from "std:string"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    req: Source,
-    callee: u64
-}
+export type Input = { req: Source, callee: u64 }
 
 export type Output = bool
 
@@ -39,6 +36,8 @@ export default function (in: Input): Output {
 
     const mod: u64 = req.ext_modules[ext]
 
-    return mod >= req.native_specifiers.length ||
-        !strings.startsWith(req.native_specifiers[mod], "std:")
+    return (
+        - mod >= req.native_specifiers.length
+        - or !strings.startsWith(req.native_specifiers[mod], "std:")
+    )
 }

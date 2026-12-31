@@ -1,73 +1,200 @@
 import encoding from "std:encoding"
+import fs from "std:fs"
 import strings from "std:string"
+import {
+    expand,
+    ExpandKind,
+    expandLocal,
+    LocalExpandKind,
+    LocalMode
+} from "compiler_rules/path"
 
 import { resolvePlatform } from "@/standard/path"
 
 import ancestor from "./ancestor"
 import regular from "./regular"
+import selectTarget from "./select_target"
 
-import type { Paths } from "./model"
+import type { LocalPrefix, Paths } from "./model"
 
-export type Input = [Paths, string]
+export type Input = {
+    paths: Paths,
+    local_prefixes: LocalPrefix[],
+    norm: string,
+    is_rx: bool
+}
 
-export type Output = string?
+export type Output = { target?: string, issue?: string, is_prefix?: bool }
 
 export default function (in: Input): Output {
-    const [paths, norm] = in
+    const { paths, local_prefixes, norm, is_rx } = in
 
-    if (strings.startsWith(norm, "./") || strings.startsWith(norm, "../")) {
-        return resolvePlatform([
-            [
-                paths.directory,
-                norm
-            ],
-            false
-        ])
+    const local = expandLocal({
+        mode: LocalMode.Expand,
+        path: norm,
+        local_prefixes,
+        pkg_prefixes: paths.pkg_prefixes
+    })
+
+    if (local.kind == LocalExpandKind.Invalid) {
+        return { issue: local.issue, is_prefix: true }
     }
 
-    if (!strings.startsWith(norm, "@/")) {
-        return null
+    const effective = local.path
+    const dot_rel = effective == "." || effective == ".."
+
+    const slash_rel = (
+        - strings.startsWith(effective, "./")
+        - or strings.startsWith(effective, "../")
+    )
+
+    if (dot_rel || slash_rel) {
+        return { target: resolvePlatform([[paths.directory, effective], false]) }
     }
 
-    const tail = encoding.sliceBytes(norm, 2, norm.length)
+    if (strings.startsWith(effective, "@/")) {
+        const pair =
+            rootAliasPair(paths, encoding.sliceBytes(effective, 2, effective.length))
 
-    const primary = resolvePlatform([
-        [
-            paths.primary,
-            tail
-        ],
-        false
-    ])
+        return selectTarget({
+            first: pair.first,
+            second: pair.second,
+            prefer_first: false
+        })
+    }
+
+    const is_pkg_prefix = strings.startsWith(effective, "@")
+    const is_anc = strings.startsWith(effective, "^")
+    const starts_up = effective.length >= 3 && strings.startsWith(effective, "..")
+    const is_num = starts_up && effective.bytes[2] >= '0' && effective.bytes[2] <= '9'
+
+    const should_expand = (
+        - is_pkg_prefix
+        - or is_anc
+        - or is_num
+    )
+
+    if (should_expand) {
+        const cwd = match {
+            paths.package_root.is_null =>
+                strings.replaceAll(fs.realpath("."), "\\", "/"),
+            _ => ""
+        }
+
+        const pkg_root = paths.package_root.or_empty
+
+        const anc_root = match {
+            pkg_root.is_not_empty => pkg_root,
+            ancestor([cwd, paths.directory]) => cwd,
+            _ => paths.primary
+        }
+
+        const expanded = expand({
+            path: effective,
+            from: `${paths.directory}/_`,
+            root: anc_root,
+            prefixes: paths.pkg_prefixes
+        })
+
+        if (expanded.kind == ExpandKind.Invalid) {
+            return { issue: formatExpandIssue(expanded.issue.or_empty), is_prefix: true }
+        }
+
+        if (expanded.kind == ExpandKind.RootRelative) {
+            if (is_pkg_prefix) {
+                return selectTarget(packagePrefixPair(paths, expanded.path))
+            }
+
+            return { target: resolvePlatform([[anc_root, expanded.path], false]) }
+        }
+    }
+
+    const skip_rx = strings.startsWith(effective, "~") || !is_rx || effective.is_empty
+
+    if (skip_rx) {
+        return {}
+    }
+
+    const cand = resolvePlatform([[paths.directory, effective], false])
+
+    const rx_hit = (
+        - regular(`${cand}.zx`)
+        - or regular(`${cand}.rx`)
+        - or regular(`${cand}/index.zx`)
+        - or regular(`${cand}.state.zx`)
+    )
+
+    if (rx_hit) {
+        return { target: cand }
+    }
+
+    return {}
+}
+
+function formatExpandIssue(issue: string): string {
+    if (strings.startsWith(issue, "ambiguous ancestor anchor ")) {
+        return `ambiguous-ancestor-prefix: ancestor anchor ${
+            encoding.sliceBytes(issue, 26, issue.length)
+        }`
+    }
+
+    return issue
+}
+
+function rootAliasPair(paths: Paths, tail: string): { first?: string, second?: string } {
+    const primary = resolvePlatform([[paths.primary, tail], false])
 
     if (!ancestor([paths.primary, primary])) {
-        return null
+        return {}
     }
 
     const root = paths.secondary
 
     if (root.is_null) {
-        return primary
+        return { first: primary }
     }
 
-    if (regular(`${primary}.zx`) || regular(`${primary}/index.zx`)) {
-        return primary
+    const secondary = resolvePlatform([[root, tail], false])
+
+    if (ancestor([root, secondary])) {
+        return { first: primary, second: secondary }
     }
 
-    const secondary = resolvePlatform([
-        [
-            root,
-            tail
-        ],
-        false
-    ])
+    return { first: primary }
+}
 
-    if (!ancestor([root, secondary])) {
-        return primary
+function packagePrefixPair(
+    paths: Paths,
+    rel: string
+): { first?: string, second?: string, prefer_first: bool } {
+    const fallback = paths.secondary ?? paths.primary
+    const root = paths.package_root ?? fallback
+    const at_root = resolvePlatform([[root, rel], false])
+
+    if (!ancestor([root, at_root])) {
+        return { prefer_first: true }
     }
 
-    if (regular(`${secondary}.zx`) || regular(`${secondary}/index.zx`)) {
-        return secondary
+    const at_primary = resolvePlatform([[paths.primary, rel], false])
+    const secondary_root = paths.primary == root ? paths.secondary : null
+    const no_second: string? = null
+
+    if (secondary_root.is_not_null) {
+        const at_secondary = resolvePlatform([[secondary_root, rel], false])
+        const valid_sec = ancestor([secondary_root, at_secondary])
+
+        return {
+            first: at_root,
+            second: valid_sec ? at_secondary : no_second,
+            prefer_first: false
+        }
     }
 
-    return primary
+    const same_primary = paths.primary == root || !ancestor([paths.primary, at_primary])
+
+    return {
+        first: at_root,
+        second: same_primary ? no_second : at_primary,
+        prefer_first: paths.primary == root
+    }
 }

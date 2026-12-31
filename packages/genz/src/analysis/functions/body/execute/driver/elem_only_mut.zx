@@ -1,0 +1,323 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import { children, unwrapMutRef } from "@/analysis/ir"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    types: Table,
+    selected: bool[],
+    state_active: bool,
+    sym: u32,
+    param_type_id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const table = in.expressions
+    const kinds = table.kinds
+    const n = kinds.length
+    const ok_head = in.state_active && in.param_type_id < in.types.kinds.length
+    const ok_kind = ok_head && in.types.kinds[in.param_type_id] == kind_list
+    const ok_sel = in.param_type_id < in.selected.length && in.selected[in.param_type_id]
+    const no_cap = !kinds.includes(ExpressionKind.Capture)
+    const eligible = ok_kind && ok_sel && no_cap
+
+    if (!eligible) {
+        return false
+    }
+
+    const init_used: bool[] = Array.filled(n, false)
+
+    const used_ref = loop({ r: 0, used: init_used }, {
+        while: s => s.r < n,
+        next: s => {
+            const lhs = table.lhs[s.r]
+
+            if (kinds[s.r] == ExpressionKind.Index && lhs < n) {
+                if (kinds[lhs] == ExpressionKind.MutRef) {
+                    s.used[lhs] = true
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.used
+    })
+
+    const res = loop({ r: 0, ok: true, writes: 0 }, {
+        while: s => s.ok && s.r < n,
+        next: s => {
+            const k = kinds[s.r]
+            const lhs = table.lhs[s.r]
+            const target_id: u32? = match {
+                k == ExpressionKind.MutProject => table.extra[lhs],
+                k == ExpressionKind.MutWrite => lhs,
+                k == ExpressionKind.MutRef && !used_ref[s.r] =>
+                    unwrapMutRef({ table, id: lhs }),
+                _ => null
+            }
+
+            if (target_id.is_not_null) {
+                const p = peelRootAndIndexed(table, target_id)
+                const is_ref = p.root < n && kinds[p.root] == ExpressionKind.Reference
+                const hit = is_ref && table.lhs[p.root] == in.sym
+                const bad = k == ExpressionKind.MutProject || !p.direct_index
+
+                if (hit && bad) {
+                    s.ok = false
+                } else if (hit) {
+                    s.writes += 1
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s
+    })
+
+    if (!res.ok || res.writes.is_zero) {
+        return false
+    }
+
+    return hasNonMutRead(table, in.sym) || maxIterNesting(table) <= 2
+}
+
+function peelRootAndIndexed(
+    table: Expressions,
+    start: u32
+): { root: u32, direct_index: bool } {
+    const n = table.kinds.length
+    const first = unwrapMutRef({ table, id: start })
+
+    return loop({ cur: first, direct: false }, {
+        while: s => (
+            - s.cur < n
+            - and isPlaceStep(table.kinds[s.cur])
+        ),
+        next: s => {
+            if (table.kinds[s.cur] == ExpressionKind.Index) {
+                s.direct = true
+            }
+
+            s.cur = unwrapMutRef({
+                table,
+                id: table.lhs[s.cur]
+            })
+        },
+        return: s => ({ root: s.cur, direct_index: s.direct })
+    })
+}
+
+function isPlaceStep(k: ExpressionKind): bool {
+    return match k {
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Index => true,
+        _ => false
+    }
+}
+
+function hasNonMutRead(table: Expressions, sym: u32): bool {
+    const kinds = table.kinds
+    const n = kinds.length
+    const init_marks: bool[] = Array.filled(n, false)
+
+    const mut_target_ref = loop({ r: 0, marks: init_marks }, {
+        while: s => s.r < n,
+        next: s => {
+            const k = kinds[s.r]
+            const lhs = table.lhs[s.r]
+            const target_id: u32? = match {
+                k == ExpressionKind.MutProject && lhs < table.extra.length =>
+                    table.extra[lhs],
+                k == ExpressionKind.MutWrite => lhs,
+                k == ExpressionKind.MutRef => lhs,
+                _ => null
+            }
+
+            if (target_id.is_not_null) {
+                const p = peelRootAndIndexed(table, target_id)
+
+                if (p.root < n && kinds[p.root] == ExpressionKind.Reference) {
+                    s.marks[p.root] = true
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.marks
+    })
+
+    return loop({ r: 0, found: false }, {
+        while: s => !s.found && s.r < n,
+        next: s => {
+            const is_read = (
+                - kinds[s.r] == ExpressionKind.Reference
+                - and table.lhs[s.r] == sym
+                - and !mut_target_ref[s.r]
+            )
+
+            if (is_read) {
+                s.found = true
+            }
+
+            s.r += 1
+        },
+        return: s => s.found
+    })
+}
+
+function maxIterNesting(table: Expressions): u64 {
+    const kinds = table.kinds
+    const n = kinds.length
+    const empty_rows: u32[] = []
+
+    const iter_rows = loop({ r: 0, rows: empty_rows }, {
+        while: s => s.r < n,
+        next: s => {
+            if (kinds[s.r] == ExpressionKind.Iteration) {
+                s.rows = s.rows.push(integers.narrow(s.r)).value
+            }
+
+            s.r += 1
+        },
+        return: s => s.rows
+    })
+
+    const count = iter_rows.length
+
+    if (count <= 2) {
+        return count
+    }
+
+    const slot_init: u32[] = Array.filled(n, max_u32)
+
+    const iter_slot = loop({ i: 0, slots: slot_init }, {
+        while: s => s.i < count,
+        next: s => {
+            s.slots[iter_rows[s.i]] = integers.narrow(s.i)
+            s.i += 1
+        },
+        return: s => s.slots
+    })
+
+    const empty_edges: [u64, u64][] = []
+
+    const edges = loop({ i: 0, out: empty_edges }, {
+        while: s => s.i < count,
+        next: s => {
+            const direct = directChildEdges(table, iter_slot, [
+                iter_rows[s.i],
+                s.i
+            ])
+
+            s.out = s.out.concat(direct).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const init_depths: u64[] = Array.filled(count, 1)
+
+    return loop({ round: 0, changed: true, depths: init_depths }, {
+        while: s => s.changed && s.round < count,
+        next: s => {
+            const step = loop({ j: 0, changed: false, depths: s.depths }, {
+                while: e => e.j < edges.length,
+                next: e => {
+                    const [parent, child] = edges[e.j]
+                    const cand = e.depths[parent] + 1
+
+                    if (e.depths[child] < cand) {
+                        e.depths[child] = cand
+                        e.changed = true
+                    }
+
+                    e.j += 1
+                },
+                return: e => e
+            })
+
+            s.changed = step.changed
+            s.depths = step.depths
+            s.round += 1
+        },
+        return: s => loop({ i: 0, best: 1 }, {
+            while: m => m.i < s.depths.length,
+            next: m => {
+                if (s.depths[m.i] > m.best) {
+                    m.best = s.depths[m.i]
+                }
+
+                m.i += 1
+            },
+            return: m => m.best
+        })
+    })
+}
+
+function directChildEdges(
+    table: Expressions,
+    iter_slot: u32[],
+    spec: [u32, u64]
+): [u64, u64][] {
+    const [iter_id, parent_slot] = spec
+
+    const n = table.kinds.length
+    const base: u64 = table.lhs[iter_id]
+
+    if (base + 5 >= table.extra.length) {
+        return []
+    }
+
+    const body_root = table.extra[base + 5]
+
+    if (body_root >= n) {
+        return []
+    }
+
+    const init_work: u32[] = [body_root]
+    const init_seen: bool[] = Array.filled(n, false)
+    const empty_hits: u32[] = []
+    const empty_edges: [u64, u64][] = []
+
+    return loop({
+        work: init_work,
+        seen: init_seen,
+        hits: empty_hits,
+        edges: empty_edges
+    }, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (cur < n && !s.seen[cur]) {
+                s.seen[cur] = true
+                const slot = iter_slot[cur]
+
+                if (cur != iter_id && slot != max_u32) {
+                    if (!s.hits.includes(slot)) {
+                        const child_slot: u64 = slot
+
+                        s.hits = s.hits.push(slot).value
+                        s.edges = s.edges.push([parent_slot, child_slot]).value
+                    }
+                } else {
+                    const kids = children({ table, id: cur })
+
+                    s.work = s.work.concat(kids).value
+                }
+            }
+        },
+        return: s => s.edges
+    })
+}

@@ -6,14 +6,12 @@ import { empty as emptyStatements } from "@/ast/statements"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const bindings = emptyStatements({})
-
     return {
         source: in,
         context: context(in.bases),
         discard: [],
-        bindings,
-        prefix: bindings,
+        bindings: emptyStatements({}),
+        prefix: emptyStatements({}),
         extra: emptyExtensions({}),
         fields: fields({})
     }

@@ -1,0 +1,10 @@
+# Wave 688 — `[x] SR-1` `.d.zx` `owned ref` `dispose` 元数据贯通、ZX 仿射单次所有权与 `genz` 确定性 LIFO `defer` / 守卫释放
+
+- **结论**：按 [plan-688.md](../plans/plan-688.md) 与 [zx_scoped_ref_lifecycle_plan.md](../../zx_scoped_ref_lifecycle_plan.md) §3 `SR-1`（零新表面语法、零 `skills/blood-as-teacher/` 混交、零官网改动）端到端贯通 `.d.zx` `owned ref` 的 `dispose`/`sync`/`dispose_alloc` 元数据、ZX 单次仿射所有权与 `parallelMap` `sync` 静态检查，以及 `genz` 结构化 AST 局部/复合/循环/`mut` 覆写与 RX `$ctx.*` 确定性 LIFO `defer` 回收，圆满收口 `[x] SR-1`。
+- **Metrics**：`smoke_stage1(release-small-part)=11.73s/277MB (vs w684 +1MB/+0.5%, ast_check=PASS, STAGE1_SMOKE=PASS)` | `packages/compiler: zig build test=PASS` | `packages/test: test-state=145/145 PASS (incl. scoped_ref_lifecycle_test)` | `test-state-runtime=34/34 PASS (incl. 10-case SR-1 Zig host LIFO/throw/loop/factory/early-close/composite/mut/RX-$ctx oracle)` | `format:zray:check=PASS`
+- **核心改动**：
+    - `packages/core/src/type_table/` & `packages/compiler/src/{zx,rx}/`：在 `Kind.NativeReference` 零布局扩张编码 `table.names[first]`（`dispose` 符号）与 `table.second` 位标记（`owned=1, sync=2, dispose_alloc=4`），贯通语义合并/归一化/重定位、`.zxcir` 编解码与指纹哈希。
+    - `packages/compiler/src/zx/{ownership,analysis/analyzer}/`：以栈 `FixedArray<u32, 64>` 零堆分配判定含 `owned ref` 类型并纳入单次所有权跟踪（普通调用借用、显式调用注册 `dispose` / 重绑 / 返回 / 容器与 `mut` 槽写入转移消费、拦截二次关闭/关闭后读取/借用入参外移/`copy(x)` 及 `sync: false` 跨 `parallelMap` 捕获）。
+    - `packages/genz/src/analysis/{owned_ref,types,binding,scope,statements,iteration,object_update,tasks}/` & `packages/compiler/src/backends/zig/`：从 `primitive.zx` 剥离 `owned` `NativeReference`（`*T` vs `borrowed` `*const T`），生成局部/循环单轮块/复合类型（`T?`/对象/元组/标签联合/列表）与 RX `$ctx.*` 的 LIFO `defer`、移交/提前关闭栈布尔活性守卫及 `mut`/`loop` 槽覆写旧值释放。
+    - `packages/test/tests/state/{scoped_ref_lifecycle_test.zig,ref_host_gen.zig,runtime_e2e_test.ts}`：新增编译期正反例单测与 10 场景原生 Zig 宿主运行时 1:1 LIFO 零泄漏/零二次关闭端到端验收。
+- **Diff 摘要**：遵循 `AR-31` 独立落库编译器/生成器/测试改动（`skills/blood-as-teacher/` 与 `packages/website/` 零触碰），同步按巡检登记 `DX-97`；下一步分 2 轨并发推进 `SR-2`（`createRef` 作用域插槽与 RX `<Provider ref="...">` 单态化 LIFO 销毁）。

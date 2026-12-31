@@ -13,7 +13,7 @@ import {
     unterminated_interpolation,
     unterminated_template,
     unterminated_template_comment
-} from "@/zx/frontend/lexer"
+} from "@frontend/lexer"
 
 import fail from "./fail"
 import interpolation from "./interpolation"
@@ -37,11 +37,7 @@ export default function (in: Input): Output {
             _ => unterminated_interpolation
         }
 
-        return fail({
-            state: in,
-            offset: issue,
-            message: message
-        })
+        return fail({ state: in, offset: issue, message: message })
     }
 
     if (in.frame.mode == Mode.Template) {
@@ -61,7 +57,10 @@ export default function (in: Input): Output {
         Mode.String => byte == ascii_double_quote,
         Mode.Char => byte == ascii_single_quote,
         Mode.LineComment =>
-            byte == ascii_line_feed || byte == ascii_carriage_return,
+            (
+                - byte == ascii_line_feed
+                - or byte == ascii_carriage_return
+            ),
         _ => byte == ascii_asterisk && next == ascii_slash
     }
 
@@ -80,10 +79,7 @@ export default function (in: Input): Output {
     return {
         source: in.source,
         frames: in.frames,
-        frame: {
-            ...in.frame,
-            mode: finished ? Mode.Interpolation : mode
-        },
+        frame: { ...in.frame, mode: finished ? Mode.Interpolation : mode },
         offset: offset,
         comment_start: in.comment_start,
         done: false,

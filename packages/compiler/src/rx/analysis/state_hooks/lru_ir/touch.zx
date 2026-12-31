@@ -1,14 +1,17 @@
+import prefix expr_append from "core/expression_table/append"
+
 import { type_id_bool, type_id_u64 } from "core/const"
-import binary from "core/expression_table/append/binary"
-import booleanLit from "core/expression_table/append/boolean"
-import collection from "core/expression_table/append/collection"
-import conditional from "core/expression_table/append/conditional"
-import integerLit from "core/expression_table/append/integer"
-import { ValueKind } from "core/expression_table/append/model"
-import objectExpr from "core/expression_table/append/object"
-import projection from "core/expression_table/append/projection"
-import valueExpr from "core/expression_table/append/value"
 import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
+
+import binary from "@expr_append/binary"
+import booleanLit from "@expr_append/boolean"
+import collection from "@expr_append/collection"
+import conditional from "@expr_append/conditional"
+import integerLit from "@expr_append/integer"
+import { ValueKind } from "@expr_append/model"
+import objectExpr from "@expr_append/object"
+import projection from "@expr_append/projection"
+import valueExpr from "@expr_append/value"
 
 import filterOrder from "./filter_order"
 import finishIr from "./finish"
@@ -118,11 +121,7 @@ export default function (in: Input): Output {
         no: f_lit.id
     })
 
-    const moved_ord = filterOrder({
-        spec: in,
-        syms: env.syms,
-        exprs: need_move.table
-    })
+    const moved_ord = filterOrder({ spec: in, syms: env.syms, exprs: need_move.table })
 
     const st_yes = refNode(moved_ord.exprs, 1, in.slice_type)
 
@@ -158,10 +157,11 @@ export default function (in: Input): Output {
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

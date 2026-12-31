@@ -4,20 +4,14 @@ import type { Publication } from "../../query/model"
 import type { Plan as Parameters } from "../parameter/model"
 import type { RunOutput } from "./model"
 
-export type Input = {
-    plan: Parameters,
-    run: RunOutput
-}
+export type Input = { plan: Parameters, run: RunOutput }
 
 export type Output = Publication
 
 export default function (in: Input): Output {
     const declarations = match {
         in.run.extra_decls.is_empty => in.plan.declarations,
-        _ => loop({
-            i: 0,
-            arr: in.plan.declarations
-        }, {
+        _ => loop({ i: 0, arr: in.plan.declarations }, {
             while: s => s.i < in.run.extra_decls.length,
             next: s => {
                 s.arr = s.arr.push(in.run.extra_decls[s.i]).value

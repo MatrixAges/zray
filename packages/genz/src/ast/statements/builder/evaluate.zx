@@ -4,11 +4,7 @@ import header from "./header"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32,
-    discard: bool
-}
+export type Input = { state: State, value: u32, discard: bool }
 
 export type Output = State
 
@@ -20,20 +16,10 @@ export default function (in: Input): Output {
         _ => in.state.expression.length
     }
 
-    const state = header({
-        state: in.state,
-        kind,
-        offset
-    })
+    const state = header({ state: in.state, kind, offset })
 
     return match {
-        in.discard => {
-            ...state,
-            discard: state.discard.push(in.value).value
-        },
-        _ => {
-            ...state,
-            expression: state.expression.push(in.value).value
-        }
+        in.discard => { ...state, discard: state.discard.push(in.value).value },
+        _ => { ...state, expression: state.expression.push(in.value).value }
     }
 }

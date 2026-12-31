@@ -15,15 +15,9 @@ import type { RenderedFile } from "@/abi/workflow"
 import type { BackendSelection } from "@/command/prefix/model"
 import type { NativeModules, Setup } from "@/command/scope/model"
 
-export type ProcessContext = {
-    environment: EnvironmentEntry[],
-    protocol: ProtocolConfig
-}
+export type ProcessContext = { environment: EnvironmentEntry[], protocol: ProtocolConfig }
 
-export type CacheContext = {
-    configured_global?: string,
-    toolchain_root?: string
-}
+export type CacheContext = { configured_global?: string, toolchain_root?: string }
 
 export type CommandSettings = CommandOptions.Pick(
     "tool",
@@ -60,15 +54,9 @@ export type NativeWalk = ProcessContext & {
     abi_views: RenderedFile[]
 }
 
-export type CommandContext = {
-    options: CommandOptions,
-    settings: string[]
-}
+export type CommandContext = { options: CommandOptions, settings: string[] }
 
-export type Chunks = {
-    chunks: string[][],
-    index: u64
-}
+export type Chunks = { chunks: string[][], index: u64 }
 
 export type Generated = {
     count: u64,
@@ -77,18 +65,14 @@ export type Generated = {
     imports: ReadColumn
 }
 
-export type GeneratedWalk = CommandContext & Chunks & {
-    generated: Generated
-}
+export type GeneratedWalk = CommandContext & Chunks & { generated: Generated }
 
 export type NativeStep = NativeWalk & CommandContext & Chunks & {
     failed: bool,
     running: bool
 }
 
-export type AppendInput = NativeWalk & CommandContext & {
-    index: u64
-}
+export type AppendInput = NativeWalk & CommandContext & { index: u64 }
 
 export type Translation = ProcessContext & CommandContext & {
     observed: bool,
@@ -97,21 +81,11 @@ export type Translation = ProcessContext & CommandContext & {
     includes: string[]
 }
 
-export type TranslatedModule = {
-    path: string,
-    source: string
-}
+export type TranslatedModule = { path: string, source: string }
 
-export type PreloadInput = {
-    previous: string[],
-    observed: string[]
-}
+export type PreloadInput = { previous: string[], observed: string[] }
 
-export type PathWalk = {
-    registration: ObservationContext,
-    paths: string[],
-    index: u64
-}
+export type PathWalk = { registration: ObservationContext, paths: string[], index: u64 }
 
 export type AbiWalk = Chunks & {
     view_count: u64,
@@ -121,40 +95,18 @@ export type AbiWalk = Chunks & {
     settings: string[]
 }
 
-export type SupportModule = {
-    name: string,
-    file: string,
-    dependencies: string[]
-}
+export type SupportModule = { name: string, file: string, dependencies: string[] }
 
-export type BindingCheck = {
-    bindings: NodeBindings,
-    assembly?: string
-}
+export type BindingCheck = { bindings: NodeBindings, assembly?: string }
 
-export type BindingFiles = {
-    bindings: NodeBindings,
-    binary: string
-}
+export type BindingFiles = { bindings: NodeBindings, binary: string }
 
-export type BindingArtifact = {
-    path: string,
-    source: string
-}
+export type BindingArtifact = { path: string, source: string }
 
 export type BindingStage = BindingCheck & BindingFiles
 
-export type NodeLibrary = {
-    node: bool,
-    path?: string
-}
+export type NodeLibrary = { node: bool, path?: string }
 
-export type Listening = ProcessContext & {
-    arguments: string[],
-    translation: bool
-}
+export type Listening = ProcessContext & { arguments: string[], translation: bool }
 
-export type PreparedCommand = {
-    directory: string,
-    arguments: string[]
-}
+export type PreparedCommand = { directory: string, arguments: string[] }

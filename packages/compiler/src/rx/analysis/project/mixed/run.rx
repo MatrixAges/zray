@@ -33,10 +33,7 @@
 
         <Call
             fn="windows/prefetched"
-            in={[
-                $in.prefetch,
-                $ctx.batch_end
-            ]}
+            in={[$in.prefetch, $ctx.batch_end]}
         />
 
         <Return
@@ -52,10 +49,7 @@
     <If on={$in.dispatch.is_not_null}>
         <Call
             fn="windows/dispatch_input"
-            in={[
-                $in.dispatch.cursor,
-                $in.dispatch.reused
-            ]}
+            in={[$in.dispatch.cursor, $in.dispatch.reused]}
         />
 
         <Call module="schedule/dispatch/plan" />
@@ -83,11 +77,7 @@
 
         <Call
             fn="windows/resume"
-            in={[
-                $in.dispatch.cursor,
-                $in.dispatch.cursor.limit,
-                $ctx.plan.prepared_next
-            ]}
+            in={[$in.dispatch.cursor, $in.dispatch.cursor.limit, $ctx.plan.prepared_next]}
         />
 
         <Return
@@ -127,10 +117,6 @@
     </If>
 
     <Return
-        value={{
-            end: 0,
-            batch: 0,
-            observations: []
-        }}
+        value={{ end: 0, batch: 0, observations: [] }}
     />
 </Module>

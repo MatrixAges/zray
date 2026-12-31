@@ -1,9 +1,11 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
 import { ascii_slash } from "core/ascii/const"
 import memory from "memory"
 
 import { current_directory } from "@/const"
 
+import type { LocalPrefix, PathPrefix } from "@zx_modules/path"
 import type { Source as Output } from "./scan"
 import type { State as Input } from "./state"
 
@@ -28,9 +30,23 @@ export default function (in: Input): Output {
     const length = memory.listLength(in.packages, owner)
     const width = reference_layout.width
 
+    const empty_prefixes: PathPrefix[] = []
+    const empty_local_prefixes: LocalPrefix[] = []
+
+    const path_prefixes = match {
+        in.path_prefixes.is_not_null => in.path_prefixes[owner],
+        _ => empty_prefixes
+    }
+
+    const local_prefixes = match {
+        in.local_prefixes.is_not_null => in.local_prefixes[owner],
+        _ => empty_local_prefixes
+    }
+
     return {
         directory,
         alias_root,
+        from: encoding.decodeUtf8(path),
         root,
         packages: {
             items: {
@@ -41,6 +57,8 @@ export default function (in: Input): Output {
             },
             length
         },
+        path_prefixes,
+        local_prefixes,
         indexed: match {
             entries.is_null => null,
             _ => ({

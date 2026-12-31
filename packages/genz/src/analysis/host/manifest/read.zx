@@ -14,11 +14,7 @@ export default function (in: Input): Output {
     const empty_paths: string[] = []
     const empty_hashes: u64[] = []
 
-    return loop({
-        start: 0,
-        paths: empty_paths,
-        hashes: empty_hashes
-    }, {
+    return loop({ start: 0, paths: empty_paths, hashes: empty_hashes }, {
         while: state => state.start < raw.length,
         next: state => {
             const newline = bytes.indexOfScalar(raw, state.start, ascii_line_feed)
@@ -36,9 +32,6 @@ export default function (in: Input): Output {
 
             state.start = newline.is_null ? end : newline + 1
         },
-        return: state => ({
-            paths: state.paths,
-            hashes: state.hashes
-        })
+        return: state => ({ paths: state.paths, hashes: state.hashes })
     })
 }

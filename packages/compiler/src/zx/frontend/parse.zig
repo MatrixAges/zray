@@ -24,7 +24,7 @@ pub const Result = struct {
 };
 
 pub const ModuleResult = @import("module_result.zig").Result;
-const Mode = enum { native, analysis, format };
+const Mode = enum { native, analysis, header, format };
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     return (try parseWithMode(.native, false, allocator, allocator, null, source, file_name)).native;
@@ -48,7 +48,11 @@ pub fn parseAnalysisModuleSplit(allocator: std.mem.Allocator, syntax_allocator: 
     return parseWithMode(.analysis, true, allocator, syntax_allocator, scratch, source, file_name);
 }
 
-const scratch_limit = 256 << 10;
+pub fn parseHeaderModuleSplit(allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
+    return parseWithMode(.header, true, allocator, syntax_allocator, scratch, source, file_name);
+}
+
+const scratch_limit = 512 << 10;
 
 fn parseWithMode(comptime mode: Mode, comptime borrow_source: bool, allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
     const generated = zx.facade.Operation(@import("generated_parser"), "Program", "program");
@@ -59,8 +63,9 @@ fn parseWithMode(comptime mode: Mode, comptime borrow_source: bool, allocator: s
 
     const output = generated.executeValue(scratch.allocator(), .{
         .source = source,
-        .omit_tokens = mode == .analysis,
-        .omit_comments = false,
+        .omit_tokens = mode == .analysis or mode == .header,
+        .omit_comments = mode == .header,
+        .omit_bodies = mode == .header,
     }) catch |err| {
         var diag_arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -199,13 +204,15 @@ pub const NativeTree = struct {
 
         return .{
             .imports = try materialize(context, []const zx.ast.Import, header.imports),
+            .prefixes = try materialize(context, []const zx.ast.Prefix, header.prefixes),
             .declarations = declarations,
             .constants = constants,
             .contracts = contracts,
             .private_functions = private_functions,
-            .has_store = header.has_store,
             .generator = header.generator,
             .generator_return_type = if (header.generator_return_type) |index| &context.types[@intCast(index)] else null,
+            .default_parameters = try materialize(context, []const zx.ast.PrivateParameter, header.default_parameters),
+            .default_return_type = if (header.default_return_type) |index| &context.types[@intCast(index)] else null,
             .function_name = try materialize(context, ?zx.ast.Name, header.function_name),
             .function_start = @intCast(header.function_start),
             .body = if (header.body) |index| context.blocks[@intCast(index)] else null,
@@ -257,7 +264,9 @@ pub const NativeTree = struct {
                 .span = node.span,
                 .depth = @intCast(row.depth),
                 .condition_list = node.condition_list,
+                .expression_list = node.expression_list,
                 .condition_terms = node.condition_terms,
+                .parenthesized = node.parenthesized,
                 .value = try materialize(context, @FieldType(zx.ast.Expression, "value"), node.read()),
             };
         }
@@ -399,7 +408,7 @@ pub const Retention = struct {
 
                 if (comptime std.mem.eql(u8, name, "base")) {
                     @field(result, name) = allocation(Syntax) + if (@hasField(Syntax, "function_name"))
-                        2 * allocation(@typeInfo(@FieldType(Syntax, "function_name")).optional.child)
+                        3 * allocation(@typeInfo(@FieldType(Syntax, "function_name")).optional.child)
                     else
                         0;
                 } else if (comptime std.mem.eql(u8, name, "tables")) {

@@ -1,6 +1,6 @@
 import { Ownership } from "core/symbol_table/model"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import { append as bind } from "../bindings"
 import { enter } from "../captures"
@@ -10,6 +10,7 @@ import { state_parameter, update_block } from "./const"
 
 import type { Source } from "../expressions"
 import type { Prepared } from "../model"
+import type { CaptureMode } from "../run_captures"
 import type { Context } from "./model"
 
 export type Input = {
@@ -17,7 +18,8 @@ export type Input = {
     source: Source,
     node: u64,
     type_id: u32,
-    updating: bool
+    updating: bool,
+    mode: CaptureMode
 }
 
 export type Output = {
@@ -33,7 +35,7 @@ export default function (in: Input): Output {
     const scope_floor = in.state.local.scope_floor
     const lambda_depth = in.state.local.lambda_depth
     const current_captures = in.state.local.captures.current
-    const entered = enter(in.state.local)
+    const entered = enter({ local: in.state.local, mode: in.mode })
 
     const context: Context = {
         active: active_len,
@@ -92,19 +94,13 @@ export default function (in: Input): Output {
         scope_start: context.active
     })
 
-    const ownership = binding.local.symbols.ownership.with(
-        binding.id,
-        Ownership.Borrowed
-    )
+    const ownership = binding.local.symbols.ownership.with(binding.id, Ownership.Borrowed)
 
     return {
         state: {
             ...in.state,
             diagnostic: binding.diagnostic,
-            local: {
-                ...binding.local,
-                symbols.ownership: ownership
-            }
+            local: { ...binding.local, symbols.ownership: ownership }
         },
         context,
         parameter: binding.id,

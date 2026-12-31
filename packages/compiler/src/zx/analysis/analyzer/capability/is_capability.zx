@@ -1,14 +1,11 @@
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { capability_enum_member } from "@/zx/modules/intrinsic"
+import { capability_enum_member } from "@zx_modules/intrinsic"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    id: u32
-}
+export type Input = { tables: Tables, id: u32 }
 
 export type Output = bool
 
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const entry = row({
-        tables: in.tables,
-        id: in.id
-    })
+    const entry = row({ tables: in.tables, id: in.id })
 
     if (entry.kind != Kind.Enumeration || entry.second != 1) {
         return false
@@ -32,6 +26,8 @@ export default function (in: Input): Output {
 
     const table = entry.delta ? in.tables.delta : in.tables.base
 
-    return entry.first < table.names.length &&
-        table.names[entry.first] == capability_enum_member
+    return (
+        - entry.first < table.names.length
+        - and table.names[entry.first] == capability_enum_member
+    )
 }

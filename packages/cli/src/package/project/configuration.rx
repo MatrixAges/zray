@@ -9,19 +9,13 @@
 
     <If on={$in.captured.is_not_null}>
         <Return
-            value={{
-                snapshot: $in.captured
-            }}
+            value={{ snapshot: $in.captured }}
         />
     </If>
 
     <Call
         module="../workspace/collection/run"
-        in={{
-            path: $in.path,
-            registration: $in.registration,
-            root: $in.known
-        }}
+        in={{ path: $in.path, registration: $in.registration, root: $in.known }}
     />
 
     <Return value={$ctx.run} />

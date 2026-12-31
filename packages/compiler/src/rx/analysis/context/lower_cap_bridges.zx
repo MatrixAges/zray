@@ -1,0 +1,153 @@
+import integers from "std:integer"
+import strings from "std:string"
+import { pctx_prefix } from "core/store_table/const"
+
+import lookupFn from "./cap_fn_lookup"
+import emitPctxBridge from "./emit_pctx_bridge"
+import stepClone from "./step_cap_clone"
+
+import type { Table } from "core/type_table/model"
+import type {
+    CapEmitEntry,
+    Input as PlanInput,
+    Output as PlanOutput,
+    PlanStageOutput
+} from "./cap_rewrite_model"
+
+export type Input = { src: PlanInput, planned: PlanStageOutput }
+
+export type Output = PlanOutput
+
+export default function (in: Input): Output {
+    const { src, planned } = in
+
+    if (!planned.ok) {
+        return failLower(
+            planned.error_call_idx,
+            planned.error_code,
+            planned.error_message,
+            planned.added_types
+        )
+    }
+
+    const empty_entries: CapEmitEntry[] = []
+    const empty_u: u32[] = []
+
+    const after_clones = loop({
+        pos: 0,
+        st: {
+            emit: {
+                ok: true,
+                error_message: "",
+                delta: copy(planned.added_types),
+                entries: empty_entries,
+                cache_keys: empty_u,
+                cache_vals: empty_u
+            },
+            id_map_old: empty_u,
+            id_map_new: empty_u
+        }
+    }, {
+        while: c => c.st.emit.ok && c.pos < planned.clones.length,
+        next: c => {
+            stepClone(mut c.st, src, planned.clones[c.pos])
+            c.pos += 1
+        },
+        return: c => c.st
+    })
+
+    if (!after_clones.emit.ok) {
+        return failLower(
+            0,
+            "capability",
+            after_clones.emit.error_message,
+            after_clones.emit.delta
+        )
+    }
+
+    const init_rewrites = planned.rewrites.map(rw => {
+        const pos = after_clones.id_map_old.indexOf(rw.new_fn_id)
+
+        return {
+            call_idx: rw.call_idx,
+            new_fn_id: pos.is_not_null ? after_clones.id_map_new[pos] : rw.new_fn_id
+        }
+    }).value
+
+    const init_call_ids = loop({ pos: 0, out: copy(src.call_fn_ids) }, {
+        while: c => c.pos < init_rewrites.length,
+        next: c => {
+            const rw = init_rewrites[c.pos]
+
+            c.out[rw.call_idx] = rw.new_fn_id
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+
+    const final = loop({
+        call_idx: 0,
+        emit_st: { ...after_clones.emit, cache_keys: empty_u, cache_vals: empty_u },
+        rewrites: init_rewrites
+    }, {
+        while: c => c.call_idx < init_call_ids.length,
+        next: c => {
+            const idx = c.call_idx
+
+            if (src.call_rewritable[idx]) {
+                const fn_id = init_call_ids[idx]
+                const info = lookupFn({ src, entries: c.emit_st.entries, fn_id })
+
+                if (info.stores.paths.some(p => strings.startsWith(p, pctx_prefix))) {
+                    const resolved_id = emitPctxBridge(
+                        mut c.emit_st,
+                        { src, entry: { fn_id, info, register_context: true } }
+                    )
+
+                    const rw_call: u32 = integers.narrow(idx)
+                    const next_rw = { call_idx: rw_call, new_fn_id: resolved_id }
+                    const existing = c.rewrites.findIndex(rw => rw.call_idx == rw_call)
+
+                    if (existing.is_not_null) {
+                        c.rewrites[existing] = next_rw
+                    } else {
+                        c.rewrites = c.rewrites.push(next_rw).value
+                    }
+                }
+            }
+
+            c.call_idx += 1
+        }
+    })
+
+    return {
+        ok: true,
+        error_call_idx: 0,
+        error_code: "",
+        error_message: "",
+        added_types: final.emit_st.delta,
+        entries: final.emit_st.entries,
+        rewrites: final.rewrites,
+        binding_events: planned.binding_events,
+        pctx_providers: planned.pctx_providers
+    }
+}
+
+function failLower(
+    error_call_idx: u32,
+    error_code: string,
+    error_message: string,
+    added_types: Table
+): Output {
+    return {
+        ok: false,
+        error_call_idx,
+        error_code,
+        error_message,
+        added_types,
+        entries: [],
+        rewrites: [],
+        binding_events: [],
+        pctx_providers: []
+    }
+}

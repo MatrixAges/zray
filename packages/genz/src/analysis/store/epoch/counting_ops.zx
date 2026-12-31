@@ -23,40 +23,13 @@ export type Input = {
 export default function (in: Input): Output {
     const s = in.state
 
-    const ctx_id = identifier({
-        state: s.context,
-        name: "ctx"
-    })
-
-    const self_id = identifier({
-        state: ctx_id.state,
-        name: "self"
-    })
-
-    const align_id = identifier({
-        state: self_id.state,
-        name: "alignment"
-    })
-
-    const ret_id = identifier({
-        state: align_id.state,
-        name: "ret_addr"
-    })
-
-    const len_id = identifier({
-        state: ret_id.state,
-        name: "len"
-    })
-
-    const mem_id = identifier({
-        state: len_id.state,
-        name: "memory"
-    })
-
-    const new_len_id = identifier({
-        state: mem_id.state,
-        name: "new_len"
-    })
+    const ctx_id = identifier({ state: s.context, name: "ctx" })
+    const self_id = identifier({ state: ctx_id.state, name: "self" })
+    const align_id = identifier({ state: self_id.state, name: "alignment" })
+    const ret_id = identifier({ state: align_id.state, name: "ret_addr" })
+    const len_id = identifier({ state: ret_id.state, name: "len" })
+    const mem_id = identifier({ state: len_id.state, name: "memory" })
+    const new_len_id = identifier({ state: mem_id.state, name: "new_len" })
 
     const aligned_ctx = builtin({
         state: new_len_id.state,
@@ -70,22 +43,10 @@ export default function (in: Input): Output {
         arguments: [aligned_ctx.id]
     })
 
-    const bytes_f = field({
-        state: self_cast.state,
-        target: self_id.id,
-        name: "bytes"
-    })
+    const bytes_f = field({ state: self_cast.state, target: self_id.id, name: "bytes" })
+    const mem_len = field({ state: bytes_f.state, target: mem_id.id, name: "len" })
 
-    const mem_len = field({
-        state: bytes_f.state,
-        target: mem_id.id,
-        name: "len"
-    })
-
-    const s_next: Output = {
-        ...s,
-        context: mem_len.state
-    }
+    const s_next: Output = { ...s, context: mem_len.state }
 
     if (in.raw_name == "rawAlloc") {
         return countAllocOp({

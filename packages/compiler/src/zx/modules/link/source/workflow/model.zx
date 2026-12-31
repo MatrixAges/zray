@@ -2,16 +2,16 @@ import type { Binding, Modules } from "core/native_module_table/model"
 import type {
     Append as TypeRegistration,
     Registration
-} from "@/zx/analysis/semantic/merging"
+} from "@zx_analysis/semantic/merging"
 import type {
     Row,
     Input as Batch,
     RootRequest
-} from "@/zx/modules/artifact/materializing/publication"
-import type { Initializer as Registered } from "@/zx/modules/compiled"
+} from "^modules/artifact/materializing/publication"
+import type { Initializer as Registered } from "^modules/compiled"
 import type {
     InsertInput as Initializer
-} from "@/zx/modules/compiled/initializer_registry"
+} from "^modules/compiled/initializer_registry"
 import type { Input as RangeRequest } from "../../function_range/valid"
 
 export enum Status {
@@ -24,26 +24,13 @@ export enum Status {
     Invalid
 }
 
-export type Native = {
-    source: Modules,
-    base: Modules,
-}
+export type Native = { source: Modules, base: Modules }
 
-export type Check = {
-    types: TypeRegistration,
-    range: RangeRequest,
-    natives?: Native,
-}
+export type Check = { types: TypeRegistration, range: RangeRequest, natives?: Native }
 
-export type Write = {
-    batch?: Batch,
-    root?: RootRequest,
-    initializer?: Initializer,
-}
+export type Write = { batch?: Batch, root?: RootRequest, initializer?: Initializer }
 
-export type Input = {
-    write?: Write
-}
+export type Input = { write?: Write }
 
 export type Output = {
     status: Status,
@@ -52,8 +39,4 @@ export type Output = {
     registration?: Registration
 }
 
-export type Publication = {
-    status: Status,
-    initializer?: Registered,
-    rows: Row[]
-}
+export type Publication = { status: Status, initializer?: Registered, rows: Row[] }

@@ -1,5 +1,5 @@
 import type { Tables } from "core/type_table/model"
-import type { TypeHashIndex } from "@/zx/analysis/semantic/types/hash_index"
+import type { TypeHashIndex } from "@zx_analysis/semantic/types/hash_index"
 import type {
     State as MaterializationState
 } from "../assignment/application/materialization/model"
@@ -13,9 +13,9 @@ import type { ResolvedNode } from "../assignment/validation/model"
 import type { State as ConstructionState } from "../construction"
 import type { Outcome as AccessOutcome } from "../fields"
 import type { ObjectOutcome, StepReply as ObjectsReply, Cache } from "../object_closure"
-import type { View as ResolverView } from "../resolve/model"
+import type { View as ResolverView } from "../resolve"
 import type { State as SelectionState } from "../selection/workflow"
-import type { WatchItem, WatchUpdate, WatchView } from "../watchlist/model"
+import type { WatchItem, WatchUpdate, WatchView } from "../watchlist"
 import type { SpanSite } from "./span_site"
 import type { GraphState, NodeColumns, PendingState } from "./views/views"
 
@@ -117,15 +117,9 @@ export type UnifyItem = {
     unify: bool
 }
 
-export type UnifyEffect = {
-    items: UnifyItem[]
-}
+export type UnifyEffect = { items: UnifyItem[] }
 
-export type FieldExpectations = {
-    sources: u32[],
-    targets: u32[],
-    site: SpanSite
-}
+export type FieldExpectations = { sources: u32[], targets: u32[], site: SpanSite }
 
 export type ExpectEffect = {
     sequence_row: u64,
@@ -164,16 +158,9 @@ export type RejectEffect = {
     site: SpanSite
 }
 
-export type Reply = {
-    objects?: ObjectsReply,
-    registered?: Registered
-}
+export type Reply = { objects?: ObjectsReply, registered?: Registered }
 
-export type StepRequest = {
-    request: Request,
-    cursor?: Cursor,
-    reply?: Reply
-}
+export type StepRequest = { request: Request, cursor?: Cursor, reply?: Reply }
 
 export type StepOutcome = {
     running: bool,
@@ -204,15 +191,9 @@ export type Result = {
     base_index?: TypeHashIndex
 }
 
-export type LoopState = {
-    request: Request,
-    reply?: Reply,
-    outcome: StepOutcome
-}
+export type LoopState = { request: Request, reply?: Reply, outcome: StepOutcome }
 
-export type DefaultApplyState = LoopState & {
-    classes: CreatedClasses
-}
+export type DefaultApplyState = LoopState & { classes: CreatedClasses }
 
 export type ObjectStepInput = {
     request: Request,

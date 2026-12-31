@@ -1,0 +1,284 @@
+import {
+    address,
+    assignment,
+    binary,
+    breakLoop,
+    dereference,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    errBlock,
+    ifStmt,
+    methodCall,
+    stmtPos,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+import emitDecodeCallExpr from "./decode_call_expr"
+import { typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const types = s.source.types
+    const idx: u64 = type_id
+    const val_id = types.second[idx]
+    const map_ty = s.source.abi_types[idx]
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const p_id = syms.p_id
+    const p_addr = address(s.rt.context, p_id)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const depth_next = binary(
+        s.rt.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const map_id = identifier(s.rt.context, "j_map".bytes)
+    const set_res_id = identifier(s.rt.context, "j_set".bytes)
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
+    const eof_err = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const type_err = errBlock(s.rt.context, "IncorrectType")
+    const tok_err = errBlock(s.rt.context, "UnexpectedToken")
+    const empty_hit = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, at_deref, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    result(s.rt.context, syms.empty_obj)
+
+    const brk_hit = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    breakLoop(s.rt.context)
+
+    const lp_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 34)
+        ),
+        yes_start: tok_err,
+        yes_count: 1
+    })
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_k",
+            value: tryValue(
+                s.rt.context,
+                callId(
+                    s.rt.context,
+                    "readStringZeroCopy",
+                    [syms.alloc_id, syms.bytes_id, p_addr]
+                )
+            )
+        }
+    )
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 58)
+        ),
+        yes_start: tok_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_v",
+            value: emitDecodeCallExpr(
+                s,
+                syms,
+                { type_id: val_id, at_ptr: p_addr, depth_expr: depth_next }
+            )
+        }
+    )
+
+    bindConst(s.rt.context, {
+        name: "j_set",
+        value: tryValue(s.rt.context, methodCall(
+            s.rt.context,
+            map_id,
+            "set",
+            [
+                syms.alloc_id,
+                identifier(s.rt.context, "j_k".bytes),
+                identifier(s.rt.context, "j_v".bytes),
+                syms.yes
+            ]
+        ))
+    })
+
+    assignment(s.rt.context, map_id, subscript(s.rt.context, set_res_id, syms.zero))
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 125)
+        ),
+        yes_start: brk_hit,
+        yes_count: 2
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 44)
+        ),
+        yes_start: tok_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const body_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            syms.depth_id,
+            integer(s.rt.context, 128)
+        ),
+        yes_start: depth_err,
+        yes_count: 1
+    })
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 123)
+        ),
+        yes_start: type_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 125)
+        ),
+        yes_start: empty_hit,
+        yes_count: 2
+    })
+
+    bindVar(s.rt.context, { name: "j_map", type_expr: map_ty, value: syms.empty_obj })
+
+    whileStmt(
+        s.rt.context,
+        { condition: syms.yes, body_start: lp_start, body_count: lp_count }
+    )
+
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, map_id)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: typeFnName({ prefix: "dec", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: codecErrUnion(s, map_ty, true),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

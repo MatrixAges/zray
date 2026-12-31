@@ -7,15 +7,8 @@ export default function (in: Input): Output {
     const result = builtin({
         state: in.context,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.source.result_layout,
-            in.root
-        ]
+        arguments: [in.source.result_layout, in.root]
     })
 
-    return {
-        ...in,
-        context: result.state,
-        root: result.id
-    }
+    return { ...in, context: result.state, root: result.id }
 }

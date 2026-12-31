@@ -1,18 +1,12 @@
 import type { TableInfo, TableLayout } from "./model"
 
-export type Input = {
-    table: TableInfo,
-    avail: u64
-}
+export type Input = { table: TableInfo, avail: u64 }
 
 export type Output = TableLayout
 
 export default function (in: Input): Output {
     if (in.table.unpadded_width <= in.avail) {
-        return {
-            columns: in.table.count,
-            pad_width: 0
-        }
+        return { columns: in.table.count, pad_width: 0 }
     }
 
     const cell = in.table.max_width + 2
@@ -30,8 +24,5 @@ export default function (in: Input): Output {
 
     const pad_width = columns > 1 ? in.table.max_width : 0
 
-    return {
-        columns,
-        pad_width
-    }
+    return { columns, pad_width }
 }

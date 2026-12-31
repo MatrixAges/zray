@@ -7,9 +7,7 @@ import text from "./text"
 
 import type { Pair } from "./model"
 
-export type Input = Pair & {
-    leaf: Leaf
-}
+export type Input = Pair & { leaf: Leaf }
 
 export type Output = bool
 
@@ -26,10 +24,7 @@ export default function (in: Input): Output {
 
     const width = leaf == Leaf.Attribute ? layout.attribute_width : layout.text_width
 
-    return loop({
-        offset: 0,
-        matches: true
-    }, {
+    return loop({ offset: 0, matches: true }, {
         while: state => state.matches && state.offset < left.length,
         next: state => {
             const pair = {

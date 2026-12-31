@@ -1,0 +1,25 @@
+import { max_u32 } from "core/const"
+
+import { DeclarationsKind } from "@/printer/model"
+
+import type { Constant } from "../model"
+import type { Table } from "./model"
+
+export default function variable(mut decls: Table, value: Constant): bool {
+    if (decls.tags.length >= max_u32) {
+        return false
+    }
+
+    const { name, type_expr, value: expr, exported } = value
+
+    const [variable_name, offset] = decls.variable_name.append(name)
+
+    decls.tags = decls.tags.push(DeclarationsKind.Variable).value
+    decls.offsets = decls.offsets.push(offset).value
+    decls.variable_name = variable_name
+    decls.variable_type_expr = decls.variable_type_expr.push(type_expr).value
+    decls.variable_value = decls.variable_value.push(expr).value
+    decls.variable_exported = decls.variable_exported.push(exported).value
+
+    return true
+}

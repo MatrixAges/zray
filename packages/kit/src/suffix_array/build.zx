@@ -1,0 +1,18 @@
+import buildFromBytes from "./build_from_bytes"
+
+import type { SuffixArray } from "./model"
+
+export default function build(text: string): SuffixArray {
+    const empty_bytes: u8[] = []
+    const text_bytes = empty_bytes.concat(text.bytes).value
+    const zero_doc: u32 = 0
+    const doc_id: u32[] = Array.filled(text_bytes.length, zero_doc)
+    const doc_offsets: u32[] = [zero_doc]
+
+    return buildFromBytes({
+        text: text_bytes,
+        doc_id,
+        doc_offsets,
+        doc_count: 1
+    })
+}

@@ -1,0 +1,102 @@
+import { address, binary, builtin, field, identifier } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type InlineRange = {
+    self_inline_end: u32,
+    inline_buf_addr: u32,
+    inline_slice_id: u32,
+    inline_base_id: u32,
+    inline_len: u32,
+    inline_base_expr: u32,
+    mem_addr_id: u32,
+    inline_start_id: u32,
+    in_inline: u32,
+    inline_start_expr: u32
+}
+
+export default function inlineRange(
+    mut ctx: Context,
+    sym: Symbols,
+    with_bounds: bool
+): InlineRange {
+    const self_inline_buf = field(ctx, sym.self_id, "inline_buf")
+    const self_inline_end = field(ctx, sym.self_id, "inline_end")
+    const inline_buf_addr = address(ctx, self_inline_buf)
+    const inline_slice_id = identifier(ctx, "inline_slice")
+    const inline_base_id = identifier(ctx, "inline_base")
+    const inline_ptr = field(ctx, inline_slice_id, "ptr")
+    const inline_len = field(ctx, inline_slice_id, "len")
+    const inline_base_expr = builtin(ctx, B.IntFromPtr, [inline_ptr])
+
+    if (!with_bounds) {
+        return {
+            self_inline_end,
+            inline_buf_addr,
+            inline_slice_id,
+            inline_base_id,
+            inline_len,
+            inline_base_expr,
+            mem_addr_id: 0,
+            inline_start_id: 0,
+            in_inline: 0,
+            inline_start_expr: 0
+        }
+    }
+
+    const mem_addr_id = identifier(ctx, "mem_addr")
+    const inline_start_id = identifier(ctx, "inline_start")
+
+    const inline_limit = binary(
+        ctx,
+        O.Add,
+        inline_base_id,
+        inline_len
+    )
+
+    const ge_base = binary(
+        ctx,
+        O.GreaterEqual,
+        mem_addr_id,
+        inline_base_id
+    )
+
+    const le_limit = binary(
+        ctx,
+        O.Less,
+        mem_addr_id,
+        inline_limit
+    )
+
+    const in_inline = binary(
+        ctx,
+        O.LogicalAnd,
+        ge_base,
+        le_limit
+    )
+
+    const inline_start_expr = binary(
+        ctx,
+        O.Subtract,
+        mem_addr_id,
+        inline_base_id
+    )
+
+    return {
+        self_inline_end,
+        inline_buf_addr,
+        inline_slice_id,
+        inline_base_id,
+        inline_len,
+        inline_base_expr,
+        mem_addr_id,
+        inline_start_id,
+        in_inline,
+        inline_start_expr
+    }
+}

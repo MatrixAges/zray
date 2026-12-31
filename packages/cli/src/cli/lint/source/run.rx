@@ -20,7 +20,8 @@
             fn="issue_text"
             in={{
                 path: $in.input_path,
-                issue: $in.issue
+                issue: $in.issue,
+                extra_issues: $in.extra_issues
             }}
         />
 
@@ -42,16 +43,12 @@
 
         <If on={$ctx.is_rx}>
             <Return
-                value={{
-                    stage: Lint.SourceStage.ParseRx
-                }}
+                value={{ stage: Lint.SourceStage.ParseRx }}
             />
         </If>
 
         <Return
-            value={{
-                stage: Lint.SourceStage.CheckZx
-            }}
+            value={{ stage: Lint.SourceStage.CheckZx }}
         />
     </If>
 
@@ -64,8 +61,6 @@
     <Call fn="next_stage" in={$in.stage} />
 
     <Return
-        value={{
-            stage: $ctx.next_stage
-        }}
+        value={{ stage: $ctx.next_stage }}
     />
 </Module>

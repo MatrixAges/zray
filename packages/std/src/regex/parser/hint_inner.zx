@@ -52,7 +52,10 @@ export default function extractInnerLiteral(in: Input): Output {
                 }, {
                     while: r => !r.done && r.idx < flat.length,
                     next: r => {
-                        const ac = nodeAsAtomChar({ ast: in, nid: flat[r.idx] })
+                        const ac = nodeAsAtomChar({
+                            ast: in,
+                            nid: flat[r.idx]
+                        })
 
                         if (ac.is_null) {
                             r.done = true

@@ -3,11 +3,7 @@ import { ascii_digit_first, ascii_underscore } from "core/const"
 
 import { octal_last, octal_radix } from "./const"
 
-export type Input = {
-    source: u8[],
-    start: u64,
-    width: u64
-}
+export type Input = { source: u8[], start: u64, width: u64 }
 
 export type Output = u64?
 
@@ -16,22 +12,32 @@ export default function (in: Input): Output {
 
     const end = start + width
 
-    const first = loop(start, {
-        while: index =>
-            index < end &&
-            (source[index] == ascii_digit_first || source[index] == ascii_space),
-        next: index => {
-            index += 1
-        }
+    const first = loop({ index: start, done: false }, {
+        while: s => !s.done && s.index < end,
+        next: s => {
+            const b = source[s.index]
+
+            if (b == ascii_digit_first || b == ascii_space) {
+                s.index += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.index
     })
 
-    const last = loop(end, {
-        while: index =>
-            index > first &&
-            (source[index - 1] == ascii_space || source[index - 1] == ascii_null),
-        next: index => {
-            index -= 1
-        }
+    const last = loop({ index: end, done: false }, {
+        while: s => !s.done && s.index > first,
+        next: s => {
+            const b = source[s.index - 1]
+
+            if (b == ascii_space || b == ascii_null) {
+                s.index -= 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.index
     })
 
     if (last == first) {
@@ -50,11 +56,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    return loop({
-        index: digits,
-        value: 0,
-        valid: true
-    }, {
+    return loop({ index: digits, value: 0, valid: true }, {
         while: state => state.valid && state.index < last,
         next: state => {
             const byte = source[state.index]
@@ -63,9 +65,9 @@ export default function (in: Input): Output {
                 state.valid = byte >= ascii_digit_first && byte <= octal_last
 
                 if (state.valid) {
-                    state.value =
-                        state.value * octal_radix +
-                        (byte - ascii_digit_first)
+                    const digit = byte - ascii_digit_first
+
+                    state.value = state.value * octal_radix + digit
                 }
             }
 

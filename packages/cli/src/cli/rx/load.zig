@@ -8,6 +8,7 @@ const zx = @import("zx");
 const project_sources = @import("../sources.zig");
 const named = @import("rx_analysis").call.named;
 const Libraries = @import("../library/inputs.zig");
+const std_bundle = @import("../std_bundle/root.zig");
 const collection = @import("collection.zig");
 const checking_native = @import("cli_abi").native.@"zig:rx_checking_host";
 const SelectedCall = checking_native.SelectedCall;
@@ -26,6 +27,8 @@ pub const State = struct {
     backing: std.mem.Allocator,
     entry: []const u8,
     config_path: ?[]const u8,
+    std_bundle: bool = true,
+    env: ?*const std.process.Environ.Map = null,
     writer: *std.Io.Writer,
     project: compiler.project.Options = undefined,
     loaded_project: ?project.Loaded = null,
@@ -69,7 +72,7 @@ pub const State = struct {
     }
 };
 
-pub fn check(io: std.Io, allocator: std.mem.Allocator, result_allocator: std.mem.Allocator, backing: std.mem.Allocator, entry_path: []const u8, config_path: ?[]const u8, writer: *std.Io.Writer) !bool {
+pub fn check(io: std.Io, allocator: std.mem.Allocator, result_allocator: std.mem.Allocator, backing: std.mem.Allocator, entry_path: []const u8, config_path: ?[]const u8, std_bundle_enabled: bool, env: ?*const std.process.Environ.Map, writer: *std.Io.Writer) !bool {
     var state: State = .{
         .io = io,
         .allocator = allocator,
@@ -78,6 +81,8 @@ pub fn check(io: std.Io, allocator: std.mem.Allocator, result_allocator: std.mem
         .scratch = std.heap.ArenaAllocator.init(backing),
         .entry = entry_path,
         .config_path = config_path,
+        .std_bundle = std_bundle_enabled,
+        .env = env,
         .writer = writer,
     };
 
@@ -96,11 +101,12 @@ fn execute(state: *State) !bool {
 
         switch (step.phase) {
             .Load => {
-                const loaded = try project.load(state.io, state.allocator, state.entry, state.config_path);
+                var loaded = try project.load(state.io, state.allocator, state.entry, state.config_path);
 
                 input.load_issue = loaded.diagnostic;
 
                 if (loaded.diagnostic == null) {
+                    _ = try std_bundle.apply(state.io, state.allocator, &loaded.project, state.std_bundle, state.env);
                     state.loaded_project = loaded;
                     state.project = loaded.project;
                     input.root = loaded.project.root_dir;
@@ -394,6 +400,8 @@ fn loadFunctionProject(state: *State, input: *Input) !void {
 
             return;
         };
+
+        if (self.loaded.diagnostic == null) _ = try std_bundle.apply(state.io, self.allocator, &self.loaded.project, state.std_bundle, state.env);
     }
 
     input.load_issue = self.loaded.diagnostic;
@@ -411,6 +419,8 @@ fn loadFunctionSources(state: *State, input: *Input) !void {
 
         return;
     };
+
+    try std_bundle.ensureLoaded(state.io, &snapshot.libraries, self.loaded.project, self.detected.sources, &.{});
 
     self.loaded.project.compiled_libraries = snapshot.libraries.libraries.items;
     input.has_rx = self.detected.has_rx;
@@ -481,12 +491,12 @@ fn report(allocator: std.mem.Allocator, writer: *std.Io.Writer, inputs: []const 
 
 const Selection = @import("cli_abi").layouts.@"zig:rx_checking_host".SelectedCall;
 
-pub fn entry(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem.Allocator, path: []const u8, config_path: ?[]const u8, writer: *std.Io.Writer) !bool {
+pub fn entry(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem.Allocator, path: []const u8, config_path: ?[]const u8, std_bundle_enabled: bool, env: ?*const std.process.Environ.Map, writer: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    return check(io, arena.allocator(), allocator, scratch, path, config_path, writer);
+    return check(io, arena.allocator(), allocator, scratch, path, config_path, std_bundle_enabled, env, writer);
 }
 
 pub fn sources(io: std.Io, allocator: std.mem.Allocator, paths: []const []const u8, writer: *std.Io.Writer) !bool {

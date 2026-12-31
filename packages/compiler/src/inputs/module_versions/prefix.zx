@@ -8,25 +8,16 @@ export default function (in: Input): Output {
     const { prior, current, before, packages } = in
 
     if (prior.is_null || before.is_null) {
-        return {
-            whole: false,
-            prefix: 0
-        }
+        return { whole: false, prefix: 0 }
     }
 
     const same_packages = bytes.equals(before, packages)
 
     if (!same_packages || prior.count != current.count) {
-        return {
-            whole: false,
-            prefix: 0
-        }
+        return { whole: false, prefix: 0 }
     }
 
-    return loop({
-        row: 0,
-        valid: true
-    }, {
+    return loop({ row: 0, valid: true }, {
         while: state => state.valid && state.row < current.count,
         next: state => {
             const row = state.row
@@ -42,9 +33,6 @@ export default function (in: Input): Output {
                 state.row += 1
             }
         },
-        return: state => ({
-            whole: state.valid,
-            prefix: state.row
-        })
+        return: state => ({ whole: state.valid, prefix: state.row })
     })
 }

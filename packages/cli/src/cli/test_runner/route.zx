@@ -1,0 +1,174 @@
+import buildGraph from "./build_graph"
+import canonicalPath from "./canonical_path"
+
+import type { RouteInput, RouteOutput, SkippedEntry } from "./model"
+
+export type Input = RouteInput
+
+export type Output = RouteOutput
+
+export default function (in: Input): Output {
+    if (in.changed.is_empty) {
+        return { selected: in.tests, skipped: [] }
+    }
+
+    const cwd = canonicalPath({ base: ".", raw: "." })
+    const root_abs = canonicalPath({ base: cwd, raw: in.root })
+    const graph = buildGraph({ cwd, root_abs, files: in.all_sources })
+    const empty_changed: u64[] = []
+
+    const changed_list = loop({ i: 0, ids: empty_changed }, {
+        while: s => s.i < in.changed.length,
+        next: s => {
+            const raw_c = in.changed[s.i]
+            const c1 = canonicalPath({ base: cwd, raw: raw_c })
+            const c2 = canonicalPath({ base: root_abs, raw: raw_c })
+
+            const idx = loop({ j: 0, hit: graph.canon.length }, {
+                while: it => it.hit == graph.canon.length && it.j < graph.canon.length,
+                next: it => {
+                    if (graph.canon[it.j] == c1 || graph.canon[it.j] == c2) {
+                        it.hit = it.j
+                    }
+
+                    it.j += 1
+                },
+                return: it => it.hit
+            })
+
+            if (idx < graph.canon.length && !s.ids.includes(idx)) {
+                s.ids = s.ids.push(idx).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.ids
+    })
+
+    const n = graph.canon.length
+    const init_flags: bool[] = Array.filled(n, false)
+
+    const base_flags = loop({ i: 0, flags: init_flags }, {
+        while: s => s.i < changed_list.length,
+        next: s => {
+            s.flags[changed_list[s.i]] = true
+            s.i += 1
+        },
+        return: s => s.flags
+    })
+
+    const eligible = match {
+        in.all_reaching => bfsReachable(changed_list, base_flags, graph.rev),
+        _ => oneHopEligible(changed_list, base_flags, graph.rev)
+    }
+
+    const skip_reason = in.all_reaching ? "not_reaching" : "not_in_1hop"
+    const empty_sel: string[] = []
+    const empty_skip: SkippedEntry[] = []
+
+    return loop({ i: 0, selected: empty_sel, skipped: empty_skip }, {
+        while: s => s.i < in.tests.length,
+        next: s => {
+            const raw_t = in.tests[s.i]
+            const canon_t = canonicalPath({ base: cwd, raw: raw_t })
+            const t_idx = indexOfText(graph.canon, canon_t)
+
+            const hit = match {
+                t_idx.is_null => false,
+                eligible[t_idx] => true,
+                in.all_reaching => false,
+                _ => anyDepEligible(graph.deps[t_idx], eligible)
+            }
+
+            if (hit) {
+                s.selected = s.selected.push(raw_t).value
+            } else {
+                s.skipped = s.skipped.push({ entry: raw_t, reason: skip_reason }).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({ selected: s.selected, skipped: s.skipped })
+    })
+}
+
+function oneHopEligible(seeds: u64[], flags: bool[], rev: u64[][]): bool[] {
+    return loop({ i: 0, flags }, {
+        while: s => s.i < seeds.length,
+        next: s => {
+            const callers = rev[seeds[s.i]]
+
+            s.flags = loop({ j: 0, flags: s.flags }, {
+                while: it => it.j < callers.length,
+                next: it => {
+                    it.flags[callers[it.j]] = true
+                    it.j += 1
+                },
+                return: it => it.flags
+            })
+
+            s.i += 1
+        },
+        return: s => s.flags
+    })
+}
+
+function bfsReachable(seeds: u64[], flags: bool[], rev: u64[][]): bool[] {
+    return loop({ head: 0, queue: seeds, flags }, {
+        while: s => s.head < s.queue.length,
+        next: s => {
+            const u = s.queue[s.head]
+            const callers = rev[u]
+            s.head += 1
+
+            const next = loop({ j: 0, queue: s.queue, flags: s.flags }, {
+                while: it => it.j < callers.length,
+                next: it => {
+                    const v = callers[it.j]
+
+                    if (!it.flags[v]) {
+                        it.flags[v] = true
+                        it.queue = it.queue.push(v).value
+                    }
+
+                    it.j += 1
+                },
+                return: it => it
+            })
+
+            s.queue = next.queue
+            s.flags = next.flags
+        },
+        return: s => s.flags
+    })
+}
+
+function indexOfText(items: string[], target: string): u64? {
+    const none_id: u64? = null
+
+    return loop({ i: 0, found: none_id }, {
+        while: s => s.found.is_null && s.i < items.length,
+        next: s => {
+            if (items[s.i] == target) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function anyDepEligible(deps: u64[], eligible: bool[]): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < deps.length,
+        next: s => {
+            if (eligible[deps[s.i]]) {
+                s.found = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}

@@ -29,15 +29,21 @@ export default function (in: Input): Output {
     const min_csr = out_values.length >= 2
     const row_bound: u64 = min_csr ? out_values[0] : 0
 
-    const csr_header_ok =
-        min_csr && row_bound >= 2 && row_bound <= out_values.length
+    const csr_header_ok = (
+        - min_csr
+        - and row_bound >= 2
+        - and row_bound <= out_values.length
+    )
 
     const has_csr = csr_header_ok && out_slot + 1 < row_bound
     const row_start: u64 = has_csr ? out_values[out_slot] : 0
     const row_end: u64 = has_csr ? out_values[out_slot + 1] : 0
 
-    const has_slice =
-        has_csr && row_start <= row_end && row_end <= out_values.length
+    const has_slice = (
+        - has_csr
+        - and row_start <= row_end
+        - and row_end <= out_values.length
+    )
 
     const shallow = !in.context.contents
 
@@ -62,10 +68,7 @@ export default function (in: Input): Output {
     const expanded_log = match {
         skip_record => in.state.expanded_log,
         in.state.expanded_count < in.state.expanded_log.length =>
-            in.state.expanded_log.with(
-                in.state.expanded_count,
-                integers.narrow(payload)
-            ),
+            in.state.expanded_log.with(in.state.expanded_count, integers.narrow(payload)),
         _ => in.state.expanded_log.push(integers.narrow(payload)).value
     }
 
@@ -81,18 +84,21 @@ export default function (in: Input): Output {
     const call_type_idx: u64 = call_type
     const arg_type_idx: u64 = arg_type
 
-    const types_in_bounds =
-        call_type_idx < body.counts.length && arg_type_idx < body.counts.length
+    const types_in_bounds = (
+        - call_type_idx < body.counts.length
+        - and arg_type_idx < body.counts.length
+    )
 
     const arg_slot_count: u32 = match {
         types_in_bounds => body.counts[arg_type_idx],
         _ => 0
     }
 
-    const filter_shallow =
-        shallow &&
-        types_in_bounds &&
-        in.point.slot < body.counts[call_type_idx]
+    const filter_shallow = (
+        - shallow
+        - and types_in_bounds
+        - and in.point.slot < body.counts[call_type_idx]
+    )
 
     const out_list_type: u32 = match {
         filter_shallow => listType({
@@ -112,10 +118,7 @@ export default function (in: Input): Output {
         expanded,
         expanded_log,
         expanded_count,
-        queue: loop({
-            queue: in.state.queue,
-            slot: has_slice ? row_start : 0
-        }, {
+        queue: loop({ queue: in.state.queue, slot: has_slice ? row_start : 0 }, {
             while: state => state.slot < loop_end,
             next: state => {
                 const relevant = has_slice || values[state.slot]
@@ -134,14 +137,15 @@ export default function (in: Input): Output {
 
                     const shallow_ok = !shallow || is_shallow_edge
 
-                    const type_ok = !filter_shallow ||
-                        arg_slot >= arg_slot_count ||
-                        listType({
+                    const type_ok = match {
+                        !filter_shallow || arg_slot >= arg_slot_count => true,
+                        _ => listType({
                             layout: body.layout,
                             kinds: body.type_kinds,
                             type_id: arg_type,
                             slot: arg_slot
                         }) == out_list_type
+                    }
 
                     const type_matches = shallow_ok && type_ok
 
@@ -149,10 +153,7 @@ export default function (in: Input): Output {
                         state.queue = push({
                             queue: state.queue,
                             first,
-                            point: {
-                                node: argument,
-                                slot: arg_slot
-                            }
+                            point: { node: argument, slot: arg_slot }
                         })
                     }
                 }

@@ -3,10 +3,7 @@
     <Type from="../../remapping/model" as="Remap" />
 
     <Args
-        in={{
-            source: Stores.Stores,
-            mapping: Remap.Mapping
-        }}
+        in={{ source: Stores.Stores, mapping: Remap.Mapping }}
         out={Stores.Stores?}
     />
 
@@ -18,18 +15,12 @@
 
     <Call
         fn="../../remapping/ids"
-        in={{
-            values: $in.source.types,
-            mapping: $in.mapping
-        }}
+        in={{ values: $in.source.types, mapping: $in.mapping }}
     />
 
     <Call
         fn="own"
-        in={{
-            source: $in.source,
-            types: $ctx.ids
-        }}
+        in={{ source: $in.source, types: $ctx.ids }}
     />
 
     <Return value={$ctx.own} />

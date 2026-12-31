@@ -1,10 +1,10 @@
 import type { Input as Bases, State as Context, Variables } from "@/ast/context"
-import type { Table as Declarations } from "@/ast/declarations/table"
 import type { ErrorUnionColumns as ErrorUnion } from "@/ast/expressions"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
-import type { State as Statements } from "@/ast/statements/builder"
 import type { StatementsKind } from "@/printer/model"
+import type { Table as Declarations } from "@ast/declarations/table"
+import type { State as Statements } from "@ast/statements/builder"
 import type { Types } from "../request_types"
 
 export type Route = {
@@ -14,11 +14,7 @@ export type Route = {
     timeout_ms: u32
 }
 
-export type Input = {
-    bases: Bases,
-    declaration_base: u32,
-    routes: Route[]
-}
+export type Input = { bases: Bases, declaration_base: u32, routes: Route[] }
 
 export type Symbols = {
     scope: u32,
@@ -30,9 +26,7 @@ export type Symbols = {
     method: u32
 }
 
-export type Extra = ErrorUnion & {
-    const_pointer: u32[]
-}
+export type Extra = ErrorUnion & { const_pointer: u32[] }
 
 export type State = {
     source: Input,
@@ -50,10 +44,7 @@ export type State = {
     invalid_route: bool
 }
 
-export type Node = {
-    state: State,
-    id: u32
-}
+export type Node = { state: State, id: u32 }
 
 export type Reply = {
     state: State,
@@ -62,16 +53,9 @@ export type Reply = {
     headers: u32[]
 }
 
-export type Service = {
-    state: State,
-    index: u64,
-    timeout_ms: u32
-}
+export type Service = { state: State, index: u64, timeout_ms: u32 }
 
-export type First = {
-    routes: Route[],
-    index: u64
-}
+export type First = { routes: Route[], index: u64 }
 
 export type Group = {
     state: State,
@@ -81,10 +65,7 @@ export type Group = {
     methods: u8[][]
 }
 
-export type Method = {
-    group: Group,
-    index: u64
-}
+export type Method = { group: Group, index: u64 }
 
 export type Output = {
     context: Context,

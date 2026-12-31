@@ -37,10 +37,16 @@ export default function parseUnquoted(in: Input): Output {
             const entry = indices[s.i]
             const is_row_end = (entry & row_end_flag).is_not_zero
             const pos = entry & offset_mask
-            const has_cr =
-                is_row_end && pos > s.field_start && pos < in.source.length
-            const is_crlf =
-                has_cr && in.source[pos] == lf_byte && in.source[pos - 1] == cr_byte
+            const has_cr = (
+                - is_row_end
+                - and pos > s.field_start
+                - and pos < in.source.length
+            )
+            const is_crlf = (
+                - has_cr
+                - and in.source[pos] == lf_byte
+                - and in.source[pos - 1] == cr_byte
+            )
             const f_end: u32 = is_crlf ? pos -% 1 : pos
 
             s.fields = s.fields.appendAssumeCapacity({
@@ -67,18 +73,10 @@ export default function parseUnquoted(in: Input): Output {
         const trailing_count = result.field_count +% 1
         const trailing_rows = result.row_starts.appendAssumeCapacity(trailing_count)
 
-        return {
-            fields: trailing_fields,
-            row_starts: trailing_rows,
-            unescape_buf: []
-        }
+        return { fields: trailing_fields, row_starts: trailing_rows, unescape_buf: [] }
     }
 
-    return {
-        fields: result.fields,
-        row_starts: result.row_starts,
-        unescape_buf: []
-    }
+    return { fields: result.fields, row_starts: result.row_starts, unescape_buf: [] }
 }
 
 function endedWithRowEnd(indices: u32[], source_len: u64): bool {

@@ -1,9 +1,10 @@
 import bytes from "std:bytes"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { StoreMode } from "core/function_table/complete"
+import { effect_defer_handle_prefix } from "core/store_table/const"
 
-import { atomicMask, effectiveMode } from "@/analysis/functions/body"
-import { Variant, name as fnName } from "@/analysis/functions/requests"
+import { atomicMask, effectiveMode } from "^functions/body"
+import { Variant, name as fnName } from "^functions/requests"
 
 import buildApplyPlan from "./apply_plan"
 
@@ -109,11 +110,13 @@ export default function (in: Input): Output {
     })
 }
 
-function resolveDispatch(req: {
-    plan: TransactionPlan,
-    src: TransactionSource,
-    force_regular: bool
-}): TransactionPlan {
+function resolveDispatch(
+    req: {
+        plan: TransactionPlan,
+        src: TransactionSource,
+        force_regular: bool
+    }
+): TransactionPlan {
     const { plan, src } = req
 
     if (plan.dispatch_cid.is_null) {
@@ -123,12 +126,14 @@ function resolveDispatch(req: {
     const cid = plan.dispatch_cid
     const idx: u64 = cid
 
-    const is_val = !req.force_regular &&
-        idx < src.value_functions.length &&
-        src.value_functions[idx]
+    const is_val = (
+        - !req.force_regular
+        - and idx < src.value_functions.length
+        - and src.value_functions[idx]
+    )
 
-    const mod: u8[]? = match {
-        src.function_modules.is_not_null => src.function_modules[idx].bytes,
+    const mod: string? = match {
+        src.function_modules.is_not_null => src.function_modules[idx],
         _ => null
     }
 
@@ -136,14 +141,13 @@ function resolveDispatch(req: {
 
     const fn_name = match {
         src.function_modules.is_not_null => is_val ? "callValue".bytes : "call".bytes,
-        _ => fnName({
-            id: cid,
-            variant
-        })
+        _ => fnName({ id: cid, variant })
     }
 
-    const has_stores = idx < src.function_stores.length &&
-        src.function_stores[idx].paths.is_not_empty
+    const has_stores = (
+        - idx < src.function_stores.length
+        - and src.function_stores[idx].paths.is_not_empty
+    )
 
     const eff_has_stores = plan.tx_op == 5 ? has_stores : plan.eff_has_stores
 
@@ -151,7 +155,7 @@ function resolveDispatch(req: {
         plan.commit_apply.is_not_null => {
             ...plan.commit_apply,
             module: mod,
-            fn_name,
+            fn_name: copy(fn_name),
             fn_is_value: is_val
         },
         _ => null
@@ -171,10 +175,7 @@ function classifyTxOp(src: TransactionSource): u8 {
     if (src.raw_mode == StoreMode.transaction) {
         const init_op: u8 = 0
 
-        return loop({
-            idx: 0,
-            op: init_op
-        }, {
+        return loop({ idx: 0, op: init_op }, {
             while: s => s.op.is_zero && s.idx < src.handles.length,
             next: s => {
                 const handle = src.handles[s.idx]
@@ -194,7 +195,7 @@ function classifyTxOp(src: TransactionSource): u8 {
     }
 
     if (src.raw_mode == StoreMode.orchestration && src.handles.is_not_empty) {
-        if (bytes.startsWithText(src.handles[0], 0, "__zx_eff_defer")) {
+        if (bytes.startsWithText(src.handles[0], 0, effect_defer_handle_prefix)) {
             return 5
         }
     }
@@ -205,10 +206,7 @@ function classifyTxOp(src: TransactionSource): u8 {
 function findFirstCall(expressions: Expressions): u32? {
     const empty: u32? = null
 
-    return loop({
-        idx: 0,
-        found: empty
-    }, {
+    return loop({ idx: 0, found: empty }, {
         while: s => s.found.is_null && s.idx < expressions.kinds.length,
         next: s => {
             if (expressions.kinds[s.idx] == ExpressionKind.Call) {
@@ -222,10 +220,7 @@ function findFirstCall(expressions: Expressions): u32? {
 }
 
 function hasReference(expressions: Expressions): bool {
-    return loop({
-        idx: 0,
-        found: false
-    }, {
+    return loop({ idx: 0, found: false }, {
         while: s => !s.found && s.idx < expressions.kinds.length,
         next: s => {
             if (expressions.kinds[s.idx] == ExpressionKind.Reference) {

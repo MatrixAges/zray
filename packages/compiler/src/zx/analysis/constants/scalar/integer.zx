@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     const flags = classify(in.operator)
 
     if (flags.integer_only) {
-        return {
-            value: integerBits(in),
-            message: ""
-        }
+        return { value: integerBits(in), message: "" }
     }
 
     const left = in.left
@@ -35,28 +32,26 @@ export default function (in: Input): Output {
         magnitude: in.right.magnitude,
         negative:
             match {
-                in.operator == BinaryOperator.Subtract &&
-                    in.right.magnitude.is_not_zero => !in.right.negative,
+                (
+                    - in.operator == BinaryOperator.Subtract
+                    - and in.right.magnitude.is_not_zero
+                ) => !in.right.negative,
                 _ => in.right.negative
             }
     }
 
-    const addition =
-        in.operator == BinaryOperator.Add || in.operator == BinaryOperator.Subtract
+    const addition = (
+        - in.operator == BinaryOperator.Add
+        - or in.operator == BinaryOperator.Subtract
+    )
 
     const negative = addition ? left.negative : left.negative != right.negative
 
-    const limit = maximum({
-        id: in.target.id,
-        negative
-    })
+    const limit = maximum({ id: in.target.id, negative })
 
     const invalid_sign = negative && !in.target.signed
 
-    const empty = {
-        magnitude: 0,
-        negative: false
-    }
+    const empty = { magnitude: 0, negative: false }
 
     if (addition) {
         if (left.negative == right.negative) {
@@ -67,19 +62,13 @@ export default function (in: Input): Output {
             }
 
             if (condition) {
-                return {
-                    value: empty,
-                    message: message_arithmetic_overflow
-                }
+                return { value: empty, message: message_arithmetic_overflow }
             }
 
             const magnitude = left.magnitude + right.magnitude
 
             return {
-                value: {
-                    magnitude,
-                    negative: magnitude.is_not_zero && negative
-                },
+                value: { magnitude, negative: magnitude.is_not_zero && negative },
                 message: ""
             }
         }
@@ -94,14 +83,14 @@ export default function (in: Input): Output {
         const sign = larger_left ? left.negative : right.negative
 
         return {
-            value: {
-                magnitude,
-                negative: magnitude.is_not_zero && sign
-            },
+            value: { magnitude, negative: magnitude.is_not_zero && sign },
             message:
                 match {
-                    magnitude.is_not_zero && sign &&
-                        !in.target.signed => message_arithmetic_overflow,
+                    (
+                        - magnitude.is_not_zero
+                        - and sign
+                        - and !in.target.signed
+                    ) => message_arithmetic_overflow,
                     _ => ""
                 }
         }
@@ -121,28 +110,19 @@ export default function (in: Input): Output {
         }
 
         if (condition_2) {
-            return {
-                value: empty,
-                message: message_arithmetic_overflow
-            }
+            return { value: empty, message: message_arithmetic_overflow }
         }
 
         const magnitude = left.magnitude * right.magnitude
 
         return {
-            value: {
-                magnitude,
-                negative: magnitude.is_not_zero && negative
-            },
+            value: { magnitude, negative: magnitude.is_not_zero && negative },
             message: ""
         }
     }
 
     if (right.magnitude.is_zero) {
-        return {
-            value: empty,
-            message: message_division_zero
-        }
+        return { value: empty, message: message_division_zero }
     }
 
     const remainder = in.operator == BinaryOperator.Remainder
@@ -152,6 +132,11 @@ export default function (in: Input): Output {
         _ => left.magnitude / right.magnitude
     }
 
+    const out_of_range = (
+        - invalid_sign
+        - or magnitude > limit
+    )
+
     return {
         value: {
             magnitude,
@@ -159,8 +144,10 @@ export default function (in: Input): Output {
         },
         message:
             match {
-                !remainder &&
-                    (invalid_sign || magnitude > limit) => message_arithmetic_overflow,
+                (
+                    - !remainder
+                    - and out_of_range
+                ) => message_arithmetic_overflow,
                 _ => ""
             }
     }
@@ -199,22 +186,13 @@ function integerBits(input: Arithmetic): Signed {
     }
 
     if (!input.target.signed) {
-        return {
-            magnitude: left > right ? left - right : 0,
-            negative: false
-        }
+        return { magnitude: left > right ? left - right : 0, negative: false }
     }
 
     const negative = input.left.negative
 
     if (negative != input.right.negative && result.negative != negative) {
-        return {
-            magnitude: maximum({
-                id: input.target.id,
-                negative
-            }),
-            negative
-        }
+        return { magnitude: maximum({ id: input.target.id, negative }), negative }
     }
 
     return result
@@ -227,10 +205,7 @@ function toRawBits(value: Signed, mask: u64): u64 {
 function fromRawBits(bits: u64, mask: u64, signed: bool): Signed {
     const negative = signed && bits > mask / 2
 
-    return {
-        magnitude: negative ? mask - bits + 1 : bits,
-        negative
-    }
+    return { magnitude: negative ? mask - bits + 1 : bits, negative }
 }
 
 function shiftRight(bits: u64, amount: u64, fill: u64): u64 {
@@ -253,8 +228,10 @@ function wrapMultiply(left: u64, right: u64): u64 {
     const low_right = integers.andBits(right, max_u32)
     const low = low_left * low_right
 
-    const cross = integers.andBits(low_left * integers.shiftRight(right, 32), max_u32) +
-        integers.andBits(low_right * integers.shiftRight(left, 32), max_u32)
+    const cross = (
+        - integers.andBits(low_left * integers.shiftRight(right, 32), max_u32)
+        - add integers.andBits(low_right * integers.shiftRight(left, 32), max_u32)
+    )
 
     return wrapAdd(low, integers.shiftLeft(integers.andBits(cross, max_u32), 32))
 }

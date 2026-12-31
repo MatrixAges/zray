@@ -1,0 +1,105 @@
+import bytes from "std:bytes"
+import { borrowU8Range } from "memory"
+
+import readIdent from "./read_ident"
+
+import type { Span } from "@/source"
+import type { Input as LintInput } from "./model"
+import type { NarrowTarget } from "./narrow_targets"
+
+export type CalleeCtx = { fn_index: u64, call_span: Span, targets: NarrowTarget[] }
+
+export type Input = { req: LintInput, ctx: CalleeCtx }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { req, ctx } = in
+
+    const fn_index = ctx.fn_index
+    const call_span = ctx.call_span
+    const targets = ctx.targets
+
+    if (fn_index < req.fn_externals.length) {
+        const ext_id = req.fn_externals[fn_index]
+
+        if (ext_id.is_not_null) {
+            const ext: u64 = ext_id
+            const in_bounds = ext < req.ext_modules.length && ext < req.ext_members.length
+
+            if (!in_bounds) {
+                return false
+            }
+
+            const mod: u64 = req.ext_modules[ext]
+
+            const is_std_integer = (
+                - mod < req.native_specifiers.length
+                - and req.native_specifiers[mod] == "std:integer"
+            )
+
+            if (!is_std_integer) {
+                return false
+            }
+
+            const members = req.ext_members[ext]
+
+            return members.is_not_empty && members[members.length - 1] == "narrow"
+        }
+    }
+
+    if (targets.is_empty) {
+        return false
+    }
+
+    return matchesNarrowTarget(req.source, call_span, targets)
+}
+
+function matchesNarrowTarget(
+    source: u8[],
+    call_span: Span,
+    targets: NarrowTarget[]
+): bool {
+    const start = skipWsRange(source, call_span.start, call_span.end)
+    const id1 = readIdent({ source, start, end: call_span.end })
+
+    if (id1.start == id1.end) {
+        return false
+    }
+
+    const after1 = skipWsRange(source, id1.end, call_span.end)
+
+    if (after1 >= call_span.end) {
+        return false
+    }
+
+    const name = borrowU8Range(source, id1.start, id1.end - id1.start)
+    const is_ns = source[after1] == '.'
+
+    if (is_ns) {
+        const mem_start = skipWsRange(source, after1 + 1, call_span.end)
+        const id2 = readIdent({ source, start: mem_start, end: call_span.end })
+        const member = borrowU8Range(source, id2.start, id2.end - id2.start)
+
+        if (!bytes.equals(member, "narrow".bytes)) {
+            return false
+        }
+
+        const after2 = skipWsRange(source, id2.end, call_span.end)
+
+        if (after2 >= call_span.end || source[after2] != '(') {
+            return false
+        }
+    } else if (source[after1] != '(') {
+        return false
+    }
+
+    return targets.some(t => t.is_ns == is_ns && bytes.equals(name, t.name))
+}
+
+function skipWsRange(source: u8[], start: u64, end: u64): u64 {
+    return loop(start, {
+        while: pos => pos < end && source[pos].is_whitespace,
+        next: pos => { pos += 1 }
+    })
+}

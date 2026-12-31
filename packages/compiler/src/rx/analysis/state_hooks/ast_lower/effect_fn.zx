@@ -1,6 +1,6 @@
-import { StatementKind } from "@/zx/frontend/parser/body"
-import { Operator } from "@/zx/frontend/parser/expressions/prepare"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { StatementKind } from "@frontend/parser/body"
+import { Operator } from "@frontend/parser/expressions/prepare"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import controlFlow from "../control_flow"
 import bodyStep from "./body_step"
@@ -10,9 +10,9 @@ import effectFnPrep from "./effect_fn_prep"
 import { EmitStmt, FrameKind } from "./model"
 import stmtEmit from "./stmt_emit"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { Contract } from "@/zx/frontend/parser/header/model"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Span } from "@frontend/lexer"
+import type { Contract } from "@frontend/parser/header/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type {
     Analyzed,
     EmitCall,
@@ -28,11 +28,7 @@ export type Input = {
     analyzed: Analyzed
 }
 
-export type Output = {
-    pool: AtomPool,
-    program: Program,
-    keep_privs: bool[]
-}
+export type Output = { pool: AtomPool, program: Program, keep_privs: bool[] }
 
 export default function (in: Input): Output {
     const { hooks, orig_program, analyzed } = in
@@ -72,6 +68,9 @@ export default function (in: Input): Output {
         hooks,
         orig_program,
         effect_used: analyzed.effect_used,
+        ref_hooks: analyzed.ref_hooks,
+        used_refs: analyzed.used_refs,
+        effect_used_refs: analyzed.effect_used_refs,
         helper_aliases,
         env,
         keep_privs,
@@ -145,7 +144,8 @@ export default function (in: Input): Output {
             types: hdr.hdr.types,
             declarations: hdr.hdr.declarations,
             private_functions: hdr.kept_privs,
-            has_store: false,
+            context_name: no_span,
+            context_pattern: no_u,
             generator: false,
             generator_return_type: no_u,
             function_name: no_span,
@@ -191,10 +191,7 @@ function buildCombinedBody(req: {
             if (node.kind == ExprKind.StateBlock) {
                 const blk = orig_program.blocks.blocks[node.first]
 
-                st.stmts = loop({
-                    k: 0,
-                    arr: st.stmts
-                }, {
+                st.stmts = loop({ k: 0, arr: st.stmts }, {
                     while: c => c.k < blk.count,
                     next: c => {
                         const si: u64 = orig_program.blocks.extra_data[blk.head + c.k]
@@ -251,15 +248,8 @@ function buildCombinedBody(req: {
     }
 }
 
-function remapEmitStmtIndex(
-    emits: EmitCall[],
-    old_idx: u64,
-    new_idx: u64
-): EmitCall[] {
-    return loop({
-        pos: 0,
-        out: copy(emits)
-    }, {
+function remapEmitStmtIndex(emits: EmitCall[], old_idx: u64, new_idx: u64): EmitCall[] {
+    return loop({ pos: 0, out: copy(emits) }, {
         while: st => st.pos < st.out.length,
         next: st => {
             if (st.out[st.pos].stmt_idx == old_idx) {
@@ -275,15 +265,8 @@ function remapEmitStmtIndex(
     })
 }
 
-function remapStmtIndex(
-    writes: WriteCall[],
-    old_idx: u64,
-    new_idx: u64
-): WriteCall[] {
-    return loop({
-        pos: 0,
-        out: copy(writes)
-    }, {
+function remapStmtIndex(writes: WriteCall[], old_idx: u64, new_idx: u64): WriteCall[] {
+    return loop({ pos: 0, out: copy(writes) }, {
         while: st => st.pos < st.out.length,
         next: st => {
             if (st.out[st.pos].stmt_idx == old_idx) {

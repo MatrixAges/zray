@@ -20,10 +20,7 @@ export type Output = Added
 export default function (in: Input): Output {
     const { state, text, negative, site } = in
 
-    const number_type = literal({
-        text: text.bytes,
-        negative
-    })
+    const number_type = literal({ text: text.bytes, negative })
 
     const empty_u32: u32[] = []
 
@@ -45,10 +42,7 @@ export default function (in: Input): Output {
         id: added.id,
         state: {
             ...added.state,
-            meta.rev: {
-                ...prev_rev,
-                revision: prev_rev.revision + 1
-            }
+            meta.rev: { ...prev_rev, revision: prev_rev.revision + 1 }
         }
     }
 }

@@ -39,15 +39,9 @@ export default function (in: Input): Output {
                 count
             })
 
-            const with_count = writeU64({
-                output: vals,
-                value: count
-            })
+            const with_count = writeU64({ output: vals, value: count })
 
-            const { output: with_borrows } = loop({
-                index: start,
-                output: with_count
-            }, {
+            const { output: with_borrows } = loop({ index: start, output: with_count }, {
                 while: state => state.index < end,
                 next: state => {
                     state.output =
@@ -57,10 +51,7 @@ export default function (in: Input): Output {
             })
 
             return writeU64({
-                output: writeU64({
-                    output: with_borrows,
-                    value: count
-                }),
+                output: writeU64({ output: with_borrows, value: count }),
                 value: extra[first]
             })
         case ExpressionKind.Iteration:
@@ -116,10 +107,7 @@ export default function (in: Input): Output {
             })
 
             return writeU64({
-                output: writeU64({
-                    output: bodies,
-                    value: count
-                }),
+                output: writeU64({ output: bodies, value: count }),
                 value: extra[first + 1]
             })
         default:
@@ -150,10 +138,7 @@ export default function (in: Input): Output {
             })
 
             return writeOptionalWord({
-                output: writeU64({
-                    output: bodies,
-                    value: count
-                }),
+                output: writeU64({ output: bodies, value: count }),
                 value: decodeOptional(extra[first + 1])
             })
     }

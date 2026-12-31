@@ -1,132 +1,116 @@
 import fillCanonicalCodewords from "./fill_codewords"
 import sortPackedAsc from "./sort_packed"
 
-import type { HuffmanNode } from "../model"
+import type { HuffmanWork } from "../model"
 
-export type Input = {
-    freqs: u32[],
-    num_syms: u64,
-    max_bits: u64,
-    lens: u8[],
-    cw: u16[],
-    packed_syms: u64[],
-    nodes: HuffmanNode[],
-    bl_count: u16[],
-    next_code: u16[]
-}
+export type BuildHuffmanReq = { freqs: u32[], num_syms: u64, max_bits: u64 }
 
-export type Output = {
-    lens: u8[],
-    cw: u16[],
-    packed_syms: u64[],
-    nodes: HuffmanNode[],
-    bl_count: u16[],
-    next_code: u16[]
-}
+export default function buildHuffmanCode(
+    mut lens: u8[],
+    mut cw: u16[],
+    mut work: HuffmanWork,
+    req: BuildHuffmanReq
+): void {
+    if (req.num_syms > req.freqs.length || req.num_syms > work.packed_syms.length) {
+        throw error.IndexOutOfBounds
+    }
 
-export default function buildHuffmanCode(in: Input): Output {
-    const clean_lens = loop({ idx: 0, lens: in.lens }, {
-        while: s => s.idx < in.lens.length,
+    if (req.num_syms > lens.length || req.num_syms > cw.length) {
+        throw error.IndexOutOfBounds
+    }
+
+    if (req.max_bits > 15 || work.bl_count.length < 16) {
+        throw error.IndexOutOfBounds
+    }
+
+    loop({ idx: 0 }, {
+        while: s => s.idx < lens.length,
         next: s => {
-            s.lens[s.idx] = 0
+            lens[s.idx] = 0
             s.idx += 1
-        },
-        return: s => s.lens
+        }
     })
 
-    const collected = loop({
-        sym: 0,
-        n: 0,
-        packed_syms: in.packed_syms
-    }, {
-        while: s => s.sym < in.num_syms,
+    const n = loop({ sym: 0, n: 0 }, {
+        while: s => s.sym < req.num_syms,
         next: s => {
-            const f: u64 = in.freqs[s.sym]
+            const f: u64 = req.freqs[s.sym]
 
             if (f.is_not_zero) {
-                s.packed_syms[s.n] = (f << 16) | s.sym
+                work.packed_syms[s.n] = (f << 16) | s.sym
                 s.n += 1
             }
 
             s.sym += 1
+        },
+        return: s => s.n
+    })
+
+    if (n.is_zero) {
+        loop({ idx: 0 }, {
+            while: s => s.idx < cw.length,
+            next: s => {
+                cw[s.idx] = 0
+                s.idx += 1
+            }
+        })
+
+        return
+    }
+
+    loop({ idx: 0 }, {
+        while: s => s.idx < work.bl_count.length,
+        next: s => {
+            work.bl_count[s.idx] = 0
+            s.idx += 1
         }
     })
 
-    const n = collected.n
-
-    if (n.is_zero) {
-        const zero_cw = loop({ idx: 0, cw: in.cw }, {
-            while: s => s.idx < in.cw.length,
-            next: s => {
-                s.cw[s.idx] = 0
-                s.idx += 1
-            },
-            return: s => s.cw
-        })
-
-        return {
-            lens: clean_lens,
-            cw: zero_cw,
-            packed_syms: collected.packed_syms,
-            nodes: in.nodes,
-            bl_count: in.bl_count,
-            next_code: in.next_code
-        }
-    }
-
     if (n == 1) {
-        const sym0 = collected.packed_syms[0] & 0xffff
+        const sym0 = work.packed_syms[0] & 0xffff
         const sym1: u64 = sym0.is_zero ? 1 : 0
-        const one_lens = clean_lens.with(sym0, 1).with(sym1, 1)
 
-        const filled = fillCanonicalCodewords({
-            num_syms: in.num_syms,
-            lens: one_lens,
-            cw: in.cw,
-            max_bits: in.max_bits,
-            bl_count: in.bl_count,
-            next_code: in.next_code
+        lens[sym0] = 1
+        lens[sym1] = 1
+        work.bl_count[1] = 2
+
+        fillCanonicalCodewords(cw, mut work.next_code, {
+            num_syms: req.num_syms,
+            lens,
+            max_bits: req.max_bits,
+            bl_count: work.bl_count
         })
 
-        return {
-            lens: one_lens,
-            cw: filled.cw,
-            packed_syms: collected.packed_syms,
-            nodes: in.nodes,
-            bl_count: filled.bl_count,
-            next_code: filled.next_code
-        }
+        return
     }
 
-    const sorted_syms = sortPackedAsc({ items: collected.packed_syms, count: n })
+    sortPackedAsc(mut work.packed_syms, n)
 
-    const init_nodes = loop({ idx: 0, nodes: in.nodes }, {
+    const total_nodes = 2 * n - 1
+
+    if (total_nodes > work.nodes.length || n > work.packed_syms.length) {
+        throw error.IndexOutOfBounds
+    }
+
+    loop({ idx: 0 }, {
         while: s => s.idx < n,
         next: s => {
-            s.nodes[s.idx] = {
-                freq: sorted_syms[s.idx] >> 16,
+            work.nodes[s.idx] = {
+                freq: work.packed_syms[s.idx] >> 16,
                 parent: 0,
                 depth: 0
             }
             s.idx += 1
-        },
-        return: s => s.nodes
+        }
     })
 
-    const total_nodes = 2 * n - 1
-
-    const merged_nodes = loop({
-        leaf_idx: 0,
-        int_read: n,
-        int_write: n,
-        nodes: init_nodes
-    }, {
+    loop({ leaf_idx: 0, int_read: n, int_write: n }, {
         while: s => s.int_write < total_nodes,
         next: s => {
             const left_leaf = match {
                 s.leaf_idx >= n => false,
                 s.int_read >= s.int_write => true,
-                _ => s.nodes[s.leaf_idx].freq <= s.nodes[s.int_read].freq
+                _ => work.nodes[s.leaf_idx].freq <= work.nodes[s.int_read].freq
             }
             const left = left_leaf ? s.leaf_idx : s.int_read
             const leaf1 = left_leaf ? s.leaf_idx + 1 : s.leaf_idx
@@ -135,7 +119,7 @@ export default function buildHuffmanCode(in: Input): Output {
             const right_leaf = match {
                 leaf1 >= n => false,
                 int1 >= s.int_write => true,
-                _ => s.nodes[leaf1].freq <= s.nodes[int1].freq
+                _ => work.nodes[leaf1].freq <= work.nodes[int1].freq
             }
             const right = right_leaf ? leaf1 : int1
             const leaf2 = right_leaf ? leaf1 + 1 : leaf1
@@ -143,18 +127,18 @@ export default function buildHuffmanCode(in: Input): Output {
 
             const parent16 = s.int_write.try_u16.or_zero
 
-            s.nodes[left] = {
-                freq: s.nodes[left].freq,
+            work.nodes[left] = {
+                freq: work.nodes[left].freq,
                 parent: parent16,
-                depth: s.nodes[left].depth
+                depth: work.nodes[left].depth
             }
-            s.nodes[right] = {
-                freq: s.nodes[right].freq,
+            work.nodes[right] = {
+                freq: work.nodes[right].freq,
                 parent: parent16,
-                depth: s.nodes[right].depth
+                depth: work.nodes[right].depth
             }
-            s.nodes[s.int_write] = {
-                freq: s.nodes[left].freq + s.nodes[right].freq,
+            work.nodes[s.int_write] = {
+                freq: work.nodes[left].freq + work.nodes[right].freq,
                 parent: 0,
                 depth: 0
             }
@@ -162,115 +146,77 @@ export default function buildHuffmanCode(in: Input): Output {
             s.leaf_idx = leaf2
             s.int_read = int2
             s.int_write += 1
-        },
-        return: s => s.nodes
-    })
-
-    const root_nodes = merged_nodes.with(total_nodes - 1, {
-        freq: merged_nodes[total_nodes - 1].freq,
-        parent: merged_nodes[total_nodes - 1].parent,
-        depth: 0
-    })
-
-    const depth_nodes = loop({ i: total_nodes - 1, nodes: root_nodes }, {
-        while: s => s.i.is_positive,
-        next: s => {
-            const idx = s.i - 1
-            const p: u64 = s.nodes[idx].parent
-            const d: u8 = s.nodes[p].depth + 1
-
-            s.nodes[idx] = {
-                freq: s.nodes[idx].freq,
-                parent: s.nodes[idx].parent,
-                depth: d
-            }
-            s.i = idx
-        },
-        return: s => s.nodes
-    })
-
-    const zero_bl = loop({ idx: 0, bl_count: in.bl_count }, {
-        while: s => s.idx <= in.max_bits,
-        next: s => {
-            s.bl_count[s.idx] = 0
-            s.idx += 1
-        },
-        return: s => s.bl_count
-    })
-
-    const depth_counts = loop({
-        k: 0,
-        bl_count: zero_bl,
-        overflow: false
-    }, {
-        while: s => s.k < n,
-        next: s => {
-            const raw_d: u64 = depth_nodes[s.k].depth
-            const d = raw_d > in.max_bits ? in.max_bits : raw_d
-
-            if (raw_d > in.max_bits) {
-                s.overflow = true
-            }
-
-            s.bl_count[d] += 1
-            s.k += 1
         }
     })
 
-    const fixed_bl = match {
-        depth_counts.overflow => redistributeLengths(depth_counts.bl_count, in.max_bits),
-        _ => depth_counts.bl_count
+    loop({ i: total_nodes - 1 }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            const idx = s.i - 1
+            const p: u64 = work.nodes[idx].parent
+            const d: u8 = work.nodes[p].depth + 1
+
+            work.nodes[idx] = {
+                freq: work.nodes[idx].freq,
+                parent: work.nodes[idx].parent,
+                depth: d
+            }
+            s.i = idx
+        }
+    })
+
+    const overflow = loop({ k: 0, overflow: false }, {
+        while: s => s.k < n,
+        next: s => {
+            const raw_d: u64 = work.nodes[s.k].depth
+            const d = raw_d > req.max_bits ? req.max_bits : raw_d
+
+            if (raw_d > req.max_bits) {
+                s.overflow = true
+            }
+
+            work.bl_count[d & 15] += 1
+            s.k += 1
+        },
+        return: s => s.overflow
+    })
+
+    if (overflow) {
+        redistributeLengths(mut work.bl_count, req.max_bits)
     }
 
-    const assigned_lens = loop({
-        bits: in.max_bits,
-        sym_idx: 0,
-        lens: clean_lens
-    }, {
+    loop({ bits: req.max_bits, sym_idx: 0 }, {
         while: s => s.bits >= 1,
         next: s => {
-            const res = loop({
-                cnt: fixed_bl[s.bits],
-                sym_idx: s.sym_idx,
-                lens: s.lens
+            const sym_idx = loop({
+                cnt: work.bl_count[s.bits & 15],
+                sym_idx: s.sym_idx
             }, {
                 while: w => w.cnt.is_not_zero,
                 next: w => {
-                    const sym = sorted_syms[w.sym_idx] & 0xffff
+                    const sym = work.packed_syms[w.sym_idx] & 0xffff
 
-                    w.lens[sym] = s.bits.try_u8.or_zero
+                    lens[sym] = s.bits.try_u8.or_zero
                     w.sym_idx += 1
                     w.cnt -= 1
-                }
+                },
+                return: w => w.sym_idx
             })
 
-            s.lens = res.lens
-            s.sym_idx = res.sym_idx
+            s.sym_idx = sym_idx
             s.bits -= 1
-        },
-        return: s => s.lens
+        }
     })
 
-    const filled = fillCanonicalCodewords({
-        num_syms: in.num_syms,
-        lens: assigned_lens,
-        cw: in.cw,
-        max_bits: in.max_bits,
-        bl_count: fixed_bl,
-        next_code: in.next_code
+    fillCanonicalCodewords(cw, mut work.next_code, {
+        num_syms: req.num_syms,
+        lens,
+        max_bits: req.max_bits,
+        bl_count: work.bl_count
     })
-
-    return {
-        lens: assigned_lens,
-        cw: filled.cw,
-        packed_syms: sorted_syms,
-        nodes: depth_nodes,
-        bl_count: filled.bl_count,
-        next_code: filled.next_code
-    }
 }
 
-function redistributeLengths(bl_count: u16[], max_bits: u64): u16[] {
+function redistributeLengths(mut bl_count: u16[], max_bits: u64): void {
     const one32: u32 = 1
     const target: u32 = one32 << (max_bits & 31)
 
@@ -285,22 +231,21 @@ function redistributeLengths(bl_count: u16[], max_bits: u64): u16[] {
         return: s => s.kraft
     })
 
-    return loop({ kraft: initial_kraft, bl_count }, {
+    loop({ kraft: initial_kraft }, {
         while: s => s.kraft > target,
         next: s => {
             const bits = loop({ b: max_bits - 1 }, {
-                while: w => s.bl_count[w.b].is_zero,
+                while: w => bl_count[w.b].is_zero,
                 next: w => {
                     w.b -= 1
                 },
                 return: w => w.b
             })
 
-            s.bl_count[bits] -= 1
-            s.bl_count[bits + 1] += 2
-            s.bl_count[max_bits] -= 1
+            bl_count[bits] -= 1
+            bl_count[bits + 1] += 2
+            bl_count[max_bits] -= 1
             s.kraft -= 1
-        },
-        return: s => s.bl_count
+        }
     })
 }

@@ -1,0 +1,264 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { fresh } from "@/ast"
+import {
+    assignment,
+    binding,
+    boolean,
+    field,
+    identifier,
+    initialize
+} from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import { constant_temp_aux } from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
+import { emitOrigin, publishContext } from "@lower_state/emit"
+
+import { collectAstSpans } from "../statements/rows"
+import contains from "./contains"
+import emitDispose from "./emit_dispose"
+import emitOverwrite from "./emit_overwrite"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { LoopOwnedGuard } from "@/analysis/lower_state"
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    state_type_id: u32,
+    discard: bool,
+    projected_type?: u32,
+    value: u32
+}
+
+export type Output = { emit: EmitState, value: u32, span: u64 }
+
+export default function (in: Input): Output {
+    const plan = in.emit.lower.owned_ref
+
+    if (!plan.active || plan.loop_guards.is_empty) {
+        return { emit: in.emit, value: in.value, span: 0 }
+    }
+
+    const top = plan.loop_guards.last
+
+    if (top.is_null || top.state_type_id != in.state_type_id) {
+        return { emit: in.emit, value: in.value, span: 0 }
+    }
+
+    const rest = copy(plan.loop_guards.init)
+
+    const base_emit: EmitState = { ...in.emit, lower.owned_ref.loop_guards: rest }
+
+    if (in.discard) {
+        return { emit: base_emit, value: in.value, span: 0 }
+    }
+
+    if (in.projected_type.is_null) {
+        const start = base_emit.log.stmt_count
+        const ctx0 = initialize(emitOrigin(base_emit))
+        const target = identifier({ state: ctx0, name: top.guard_name })
+        const fval = boolean({ state: target.state, value: false })
+
+        const cleared = assignment({
+            state: fval.state,
+            target: target.id,
+            value: fval.id
+        })
+
+        return {
+            emit: publishContext({ emit: base_emit, context: cleared }),
+            value: in.value,
+            span: packSpan({ start, len: 1 })
+        }
+    }
+
+    const out_type = in.projected_type
+
+    if (!contains({ types: base_emit.cache.types, id: out_type })) {
+        return { emit: base_emit, value: in.value, span: 0 }
+    }
+
+    const bind_start = base_emit.log.stmt_count
+    const ctx0 = initialize(emitOrigin(base_emit))
+    const tmp = fresh({ serial: ctx0.serial, prefix: "__zx_lout_" })
+    const ctx1 = { ...ctx0, serial: tmp.serial }
+
+    const bound = binding({
+        state: ctx1,
+        name: tmp.name,
+        synthetic: constant_temp_aux,
+        value: in.value
+    })
+
+    const tmp_id = identifier({ state: bound, name: tmp.name })
+    const g_id = identifier({ state: tmp_id.state, name: top.guard_name })
+    const fval = boolean({ state: g_id.state, value: false })
+    const cleared = assignment({ state: fval.state, target: g_id.id, value: fval.id })
+    const st_id = identifier({ state: cleared, name: top.state_name })
+    const emit_after = publishContext({ emit: base_emit, context: st_id.state })
+
+    const disposed = disposeExcept(
+        emit_after,
+        top,
+        { state_expr: st_id.id, out_expr: tmp_id.id, out_type }
+    )
+
+    const prefix_span = packSpan({ start: bind_start, len: 2 })
+
+    const parts: u64[] = match {
+        disposed.span.is_not_zero => [prefix_span, disposed.span],
+        _ => [prefix_span]
+    }
+
+    const combined = collectAstSpans({
+        emit: disposed.emit,
+        starts: [],
+        counts: [],
+        parts,
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
+
+    return { emit: combined.emit, value: tmp_id.id, span: combined.span }
+}
+
+function disposeExcept(
+    emit: EmitState,
+    top: LoopOwnedGuard,
+    spec: {
+        state_expr: u32,
+        out_expr: u32,
+        out_type: u32
+    }
+): { emit: EmitState, span: u64 } {
+    const types: TypeTable = emit.cache.types
+    const plan = emit.lower.owned_ref
+    const sid: u64 = top.state_type_id
+    const k = kind(types.kinds[sid])
+
+    if (k != Kind.Object && k != Kind.Tuple) {
+        if (top.state_type_id == spec.out_type) {
+            return emitOverwrite({
+                emit,
+                type_id: top.state_type_id,
+                old_expr: spec.state_expr,
+                new_expr: spec.out_expr
+            })
+        }
+
+        const res = emitDispose({
+            emit,
+            env: { types, natives: plan.natives },
+            type_id: top.state_type_id,
+            value_expr: spec.state_expr,
+            allocator_name: "allocator".bytes,
+            defer_mode: null
+        })
+
+        const next_emit: EmitState = match {
+            res.uses_allocator => ({
+                ...res.emit,
+                lower.flags.uses_allocator: true,
+                log.uses_allocator: true
+            }),
+            _ => res.emit
+        }
+
+        return { emit: next_emit, span: res.span }
+    }
+
+    const first: u64 = types.first[sid]
+    const count: u64 = types.second[sid]
+    const is_tuple = k == Kind.Tuple
+    const empty_spans: u64[] = []
+
+    const done = loop({ cur_emit: emit, spans: empty_spans, pos: count }, {
+        while: s => s.pos.is_not_zero,
+        next: s => {
+            const idx = s.pos - 1
+
+            s.pos = idx
+            const slot = first + idx
+            const child = match {
+                is_tuple => types.children[slot],
+                _ => types.field_types[slot]
+            }
+
+            if (contains({ types, id: child })) {
+                const fname = match {
+                    is_tuple => decimal({ output: [], value: idx }),
+                    _ => types.field_names[slot].bytes
+                }
+
+                const ctx0 = initialize(emitOrigin(s.cur_emit))
+                const f_expr = field({
+                    state: ctx0,
+                    target: spec.state_expr,
+                    name: fname
+                })
+                const em = publishContext({ emit: s.cur_emit, context: f_expr.state })
+
+                if (child == spec.out_type) {
+                    const one = emitOverwrite({
+                        emit: em,
+                        type_id: child,
+                        old_expr: f_expr.id,
+                        new_expr: spec.out_expr
+                    })
+
+                    s.cur_emit = one.emit
+
+                    if (one.span.is_not_zero) {
+                        s.spans = s.spans.push(one.span).value
+                    }
+                } else {
+                    const one = emitDispose({
+                        emit: em,
+                        env: { types, natives: plan.natives },
+                        type_id: child,
+                        value_expr: f_expr.id,
+                        allocator_name: "allocator".bytes,
+                        defer_mode: null
+                    })
+
+                    s.cur_emit = match {
+                        one.uses_allocator => ({
+                            ...one.emit,
+                            lower.flags.uses_allocator: true,
+                            log.uses_allocator: true
+                        }),
+                        _ => one.emit
+                    }
+
+                    if (one.span.is_not_zero) {
+                        s.spans = s.spans.push(one.span).value
+                    }
+                }
+            }
+        }
+    })
+
+    if (done.spans.is_empty) {
+        return { emit: done.cur_emit, span: 0 }
+    }
+
+    if (done.spans.is_single) {
+        return {
+            emit: done.cur_emit,
+            span: done.spans[0]
+        }
+    }
+
+    return collectAstSpans({
+        emit: done.cur_emit,
+        starts: [],
+        counts: [],
+        parts: done.spans,
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
+}

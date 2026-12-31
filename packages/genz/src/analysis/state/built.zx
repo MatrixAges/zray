@@ -11,7 +11,7 @@ export type Input = Program
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const initial_built: bool[] = in.types.kinds.map(value => false).value
+    const initial_built: bool[] = Array.filled(in.types.kinds.length, false)
     const root_tables = [in.expressions].concat(in.contracts.expressions).value
 
     const own = loop({
@@ -107,10 +107,7 @@ export default function (in: Input): Output {
         return: state => state.built
     })
 
-    return loop({
-        built,
-        index: 0
-    }, {
+    return loop({ built, index: 0 }, {
         while: state => state.index < in.functions.input_types.length,
         next: state => {
             const input = in.functions.input_types[state.index]
@@ -125,12 +122,16 @@ export default function (in: Input): Output {
             if (local_input) {
                 const target = kind(in.types.kinds[row])
 
-                if (target == Kind.Object && shared({
-                    types: in.types,
-                    input,
-                    output: in.functions.output_types[state.index]
-                })) {
-                    state.built[row] = true
+                if (target == Kind.Object) {
+                    const is_shared = shared({
+                        types: in.types,
+                        input,
+                        output: in.functions.output_types[state.index]
+                    })
+
+                    if (is_shared) {
+                        state.built[row] = true
+                    }
                 }
             }
 

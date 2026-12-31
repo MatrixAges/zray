@@ -1,12 +1,6 @@
-export type Input = {
-    heap: u32[],
-    finish: u32[]
-}
+export type Input = { heap: u32[], finish: u32[] }
 
-export type Output = {
-    heap: u32[],
-    node: u32
-}
+export type Output = { heap: u32[], node: u32 }
 
 export default function (in: Input): Output {
     const top = in.heap[0]
@@ -15,10 +9,7 @@ export default function (in: Input): Output {
     const last_opt = popped[1]
 
     if (shrunk.is_empty || last_opt.is_null) {
-        return {
-            heap: shrunk,
-            node: top
-        }
+        return { heap: shrunk, node: top }
     }
 
     const tail = last_opt
@@ -46,18 +37,23 @@ export default function (in: Input): Output {
                 const right_node = has_right ? state.heap[right] : left_node
                 const right_key = state.finish[right_node]
 
-                const right_tied =
-                    right_key == left_key && right_node < left_node
-                const pick_right =
-                    has_right && (right_key < left_key || right_tied)
+                const right_tied = (
+                    - right_key == left_key
+                    - and right_node < left_node
+                )
+                const pick_right = (
+                    - has_right
+                    - and (right_key < left_key || right_tied)
+                )
 
                 const best_pos = pick_right ? right : left
                 const best_node = state.heap[best_pos]
                 const best_key = state.finish[best_node]
 
-                const child_less =
-                    best_key < state.tail_key ||
-                    (best_key == state.tail_key && best_node < state.tail)
+                const child_less = (
+                    - best_key < state.tail_key
+                    - or (best_key == state.tail_key && best_node < state.tail)
+                )
 
                 if (child_less) {
                     state.heap[state.pos] = best_node
@@ -67,9 +63,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            heap: state.heap.with(state.pos, state.tail),
-            node: top
-        })
+        return: state => ({ heap: state.heap.with(state.pos, state.tail), node: top })
     })
 }

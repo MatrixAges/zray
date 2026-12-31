@@ -16,10 +16,7 @@ export type Input = {
     count: u64
 }
 
-export type Output = {
-    position: u64,
-    step_rows: u32[]
-}
+export type Output = { position: u64, step_rows: u32[] }
 
 export default function (in: Input): Output {
     const { view, head } = in.children
@@ -28,21 +25,14 @@ export default function (in: Input): Output {
     const has_else = in.tag == Tag.If && in.count < in.child_count
 
     const last = match {
-        has_else => previous([
-            view,
-            head - 1
-        ]),
+        has_else => previous([view, head - 1]),
         _ => head
     }
 
     const end = in.first + in.count
     const position = implicit ? end - 1 : end
 
-    return loop({
-        row: last,
-        position,
-        step_rows: in.step_rows
-    }, {
+    return loop({ row: last, position, step_rows: in.step_rows }, {
         while: state => state.row.is_not_zero && state.position > in.first,
         next: state => {
             const row = state.row - 1
@@ -55,10 +45,7 @@ export default function (in: Input): Output {
                 state.step_rows[slot] = integers.narrow(state.position)
             }
 
-            state.row = previous([
-                view,
-                row
-            ])
+            state.row = previous([view, row])
         },
         return: state => state.pick("position", "step_rows")
     })

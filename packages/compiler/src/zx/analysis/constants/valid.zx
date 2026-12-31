@@ -3,10 +3,7 @@ import literal from "./validation/literal"
 import type { Values } from "core/constant/model"
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    constants?: Values,
-    types: Tables
-}
+export type Input = { constants?: Values, types: Tables }
 
 export type Output = bool
 
@@ -29,13 +26,18 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.constants.names.length,
+            (
+                - current.valid
+                - and current.index < current.constants.names.length
+            ),
         next: current => {
             const value = current.constants.values[current.index]
             const name = current.constants.names[current.index]
 
-            current.valid =
-                name.is_not_empty && value.type_id < current.count
+            current.valid = (
+                - name.is_not_empty
+                - and value.type_id < current.count
+            )
 
             if (current.valid) {
                 const unique = loop({
@@ -46,7 +48,10 @@ export default function (in: Input): Output {
                     valid: true
                 }, {
                     while: previous =>
-                        previous.valid && previous.index < previous.end,
+                        (
+                            - previous.valid
+                            - and previous.index < previous.end
+                        ),
                     next: previous => {
                         previous.valid =
                             previous.names[previous.index] != previous.name

@@ -2,10 +2,7 @@ import key from "core/native_module_table/key"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    type_id: u64
-}
+export type Input = { context: Context, type_id: u64 }
 
 export type Output = string?
 
@@ -22,7 +19,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.modules.specifiers.length,
+            (
+                - current.valid
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const binding = loop({
                 ids: current.modules.type_ids[current.index],
@@ -39,8 +39,10 @@ export default function (in: Input): Output {
                         item.ids[item.index] == item.type_id
                     ) {
                         item.found = true
-                        item.declared =
-                            item.declared || item.names[item.index] == item.name
+                        item.declared = (
+                            - item.declared
+                            - or item.names[item.index] == item.name
+                        )
                     }
 
                     item.index += 1
@@ -48,10 +50,7 @@ export default function (in: Input): Output {
             })
 
             if (binding.found) {
-                const identity = key({
-                    modules: current.modules,
-                    index: current.index
-                })
+                const identity = key({ modules: current.modules, index: current.index })
                 const previous = current.owner
 
                 current.valid = previous.is_null || previous == identity

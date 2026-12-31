@@ -4,21 +4,14 @@
 
     <Args in={Order.Build} out={Published.Plan} />
 
-    <Call fn="../../../../core/control_table/terminates" in={$in.source.control} />
+    <Call fn="core/control_table/terminates" in={$in.source.control} />
 
     <Call
         fn="run_walk"
-        in={{
-            ...$in,
-            returns: $ctx.terminates,
-            detailed: true
-        }}
+        in={{ ...$in, returns: $ctx.terminates, detailed: true }}
     />
 
     <Return
-        value={{
-            nodes: $ctx.run_walk.nodes,
-            graph: $ctx.run_walk.graph
-        }}
+        value={{ nodes: $ctx.run_walk.nodes, graph: $ctx.run_walk.graph }}
     />
 </Module>

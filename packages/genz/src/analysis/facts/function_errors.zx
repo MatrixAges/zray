@@ -1,16 +1,17 @@
 import returnAllocations from "./return_allocations"
 
 import type { Result } from "core/error_effects/functions/model"
+import type { CallerIndex } from "@/analysis/bounds/caller_index"
 
-export type Input = {
-    source: Result,
-    externals: u32?[]
-}
+export type Input = { source: Result, externals: u32?[], caller_index?: CallerIndex }
 
 export type Output = {
     groups: string[][],
     error_groups: u32?[],
-    return_allocations: bool[]
+    return_allocations: bool[],
+    caller_entry_calls: bool[],
+    caller_offsets: u32[],
+    caller_ids: u32[]
 }
 
 export default function (in: Input): Output {
@@ -32,14 +33,20 @@ export default function (in: Input): Output {
         }
     ).value
 
-    const return_allocations = returnAllocations({
-        errors,
-        externals: in.externals
-    })
+    const return_allocations = returnAllocations({ errors, externals: in.externals })
+    const ci = in.caller_index
+    const empty_bools: bool[] = []
+    const empty_ids: u32[] = []
+    const caller_entry_calls = ci.is_not_null ? ci.entry_calls : empty_bools
+    const caller_offsets = ci.is_not_null ? ci.offsets : empty_ids
+    const caller_ids = ci.is_not_null ? ci.callers : empty_ids
 
     return {
         groups,
         error_groups,
-        return_allocations
+        return_allocations,
+        caller_entry_calls,
+        caller_offsets,
+        caller_ids
     }
 }

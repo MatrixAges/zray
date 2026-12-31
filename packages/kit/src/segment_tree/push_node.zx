@@ -1,0 +1,27 @@
+import applyAdd from "./apply_add"
+import applySet from "./apply_set"
+
+import type { SegmentTree } from "./model"
+
+export default function pushNode(mut st: SegmentTree, node: u64): void {
+    const lc = node << 1
+    const rc = lc | 1
+
+    if (st.has_set[node]) {
+        const value = st.lazy_set[node]
+
+        applySet(st, lc, value)
+        applySet(st, rc, value)
+
+        st.has_set[node] = false
+        st.lazy_set[node] = 0
+        st.lazy_add[node] = 0
+    } else if (st.lazy_add[node].is_not_zero) {
+        const delta = st.lazy_add[node]
+
+        applyAdd(st, lc, delta)
+        applyAdd(st, rc, delta)
+
+        st.lazy_add[node] = 0
+    }
+}

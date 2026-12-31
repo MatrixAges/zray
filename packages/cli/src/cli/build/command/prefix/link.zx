@@ -2,11 +2,7 @@ import append from "../append"
 import { libc_flag, library_path_flag, library_prefix } from "../const"
 import pairs from "../pairs"
 
-export type Input = {
-    libraries: string[],
-    paths: string[],
-    libc: bool
-}
+export type Input = { libraries: string[], paths: string[], libc: bool }
 
 export type Output = string[]
 
@@ -15,10 +11,7 @@ export default function (in: Input): Output {
 
     const empty: string[] = []
 
-    const lib_flags = loop({
-        index: 0,
-        out: empty
-    }, {
+    const lib_flags = loop({ index: 0, out: empty }, {
         while: state => state.index < libraries.length,
         next: state => {
             state.out =
@@ -28,15 +21,9 @@ export default function (in: Input): Output {
         return: state => state.out
     })
 
-    const linked = pairs({
-        flag: library_path_flag,
-        values: in.paths
-    })
+    const linked = pairs({ flag: library_path_flag, values: in.paths })
 
-    const combined = append([
-        lib_flags,
-        linked
-    ])
+    const combined = append([lib_flags, linked])
 
     if (!in.libc) {
         return combined

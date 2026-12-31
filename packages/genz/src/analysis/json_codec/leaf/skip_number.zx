@@ -1,0 +1,283 @@
+import {
+    assignment,
+    binary,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    bindVar,
+    errBlock,
+    ifElseStmt,
+    ifStmt,
+    inRange,
+    stmtPos,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols): void {
+    const start_id = identifier(s.rt.context, "j_start".bytes)
+    const p_id = syms.p_id
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_lt_len = binary(
+        s.rt.context,
+        O.Less,
+        p_id,
+        bytes_len
+    )
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const p1 = binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    )
+
+    const is_digit = inRange(
+        s.rt.context,
+        p_byte,
+        48,
+        57
+    )
+
+    const is_1_9 = inRange(
+        s.rt.context,
+        p_byte,
+        49,
+        57
+    )
+
+    const inc_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, p1)
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const inv_start = errBlock(s.rt.context, "InvalidJson")
+
+    const d_loop_cond = binary(
+        s.rt.context,
+        O.LogicalAnd,
+        p_lt_len,
+        is_digit
+    )
+
+    const zero_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, p1)
+    ifStmt(s.rt.context, { condition: d_loop_cond, yes_start: inv_start, yes_count: 1 })
+
+    const zero_count = stmtPos(s.rt.context) - zero_start
+    const nz_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, p1)
+
+    whileStmt(
+        s.rt.context,
+        { condition: d_loop_cond, body_start: inc_start, body_count: 1 }
+    )
+
+    const nz_count = stmtPos(s.rt.context) - nz_start
+    const nz_or_err_start = stmtPos(s.rt.context)
+
+    ifElseStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            is_1_9
+        ),
+        yes_start: nz_start,
+        yes_count: nz_count,
+        no_start: inv_start,
+        no_count: 1
+    })
+
+    const nz_or_err_count = stmtPos(s.rt.context) - nz_or_err_start
+    const frac_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, p1)
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(
+        s.rt.context,
+        {
+            condition: unary(s.rt.context, U.Not, is_digit),
+            yes_start: inv_start,
+            yes_count: 1
+        }
+    )
+
+    whileStmt(
+        s.rt.context,
+        { condition: d_loop_cond, body_start: inc_start, body_count: 1 }
+    )
+
+    const frac_count = stmtPos(s.rt.context) - frac_start
+
+    const exp_sign = binary(
+        s.rt.context,
+        O.LogicalOr,
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 43)
+        ),
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 45)
+        )
+    )
+
+    const exp_start = stmtPos(s.rt.context)
+
+    assignment(s.rt.context, p_id, p1)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            exp_sign
+        ),
+        yes_start: inc_start,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(
+        s.rt.context,
+        {
+            condition: unary(s.rt.context, U.Not, is_digit),
+            yes_start: inv_start,
+            yes_count: 1
+        }
+    )
+
+    whileStmt(
+        s.rt.context,
+        { condition: d_loop_cond, body_start: inc_start, body_count: 1 }
+    )
+
+    const exp_count = stmtPos(s.rt.context) - exp_start
+    const body_start = stmtPos(s.rt.context)
+
+    bindVar(s.rt.context, { name: "j_p", type_expr: syms.usize_prim, value: start_id })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            binary(
+                s.rt.context,
+                O.Equal,
+                p_byte,
+                integer(s.rt.context, 45)
+            )
+        ),
+        yes_start: inc_start,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifElseStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 48)
+        ),
+        yes_start: zero_start,
+        yes_count: zero_count,
+        no_start: nz_or_err_start,
+        no_count: nz_or_err_count
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            binary(
+                s.rt.context,
+                O.Equal,
+                p_byte,
+                integer(s.rt.context, 46)
+            )
+        ),
+        yes_start: frac_start,
+        yes_count: frac_count
+    })
+
+    const is_exp = binary(
+        s.rt.context,
+        O.LogicalOr,
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 101)
+        ),
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 69)
+        )
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.LogicalAnd,
+            p_lt_len,
+            is_exp
+        ),
+        yes_start: exp_start,
+        yes_count: exp_count
+    })
+
+    result(s.rt.context, p_id)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "skipNumberAt",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_start", value: syms.usize_prim }
+        ],
+        return_type: codecErrUnion(s, syms.usize_prim, true),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

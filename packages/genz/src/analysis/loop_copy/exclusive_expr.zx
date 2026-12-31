@@ -13,10 +13,7 @@ export type Input = {
     mark_exprs: u32[]
 }
 
-export type Output = {
-    active_exprs: u32[],
-    mark_exprs: u32[]
-}
+export type Output = { active_exprs: u32[], mark_exprs: u32[] }
 
 export default function (in: Input): Output {
     const { expressions, idx, has_op_expr, active_exprs, mark_exprs } = in
@@ -41,11 +38,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            active_exprs: pushIf(
-                pushIf(next_active, has_op_expr, yes),
-                has_op_expr,
-                no
-            ),
+            active_exprs: pushIf(pushIf(next_active, has_op_expr, yes), has_op_expr, no),
             mark_exprs
         }
     }
@@ -79,8 +72,8 @@ export default function (in: Input): Output {
             while: m => m.i < count,
             next: m => {
                 if (
-                    !is_union &&
-                        flag(has_op_expr, expressions.extra[cond_base + m.i])
+                    - !is_union
+                    - and flag(has_op_expr, expressions.extra[cond_base + m.i])
                 ) {
                     m.any_cond = true
                 }
@@ -123,25 +116,20 @@ export default function (in: Input): Output {
                 }
 
                 const arm_res = expressions.extra[res_base + m.i]
-                const exclude_arm =
-                    exclusive && (scan.only_fb || m.i != scan.only_i)
+                const exclude_arm = (
+                    - exclusive
+                    - and (scan.only_fb || m.i != scan.only_i)
+                )
 
                 if (exclude_arm) {
                     m.mark_exprs = m.mark_exprs.push(arm_res).value
                 } else {
-                    m.active_exprs = pushIf(
-                        m.active_exprs,
-                        has_op_expr,
-                        arm_res
-                    )
+                    m.active_exprs = pushIf(m.active_exprs, has_op_expr, arm_res)
                 }
 
                 m.i += 1
             },
-            return: m => ({
-                active_exprs: m.active_exprs,
-                mark_exprs: m.mark_exprs
-            })
+            return: m => ({ active_exprs: m.active_exprs, mark_exprs: m.mark_exprs })
         })
     }
 

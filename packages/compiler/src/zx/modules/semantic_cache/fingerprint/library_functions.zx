@@ -1,22 +1,11 @@
 import { StoreMode } from "core/function_table/complete"
 
-import {
-    encodeContracts,
-    encodeControl,
-    encodeExpressions as encodeExprs,
-    encodeSignatures,
-    encodeStores,
-    encodeSymbols,
-    writeOptU32s
-} from "../binary"
+import { encodeSignatures, encodeStores } from "../binary"
 
 import type { Complete } from "core/function_table/complete"
 import type { Chunk } from "../binary"
 
-export type Input = {
-    into: Chunk,
-    functions: Complete
-}
+export type Input = { into: Chunk, functions: Complete }
 
 export type Output = Chunk
 
@@ -32,6 +21,7 @@ export default function (in: Input): Output {
             input_types: f.input_types,
             output_types: f.output_types,
             ownership: f.ownership,
+            mut_masks: f.mut_masks,
             externals: f.externals,
             external: f.external
         }
@@ -41,42 +31,18 @@ export default function (in: Input): Output {
         m => (m == StoreMode.transaction ? zero : one)
     ).value
 
-    const c1 = writeOptU32s({
-        into: {
-            meta: c0.meta,
-            strings: c0.strings,
-            cols: c0.cols.push(modes).value
-        },
-        values: f.roots
-    })
+    const c1: Chunk = {
+        meta: c0.meta,
+        strings: c0.strings,
+        cols: c0.cols.push(modes).value
+    }
 
-    return loop({
-        index: 0,
-        chunk: c1
-    }, {
+    return loop({ index: 0, chunk: c1 }, {
         while: state => state.index < f.files.length,
         next: state => {
-            const idx = state.index
-            const a = encodeContracts({
-                into: state.chunk,
-                contracts: f.contracts[idx]
-            })
-            const b = encodeSymbols({
-                into: a,
-                symbols: f.symbols[idx]
-            })
-            const c = encodeExprs({
-                into: b,
-                expressions: f.expressions[idx]
-            })
-            const d = encodeControl({
-                into: c,
-                control: f.control[idx]
-            })
-
             state.chunk = encodeStores({
-                into: d,
-                stores: f.stores[idx]
+                into: state.chunk,
+                stores: f.stores[state.index]
             })
             state.index += 1
         },

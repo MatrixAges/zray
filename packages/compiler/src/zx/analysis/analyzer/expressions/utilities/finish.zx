@@ -1,14 +1,10 @@
 import append from "core/expression_table/append/scope"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Bindings } from "../../collections/model"
 import type { Result } from "../model"
 
-export type Input = {
-    result: Result,
-    bindings: Bindings,
-    span: Span
-}
+export type Input = { result: Result, bindings: Bindings, span: Span }
 
 export type Output = Result
 
@@ -31,10 +27,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.result.state,
-            local.expressions: result.table
-        },
+        state: { ...in.result.state, local.expressions: result.table },
         value: result.id
     }
 }

@@ -2,7 +2,7 @@ import { isStructuralUnion } from "core/type_table"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import owner from "@/zx/ir/canonical/native/owner"
+import owner from "@zx_ir/canonical/native/owner"
 
 import type { Graph } from "../model"
 
@@ -38,9 +38,10 @@ export default function (in: Input): Output {
                     type_id: id
                 })
 
-                current.valid =
-                    actual.is_not_null &&
-                    actual == current.origins.owners[current.index]
+                current.valid = (
+                    - actual.is_not_null
+                    - and actual == current.origins.owners[current.index]
+                )
             }
 
             current.index += 1
@@ -57,9 +58,10 @@ export default function (in: Input): Output {
         next: current => {
             const type_kind = kind(current.table.kinds[current.index])
             const is_enum = type_kind == Kind.Enumeration
-            const is_tagged =
-                type_kind == Kind.TaggedUnion &&
-                !isStructuralUnion(current.table.labels[current.index])
+            const is_tagged = (
+                - type_kind == Kind.TaggedUnion
+                - and !isStructuralUnion(current.table.labels[current.index])
+            )
             const is_native = type_kind == Kind.NativeReference
             const is_declared = current.declared[current.index]
 

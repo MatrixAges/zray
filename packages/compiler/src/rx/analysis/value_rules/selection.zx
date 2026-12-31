@@ -1,16 +1,13 @@
 import encoding from "std:encoding"
 
-import { method_omit, method_pick } from "@/zx/analysis/analyzer/expressions/selection"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { method_omit, method_pick } from "@zx_analysis/analyzer/expressions/selection"
 
 import { Issue } from "./model"
 
 import type { Output, Input as Walk } from "./model"
 
-export type Input = {
-    walk: Walk,
-    node: u64
-}
+export type Input = { walk: Walk, node: u64 }
 
 export default function (in: Input): Output {
     const tree = in.walk.tree
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
     const callee = tree.nodes[call.first]
 
     if (callee.kind != ExprKind.Field) {
-        return {
-            issue: Issue.Unsupported,
-            node: in.node
-        }
+        return { issue: Issue.Unsupported, node: in.node }
     }
 
     const name = encoding.sliceBytes(in.walk.source, callee.name.start, callee.name.end)
@@ -29,9 +23,10 @@ export default function (in: Input): Output {
     if (name != method_pick && name != method_omit) {
         const owner = tree.nodes[callee.first]
 
-        const qualified =
-            owner.kind == ExprKind.Field &&
-            tree.nodes[owner.first].kind == ExprKind.Identifier
+        const qualified = (
+            - owner.kind == ExprKind.Field
+            - and tree.nodes[owner.first].kind == ExprKind.Identifier
+        )
 
         const root = match {
             qualified => tree.nodes[owner.first],
@@ -48,42 +43,27 @@ export default function (in: Input): Output {
         const is_upper = first_byte >= 'A' && first_byte <= 'Z'
         const valid_ctor = has_root && has_arg && is_upper
 
-        return {
-            issue: valid_ctor ? Issue.None : Issue.Unsupported,
-            node: in.node
-        }
+        return { issue: valid_ctor ? Issue.None : Issue.Unsupported, node: in.node }
     }
 
     if (call.type_argument.is_not_zero) {
-        return {
-            issue: Issue.SelectionArity,
-            node: in.node
-        }
+        return { issue: Issue.SelectionArity, node: in.node }
     }
 
     if (call.count.is_zero) {
-        return {
-            issue: Issue.None,
-            node: in.node
-        }
+        return { issue: Issue.None, node: in.node }
     }
 
     const head = call.head
     const count = call.count
 
     if (count.is_zero) {
-        return {
-            issue: Issue.None,
-            node: in.node
-        }
+        return { issue: Issue.None, node: in.node }
     }
 
     const missing: u64? = null
 
-    const invalid = loop({
-        index: 0,
-        node: missing
-    }, {
+    const invalid = loop({ index: 0, node: missing }, {
         while: state => state.index < count && state.node.is_null,
         next: state => {
             const key: u64 = tree.extra_data[head + state.index]
@@ -102,9 +82,6 @@ export default function (in: Input): Output {
             issue: Issue.SelectionLiteral,
             node: invalid ?? in.node
         },
-        _ => {
-            issue: Issue.None,
-            node: in.node
-        }
+        _ => { issue: Issue.None, node: in.node }
     }
 }

@@ -1,0 +1,119 @@
+import appendConstant from "core/control_table/append/constant"
+import { ValueKind } from "core/expression_table/append/model"
+import appendValue from "core/expression_table/append/value"
+
+import { text } from "../../semantic/resolving/source"
+import { append as bind } from "../bindings"
+import bindingName from "./binding_name"
+import { run as runPattern } from "./pattern"
+
+import type { Span } from "@frontend/lexer"
+import type { Source } from "../expressions"
+import type { Prepared } from "../model"
+import type { Blocks } from "./blocks"
+
+export type Input = { state: Prepared, blocks: Blocks, source: Source }
+
+export type Output = { state: Prepared, blocks: Blocks }
+
+export default function (in: Input): Output {
+    const context_type = in.state.local.context_type
+    const slot = in.state.local.context_store_slot
+
+    if (context_type.is_null || slot.is_null) {
+        return { state: in.state, blocks: in.blocks }
+    }
+
+    const ctx_name = in.source.context_name
+    const ctx_pattern = in.source.context_pattern
+
+    if (ctx_name.is_null && ctx_pattern.is_null) {
+        return { state: in.state, blocks: in.blocks }
+    }
+
+    const span = contextSpan(in.source)
+
+    const store_get = appendValue({
+        table: in.state.local.expressions,
+        metadata: { type_id: context_type, span_start: span.start, span_end: span.end },
+        kind: ValueKind.StoreGet,
+        value: slot
+    })
+
+    const with_expr: Prepared = { ...in.state, local.expressions: store_get.table }
+
+    if (ctx_name.is_not_null) {
+        const name = text({ source: in.source.bytes, span: ctx_name })
+        const name_diag = bindingName(name)
+
+        if (name_diag.message.is_not_empty) {
+            return { state: { ...with_expr, diagnostic: name_diag }, blocks: in.blocks }
+        }
+
+        const bound = bind({
+            local: with_expr.local,
+            name,
+            type_id: context_type,
+            scope_start: 0
+        })
+
+        if (bound.diagnostic.message.is_not_empty) {
+            return {
+                state: { ...with_expr, local: bound.local, diagnostic: bound.diagnostic },
+                blocks: in.blocks
+            }
+        }
+
+        return {
+            state: { ...with_expr, local: bound.local },
+            blocks: {
+                ...in.blocks,
+                pending: appendConstant({
+                    table: in.blocks.pending,
+                    symbol: bound.id,
+                    value: store_get.id
+                })
+            }
+        }
+    }
+
+    const result = runPattern({
+        state: with_expr,
+        source: in.source,
+        root: ctx_pattern.or_zero,
+        value: store_get.id,
+        scope_start: 0,
+        reserved_name: null
+    })
+
+    if (result.state.diagnostic.message.is_not_empty) {
+        return { state: result.state, blocks: in.blocks }
+    }
+
+    const pending = loop({ table: in.blocks.pending, index: 0 }, {
+        while: cur => cur.index < result.bindings.symbols.length,
+        next: cur => {
+            cur.table = appendConstant({
+                table: cur.table,
+                symbol: result.bindings.symbols[cur.index],
+                value: result.bindings.values[cur.index]
+            })
+            cur.index += 1
+        },
+        return: cur => cur.table
+    })
+
+    return { state: result.state, blocks: { ...in.blocks, pending } }
+}
+
+function contextSpan(source: Source): Span {
+    if (source.context_name.is_not_null) {
+        return source.context_name
+    }
+
+    if (source.context_pattern.is_not_null) {
+        return source.blocks.names[source.context_pattern].span
+    }
+
+    return { start: 0, end: 0 }
+}

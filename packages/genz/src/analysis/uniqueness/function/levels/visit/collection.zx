@@ -2,7 +2,7 @@ import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind } from "core/expression_table/kinds"
 
-import { buffer_slot, splice_retained_slot } from "@/analysis/uniqueness/flow/body"
+import { buffer_slot, splice_retained_slot } from "^uniqueness/flow/body"
 
 import { Knowledge, Operation } from "../model"
 import prefix from "../prefix"
@@ -10,42 +10,42 @@ import prefix from "../prefix"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const expressions = in.body.expressions
+    const lhs_table = in.environment.context.body.expressions.lhs
+    const extra = in.environment.context.body.expressions.extra
     const request = in.request
     const node: u64 = request.node
-    const lhs: u64 = expressions.lhs[node]
-    const target = expressions.extra[lhs + 1]
+    const lhs: u64 = lhs_table[node]
+    const target = extra[lhs + 1]
 
     if (request.slot != buffer_slot) {
-        const retained = request.slot == splice_retained_slot && prefix({
-            expressions,
-            payload: integers.narrow(node)
-        })
+        const retained = match {
+            request.slot != splice_retained_slot => false,
+            _ => prefix({
+                expressions: in.environment.context.body.expressions,
+                payload: integers.narrow(node)
+            })
+        }
 
         return match {
-            retained => {
-                ...in.base,
-                child_node: target,
-                child_slot: buffer_slot
-            },
+            retained => { ...in.base, child_node: target, child_slot: buffer_slot },
             _ => in.base
         }
     }
 
-    const operation = decodeCollectionKind(expressions.extra[lhs])
+    const operation = decodeCollectionKind(extra[lhs])
 
     if (operation == CollectionKind.Splice) {
-        return {
-            ...in.base,
-            value: Knowledge.Unique
-        }
+        return { ...in.base, value: Knowledge.Unique }
     }
 
     if (operation == CollectionKind.Slice) {
         return {
             ...in.base,
-            value:
-                expressions.rhs[node] == 2 ? Knowledge.None : Knowledge.Unique
+            value: match {
+                in.environment.context.body.expressions.rhs[node] == 2 =>
+                    Knowledge.None,
+                _ => Knowledge.Unique
+            }
         }
     }
 
@@ -57,10 +57,7 @@ export default function (in: Input): Output {
     }
 
     if (is_map_or_set_read) {
-        return {
-            ...in.base,
-            value: Knowledge.None
-        }
+        return { ...in.base, value: Knowledge.None }
     }
 
     return {

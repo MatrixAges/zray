@@ -1,5 +1,6 @@
-import bytes from "std:bytes"
 import strings from "std:string"
+import { pctx_self_path } from "core/store_table/const"
+import isEffectDeferHandle from "core/store_table/is_effect_defer_handle"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -7,23 +8,26 @@ import {
     contains as containsCapability,
     hasEffect,
     isHookName
-} from "@/zx/analysis/analyzer/capability"
-import checkHookContext from "@/zx/analysis/analyzer/capability/hook/check_hook_context"
-import items from "@/zx/analysis/analyzer/expressions/items"
-import { read as readBinding } from "@/zx/analysis/analyzer/imports"
+} from "^analyzer/capability"
+import checkHookContext from "^analyzer/capability/hook/check_hook_context"
+import {
+    mutMask,
+    read as readBinding
+} from "^analyzer/imports"
+import { countParams, hasAnyTypeParam, unify } from "^expressions/generics"
+import items from "^expressions/items"
 
+import { flushPending } from "../../scopes"
 import intrinsic from "../../utilities/enter"
 import { native_arity_message, tuple_arity_message, input_arity_message } from "../const"
 import invalid from "../invalid"
 import next from "../next"
 
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Table } from "core/type_table/model"
+import type { Diagnostic } from "^analysis/semantic/resolving"
 import type { Work, Imported } from "../../model"
 
-export type Input = {
-    work: Work,
-    index: u64
-}
+export type Input = { work: Work, index: u64 }
 
 export type Output = Work
 
@@ -31,10 +35,7 @@ export default function (in: Input): Output {
     const work = in.work
     const node = work.source.tree.nodes[work.node]
 
-    const imported = readBinding({
-        imports: work.imports,
-        index: in.index
-    })
+    const imported = readBinding({ imports: work.imports, index: in.index })
 
     if (imported.intrinsic.is_not_null) {
         return intrinsic(in)
@@ -44,10 +45,7 @@ export default function (in: Input): Output {
     const input = imported.input_type
 
     if (id.is_null || input.is_null) {
-        return invalid({
-            work,
-            node: work.node
-        })
+        return invalid({ work, node: work.node })
     }
 
     const self_call = work.state.local.self_function == id
@@ -62,22 +60,33 @@ export default function (in: Input): Output {
         _ => work.functions.stores[fn_row]
     }
 
-    if (stores.types.is_not_empty) {
-        const allow_internal =
-            stores.handles.is_not_empty && (
-                strings.startsWith(stores.handles[0], "__zx_eff_defer") ||
-                    strings.startsWith(stores.handles[0], "__zx_listener_")
-            )
+    if (stores.paths.includes(pctx_self_path)) {
+        return fail(work, {
+            code: "contract",
+            message:
+                "function requires Context injected by <Provider capability=... with=... args={...}> and cannot be called directly",
+            start: node.span.start,
+            end: node.span.end
+        })
+    }
 
-        const all_bound =
-            allow_internal &&
-            allStorePathsBound(stores.paths, work.state.local.stores.paths)
+    if (stores.types.is_not_empty) {
+        const allow_internal = match {
+            stores.handles.is_empty => false,
+            isEffectDeferHandle(stores.handles[0]) => true,
+            _ => strings.startsWith(stores.handles[0], "__zx_listener_")
+        }
+
+        const all_bound = match {
+            !allow_internal => false,
+            _ => allStorePathsBound(stores.paths, work.state.local.stores.paths)
+        }
 
         if (!all_bound) {
             return fail(work, {
                 code: "capability",
                 message:
-                    "State functions require an explicitly authorized orchestration Call",
+                    "State functions require an explicitly authorized orchestration Call; keep state reads/writes in the RX-invoked ZX entry and pass plain values to pure helper functions (e.g. const [s, set_s] = useState(state); set_s(helper(s, arg)))",
                 start: node.span.start,
                 end: node.span.end
             })
@@ -89,51 +98,39 @@ export default function (in: Input): Output {
         _ => work.functions.externals[fn_row]
     }
 
-    const restricted = match {
-        external_slot.is_not_null => restrictedEncoding(work, external_slot),
-        _ => restrictedSourceEncoding(work, imported.name)
-    }
-
-    if (restricted) {
-        return fail(work, {
-            code: "capability",
-            message: "std:encoding.trustValidatedUtf8Slice is internal to std/src/",
-            start: node.span.start,
-            end: node.span.end
-        })
-    }
-
-    const native_tuple =
-        external_slot.is_not_null &&
-        work.functions.external.tuples[external_slot]
+    const native_tuple = (
+        - external_slot.is_not_null
+        - and work.functions.external.tuples[external_slot]
+    )
 
     const target = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: input
     })
 
-    const is_local =
-        work.imports.columns.is_null || in.index < work.imports.locals.length
+    const is_local = (
+        - work.imports.columns.is_null
+        - or in.index < work.imports.locals.length
+    )
 
     const local_tuples = work.imports.local_tuples
 
-    const is_local_private =
-        is_local &&
-        local_tuples.is_not_null &&
-        in.index < local_tuples.length
+    const is_local_private = (
+        - is_local
+        - and local_tuples.is_not_null
+        - and in.index < local_tuples.length
+    )
 
-    const returns_capability =
-        imported.output_type.is_not_null &&
-        containsCapability({
+    const returns_capability = match {
+        imported.output_type.is_null => false,
+        _ => containsCapability({
             tables: {
                 base: work.state.types.context.base,
                 delta: work.state.types.delta
             },
             id: imported.output_type
         }).has_capability
+    }
 
     if (returns_capability && !isHookName(imported.name)) {
         return fail(work, {
@@ -147,27 +144,26 @@ export default function (in: Input): Output {
     const is_hook_call = returns_capability || isHookName(imported.name)
 
     if (is_hook_call) {
-        const hook_diag = checkHookContext({
-            work,
-            span: node.span
-        })
+        const hook_diag = checkHookContext({ work, span: node.span })
 
         if (hook_diag.message.is_not_empty) {
             return fail(work, hook_diag)
         }
     }
 
-    const in_draft =
-        work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null
+    const in_draft = (
+        - work.frames.drafts.is_not_empty
+        - or work.state.local.draft_symbol.is_not_null
+    )
 
     if (in_draft && !is_hook_call) {
         const raw_self = work.state.local.self_function
         const self_none: u64? = null
         const self_u64: u64? = raw_self.is_null ? self_none : raw_self
 
-        const has_eff =
-            !self_call &&
-            hasEffect({
+        const has_eff = match {
+            self_call => false,
+            _ => hasEffect({
                 functions: work.functions,
                 fn_files: work.fn_files,
                 extra: work.extra_functions,
@@ -180,6 +176,7 @@ export default function (in: Input): Output {
                 body_stores: null,
                 self_fn: self_u64
             })
+        }
 
         if (has_eff) {
             return fail(work, {
@@ -204,9 +201,7 @@ export default function (in: Input): Output {
     const valid = match {
         tuple => node.count == target.second,
         zero_local_private => node.count.is_zero,
-        _ => node.count == 1 || (
-            input.is_zero && node.count.is_zero
-        )
+        _ => node.count == 1 || (input.is_zero && node.count.is_zero)
     }
 
     if (!valid) {
@@ -225,11 +220,49 @@ export default function (in: Input): Output {
         })
     }
 
+    const callee_mut_mask = mutMask({
+        imports: work.imports,
+        functions: work.functions,
+        extra_functions: work.extra_functions,
+        self_function: work.state.local.self_function,
+        self_mut_mask: work.state.local.self_mut_mask,
+        direct_fn: null,
+        import_index: in.index
+    })
+
+    const has_tp = hasAnyTypeParam(
+        work.state.types.context.base.kinds,
+        work.state.types.delta.kinds
+    )
+
+    const no_generics: { subst: u32?[]?, names: string[]?, expected: u32? } = {
+        subst: null,
+        names: null,
+        expected: null
+    }
+
+    const gen = match has_tp {
+        true => resolveGenerics({
+            tables: {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            },
+            input,
+            output_type: imported.output_type,
+            expected: work.expected
+        }),
+        _ => no_generics
+    }
+
     const frame: Imported = {
         node: work.node,
         direct_fn: null,
+        generic_subst: gen.subst,
+        generic_param_names: gen.names,
+        generic_expected: gen.expected,
         import_index: in.index,
         tuple,
+        mut_mask: callee_mut_mask,
         arguments: items({
             extra_data: work.source.tree.extra_data,
             head: node.head,
@@ -239,27 +272,23 @@ export default function (in: Input): Output {
         values: []
     }
 
+    const prepared = match callee_mut_mask.is_not_zero {
+        true => flushPending(work),
+        _ => work
+    }
+
     return next({
-        ...work,
-        frames.imported: work.frames.imported.push(frame).value
+        ...prepared,
+        frames.imported: prepared.frames.imported.push(frame).value
     })
 }
 
 function fail(work: Work, diag: Diagnostic): Work {
-    return {
-        ...work,
-        state.diagnostic: diag
-    }
+    return { ...work, state.diagnostic: diag }
 }
 
-function allStorePathsBound(
-    needed: string[],
-    available: string[]
-): bool {
-    return loop({
-        pos: 0,
-        ok: true
-    }, {
+function allStorePathsBound(needed: string[], available: string[]): bool {
+    return loop({ pos: 0, ok: true }, {
         while: cur => cur.ok && cur.pos < needed.length,
         next: cur => {
             cur.ok = available.includes(needed[cur.pos])
@@ -269,44 +298,40 @@ function allStorePathsBound(
     })
 }
 
-function restrictedEncoding(work: Work, slot: u64): bool {
-    const external = work.functions.external
-    const members = external.members[slot]
-
-    if (members[members.length - 1] != "trustValidatedUtf8Slice") {
-        return false
+function resolveGenerics(req: {
+    tables: { base: Table, delta: Table },
+    input: u32,
+    output_type?: u32,
+    expected?: u32
+}): { subst: u32?[]?, names: string[]?, expected: u32? } {
+    const sig_ids: u32[] = match {
+        req.output_type.is_not_null => [req.input, req.output_type],
+        _ => [req.input]
     }
 
-    const module_id = external.modules[slot]
+    const gp = countParams({ tables: req.tables, ids: sig_ids, known_has_tp: true })
 
-    if (work.native_modules.specifiers[module_id] != "std:encoding") {
-        return false
+    if (gp.count.is_zero) {
+        return { subst: null, names: null, expected: null }
     }
 
-    return isRestrictedStdSrcPath(work.source.file_name.or_empty)
-}
+    const none_u32: u32? = null
+    const init_subst: u32?[] = Array.filled(gp.count, none_u32)
 
-function restrictedSourceEncoding(work: Work, name: string): bool {
-    if (name != "trustValidatedUtf8Slice") {
-        return false
+    if (req.expected.is_null || req.output_type.is_null) {
+        return { subst: init_subst, names: gp.names, expected: req.expected }
     }
 
-    if (!isRestrictedStdSrcPath(work.source.file_name.or_empty)) {
-        return false
-    }
+    const pre = unify({
+        tables: req.tables,
+        pattern: req.output_type,
+        actual: req.expected,
+        subst: copy(init_subst),
+        strict_mut: false,
+        unwrap_expected_optional: true
+    })
 
-    const source = work.source.bytes
+    const subst = pre.ok ? pre.subst : init_subst
 
-    return bytes.indexOfText(source, 0, "\"std:encoding\"").is_not_null ||
-        bytes.indexOfText(source, 0, "'std:encoding'").is_not_null
-}
-
-function isRestrictedStdSrcPath(name: string): bool {
-    const slash: u8 = '/'
-    const path = name.bytes.map(ch => ch == '\\' ? slash : ch).value
-
-    const standard = bytes.startsWithText(path, 0, "std/src/") ||
-        bytes.indexOfText(path, 0, "/std/src/").is_not_null
-
-    return !standard || bytes.indexOfText(path, 0, "/../").is_not_null
+    return { subst, names: gp.names, expected: req.expected }
 }

@@ -56,11 +56,17 @@ export default function (in: Input): Output {
                         _ => false
                     }
 
-                    current.valid = increment && field({
-                        expressions,
-                        subject: expressions.extra[base],
-                        symbol: current.iteration.parameter
-                    }) == member
+                    if (!increment) {
+                        current.valid = false
+                    } else {
+                        const target_field = field({
+                            expressions,
+                            subject: expressions.extra[base],
+                            symbol: current.iteration.parameter
+                        })
+
+                        current.valid = target_field == member
+                    }
                 } else {
                     current.valid = field({
                         expressions: current.expressions,

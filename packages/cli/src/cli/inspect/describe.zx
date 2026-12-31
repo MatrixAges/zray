@@ -1,0 +1,110 @@
+import fs from "std:fs"
+import strings from "std:string"
+
+import { maximum_source_bytes } from "../sources/const"
+import references from "./references"
+import signatures from "./signatures"
+import tokens from "./tokens"
+
+import type { Summary } from "./model"
+
+export type Input = { file: string, sig: bool, deps: bool }
+
+export type Output = { summary: Summary, error: string }
+
+export default function (in: Input): Output {
+    const path = in.file
+
+    const kind = match {
+        strings.endsWith(path, ".gateway.rx") => "gateway",
+        strings.endsWith(path, ".rx") => "rx",
+        strings.endsWith(path, ".state.zx") => "state",
+        strings.endsWith(path, ".listener.zx") => "listener",
+        strings.endsWith(path, ".d.zx") => "native",
+        _ => "zx"
+    }
+
+    const empty: Summary = {
+        path,
+        kind,
+        input: "",
+        output: "",
+        exports: [],
+        deps: [],
+        effects: [],
+        states: []
+    }
+
+    const [err, text] = try fs.readText({ path, max_bytes: maximum_source_bytes })
+
+    if (err.is_not_null) {
+        const [missing, _] = try fs.stat(path)
+
+        const reason = missing.is_null ? "cannot read file" : "path not found"
+
+        return { summary: empty, error: `error: ${reason}: ${path}\n` }
+    }
+
+    if (!in.sig && !in.deps) {
+        return { summary: empty, error: "" }
+    }
+
+    const items = tokens(text)
+
+    const info = signatures({
+        items,
+        text,
+        sig: in.sig,
+        deps: in.deps,
+        kind
+    })
+
+    const base = {
+        ...empty,
+        input: info.input,
+        output: info.output,
+        exports: info.names
+    }
+
+    const states = unique(info.states)
+
+    if (!in.deps) {
+        return { summary: { ...base, states }, error: "" }
+    }
+
+    const specs = references(items).map(r => r.spec).value
+    const deps = unique(specs)
+    const effects = deps.filter(spec => capability(spec)).value
+
+    return {
+        summary: {
+            ...base,
+            deps,
+            effects,
+            states
+        },
+        error: ""
+    }
+}
+
+function unique(items: string[]): string[] {
+    const sorted = items.sort().value
+
+    return sorted.filter((v, i) => i.is_zero || sorted[i - 1] != v).value
+}
+
+function capability(spec: string): bool {
+    const modules = [
+        "std:fs",
+        "std:http",
+        "std:time",
+        "std:random",
+        "std:process",
+        "std:child_process",
+        "std:log",
+        "std:crypto",
+        "std:os"
+    ]
+
+    return modules.includes(spec) || strings.startsWith(spec, "std:crypto/")
+}

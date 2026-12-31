@@ -1,11 +1,11 @@
 import encoding from "std:encoding"
 
-import { StatementKind } from "@/zx/frontend/parser/body"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { StatementKind } from "@frontend/parser/body"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import extractCaptures from "./extract_effect_captures"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { ExtractCursor, Input as HooksInput } from "./model"
 
 export type Input = {
@@ -82,11 +82,7 @@ export default function (in: Input): Output {
     const bad_ret = findNonVoidReturn(program, arg_node.first)
 
     if (bad_ret.is_not_null) {
-        return failEffect(
-            cur,
-            bad_ret,
-            "useEffect callback must return void"
-        )
+        return failEffect(cur, bad_ret, "useEffect callback must return void")
     }
 
     const outer = buildRuntimeOuterLocals(cur, hooks.orig_input_void)
@@ -112,31 +108,14 @@ export default function (in: Input): Output {
     }
 }
 
-function failEffect(
-    cur: ExtractCursor,
-    offset: u64,
-    message: string
-): ExtractCursor {
-    return {
-        ...cur,
-        diagnostic: {
-            code: "contract",
-            offset,
-            message
-        }
-    }
+function failEffect(cur: ExtractCursor, offset: u64, message: string): ExtractCursor {
+    return { ...cur, diagnostic: { code: "contract", offset, message } }
 }
 
-function buildRuntimeOuterLocals(
-    cur: ExtractCursor,
-    orig_input_void: bool
-): string[] {
+function buildRuntimeOuterLocals(cur: ExtractCursor, orig_input_void: bool): string[] {
     const empty_s: string[] = []
 
-    const filtered = loop({
-        pos: 0,
-        out: empty_s
-    }, {
+    const filtered = loop({ pos: 0, out: empty_s }, {
         while: st => st.pos < cur.shadows.length,
         next: st => {
             const nm = cur.shadows[st.pos]
@@ -146,8 +125,15 @@ function buildRuntimeOuterLocals(
             const is_bdisp = cur.bound_dispatchers.some(d => d.local_name == nm)
             const is_dvar = cur.dispatch_vars.some(d => d.local_name == nm)
             const is_evar = cur.emit_vars.some(e => e.local_name == nm)
+            const is_ref =
+                cur.ref_hooks.some(r => r.value_name.is_not_null && r.value_name == nm)
 
-            const is_disp = is_bdisp || is_dvar || is_evar
+            const is_disp = (
+                - is_bdisp
+                - or is_dvar
+                - or is_evar
+                - or is_ref
+            )
 
             if (!is_setter && !is_disp) {
                 st.out = st.out.push(nm).value
@@ -175,10 +161,7 @@ function findNonVoidReturn(program: Program, expr_idx: u64): u64? {
     const stack_init: u64[] = [node.first]
     const none_u: u64? = null
 
-    return loop({
-        stack: stack_init,
-        found: none_u
-    }, {
+    return loop({ stack: stack_init, found: none_u }, {
         while: st => st.stack.is_not_empty && st.found.is_null,
         next: st => {
             const [rest, blk_idx] = copy(st.stack).pop()
@@ -188,11 +171,7 @@ function findNonVoidReturn(program: Program, expr_idx: u64): u64? {
             if (blk_idx.is_not_null) {
                 const blk = program.blocks.blocks[blk_idx]
 
-                const scan = loop({
-                    pos: 0,
-                    stk: st.stack,
-                    hit: none_u
-                }, {
+                const scan = loop({ pos: 0, stk: st.stack, hit: none_u }, {
                     while: c => c.pos < blk.count && c.hit.is_null,
                     next: c => {
                         const si: u64 =
@@ -212,10 +191,11 @@ function findNonVoidReturn(program: Program, expr_idx: u64): u64? {
                                 c.stk = c.stk.push(stmt.third - 1).value
                             }
                         } else if (stmt.kind == StatementKind.Switch) {
-                            c.stk = pushSwitchCases(program, stmt.head, {
-                                count: stmt.count,
-                                stk: c.stk
-                            })
+                            c.stk = pushSwitchCases(
+                                program,
+                                stmt.head,
+                                { count: stmt.count, stk: c.stk }
+                            )
                         }
 
                         c.pos += 1
@@ -233,15 +213,9 @@ function findNonVoidReturn(program: Program, expr_idx: u64): u64? {
 function pushSwitchCases(
     program: Program,
     head: u64,
-    req: {
-        count: u64,
-        stk: u64[]
-    }
+    req: { count: u64, stk: u64[] }
 ): u64[] {
-    return loop({
-        pos: 0,
-        stk: req.stk
-    }, {
+    return loop({ pos: 0, stk: req.stk }, {
         while: c => c.pos < req.count,
         next: c => {
             const ci: u64 = program.blocks.extra_data[head + c.pos]

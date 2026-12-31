@@ -1,0 +1,20 @@
+import findLeaf from "./find_leaf"
+import { none_node } from "./model"
+
+import type { HamtPool, MapSnap } from "./model"
+
+export default function get<K, V>(pool: HamtPool<K, V>, snap: MapSnap, key: K): V? {
+    const leaf = findLeaf(pool, snap, key)
+
+    if (leaf == none_node) {
+        return null
+    }
+
+    const vslot = pool.leaf_val_slot[leaf]
+
+    if (vslot == none_node) {
+        return null
+    }
+
+    return pool.values[vslot]
+}

@@ -1,16 +1,12 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="@/rx/analysis/expression/parse_attr/model" as="Parse" />
+    <Type from="^analysis/expression/parse_attr/model" as="Parse" />
 
     <Args in={Parse.RawAttr[]} out={M.AttrLoop} />
 
     <If on={$in.is_empty}>
         <Return
-            value={{
-                raw_attrs: $in,
-                parsed: [],
-                idx: 0
-            }}
+            value={{ raw_attrs: $in, parsed: [], idx: 0 }}
         />
     </If>
 

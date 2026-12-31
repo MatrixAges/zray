@@ -13,10 +13,7 @@ export default function (in: Input): Output {
     const [state, source] = in
 
     if (source.is_null) {
-        return {
-            ...state,
-            valid: false
-        }
+        return { ...state, valid: false }
     }
 
     const id =
@@ -26,14 +23,7 @@ export default function (in: Input): Output {
 
     const path = `${ref_directory}${ref_prefix}${id}${zig_suffix}`
 
-    const file: File = {
-        path,
-        source
-    }
+    const file: File = { path, source }
 
-    return {
-        ...state,
-        files: state.files.push(file).value,
-        row: state.row + 1
-    }
+    return { ...state, files: state.files.push(file).value, row: state.row + 1 }
 }

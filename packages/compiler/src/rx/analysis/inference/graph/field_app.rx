@@ -7,32 +7,20 @@
     <Switch on={$in.outcome.action}>
         <Case value={Access.OutcomeAction.Return}>
             <Return
-                value={{
-                    state: $in.state,
-                    value: $in.outcome.value
-                }}
+                value={{ state: $in.state, value: $in.outcome.value }}
             />
         </Case>
 
         <Case value={Access.OutcomeAction.ReturnSelf}>
             <Return
-                value={{
-                    state: $in.state,
-                    value: $in.root_id
-                }}
+                value={{ state: $in.state, value: $in.root_id }}
             />
         </Case>
 
         <Case value={Access.OutcomeAction.WrapKnownOptional}>
             <Call
                 module="known"
-                in={{
-                    state: $in.state,
-                    types: [
-                        $in.outcome.value
-                    ],
-                    site: $in.site
-                }}
+                in={{ state: $in.state, types: [$in.outcome.value], site: $in.site }}
             />
 
             <If on={$ctx.known.reject.is_not_null}>
@@ -60,11 +48,7 @@
         <Case value={Access.OutcomeAction.WrapNodeOptional}>
             <Call
                 fn="field_opt"
-                in={{
-                    state: $in.state,
-                    payload: $in.outcome.value,
-                    site: $in.site
-                }}
+                in={{ state: $in.state, payload: $in.outcome.value, site: $in.site }}
             />
 
             <Return value={$ctx.field_opt} />
@@ -73,13 +57,7 @@
         <Case value={Access.OutcomeAction.WrapKnownList}>
             <Call
                 module="known"
-                in={{
-                    state: $in.state,
-                    types: [
-                        $in.outcome.value
-                    ],
-                    site: $in.site
-                }}
+                in={{ state: $in.state, types: [$in.outcome.value], site: $in.site }}
             />
 
             <If on={$ctx.known.reject.is_not_null}>
@@ -141,9 +119,7 @@
                 module="known"
                 in={{
                     state: $ctx.payload.state,
-                    types: [
-                        $in.outcome.value
-                    ],
+                    types: [$in.outcome.value],
                     site: $in.site
                 }}
             />
@@ -160,13 +136,7 @@
         <Case value={Access.OutcomeAction.RegisterType}>
             <Call
                 module="known"
-                in={{
-                    state: $in.state,
-                    types: [
-                        $in.outcome.value
-                    ],
-                    site: $in.site
-                }}
+                in={{ state: $in.state, types: [$in.outcome.value], site: $in.site }}
             />
 
             <Return

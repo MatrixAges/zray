@@ -1,6 +1,6 @@
 import type { Literal, Values } from "core/constant/model"
-import type { Constant } from "@/zx/frontend/parser/constants/model"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Constant } from "@frontend/parser/constants/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { NativeModule } from "../../analyzer/source/state/model"
 import type { Types } from "../../analyzer/types/state/model"
 import type { Diagnostic } from "../../semantic/resolving"
@@ -11,7 +11,8 @@ export type Input = {
     syntax: Program,
     native?: NativeModule,
     types: Types,
-    imports?: Values
+    imports?: Values,
+    type_only_imports?: string[]
 }
 
 export type Result = {
@@ -27,7 +28,8 @@ export type Item = {
     constant: Constant,
     native?: NativeModule,
     types: Types,
-    scope?: Values
+    scope?: Values,
+    type_only_imports?: string[]
 }
 
 export type ItemResult = {
@@ -43,7 +45,4 @@ export type Traversal = Result.Pick("types", "first", "diagnostic") & Values & {
     running: bool
 }
 
-export type Publication = {
-    state: Traversal,
-    result: ItemResult
-}
+export type Publication = { state: Traversal, result: ItemResult }

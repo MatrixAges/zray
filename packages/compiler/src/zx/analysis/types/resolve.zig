@@ -53,6 +53,7 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
         .base = base_table,
         .resolved = resolved_cache,
         .visiting = types.visiting.keys(),
+        .type_params = &.{},
         .native_interface = types.native_interface,
         .indexed = null,
         .native = converted.source,
@@ -159,6 +160,7 @@ const NativeInput = struct {
             .value = try self.reference(declaration.value),
             .c_extern = if (@hasField(ast.Declaration, "c_extern")) declaration.c_extern else false,
             .hook = if (@hasField(ast.Declaration, "hook")) declaration.hook else false,
+            .type_params = &.{},
         };
 
         const selected = if (root) |value| try self.reference(value) else Abi.empty_reference;

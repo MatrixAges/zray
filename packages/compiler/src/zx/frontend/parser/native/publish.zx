@@ -24,10 +24,11 @@ export default function (in: Input): Output {
     const in_cap = in.control.in_capability
 
     if (in_cap) {
-        const has_terminator =
-            token.symbol == Symbol.Comma ||
-            token.symbol == Symbol.CloseBrace ||
-            token.line_break
+        const has_terminator = (
+            - token.symbol == Symbol.Comma
+            - or token.symbol == Symbol.CloseBrace
+            - or token.line_break
+        )
 
         const valid = token.kind != Kind.Eof && has_terminator
 
@@ -57,10 +58,7 @@ export default function (in: Input): Output {
     }
 
     const computed_current = {
-        name: {
-            start: in.control.current.name.start,
-            end: in.control.current.name.end
-        },
+        name: { start: in.control.current.name.start, end: in.control.current.name.end },
         capability: {
             start: in.control.current.capability.start,
             end: in.control.current.capability.end
@@ -82,12 +80,5 @@ export default function (in: Input): Output {
     const next_phase = in_cap ? Phase.CapabilityMember : Phase.Start
     const count: u64 = in_cap && token.symbol == Symbol.Comma ? 1 : 0
 
-    return advance({
-        state: {
-            ...in,
-            functions: functions
-        },
-        phase: next_phase,
-        count
-    })
+    return advance({ state: { ...in, functions: functions }, phase: next_phase, count })
 }

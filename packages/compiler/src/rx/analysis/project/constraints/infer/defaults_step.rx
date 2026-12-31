@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="@/rx/analysis/inference/solve/span_site" as="Site" />
+    <Type from="@/rx/analysis/inference/solve" as="Site" />
 
     <Args
         in={{
@@ -31,7 +31,7 @@
     />
 
     <Call
-        fn="@/rx/analysis/inference/graph/node_span"
+        fn="@/rx/analysis/inference/graph.nodeSpan"
         in={[
             $in.collect.spans.nodes,
             $in.inputs[$in.idx]
@@ -39,12 +39,12 @@
     />
 
     <Call
-        fn="flow/resolve_graph_reject"
+        fn="flow.resolveGraphReject"
         in={{
             spans: $in.collect.spans,
             state: $ctx.unify.state,
             reject: $ctx.unify.reject,
-            fallback: $ctx.node_span
+            fallback: $ctx.nodeSpan
         }}
     />
 
@@ -52,9 +52,9 @@
         value={{
             collect: {
                 ...$in.collect.omit("state", "spans", "reject"),
-                state: $ctx.resolve_graph_reject.state,
-                spans: $ctx.resolve_graph_reject.spans,
-                reject: $ctx.resolve_graph_reject.reject
+                state: $ctx.resolveGraphReject.state,
+                spans: $ctx.resolveGraphReject.spans,
+                reject: $ctx.resolveGraphReject.reject
             },
             inputs: $in.inputs,
             void_node: $in.void_node,

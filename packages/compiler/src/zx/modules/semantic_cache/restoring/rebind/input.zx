@@ -1,10 +1,6 @@
 import type { Input as Output, Source } from "./model"
 
-export type Input = {
-    source: Source,
-    types: u32[],
-    functions: u32?[]
-}
+export type Input = { source: Source, types: u32[], functions: u32?[] }
 
 export default function (in: Input): Output {
     const { source, types, functions } = in
@@ -12,14 +8,8 @@ export default function (in: Input): Output {
     const current_count = source.linked_count
 
     return {
-        aliases: {
-            ...source.aliases,
-            types
-        },
-        modules: {
-            ...source.modules,
-            types
-        },
+        aliases: { ...source.aliases, types },
+        modules: { ...source.modules, types },
         bindings: {
             ...source.bindings,
             types,
@@ -32,13 +22,7 @@ export default function (in: Input): Output {
             mapping: [],
             current_count
         },
-        signatures: {
-            ...source.signatures,
-            types
-        },
-        entry: {
-            has_body: source.has_body,
-            linked_count: current_count
-        }
+        signatures: { ...source.signatures, types },
+        entry: { has_body: source.has_body, linked_count: current_count }
     }
 }

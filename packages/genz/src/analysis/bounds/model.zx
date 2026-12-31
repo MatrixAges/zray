@@ -13,30 +13,35 @@ export enum FactKind {
     StaticLength,
     LessVar,
     LessEqLen,
-    LessConst
+    LessConst,
+    SameLength,
+    LengthEqVar,
+    SumBound,
+    Invalidated
 }
 
 export type Fact = {
     kind: FactKind,
     idx: PathKey,
+    rhs: PathKey,
     arr: PathKey,
     len: u64
 }
 
-export type Alias = {
-    symbol: u32,
-    value: u32,
-    field?: u32
-}
+export type Alias = { symbol: u32, value: u32, field?: u32 }
 
 export enum FrameKind {
     BlockStmt,
     Expr,
     ChildStep,
     RecordAlias,
+    Destructure,
     Captures,
     AddCondFacts,
-    RestoreCheckpoint
+    RestoreCheckpoint,
+    InvalidateSym,
+    RecordAccessFact,
+    PopIter
 }
 
 export type Frame = {

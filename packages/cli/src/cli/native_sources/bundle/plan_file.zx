@@ -5,10 +5,7 @@ import path from "std:path"
 import type { Artifact } from "../../workspace_files"
 import type { File, FileWalk as Input } from "./model"
 
-export type Output = {
-    artifact: Artifact,
-    files: File[]
-}
+export type Output = { artifact: Artifact, files: File[] }
 
 export default function (in: Input): Output {
     const { destination, directory, files, index, seen } = in
@@ -37,13 +34,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        artifact: {
-            path: path.join([
-                directory,
-                relative
-            ]),
-            source
-        },
+        artifact: { path: path.join([directory, relative]), source },
         files: files.push(file).value
     }
 }

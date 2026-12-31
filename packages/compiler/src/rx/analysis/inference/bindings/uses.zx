@@ -3,18 +3,12 @@ import inspect from "./node"
 
 import type { Topology } from "./model"
 
-export type Input = {
-    topology: Topology,
-    values: u32[]
-}
+export type Input = { topology: Topology, values: u32[] }
 
 export type Output = u64?
 
 export default function (in: Input): Output {
     return in.values.findIndex(
-        val => inspect({
-            topology: in.topology,
-            value: val
-        }) == Status.Void
+        val => inspect({ topology: in.topology, value: val }) == Status.Void
     )
 }

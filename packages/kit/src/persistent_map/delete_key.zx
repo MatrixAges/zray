@@ -1,0 +1,24 @@
+import beginBatch from "./begin_batch"
+import commitBatch from "./commit_batch"
+import deleteMut from "./delete_mut"
+
+import type { HamtPool, MapSnap } from "./model"
+
+export default function deleteKey<K, V>(
+    mut pool: HamtPool<K, V>,
+    snap: MapSnap,
+    key: K
+): MapSnap {
+    const batch = beginBatch(pool, snap)
+
+    mut local_batch = batch
+
+    const deleted = deleteMut(pool, local_batch, key)
+    const next_snap = commitBatch(pool, local_batch)
+
+    if (deleted) {
+        return next_snap
+    }
+
+    return { ...next_snap, tx: snap.tx }
+}

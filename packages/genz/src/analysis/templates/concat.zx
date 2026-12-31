@@ -1,63 +1,221 @@
+import { fresh } from "../../ast"
 import {
-    address,
-    array,
-    constSlice,
+    binary,
+    binding,
+    builtin,
+    conditional,
+    expressionStatement,
     identifier,
+    integer,
     primitive,
-    standard
+    slice
 } from "../../ast/context"
-import { ExpressionsPrimitive } from "../../printer/model"
-import { resultOwner } from "../allocator"
-import { memory_name, concat_name } from "./const"
+import {
+    constant_temp_operand,
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "../../printer/model"
+import emitAllocCall from "./alloc_call"
+import bindAndCopy from "./bind_copy"
+import { dst_prefix, len_prefix, stack_cap_limit } from "./const"
 import scope from "./scope"
 
-import type { State, Output } from "./model"
+import type { Node, State as Context } from "../../ast/context"
+import type { FormattedPiece, Output, State } from "./model"
 
 export type Input = State
 
 export default function (in: Input): Output {
-    const byte = primitive({
-        state: in.context,
-        value: ExpressionsPrimitive.U8
+    if (in.pieces.is_single) {
+        return emitSingleAlloc(in)
+    }
+
+    const total = sumLengths(in.context, in.pieces)
+    const usize_ty = primitive({ state: total.state, value: ExpressionsPrimitive.Usize })
+    const len_name = fresh({ serial: usize_ty.state.serial, prefix: len_prefix })
+
+    const len_bound = binding({
+        synthetic: constant_temp_operand,
+        state: { ...usize_ty.state, serial: len_name.serial },
+        name: len_name.name,
+        type_expr: usize_ty.id,
+        value: total.id
     })
 
-    const element = constSlice({
-        state: byte.state,
-        value: byte.id
+    const total_ident = identifier({ state: len_bound, name: len_name.name })
+    const stack_buf = in.source.stack_buf
+    const static_max = in.normalized.static_max
+
+    if (stack_buf.is_not_null) {
+        const stack_only = (
+            - !in.normalized.has_float
+            - and static_max.is_not_null
+            - and static_max <= stack_cap_limit
+        )
+
+        if (stack_only) {
+            const zero = integer({ state: total_ident.state, value: 0 })
+            const buf_ident = identifier({ state: zero.state, name: stack_buf.name })
+
+            const stack_slice = slice({
+                state: buf_ident.state,
+                target: buf_ident.id,
+                start: zero.id,
+                end: total_ident.id
+            })
+
+            const dst = bindAndCopy({
+                state: stack_slice.state,
+                dst_expr: stack_slice.id,
+                total_len_id: total_ident.id,
+                pieces: in.pieces
+            })
+
+            return finishOutput(
+                scope(dst),
+                in.uses_alloc && in.source.scratch.is_null,
+                in.uses_alloc && in.source.scratch.is_not_null,
+                true
+            )
+        }
+
+        const zero = integer({ state: total_ident.state, value: 0 })
+        const cap = integer({ state: zero.state, value: stack_buf.cap })
+
+        const fits = binary({
+            state: cap.state,
+            operator: ExpressionsBinaryOperator.LessEqual,
+            left: total_ident.id,
+            right: cap.id
+        })
+
+        const buf_ident = identifier({ state: fits.state, name: stack_buf.name })
+
+        const stack_slice = slice({
+            state: buf_ident.state,
+            target: buf_ident.id,
+            start: zero.id,
+            end: total_ident.id
+        })
+
+        const alloc_call = emitAllocCall({
+            state: stack_slice.state,
+            scratch: in.source.scratch,
+            len_id: total_ident.id
+        })
+
+        const chosen = conditional({
+            state: alloc_call.state,
+            condition: fits.id,
+            yes: stack_slice.id,
+            no: alloc_call.id
+        })
+
+        const dst = bindAndCopy({
+            state: chosen.state,
+            dst_expr: chosen.id,
+            total_len_id: total_ident.id,
+            pieces: in.pieces
+        })
+
+        return finishOutput(
+            scope(dst),
+            in.source.scratch.is_null,
+            in.source.scratch.is_not_null,
+            true
+        )
+    }
+
+    const alloc_call = emitAllocCall({
+        state: total_ident.state,
+        scratch: in.source.scratch,
+        len_id: total_ident.id
     })
 
-    const values = array({
-        state: element.state,
-        element: element.id,
-        values: in.strings
+    const dst = bindAndCopy({
+        state: alloc_call.state,
+        dst_expr: alloc_call.id,
+        total_len_id: total_ident.id,
+        pieces: in.pieces
     })
 
-    const allocator = identifier({
-        state: values.state,
-        name: resultOwner(in.source.scratch).bytes
+    return finishOutput(
+        scope(dst),
+        in.source.scratch.is_null,
+        in.source.scratch.is_not_null,
+        false
+    )
+}
+
+function emitSingleAlloc(src: State): Output {
+    const piece = src.pieces[0]
+
+    const alloc_call = emitAllocCall({
+        state: src.context,
+        scratch: src.source.scratch,
+        len_id: piece.len_id
     })
 
-    const target = address({
-        state: allocator.state,
-        value: values.id
+    const dst_name = fresh({ serial: alloc_call.state.serial, prefix: dst_prefix })
+
+    const bound = binding({
+        synthetic: constant_temp_operand,
+        state: { ...alloc_call.state, serial: dst_name.serial },
+        name: dst_name.name,
+        value: alloc_call.id
     })
 
-    const result = standard({
-        state: target.state,
-        path: [
-            memory_name,
-            concat_name
-        ],
-        arguments: [
-            allocator.id,
-            byte.id,
-            target.id
-        ],
-        fallible: true
+    const dst_ident = identifier({ state: bound, name: dst_name.name })
+
+    const copy_call = builtin({
+        state: dst_ident.state,
+        name: ExpressionsBuiltinName.Memcpy,
+        arguments: [dst_ident.id, piece.val_id]
     })
 
-    const scoped = scope(result)
+    const after_copy = expressionStatement({
+        state: copy_call.state,
+        value: copy_call.id
+    })
 
+    return finishOutput(
+        scope({ state: after_copy, id: dst_ident.id }),
+        src.source.scratch.is_null,
+        src.source.scratch.is_not_null,
+        false
+    )
+}
+
+function sumLengths(state: Context, pieces: FormattedPiece[]): Node {
+    return loop({
+        state,
+        id: pieces[0].len_id,
+        idx: 1
+    }, {
+        while: s => s.idx < pieces.length && s.state.valid,
+        next: s => {
+            const added = binary({
+                state: s.state,
+                operator: ExpressionsBinaryOperator.Add,
+                left: s.id,
+                right: pieces[s.idx].len_id
+            })
+
+            s.state = added.state
+            s.id = added.id
+            s.idx += 1
+        },
+        return: s => ({ state: s.state, id: s.id })
+    })
+}
+
+function finishOutput(
+    scoped: Node,
+    uses_allocator: bool,
+    uses_scratch: bool,
+    used_stack_buf: bool
+): Output {
     return {
         ...scoped.state.pick(
             "expressions",
@@ -68,6 +226,8 @@ export default function (in: Input): Output {
             "valid"
         ),
         root: scoped.id,
-        uses_allocator: in.source.scratch.is_null
+        uses_allocator,
+        uses_scratch,
+        used_stack_buf
     }
 }

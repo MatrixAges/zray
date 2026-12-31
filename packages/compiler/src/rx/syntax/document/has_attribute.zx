@@ -16,10 +16,7 @@ export default function (in: Input): Output {
 
     const end = node.attribute_start + node.attribute_count
 
-    return loop({
-        row: node.attribute_start,
-        found: false
-    }, {
+    return loop({ row: node.attribute_start, found: false }, {
         while: state => state.row < end && !state.found,
         next: state => {
             const name = in.attributes[state.row].name

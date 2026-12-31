@@ -1,8 +1,8 @@
 <Module>
+    <Type from="building" as="Building" />
     <Type from="model" as="Model" />
-    <Type from="building/integer" as="Integer" />
 
-    <Args in={Model.Options} out={Integer.Output} />
+    <Args in={Model.Options} out={Building.IntegerOutput} />
 
     <If on={$in.kind == Model.TransformOp.Sort}>
         <Call module="sorting" in={$in} />
@@ -16,10 +16,10 @@
         <Return value={$ctx.parallel_map} />
     </If>
 
-    <Call fn="lowering/source" in={$in} />
+    <Call fn="lowering.source" in={$in} />
 
     <Call
-        fn="lowering/initial_result"
+        fn="lowering.initialResult"
         in={{
             state: $ctx.source.state,
             span: $in.span,
@@ -31,35 +31,37 @@
     />
 
     <Call
-        fn="lowering/initial_state"
+        fn="lowering.initialState"
         in={{
-            state: $ctx.initial_result.state,
+            state: $ctx.initialResult.state,
             span: $in.span,
             kind: $in.kind,
             source: $ctx.source.source,
-            result: $ctx.initial_result.value,
+            result: $ctx.initialResult.value,
             initial: $in.initial,
             captures: $in.callback.captures.values
         }}
     />
 
-    <If on={$ctx.initial_state.state.diagnostic.message.is_empty}>
+    <If on={$ctx.initialState.state.diagnostic.message.is_empty}>
         <Call
-            fn="lowering/parameters"
+            fn="lowering.parameters"
             in={{
-                state: $ctx.initial_state.state,
-                initial: $ctx.initial_state.value,
+                state: $ctx.initialState.state,
+                initial: $ctx.initialState.value,
                 span: $in.span
             }}
         />
 
         <Call
-            fn="lowering/condition"
+            fn="lowering.condition"
             in={{
                 state: $ctx.parameters.state,
                 span: $in.span,
                 kind: $in.kind,
-                parameter: $ctx.parameters.condition_parameter
+                parameter: $ctx.parameters.condition_parameter,
+                umbra_op: $ctx.source.umbra_op,
+                umbra_list_type: $ctx.source.umbra_list_type
             }}
         />
 
@@ -70,13 +72,15 @@
                 kind: $in.kind,
                 parameter: $ctx.parameters.parameter,
                 callback: $in.callback,
-                span: $in.span
+                span: $in.span,
+                umbra_op: $ctx.source.umbra_op,
+                umbra_list_type: $ctx.source.umbra_list_type
             }}
         />
 
         <If on={$ctx.step.state.diagnostic.message.is_empty}>
             <Call
-                fn="lowering/finish"
+                fn="lowering.finish"
                 in={{
                     state: $ctx.step.state,
                     tuple: match {
@@ -87,7 +91,7 @@
                         },
                         _ => null
                     },
-                    initial: $ctx.initial_state.value,
+                    initial: $ctx.initialState.value,
                     condition_parameter: $ctx.parameters.condition_parameter,
                     parameter: $ctx.parameters.parameter,
                     condition: $ctx.condition.value,
@@ -106,7 +110,7 @@
         </If>
 
         <Else>
-            <Return value={$ctx.initial_state} />
+            <Return value={$ctx.initialState} />
         </Else>
     </If>
 </Module>

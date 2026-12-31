@@ -4,10 +4,7 @@ import { object } from "@/ast/expressions"
 
 import type { State, Node } from "./model"
 
-export type Input = {
-    state: State,
-    first: u64
-}
+export type Input = { state: State, first: u64 }
 
 export type Output = Node
 
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
         id: result.id,
         state: {
             ...in.state,
-            expressions: {
-                ...in.state.expressions,
-                ...result.table
-            },
+            expressions: { ...in.state.expressions, ...result.table },
             valid: in.state.valid && result.valid
         }
     }

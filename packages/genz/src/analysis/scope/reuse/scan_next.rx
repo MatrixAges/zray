@@ -9,7 +9,8 @@
         <Call
             fn="branches"
             in={{
-                ...$in.source.pick("matching", "in_place_state"),
+                matching: $in.source.matching,
+                in_place_state: $in.active_state,
                 id: $in.source.bindings[$in.row]
             }}
         />
@@ -23,21 +24,14 @@
                 <Call
                     fn="add_candidate"
                     in={{
-                        found: $in.found,
-                        row: $in.row,
+                        scan: $in,
+                        symbol: $ctx.decodeOptional,
                         change: $ctx.scan_arm.change,
                         branches: $ctx.scan_arm.arms
                     }}
                 />
 
-                <Return
-                    value={{
-                        ...$in,
-                        found: $ctx.add_candidate,
-                        row: $in.row + 1,
-                        running: $in.row + 1 < $in.source.symbols.length
-                    }}
-                />
+                <Return value={$ctx.add_candidate} />
             </If>
 
             <Else>
@@ -46,7 +40,8 @@
                     in={{
                         ...$in.source.matching,
                         id: $in.source.bindings[$in.row],
-                        evaluated: false
+                        evaluated: false,
+                        fallback_previous: $in.active_state
                     }}
                 />
 
@@ -54,21 +49,14 @@
                     <Call
                         fn="add_candidate"
                         in={{
-                            found: $in.found,
-                            row: $in.row,
+                            scan: $in,
+                            symbol: $ctx.decodeOptional,
                             change: $ctx.candidate,
                             branches: []
                         }}
                     />
 
-                    <Return
-                        value={{
-                            ...$in,
-                            found: $ctx.add_candidate,
-                            row: $in.row + 1,
-                            running: $in.row + 1 < $in.source.symbols.length
-                        }}
-                    />
+                    <Return value={$ctx.add_candidate} />
                 </If>
             </Else>
         </If>

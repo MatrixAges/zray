@@ -9,22 +9,11 @@ export type Output = [string, Diagnostic?]
 export default function (in: Input): Output {
     const text = in.node.tag == string_tag ? in.node.scalar : null
 
-    const problem = check({
-        text
-    })
+    const problem = check({ text })
 
     if (problem.is_not_null) {
-        return [
-            empty_text,
-            issue([
-                in.node,
-                problem
-            ])
-        ]
+        return [empty_text, issue([in.node, problem])]
     }
 
-    return [
-        text ?? empty_text,
-        null
-    ]
+    return [text ?? empty_text, null]
 }

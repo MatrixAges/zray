@@ -1,5 +1,5 @@
 import { invoke } from "@/ast/context"
-import { binding } from "@/ast/statements/builder"
+import { binding } from "@ast/statements/builder"
 
 import { init_name, arena_name, allocator_name, request_name } from "./const"
 
@@ -10,11 +10,7 @@ export default function (in: Input): Output {
 
     const value = invoke({
         state: in.context,
-        path: [
-            owner,
-            arena_name,
-            allocator_name
-        ],
+        path: [owner, arena_name, allocator_name],
         arguments: [],
         fallible: false
     })

@@ -1,6 +1,15 @@
-import { builtin, initialize, integer, subscript } from "@/ast/context"
-import { origin } from "@/ast/rows"
+import { requireAllocation } from "memory"
+
+import {
+    builtin,
+    fixedArray,
+    initialize,
+    integer,
+    subscript
+} from "@/ast/context"
 import { ExpressionsBuiltinName } from "@/printer/model"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize, emitOrigin } from "@lower_state/emit"
 
 import { invoke, publish } from "../../vector_runtime"
 import requireRow from "../require_row"
@@ -9,21 +18,17 @@ import { ReadAction } from "./model"
 import type { Input, Outcome as Output } from "./progress"
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { emit, cursor, value } = in
     const { source, index_target } = cursor
-    const { action, writer, members, target_type } = source
+    const { action, members, target_type } = source
 
     if (value.is_null) {
-        return {
-            work: {
-                cursor,
-                operand: { id: source.operand, layout: false }
-            }
-        }
+        return { emit, work: { cursor, operand: { id: source.operand, layout: false } } }
     }
 
     if (action == ReadAction.Index && index_target.is_null) {
         return {
+            emit,
             work: {
                 cursor: { ...cursor, index_target: value },
                 operand: { id: requireRow(source.detail), layout: false }
@@ -31,67 +36,87 @@ export default function (in: Input): Output {
         }
     }
 
-    const state = initialize(origin(writer))
-
     if (index_target.is_not_null && source.proven) {
+        const elem = emitMaterialize({
+            state: emit,
+            type_id: source.type_id,
+            representation: Representation.Type
+        })
+
+        requireAllocation(elem.valid)
+
+        const lanes = integer({
+            state: initialize(emitOrigin(elem.state)),
+            value: members.type_second[target_type]
+        })
+
+        const array = fixedArray({
+            state: lanes.state,
+            length: lanes.id,
+            element: elem.id
+        })
+
+        const cast = builtin({
+            state: array.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [array.id, index_target]
+        })
+
         const index = builtin({
-            state,
+            state: cast.state,
             name: ExpressionsBuiltinName.IntCast,
             arguments: [value]
         })
 
-        return {
-            expression: publish([
-                writer,
-                subscript({
-                    state: index.state,
-                    target: index_target,
-                    index: index.id
-                })
-            ])
-        }
+        const published = publish({
+            emit: elem.state,
+            node: subscript({ state: index.state, target: cast.id, index: index.id })
+        })
+
+        return { emit: published.emit, expression: published.root }
     }
 
+    const state = initialize(emitOrigin(emit))
+
     if (index_target.is_not_null) {
-        return {
-            expression: publish([
-                writer,
-                invoke({
-                    state,
-                    shared: members.shared,
-                    method: "get",
-                    args: [index_target, value],
-                    checked: true
-                })
-            ])
-        }
+        const published = publish({
+            emit,
+            node: invoke({
+                state,
+                shared: members.shared,
+                method: "get",
+                args: [index_target, value],
+                checked: true
+            })
+        })
+
+        return { emit: published.emit, expression: published.root }
     }
 
     if (action == ReadAction.Length) {
-        const count = integer({ state, value: members.type_second[target_type] })
+        const count = integer({
+            state,
+            value: members.type_second[target_type]
+        })
 
-        return {
-            expression: publish([
-                writer,
-                builtin({
-                    state: count.state,
-                    name: ExpressionsBuiltinName.As,
-                    arguments: [requireRow(source.result_type), count.id]
-                })
-            ])
-        }
+        const published = publish({
+            emit,
+            node: builtin({
+                state: count.state,
+                name: ExpressionsBuiltinName.As,
+                arguments: [requireRow(source.result_type), count.id]
+            })
+        })
+
+        return { emit: published.emit, expression: published.root }
     }
 
     const position = integer({ state, value: requireRow(source.detail) })
 
-    return {
-        expression: publish([
-            writer,
-            subscript({
-                state: position.state,
-                target: value,
-                index: position.id
-            })
-        ])
-    }
+    const published = publish({
+        emit,
+        node: subscript({ state: position.state, target: value, index: position.id })
+    })
+
+    return { emit: published.emit, expression: published.root }
 }

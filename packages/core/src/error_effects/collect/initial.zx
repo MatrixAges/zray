@@ -12,6 +12,7 @@ export default function (in: Input): Output {
     if (functions.externals[in.index].is_not_null) {
         return {
             context: in.context,
+            extra_functions: null,
             sources: [],
             frames: [{
                 operation: Operation.Function,
@@ -45,8 +46,5 @@ export default function (in: Input): Output {
         proven_bounds: in.proven_bounds
     })
 
-    return {
-        ...state,
-        collect: true
-    }
+    return { ...state, collect: true }
 }

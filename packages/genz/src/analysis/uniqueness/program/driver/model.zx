@@ -50,9 +50,7 @@ export type Input = {
         "callees",
         "layers",
         "facts"
-    ) & {
-        layout: Layout
-    },
+    ) & { layout: Layout },
     shortcut?: ShortcutConfig
 }
 
@@ -60,21 +58,11 @@ export type Opening = Input.Pick("graph", "dispatch")
 
 export type Start = Input.Pick("graph", "dispatch", "prebuild")
 
-export type Round = {
-    kind: Kind,
-    exhausted: bool,
-    source: Source
-}
+export type Round = { kind: Kind, exhausted: bool, source: Source }
 
-export type StartRound = {
-    round: Round,
-    reply: Result
-}
+export type StartRound = { round: Round, reply: Result }
 
-export type FinishCycle = {
-    cursor: Cursor,
-    reply: Result
-}
+export type FinishCycle = { cursor: Cursor, reply: Result }
 
 export type Cursor = {
     kind: Kind,
@@ -101,15 +89,9 @@ export type Pending = {
     visit?: Cursor
 }
 
-export type Progress = {
-    pending: Pending,
-    reply: Result
-}
+export type Progress = { pending: Pending, reply: Result }
 
-export type Run = {
-    source: Input,
-    progress?: Progress
-}
+export type Run = { source: Input, progress?: Progress }
 
 export type ResultStep = {
     pending?: Pending,
@@ -120,10 +102,7 @@ export type ResultStep = {
     shortcut_hits?: Hit[]
 }
 
-export type Resume = {
-    source: Input,
-    progress: Progress
-}
+export type Resume = { source: Input, progress: Progress }
 
 export type ShortcutStep = {
     source: Input,
@@ -133,13 +112,6 @@ export type ShortcutStep = {
     replacement_plans?: PlanReads
 }
 
-export type OpenRound = {
-    round: Round,
-    first: WorkCursor,
-    reply: Result
-}
+export type OpenRound = { round: Round, first: WorkCursor, reply: Result }
 
-export type Visit = {
-    cursor: Cursor,
-    reply: Result
-}
+export type Visit = { cursor: Cursor, reply: Result }

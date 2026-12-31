@@ -30,11 +30,16 @@ export default function (in: Input): Output {
         valid: false
     }, {
         while: current =>
-            current.scanning || current.index < current.types.kinds.length,
+            (
+                - current.scanning
+                - or current.index < current.types.kinds.length
+            ),
         next: current => {
             if (current.scanning) {
-                const more_fields = current.pos < current.end &&
-                    (current.valid || !current.forward)
+                const more_fields = (
+                    - current.pos < current.end
+                    - and (current.valid || !current.forward)
+                )
 
                 if (more_fields) {
                     const raw_child = match {
@@ -66,16 +71,27 @@ export default function (in: Input): Output {
             } else {
                 const index = current.index
                 const target = kind(current.types.kinds[index])
-                const product =
-                    target == Kind.Object ||
-                    target == Kind.Tuple ||
-                    target == Kind.TaggedUnion
+                const product = (
+                    - target == Kind.Object
+                    - or target == Kind.Tuple
+                    - or target == Kind.TaggedUnion
+                )
                 const first: u64 = current.types.first[index]
 
-                if (product) {
+                const is_generic = (
+                    - target == Kind.TypeParam
+                    - or target == Kind.TypeTemplate
+                )
+
+                if (is_generic) {
+                    current.values = current.values.push(Layout.Other).value
+                    current.index += 1
+                } else if (product) {
                     current.scanning = true
-                    current.object =
-                        target == Kind.Object || target == Kind.TaggedUnion
+                    current.object = (
+                        - target == Kind.Object
+                        - or target == Kind.TaggedUnion
+                    )
                     current.pos = first
                     current.end =
                         first + current.types.second[index]
@@ -173,16 +189,31 @@ export default function (in: Input): Output {
             } else {
                 const index = cur.index
                 const target = kind(cur.types.kinds[index])
-                const product =
-                    target == Kind.Object ||
-                    target == Kind.Tuple ||
-                    target == Kind.TaggedUnion
+                const product = (
+                    - target == Kind.Object
+                    - or target == Kind.Tuple
+                    - or target == Kind.TaggedUnion
+                )
                 const first: u64 = cur.types.first[index]
 
-                if (product) {
+                const is_generic = (
+                    - target == Kind.TypeParam
+                    - or target == Kind.TypeTemplate
+                )
+
+                if (is_generic) {
+                    if (Layout.Other != cur.values[index]) {
+                        cur.values[index] = Layout.Other
+                        cur.changed = true
+                    }
+
+                    cur.index += 1
+                } else if (product) {
                     cur.scanning = true
-                    cur.object =
-                        target == Kind.Object || target == Kind.TaggedUnion
+                    cur.object = (
+                        - target == Kind.Object
+                        - or target == Kind.TaggedUnion
+                    )
                     cur.pos = first
                     cur.end = first + cur.types.second[index]
                     cur.valid = true

@@ -1,0 +1,153 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { irBranches, BranchQuery } from "@/analysis/ir/lookup"
+
+import isScalarMutProject from "./drop_mut_safe"
+import dropScopeReads from "./drop_scope_reads"
+import { ScopeReadQuery } from "./drop_scope_reads"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "@/analysis/ir/lookup"
+
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    live: bool[],
+    links: TreeLinks,
+    sym: u32,
+    field_id?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, types, live, links, sym, field_id } = in
+
+    const empty: u32[] = []
+
+    const heap_uses = loop({ u: 0, uses: empty }, {
+        while: s => s.uses.length <= 16 && s.u < table.kinds.length,
+        next: s => {
+            const is_live = s.u < live.length && live[s.u]
+
+            const is_ref = (
+                - is_live
+                - and table.kinds[s.u] == ExpressionKind.Reference
+                - and table.lhs[s.u] == sym
+            )
+
+            if (is_ref) {
+                const u_id = integers.narrow(s.u)
+                const tracked = resolveTrackedNode(
+                    table,
+                    links,
+                    u_id,
+                    field_id
+                )
+
+                if (tracked.is_not_null) {
+                    const scalar_read = dropScopeReads(
+                        ScopeReadQuery.ScalarReadChain({
+                            table,
+                            types,
+                            links,
+                            u: tracked
+                        })
+                    )
+
+                    const same_slot = dropScopeReads(
+                        ScopeReadQuery.SameSlotUpdateRead({ table, links, u: tracked })
+                    )
+
+                    const scalar_mut = isScalarMutProject({
+                        table,
+                        types,
+                        live,
+                        links,
+                        u: tracked
+                    })
+
+                    const safe_use = scalar_read || same_slot || scalar_mut
+
+                    if (!safe_use) {
+                        s.uses = s.uses.push(tracked).value
+                    }
+                }
+            }
+
+            s.u += 1
+        },
+        return: s => s.uses
+    })
+
+    if (heap_uses.length <= 1) {
+        return true
+    }
+
+    if (heap_uses.length > 16) {
+        return false
+    }
+
+    return checkMutuallyExclusive(table, links, heap_uses)
+}
+
+function resolveTrackedNode(
+    table: Expressions,
+    links: TreeLinks,
+    u: u32,
+    field_id: u32?
+): u32? {
+    if (field_id.is_null) {
+        return u
+    }
+
+    const u_idx: u64 = u
+
+    if (u_idx >= links.parents.length) {
+        return u
+    }
+
+    const parent = links.parents[u_idx]
+
+    if (parent == max_u32 || parent >= table.kinds.length) {
+        return u
+    }
+
+    const p_idx: u64 = parent
+
+    if (table.kinds[p_idx] == ExpressionKind.Field && table.lhs[p_idx] == u) {
+        return table.rhs[p_idx] == field_id ? parent : null
+    }
+
+    return u
+}
+
+function checkMutuallyExclusive(
+    table: Expressions,
+    links: TreeLinks,
+    heap_uses: u32[]
+): bool {
+    return loop({ a: 0, b: 1, ok: true }, {
+        while: s => s.ok && s.a + 1 < heap_uses.length,
+        next: s => {
+            if (s.b < heap_uses.length) {
+                s.ok = irBranches(
+                    BranchQuery.MutuallyExclusive({
+                        table,
+                        links,
+                        a: heap_uses[s.a],
+                        b: heap_uses[s.b]
+                    })
+                ).ok
+                s.b += 1
+            } else {
+                s.a += 1
+                s.b = s.a + 1
+            }
+        },
+        return: s => s.ok
+    })
+}

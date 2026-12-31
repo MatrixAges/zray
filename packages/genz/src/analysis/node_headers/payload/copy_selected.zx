@@ -8,10 +8,7 @@ export type Output = u64
 export default function (in: Input): Output {
     const { tags, mask, offsets, groups } = in
 
-    return loop({
-        row: 0,
-        ready: true
-    }, {
+    return loop({ row: 0, ready: true }, {
         while: state => state.ready && state.row < tags.length,
         next: state => {
             const byte: u64 = tags[state.row]
@@ -26,11 +23,7 @@ export default function (in: Input): Output {
             })
 
             if (state.ready) {
-                state.row += publish({
-                    groups,
-                    index: group,
-                    count: 1
-                })
+                state.row += publish({ groups, index: group, count: 1 })
             }
         },
         return: state => state.row

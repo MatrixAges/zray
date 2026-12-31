@@ -1,19 +1,18 @@
 <Module>
     <Type from="lowering/evaluation" as="Operands" />
 
-    <Args in={Operands.Progress} out={Operands.Exchange} />
+    <Args in={Operands.Step} out={Operands.Outcome} />
 
     <If on={$in.operand.is_not_null && $in.prior.is_not_null}>
         <Call
             fn="next_operand"
-            in={[
-                $in.cursor,
-                $in.operand,
-                $in.prior
-            ]}
+            in={[$in.cursor, $in.operand, $in.prior]}
         />
 
-        <Call module="request" />
+        <Call
+            module="request"
+            in={{ emit: $in.emit, cursor: $ctx.next_operand }}
+        />
 
         <Return value={$ctx.request} />
     </If>
@@ -21,35 +20,33 @@
     <If on={$in.prepared.is_not_null && $in.value.is_not_null}>
         <Call
             fn="evaluate_operand"
-            in={[
-                $in.cursor.writer,
-                $in.prepared,
-                $in.value
-            ]}
+            in={[$in.emit, $in.prepared, $in.value]}
         />
 
         <If on={$in.cursor.observe}>
             <Return
                 value={{
+                    emit: $ctx.evaluate_operand.emit,
                     cursor: $in.cursor,
-                    operand: $ctx.evaluate_operand
+                    operand: $ctx.evaluate_operand.operand
                 }}
             />
         </If>
 
         <Call
             fn="next_operand"
-            in={[
-                $in.cursor,
-                $ctx.evaluate_operand,
-                0
-            ]}
+            in={[$in.cursor, $ctx.evaluate_operand.operand, 0]}
         />
 
-        <Call module="request" />
+        <Call
+            module="request"
+            in={{ emit: $ctx.evaluate_operand.emit, cursor: $ctx.next_operand }}
+        />
 
         <Return value={$ctx.request} />
     </If>
 
-    <Return value={{}} />
+    <Return
+        value={{ emit: $in.emit }}
+    />
 </Module>

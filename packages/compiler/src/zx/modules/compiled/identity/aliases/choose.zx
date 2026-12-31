@@ -33,11 +33,12 @@ export default function (in: Input): Output {
 
     const names = modules.specifiers
 
-    const selected = loop({
-        index: row
-    }, {
+    const selected = loop({ index: row }, {
         while: state =>
-            state.index < names.length && standard(names[state.index]),
+            (
+                - state.index < names.length
+                - and standard(names[state.index])
+            ),
         next: state => {
             state.index += 1
         },
@@ -55,18 +56,12 @@ export default function (in: Input): Output {
 
     const name = names[selected]
 
-    const first = locate({
-        names,
-        module: name
-    })
+    const first = locate({ names, module: name })
 
     return {
         next: selected + 1,
         name,
-        request: key({
-            modules,
-            index: selected
-        }),
+        request: key({ modules, index: selected }),
         duplicate: first != selected
     }
 }

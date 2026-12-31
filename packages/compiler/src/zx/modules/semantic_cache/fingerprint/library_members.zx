@@ -1,15 +1,11 @@
+import { readU32 as readListU32 } from "core/column_view/list"
+import selectColumn from "core/list_column/select"
 import memory from "memory"
-
-import selectColumn from "../../../../core/list_column/select"
 
 import type { Published as Member } from "../../artifact/surface"
 import type { Members } from "../../compiled"
 
-export type Input = {
-    members: Members,
-    row: u64,
-    count: u64
-}
+export type Input = { members: Members, row: u64, count: u64 }
 
 export type Output = Member[]
 
@@ -22,15 +18,9 @@ export default function (in: Input): Output {
 
     const { members, row, count } = in
 
-    const intrinsics = selectColumn({
-        source: members.intrinsics,
-        row
-    })
+    const intrinsics = selectColumn({ source: members.intrinsics, row })
 
-    return loop({
-        idx: 0,
-        rows: empty_members
-    }, {
+    return loop({ idx: 0, rows: empty_members }, {
         while: s => s.idx < count,
         next: s => {
             const mn = memory.readListText(members.names, row, s.idx)
@@ -39,6 +29,7 @@ export default function (in: Input): Output {
             const min = memory.readListOptionalU32(members.inputs, row, s.idx)
             const mout = memory.readListOptionalU32(members.outputs, row, s.idx)
             const mint = memory.readColumnOptionalU8(intrinsics, s.idx)
+            const mmut = readListU32({ column: members.mut_masks, row, member: s.idx })
 
             s.rows = s.rows.push({
                 name: mn,
@@ -46,6 +37,7 @@ export default function (in: Input): Output {
                 id: mid,
                 input_type: min,
                 output_type: mout,
+                mut_mask: mmut,
                 intrinsic: mint
             }).value
             s.idx += 1

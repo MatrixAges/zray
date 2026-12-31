@@ -1,0 +1,190 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import stepFrame from "./exclusive_mut_birth_step"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Frame, Graph } from "./exclusive_mut_birth_step"
+import type { BodyMemo } from "./mut_memo"
+
+export type Input = {
+    functions: Functions,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    owner?: u32,
+    bound?: u32,
+    iter_sym: u32,
+    field_path: u32[]
+}
+
+export type Output = bool
+
+export default function exclusiveMutBirth(mut memo: BodyMemo, req: Input): Output {
+    const { functions: fns, owner, bound, iter_sym, field_path } = req
+
+    if (field_path.length > 3) {
+        return false
+    }
+
+    const entry: [Expressions?, Control?] = [req.entry_expressions, req.entry_control]
+    const graph: Graph = [fns, entry]
+    const none: u32? = null
+    const empty_path: u32[] = []
+
+    const init_frames: Frame[] = match {
+        bound.is_not_null => [{
+            site: [owner, 0],
+            expr: bound,
+            path: copy(field_path),
+            same_sym: none,
+            same_path: empty_path
+        }],
+        _ => findIterPair(graph, owner, [iter_sym, field_path])
+    }
+
+    if (init_frames.is_empty) {
+        return false
+    }
+
+    const empty_seen: Frame[] = []
+
+    const res = loop({
+        items: init_frames,
+        seen: empty_seen,
+        ok: true,
+        steps: 0,
+        memo
+    }, {
+        while: s => s.ok && s.items.is_not_empty,
+        next: s => {
+            const [rest, top] = s.items.pop()
+
+            s.items = rest
+
+            if (top.is_null) {
+                s.ok = false
+            } else {
+                const cur = top
+                const seen_hit = s.seen.some(v => {
+                    const same_p = cowCall(
+                        CowQuery.SamePath({ a: v.path, b: cur.path })
+                    ).same
+                    const same_sp = cowCall(
+                        CowQuery.SamePath({ a: v.same_path, b: cur.same_path })
+                    ).same
+
+                    return (
+                        - v.site.first == cur.site.first
+                        - and v.expr == cur.expr
+                        - and v.same_sym == cur.same_sym
+                        - and same_p
+                        - and same_sp
+                    )
+                })
+
+                if (!seen_hit) {
+                    const next = match {
+                        s.steps >= 256 => null,
+                        _ => stepFrame(mut s.memo, { graph, frame: cur })
+                    }
+
+                    s.seen = s.seen.push({
+                        site: cur.site,
+                        expr: cur.expr,
+                        path: copy(cur.path),
+                        same_sym: cur.same_sym,
+                        same_path: copy(cur.same_path)
+                    }).value
+                    s.steps += 1
+
+                    if (next.is_null) {
+                        s.ok = false
+                    } else {
+                        s.items = s.items.concat(next).value
+                    }
+                }
+            }
+        },
+        return: s => s
+    })
+
+    memo = res.memo
+
+    return res.ok
+}
+
+function findIterPair(graph: Graph, cfn: u32?, target: [u32, u32[]]): Frame[] {
+    const [fns, entry] = graph
+
+    const t: Expressions? = match {
+        cfn.is_not_null => fns.expressions[cfn],
+        _ => entry.value
+    }
+
+    if (t.is_null) {
+        return []
+    }
+
+    const tbl = t
+
+    const [asym, ef] = target
+
+    const none: u32? = null
+    const empty_path: u32[] = []
+
+    const it = loop({
+        r: 0,
+        count: 0,
+        init: none,
+        body: none
+    }, {
+        while: s => s.count < 2 && s.r < tbl.kinds.length,
+        next: s => {
+            const b: u64 = tbl.lhs[s.r]
+            const hit = (
+                - tbl.kinds[s.r] == ExpressionKind.Iteration
+                - and b + 5 < tbl.extra.length
+                - and tbl.extra[b + 2] == asym
+            )
+
+            if (hit) {
+                s.count += 1
+                s.init = tbl.extra[b]
+                s.body = tbl.extra[b + 5]
+            }
+
+            s.r += 1
+        },
+        return: s => s
+    })
+
+    const { count, init, body } = it
+
+    if (count != 1 || init.is_null) {
+        return []
+    }
+
+    if (body.is_null) {
+        return []
+    }
+
+    return [
+        {
+            site: [cfn, 0],
+            expr: init,
+            path: copy(ef),
+            same_sym: none,
+            same_path: empty_path
+        },
+        {
+            site: [cfn, 1],
+            expr: body,
+            path: copy(ef),
+            same_sym: asym,
+            same_path: copy(ef)
+        }
+    ]
+}

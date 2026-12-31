@@ -1,0 +1,174 @@
+import inflateBlockFastFused from "./block_fast_fused"
+import inflateBlockFast12Steady from "./block_fast_fused_steady"
+import inflateSlowStepCode from "./slow_step_code"
+
+import type { BlockFastOutput, BlockTailOutput, Code } from "./model"
+
+export type Input = BlockTailOutput & {
+    src: u8[],
+    totals: u8[],
+    steps: u64[],
+    main_bits: u64,
+    back_bits: u64,
+    lit_code: Code,
+    dist_code: Code
+}
+
+export type Output = BlockTailOutput
+
+export default function inflateDynamicBlock(in: Input): Output {
+    const {
+        src,
+        totals,
+        steps,
+        main_bits,
+        back_bits,
+        lit_code,
+        dist_code
+    } = in
+
+    const is_12 = main_bits == 12 && back_bits == 10
+
+    const warmed = loop({
+        in_pos: in.in_pos,
+        bitbuf: in.bitbuf,
+        bitsleft: in.bitsleft,
+        out: in.out,
+        cap: in.cap,
+        done: false
+    }, {
+        while: s => !s.done && s.out.length < 128,
+        next: s => {
+            const step = inflateSlowStepCode({
+                ...s.omit("done"),
+                src,
+                lit_code,
+                dist_code
+            })
+
+            s.in_pos = step.in_pos
+            s.bitbuf = step.bitbuf
+            s.bitsleft = step.bitsleft
+            s.out = step.out
+            s.cap = step.cap
+            s.done = step.done
+        }
+    })
+
+    const body = loop(warmed, {
+        while: s => !s.done && s.in_pos + 16 <= src.length,
+        next: s => {
+            if (s.cap - s.out.length < 640) {
+                const next_cap = s.cap * 2 + 1056
+                const larger: u8[] = Array.withCapacity(next_cap)
+
+                s.out = larger.appendSliceAssumeCapacity(s.out)
+                s.cap = next_cap
+            }
+
+            const steady_ready = is_12 && s.out.length >= 32768
+
+            const batch = match {
+                steady_ready => inflateBlockFast12Steady({
+                    ...s.omit("done"),
+                    src,
+                    totals,
+                    steps
+                }),
+                is_12 => runEarly12({
+                    state: s.omit("done"),
+                    src,
+                    totals,
+                    steps
+                }),
+                _ => inflateBlockFastFused({
+                    ...s.omit("done"),
+                    src,
+                    totals,
+                    steps,
+                    main_bits,
+                    back_bits,
+                    max_out_stop: s.cap
+                })
+            }
+
+            const resume = !batch.done && batch.in_pos + 16 <= src.length
+
+            const next = match {
+                resume && batch.cap - batch.out.length >= 640 => inflateSlowStepCode({
+                    ...batch.omit("done"),
+                    src,
+                    lit_code,
+                    dist_code
+                }),
+                _ => batch
+            }
+
+            s.in_pos = next.in_pos
+            s.bitbuf = next.bitbuf
+            s.bitsleft = next.bitsleft
+            s.out = next.out
+            s.cap = next.cap
+            s.done = next.done
+        }
+    })
+
+    return loop(body, {
+        while: s => !s.done,
+        next: s => {
+            const step = inflateSlowStepCode({
+                ...s.omit("done"),
+                src,
+                lit_code,
+                dist_code
+            })
+
+            s.in_pos = step.in_pos
+            s.bitbuf = step.bitbuf
+            s.bitsleft = step.bitsleft
+            s.out = step.out
+            s.cap = step.cap
+            s.done = step.done
+        },
+        return: s => s.omit("done")
+    })
+}
+
+function runEarly12(req: {
+    state: BlockTailOutput,
+    src: u8[],
+    totals: u8[],
+    steps: u64[]
+}): BlockFastOutput {
+    const early = inflateBlockFastFused({
+        ...req.state,
+        src: req.src,
+        totals: req.totals,
+        steps: req.steps,
+        main_bits: 12,
+        back_bits: 10,
+        max_out_stop: 32768
+    })
+
+    const past_window = early.out.length >= 32768
+    const has_out = early.out.length + 640 <= early.cap
+    const has_in = early.in_pos + 16 <= req.src.length
+
+    const can_steady = (
+        - !early.done
+        - and past_window
+        - and has_out
+        - and has_in
+    )
+
+    if (can_steady) {
+        return inflateBlockFast12Steady({
+            ...early.omit("done"),
+            src: req.src,
+            totals: req.totals,
+            steps: req.steps
+        })
+    }
+
+    return early
+}

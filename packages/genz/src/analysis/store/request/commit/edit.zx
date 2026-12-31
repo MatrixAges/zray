@@ -1,15 +1,21 @@
 import { namespace_name } from "@/analysis/runtime/const"
 import { field, identifier, integer, method as invoke } from "@/ast/context"
-import { evaluate } from "@/ast/statements/builder"
+import { StatementsKind } from "@/printer/model"
+import { evaluate, header, open, scope } from "@ast/statements/builder"
 
-import { apply_prepared_name, claim_field, prepared_name, invalidate } from "../../claim"
+import {
+    apply_prepared_name,
+    claim_field,
+    claim_lock_field,
+    prepared_name,
+    invalidate,
+    lockClaim
+} from "../../claim"
+import reserveClaims from "./reserve_claims"
 
 import type { Commit as Output } from "../model"
 
-export type Input = {
-    commit: Output,
-    sparse: bool
-}
+export type Input = { commit: Output, sparse: bool }
 
 export default function (in: Input): Output {
     const commit = in.commit
@@ -21,56 +27,76 @@ export default function (in: Input): Output {
         name: claim_field.bytes
     })
 
-    const cleared = invalidate({
-        context: claim.state,
-        statements: state.statements,
-        claim: claim.id
+    const lock = field({
+        state: claim.state,
+        target: state.self,
+        name: claim_lock_field.bytes
     })
 
     if (!in.sparse) {
+        const cleared = invalidate({
+            context: lock.state,
+            statements: state.statements,
+            claim: claim.id,
+            lock: lock.id
+        })
+
         return {
             ...commit,
-            state: {
-                ...state,
-                ...cleared.pick("context", "statements")
-            }
+            state: { ...state, ...cleared.pick("context", "statements") }
         }
     }
 
-    const edits = identifier({
-        state: cleared.context,
-        name: prepared_name.bytes
+    const block = open(state.statements)
+
+    const held = lockClaim({
+        context: lock.state,
+        statements: block.state,
+        lock: lock.id
     })
 
-    const first = integer({
-        state: edits.state,
-        value: 0
+    const guarded = header({
+        state: held.statements,
+        kind: StatementsKind.DeferExpression,
+        offset: state.defer_expression.length
     })
+
+    const reserved = reserveClaims({
+        context: held.context,
+        statements: guarded,
+        allocator: commit.child_allocator,
+        claim: claim.id
+    })
+
+    const cleared = invalidate({ ...reserved, claim: claim.id })
+
+    const edits = identifier({ state: cleared.context, name: prepared_name.bytes })
+
+    const first = integer({ state: edits.state, value: 0 })
 
     const applied = invoke({
         state: first.state,
         target: state.request_type,
-        path: [
-            namespace_name,
-            apply_prepared_name
-        ],
-        arguments: [
-            state.self,
-            edits.id,
-            first.id
-        ]
+        path: [namespace_name, apply_prepared_name],
+        arguments: [state.self, edits.id, first.id]
     })
+
+    const written = evaluate({
+        state: cleared.statements,
+        value: applied.id,
+        discard: false
+    })
+
+    const done = scope({ scope: { ...block, state: written }, columns: state.scopes })
 
     return {
         ...commit,
         state: {
             ...state,
             context: applied.state,
-            statements: evaluate({
-                state: cleared.statements,
-                value: applied.id,
-                discard: false
-            })
+            statements: done.state,
+            scopes: done.columns,
+            defer_expression: state.defer_expression.push(held.unlock).value
         }
     }
 }

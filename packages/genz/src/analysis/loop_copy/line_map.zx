@@ -1,0 +1,101 @@
+import lineOffsets from "./line_offsets"
+
+export type Input = {
+    source: u8[],
+    line_offsets?: u32[],
+    start: u64,
+    witness?: u64
+}
+
+export type Output = { line: u64, column: u64, witness_line: u64 }
+
+export default function (in: Input): Output {
+    const length = in.source.length
+    const start = in.start < length ? in.start : length
+    const witness = in.witness ?? start
+
+    const offsets = match {
+        in.line_offsets.is_not_null => in.line_offsets,
+        _ => buildOffsets(in.source)
+    }
+
+    if (offsets.is_null) {
+        return scan(in.source, start, witness < length ? witness : length)
+    }
+
+    const loc = locate(offsets, start)
+
+    const witness_line = match {
+        witness == start => loc.line,
+        _ => locate(offsets, witness < length ? witness : length).line
+    }
+
+    return { line: loc.line, column: loc.column, witness_line }
+}
+
+function buildOffsets(source: u8[]): u32[]? {
+    const [err, offsets] = try lineOffsets({ source, exact: false })
+
+    if (err.is_not_null) {
+        return null
+    }
+
+    return offsets
+}
+
+function scan(source: u8[], start: u64, witness: u64): Output {
+    const end = start > witness ? start : witness
+
+    return loop({
+        i: 0,
+        line: 1,
+        column: 1,
+        witness_line: 1
+    }, {
+        while: s => s.i < end,
+        next: s => {
+            const newline = source[s.i] == '\n'
+
+            if (s.i < start) {
+                if (newline) {
+                    s.line += 1
+                    s.column = 1
+                } else {
+                    s.column += 1
+                }
+            }
+
+            if (newline && s.i < witness) {
+                s.witness_line += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.omit("i")
+    })
+}
+
+function locate(offsets: u32[], offset: u64): { line: u64, column: u64 } {
+    const lo = loop({ lo: 0, hi: offsets.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+            const newline: u64 = offsets[mid]
+
+            if (newline < offset) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+
+    if (lo.is_zero) {
+        return { line: 1, column: offset + 1 }
+    }
+
+    const previous: u64 = offsets[lo - 1]
+
+    return { line: lo + 1, column: offset - previous }
+}

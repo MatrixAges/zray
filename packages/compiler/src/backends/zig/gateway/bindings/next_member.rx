@@ -12,8 +12,10 @@
             state: $ctx.service,
             position: $in.position + 1,
             running:
-                $ctx.service.status == Bindings.Status.Valid &&
-                $in.position + 1 < $in.state.source.members.count
+                (
+                    - $ctx.service.status == Bindings.Status.Valid
+                    - and $in.position + 1 < $in.state.source.members.count
+                )
         }}
     />
 </Module>

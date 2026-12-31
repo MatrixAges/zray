@@ -1,0 +1,47 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, node: u32, include_index_optional: bool }
+
+export type Output = { next?: u32, direct: bool, indexed: bool }
+
+export default function (in: Input): Output {
+    const { expressions, node } = in
+
+    const expr_kind = expressions.kinds[node]
+    const lhs = expressions.lhs[node]
+
+    if (expr_kind == ExpressionKind.Index) {
+        if (in.include_index_optional) {
+            return { next: lhs, direct: true, indexed: true }
+        }
+
+        return { next: null, direct: false, indexed: false }
+    }
+
+    const field_or_ref = (
+        - expr_kind == ExpressionKind.Field
+        - or expr_kind == ExpressionKind.TupleField
+        - or expr_kind == ExpressionKind.MutRef
+    )
+
+    const optional_step = (
+        - in.include_index_optional
+        - and expr_kind == ExpressionKind.OptionalValue
+    )
+
+    if (field_or_ref || optional_step) {
+        return { next: lhs, direct: true, indexed: false }
+    }
+
+    if (expr_kind == ExpressionKind.Scope || expr_kind == ExpressionKind.MutProject) {
+        return {
+            next: expressions.extra[lhs],
+            direct: false,
+            indexed: false
+        }
+    }
+
+    return { next: null, direct: false, indexed: false }
+}

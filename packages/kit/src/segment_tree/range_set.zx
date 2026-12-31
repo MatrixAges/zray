@@ -1,0 +1,48 @@
+import applySet from "./apply_set"
+import pullRange from "./pull_range"
+import pushRange from "./push_range"
+
+import type { SegmentTree } from "./model"
+
+export default function rangeSet(
+    mut st: SegmentTree,
+    left: u64,
+    right: u64,
+    value: i64
+): void {
+    const invalid = (
+        - st.len.is_zero
+        - or left > right
+        - or left >= st.len
+    )
+
+    if (invalid) {
+        return
+    }
+
+    const hi = right < st.len ? right : st.len - 1
+    const l0 = left + st.size
+    const r0 = hi + 1 + st.size
+
+    pushRange(st, l0, r0)
+
+    loop({ l: l0, r: r0 }, {
+        while: s => s.l < s.r,
+        next: s => {
+            if ((s.l & 1).is_not_zero) {
+                applySet(st, s.l, value)
+                s.l += 1
+            }
+
+            if ((s.r & 1).is_not_zero) {
+                s.r -= 1
+                applySet(st, s.r, value)
+            }
+
+            s.l = s.l >> 1
+            s.r = s.r >> 1
+        }
+    })
+
+    pullRange(st, l0, r0)
+}

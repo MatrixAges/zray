@@ -125,9 +125,13 @@ function stepBinary(in_step: StepInput, payload: u64, lhs: u64): StepOutput {
     if (in_step.local.step == 1) {
         const operator = decodeBinaryOperator(expressions.rhs[payload])
 
+        const is_short_circuit = (
+            - operator == BinaryOperator.LogicalAnd
+            - or operator == BinaryOperator.LogicalOr
+        )
+
         const next_ref = match {
-            operator == BinaryOperator.LogicalAnd ||
-                operator == BinaryOperator.LogicalOr =>
+            is_short_circuit =>
                 assume({
                     state: in_step.state.refinement,
                     expressions,

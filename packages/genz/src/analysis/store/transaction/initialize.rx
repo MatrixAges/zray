@@ -2,89 +2,65 @@
     <Type from="initialize_input" as="Initial" />
     <Type from="../rows" as="AST" />
 
-    <Args in={Initial.Input} out={u64} />
+    <Args in={Initial.Input} out={Initial.Output} />
 
     <If on={$in.tx_op.is_not_zero}>
-        <Return value={0} />
+        <Return
+            value={{ emit: $in.emit, span: 0 }}
+        />
     </If>
 
     <Call
         fn="policy"
-        in={[
-            $in.mode,
-            $in.store_count
-        ]}
+        in={[$in.mode, $in.store_count]}
     />
 
     <If on={!$ctx.policy}>
-        <Return value={0} />
+        <Return
+            value={{ emit: $in.emit, span: 0 }}
+        />
     </If>
 
-    <Call fn="../rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../rows.readOrigin" in={$in.emit} />
 
     <Call
         fn="null_fields"
-        in={[
-            $in,
-            $ctx.readAstOrigin
-        ]}
+        in={[$in, $ctx.readOrigin]}
     />
 
     <Call fn="pending_object" />
 
     <Call
         fn="../../control/writes"
-        in={[
-            $in.control,
-            $in.first,
-            $in.count
-        ]}
+        in={[$in.control, $in.first, $in.count]}
     />
 
     <Call
         fn="pending_binding"
-        in={[
-            $ctx.pending_object,
-            $ctx.writes
-        ]}
+        in={[$ctx.pending_object, $ctx.writes]}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.pending_binding.valid} />
 
     <Call
-        fn="../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="../rows.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.pending_binding.expressions,
                     forms: $ctx.pending_binding.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
-                }
+                },
+                field: { source: $ctx.pending_binding.fields, borrow_text: false }
             }
-        ]}
-    />
-
-    <Call
-        fn="../rows.appendAstFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.pending_binding.fields,
-                    borrow_text: false
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="@/ast/statements/publish/publish_binding"
-        in={{
-            writer: $in.writer,
-            rows: $ctx.pending_binding.statements
         }}
     />
 
-    <Return value={$ctx.publish_binding} />
+    <Call
+        fn="../rows.publishBinding"
+        in={{ emit: $ctx.emitPublish.state, rows: $ctx.pending_binding.statements }}
+    />
+
+    <Return value={$ctx.publishBinding} />
 </Module>

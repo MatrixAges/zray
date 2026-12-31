@@ -64,7 +64,11 @@ for (const aggregate of [false, true]) {
             mkdirSync(consumer)
             writeFileSync(
                 join(consumer, 'pkg.yaml'),
-                stringify({ name: 'consumer', version: '1.0.0', dependencies: { combined: manifest.version } })
+                stringify({
+                    name: 'consumer',
+                    version: '1.0.0',
+                    dependencies: { combined: { version: manifest.version, allow_ffi: true } }
+                })
             )
             writeFileSync(
                 join(consumer, 'main.zx'),

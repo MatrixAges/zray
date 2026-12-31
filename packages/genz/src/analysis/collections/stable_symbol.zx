@@ -1,0 +1,26 @@
+import type { SymbolTables } from "@/analysis/lower_state"
+
+export type Input = { symbols: SymbolTables, symbol: u64 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { symbols, symbol } = in
+
+    const mutable = symbols.mutable_symbols
+    const roots = symbols.mutated_const_symbols
+    const pointers = symbols.mut_pointer_symbols
+    const shadows = symbols.mut_entry_shadows
+
+    const variable = symbol < mutable.length && mutable[symbol]
+    const written = symbol < roots.length && roots[symbol]
+    const pointer = symbol < pointers.length && pointers[symbol]
+    const shadow = symbol < shadows.length && shadows[symbol].is_not_empty
+
+    return (
+        - !variable
+        - and !written
+        - and !pointer
+        - and !shadow
+    )
+}

@@ -19,33 +19,22 @@
 
     <If on={!$ctx.build.supported}>
         <Return
-            value={{
-                rejected: true,
-                chunks: null
-            }}
+            value={{ rejected: true, chunks: null }}
         />
     </If>
 
     <If on={!$ctx.build.valid}>
         <Return
-            value={{
-                rejected: false,
-                chunks: null
-            }}
+            value={{ rejected: false, chunks: null }}
         />
     </If>
 
     <Call
         module="@/printer/render"
-        in={{
-            source: $ctx.build.module
-        }}
+        in={{ source: $ctx.build.module }}
     />
 
     <Return
-        value={{
-            rejected: false,
-            chunks: $ctx.render
-        }}
+        value={{ rejected: false, chunks: $ctx.render }}
     />
 </Module>

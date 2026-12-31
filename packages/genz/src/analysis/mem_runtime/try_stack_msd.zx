@@ -1,0 +1,78 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    expressionStatement,
+    identifier,
+    result,
+    whileLoop
+} from "@/ast/emit"
+import { addFn } from "@runtime_ast/mut"
+
+import {
+    count as emitCount,
+    countScan,
+    prefixSum,
+    scatter as emitScatter,
+    setup as emitSetup
+} from "./stack_msd_parts"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function tryStackMsd(mut s: RuntimeState, syms: Symbols): void {
+    const nb_id = identifier(s.context, "NB")
+    const exact_id = identifier(s.context, "exact")
+    const mask_id = identifier(s.context, "mask")
+    const ids = { nb_id, exact_id, mask_id }
+
+    const scan = countScan(s, syms, mask_id)
+
+    const prefix = prefixSum(
+        s,
+        syms,
+        nb_id,
+        exact_id
+    )
+
+    const scatter = emitScatter(
+        s,
+        syms,
+        scan,
+        ids
+    )
+
+    const body_start = stmtPos(s)
+
+    emitSetup(s, syms, ids)
+
+    emitCount(
+        s,
+        syms,
+        scan,
+        prefix
+    )
+
+    assignment(s.context, syms.idx, syms.zero)
+    whileLoop(s.context, scatter.unrolled)
+    whileLoop(s.context, scatter.tail)
+    expressionStatement(s.context, scatter.finish)
+    result(s.context, syms.yes)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "tryStackMsd",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "NB", value: syms.usize_prim, comptime_parameter: true },
+            { name: "BITS", value: syms.u6_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "varies", value: syms.u64_prim },
+            { name: "tmp_buf", value: syms.t_4k_ptr }
+        ],
+        return_type: syms.bool_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

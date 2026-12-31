@@ -1,16 +1,12 @@
 import initialLocal from "./local/initial"
-import initialSignature from "./signature/initial"
+import { initial as initialSignature } from "./signature"
 
 import type { Diagnostic } from "../semantic/resolving"
 import type { ModuleInput } from "./context"
 import type { Prepared } from "./model"
 import type { Types } from "./types/state/model"
 
-export type Input = {
-    module: ModuleInput,
-    types: Types,
-    diagnostic: Diagnostic
-}
+export type Input = { module: ModuleInput, types: Types, diagnostic: Diagnostic }
 
 export type Output = Prepared
 
@@ -23,7 +19,7 @@ export default function (in: Input): Output {
     })
 
     const local = initialLocal({
-        signature,
+        signature: signature.pick("output_type", "context_type", "mut_mask"),
         stores: {
             paths: [],
             types: [],

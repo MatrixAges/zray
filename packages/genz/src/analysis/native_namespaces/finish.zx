@@ -5,14 +5,35 @@ import {
     scoped_layouts_namespace
 } from "./const"
 
-import type { State, Output } from "./model"
+import type { Group, State, Output } from "./model"
 
 export type Input = State
 
 export default function (in: Input): Output {
     return {
-        groups: in.groups,
+        groups: match {
+            in.source.reachable_types.is_not_null => nonEmptyGroups(in.groups),
+            _ => in.groups
+        },
         native_name: in.scoped ? scoped_native_namespace : native_namespace,
         layouts_name: in.scoped ? scoped_layouts_namespace : layouts_namespace
     }
+}
+
+function nonEmptyGroups(groups: Group[]): Group[] {
+    const kept: Group[] = []
+
+    return loop({ index: 0, kept }, {
+        while: s => s.index < groups.length,
+        next: s => {
+            const group = groups[s.index]
+
+            if (group.types.is_not_empty || group.functions.is_not_empty) {
+                s.kept = s.kept.push(group).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.kept
+    })
 }

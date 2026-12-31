@@ -13,40 +13,21 @@ export default function block(in: Input): Output {
 
     const { control, symbolic, first, count } = in
 
-    const header: Frame = {
-        kind: FrameKind.Word,
-        index: count,
-        end: 0
-    }
+    const header: Frame = { kind: FrameKind.Word, index: count, end: 0 }
 
     const stack: Frame[] = match {
         count.is_zero => [header],
-        _ => [
-            {
-                kind: FrameKind.Statements,
-                index: first,
-                end: first + count
-            },
-            header
-        ]
+        _ => [{ kind: FrameKind.Statements, index: first, end: first + count }, header]
     }
 
     const buf: u8[] = []
     const digest: u8[] = []
 
-    const finished = loop({
-        stack,
-        buf,
-        digest
-    }, {
+    const finished = loop({ stack, buf, digest }, {
         while: state => state.stack.is_not_empty,
         next: state => {
             const frame = state.stack[state.stack.length - 1]
-            const step = frameStep({
-                control,
-                symbolic,
-                frame
-            })
+            const step = frameStep({ control, symbolic, frame })
 
             state.stack = state.stack.pop().value
 
@@ -62,18 +43,12 @@ export default function block(in: Input): Output {
                 state.stack = state.stack.push(step.child).value
             }
 
-            state.buf = writeStep({
-                buf: state.buf,
-                step
-            })
+            state.buf = writeStep({ buf: state.buf, step })
 
             if (state.buf.length >= chunk_limit) {
                 state.digest = match {
                     state.digest.is_empty => crypto.sha256(state.buf),
-                    _ => crypto.sha256Parts([
-                        state.digest,
-                        state.buf
-                    ])
+                    _ => crypto.sha256Parts([state.digest, state.buf])
                 }
                 state.buf = []
             }
@@ -89,8 +64,5 @@ export default function block(in: Input): Output {
         return finished.digest
     }
 
-    return crypto.sha256Parts([
-        finished.digest,
-        finished.buf
-    ])
+    return crypto.sha256Parts([finished.digest, finished.buf])
 }

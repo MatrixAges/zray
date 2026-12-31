@@ -1,9 +1,6 @@
 import { resolve as resolvePathParts } from "@/standard/path"
 
-export type Input = {
-    root: string,
-    path?: string
-}
+export type Input = { root: string, path?: string }
 
 export type Output = string?
 
@@ -11,10 +8,7 @@ export default function (in: Input): Output {
     const { root, path } = in
 
     return match {
-        path.is_not_null => resolvePathParts([
-            root,
-            path
-        ]),
+        path.is_not_null => resolvePathParts([root, path]),
         _ => null
     }
 }

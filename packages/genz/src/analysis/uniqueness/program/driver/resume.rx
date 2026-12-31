@@ -5,28 +5,27 @@
     <Args in={Driver.Resume} out={Driver.ResultStep} />
 
     <If
-        on={$in.progress.pending.request.step == Effect.Step.OpenRounds &&
-            $in.progress.pending.round.is_not_null}
+        on={(
+            - $in.progress.pending.request.step == Effect.Step.OpenRounds
+            - and $in.progress.pending.round.is_not_null
+        )}
     >
         <Call
             module="round"
-            in={{
-                round: $in.progress.pending.round,
-                reply: $in.progress.reply
-            }}
+            in={{ round: $in.progress.pending.round, reply: $in.progress.reply }}
         />
 
         <Return
-            value={{
-                pending: $ctx.round
-            }}
+            value={{ pending: $ctx.round }}
         />
     </If>
 
     <If
-        on={$in.progress.pending.request.step == Effect.Step.BeginRound &&
-            $in.progress.pending.round.is_not_null &&
-            $in.progress.pending.first.is_not_null}
+        on={(
+            - $in.progress.pending.request.step == Effect.Step.BeginRound
+            - and $in.progress.pending.round.is_not_null
+            - and $in.progress.pending.first.is_not_null
+        )}
     >
         <Call
             module="begin_visits"
@@ -38,100 +37,92 @@
         />
 
         <Return
-            value={{
-                pending: $ctx.begin_visits
-            }}
+            value={{ pending: $ctx.begin_visits }}
         />
     </If>
 
     <If
-        on={$in.progress.pending.request.step == Effect.Step.VisitBatch &&
-            $in.progress.pending.visit.is_not_null}
+        on={(
+            - $in.progress.pending.request.step == Effect.Step.VisitBatch
+            - and $in.progress.pending.visit.is_not_null
+        )}
     >
         <Call
             module="continue_visit"
-            in={{
-                cursor: $in.progress.pending.visit,
-                reply: $in.progress.reply
-            }}
+            in={{ cursor: $in.progress.pending.visit, reply: $in.progress.reply }}
         />
 
         <Return
-            value={{
-                pending: $ctx.continue_visit
-            }}
+            value={{ pending: $ctx.continue_visit }}
         />
     </If>
 
     <If
-        on={$in.progress.pending.request.step == Effect.Step.FinishRound &&
-            $in.progress.pending.visit.is_not_null}
+        on={(
+            - $in.progress.pending.request.step == Effect.Step.FinishRound
+            - and $in.progress.pending.visit.is_not_null
+        )}
     >
         <If on={$in.progress.pending.visit.kind == Effect.Kind.Plan}>
             <Return
-                value={{
-                    commit: $in.source.recording
-                }}
+                value={{ commit: $in.source.recording }}
             />
         </If>
 
         <Call
             module="cycle"
-            in={{
-                cursor: $in.progress.pending.visit,
-                reply: $in.progress.reply
-            }}
+            in={{ cursor: $in.progress.pending.visit, reply: $in.progress.reply }}
         />
 
         <Return
-            value={{
-                pending: $ctx.cycle
-            }}
+            value={{ pending: $ctx.cycle }}
         />
     </If>
 
-    <If
-        on={$in.progress.pending.request.step == Effect.Step.RecoverVisit &&
-            $in.progress.pending.replay.is_not_null &&
-            $in.source.shortcut.is_not_null}
-    >
-        <Call
-            module="../../replay/shortcut/scan/run"
-            in={{
-                replay: {
-                    active: $in.source.dispatch.active,
-                    settled: $in.source.shortcut.trace_settled,
-                    demanded: $in.source.shortcut.trace_demanded,
-                    planned: $in.source.shortcut.trace_planned,
-                    changed: $in.source.shortcut.changed,
-                    demand_count: $in.source.shortcut.demand_count,
-                    cursor: $in.progress.pending.replay.position
-                },
-                tables:
-                    $in.progress.reply.shortcut_tables ??
-                    $in.source.shortcut.tables,
-                recovery: $in.source.shortcut.recovery,
-                recovered: $in.progress.reply.recovered
-            }}
-        />
+    <If on={$in.progress.pending.request.step == Effect.Step.RecoverVisit}>
+        <If
+            on={(
+                - $in.progress.pending.replay.is_not_null
+                - and $in.source.shortcut.is_not_null
+            )}
+        >
+            <Call
+                module="../../replay/shortcut/scan/run"
+                in={{
+                    replay: {
+                        active: $in.source.dispatch.active,
+                        settled: $in.source.shortcut.trace_settled,
+                        demanded: $in.source.shortcut.trace_demanded,
+                        planned: $in.source.shortcut.trace_planned,
+                        changed: $in.source.shortcut.changed,
+                        demand_count: $in.source.shortcut.demand_count,
+                        cursor: $in.progress.pending.replay.position
+                    },
+                    tables: (
+                        - $in.progress.reply.shortcut_tables
+                        - coalesce $in.source.shortcut.tables
+                    ),
+                    recovery: $in.source.shortcut.recovery,
+                    recovered: $in.progress.reply.recovered
+                }}
+            />
 
-        <Call
-            module="shortcut_step"
-            in={{
-                source: $in.source,
-                shortcut: $in.source.shortcut,
-                scan: $ctx.run,
-                batches: $in.progress.pending.replay.batches,
-                replacement_plans: $in.progress.reply.replacement_plans
-            }}
-        />
+            <Call
+                module="shortcut_step"
+                in={{
+                    source: $in.source,
+                    shortcut: $in.source.shortcut,
+                    scan: $ctx.run,
+                    batches: $in.progress.pending.replay.batches,
+                    replacement_plans: $in.progress.reply.replacement_plans
+                }}
+            />
 
-        <Return value={$ctx.shortcut_step} />
+            <Return value={$ctx.shortcut_step} />
+        </If>
     </If>
 
     <Return
-        value={{
-            commit: false
-        }}
+        value={{ commit: false }}
     />
 </Module>

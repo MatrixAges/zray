@@ -6,7 +6,6 @@ import type { FinalizeGroupInput as Input, FinalizeGroupOutput as Output } from 
 
 export default function (in: Input): Output {
     const index: Map<string, u32> = Map.empty()
-    const paths: string[] = []
     const handles: string[] = []
     const types: u32[] = []
     const readable: bool[] = []
@@ -18,7 +17,6 @@ export default function (in: Input): Output {
         callee: 0,
         offset: 0,
         index,
-        paths,
         handles,
         types,
         readable,
@@ -40,10 +38,9 @@ export default function (in: Input): Output {
                 const found = st.index.get(path)
 
                 if (found.is_null) {
-                    const [next_paths, slot] = st.paths.append(path)
+                    const slot: u32 = integers.narrow(st.index.size)
 
                     st.index = st.index.set(path, slot).value
-                    st.paths = next_paths
                     st.handles = st.handles.push(`__zx_listener_${slot}`).value
                     st.types = st.types.push(in.store_types[row]).value
                     st.readable = st.readable.push(in.store_readable[row]).value
@@ -68,8 +65,8 @@ export default function (in: Input): Output {
     return {
         disp_name: `__zx_lst_disp::${in.group_key}`,
         def_name: `__zx_lst_defer::${in.group_key}`,
-        needs_defer: in.has_app_store || table.paths.is_not_empty,
-        store_paths: table.paths,
+        needs_defer: in.has_app_store || table.index.is_not_empty,
+        store_paths: table.index.keys,
         store_handles: table.handles,
         store_types: table.types,
         store_readable: table.readable,

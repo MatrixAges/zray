@@ -10,17 +10,12 @@
     <If on={!$in.admitted}>
         <Call
             module="admit"
-            in={{
-                request: $ctx.prepare_validation.request,
-                imports: $in.imports
-            }}
+            in={{ request: $ctx.prepare_validation.request, imports: $in.imports }}
         />
 
         <If on={!$ctx.admit}>
             <Return
-                value={{
-                    status: Result.Status.InvalidModule
-                }}
+                value={{ status: Result.Status.InvalidModule }}
             />
         </If>
 
@@ -28,9 +23,7 @@
 
         <If on={!$ctx.validate}>
             <Return
-                value={{
-                    status: Result.Status.InvalidIr
-                }}
+                value={{ status: Result.Status.InvalidIr }}
             />
         </If>
     </If>
@@ -60,8 +53,6 @@
     </If>
 
     <Return
-        value={{
-            status: $ctx.merge.status
-        }}
+        value={{ status: $ctx.merge.status }}
     />
 </Module>

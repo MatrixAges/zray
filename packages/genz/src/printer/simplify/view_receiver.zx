@@ -1,0 +1,25 @@
+import { call_list_view, ExpressionsKind as E } from "../model"
+
+import type { Expressions } from "../model"
+
+export type Input = [Expressions, u32]
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const [tree, id] = in
+
+    const row = tree.offsets[id]
+
+    if (tree.tags[id] != E.Call || tree.call_kind[row] != call_list_view) {
+        return null
+    }
+
+    const callee = tree.call_callee[row]
+
+    if (tree.tags[callee] != E.Field || tree.call_arguments[row].is_not_empty) {
+        return null
+    }
+
+    return tree.field_target[tree.offsets[callee]]
+}

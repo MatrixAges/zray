@@ -1,0 +1,50 @@
+import advanceState from "./advance_state"
+import event from "./event"
+import helperCall from "./helper_call"
+import helperEligible from "./helper_eligible"
+import initialize from "./initialize"
+import publish from "./publish"
+import {
+    allocate as allocateRows,
+    finish as rowsFinish,
+    prepare as rowsPrepare
+} from "./rows"
+
+import type { Input, Output, State, Step } from "./model"
+
+export default function (in: Input): Output {
+    if (helperEligible(in)) {
+        return helperCall(in)
+    }
+
+    const initial = initialize(in)
+    const flush_rows: bool? = false
+
+    const walked = loop({
+        source: in,
+        state: initial,
+        flush_rows,
+        running: initial.index < in.plan.events.length && initial.context.valid
+    }, {
+        while: current => current.running,
+        next: current => {
+            const ev = event(current)
+
+            if (ev.enter_rows) {
+                current = advanceState({ ...current, state: enterRows(ev.step) })
+            } else {
+                current = advanceState({ ...current, state: ev.step.state })
+            }
+        },
+        return: current => current.state
+    })
+
+    return publish(walked)
+}
+
+function enterRows(step: Step): State {
+    const plan = rowsPrepare(step)
+    const target = allocateRows(plan.reserve)
+
+    return rowsFinish({ step, plan, target })
+}

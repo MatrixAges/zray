@@ -1,122 +1,195 @@
-import {
-    convertStateValue,
-    StateValueMode
-} from "ast_rows"
+import integers from "std:integer"
+import { StateValueMode } from "ast_rows"
+import { ExpressionKind } from "core/expression_table/kinds"
 
-import { projectOwnership as projectStateOwnership } from "@/ast/rows"
+import { convertStateValue } from "@state_analysis/conversion"
+import { clipValue, eligible } from "@state_analysis/ownership"
+import { bits_per_word } from "@uniqueness/flow/body"
+import { return_alias_plane } from "@uniqueness/function/plan"
 
 import requireRow from "../../expressions/require_row"
 import { policy as transactionMode } from "../../store/transaction"
 import resultPublish from "./result_publish"
 
-import type { ConvertedValue, StateConversion, StatementSpan } from "ast_rows"
-import type { Body, Input as Emit } from "./model"
+import type { EmitConvertOutput, EmitState } from "@lower_state/emit"
+import type { Context } from "../traversal/execute"
+import type { BodyEmit, Input as Emit } from "./model"
 
 export type Input = Emit.Pick("context") & {
+    emit: EmitState,
     source?: u32,
     value?: u32,
     is_error: bool,
     fused: bool
 }
 
-export type Output = Body
+export type Output = BodyEmit
 
 export default function (in: Input): Output {
-    const { context, source, value, fused } = in
+    const { emit, context, source, value, fused } = in
 
     if (in.is_error) {
-        return {
-            span: resultPublish({
-                frame: context.frame,
-                writer: context.writer,
-                parts: [],
-                transaction: false,
-                commit_apply: null,
-                value: requireRow(value)
-            }),
-            consumed_previous: false
-        }
+        const res = resultPublish({
+            emit,
+            parts: [],
+            transaction: false,
+            commit_apply: null,
+            value: requireRow(value)
+        })
+
+        return { emit: res.emit, span: res.span, consumed_previous: false }
     }
 
-    const transaction = transactionMode([
-        context.store_mode,
-        context.store_count
-    ])
+    const transaction = transactionMode([context.store_mode, context.store_count])
 
     if (source.is_null) {
-        return {
-            span: resultPublish({
-                frame: context.frame,
-                writer: context.writer,
-                parts: [],
-                transaction,
-                commit_apply: context.commit_apply,
-                value: null
-            }),
-            consumed_previous: false
-        }
+        const res = resultPublish({
+            emit,
+            parts: [],
+            transaction,
+            commit_apply: context.commit_apply,
+            value: null
+        })
+
+        return { emit: res.emit, span: res.span, consumed_previous: false }
     }
 
     const lowered = requireRow(value)
 
-    const owned: ConvertedValue = match {
-        context.state_active =>
-            projectStateOwnership([
-                context.writer,
-                source,
-                lowered,
-                null,
-                null
-            ]),
-        _ => {
-            root: lowered,
-            binding: 0,
-            body: 0
-        }
+    const owned = clipReturn(
+        emit,
+        context,
+        source,
+        lowered
+    )
+
+    const output = convertOutput(
+        owned.emit,
+        context.pick(
+            "state_active",
+            "public_value_output",
+            "abi_state",
+            "output_type"
+        ),
+        owned.value
+    )
+
+    const parts = copy(output.conversion.parts).push(output.conversion.last).value
+
+    const res = resultPublish({
+        emit: output.state,
+        parts,
+        transaction,
+        commit_apply: context.commit_apply,
+        value: output.conversion.root
+    })
+
+    return { emit: res.emit, span: res.span, consumed_previous: fused }
+}
+
+function convertOutput(
+    state: EmitState,
+    context: Context.Pick(
+        "state_active",
+        "public_value_output",
+        "abi_state",
+        "output_type"
+    ),
+    root: u32
+): EmitConvertOutput {
+    if (context.state_active && context.public_value_output) {
+        return convertStateValue({
+            state,
+            type_id: context.output_type,
+            value: root,
+            mode: StateValueMode.ViewLayout,
+            bind: true,
+            ownership: null
+        })
     }
 
-    const output: StateConversion = match {
-        context.state_active && context.public_value_output =>
-            convertStateValue(
-                context.writer,
-                context.output_type,
-                owned.root,
-                StateValueMode.ViewLayout,
-                true,
-                null
-            ),
-        context.state_active && context.abi_state =>
-            convertStateValue(
-                context.writer,
-                context.output_type,
-                owned.root,
-                StateValueMode.Layout,
-                true,
-                null
-            ),
-        _ => {
-            root: owned.root,
-            parts: [],
-            last: 0
-        }
+    if (context.state_active && context.abi_state) {
+        return convertStateValue({
+            state,
+            type_id: context.output_type,
+            value: root,
+            mode: StateValueMode.Layout,
+            bind: true,
+            ownership: null
+        })
     }
 
-    const ownership: StatementSpan[] = [
-        owned.binding,
-        owned.body
-    ]
+    return { state, conversion: { root, parts: [], last: 0 } }
+}
 
-    const parts = ownership.concat(output.parts).value.push(output.last).value
+function clipReturn(
+    emit: EmitState,
+    context: Context,
+    source: u32,
+    value: u32
+): { emit: EmitState, value: u32 } {
+    const { expressions, types } = context
 
-    return {
-        span: resultPublish({
-            frame: context.frame,
-            writer: context.writer,
-            parts,
-            transaction,
-            commit_apply: context.commit_apply,
-            value: output.root
-        }),
-        consumed_previous: fused
+    const type_id = expressions.types[source]
+    const selected = emit.cache.selected
+
+    if (!context.state_active || !selected[type_id]) {
+        return { emit, value }
     }
+
+    const { slot_counts, slot_first, transfers } = context
+
+    if (transfers.is_empty || slot_first.length < 2) {
+        return { emit, value }
+    }
+
+    const base = slot_first[0]
+    const width: u64 = slot_first[slot_first.length - 1] - base
+    const stride = (width + bits_per_word - 1) / bits_per_word
+
+    if (stride.is_zero || transfers.length <= return_alias_plane * stride) {
+        return { emit, value }
+    }
+
+    if (expressions.kinds[source] == ExpressionKind.Call) {
+        return { emit, value }
+    }
+
+    const count: u64 = slot_counts[type_id]
+    const flags: bool[] = Array.withCapacity(count)
+
+    const slots = loop({ flags, slot: 0 }, {
+        while: s => s.slot < count,
+        next: s => {
+            const aliased = eligible({
+                first: slot_first,
+                transfers,
+                node: source,
+                slot: integers.narrow(s.slot),
+                plane: return_alias_plane
+            })
+
+            s.flags = s.flags.push(aliased).value
+            s.slot += 1
+        },
+        return: s => s.flags
+    })
+
+    if (!slots.some(flag => flag)) {
+        return { emit, value }
+    }
+
+    return clipValue({
+        emit,
+        value,
+        type_id,
+        ownership_facts: {
+            types,
+            selected,
+            counts: slot_counts,
+            first: slot_first,
+            transfers
+        },
+        slots
+    })
 }

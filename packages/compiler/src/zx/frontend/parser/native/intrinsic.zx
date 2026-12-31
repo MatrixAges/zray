@@ -15,23 +15,13 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.IntrinsicName) {
         if (token.kind != Kind.Identifier) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected an identifier"
-            })
+            return fail({ state: in, code: "syntax", message: "expected an identifier" })
         }
 
-        const name = {
-            start: token.span.start,
-            end: token.span.end
-        }
+        const name = { start: token.span.start, end: token.span.end }
 
         return advance({
-            state: {
-                ...in,
-                control.current.name: name
-            },
+            state: { ...in, control.current.name: name },
             phase: Phase.IntrinsicEnd,
             count: 1
         })
@@ -67,10 +57,7 @@ export default function (in: Input): Output {
     }
 
     return advance({
-        state: {
-            ...in,
-            intrinsics: in.intrinsics.push(intrinsic_name).value
-        },
+        state: { ...in, intrinsics: in.intrinsics.push(intrinsic_name).value },
         phase: Phase.Start,
         count: 0
     })

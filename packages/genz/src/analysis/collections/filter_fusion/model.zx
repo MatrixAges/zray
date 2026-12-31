@@ -1,0 +1,16 @@
+import type { ExpressionKind } from "core/expression_table/kinds"
+
+export enum FilterFuseMode {
+    Count,
+    IsEmpty,
+    IsNotEmpty
+}
+
+export type ExprRows = {
+    kinds: ExpressionKind[],
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[]
+}
+
+export type FusedFilter = { filter_id: u32, mode: FilterFuseMode }

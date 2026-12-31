@@ -7,6 +7,7 @@ import { Kind } from "core/type_table/model"
 
 import collectByteMagic from "./byte_magic"
 import collectLinearSearch from "./linear_search"
+import matchSubject from "./match_subject"
 import collectNarrowAppend from "./narrow_append"
 
 import type { Span } from "@/source"
@@ -16,15 +17,12 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const empty: ShortcutIssue[] = []
 
-    const base = loop({
-        index: 0,
-        issues: empty
-    }, {
+    const base = loop({ index: 0, issues: empty }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
             const first = inspectTupleField(in, state.index)
             const second = inspectRedundantBoolBinary(in, state.index)
-            const third = inspectRedundantBoolConditional(in, state.index)
+            const third = inspectConditional(in, state.index)
 
             const issue = match {
                 first.is_not_null => first,
@@ -166,22 +164,25 @@ function inspectRedundantBoolBinary(req: Input, index: u64): ShortcutIssue? {
     const left: u64 = req.expr_extra[extra_pos]
     const right: u64 = req.expr_extra[extra_pos + 1]
 
-    const in_bounds =
-        left < req.expr_kinds.length &&
-        right < req.expr_kinds.length &&
-        left < req.expr_types.length
+    const in_bounds = (
+        - left < req.expr_kinds.length
+        - and right < req.expr_kinds.length
+        - and left < req.expr_types.length
+    )
 
     if (!in_bounds || right >= req.expr_types.length) {
         return null
     }
 
-    const left_bool =
-        req.expr_kinds[left] == ExpressionKind.Boolean &&
-        req.expr_types[right] == type_id_bool
+    const left_bool = (
+        - req.expr_kinds[left] == ExpressionKind.Boolean
+        - and req.expr_types[right] == type_id_bool
+    )
 
-    const right_bool =
-        req.expr_kinds[right] == ExpressionKind.Boolean &&
-        req.expr_types[left] == type_id_bool
+    const right_bool = (
+        - req.expr_kinds[right] == ExpressionKind.Boolean
+        - and req.expr_types[left] == type_id_bool
+    )
 
     if (!left_bool && !right_bool) {
         return null
@@ -194,7 +195,7 @@ function inspectRedundantBoolBinary(req: Input, index: u64): ShortcutIssue? {
     }
 }
 
-function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue? {
+function inspectConditional(req: Input, index: u64): ShortcutIssue? {
     if (req.expr_kinds[index] != ExpressionKind.Conditional) {
         return null
     }
@@ -211,14 +212,21 @@ function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue?
         return null
     }
 
+    const subject_issue = matchSubject({ req, row: index, span })
+
+    if (subject_issue.is_not_null) {
+        return subject_issue
+    }
+
     const cond: u64 = req.expr_rhs[index]
     const yes: u64 = req.expr_extra[extra_pos]
     const no: u64 = req.expr_extra[extra_pos + 1]
 
-    const in_bounds =
-        cond < req.expr_types.length &&
-        yes < req.expr_kinds.length &&
-        no < req.expr_kinds.length
+    const in_bounds = (
+        - cond < req.expr_types.length
+        - and yes < req.expr_kinds.length
+        - and no < req.expr_kinds.length
+    )
 
     const lhs_bounds = yes < req.expr_lhs.length && no < req.expr_lhs.length
 
@@ -226,10 +234,11 @@ function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue?
         return null
     }
 
-    const same_bool =
-        req.expr_types[cond] == type_id_bool &&
-        req.expr_kinds[yes] == ExpressionKind.Boolean &&
-        req.expr_kinds[no] == ExpressionKind.Boolean
+    const same_bool = (
+        - req.expr_types[cond] == type_id_bool
+        - and req.expr_kinds[yes] == ExpressionKind.Boolean
+        - and req.expr_kinds[no] == ExpressionKind.Boolean
+    )
 
     if (same_bool && (req.expr_lhs[yes].is_not_zero) != (req.expr_lhs[no].is_not_zero)) {
         return {

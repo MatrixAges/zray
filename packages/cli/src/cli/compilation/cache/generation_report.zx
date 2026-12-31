@@ -2,10 +2,7 @@ import type { GenerationStats } from "compilation_host"
 
 export type Input = GenerationStats
 
-export type Output = {
-    io_notice?: string,
-    stats?: string
-}
+export type Output = { io_notice?: string, stats?: string }
 
 export default function (in: Input): Output {
     const io_notice: string? = match {
@@ -15,16 +12,11 @@ export default function (in: Input): Output {
     }
 
     if (!in.show_stats) {
-        return {
-            io_notice
-        }
+        return { io_notice }
     }
 
     if (!in.enabled) {
-        return {
-            io_notice,
-            stats: "zxc generation: disabled\n"
-        }
+        return { io_notice, stats: "zxc generation: disabled\n" }
     }
 
     return {

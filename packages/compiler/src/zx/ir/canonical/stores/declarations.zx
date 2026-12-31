@@ -4,7 +4,7 @@ import { scalar_string, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import contains from "@/zx/analysis/semantic/querying/execute"
+import contains from "@zx_analysis/semantic/querying/execute"
 
 import path from "./path"
 
@@ -81,11 +81,16 @@ function validSlot(req: {
         return k == Kind.NativeReference
     }
 
+    if (slot_kind == SlotKind.ProviderContext && k == Kind.NativeReference) {
+        return true
+    }
+
     if (slot_kind == SlotKind.LocalRef) {
-        const atomic_scalar =
-            k == Kind.Scalar &&
-            table.first[type_idx] != scalar_void &&
-            table.first[type_idx] != scalar_string
+        const atomic_scalar = (
+            - k == Kind.Scalar
+            - and table.first[type_idx] != scalar_void
+            - and table.first[type_idx] != scalar_string
+        )
 
         return atomic_scalar || k == Kind.Enumeration || k == Kind.NativeReference
     }
@@ -94,9 +99,5 @@ function validSlot(req: {
         return false
     }
 
-    return !contains({
-        table,
-        id: type_id,
-        native_references: true
-    })
+    return !contains({ table, id: type_id, native_references: true })
 }

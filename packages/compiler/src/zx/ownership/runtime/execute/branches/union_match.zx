@@ -1,9 +1,9 @@
 import decodeOptional from "core/expression_table/decode/optional"
 
-import { project, rewrite, uniform } from "@/zx/ownership/facts"
-import { RewriteAction } from "@/zx/ownership/facts/rewrite"
-import { referenceType, widenOptional as optionalId } from "@/zx/ownership/ir"
-import { Operation, State } from "@/zx/ownership/places"
+import { project, rewrite, uniform } from "^ownership/facts"
+import { RewriteAction } from "^ownership/facts/rewrite"
+import { referenceType, widenOptional as optionalId } from "^ownership/ir"
+import { Operation, State } from "^ownership/places"
 
 import place from "../../place"
 import { apply, save, update } from "../../snapshots"
@@ -59,11 +59,7 @@ export default function (in: Input): Output {
                 current.snapshots = combined.stack
                 current.values = current.values
                     .push(current.value).value
-                    .push(
-                        uniform(
-                            State.Copy
-                        )
-                    ).value
+                    .push(uniform(State.Copy)).value
                 current.work = push({
                     work: current.work,
                     frame: {
@@ -162,10 +158,7 @@ export default function (in: Input): Output {
                     action: RewriteAction.Join
                 })
 
-                current.memory = {
-                    ...current.memory,
-                    forest: joined.forest
-                }
+                current.memory = { ...current.memory, forest: joined.forest }
                 current.values[current.values.length - 1] = joined.fact
 
                 const updated = update({
@@ -197,10 +190,7 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.UnionMatchFinish) {
-                current = finish([
-                    current,
-                    frame
-                ])
+                current = finish([current, frame])
             }
         }
     })

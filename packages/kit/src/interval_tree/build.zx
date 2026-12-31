@@ -1,0 +1,192 @@
+import { none_node } from "./model"
+
+import type { IntervalTree } from "./model"
+
+export default function build<T>(
+    lows: f64[],
+    highs: f64[],
+    values: T[]
+): IntervalTree<T> {
+    if (lows.length != highs.length || lows.length != values.length) {
+        throw error.LengthMismatch
+    }
+
+    const n = lows.length
+
+    if (n.is_zero) {
+        return {
+            lows: [],
+            highs: [],
+            max_highs: [],
+            lefts: [],
+            rights: [],
+            values: [],
+            root: none_node,
+            size: 0
+        }
+    }
+
+    const init_order: u32[] = Array.withCapacity(n)
+
+    const raw_order = loop({ i: 0, order: init_order }, {
+        while: s => s.i < n,
+        next: s => {
+            s.order = s.order.appendAssumeCapacity(s.i.trunc_u32)
+            s.i += 1
+        },
+        return: s => s.order
+    })
+
+    const order = raw_order.sort((left, right) => compareOrder(
+        lows,
+        highs,
+        left,
+        right
+    )).value
+
+    const init_frames: {
+        parent: u32,
+        is_left: bool,
+        lo: u64,
+        hi: u64
+    }[] = [{
+        parent: none_node,
+        is_left: false,
+        lo: 0,
+        hi: n
+    }]
+
+    const init_lows: f64[] = Array.withCapacity(n)
+    const init_highs: f64[] = Array.withCapacity(n)
+    const init_max_highs: f64[] = Array.withCapacity(n)
+    const init_lefts: u32[] = Array.withCapacity(n)
+    const init_rights: u32[] = Array.withCapacity(n)
+    const init_values: T[] = Array.withCapacity(n)
+
+    const built = loop({
+        frames: init_frames,
+        out_lows: init_lows,
+        out_highs: init_highs,
+        out_max_highs: init_max_highs,
+        lefts: init_lefts,
+        rights: init_rights,
+        out_values: init_values
+    }, {
+        while: s => s.frames.is_not_empty,
+        next: s => {
+            const [next_frames, frame] = s.frames.pop()
+
+            s.frames = next_frames
+
+            if (frame.is_not_null) {
+                const mid = frame.lo + (frame.hi - frame.lo) / 2
+                const src = order[mid]
+                const node_id = s.out_lows.length.trunc_u32
+                const hi_val = highs[src]
+
+                s.out_lows = s.out_lows.appendAssumeCapacity(lows[src])
+                s.out_highs = s.out_highs.appendAssumeCapacity(hi_val)
+                s.out_max_highs = s.out_max_highs.appendAssumeCapacity(hi_val)
+                s.lefts = s.lefts.appendAssumeCapacity(none_node)
+                s.rights = s.rights.appendAssumeCapacity(none_node)
+                s.out_values = s.out_values.appendAssumeCapacity(values[src])
+
+                if (frame.parent != none_node) {
+                    if (frame.is_left) {
+                        s.lefts[frame.parent] = node_id
+                    } else {
+                        s.rights[frame.parent] = node_id
+                    }
+                }
+
+                if (mid + 1 < frame.hi) {
+                    s.frames = s.frames.push({
+                        parent: node_id,
+                        is_left: false,
+                        lo: mid + 1,
+                        hi: frame.hi
+                    }).value
+                }
+
+                if (frame.lo < mid) {
+                    s.frames = s.frames.push({
+                        parent: node_id,
+                        is_left: true,
+                        lo: frame.lo,
+                        hi: mid
+                    }).value
+                }
+            }
+        },
+        return: s => ({
+            out_lows: s.out_lows,
+            out_highs: s.out_highs,
+            out_max_highs: s.out_max_highs,
+            lefts: s.lefts,
+            rights: s.rights,
+            out_values: s.out_values
+        })
+    })
+
+    const max_highs = propagateMaxHighs(built.out_max_highs, built.lefts, built.rights)
+
+    return {
+        lows: built.out_lows,
+        highs: built.out_highs,
+        max_highs,
+        lefts: built.lefts,
+        rights: built.rights,
+        values: built.out_values,
+        root: 0,
+        size: n
+    }
+}
+
+function compareOrder(
+    lows: f64[],
+    highs: f64[],
+    left: u32,
+    right: u32
+): i64 {
+    if (lows[left] < lows[right]) {
+        return -1
+    }
+
+    if (lows[left] > lows[right]) {
+        return 1
+    }
+
+    if (highs[left] < highs[right]) {
+        return -1
+    }
+
+    if (highs[left] > highs[right]) {
+        return 1
+    }
+
+    if (left < right) {
+        return -1
+    }
+
+    return left > right ? 1 : 0
+}
+
+function propagateMaxHighs(max_highs: f64[], lefts: u32[], rights: u32[]): f64[] {
+    return loop({ rem: max_highs.length, mh: max_highs }, {
+        while: s => s.rem.is_positive,
+        next: s => {
+            const i = s.rem - 1
+            const left = lefts[i]
+            const right = rights[i]
+            const cur = s.mh[i]
+            const has_left = left != none_node && s.mh[left] > cur
+            const with_left = has_left ? s.mh[left] : cur
+            const has_right = right != none_node && s.mh[right] > with_left
+            const best = has_right ? s.mh[right] : with_left
+
+            s.mh[i] = best
+            s.rem = i
+        },
+        return: s => s.mh
+    })
+}

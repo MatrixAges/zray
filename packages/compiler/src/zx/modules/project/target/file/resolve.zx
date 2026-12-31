@@ -12,7 +12,7 @@ import {
     parent,
     resolve,
     trimDirectory as trim
-} from "@/zx/modules/path"
+} from "^modules/path"
 
 import { invalid_path } from "../const"
 import { PathBase } from "../model"
@@ -32,13 +32,11 @@ export type Output = FileTarget
 export default function (in: Input): Output {
     const { context, stem, base, directory } = in
 
-    if (
-        base.kind == PathBase.Root &&
-            escapesRoot(encoding.sliceBytes(stem.path, base.prefix, stem.path.length))
-    ) {
-        return {
-            issue: invalid_path,
-            fallback: false
+    if (base.kind == PathBase.Root) {
+        const tail = encoding.sliceBytes(stem.path, base.prefix, stem.path.length)
+
+        if (escapesRoot(tail)) {
+            return { issue: invalid_path, fallback: false }
         }
     }
 
@@ -48,10 +46,7 @@ export default function (in: Input): Output {
     }
 
     if (directory) {
-        const leaf = path.join([
-            trim(stem.path),
-            stem.rx ? index_rx_file : index_file
-        ])
+        const leaf = path.join([trim(stem.path), stem.rx ? index_rx_file : index_file])
 
         return {
             path: resolve({
@@ -65,13 +60,7 @@ export default function (in: Input): Output {
     const spelling = encoding.sliceBytes(stem.path, base.prefix, stem.path.length)
 
     return {
-        path: resolve({
-            root: anchor,
-            path: strings.join("", [
-                spelling,
-                stem.suffix
-            ])
-        }),
+        path: resolve({ root: anchor, path: strings.join("", [spelling, stem.suffix]) }),
         fallback: !stem.rx
     }
 }
@@ -90,23 +79,24 @@ function escapesRoot(tail: string): bool {
         return true
     }
 
-    return loop({
-        offset: 0,
-        depth: 0,
-        escaped: false
-    }, {
+    return loop({ offset: 0, depth: 0, escaped: false }, {
         while: state => !state.escaped && state.offset < source.length,
         next: state => {
-            const end =
-                bytes.indexOfText(source, state.offset, directory_separator) ??
-                source.length
+            const end = (
+                - bytes.indexOfText(source, state.offset, directory_separator)
+                - coalesce source.length
+            )
             const width = end - state.offset
             const is_dot = width == 1 && source[state.offset] == ascii_dot
 
-            const dot_pair =
-                width == 2 && source[state.offset] == ascii_dot
-            const is_parent =
-                dot_pair && source[state.offset + 1] == ascii_dot
+            const dot_pair = (
+                - width == 2
+                - and source[state.offset] == ascii_dot
+            )
+            const is_parent = (
+                - dot_pair
+                - and source[state.offset + 1] == ascii_dot
+            )
 
             if (is_parent) {
                 if (state.depth.is_zero) {

@@ -1,7 +1,20 @@
-import { publishOperand } from "../../aggregate/execute"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import {
+    field,
+    initialize as initContext,
+    integer,
+    slice
+} from "@/ast/context"
+import { collectSpans, emitOrigin, emitPublish } from "@lower_state/emit"
+
 import { items as readList } from "../../expressions/read"
+import { UmbraSource } from "./model"
+import { publishOperand } from "./rows"
 
 import type { StatementValue } from "ast_rows"
+import type { EmitState } from "../../lower_state/emit"
 import type { Ast } from "./model"
 
 export type Input = {
@@ -9,10 +22,12 @@ export type Input = {
     target: u32,
     source_type: u32,
     value: u32,
-    selected_in_place: bool
+    selected_in_place: bool,
+    umbra_source?: UmbraSource
 }
 
 export type Output = StatementValue & {
+    emit: EmitState,
     extra_span: u64,
     raw_source?: u32
 }
@@ -20,26 +35,21 @@ export type Output = StatementValue & {
 export default function (in: Input): Output {
     const { ast } = in
 
+    const umbra = in.umbra_source ?? UmbraSource.None
+
+    if (umbra != UmbraSource.None) {
+        return bindUmbra(ast.emit, in.value, umbra)
+    }
+
     if (in.selected_in_place) {
-        const raw = publishOperand({
-            frame: ast.lower,
-            writer: ast.writer,
-            value: in.value
-        })
+        const raw = publishOperand({ emit: ast.emit, value: in.value })
 
-        const items = readList([
-            ast.writer,
-            in.source_type,
-            raw.root
-        ])
+        const items = readList([raw.emit, in.source_type, raw.root])
 
-        const bound = publishOperand({
-            frame: ast.lower,
-            writer: ast.writer,
-            value: items
-        })
+        const bound = publishOperand({ emit: items.emit, value: items.value })
 
         return {
+            emit: bound.emit,
             root: bound.root,
             span: raw.span,
             extra_span: bound.span,
@@ -47,20 +57,86 @@ export default function (in: Input): Output {
         }
     }
 
-    const value = readList([
-        ast.writer,
-        in.source_type,
-        in.value
-    ])
+    const items = readList([ast.emit, in.source_type, in.value])
 
-    const bound = publishOperand({
-        frame: ast.lower,
-        writer: ast.writer,
-        value
+    const bound = publishOperand({ emit: items.emit, value: items.value })
+
+    return {
+        emit: bound.emit,
+        ...bound.pick("root", "span"),
+        extra_span: 0,
+        raw_source: null
+    }
+}
+
+function bindUmbra(emit: EmitState, value: u32, umbra: UmbraSource): Output {
+    const raw = publishOperand({ emit, value })
+    const origin = emitOrigin(raw.emit)
+
+    const ctx0 = initContext({
+        capture: null,
+        expression_base: origin.expression_base,
+        statement_base: origin.statement_base,
+        field_base: 0,
+        serial: 0
+    })
+
+    const map_keys = match umbra {
+        UmbraSource.SetValues => field({
+            state: ctx0,
+            target: raw.root,
+            name: "inner".bytes
+        }),
+        _ => { state: ctx0, id: raw.root }
+    }
+
+    const keys = field({ state: map_keys.state, target: map_keys.id, name: "keys".bytes })
+
+    const map_len = match umbra {
+        UmbraSource.SetValues =>
+            field({ state: keys.state, target: raw.root, name: "inner".bytes }),
+        _ => { state: keys.state, id: raw.root }
+    }
+
+    const len = field({ state: map_len.state, target: map_len.id, name: "len".bytes })
+    const zero = integer({ state: len.state, value: 0 })
+
+    const slc = slice({
+        state: zero.state,
+        target: keys.id,
+        start: zero.id,
+        end: len.id
+    })
+
+    requireAllocation(slc.state.valid)
+
+    const expr_pub = emitPublish({
+        state: raw.emit,
+        publication: {
+            expression: {
+                source: slc.state.expressions,
+                forms: slc.state.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    }).state
+
+    const bound = publishOperand({ emit: expr_pub, value: slc.id })
+
+    const combined = collectSpans({
+        emit: bound.emit,
+        starts: [],
+        counts: [],
+        parts: [raw.span, bound.span],
+        last: 0,
+        at_tail: false,
+        declarations: false
     })
 
     return {
-        ...bound.pick("root", "span"),
+        emit: combined.emit,
+        root: bound.root,
+        span: combined.span,
         extra_span: 0,
         raw_source: null
     }

@@ -49,10 +49,7 @@ export default function (in: Input): Output {
     const result_name = in.iteration ? iteration_allocator_name : scratch_allocator_name
 
     if (!in.has_store) {
-        const durable = identifier({
-            state: in.state,
-            name: allocator_name.bytes
-        })
+        const durable = identifier({ state: in.state, name: allocator_name.bytes })
 
         const arena_type = arenaType({
             state: durable.state,
@@ -72,10 +69,7 @@ export default function (in: Input): Output {
             value: init.id
         })
 
-        const arena = identifier({
-            state: declared,
-            name: arena_name.bytes
-        })
+        const arena = identifier({ state: declared, name: arena_name.bytes })
 
         const release = method({
             state: arena.state,
@@ -84,16 +78,10 @@ export default function (in: Input): Output {
             arguments: []
         })
 
-        const deferred = deferExpression({
-            state: release.state,
-            value: release.id
-        })
+        const deferred = deferExpression({ state: release.state, value: release.id })
 
         if (!in.bind_allocator) {
-            return {
-                state: deferred,
-                types: in.types
-            }
+            return { state: deferred, types: in.types }
         }
 
         const scratch = method({
@@ -113,20 +101,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const owner = identifier({
-        state: in.state,
-        name: context_name.bytes
-    })
-
-    const backing = capability({
-        state: owner.state,
-        context: owner.id
-    })
-
-    const type_node = optional({
-        state: backing.state,
-        types: in.types
-    })
+    const owner = identifier({ state: in.state, name: context_name.bytes })
+    const backing = capability({ state: owner.state, context: owner.id })
+    const type_node = optional({ state: backing.state, types: in.types })
 
     const bound = binding({
         state: type_node.state,
@@ -135,15 +112,9 @@ export default function (in: Input): Output {
         value: backing.id
     })
 
-    const child = identifier({
-        state: bound,
-        name: view_name.bytes
-    })
+    const child = identifier({ state: bound, name: view_name.bytes })
 
-    const store_durable = identifier({
-        state: child.state,
-        name: allocator_name.bytes
-    })
+    const store_durable = identifier({ state: child.state, name: allocator_name.bytes })
 
     const selected = binary({
         state: store_durable.state,
@@ -152,10 +123,7 @@ export default function (in: Input): Output {
         right: store_durable.id
     })
 
-    const arena_type = arenaType({
-        state: selected.state,
-        shared_types: in.shared_types
-    })
+    const arena_type = arenaType({ state: selected.state, shared_types: in.shared_types })
 
     const init = method({
         state: arena_type.state,
@@ -170,10 +138,7 @@ export default function (in: Input): Output {
         value: init.id
     })
 
-    const arena = identifier({
-        state: declared,
-        name: arena_name.bytes
-    })
+    const arena = identifier({ state: declared, name: arena_name.bytes })
 
     const release = method({
         state: arena.state,
@@ -182,16 +147,10 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const deferred = deferExpression({
-        state: release.state,
-        value: release.id
-    })
+    const deferred = deferExpression({ state: release.state, value: release.id })
 
     if (!in.bind_allocator) {
-        return {
-            state: deferred,
-            types: type_node.types
-        }
+        return { state: deferred, types: type_node.types }
     }
 
     const scratch = method({

@@ -6,10 +6,7 @@ import probe from "./probe"
 
 import type { Entry } from "./model"
 
-export type Input = {
-    entries: Entry[],
-    buckets: u32[]
-}
+export type Input = { entries: Entry[], buckets: u32[] }
 
 export type Output = u32[]
 
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
     const empty: u32[] = []
 
     const buckets = match {
-        grow => loop({
-            values: empty,
-            capacity
-        }, {
+        grow => loop({ values: empty, capacity }, {
             while: current => current.values.length < current.capacity,
             next: current => { current.values =
                 current.values.push(max_u32).value },
@@ -35,11 +29,7 @@ export default function (in: Input): Output {
         _ => in.buckets
     }
 
-    return loop({
-        entries: in.entries,
-        buckets,
-        index: grow ? 0 : in.entries.length - 1
-    }, {
+    return loop({ entries: in.entries, buckets, index: grow ? 0 : in.entries.length - 1 }, {
         while: current => current.index < current.entries.length,
         next: current => {
             const slot = probe({

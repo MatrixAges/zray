@@ -1,7 +1,7 @@
 import integers from "std:integer"
 
-import { constant } from "@/ast/declarations/builder"
 import { namespace } from "@/ast/expressions"
+import { constant } from "@ast/declarations/builder"
 
 import {
     input_name,
@@ -26,7 +26,10 @@ export default function (in: Input): Output {
         group: 0
     }, {
         while: current =>
-            current.valid && current.group < current.source.plan.groups.length,
+            (
+                - current.valid
+                - and current.group < current.source.plan.groups.length
+            ),
         next: current => {
             const group = current.source.plan.groups[current.group]
             const signatures: u32[] = []
@@ -67,7 +70,10 @@ export default function (in: Input): Output {
                         index: 0
                     }, {
                         while: field =>
-                            field.declarations.valid && field.index < field.names.length,
+                            (
+                                - field.declarations.valid
+                                - and field.index < field.names.length
+                            ),
                         next: field => {
                             field.declarations = constant({
                                 state: field.declarations,
@@ -84,12 +90,8 @@ export default function (in: Input): Output {
                         table: item.expressions,
                         base: item.source.expression_base,
                         start:
-                            integers.narrow(
-                                item.source.declaration_base + start
-                            ),
-                        count: integers.narrow(
-                            fields.declarations.tags.length - start
-                        )
+                            integers.narrow(item.source.declaration_base + start),
+                        count: integers.narrow(fields.declarations.tags.length - start)
                     })
 
                     item.expressions = expression.table

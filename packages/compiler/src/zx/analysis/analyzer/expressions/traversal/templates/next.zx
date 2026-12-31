@@ -2,7 +2,7 @@ import { SequenceKind } from "core/expression_table/append/model"
 import append from "core/expression_table/append/sequence"
 import { scalar_string } from "core/type_table/const"
 
-import { literal } from "@/zx/analysis/analyzer/source"
+import { literal } from "^analyzer/source"
 
 import string from "../../string"
 import { Phase, Action } from "../model"
@@ -24,11 +24,13 @@ export default function (in: Input): Output {
         frame,
         span
     }, {
-        while: current =>
-            current.state.diagnostic.message.is_empty &&
-            current.frame.index < current.frame.parts.length &&
-            !current.source.tree.parts[current.frame.parts[current.frame.index]]
-            .expression,
+        while: current => match {
+            current.state.diagnostic.message.is_not_empty => false,
+            current.frame.index >= current.frame.parts.length => false,
+            _ => !current.source.tree.parts[
+                current.frame.parts[current.frame.index]
+            ].expression
+        },
         next: current => {
             const value = string({
                 state: current.state,
@@ -73,10 +75,7 @@ export default function (in: Input): Output {
 
         return {
             ...in,
-            state: {
-                ...text.state,
-                local.expressions: result.table
-            },
+            state: { ...text.state, local.expressions: result.table },
             value: result.id,
             phase: Phase.Complete,
             frames.templates: in.frames.templates.pop().value

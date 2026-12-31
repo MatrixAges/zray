@@ -1,11 +1,12 @@
 import type { Diagnostic, Span } from "../../lexer"
 import type { Constant } from "../constants/model"
 import type { Declaration } from "../declarations"
-import type { Import } from "../imports"
+import type { Import, Prefix as ImportPrefix } from "../imports"
 import type { PrivateFunction, PrivateParameter } from "../syntax/model"
 
 export type Prefix = {
     imports: Import[],
+    prefixes: ImportPrefix[],
     names: Span[],
     sources: Span[],
     declarations: Declaration[],
@@ -14,6 +15,9 @@ export type Prefix = {
     constants: Constant[],
     private_functions: PrivateFunction[],
     private_parameters: PrivateParameter[],
+    type_params: Span[],
+    default_type_param_first: u64,
+    default_type_param_count: u64,
     function_start: u64,
     function_name?: Span,
     generator: bool,

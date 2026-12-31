@@ -3,17 +3,11 @@ import branch from "./branch"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        state: in,
-        index: in.source.cases.body_start.length
-    }, {
+    return loop({ state: in, index: in.source.cases.body_start.length }, {
         while: current => current.index.is_positive,
         next: current => {
             current.index -= 1
-            current.state = branch({
-                state: current.state,
-                index: current.index
-            })
+            current.state = branch({ state: current.state, index: current.index })
         },
         return: current => current.state
     })

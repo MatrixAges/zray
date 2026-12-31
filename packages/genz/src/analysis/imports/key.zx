@@ -6,10 +6,7 @@ import {
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    source: Source,
-    position: u64
-}
+export type Input = { source: Source, position: u64 }
 
 export type Output = u8[]?
 
@@ -32,10 +29,9 @@ export default function (in: Input): Output {
     const builtin: u64 = expressions.offsets[value]
     const arguments = expressions.builtin_arguments[builtin]
 
-    if (
-        expressions.builtin_name[builtin] != ExpressionsBuiltinName.Import ||
-            arguments.length != 1
-    ) {
+    const is_import = expressions.builtin_name[builtin] == ExpressionsBuiltinName.Import
+
+    if (!is_import || arguments.length != 1) {
         return null
     }
 

@@ -1,19 +1,23 @@
 import { initialize } from "../../ast/context"
 
-import type { Input, State } from "./model"
+import type { Input as Source, Normalized, State } from "./model"
+
+export type Input = { source: Source, normalized: Normalized }
 
 export type Output = State
 
 export default function (in: Input): Output {
     return {
-        source: in,
-        context: initialize(in.pick(
+        source: in.source,
+        normalized: in.normalized,
+        context: initialize(in.source.pick(
             "capture",
             "expression_base",
             "statement_base",
             "field_base",
             "serial"
         )),
-        strings: []
+        pieces: [],
+        uses_alloc: false
     }
 }

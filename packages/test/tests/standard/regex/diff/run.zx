@@ -1,0 +1,334 @@
+import process from "std:process"
+import regex from "std:regex"
+
+import {
+    emptyDiffReport,
+    recordPass,
+    recordMismatch,
+    buildSuiteOutput
+} from "../../../../src/verify/compare"
+import {
+    createReach,
+    hit,
+    allReached,
+    emptyMutationReport,
+    recordMutation
+} from "../../../../src/verify/fsm"
+import {
+    fromSeed,
+    uintRange,
+    encodeToken,
+    decodeToken,
+    parseReplayArg,
+    initShrink,
+    nextCandidate,
+    reportOutcome,
+    isShortLexSmaller
+} from "../../../../src/verify/tape"
+import scalar from "./scalar_ref"
+
+import type { Match, MatchInput } from "std:regex"
+import type { DiffReport, SuiteOutput } from "../../../../src/verify/compare"
+import type { ReachTracker, MutationReport } from "../../../../src/verify/fsm"
+import type { Span } from "./scalar_ref"
+
+export type Input = void
+
+export type Output = SuiteOutput
+
+export type Results = { reach: ReachTracker, diff: DiffReport }
+
+export default function (in: Input): Output {
+    const replay = parseReplayArg(process.argv())
+    const diff = emptyDiffReport()
+
+    if (replay.is_not_null) {
+        const data = decodeToken(replay)
+
+        if (data.is_null) {
+            throw error.InvalidReplayToken
+        }
+
+        const checked = checkData({ reach: createReach([]), diff }, data)
+        const reproduced = breaks(data)
+
+        const replay_mutations = match reproduced {
+            true => mutationResult(reproduced),
+            _ => emptyMutationReport()
+        }
+
+        return buildSuiteOutput({
+            suite: "diff_regex",
+            diff: checked.diff,
+            reach: checked.reach,
+            mutations: replay_mutations,
+            replay_token: replay
+        })
+    }
+
+    const reach = createReach([
+        "len_0",
+        "len_16",
+        "len_64",
+        "len_65",
+        "match_hit",
+        "match_miss",
+        "multi_match",
+        "boundary_span"
+    ])
+
+    const results = runCases({ reach, diff })
+    const failure = results.diff.first_failure
+    const original = "noiseabc--abc!".bytes
+    const reduced = shrink(original)
+    const smaller = isShortLexSmaller({ a: reduced, b: original })
+
+    const caught = (
+        - smaller
+        - and breaks(original)
+        - and breaks(reduced)
+    )
+
+    const witness = failure.is_not_null ? failure.tape : reduced
+
+    const output = buildSuiteOutput({
+        suite: "diff_regex",
+        diff: results.diff,
+        reach: results.reach,
+        mutations: mutationResult(caught),
+        replay_token: encodeToken(witness)
+    })
+
+    return { ...output, ok: output.ok && allReached(results.reach) }
+}
+
+function mutationResult(caught: bool): MutationReport {
+    return recordMutation({
+        report: emptyMutationReport(),
+        name: "find_all_first_only",
+        failed_as_expected: caught,
+        detail: "mutant escaped"
+    })
+}
+
+function shrink(data: u8[]): u8[] {
+    const state = initShrink({ failure: data, max_steps: 256 })
+
+    return loop({ state, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const step = nextCandidate(s.state)
+            const candidate = step.candidate
+
+            if (candidate.is_null) {
+                s.done = true
+            } else {
+                const still_fails = breaks(candidate)
+
+                s.state = reportOutcome({ state: step.state, candidate, still_fails })
+            }
+        },
+        return: s => s.state.best
+    })
+}
+
+function markLength(tracker: ReachTracker, size: u64): ReachTracker {
+    const tag = match size {
+        0 => "len_0",
+        16 => "len_16",
+        64 => "len_64",
+        65 => "len_65",
+        _ => ""
+    }
+
+    if (tag.is_empty) {
+        return tracker
+    }
+
+    return hit({ tracker, tag })
+}
+
+function makeInput(pattern: string, text: u8[]): MatchInput {
+    const compiled = regex.compile({
+        pattern: pattern.bytes,
+        flags: { case_insensitive: false, multiline: false, dot_all: false }
+    })
+
+    return { regex: compiled, text }
+}
+
+function breaks(text: u8[]): bool {
+    const input = makeInput("abc", text)
+    const expected = scalar({ pattern: "abc".bytes, text })
+    const actual = regex.findAll(input)
+
+    if (actual.length < 2) {
+        return false
+    }
+
+    return !sameMatches(actual.slice(0, 1), expected)
+}
+
+function runCases(initial: Results): Results {
+    const sizes: u64[] = [
+        0, 1, 15, 16, 31, 32, 63, 64, 65, 128, 129
+    ]
+
+    return loop({ i: 0, results: initial }, {
+        while: s => s.i < sizes.length + 24,
+        next: s => {
+            const tape = fromSeed({ seed: 981 + s.i, length: 265 })
+            const draw = uintRange({ tape, min: 1, max: 257 })
+            const length = s.i < sizes.length ? sizes[s.i] : draw.value
+            const bytes = tape.bytes.slice(8, 8 + length)
+            const random = checkData(s.results, bytes)
+
+            s.results = checkData(random, withCrossings(bytes))
+            s.i += 1
+        },
+        return: s => s.results
+    })
+}
+
+function withCrossings(data: u8[]): u8[] {
+    const alphabet = "abcxyz0123456789!\n".bytes
+    const text: u8[] = Array.withCapacity(data.length)
+
+    return loop({ i: 0, text }, {
+        while: s => s.i < data.length,
+        next: s => {
+            const byte = match s.i {
+                15..17 => "abc".bytes[s.i - 15],
+                31..33 => "abc".bytes[s.i - 31],
+                63..65 => "abc".bytes[s.i - 63],
+                _ => alphabet[data[s.i] % alphabet.length]
+            }
+
+            s.text = s.text.push(byte).value
+            s.i += 1
+        },
+        return: s => s.text
+    })
+}
+
+function checkData(results: Results, text: u8[]): Results {
+    const patterns: string[] = [
+        "abc",
+        "a|b|c",
+        "abc|xyz|012",
+        "[a-z]",
+        "[0-9]+",
+        "a.c",
+        "ab*c",
+        "ab?c",
+        "^[a-z]+$",
+        "^a",
+        "c$"
+    ]
+
+    const reach = markLength(results.reach, text.length)
+
+    return loop({ i: 0, reach, diff: results.diff }, {
+        while: s => s.i < patterns.length,
+        next: s => {
+            const pattern = patterns[s.i]
+            const expected = scalar({ pattern: pattern.bytes, text })
+            const input = makeInput(pattern, text)
+            const detail = mismatch(input, expected)
+
+            if (detail.is_empty) {
+                s.diff = recordPass(s.diff)
+                s.reach = markMatches(s.reach, expected)
+            } else {
+                s.diff = recordMismatch({ report: s.diff, tape: text, detail })
+            }
+
+            s.i += 1
+        },
+        return: s => { reach: s.reach, diff: s.diff }
+    })
+}
+
+function markMatches(tracker: ReachTracker, spans: Span[]): ReachTracker {
+    const tag = spans.is_empty ? "match_miss" : "match_hit"
+    const seen = hit({ tracker, tag })
+    const multi = spans.length >= 2
+
+    const reach = match multi {
+        true => hit({ tracker: seen, tag: "multi_match" }),
+        _ => seen
+    }
+
+    return loop({ i: 0, reach }, {
+        while: s => s.i < spans.length,
+        next: s => {
+            const span = spans[s.i]
+            const crossing = (
+                - crosses(span, 16)
+                - or crosses(span, 32)
+                - or crosses(span, 64)
+            )
+
+            if (crossing) {
+                s.reach = hit({ tracker: s.reach, tag: "boundary_span" })
+            }
+
+            s.i += 1
+        },
+        return: s => s.reach
+    })
+}
+
+function crosses(span: Span, edge: u64): bool {
+    return span.start < edge && span.end > edge
+}
+
+function sameMatches(actual: Match[], expected: Span[]): bool {
+    if (actual.length != expected.length) {
+        return false
+    }
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < actual.length,
+        next: s => {
+            const a = actual[s.i]
+            const b = expected[s.i]
+
+            s.ok = a.start == b.start && a.end == b.end
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function mismatch(input: MatchInput, expected: Span[]): string {
+    if (regex.isMatch(input) != expected.is_not_empty) {
+        return "isMatch"
+    }
+
+    const first = regex.find(input)
+
+    if (first.is_null) {
+        if (expected.is_not_empty) {
+            return "find missed"
+        }
+    } else {
+        if (expected.is_empty) {
+            return "find unexpected"
+        }
+
+        if (first.start != expected[0].start || first.end != expected[0].end) {
+            return "find span"
+        }
+    }
+
+    if (!sameMatches(regex.findAll(input), expected)) {
+        return "findAll"
+    }
+
+    if (regex.countMatches(input) != expected.length) {
+        return "countMatches"
+    }
+
+    return ""
+}

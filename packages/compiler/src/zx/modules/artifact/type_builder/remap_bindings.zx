@@ -2,27 +2,17 @@ import { readPorts } from "../../binding"
 
 import type { PortRows, PortShape } from "../../binding"
 
-export type Input = {
-    rows: PortRows,
-    type_map: u32[],
-    func_map: u32[]
-}
+export type Input = { rows: PortRows, type_map: u32[], func_map: u32[] }
 
 export type Output = PortShape[]
 
 export default function (in: Input): Output {
     const empty: PortShape[] = []
 
-    return loop({
-        items: empty,
-        row: 0
-    }, {
+    return loop({ items: empty, row: 0 }, {
         while: state => state.row < in.rows.count,
         next: state => {
-            const port = readPorts({
-                source: in.rows,
-                row: state.row
-            })
+            const port = readPorts({ source: in.rows, row: state.row })
 
             const id: u32? = match {
                 port.intrinsic.is_null && port.id.is_not_null =>

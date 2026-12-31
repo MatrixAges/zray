@@ -2,7 +2,7 @@
     <Type from="model" as="Signatures" />
 
     <Type
-        from="@/zx/analysis/semantic/merging/publication/model"
+        from="@/zx/analysis/semantic/merging/publication"
         as="Publication"
     />
 
@@ -10,40 +10,32 @@
 
     <If on={$in.reject.is_not_null}>
         <Return
-            value={{
-                reject: $in.reject
-            }}
+            value={{ reject: $in.reject }}
         />
     </If>
 
     <If on={$in.resolver.tables.base.kinds.length == $in.base_counts.kinds}>
         <Return
-            value={{
-                table: $in.table,
-                base_index: $in.resolver.base_index
-            }}
+            value={{ table: $in.table, base_index: $in.resolver.base_index }}
         />
     </If>
 
     <Call
-        fn="../../inference/resolve/build_delta"
-        in={{
-            resolver: $in.resolver,
-            base_counts: $in.base_counts
-        }}
+        fn="../../inference/resolve.buildDelta"
+        in={{ resolver: $in.resolver, base_counts: $in.base_counts }}
     />
 
     <Call
-        fn="@/zx/analysis/semantic/merging/empty_origins"
+        fn="@/zx/analysis/semantic/merging.emptyOrigins"
         in={{}}
     />
 
     <Call
         module="@/zx/analysis/semantic/merging/publication/write"
         in={{
-            delta: $ctx.build_delta.delta,
-            origins: $ctx.empty_origins,
-            base_labels: $ctx.build_delta.base_labels,
+            delta: $ctx.buildDelta.delta,
+            origins: $ctx.emptyOrigins,
+            base_labels: $ctx.buildDelta.base_labels,
             text_mode: Publication.TextMode.Own
         }}
     />

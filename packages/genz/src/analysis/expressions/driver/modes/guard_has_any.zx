@@ -1,0 +1,84 @@
+import type { GuardRestore } from "../model"
+
+export type Input = GuardRestore
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const has_ck = in.cache_keys.is_not_empty
+    const has_ick = in.iter_cache_keys.is_not_empty
+    const has_ms = in.match_subject_key.is_not_null
+    const has_pc = in.prev_capture.is_not_null
+    const has_plss = in.prev_loop_state_symbol.is_not_null
+    const has_plc = in.prev_loop_capacities.is_not_null
+    const has_psad = in.prev_string_appends_depth.is_not_zero
+    const has_rsad = in.restore_string_appends_depth
+    const has_rlsip = in.restore_loop_state_in_place
+    const has_pss = in.prev_state_symbols.count.is_not_zero
+    const has_sg = in.scope_guard.is_not_null
+    const has_pis = in.prev_iter_symbols.count.is_not_zero
+    const has_cs = in.capture_symbol.is_not_null
+    const has_pab = in.prev_arg_binding.is_not_null
+    const has_pia = in.prev_iter_arg.is_not_null
+    const has_pbc = in.prev_bind_cache.is_not_null
+
+    const cache_hit = (
+        - in.restore_cache
+        - or has_ck
+        - or in.restore_iter_cache
+        - or has_ick
+        - or has_ms
+        - or in.restore_thread_return
+        - or in.prev_thread_return
+        - or in.restore_allow_pointer
+        - or in.prev_allow_pointer
+    )
+
+    if (cache_hit) {
+        return true
+    }
+
+    const loop_hit = (
+        - in.restore_capture
+        - or has_pc
+        - or in.restore_loop_state_symbol
+        - or has_plss
+        - or has_rlsip
+        - or in.prev_loop_state_in_place
+        - or in.restore_loop_capacities
+        - or has_plc
+        - or has_rsad
+        - or has_psad
+    )
+
+    if (loop_hit) {
+        return true
+    }
+
+    const scope_hit = (
+        - in.restore_state_symbols
+        - or has_pss
+        - or in.restore_scope_guard
+        - or has_sg
+        - or in.restore_iter_symbols
+        - or has_pis
+        - or has_cs
+        - or in.capture_prev_used
+    )
+
+    if (scope_hit) {
+        return true
+    }
+
+    return (
+        - in.restore_arg_binding
+        - or has_pab
+        - or in.restore_iter_arg
+        - or has_pia
+        - or in.restore_borrow_scope
+        - or in.prev_state_active
+        - or in.restore_bind_cache
+        - or has_pbc
+        - or in.restore_loop_child_ctx
+    )
+}

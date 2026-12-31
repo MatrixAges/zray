@@ -2,20 +2,14 @@ import type { Native } from "../../genz/analysis/host/library/model"
 import type { PublishedModule } from "../resources/model"
 import type { Build } from "./model"
 
-export type Input = Build & {
-    views: string?[],
-    modules: PublishedModule[]
-}
+export type Input = Build & { views: string?[], modules: PublishedModule[] }
 
 export type Output = Native[]
 
 export default function (in: Input): Output {
     const rows: Native[] = []
 
-    return loop({
-        row: 0,
-        rows
-    }, {
+    return loop({ row: 0, rows }, {
         while: state => state.row < in.views.length,
         next: state => {
             const row = state.row

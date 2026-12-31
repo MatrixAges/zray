@@ -1,118 +1,66 @@
-import { reset_method_name } from "@/analysis/arena_runtime/const"
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
+    binary,
     binding,
-    expressionStatement as expression,
-    variable
-} from "@/ast/context"
+    branch,
+    branchIf,
+    expressionStatement,
+    field,
+    identifier,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { addFn, methodCall } from "@runtime_ast/mut"
+import { reset_method_name } from "^arena_runtime/const"
 
-import { addFn, branchStmt, stmtPos, whileLoop } from "../../ast"
+import { releaseChunk, scrubChunk, scrubInline } from "../debug/hooks"
 import resetExprs from "./reset_exprs"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = State
+export default function reset(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const e = resetExprs(s.context, sym)
 
-export type Output = State
+    const keep_start = stmtPos(s)
 
-export default function (in: Input): Output {
-    const e = resetExprs(in)
-    const sym = e.state.symbols
+    scrubChunk(s.context, env)
+    assignment(s.context, e.retained_id, e.next_retained_id)
+    assignment(s.context, e.prev_id, e.chunk_id)
+    assignment(s.context, e.cur_id, e.chunk_next)
 
-    const keep_start = stmtPos(e.state)
+    const keep_count = stmtPos(s) - keep_start
+    const unlink_yes_start = stmtPos(s)
 
-    const k0 = assignment({
-        state: e.state.context,
-        target: e.retained_id,
-        value: e.next_retained_id
-    })
+    assignment(s.context, e.prev_next, sym.null_val)
 
-    const k1 = assignment({
-        state: k0,
-        target: e.prev_id,
-        value: e.chunk_id
-    })
+    const unlink_yes_count = stmtPos(s) - unlink_yes_start
+    const unlink_no_start = stmtPos(s)
 
-    const k2 = assignment({
-        state: k1,
-        target: e.cur_id,
-        value: e.chunk_next
-    })
+    assignment(s.context, e.self_first, sym.null_val)
 
-    const s_keep: State = {
-        ...e.state,
-        context: k2,
-        valid: e.state.valid && k2.valid
-    }
+    const unlink_no_count = stmtPos(s) - unlink_no_start
+    const drop_start = stmtPos(s)
 
-    const keep_count = stmtPos(s_keep) - keep_start
-    const unlink_yes_start = stmtPos(s_keep)
+    binding(s.context, { name: "doomed", value: e.unwrap_drop })
+    assignment(s.context, e.drop_id, e.doomed_next)
 
-    const uy0 = assignment({
-        state: s_keep.context,
-        target: e.prev_next,
-        value: sym.null_val
-    })
+    binding(s.context, { name: "raw", type_expr: sym.u8_many_ptr, value: e.cast_raw })
 
-    const s_uy: State = {
-        ...s_keep,
-        context: uy0,
-        valid: s_keep.valid && uy0.valid
-    }
+    releaseChunk(
+        s.context,
+        env,
+        "doomed",
+        e.free_call
+    )
 
-    const unlink_yes_count = stmtPos(s_uy) - unlink_yes_start
-    const unlink_no_start = stmtPos(s_uy)
+    const drop_count = stmtPos(s) - drop_start
+    const release_start = stmtPos(s)
 
-    const un0 = assignment({
-        state: s_uy.context,
-        target: e.self_first,
-        value: sym.null_val
-    })
-
-    const s_un: State = {
-        ...s_uy,
-        context: un0,
-        valid: s_uy.valid && un0.valid
-    }
-
-    const unlink_no_count = stmtPos(s_un) - unlink_no_start
-    const drop_start = stmtPos(s_un)
-
-    const d0 = binding({
-        state: s_un.context,
-        name: "doomed",
-        value: e.unwrap_drop
-    })
-
-    const d1 = assignment({
-        state: d0,
-        target: e.drop_id,
-        value: e.doomed_next
-    })
-
-    const d2 = binding({
-        state: d1,
-        name: "raw",
-        type_expr: sym.u8_many_ptr,
-        value: e.cast_raw
-    })
-
-    const d3 = expression({
-        state: d2,
-        value: e.free_call
-    })
-
-    const s_drop: State = {
-        ...s_un,
-        context: d3,
-        valid: s_un.valid && d3.valid
-    }
-
-    const drop_count = stmtPos(s_drop) - drop_start
-    const release_start = stmtPos(s_drop)
-
-    const s_unlinked = branchStmt({
-        state: s_drop,
+    branch(s.context, {
         condition: e.prev_ne_null,
         yes_start: unlink_yes_start,
         yes_count: unlink_yes_count,
@@ -120,153 +68,171 @@ export default function (in: Input): Output {
         no_count: unlink_no_count
     })
 
-    const rel_drop = variable({
-        state: s_unlinked.context,
-        name: "drop",
-        type_expr: sym.opt_chunk_ptr,
-        value: e.chunk_id
-    })
+    variable(
+        s.context,
+        { name: "drop_chunk", type_expr: sym.opt_chunk_ptr, value: e.chunk_id }
+    )
 
-    const s_rel_pre: State = {
-        ...s_unlinked,
-        context: rel_drop,
-        valid: s_unlinked.valid && rel_drop.valid
-    }
+    whileLoop(
+        s.context,
+        { condition: e.drop_ne_null, body_start: drop_start, body_count: drop_count }
+    )
 
-    const s_rel_loop = whileLoop({
-        state: s_rel_pre,
-        condition: e.drop_ne_null,
-        body_start: drop_start,
-        body_count: drop_count
-    })
+    assignment(s.context, e.cur_id, sym.null_val)
 
-    const rel_done = assignment({
-        state: s_rel_loop.context,
-        target: e.cur_id,
-        value: sym.null_val
-    })
+    const release_count = stmtPos(s) - release_start
+    const outer_start = stmtPos(s)
 
-    const s_release: State = {
-        ...s_rel_loop,
-        context: rel_done,
-        valid: s_rel_loop.valid && rel_done.valid
-    }
+    binding(s.context, { name: "chunk", value: e.unwrap_cur })
 
-    const release_count = stmtPos(s_release) - release_start
-    const outer_start = stmtPos(s_release)
+    binding(
+        s.context,
+        { name: "next_retained", type_expr: sym.usize_prim, value: e.next_retained_expr }
+    )
 
-    const o0 = binding({
-        state: s_release.context,
-        name: "chunk",
-        value: e.unwrap_cur
-    })
+    const keep = binary(
+        s.context,
+        O.LogicalAnd,
+        env.debug.cache,
+        e.within_limit
+    )
 
-    const o1 = binding({
-        state: o0,
-        name: "next_retained",
-        type_expr: sym.usize_prim,
-        value: e.next_retained_expr
-    })
-
-    const s_outer_pre: State = {
-        ...s_release,
-        context: o1,
-        valid: s_release.valid && o1.valid
-    }
-
-    const s_outer = branchStmt({
-        state: s_outer_pre,
-        condition: e.within_limit,
+    branch(s.context, {
+        condition: keep,
         yes_start: keep_start,
         yes_count: keep_count,
         no_start: release_start,
         no_count: release_count
     })
 
-    const outer_count = stmtPos(s_outer) - outer_start
-    const fn_start = stmtPos(s_outer)
+    const outer_count = stmtPos(s) - outer_start
+    const limit = identifier(s.context, "limit")
 
-    const f0 = binding({
-        state: s_outer.context,
-        name: "header",
-        type_expr: sym.usize_prim,
-        value: e.header_expr
+    const zero_limit = binary(
+        s.context,
+        O.Equal,
+        limit,
+        sym.zero
+    )
+
+    const drain = binary(
+        s.context,
+        O.LogicalOr,
+        env.debug.nocache,
+        zero_limit
+    )
+
+    const clear_cache = methodCall(
+        s.context,
+        sym.self_id,
+        "clearLargeCache",
+        []
+    )
+
+    const clear_start = stmtPos(s)
+
+    expressionStatement(s.context, clear_cache)
+
+    const clear_count = stmtPos(s) - clear_start
+    const fn_start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        sym.slab_gen_active,
+        sym.clear_slab_gen,
+        1
+    )
+
+    const clear_mapped = methodCall(
+        s.context,
+        sym.self_id,
+        "clearMapped",
+        []
+    )
+
+    expressionStatement(s.context, clear_mapped)
+
+    binding(
+        s.context,
+        { name: "header", type_expr: sym.usize_prim, value: e.header_expr }
+    )
+
+    scrubInline(s.context, env)
+
+    const pool = field(s.context, sym.self_id, "pool")
+
+    const nested = binary(
+        s.context,
+        O.NotEqual,
+        pool,
+        sym.null_val
+    )
+
+    const retain = binary(
+        s.context,
+        O.Greater,
+        limit,
+        sym.zero
+    )
+
+    const recycle = binary(
+        s.context,
+        O.LogicalAnd,
+        nested,
+        retain
+    )
+
+    const clear_call = methodCall(
+        s.context,
+        sym.self_id,
+        "clearDirect",
+        [recycle]
+    )
+
+    expressionStatement(s.context, clear_call)
+
+    branch(s.context, {
+        condition: drain,
+        yes_start: clear_start,
+        yes_count: clear_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const f1 = variable({
-        state: f0,
-        name: "retained",
-        type_expr: sym.usize_prim,
-        value: sym.zero
-    })
+    variable(s.context, { name: "retained", type_expr: sym.usize_prim, value: sym.zero })
 
-    const f2 = variable({
-        state: f1,
-        name: "prev",
-        type_expr: sym.opt_chunk_ptr,
-        value: sym.null_val
-    })
+    variable(
+        s.context,
+        { name: "prev", type_expr: sym.opt_chunk_ptr, value: sym.null_val }
+    )
 
-    const f3 = variable({
-        state: f2,
-        name: "cur",
-        type_expr: sym.opt_chunk_ptr,
-        value: e.self_first
-    })
+    variable(
+        s.context,
+        { name: "cur", type_expr: sym.opt_chunk_ptr, value: e.self_first }
+    )
 
-    const s_fn_pre: State = {
-        ...s_outer,
-        context: f3,
-        valid: s_outer.valid && f3.valid
-    }
+    whileLoop(
+        s.context,
+        { condition: e.cur_ne_null, body_start: outer_start, body_count: outer_count }
+    )
 
-    const s_fn_loop = whileLoop({
-        state: s_fn_pre,
-        condition: e.cur_ne_null,
-        body_start: outer_start,
-        body_count: outer_count
-    })
+    assignment(s.context, e.self_cur, e.self_first)
+    assignment(s.context, e.self_end, sym.zero)
+    assignment(s.context, e.self_inline_end, sym.zero)
 
-    const r0 = assignment({
-        state: s_fn_loop.context,
-        target: e.self_cur,
-        value: e.self_first
-    })
+    const body_count = stmtPos(s) - fn_start
 
-    const r1 = assignment({
-        state: r0,
-        target: e.self_end,
-        value: sym.zero
-    })
+    const exported = s.source.exported
 
-    const r2 = assignment({
-        state: r1,
-        target: e.self_inline_end,
-        value: sym.zero
-    })
-
-    const s_reset: State = {
-        ...s_fn_loop,
-        context: r2,
-        valid: s_fn_loop.valid && r2.valid
-    }
-
-    return addFn({
-        state: s_reset,
+    addFn(s, {
         name: reset_method_name,
         params: [
-            {
-                name: "self",
-                value: sym.this_ptr
-            },
-            {
-                name: "limit",
-                value: sym.usize_prim
-            }
+            { name: "self", value: sym.this_ptr },
+            { name: "limit", value: sym.usize_prim }
         ],
         return_type: sym.void_prim,
         body_start: fn_start,
-        body_count: stmtPos(s_reset) - fn_start,
-        exported: s_reset.source.exported
+        body_count: body_count,
+        exported
     })
 }

@@ -10,11 +10,7 @@ export default function blockMix(in: Input): Output {
     const chunks = in.block_size * 2
     const init_x = loadChunk(in.src, in.src_off + (chunks - 1) * 16)
 
-    return loop({
-        dst: in.dst,
-        x: init_x,
-        i: 0
-    }, {
+    return loop({ dst: in.dst, x: init_x, i: 0 }, {
         while: s => s.i < chunks,
         next: s => {
             const cur = loadChunk(in.src, in.src_off + s.i * 16)
@@ -33,11 +29,7 @@ export default function blockMix(in: Input): Output {
 }
 
 function storeChunk(dst: u32[], off: u64, b: SalsaBlock): u32[] {
-    return loop({
-        dst,
-        k: 0,
-        di: off
-    }, {
+    return loop({ dst, k: 0, di: off }, {
         while: s => s.k < 16 && s.di < s.dst.length,
         next: s => {
             s.dst[s.di] = pickWord(b, s.k)

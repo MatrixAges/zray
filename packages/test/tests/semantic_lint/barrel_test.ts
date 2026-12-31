@@ -455,3 +455,60 @@ ${identityFn('return x(y(in))')}`
         bad_sub.cleanup()
     }
 })
+
+test('barrel lint / RX Call module targeting .rx alongside sub barrel passes even with dual stem while bypassed .zx fn still fails', () => {
+    const fixture = createFixture({
+        'pkg.yaml': `name: rx-barrel-exemption
+version: 1.0.0
+
+exports:
+    .: main.rx
+`,
+        'sub/index.zx': `export { default as helper } from "./helper"
+export { default as other } from "./other"
+`,
+        'sub/helper.zx': identityFn(),
+        'sub/other.zx': identityFn(),
+        'sub/flow.zx': identityFn(),
+        'sub/flow.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="./helper" in={$in} />
+
+    <Return value={$ctx.helper} />
+</Module>
+`,
+        'main.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call module="./sub/flow" in={$in} />
+
+    <Call fn="./sub.helper" />
+
+    <Return value={$ctx.helper} />
+</Module>
+`,
+        'bypass.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call module="./sub/flow" in={$in} />
+
+    <Call fn="./sub/helper" />
+
+    <Return value={$ctx.helper} />
+</Module>
+`
+    })
+
+    try {
+        const ok = fixture.run(['lint', 'main.rx'])
+        assert.equal(ok.status, 0, ok.stderr)
+        assert.equal(ok.stderr, '')
+
+        const bad = fixture.run(['lint', 'bypass.rx'])
+        assert.equal(bad.status, 1, bad.stderr)
+        assert.match(bad.stderr, /error\[barrel\]:.*bypass\.rx:.*no-barrel-bypass/)
+    } finally {
+        fixture.cleanup()
+    }
+})

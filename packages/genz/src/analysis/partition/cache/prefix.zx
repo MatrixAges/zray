@@ -28,10 +28,7 @@ export default function (in: Input): Output {
         bytes.encodeU64Le(in.modified)
     ]
 
-    const collected = loop({
-        index: 0,
-        parts
-    }, {
+    const collected = loop({ index: 0, parts }, {
         while: state => state.index < arguments.length,
         next: state => {
             const argument = arguments[state.index].bytes
@@ -45,8 +42,5 @@ export default function (in: Input): Output {
 
     const tail = collected.push(bytes.encodeU64Le(in.types)).value
 
-    return bytes.join(
-        "",
-        tail.push(bytes.encodeU64Le(in.signatures)).value
-    )
+    return bytes.join("", tail.push(bytes.encodeU64Le(in.signatures)).value)
 }

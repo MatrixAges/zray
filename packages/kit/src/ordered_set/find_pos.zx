@@ -1,0 +1,26 @@
+import { key_stride } from "./model"
+
+export default function findPos(
+    keys: i64[],
+    node: u32,
+    len: u32,
+    key: i64
+): u32 {
+    const node_wide: u64 = node
+    const base = node_wide * key_stride
+    const start: u32 = 0
+
+    return loop({ lo: start, hi: len }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + ((s.hi - s.lo) >> 1)
+
+            if (keys[base + mid] < key) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

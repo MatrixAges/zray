@@ -11,11 +11,7 @@ export default function initStream(in: Input): Output {
     const empty = emptyStream({})
 
     if (in.kind == EngineKind.LimEx64 && in.limex64.is_not_null) {
-        return {
-            ...empty,
-            mask64: in.limex64.init_mask,
-            started: true
-        }
+        return { ...empty, mask64: in.limex64.init_mask, started: true }
     }
 
     if (in.kind == EngineKind.LimEx128 && in.limex128.is_not_null) {

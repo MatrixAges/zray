@@ -1,0 +1,80 @@
+import fs from "std:fs"
+import { Kind } from "std:fs"
+import path from "std:path"
+import strings from "std:string"
+
+import type { Listing } from "./model"
+
+export type Input = string
+
+export type Output = Listing
+
+export default function (in: Input): Output {
+    const name = in.is_empty ? "." : in
+    const root = strings.replaceAll(path.normalize(name), "\\", "/")
+
+    const [err, info] = try fs.stat(root)
+
+    if (err.is_not_null) {
+        return { root, files: [], error: `error: path not found: ${name}\n` }
+    }
+
+    if (info.kind != Kind.Directory) {
+        const files: string[] = match { source(root) => [root], _ => [] }
+
+        return { root, files, error: "" }
+    }
+
+    const ignored = [
+        ".git",
+        ".zig-cache",
+        ".zxc",
+        "zig-out",
+        "node_modules",
+        "tmp"
+    ]
+
+    const files: string[] = []
+
+    return loop({ dirs: [root], files, error: "" }, {
+        while: s => s.dirs.is_not_empty && s.error.is_empty,
+        next: s => {
+            const dir = s.dirs[s.dirs.length - 1]
+            s.dirs = s.dirs.pop().value
+            const [failure, entries] = try fs.readdirMetadata(dir)
+
+            if (failure.is_not_null) {
+                s.error = `error: cannot read directory: ${dir}\n`
+            } else {
+                const found = loop({ i: 0, dirs: s.dirs, files: s.files }, {
+                    while: it => it.i < entries.length,
+                    next: it => {
+                        const entry = entries[it.i]
+                        const child = path.join([dir, entry.name])
+                        const file = strings.replaceAll(child, "\\", "/")
+
+                        if (entry.kind == Kind.Directory) {
+                            if (!ignored.includes(entry.name)) {
+                                it.dirs = it.dirs.push(file).value
+                            }
+                        } else {
+                            if (entry.kind == Kind.File && source(file)) {
+                                it.files = it.files.push(file).value
+                            }
+                        }
+
+                        it.i += 1
+                    }
+                })
+
+                s.dirs = found.dirs
+                s.files = found.files
+            }
+        },
+        return: s => ({ root, files: s.files.sort().value, error: s.error })
+    })
+}
+
+function source(file: string): bool {
+    return strings.endsWith(file, ".zx") || strings.endsWith(file, ".rx")
+}

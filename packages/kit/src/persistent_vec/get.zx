@@ -1,0 +1,47 @@
+import { none_node } from "./model"
+
+import type { VecSnap, VecTriePool } from "./model"
+
+export default function get<T>(pool: VecTriePool<T>, snap: VecSnap, idx: u32): T? {
+    if (idx >= snap.len) {
+        return null
+    }
+
+    const tail_off: u32 = snap.len.is_zero ? 0 : ((snap.len - 1) >> 5) << 5
+
+    if (idx >= tail_off) {
+        if (snap.tail == none_node) {
+            return null
+        }
+
+        const t64: u64 = snap.tail
+        const slot: u64 = idx & 31
+
+        return pool.leaf_vals[(t64 << 5) + slot]
+    }
+
+    if (snap.root == none_node) {
+        return null
+    }
+
+    const leaf = loop({ cur: snap.root, level: snap.shift }, {
+        while: st => st.level.is_positive && st.cur != none_node,
+        next: st => {
+            const c64: u64 = st.cur
+            const slot: u64 = (idx >> st.level) & 31
+
+            st.cur = pool.branch_children[(c64 << 5) + slot]
+            st.level -= 5
+        },
+        return: st => st.cur
+    })
+
+    if (leaf == none_node) {
+        return null
+    }
+
+    const l64: u64 = leaf
+    const slot: u64 = idx & 31
+
+    return pool.leaf_vals[(l64 << 5) + slot]
+}

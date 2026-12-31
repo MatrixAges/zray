@@ -1,29 +1,16 @@
-import type { Diagnostic } from "@/zx/frontend/lexer"
-import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { Edit } from "../../../../../lint/source/model"
+import type { Edit } from "lint/source/model"
+import type { Diagnostic } from "@frontend/lexer"
+import type { Program } from "@frontend/parser/syntax/model"
 
-export type Source = {
-    source: u8[],
-    source_text: string
-}
+export type Source = { source: u8[], source_text: string }
 
-export type Input = {
-    program: Program,
-    source: string,
-    check?: bool
-}
+export type Input = { program: Program, source: string, check?: bool }
 
 export type Check = Source.Pick("source") & Input.Pick("program")
 
-export type Result = {
-    formatted?: u8[],
-    finding?: Diagnostic
-}
+export type Result = { formatted?: u8[], finding?: Diagnostic, findings?: Diagnostic[] }
 
-export type LayoutOutput = {
-    formatted: u8[],
-    edits: Edit[]
-}
+export type LayoutOutput = { formatted: u8[], edits: Edit[] }
 
 export type Spacing = {
     original: u8[],
@@ -32,6 +19,4 @@ export type Spacing = {
     program: Program
 }
 
-export type Parsed = Source & {
-    program: Program,
-}
+export type Parsed = Source & { program: Program }

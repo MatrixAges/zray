@@ -1,10 +1,6 @@
 import type { Complete } from "core/function_table/complete"
 
-export type Input = {
-    functions: Complete,
-    maximum_count: u64,
-    verified: u64
-}
+export type Input = { functions: Complete, maximum_count: u64, verified: u64 }
 
 export type Output = bool
 
@@ -17,15 +13,17 @@ export default function (in: Input): Output {
     const different_input_types = table.input_types.length != count
     const different_output_types = table.output_types.length != count
     const different_ownership = table.ownership.length != count
+    const different_mut_masks = table.mut_masks.length != count
     const different_store_modes = table.store_modes.length != count
     const different_contracts = table.contracts.length != count
     const different_externals = table.externals.length != count
     const different_expressions = table.expressions.length != count
 
-    const different_ext_names =
-        ext.inputs.length != ext_count ||
-        ext.members.length != ext_count ||
-        ext.exports.length != ext_count
+    const different_ext_names = (
+        - ext.inputs.length != ext_count
+        - or ext.members.length != ext_count
+        - or ext.exports.length != ext_count
+    )
 
     const bad_ext_count = ext_count > in.maximum_count
     const bad_alloc = ext.allocators.length != ext_count
@@ -54,6 +52,7 @@ export default function (in: Input): Output {
         - or different_input_types
         - or different_output_types
         - or different_ownership
+        - or different_mut_masks
         - or different_store_modes
         - or different_contracts
         - or different_externals

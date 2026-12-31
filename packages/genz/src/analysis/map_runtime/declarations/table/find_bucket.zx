@@ -1,196 +1,219 @@
-import { binary, binding, field, result, variable } from "@/ast/context"
-import { ExpressionsBinaryOperator, ExpressionsKind } from "@/printer/model"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    conditional,
+    field,
+    integer,
+    result,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+import { addFn, callId, idents, methodCall, wrapper } from "@runtime_ast/mut"
 
-import { addFn, branchStmt, callId, stmtPos, whileLoop, wrapper } from "../ast"
-import findBucketLoop from "./find_bucket_loop"
-import makeIdents from "./make_idents"
-import probeInit from "./probe_init"
+import { ctzU32, probeBit, probeInit, probeNext } from "../ast"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function findBucket(mut s: RuntimeState, symbols: Symbols): void {
+    const opt_u32 = wrapper(s, K.OptionalType, symbols.u32_prim)
 
-export type Output = State
+    const ids = idents(s.context, [
+        "key",
+        "h",
+        "tag",
+        "gmask",
+        "g",
+        "step",
+        "ms",
+        "b",
+        "slot",
+        "for_insert",
+        "em"
+    ])
 
-export default function (in: Input): Output {
-    const opt_u32 = wrapper({
-        state: in,
-        kind: ExpressionsKind.OptionalType,
-        value: in.symbols.u32_prim
+    const key_id = ids[0]
+    const h_id = ids[1]
+    const tag_id = ids[2]
+    const gmask_id = ids[3]
+    const g_id = ids[4]
+    const step_id = ids[5]
+    const ms_id = ids[6]
+    const b_id = ids[7]
+    const slot_id = ids[8]
+    const for_insert = ids[9]
+    const em_id = ids[10]
+
+    const n15 = integer(s.context, 15)
+    const n128 = integer(s.context, 128)
+
+    const self_mask = field(s.context, symbols.self_id, "bucket_mask")
+    const self_ctrl = field(s.context, symbols.self_id, "ctrl")
+    const self_slots = field(s.context, symbols.self_id, "slots")
+
+    const mask_zero = binary(
+        s.context,
+        O.Equal,
+        self_mask,
+        symbols.zero
+    )
+
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        self_mask,
+        n15
+    )
+
+    const h2_call = callId(s.context, "h2", [h_id])
+    const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
+    const match_tag = callId(s.context, "matchByte", [self_ctrl, g_id, tag_id])
+    const match_em = callId(s.context, "matchByte", [self_ctrl, g_id, n128])
+    const empty_offset = ctzU32(s.context, symbols, em_id)
+
+    const empty_bucket = binary(
+        s.context,
+        O.Add,
+        g_id,
+        empty_offset
+    )
+
+    const miss = conditional(
+        s.context,
+        { condition: for_insert, yes: empty_bucket, no: symbols.null_val }
+    )
+
+    const candidates = conditional(
+        s.context,
+        { condition: for_insert, yes: symbols.zero, no: match_tag }
+    )
+
+    const pbit = probeBit(s.context, symbols, { g: g_id, ms: ms_id })
+    const slot_at = subscript(s.context, self_slots, b_id)
+
+    const entry_key = methodCall(
+        s.context,
+        symbols.self_id,
+        "keyAt",
+        [slot_id]
+    )
+
+    const ms_nz = binary(
+        s.context,
+        O.NotEqual,
+        ms_id,
+        symbols.zero
+    )
+
+    const em_nz = binary(
+        s.context,
+        O.NotEqual,
+        em_id,
+        symbols.zero
+    )
+
+    const eql_call = callId(s.context, "eqlStoredKey", [entry_key, key_id])
+
+    const next_probe = probeNext(s, { step: step_id, g: g_id, gmask: gmask_id })
+
+    const ret_null_start = stmtPos(s)
+
+    result(s.context, symbols.null_val)
+
+    const ret_null_count = stmtPos(s) - ret_null_start
+
+    const miss_start = stmtPos(s)
+
+    result(s.context, miss)
+
+    const miss_count = stmtPos(s) - miss_start
+
+    const ret_b_start = stmtPos(s)
+
+    result(s.context, b_id)
+
+    const ret_b_count = stmtPos(s) - ret_b_start
+
+    const inner_start = stmtPos(s)
+
+    binding(s.context, { name: "b", value: pbit.b_expr })
+    binding(s.context, { name: "slot", value: slot_at })
+
+    branch(s.context, {
+        condition: eql_call,
+        yes_start: ret_b_start,
+        yes_count: ret_b_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const kh = makeIdents({
-        state: opt_u32.state,
-        names: [
-            "key",
-            "h"
-        ]
+    assignment(s.context, ms_id, pbit.ms_next)
+
+    const inner_count = stmtPos(s) - inner_start
+
+    const outer_start = stmtPos(s)
+
+    variable(s.context, { name: "ms", type_expr: symbols.u64_prim, value: candidates })
+
+    whileLoop(
+        s.context,
+        { condition: ms_nz, body_start: inner_start, body_count: inner_count }
+    )
+
+    binding(s.context, { name: "em", value: match_em })
+
+    branch(s.context, {
+        condition: em_nz,
+        yes_start: miss_start,
+        yes_count: miss_count,
+        no_start: next_probe.start,
+        no_count: next_probe.count
     })
 
-    const key_id = kh.ids[0]
-    const h_id = kh.ids[1]
+    const outer_count = stmtPos(s) - outer_start
 
-    const self_len = field({
-        state: kh.state.context,
-        target: in.symbols.self_id,
-        name: "len"
-    })
+    const body_start = stmtPos(s)
 
-    const len_zero = binary({
-        state: self_len.state,
-        operator: ExpressionsBinaryOperator.Equal,
-        left: self_len.id,
-        right: in.symbols.zero
-    })
-
-    const s1 = {
-        ...kh.state,
-        context: len_zero.state,
-        valid: kh.state.valid && len_zero.state.valid
-    }
-
-    const ret_null_start = stmtPos(s1)
-
-    const ret_null_ctx = result({
-        state: s1.context,
-        value: in.symbols.null_val
-    })
-
-    const s2 = {
-        ...s1,
-        context: ret_null_ctx,
-        valid: s1.valid && ret_null_ctx.valid
-    }
-
-    const ret_null_count = stmtPos(s2) - ret_null_start
-
-    const locals = makeIdents({
-        state: s2,
-        names: [
-            "tag",
-            "mask",
-            "bcount",
-            "idx",
-            "c",
-            "slot"
-        ]
-    })
-
-    const tag_id = locals.ids[0]
-    const mask_id = locals.ids[1]
-    const bcount_id = locals.ids[2]
-    const idx_id = locals.ids[3]
-    const c_id = locals.ids[4]
-    const slot_id = locals.ids[5]
-
-    const init_idx = probeInit({
-        state: locals.state,
-        h: h_id,
-        bcount: bcount_id
-    })
-
-    const lp = findBucketLoop({
-        state: init_idx.state,
-        key: key_id,
-        tag: tag_id,
-        mask: mask_id,
-        idx: idx_id,
-        c: c_id,
-        slot: slot_id
-    })
-
-    const h2_call = callId({
-        state: lp.state,
-        name: "h2",
-        arguments: [h_id]
-    })
-
-    const mask_fld = field({
-        state: h2_call.state.context,
-        target: in.symbols.self_id,
-        name: "bucket_mask"
-    })
-
-    const bcount_val = binary({
-        state: mask_fld.state,
-        operator: ExpressionsBinaryOperator.Add,
-        left: mask_id,
-        right: in.symbols.one
-    })
-
-    const s4 = {
-        ...h2_call.state,
-        context: bcount_val.state,
-        valid: h2_call.state.valid && bcount_val.state.valid
-    }
-
-    const body_start = stmtPos(s4)
-
-    const s5 = branchStmt({
-        state: s4,
-        condition: len_zero.id,
+    branch(s.context, {
+        condition: mask_zero,
         yes_start: ret_null_start,
         yes_count: ret_null_count,
         no_start: 0,
         no_count: 0
     })
 
-    const tag_bind = binding({
-        state: s5.context,
-        name: "tag",
-        value: h2_call.id
-    })
+    binding(s.context, { name: "tag", value: h2_call })
+    binding(s.context, { name: "gmask", type_expr: symbols.u32_prim, value: gmask_expr })
+    variable(s.context, { name: "g", type_expr: symbols.u32_prim, value: init_g })
 
-    const mask_bind = binding({
-        state: tag_bind,
-        name: "mask",
-        value: mask_fld.id
-    })
+    variable(
+        s.context,
+        { name: "step", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
 
-    const bcount_bind = binding({
-        state: mask_bind,
-        name: "bcount",
-        value: bcount_val.id
-    })
+    whileLoop(
+        s.context,
+        { condition: symbols.yes, body_start: outer_start, body_count: outer_count }
+    )
 
-    const idx_var = variable({
-        state: bcount_bind,
-        name: "idx",
-        type_expr: in.symbols.u32_prim,
-        value: init_idx.id
-    })
+    const body_count = stmtPos(s) - body_start
 
-    const s6 = whileLoop({
-        state: {
-            ...s5,
-            context: idx_var,
-            valid: s5.valid && idx_var.valid
-        },
-        condition: in.symbols.yes,
-        body_start: lp.start,
-        body_count: lp.count
-    })
-
-    return addFn({
-        state: s6,
+    addFn(s, {
         name: "findBucket",
         params: [
-            {
-                name: "self",
-                value: in.symbols.this_type
-            },
-            {
-                name: "key",
-                value: in.symbols.k
-            },
-            {
-                name: "h",
-                value: in.symbols.u64_prim
-            }
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.stored_key },
+            { name: "h", value: symbols.u64_prim },
+            { name: "for_insert", value: symbols.bool_prim, comptime_parameter: true }
         ],
-        return_type: opt_u32.id,
+        return_type: opt_u32,
         body_start,
-        body_count: stmtPos(s6) - body_start,
+        body_count,
         exported: false
     })
 }

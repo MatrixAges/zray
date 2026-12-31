@@ -28,8 +28,10 @@ export default function (in: Input): Output {
         while: state => state.end > root && !state.done,
         next: state => {
             const value = source[state.end - 1]
-            const separator = value == ascii_slash ||
-                (windows && value == ascii_backslash)
+            const separator = (
+                - value == ascii_slash
+                - or (windows && value == ascii_backslash)
+            )
 
             if (separator) {
                 state.boundary = state.leaf

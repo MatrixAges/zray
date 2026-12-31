@@ -28,17 +28,13 @@ export type Request = {
     ext_fns: ExtFnInput[],
     natives: NativeInput[],
     type_kinds: u8[],
-    type_first: u32[],
+    type_second: u32[],
     type_labels: string[],
     native_ref_kind: u8,
     void_type_id: u32
 }
 
-export type ResolvedRef = {
-    value_type: u32,
-    dispose_fn_id?: u32,
-    sync: bool
-}
+export type ResolvedRef = { value_type: u32, dispose_fn_id?: u32, sync: bool }
 
 export type Response = {
     ok: bool,
@@ -54,8 +50,4 @@ export type Pending = {
     query: RefSyncModelInput
 }
 
-export type Cursor = {
-    pending: Pending[],
-    index: u64,
-    response: Response
-}
+export type Cursor = { pending: Pending[], index: u64, response: Response }

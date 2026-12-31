@@ -2,20 +2,14 @@ import { Knowledge } from "./model"
 
 import type { Carried } from "./model"
 
-export type Input = {
-    carried: Carried,
-    owner: u32,
-    slot: u64
-}
+export type Input = { carried: Carried, owner: u32, slot: u64 }
 
 export type Output = Knowledge
 
 export default function (in: Input): Output {
     const { owners, offsets, values } = in.carried
 
-    const index = loop({
-        index: 0
-    }, {
+    const index = loop({ index: 0 }, {
         while: state => state.index < owners.length && owners[state.index] != in.owner,
         next: state => {
             state.index += 1

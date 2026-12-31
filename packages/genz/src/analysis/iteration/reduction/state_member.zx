@@ -1,0 +1,24 @@
+import source from "../../bounds/source"
+import path from "./path"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./scope"
+
+export type Scope = { expressions: Expressions, aliases: Alias[], parameter: u32 }
+
+export type Input = { scope: Scope, value: u32, field: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, aliases, parameter } = in.scope
+
+    if (!path([expressions, in.value])) {
+        return false
+    }
+
+    const key = source({ expressions, aliases, id: in.value }).key
+    const state = key.valid && key.symbol == parameter
+
+    return state && key.field_depth == 1 && key.field0 == in.field
+}

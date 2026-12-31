@@ -11,16 +11,9 @@ import probe from "./probe"
 
 import type { Index } from "./model"
 
-export type Input = {
-    index: Index,
-    key: u8[],
-    value: u32
-}
+export type Input = { index: Index, key: u8[], value: u32 }
 
-export type Output = {
-    index: Index,
-    previous?: u32
-}
+export type Output = { index: Index, previous?: u32 }
 
 export default function (in: Input): Output {
     const key = in.key
@@ -33,10 +26,7 @@ export default function (in: Input): Output {
         _ => in.index
     }
 
-    const slot = probe({
-        index: prepared,
-        key
-    })
+    const slot = probe({ index: prepared, key })
 
     const previous = prepared.buckets[slot]
 
@@ -52,18 +42,12 @@ export default function (in: Input): Output {
     const full = count == capacity * load_numerator / load_denominator
 
     const index = match {
-        full => grow({
-            index: prepared,
-            capacity: capacity * capacity_growth
-        }),
+        full => grow({ index: prepared, capacity: capacity * capacity_growth }),
         _ => prepared
     }
 
     const target = match {
-        full => probe({
-            index,
-            key
-        }),
+        full => probe({ index, key }),
         _ => slot
     }
 

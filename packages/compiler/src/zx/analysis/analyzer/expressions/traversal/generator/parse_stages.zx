@@ -1,26 +1,18 @@
 import { scalar_u64 } from "core/type_table/const"
 
-import { name as readName } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
 
 import { StageKind } from "./state/model"
 import validateLambda from "./validate_lambda"
 
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Diagnostic } from "^analysis/semantic/resolving"
 import type { Source } from "../../request"
 import type { PendingExpr, Stage } from "./state/model"
 
-export type Input = {
-    source: Source,
-    stage_nodes: u64[],
-    pending: PendingExpr[]
-}
+export type Input = { source: Source, stage_nodes: u64[], pending: PendingExpr[] }
 
-export type Output = {
-    diagnostic: Diagnostic,
-    stages: Stage[],
-    pending: PendingExpr[]
-}
+export type Output = { diagnostic: Diagnostic, stages: Stage[], pending: PendingExpr[] }
 
 export default function (in: Input): Output {
     const empty_stages: Stage[] = []
@@ -75,10 +67,11 @@ export default function (in: Input): Output {
                         _ => 0
                     }
 
-                    const needs_cb =
-                        kind == StageKind.Map ||
-                        kind == StageKind.Filter ||
-                        kind == StageKind.TakeWhile
+                    const needs_cb = (
+                        - kind == StageKind.Map
+                        - or kind == StageKind.Filter
+                        - or kind == StageKind.TakeWhile
+                    )
 
                     const cb_diag: Diagnostic = match (needs_cb && has_arg) {
                         true => validateLambda({

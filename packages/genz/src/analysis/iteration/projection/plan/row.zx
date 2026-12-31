@@ -9,10 +9,7 @@ import { Operation, Requirement } from "../model"
 
 import type { Input as Source, Row as Output } from "../model"
 
-export type Input = {
-    source: Source,
-    id: u32
-}
+export type Input = { source: Source, id: u32 }
 
 export default function (in: Input): Output {
     const source = in.source
@@ -21,8 +18,8 @@ export default function (in: Input): Output {
     const type_id = source.table.types[id]
 
     if (
-        expression_kind == ExpressionKind.Field ||
-            expression_kind == ExpressionKind.TupleField
+        - expression_kind == ExpressionKind.Field
+        - or expression_kind == ExpressionKind.TupleField
     ) {
         const parent: u64 = source.table.lhs[id]
         const parent_type: u64 = source.table.types[parent]
@@ -41,17 +38,13 @@ export default function (in: Input): Output {
                 .field_names[
                     source.types.first[parent_type] + member
                 ].bytes,
-            _ => integer({
-                output: [],
-                value: member
-            })
+            _ => integer({ output: [], value: member })
         }
 
-        const buffered = source.inline_lists && kind(
-            source.types.kinds[
-                type_id
-            ]
-        ) == Kind.List
+        const buffered = (
+            - source.inline_lists
+            - and kind(source.types.kinds[type_id]) == Kind.List
+        )
 
         return {
             operation: Operation.Field,
@@ -71,8 +64,10 @@ export default function (in: Input): Output {
 
     const parent_type: u64 = source.table.types[parent]
 
-    const buffered =
-        source.inline_lists && kind(source.types.kinds[parent_type]) == Kind.List
+    const buffered = (
+        - source.inline_lists
+        - and kind(source.types.kinds[parent_type]) == Kind.List
+    )
 
     if (expression_kind == ExpressionKind.Index) {
         return {

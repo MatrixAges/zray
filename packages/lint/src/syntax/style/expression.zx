@@ -1,14 +1,23 @@
+import bytes from "std:bytes"
+import { ascii_carriage_return, ascii_line_feed } from "core/ascii/const"
 import { borrowU8Range } from "memory"
 
-import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
-import { bullet as startsBullet, check as policy, Mode } from "../../condition"
+import { ExprKind, Operator } from "@/syntax/model"
+
+import {
+    bullet as startsBullet,
+    check as policy,
+    Mode,
+    single_item_list
+} from "../../condition"
 import children from "./children"
+import containsBulletList from "./expression_list_scan"
 import inspect from "./expression_policy"
 import { Kind } from "./model"
 import pipeline from "./pipeline"
 
 import type { Body } from "../model"
-import type { State, Visit } from "./model"
+import type { Issue, State, Visit } from "./model"
 
 export type Input = {
     body: Body,
@@ -22,7 +31,8 @@ export type Output = State
 export default function (in: Input): Output {
     const { body, source, visit, work } = in
 
-    const node = body.expressions.nodes[visit.row]
+    const nodes = body.expressions.nodes
+    const node = nodes[visit.row]
 
     const { span } = node
 
@@ -31,72 +41,158 @@ export default function (in: Input): Output {
         const head = anchor.is_not_null && node.condition_list && span.start == anchor
 
         if (head && node.kind == ExprKind.Unary) {
-            return {
-                work: work.push({
-                    ...visit,
-                    row: node.first
-                }).value
-            }
+            return { work: work.push({ ...visit, row: node.first }).value }
         }
 
         if (head && node.kind == ExprKind.Binary) {
-            const right = work.push({
-                ...visit,
-                kind: Kind.Item,
-                row: node.second
-            }).value
+            const right = work.push({ ...visit, kind: Kind.Item, row: node.second }).value
 
-            return {
-                work: right.push({
-                    ...visit,
-                    row: node.first
-                }).value
-            }
+            return { work: right.push({ ...visit, row: node.first }).value }
         }
 
+        return { work: work.push({ ...visit, kind: Kind.Item }).value }
+    }
+
+    if (visit.kind == Kind.ExpressionList) {
+        if (!node.expression_list || node.kind != ExprKind.Binary) {
+            return { work: work.push({ ...visit, kind: Kind.ExpressionItem }).value }
+        }
+
+        const coalesce = node.operator == Operator.Coalesce
+        const lhs = nodes[node.first]
+        const rhs = nodes[node.second]
+        const anchor = visit.anchor
+
+        const left_list = lhs.expression_list && lhs.kind == ExprKind.Binary
+        const same_start = anchor.is_not_null && lhs.span.start == anchor
+        const continue_left = !coalesce && left_list && same_start
+
+        const right_list = rhs.expression_list && rhs.kind == ExprKind.Binary
+        const right_fold = coalesce && right_list && rhs.operator == Operator.Coalesce
+        const continue_right = right_fold && !atBullet(source, rhs.span.start)
+
+        const right = work.push({
+            ...visit,
+            row: node.second,
+            kind: continue_right ? Kind.ExpressionList : Kind.ExpressionItem
+        }).value
+
         return {
-            work: work.push({
+            work: right.push({
                 ...visit,
-                kind: Kind.Item
+                row: node.first,
+                kind: continue_left ? Kind.ExpressionList : Kind.ExpressionItem
             }).value
         }
     }
 
-    const has_prefix = node.condition_list && span.start < source.length
+    const cond_bullet = node.condition_list && atBullet(source, span.start)
+    const expr_bullet = node.expression_list && atBullet(source, span.start)
 
-    const bullet = has_prefix &&
-        startsBullet(borrowU8Range(source, 0, span.start + 1))
+    const check_expression = (
+        - visit.kind == Kind.ExpressionItem
+        - or (visit.item && expr_bullet)
+    )
 
-    const check_item = visit.kind == Kind.Item || (visit.item && bullet)
+    if (check_expression) {
+        const line_start = lineStart(source, span.start)
+        const item_text = borrowU8Range(source, line_start, span.end - line_start)
+
+        const direct = visit.kind != Kind.ExpressionItem || expr_bullet || cond_bullet
+
+        const nested = match {
+            direct => true,
+            _ => match {
+                hasNewline(item_text) => containsBulletList({
+                    body,
+                    source,
+                    root: visit.row
+                }),
+                _ => false
+            }
+        }
+
+        const message = policy({
+            mode: Mode.ExpressionItem,
+            terms: 0,
+            list: true,
+            steps: 0,
+            text: item_text,
+            nested
+        })
+
+        if (message.is_not_null) {
+            const expr_issue: Issue = { span, naming: false, message }
+
+            if (expr_bullet || cond_bullet) {
+                const sub = children({
+                    body,
+                    source,
+                    visit: { ...visit, kind: Kind.Expression, item: false },
+                    work
+                })
+
+                return prependIssue(expr_issue, sub)
+            }
+
+            return {
+                work: work.push({ ...visit, kind: Kind.Expression, item: true }).value,
+                issue: expr_issue
+            }
+        }
+
+        return { work: work.push({ ...visit, kind: Kind.Expression, item: true }).value }
+    }
+
+    const check_item = visit.kind == Kind.Item || (visit.item && cond_bullet)
 
     if (check_item) {
+        const item_text = borrowU8Range(source, span.start, span.end - span.start)
+
+        const direct = visit.kind != Kind.Item || expr_bullet || cond_bullet
+
+        const nested = match {
+            direct => true,
+            _ => match {
+                hasNewline(item_text) => containsBulletList({
+                    body,
+                    source,
+                    root: visit.row
+                }),
+                _ => false
+            }
+        }
+
         const message = policy({
             mode: Mode.Item,
             terms: node.condition_terms,
             list: true,
             steps: 0,
-            text: borrowU8Range(source, span.start, span.end - span.start),
-            nested: visit.kind != Kind.Item
+            text: item_text,
+            nested
         })
 
         if (message.is_not_null) {
+            const item_issue: Issue = { span, naming: false, message }
+
+            if (expr_bullet || cond_bullet) {
+                const sub = children({
+                    body,
+                    source,
+                    visit: { ...visit, kind: Kind.Expression, item: false },
+                    work
+                })
+
+                return prependIssue(item_issue, sub)
+            }
+
             return {
-                work,
-                issue: {
-                    span,
-                    naming: false,
-                    message
-                }
+                work: work.push({ ...visit, kind: Kind.Expression, item: true }).value,
+                issue: item_issue
             }
         }
 
-        return {
-            work: work.push({
-                ...visit,
-                kind: Kind.Expression,
-                item: true
-            }).value
-        }
+        return { work: work.push({ ...visit, kind: Kind.Expression, item: true }).value }
     }
 
     if (visit.kind == Kind.Pipeline) {
@@ -117,7 +213,32 @@ export default function (in: Input): Output {
         }
     }
 
-    if (bullet) {
+    if (expr_bullet) {
+        return {
+            work: work.push({
+                ...visit,
+                kind: Kind.ExpressionList,
+                anchor: span.start
+            }).value
+        }
+    }
+
+    if (cond_bullet) {
+        if (node.kind == ExprKind.Unary) {
+            const inner = nodes[node.first]
+
+            if (inner.kind == ExprKind.Unary && !nodes[inner.first].condition_list) {
+                return {
+                    work: work.push({
+                        ...visit,
+                        kind: Kind.Expression,
+                        row: inner.first
+                    }).value,
+                    issue: { span, naming: false, message: single_item_list }
+                }
+            }
+        }
+
         return {
             work: work.push({
                 ...visit,
@@ -127,40 +248,94 @@ export default function (in: Input): Output {
         }
     }
 
-    const issue = inspect({
+    const found_issue = inspect({
         body,
         source,
         row: visit.row,
         nested: visit.nested
     })
 
-    if (issue.is_not_null) {
-        return {
-            work,
-            issue
-        }
-    }
-
     if (node.kind == ExprKind.Pipeline) {
-        const issue = pipeline({
-            body,
-            source,
-            root: visit.row
-        })
+        const pipe_issue = pipeline({ body, source, root: visit.row })
 
-        return {
-            work: work.push({
-                ...visit,
-                kind: Kind.Pipeline
-            }).value,
-            issue
-        }
+        return combineTwo(
+            work.push({ ...visit, kind: Kind.Pipeline }).value,
+            found_issue,
+            pipe_issue
+        )
     }
 
-    return children({
+    const child_res = children({
         body,
         source,
         visit,
         work
     })
+
+    if (found_issue.is_null) {
+        return child_res
+    }
+
+    return prependIssue(found_issue, child_res)
+}
+
+function atBullet(source: u8[], start: u64): bool {
+    return start < source.length && startsBullet(borrowU8Range(source, 0, start + 1))
+}
+
+function lineStart(source: u8[], start: u64): u64 {
+    return loop({ index: start, done: false }, {
+        while: state => state.index.is_positive && !state.done,
+        next: state => {
+            const byte = source[state.index - 1]
+
+            if (byte == ascii_line_feed || byte == ascii_carriage_return) {
+                state.done = true
+            } else {
+                state.index -= 1
+            }
+        },
+        return: state => state.index
+    })
+}
+
+function hasNewline(text: u8[]): bool {
+    const has_lf = bytes.indexOfScalar(text, 0, ascii_line_feed).is_not_null
+    const has_cr = bytes.indexOfScalar(text, 0, ascii_carriage_return).is_not_null
+
+    return has_lf || has_cr
+}
+
+function prependIssue(head: Issue, state: State): State {
+    if (state.issue.is_not_null) {
+        const pair: Issue[] = [head, state.issue]
+
+        if (state.issues.is_not_null) {
+            return { work: state.work, issues: pair.concat(state.issues).value }
+        }
+
+        return { work: state.work, issues: pair }
+    }
+
+    if (state.issues.is_not_null) {
+        const base: Issue[] = [head]
+
+        return { work: state.work, issues: base.concat(state.issues).value }
+    }
+
+    return { work: state.work, issue: head }
+}
+
+function combineTwo(work: Visit[], first: Issue?, second: Issue?): State {
+    if (first.is_not_null) {
+        if (second.is_not_null) {
+            const pair: Issue[] = [first, second]
+
+            return { work, issues: pair }
+        }
+
+        return { work, issue: first }
+    }
+
+    return { work, issue: second }
 }

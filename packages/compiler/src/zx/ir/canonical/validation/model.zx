@@ -6,13 +6,11 @@ import type { Modules } from "core/native_module_table/model"
 import type { Ownership } from "core/symbol_table/model"
 import type { Table } from "core/type_table/model"
 import type { ReadColumn, TextColumn } from "memory"
-import type {
-    Input as InferProgramInput
-} from "@/zx/analysis/analyzer/module/effects/infer_program"
+import type { InferProgramInput } from "@zx_analysis/analyzer/module/effects"
 import type {
     Input as Types,
     Prefix
-} from "@/zx/analysis/semantic/types/validation/shape"
+} from "@zx_analysis/semantic/types/validation/shape"
 import type { Input as Comparison } from "../../verified_prefix/scan"
 import type { Input as Purity } from "../program_purity"
 import type { Rows } from "./names"
@@ -35,6 +33,7 @@ export type Unit = {
     input_type: u32,
     output_type: u32,
     output_ownership: Ownership,
+    mut_mask: u32,
     transaction: bool,
     type_only: bool
 }
@@ -74,6 +73,4 @@ export type Walk = {
     running: bool
 }
 
-export type StoreWalk = Walk & {
-    stores_owned: bool
-}
+export type StoreWalk = Walk & { stores_owned: bool }

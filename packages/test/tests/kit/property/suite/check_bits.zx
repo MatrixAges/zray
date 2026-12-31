@@ -1,0 +1,147 @@
+import {
+    buildIndex,
+    clearBit,
+    create as bvCreate,
+    getBit,
+    rank0,
+    rank1,
+    select1,
+    setBit
+} from "kit/bit_vector"
+import {
+    addBytes,
+    addU64,
+    clear as bfClear,
+    create as bfCreate,
+    hasBytes,
+    hasU64
+} from "kit/bloom_filter"
+
+import { drawU8 } from "../src/verify"
+
+import type { BitVector } from "kit/bit_vector"
+import type { BloomFilter } from "kit/bloom_filter"
+import type { Tape } from "../src/verify"
+
+export default function checkBits(tape: Tape, steps: u64): u64 {
+    const b19 = checkBitVector(tape, steps) ? 524288 : 0
+    const b20 = checkBloomFilter(tape, steps) ? 1048576 : 0
+
+    return b19 | b20
+}
+
+function checkBitVector(tape: Tape, steps: u64): bool {
+    const bit_len: u64 = 160
+    const bv0: BitVector = bvCreate(bit_len)
+    const ref0: bool[] = Array.filled(bit_len, false)
+
+    const built = loop({
+        t: tape,
+        bv: bv0,
+        ref: ref0,
+        i: 0
+    }, {
+        while: s => s.i < steps * 2,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const pos: u64 = d2.value % bit_len
+
+            s.t = d2.next
+
+            if (d1.value.is_even) {
+                setBit(mut s.bv, pos)
+                s.ref[pos] = true
+            } else {
+                clearBit(mut s.bv, pos)
+                s.ref[pos] = false
+            }
+
+            s.i += 1
+        },
+        return: s => ({ bv: s.bv, ref: s.ref })
+    })
+
+    mut state = built
+
+    buildIndex(mut state.bv)
+
+    return loop({ p: 0, ones: 0, ok: true }, {
+        while: s => s.p <= bit_len && s.ok,
+        next: s => {
+            const r1 = rank1(state.bv, s.p)
+            const r0 = rank0(state.bv, s.p)
+
+            s.ok = r1 == s.ones && r0 + r1 == s.p
+
+            if (s.p < bit_len) {
+                const b = state.ref[s.p]
+
+                if (getBit(state.bv, s.p) != b) {
+                    s.ok = false
+                }
+
+                if (b) {
+                    const sel = select1(state.bv, s.ones)
+
+                    s.ok = s.ok && sel.is_not_null && sel == s.p
+                    s.ones += 1
+                }
+            }
+
+            s.p += 1
+        },
+        return: s => s.ok && select1(state.bv, s.ones).is_null
+    })
+}
+
+function checkBloomFilter(tape: Tape, steps: u64): bool {
+    const bf0: BloomFilter = bfCreate(8, 3)
+    const keys0: u64[] = []
+
+    const built = loop({
+        t: tape,
+        bf: bf0,
+        keys: keys0,
+        i: 0
+    }, {
+        while: s => s.i < steps,
+        next: s => {
+            const d = drawU8(s.t)
+            const key: u64 = d.value + (s.i * 17)
+
+            s.t = d.next
+            addU64(mut s.bf, key)
+            addBytes(mut s.bf, `k${key}`.bytes)
+            s.keys = s.keys.push(key).value
+            s.i += 1
+        },
+        return: s => ({ bf: s.bf, keys: s.keys })
+    })
+
+    mut state = built
+
+    const present_ok = loop({ i: 0, ok: true }, {
+        while: s => s.i < state.keys.length && s.ok,
+        next: s => {
+            const k = state.keys[s.i]
+
+            s.ok = hasU64(state.bf, k) && hasBytes(state.bf, `k${k}`.bytes)
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    bfClear(mut state.bf)
+
+    return loop({ i: 0, ok: present_ok }, {
+        while: s => s.i < state.keys.length && s.ok,
+        next: s => {
+            const k = state.keys[s.i]
+
+            s.ok = !hasU64(state.bf, k) && !hasBytes(state.bf, `k${k}`.bytes)
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}

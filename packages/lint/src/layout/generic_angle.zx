@@ -12,6 +12,7 @@ import {
     intersection,
     keyword_case,
     keyword_default,
+    keyword_mut,
     less,
     no_operator,
     open_call,
@@ -24,10 +25,7 @@ import operatorPriority from "./operator"
 
 import type { Token } from "./model"
 
-export type Input = {
-    tokens: Token[],
-    index: u64
-}
+export type Input = { tokens: Token[], index: u64 }
 
 export type Output = bool
 
@@ -45,31 +43,34 @@ export default function (in: Input): Output {
 
     const previous = in.tokens[in.index - 1].text
 
-    const disallowed_before =
-        operatorPriority(previous) != no_operator ||
-        match previous {
-            open_call => true,
-            open_list => true,
-            open_object => true,
-            comma => true,
-            keyword_case => true,
-            keyword_default => true,
-            ";" => true,
-            "!" => true,
-            "|" => true,
-            "..." => true,
-            "if" => true,
-            "else" => true,
-            "return" => true,
-            "throw" => true,
-            "yield" => true,
-            "match" => true,
-            "const" => true,
-            "type" => true,
-            "export" => true,
-            "import" => true,
-            _ => false
-        }
+    if (operatorPriority(previous) != no_operator) {
+        return false
+    }
+
+    const disallowed_before = match previous {
+        open_call => true,
+        open_list => true,
+        open_object => true,
+        comma => true,
+        keyword_case => true,
+        keyword_default => true,
+        ";" => true,
+        "!" => true,
+        "|" => true,
+        "..." => true,
+        "if" => true,
+        "else" => true,
+        "return" => true,
+        "throw" => true,
+        "yield" => true,
+        "match" => true,
+        "const" => true,
+        "type" => true,
+        "export" => true,
+        "import" => true,
+        keyword_mut => true,
+        _ => false
+    }
 
     if (disallowed_before) {
         return false
@@ -89,9 +90,9 @@ export default function (in: Input): Output {
             const current = in.tokens[state.pos]
             const priority = operatorPriority(current.text)
             const double_close = current.text == shift_right && state.angle >= 2
-            const disallowed_operator =
-                priority != no_operator &&
-                match current.text {
+            const disallowed_operator = match {
+                priority == no_operator => false,
+                _ => match current.text {
                     less => false,
                     greater => false,
                     shift_right => !double_close,
@@ -101,9 +102,10 @@ export default function (in: Input): Output {
                     question => false,
                     _ => true
                 }
-            const disallowed_inside =
-                disallowed_operator ||
-                match current.text {
+            }
+            const disallowed_inside = match {
+                disallowed_operator => true,
+                _ => match current.text {
                     assign => true,
                     pipeline => true,
                     question => false,
@@ -120,12 +122,15 @@ export default function (in: Input): Output {
                     "type" => true,
                     "export" => true,
                     "import" => true,
+                    keyword_mut => true,
                     _ => false
                 }
-            const flat =
-                state.paren.is_zero &&
-                state.bracket.is_zero &&
-                state.brace.is_zero
+            }
+            const flat = (
+                - state.paren.is_zero
+                - and state.bracket.is_zero
+                - and state.brace.is_zero
+            )
 
             if (current.comment) {
                 state.pos += 1
@@ -185,6 +190,7 @@ export default function (in: Input): Output {
                             "," => true,
                             ">" => true,
                             shift_right => true,
+                            open_call => true,
                             ")" => true,
                             "]" => true,
                             "}" => true,

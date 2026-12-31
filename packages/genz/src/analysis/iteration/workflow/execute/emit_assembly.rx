@@ -3,45 +3,64 @@
     <Type from="emission_model" as="Loop" />
     <Type from="spans" as="Spans" />
 
-    <Args in={[Loop.Emit, u64, Spans.Snapshot]} out={Flow.Assembly} />
+    <Args in={[Loop.Emit, u64, Spans.Snapshot]} out={Flow.AssemblyPrepared} />
 
     <Call
-        fn="@/analysis/statements/rows.collectAstSpans"
+        fn="append_spans"
         in={[
-            $in[0].writer,
-            [],
-            [],
-            $in[2].parts,
-            $in[2].last,
-            false,
-            false
+            $in[2],
+            {
+                spans: [],
+                last: $in[0].update.hoisted_bounds.or_zero
+            }
         ]}
     />
 
     <Call
+        fn="@/analysis/statements/rows.collectAstSpans"
+        in={{
+            emit: $in[0].emit,
+            starts: [],
+            counts: [],
+            parts: $ctx.append_spans.parts,
+            last: $ctx.append_spans.last,
+            at_tail: false,
+            declarations: false
+        }}
+    />
+
+    <Call
         module="assignment"
-        in={$in[0].pick(
-            "frame",
-            "writer",
-            "body",
-            "schedule",
-            "update",
-            "state",
-            "type_id",
-            "assignment_facts",
-            "ownership_facts",
-            "fields",
-            "scratch",
-            "state_active",
-            "expressions",
-            "environment"
-        )}
+        in={{
+            ...$in[0].pick(
+                "body",
+                "schedule",
+                "update",
+                "state",
+                "type_id",
+                "assignment_facts",
+                "renewals",
+                "flags",
+                "parameters",
+                "renewal_source",
+                "ownership_facts",
+                "fields",
+                "scratch",
+                "state_active",
+                "expressions",
+                "environment"
+            ),
+            emit: $ctx.collectAstSpans.emit
+        }}
     />
 
     <Call
         fn="frame_input"
         in={[
-            $in[0],
+            {
+                ...$in[0].omit("emit"),
+                emit: $ctx.assignment.emit
+            },
             $in[1],
             $ctx.assignment
         ]}
@@ -50,16 +69,33 @@
     <Call module="../../frame/build" />
 
     <Call
+        module="../../reduction/lower"
+        in={{
+            frame: $ctx.build,
+            ...$in[0].pick("expressions", "body"),
+            storage: $in[0].pick("type_id", "state", "fields"),
+            facts: {
+                types: $in[0].assignment_facts.types,
+                selected: $in[0].assignment_facts.selected,
+                proven_bounds: $in[0].emit.lower.placement.proven_bounds
+            },
+            parameters: $in[0].parameters.pick("condition", "step"),
+            schedule: $in[0].schedule.pick("condition", "after_step", "first_test"),
+            update: $in[0].update.pick("condition", "mark"),
+            entry: $ctx.frame_input.pick("prefix_count", "guarded_initial")
+        }}
+    />
+
+    <Call
         module="recover"
         in={{
             ...$in[0].pick(
-                "frame",
-                "writer",
                 "state",
                 "type_id",
                 "assignment_facts",
                 "fields"
             ),
+            emit: $ctx.lower.emit,
             restore: $in[0].schedule.restore_projected
         }}
     />
@@ -67,18 +103,18 @@
     <Call
         fn="finish_input"
         in={[
-            $in[0],
+            $in[0].omit("emit"),
             $ctx.recover.value,
             $in[1],
-            $ctx.collectAstSpans,
-            $ctx.build
+            $ctx.collectAstSpans.span,
+            $ctx.lower.span
         ]}
     />
 
     <Return
         value={{
-            source: $ctx.finish_input,
-            spans: $ctx.recover.spans
+            emit: $ctx.recover.emit,
+            assembly: { source: $ctx.finish_input, spans: $ctx.recover.spans }
         }}
     />
 </Module>

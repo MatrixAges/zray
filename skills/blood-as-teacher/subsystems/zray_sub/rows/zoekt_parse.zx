@@ -1,0 +1,87 @@
+export type Hit = {
+    doc: u64,
+    offset: u64,
+    length: u64
+}
+
+export type Doc = {
+    path: u8[],
+    content: u8[]
+}
+
+export type QuerySpec = {
+    is_file: bool,
+    fold: bool,
+    pattern: u8[]
+}
+
+export type Input = {
+    corpus: u8[],
+    workload: u8[]
+}
+
+export type Output = {
+    docs: Doc[],
+    queries: QuerySpec[]
+}
+
+export default function parseZoektFixtures(in: Input): Output {
+    const empty_docs: Doc[] = []
+
+    const docs = loop({ pos: 0, docs: empty_docs }, {
+        while: s => s.pos < in.corpus.length,
+        next: s => {
+            const p_end = findZero(in.corpus, s.pos)
+            const c_start = p_end < in.corpus.length ? p_end + 1 : in.corpus.length
+            const c_end = findZero(in.corpus, c_start)
+
+            s.docs = s.docs.push({
+                path: in.corpus.slice(s.pos, p_end),
+                content: in.corpus.slice(c_start, c_end)
+            }).value
+
+            s.pos = c_end < in.corpus.length ? c_end + 1 : in.corpus.length
+        },
+        return: s => s.docs
+    })
+
+    const empty_qs: QuerySpec[] = []
+
+    const queries = loop({ pos: 0, qs: empty_qs }, {
+        while: s => s.pos < in.workload.length,
+        next: s => {
+            const f_end = findZero(in.workload, s.pos)
+            const m_start = f_end < in.workload.length ? f_end + 1 : in.workload.length
+            const m_end = findZero(in.workload, m_start)
+            const p_start = m_end < in.workload.length ? m_end + 1 : in.workload.length
+            const p_end = findZero(in.workload, p_start)
+            const f_is_file = in.workload.slice(s.pos, f_end) == "file".bytes
+            const m_is_fold = in.workload.slice(m_start, m_end) == "fold".bytes
+
+            s.qs = s.qs.push({
+                is_file: f_is_file,
+                fold: m_is_fold,
+                pattern: in.workload.slice(p_start, p_end)
+            }).value
+
+            s.pos = p_end < in.workload.length ? p_end + 1 : in.workload.length
+        },
+        return: s => s.qs
+    })
+
+    return { docs, queries }
+}
+
+function findZero(buf: u8[], start: u64): u64 {
+    return loop({ p: start, done: false }, {
+        while: s => !s.done && s.p < buf.length,
+        next: s => {
+            if (buf[s.p].is_zero) {
+                s.done = true
+            } else {
+                s.p += 1
+            }
+        },
+        return: s => s.p
+    })
+}

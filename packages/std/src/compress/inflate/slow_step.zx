@@ -1,0 +1,147 @@
+import refillSlow from "./bitreader"
+import {
+    huffdec_end_of_block,
+    huffdec_exceptional,
+    huffdec_literal,
+    huffdec_subtable_pointer,
+    litlen_root_mask,
+    litlen_table_bits,
+    offset_exceptional,
+    offset_root_mask,
+    offset_table_bits
+} from "./const"
+import copyMatch from "./match_copy"
+
+import type { BlockFastOutput, BlockInput } from "./model"
+
+export type Input = BlockInput
+
+export type Output = BlockFastOutput
+
+export default function inflateSlowStep(in: Input): Output {
+    const br = refillSlow(in.pick(
+        "src",
+        "in_pos",
+        "bitbuf",
+        "bitsleft"
+    ))
+
+    const root = in.litlen_table[br.bitbuf & litlen_root_mask]
+    const flags = huffdec_exceptional | huffdec_subtable_pointer
+
+    const entry = match {
+        (root & flags) == flags =>
+            subLookup(in.litlen_table, br.bitbuf >> litlen_table_bits, root),
+        _ => root
+    }
+
+    const clen: u64 = entry & 63
+
+    if (br.bitsleft < clen || br.bitsleft.is_zero) {
+        throw error.TruncatedInput
+    }
+
+    const bits = br.bitbuf >> (clen & 63)
+    const left = br.bitsleft - clen
+
+    if ((entry & huffdec_exceptional).is_not_zero) {
+        if ((entry & huffdec_end_of_block).is_zero) {
+            throw error.InvalidCode
+        }
+
+        return {
+            in_pos: br.in_pos,
+            bitbuf: bits,
+            bitsleft: left,
+            out: in.out,
+            cap: in.cap,
+            done: true
+        }
+    }
+
+    const resume = in.in_pos + 16 <= in.src.length
+    const literal = (entry & huffdec_literal).is_not_zero
+    const needed: u64 = literal ? 1 : 288
+    const spare: u64 = resume ? 640 : needed
+    const grow = in.cap - in.out.length < spare
+    const cap = grow ? in.cap * 2 + 640 : in.cap
+
+    const out: u8[] = match {
+        grow => expand(in.out, cap),
+        _ => in.out
+    }
+
+    if (literal) {
+        return {
+            in_pos: br.in_pos,
+            bitbuf: bits,
+            bitsleft: left,
+            out: out.appendAssumeCapacity((entry >> 16).trunc_u8),
+            cap,
+            done: false
+        }
+    }
+
+    const extra: u64 = (entry >> 8) & 255
+
+    if (left < extra) {
+        throw error.TruncatedInput
+    }
+
+    const one: u64 = 1
+    const base: u64 = (entry >> 16) & 511
+    const len = base + (bits & ((one << (extra & 63)) - 1))
+    const dw = bits >> (extra & 63)
+    const available = left - extra
+    const d_root = in.dist_table[dw & offset_root_mask]
+    const d_flags = offset_exceptional | huffdec_subtable_pointer
+
+    const d_entry = match {
+        (d_root & d_flags) == d_flags =>
+            subLookup(in.dist_table, dw >> offset_table_bits, d_root),
+        _ => d_root
+    }
+
+    const d_clen: u64 = d_entry & 63
+    const d_extra: u64 = (d_entry >> 8) & 15
+    const used = d_clen + d_extra
+
+    if (available < used || available.is_zero) {
+        throw error.TruncatedInput
+    }
+
+    if ((d_entry & offset_exceptional).is_not_zero) {
+        throw error.InvalidCode
+    }
+
+    const d_base: u64 = (d_entry >> 12) & 32767
+    const mask = (one << (d_extra & 63)) - 1
+    const dist = d_base + ((dw >> (d_clen & 63)) & mask)
+
+    if (dist > out.length) {
+        throw error.InvalidMatch
+    }
+
+    return {
+        in_pos: br.in_pos,
+        bitbuf: dw >> (used & 63),
+        bitsleft: available - used,
+        out: copyMatch({ out, dist, len }),
+        cap,
+        done: false
+    }
+}
+
+function subLookup(table: u32[], bits: u64, entry: u32): u32 {
+    const one: u64 = 1
+    const width: u64 = (entry >> 8) & 15
+    const offset: u64 = (entry >> 16) & 4095
+
+    return table[offset + (bits & ((one << width) - 1))]
+}
+
+function expand(out: u8[], cap: u64): u8[] {
+    const larger: u8[] = Array.withCapacity(cap)
+
+    return larger.appendSliceAssumeCapacity(out)
+}

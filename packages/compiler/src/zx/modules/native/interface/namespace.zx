@@ -1,23 +1,20 @@
-import validate from "@/zx/frontend/lexer/utf8/validate"
+import validate from "@frontend/lexer/utf8/validate"
 
 export type Input = u8[][]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        parts: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ parts: in, index: 0, valid: true }, {
         while: current => current.index < current.parts.length && current.valid,
         next: current => {
             const part = current.parts[current.index]
 
-            current.valid =
-                part.is_not_empty && !part.some(byte => byte.is_zero) && validate(
-                    part
-                )
+            current.valid = (
+                - part.is_not_empty
+                - and !part.some(byte => byte.is_zero)
+                - and validate(part)
+            )
             current.index += 1
         },
         return: state => state.valid

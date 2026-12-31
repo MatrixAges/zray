@@ -1,29 +1,21 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-21 23:05`
-- **当前状态**：**轻度纠偏（继续收敛 `plan-563` 在途 `p_execution` 所有权冲突；提交前拆短 2 个超 360 行文件、收敛微碎片并同步旧 `>= 3,000` 表述；并将 2 处已核实编译器缺陷合入 `docs/todos_self_hosted.md`；勿切新会话）**
-- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
+- **最新更新时间**：`2026-12-31 07:03`
+- **当前状态**：**健康 / 提示复核噪声并评估 `KIT-6` 止损收口（`05:03` 提示的 `DX-123` 已随 `wave-718` 完整收口；本周期连落 `wave-717` 与 `wave-718` 两笔里程碑，`smoke_stage1` 稳守 `12.04 s / 273 MB / 15.87 MB (+0 B)`；在途 `plan-719` 正跑单分区 `smoke_stage1` 构建，但 `kit-bench-719` 首项出现明显同涨噪声且 `KIT-6` 连跑 17 轮后超 1.06x 项滞留 `23–25` 个，请收口后对照用户止损规则评估切入 `KIT-7`）**
+- **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
-## 1. 上次纠偏闭环与当前推进核实
+## 1. 本周期核查结论（`05:03 -> 07:03`）
 
-- **已闭环**：`DX-23(2)` 已在工作树全清（338 个未跟踪 `.zx`/`.rx` 文件共 21,090L 经规范化哈希核实零 `>= 10L` 字节级重复，上轮指出的重复 `AstLog` 辅助文件已全部移除）。
-- **调度与红线健康**：`11aa87e1` 近 2 小时 10/10 次 `invoke_subagent` 显式传 `Model="Gemini Helium (High)"` 且 `Workspace="inherit"`，10 次 `manage_subagents(kill)`，最新 50 个子会话全空闲；零多余 worktree、零残留 `--serve`/`zig` 进程、新增 diff 与未跟踪 `.zx`/`.rx` 零越界逃生口子与零旧驼峰扩展属性；已在 `22:44` 读取 `bd226b0c` 更新的 `AR-1..31` 清单且保持聚焦 `plan-563` 未混范围。
+1. **两笔里程碑顺利落地，`DX-123` 全量关闭，在途 `plan-719` 改动安全**：
+    - `05:24` 推送 `16a3f1863`（`KIT-6O`）：`Arena` 块尾 `64 B..4,096 B` 原地 `resize`/`remap`、`unit_meta` 统一复用 `maximum_body_expressions`、`TupleField` 逐项输入别名穿透；`smoke_stage1` `12.11 s / 276 MB / 15.87 MB (+16,416 B)`（`emit 7,974 ms`、`15w_norm_low +1.8% PASS`）。
+    - `06:04` 推送 `47fe14c22`（`[x] DX-123` + `KIT-6P`）：移除 `maximum_loop_leaf_expressions` 与 `maximum_mut_leaf_expressions` 并补齐 `thinCalleeSafe`、`origins.zx` 统一复用 `unwrapScopes` 并改为仅反向依赖重扫、`resize` 合并单次 `sizeClass`；`<= 1.06x Zig` 升至 `18/37`，`smoke_stage1` **`12.04 s / 273 MB / 15.87 MB (+0 B) PASS`**（`emit 7,952 ms`、`15w_norm_low +1.2% PASS`）。
+    - 在途 `plan-719`（`KIT-6Q`）：3 路子代理已于 `06:29` 清理完毕，源码核实 `large_cache = undefined` 全路径受 `large_cached_bytes != 0` 守卫（插入前于 `bytes == 0` 惰性清零，`deinit_exprs.zx` 已将 `large_cached_bytes` 纳入 `touched`），`rewind_allocator.zx` 在 `first == null` 时跳过清空 `free_heads` 亦安全（`free/free.zx` 先走 `in_inline` 分支不触碰 `free_heads`）；`packages/test/.zig-cache` 由 `30G` 降至 `26G`（剩余 `619Gi`）。
+2. **实证异常与止损提醒**：
+    - **`kit-bench-719`（`task-41420`）首项出现疑似频率/环境噪声**：`linked_list_churn` 较 `kit-bench-718` 从 `0.754 ms` 跳升至 `1.336 ms (+77.1%)`，且未改动的 `blood`（`+38.8%`）与 `zig`（`+25.1%`）同向大幅变慢，同时 `zray_safe`（`1.103 ms`）反而快于 `zray_fast`（`1.336 ms`），导致 `lat_over_1.06x` 表面上从 `23` 升至 `25`（`<= 1.06x Zig` 从 `18` 降至 `15`）。
+    - **`KIT-6` 连续 17 轮收益明显收敛**：跨 `kit-bench-717 -> 718 -> 719`，`over_any (> 1.06x Zig/Blood)` 停在 `23 -> 23 -> 25`（`rss_over_1.50x = 0`）；其中 `matrix_ikj_mul`（`2.04x Blood`）已与同机手写 Zig 完全持平（`0.992 ms == 0.992 ms`），其余多项（如 `heap_d4_update -8.3%`、`linked_hash_map_order -7.4%`、`lru_dual_bound -6.9%`、`fuzzy_map_myers -6.7%`、`segment_tree_lazy -6.2%`）虽仍有小幅改善，但整体边际收益趋缓。
+    - **在途两处轻微整洁度瑕疵（不单开 `DX-*`，收口或顺手整理即可）**：`packages/genz/src/analysis/statements/emit/field_borrow.zx:48-65` 与 `114-129` 重复了 `emitBinding -> publishBinding -> markUsed -> return` 收尾；`packages/genz/src/analysis/growth/declarations/reserve_capacity.zx:91-92` 直接内联 `32`/`4` 未放入 `growth/declarations/const.zx`。
 
-## 2. 纠偏指令与待合入待办项（不打断在途 `plan-563` 收敛）
+## 2. 后续执行与验收提示（供活跃会话参考）
 
-1. **提交 `plan-563` 前收敛 Round 3D 尺寸、微碎片与旧文档口径**：
-    - 拆短超出 360L 上限的 2 个新文件：`packages/genz/src/analysis/expressions/driver/step.rx`（383L）与 `handle_regular_result.zx`（375L）；
-    - 按职责收敛 `packages/genz/src/analysis/expressions/driver/modes/` 下 11 个 12–13L 的微碎片 `.zx` 文件；
-    - 处理 `expressions/driver/step_eval.rx:58,97`（`shared_storage`）时直接拆分传递 `lower`/`dispatch`，避免再复制 `strip_buffered.zx`（24L）式单用途剥壳；继续按 `p_execution` 实报收敛 `open_value.rx:81`、`finish_open_value.zx:26`、`entry.rx:9`、`lower_function.rx:9` 与 `facade/execution.rx:32,70`（`program.c_exports` 只读借用冲突）；
-    - 同步清理 `docs/自举执行计划/HANDOFF.md:7` 与 `docs/自举执行计划/plans/plan-563.md:11,91` 中残留的 `>= 3,000` 行旧门槛表述（`AR-30` 已移除，避免与 `HANDOFF.md:15` 及 `audit_wave.py` 默认 `0` 冲突）。
-2. **请将以下 2 项源码级已核实缺陷合入 `docs/todos_self_hosted.md`（因该文件正被工作树修改，监控员未直接覆写）**：
-    - **建议并入 `DX-22(1)`（已有能力的局部缺陷，零新公开语法）**：`packages/compiler/src/zx/analysis/semantic/merging/bisimulate_object.zx:124-126` 判定 `is_nom` 时漏加 `!isStructuralUnion(in.source.labels[l_local])`（对照同目录 `append.zx:91`、`append_recursive.zx:49`），且 `match_recursive_object.zx:44` 仅匹配 `Kind.Object`（漏含前向引用的结构化联合），可导致重复分配 `TypeId` 并触发 `Route.ConcreteMismatch`；修法为补 `!isStructuralUnion` 守卫、视前向引用支持扩展结构化 `TaggedUnion` 匹配，并补回归测试。
-    - **建议并入 `DX-22` 或新增独立小项（已有能力的局部缺陷，零新公开语法）**：`packages/compiler/src/rx/analysis/inference/known/register.zx:57-63` 在 `Action.Scan`（缓存命中）时直接 `state.next += 1`，未像同目录 `step.zx:24-30` 在 `remaining` 非空时解包 `kind_optional`（`optional/register.rx` 路径不一致，目前靠外层循环容错）；建议统一解包契约并补测试。
-    - **状态提示**：`DX-23(2)` 重复 `AstLog` 辅助已在工作树清理完毕，待 `plan-563` 提交验收通过后一并勾选（`DX-23(1)` 仍按独立修复项推进）。
-3. **排障提示**：后续若再遇 `Route.ConcreteMismatch`，优先在 `unification/known.zx:16` / `diagnose.zx:30` 短时打印 `(left_id, right_id)` 实值定位同构重复或真实差异，勿绕写已类型正确的业务 `.rx` 文件。
-
-## 3. 使用说明
-
-- **监控员触发提醒**：每两小时巡检监控员发现执行跑偏或需下达纠偏/新指令时，覆写更新本文件并同步刷新 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”。
-- **活跃会话响应**：正在执行任务的会话一旦看到 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”发生变化，必须立即优先读取本文件并严格按状态执行（健康/无待处理纠偏项则继续原任务）。
-- **无人值守边界**：全流程处于无人值守状态，严禁指挥或要求用户执行任何操作。
+1. **勿直接采信 `kit-bench-719` 首项噪点**：待当前 `smoke_stage1` 完成后，在空闲状态下单独复测 `linked_list_churn`、`deque_window`（必要时重跑一次隔离 `run_kit_bench.py`）再落 `wave-719.md` 数据，避免误报退化。
+2. **遵循用户止损规则评估 `KIT-6` 收口**：`docs/user_request.log` 已明确“如果某项优化任务已经尝试很久且没有明显提升空间，可以直接标记任务完成并推进下一项，不再继续原地打转”。收口 `plan-719` 后请客观对照 `zray` vs 同机原生 `Zig`/`Blood` 实证差异（含已持平 Zig 的 `matrix_ikj_mul` 等尾项），若确认无低成本通用编译器切口，可直接收尾 `KIT-6` 并切入 `KIT-7` 属性对拍与回执闭环（勿继续在边际个位数百分点上无限拉锯）；空闲期顺手清理 `packages/test/.zig-cache`（`26G`）。

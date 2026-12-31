@@ -1,10 +1,10 @@
 import { binary, field, identifier, integer, primitive } from "@/ast/context"
 import { block } from "@/ast/expressions"
-import { binding, branch, breakValue, close, open } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsPrimitive as P
 } from "@/printer/model"
+import { binding, branch, breakValue, close, open } from "@ast/statements/builder"
 
 import {
     decode_label,
@@ -23,7 +23,7 @@ import type {
     BreakValueColumns as Breaks,
     ForLoopColumns as Loops,
     State as Statements
-} from "@/ast/statements/builder"
+} from "@ast/statements/builder"
 
 export type Input = {
     types: Table,
@@ -50,25 +50,12 @@ export type Output = {
 export default function decode(in: Input): Output {
     const label = decode_label.bytes
 
-    const usize_t = primitive({
-        state: in.context,
-        value: P.Usize
-    })
+    const usize_t = primitive({ state: in.context, value: P.Usize })
 
-    const zero = integer({
-        state: usize_t.state,
-        value: 0
-    })
+    const zero = integer({ state: usize_t.state, value: 0 })
 
-    const src_id = identifier({
-        state: zero.state,
-        name: src_name.bytes
-    })
-
-    const pos_id = identifier({
-        state: src_id.state,
-        name: pos_name.bytes
-    })
+    const src_id = identifier({ state: zero.state, name: src_name.bytes })
+    const pos_id = identifier({ state: src_id.state, name: pos_name.bytes })
 
     const outer = open(in.statements)
 
@@ -125,19 +112,12 @@ export default function decode(in: Input): Output {
     const tr_sc = open(trailing.statements)
 
     const tr_fl = fail({
-        state: {
-            ...trailing,
-            context: has_more.state,
-            statements: tr_sc.state
-        },
+        state: { ...trailing, context: has_more.state, statements: tr_sc.state },
         error: err_syntax
     })
 
     const checked = branch({
-        scope: {
-            ...tr_sc,
-            state: tr_fl.statements
-        },
+        scope: { ...tr_sc, state: tr_fl.statements },
         condition: has_more.id
     })
 

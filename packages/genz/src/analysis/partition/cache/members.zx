@@ -18,10 +18,7 @@ export default function (in: Input): Output {
     const end = in.end ?? members.length
     const parts: u8[][] = []
 
-    const collected = loop({
-        index: in.first.or_zero,
-        parts
-    }, {
+    const collected = loop({ index: in.first.or_zero, parts }, {
         while: state => state.index < end,
         next: state => {
             const index = state.index
@@ -30,8 +27,8 @@ export default function (in: Input): Output {
             const next = index + 1
 
             if (
-                next == end ||
-                    paths[members[next].row] != path
+                - next == end
+                - or paths[members[next].row] != path
             ) {
                 const raw = path.bytes
 

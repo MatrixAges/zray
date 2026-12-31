@@ -1,0 +1,57 @@
+import optional from "core/expression_table/decode/optional"
+import { ExpressionKind as E } from "core/expression_table/kinds"
+
+import path from "./path"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "../../bounds/model"
+
+export type { Alias, PathKey } from "../../bounds/model"
+
+export type Input = { expressions: Expressions, id: u32, predicate: bool }
+
+export type Scope = { value: u32, aliases: Alias[] }
+
+export type Output = Scope?
+
+export default function (in: Input): Output {
+    const { expressions, id, predicate } = in
+
+    const aliases: Alias[] = []
+
+    const result = loop({ value: id, aliases, valid: true }, {
+        while: s => s.valid && expressions.kinds[s.value] == E.Scope,
+        next: s => {
+            const start: u64 = expressions.lhs[s.value]
+            const count: u64 = expressions.rhs[s.value]
+
+            const bound = loop({ aliases: s.aliases, i: 0, valid: true }, {
+                while: a => a.valid && a.i < count,
+                next: a => {
+                    const slot = start + 1 + a.i
+                    const symbol = optional(expressions.extra[slot])
+                    const value = expressions.extra[slot + count]
+
+                    if (symbol.is_null) {
+                        a.valid = false
+                    } else {
+                        a.valid = !predicate || path([expressions, value])
+                        a.aliases = a.aliases.push({ symbol, value }).value
+                    }
+
+                    a.i += 1
+                }
+            })
+
+            s.aliases = bound.aliases
+            s.valid = bound.valid
+            s.value = expressions.extra[start]
+        }
+    })
+
+    if (!result.valid) {
+        return null
+    }
+
+    return result.pick("value", "aliases")
+}

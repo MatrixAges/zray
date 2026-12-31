@@ -71,47 +71,48 @@ export default function (in: Input): Output {
         _ => CollectionKind.Push,
     }
 
-    const known =
-        (
-            - replacement
-            - or last_nth
-            - or search
-            - or same_storage
-            - or kind != CollectionKind.Push
-            - or in.name == method_push
-        )
+    const known = (
+        - replacement
+        - or last_nth
+        - or search
+        - or same_storage
+        - or kind != CollectionKind.Push
+        - or in.name == method_push
+    )
 
-    const slice_range = kind == CollectionKind.Slice &&
-        (in.count == 2 || in.list == type_id_string)
+    const slice_range = (
+        - kind == CollectionKind.Slice
+        - and (in.count == 2 || in.list == type_id_string)
+    )
 
     const push_like = kind == CollectionKind.Push || kind == CollectionKind.Append
 
     const hints: u32[] = match {
-        replacement => [
-            type_id_u64,
-            in.element
-        ],
+        replacement => [type_id_u64, in.element],
         last_nth => [type_id_u64],
         search => [in.element],
         same_storage => [in.list],
-        push_like || kind == CollectionKind.AppendAssumeCapacity => [in.element],
+        (
+            - push_like
+            - or kind == CollectionKind.AppendAssumeCapacity
+        ) => [in.element],
         kind == CollectionKind.AppendSliceAssumeCapacity => [in.list],
         kind == CollectionKind.AssumeCapacitySlice => [type_id_u64],
         kind == CollectionKind.Concat => [text ? type_id_string : in.list],
-        kind == CollectionKind.Splice => [
-            type_id_u64,
-            type_id_u64,
-            in.list
-        ],
-        slice_range => [
-            type_id_u64,
-            type_id_u64
-        ],
+        kind == CollectionKind.Splice => [type_id_u64, type_id_u64, in.list],
+        slice_range => [type_id_u64, type_id_u64],
         _ => [],
     }
 
-    const same_storage_valid =
-        in.list == type_id_string || in.element == type_id_u8
+    const same_storage_valid = (
+        - in.list == type_id_string
+        - or in.element == type_id_u8
+    )
+
+    const invalid_sort = (
+        - in.element < type_id_u8
+        - or in.element > type_id_string
+    )
 
     const message = match {
         !known => unknown_method,
@@ -122,9 +123,10 @@ export default function (in: Input): Output {
                 replacement => with_arity,
                 _ => method_arity
             },
-        kind == CollectionKind.Sort &&
-            (in.element < type_id_u8 || in.element > type_id_string) =>
-            sort_element,
+        (
+            - kind == CollectionKind.Sort
+            - and invalid_sort
+        ) => sort_element,
         _ => no_diagnostic,
     }
 

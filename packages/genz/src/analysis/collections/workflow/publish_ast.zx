@@ -1,29 +1,27 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { astStatementCount, effects, publish as publishAstRows } from "@/ast/rows"
-
-import { word_radix } from "../../node_headers/block"
+import { word_radix } from "@/analysis/node_headers/block"
+import { effects } from "@/ast/rows"
+import { emitPublish } from "@lower_state/emit"
 
 import type { Published as Publication, PublishAst as Input } from "./execute_model"
 
 export type Output = Publication
 
 export default function (in: Input): Output {
-    const { writer, output } = in
+    const { emit, output } = in
 
     requireAllocation(output.valid)
 
     const { context } = output.state
 
-    const start =
-        astStatementCount(writer) + context.statements.tags.length
-
+    const start = emit.log.stmt_count + context.statements.tags.length
     const count = output.state.body.tags.length
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: context.expressions,
                 forms: context.forms,
@@ -46,19 +44,10 @@ export default function (in: Input): Output {
                     ownership: AstPayloadOwnership.Selected
                 },
             },
-            field: {
-                source: output.fields,
-                borrow_text: false
-            },
-            effects: effects([
-                output.serial,
-                output.uses_allocator
-            ])
+            field: { source: output.fields, borrow_text: false },
+            effects: effects([output.serial, output.uses_allocator])
         }
-    ])
+    })
 
-    return {
-        root: output.root,
-        span: start * word_radix + count
-    }
+    return { emit: published.state, root: output.root, span: start * word_radix + count }
 }

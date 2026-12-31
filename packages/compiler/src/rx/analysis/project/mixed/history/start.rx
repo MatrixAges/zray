@@ -17,27 +17,18 @@
 
         <If on={!$ctx.inputs}>
             <Return
-                value={{
-                    checkpoint: $ctx.snapshot,
-                    aligned: false
-                }}
+                value={{ checkpoint: $ctx.snapshot, aligned: false }}
             />
         </If>
 
         <Call
             fn="same_checkpoint"
-            in={{
-                earlier: $in.earlier.checkpoints.words,
-                current: $ctx.snapshot
-            }}
+            in={{ earlier: $in.earlier.checkpoints.words, current: $ctx.snapshot }}
         />
 
         <If on={!$ctx.same_checkpoint}>
             <Return
-                value={{
-                    checkpoint: $ctx.snapshot,
-                    aligned: false
-                }}
+                value={{ checkpoint: $ctx.snapshot, aligned: false }}
             />
         </If>
 
@@ -45,10 +36,7 @@
 
         <If on={!$ctx.graph_match}>
             <Return
-                value={{
-                    checkpoint: $ctx.snapshot,
-                    aligned: false
-                }}
+                value={{ checkpoint: $ctx.snapshot, aligned: false }}
             />
         </If>
 
@@ -64,35 +52,23 @@
 
         <If on={!$ctx.table_match}>
             <Return
-                value={{
-                    checkpoint: $ctx.snapshot,
-                    aligned: false
-                }}
+                value={{ checkpoint: $ctx.snapshot, aligned: false }}
             />
         </If>
 
         <Call
             fn="header_range"
-            in={[
-                $in.earlier.functions,
-                $in.capture.extent.functions
-            ]}
+            in={[$in.earlier.functions, $in.capture.extent.functions]}
         />
 
         <Call module="@/zx/ir/compare/header" />
 
         <Return
-            value={{
-                checkpoint: $ctx.snapshot,
-                aligned: $ctx.header
-            }}
+            value={{ checkpoint: $ctx.snapshot, aligned: $ctx.header }}
         />
     </If>
 
     <Return
-        value={{
-            checkpoint: $ctx.snapshot,
-            aligned: false
-        }}
+        value={{ checkpoint: $ctx.snapshot, aligned: false }}
     />
 </Module>

@@ -10,18 +10,12 @@ export type Output = Node
 export default function (in: Input): Output {
     const left = match {
         in.policy.mode == Mode.Nulls && in.policy.left_none => nullValue(in.context),
-        _ => {
-            state: in.context,
-            id: in.source.left
-        }
+        _ => { state: in.context, id: in.source.left }
     }
 
     const right = match {
         in.policy.mode == Mode.Nulls && in.policy.right_none => nullValue(left.state),
-        _ => {
-            state: left.state,
-            id: in.source.right
-        }
+        _ => { state: left.state, id: in.source.right }
     }
 
     return binary({

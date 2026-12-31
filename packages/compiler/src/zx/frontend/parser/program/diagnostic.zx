@@ -44,10 +44,11 @@ export default function (in: Input): Output {
         const lexical_index = expression.control.lexical_diagnostic
 
         if (lexical_index.is_not_zero) {
+            const streams = expression.prepared.lexical.interpolations
+
             return match {
                 lexical_index == 1 => lexical,
-                _ => expression.prepared.lexical.interpolations[lexical_index -
-                    2].lexed.diagnostic
+                _ => streams[lexical_index - 2].lexed.diagnostic
             }
         }
 

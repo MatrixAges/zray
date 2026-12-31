@@ -1,20 +1,13 @@
 import decodeOptional from "core/expression_table/decode/optional"
 
-export type Input = {
-    items: u32[],
-    first: u64,
-    count: u64
-}
+export type Input = { items: u32[], first: u64, count: u64 }
 
 export type Output = u32?[]
 
 export default function (in: Input): Output {
     const items: u32?[] = []
 
-    return loop({
-        position: in.first,
-        items
-    }, {
+    return loop({ position: in.first, items }, {
         while: state => state.position < in.first + in.count,
         next: state => {
             state.items =

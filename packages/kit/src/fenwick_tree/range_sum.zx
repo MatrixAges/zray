@@ -1,0 +1,19 @@
+import prefixSum from "./prefix_sum"
+
+import type { FenwickTree } from "./model"
+
+export default function rangeSum(ft: FenwickTree, left: u64, right: u64): i64 {
+    const invalid = (
+        - ft.len.is_zero
+        - or left > right
+        - or left >= ft.len
+    )
+
+    if (invalid) {
+        return 0
+    }
+
+    const hi = right < ft.len ? right : ft.len - 1
+
+    return prefixSum(ft, hi + 1) - prefixSum(ft, left)
+}

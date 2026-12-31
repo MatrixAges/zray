@@ -1,0 +1,54 @@
+import type { CsrGraph } from "./model"
+
+export default function dfs(csr: CsrGraph, start: u32): u32[] {
+    if (start >= csr.node_count) {
+        return []
+    }
+
+    const n: u64 = csr.node_count
+    const visited_init: bool[] = Array.filled(n, false)
+    const order_raw: u32[] = Array.withCapacity(n)
+    const nodes_raw: u32[] = Array.withCapacity(n)
+    const edges_raw: u32[] = Array.withCapacity(n)
+    const order_init = order_raw.appendAssumeCapacity(start)
+    const nodes_init = nodes_raw.appendAssumeCapacity(start)
+    const edges_init = edges_raw.appendAssumeCapacity(csr.offsets[start])
+
+    mut visited = visited_init
+
+    visited[start] = true
+
+    return loop({
+        order: order_init,
+        node_stack: nodes_init,
+        edge_stack: edges_init,
+        visited
+    }, {
+        while: s => s.node_stack.is_not_empty,
+        next: s => {
+            const top = s.node_stack.length - 1
+            const u = s.node_stack[top]
+            const e = s.edge_stack[top]
+            const edge_end = csr.offsets[u + 1]
+
+            if (e < edge_end) {
+                s.edge_stack[top] = e + 1
+
+                const v = csr.targets[e]
+
+                if (!s.visited[v]) {
+                    s.visited[v] = true
+                    s.order = s.order.appendAssumeCapacity(v)
+                    s.node_stack = s.node_stack.appendAssumeCapacity(v)
+                    s.edge_stack = s.edge_stack.appendAssumeCapacity(
+                        csr.offsets[v]
+                    )
+                }
+            } else {
+                s.node_stack = s.node_stack.pop().value
+                s.edge_stack = s.edge_stack.pop().value
+            }
+        },
+        return: s => s.order
+    })
+}

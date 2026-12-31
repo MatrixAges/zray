@@ -1,0 +1,19 @@
+import bytes from "std:bytes"
+import random from "std:random"
+
+import createWithKey from "./create_with_key"
+
+import type { SecureMap } from "./model"
+
+export type Input = void
+
+export type Output = SecureMap
+
+export default function create(in: Input): Output {
+    const secret = random.randomBytes(16)
+
+    return createWithKey({
+        k0: bytes.readU64Le(secret, 0),
+        k1: bytes.readU64Le(secret, 8)
+    })
+}

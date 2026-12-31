@@ -94,10 +94,7 @@
             <If on={$in.toolchain_error.is_not_null}>
                 <Call
                     fn="toolchain_diagnostic"
-                    in={{
-                        error_name: $in.toolchain_error,
-                        zig_version: $in.zig_version
-                    }}
+                    in={{ error_name: $in.toolchain_error, zig_version: $in.zig_version }}
                 />
 
                 <Return
@@ -109,9 +106,7 @@
             </If>
 
             <Return
-                value={{
-                    status: IO.Status.BuildModules
-                }}
+                value={{ status: IO.Status.BuildModules }}
             />
         </Case>
 
@@ -123,8 +118,6 @@
     </Switch>
 
     <Return
-        value={{
-            status: IO.Status.Failed
-        }}
+        value={{ status: IO.Status.Failed }}
     />
 </Module>

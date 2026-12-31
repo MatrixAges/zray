@@ -33,11 +33,13 @@ export default function (in: Input): Output {
 
     if (in.target == Kind.Enumeration) {
         const [enum_type_members, enum_off] =
-            state.enum_type_members.append(members({
-                names: state.source.types.names,
-                start: in.first,
-                count: in.count
-            }))
+            state.enum_type_members.append(
+                members({
+                    names: state.source.types.names,
+                    start: in.first,
+                    count: in.count
+                })
+            )
 
         if (in.c_abi) {
             const [primitive, prim_off] =

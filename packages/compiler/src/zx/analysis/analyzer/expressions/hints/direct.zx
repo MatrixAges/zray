@@ -5,9 +5,9 @@ import {
     scalar_void
 } from "core/type_table/const"
 
-import { lookup as constant } from "@/zx/analysis/constants"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
-import { typeOf } from "@/zx/ir/canonical/refinement"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { typeOf } from "@zx_ir/canonical/refinement"
+import { lookup as constant } from "^analysis/constants"
 
 import { lookup } from "../../bindings"
 import { name as readName } from "../../source"
@@ -19,94 +19,32 @@ import pipelineSymbol from "./symbol"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64,
-    declared: bool
-}
+export type Input = { context: Context, node: u64, declared: bool }
 
-export type Output = {
-    handled: bool,
-    type_id?: u32,
-    list_depth: u32
-}
+export type Output = { handled: bool, type_id?: u32, list_depth: u32 }
 
 export default function (in: Input): Output {
     const state = in.context.state
     const source = in.context.source
     const node = source.tree.nodes[in.node]
 
-    if (
-        node.kind == ExprKind.Identifier &&
-            in.context.extra_locals.is_not_null
-    ) {
-        const extra = in.context.extra_locals
-
-        const target_name = readName({
-            source,
-            kind: NameKind.Expression,
-            index: in.node
-        }).text
-
-        const zero_depth: u32 = 0
-
-        const extra_found = loop({
-            index: extra.names.length,
-            matched: false,
-            type_id: scalar_void,
-            list_depth: zero_depth
-        }, {
-            while: cur => !cur.matched && cur.index.is_not_zero,
-            next: cur => {
-                cur.index -= 1
-
-                if (extra.names[cur.index] == target_name) {
-                    cur.matched = true
-                    cur.type_id = extra.types[cur.index]
-                    cur.list_depth = extra.depths[cur.index]
-                }
-            }
-        })
-
-        if (extra_found.matched) {
-            const shadowed = extra_found.type_id == scalar_void
-
-            return {
-                handled: true,
-                type_id: shadowed ? null : extra_found.type_id,
-                list_depth: shadowed ? 0 : extra_found.list_depth
-            }
-        }
-    }
-
-    const binding = injected({
-        local: state.local,
-        source,
-        node: in.node
-    })
+    const binding = injected({ local: state.local, source, node: in.node })
 
     if (binding.unit) {
-        return {
-            handled: true,
-            type_id: scalar_void,
-            list_depth: 0
-        }
+        return { handled: true, type_id: scalar_void, list_depth: 0 }
     }
 
-    const floor: u64 = in.context.extra_locals.is_not_null ? 0 : state.local.scope_floor
-
     const symbol = match {
-        in.context.pipeline.is_not_null && node.kind == ExprKind.Identifier =>
-            pipelineSymbol({
-                context: in.context,
-                node: in.node
-            }),
+        (
+            - in.context.pipeline.is_not_null
+            - and node.kind == ExprKind.Identifier
+        ) => pipelineSymbol({ context: in.context, node: in.node }),
         _ => match {
             binding.symbol.is_not_null => binding.symbol,
             node.kind == ExprKind.Identifier => lookup({
                 active: state.local.active,
                 names: state.local.symbols.names,
-                scope_floor: floor,
+                scope_floor: state.local.scope_floor,
                 name: readName({
                     source,
                     kind: NameKind.Expression,
@@ -124,10 +62,7 @@ export default function (in: Input): Output {
                 in.declared => state.local.symbols.types[symbol],
                 _ => typeOf({
                     facts: state.local.refinement.facts,
-                    tables: {
-                        base: state.types.context.base,
-                        delta: state.types.delta
-                    },
+                    tables: { base: state.types.context.base, delta: state.types.delta },
                     type_id: state.local.symbols.types[symbol],
                     symbol
                 })
@@ -167,20 +102,13 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Char) {
-        return {
-            handled: true,
-            type_id: scalar_u8,
-            list_depth: 0
-        }
+        return { handled: true, type_id: scalar_u8, list_depth: 0 }
     }
 
     if (node.kind == ExprKind.Call) {
         return {
             handled: true,
-            type_id: call({
-                context: in.context,
-                callee: node.first
-            }),
+            type_id: call({ context: in.context, callee: node.first }),
             list_depth: 0
         }
     }
@@ -204,18 +132,14 @@ export default function (in: Input): Output {
             expected: null
         })
 
-        if (type_id.found) {
-            return {
-                handled: true,
-                type_id: type_id.id,
-                list_depth: 0
-            }
+        if (type_id.found && !type_id.type_only) {
+            return { handled: true, type_id: type_id.id, list_depth: 0 }
         }
     }
 
     if (
-        node.kind == ExprKind.Field &&
-            source.tree.nodes[node.first].kind == ExprKind.Identifier
+        - node.kind == ExprKind.Field
+        - and source.tree.nodes[node.first].kind == ExprKind.Identifier
     ) {
         const owner = readName({
             source,
@@ -223,11 +147,7 @@ export default function (in: Input): Output {
             index: node.first
         }).text
 
-        const name = readName({
-            source,
-            kind: NameKind.Expression,
-            index: in.node
-        }).text
+        const name = readName({ source, kind: NameKind.Expression, index: in.node }).text
 
         const missing: u32? = null
 
@@ -239,12 +159,14 @@ export default function (in: Input): Output {
             type_id: missing
         }, {
             while: current =>
-                current.index < current.stores.types.length &&
-                current.type_id.is_null,
+                (
+                    - current.index < current.stores.types.length
+                    - and current.type_id.is_null
+                ),
             next: current => {
                 if (
-                    current.name == "value" &&
-                        current.stores.handles[current.index] == current.owner
+                    - current.name == "value"
+                    - and current.stores.handles[current.index] == current.owner
                 ) {
                     current.type_id = current.stores.types[current.index]
                 }
@@ -254,17 +176,9 @@ export default function (in: Input): Output {
         })
 
         if (found.type_id.is_not_null) {
-            return {
-                handled: true,
-                type_id: found.type_id,
-                list_depth: 0
-            }
+            return { handled: true, type_id: found.type_id, list_depth: 0 }
         }
     }
 
-    return {
-        handled: false,
-        type_id: null,
-        list_depth: 0
-    }
+    return { handled: false, type_id: null, list_depth: 0 }
 }

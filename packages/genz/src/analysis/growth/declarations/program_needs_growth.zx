@@ -1,0 +1,283 @@
+import prefix expr_decode from "core/expression_table/decode"
+
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
+
+import updateNeeds from "./update_needs"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { GrowthInput } from "../../string_append"
+
+export type GrowthNeeds = {
+    mutate: bool,
+    duplicate: bool,
+    reserve: bool,
+    convert: bool,
+    drop: bool,
+    copy: bool
+}
+
+export type ConversionRow = { nodes: u64, has_list: bool }
+
+export type Input = TypeTable.Pick(
+    "kinds",
+    "first",
+    "second",
+    "children",
+    "field_types"
+) & {
+    force_growth: bool,
+    has_stores: bool,
+    growth_scan?: GrowthInput,
+    reachable_types?: bool[],
+    selected: bool[]
+}
+
+export type Output = GrowthNeeds
+
+export default function (in: Input): Output {
+    const scan = in.growth_scan
+
+    if (in.force_growth || scan.is_null) {
+        return {
+            mutate: true,
+            duplicate: true,
+            reserve: true,
+            convert: true,
+            drop: true,
+            copy: true
+        }
+    }
+
+    const reachable = scan.reachable_functions
+
+    const store_uses = scan.functions.stores.some((store, i) => {
+        const used = reachable.is_null || reachable[i]
+
+        return used && store.paths.is_not_empty
+    })
+
+    const stores = in.has_stores || store_uses
+
+    const mask = in.reachable_types
+
+    const kind_mutates = in.kinds.some((tag, i) => {
+        const used = mask.is_null || mask[i]
+
+        return match {
+            !used => false,
+            _ => match kind(tag) {
+                Kind.Map => true,
+                Kind.Set => true,
+                Kind.Task => true,
+                _ => false
+            }
+        }
+    })
+
+    const mutate = stores || kind_mutates
+
+    const needs = scanExpressions(scan.types, scan.body_expressions, {
+        mutate,
+        duplicate: false,
+        reserve: false,
+        convert: needsConversion(in),
+        drop: false,
+        copy: false
+    })
+
+    const functions = scan.functions.expressions
+
+    const result = loop({ i: 0, needs }, {
+        while: s => s.i < functions.length && !complete(s.needs),
+        next: s => {
+            if (reachable.is_null || reachable[s.i]) {
+                s.needs = scanExpressions(scan.types, functions[s.i], s.needs)
+            }
+
+            s.i += 1
+        },
+        return: s => s.needs
+    })
+
+    const updates = match {
+        result.mutate || !result.duplicate =>
+            result.pick("mutate", "duplicate", "reserve"),
+        _ => updateNeeds({ ...scan, selected: in.selected })
+    }
+
+    return {
+        ...result.pick("copy", "drop"),
+        ...updates,
+        convert: result.convert || (updates.mutate && result.copy)
+    }
+}
+
+function needsConversion(types: Input): bool {
+    const mask = types.reachable_types
+    const minimum_nodes: u64 = 6
+    const leaf: ConversionRow = { nodes: 1, has_list: false }
+    const rows = Array.filled(types.kinds.length, leaf)
+
+    return loop({
+        rows,
+        changed: true,
+        found: false,
+        pass: 0
+    }, {
+        while: p => p.changed && !p.found && p.pass < minimum_nodes,
+        next: p => {
+            const step = loop({
+                rows: p.rows,
+                i: 0,
+                changed: false,
+                found: false
+            }, {
+                while: s => !s.found && s.i < types.kinds.length,
+                next: s => {
+                    const tag = kind(types.kinds[s.i])
+                    const product = tag == Kind.Object || tag == Kind.Tuple
+
+                    if (tag == Kind.List) {
+                        s.rows[s.i] = { nodes: 1, has_list: true }
+                    } else if (product || tag == Kind.Optional) {
+                        const row = conversionRow(types, s.i, s.rows)
+                        const previous = s.rows[s.i]
+                        const large = row.nodes >= minimum_nodes
+                        const reachable = mask.is_null || mask[s.i]
+                        const selected = reachable && types.selected[s.i]
+                        const nodes = large ? minimum_nodes : row.nodes
+                        const changed = (
+                            - nodes != previous.nodes
+                            - or row.has_list != previous.has_list
+                        )
+
+                        s.rows[s.i] = { nodes, has_list: row.has_list }
+                        s.changed = s.changed || changed
+                        s.found = selected && large && row.has_list
+                    }
+
+                    s.i += 1
+                }
+            })
+
+            p.rows = step.rows
+            p.changed = step.changed
+            p.found = step.found
+            p.pass += 1
+        },
+        return: p => p.found
+    })
+}
+
+function conversionRow(types: Input, i: u64, rows: ConversionRow[]): ConversionRow {
+    const tag = kind(types.kinds[i])
+    const first: u64 = types.first[i]
+
+    if (tag == Kind.Optional) {
+        const child = rows[first]
+
+        return { nodes: child.nodes + 1, has_list: child.has_list }
+    }
+
+    const members = tag == Kind.Object ? types.field_types : types.children
+    const end = first + types.second[i]
+
+    return loop({ pos: first, nodes: 1, has_list: false }, {
+        while: s => s.pos < end,
+        next: s => {
+            const child = rows[members[s.pos]]
+
+            s.nodes += child.nodes
+            s.has_list = s.has_list || child.has_list
+            s.pos += 1
+        },
+        return: s => s.pick("nodes", "has_list")
+    })
+}
+
+function complete(needs: GrowthNeeds): bool {
+    return needs.mutate && needs.drop && needs.copy
+}
+
+function scanExpressions(
+    types: TypeTable,
+    exprs: Expressions,
+    needs: GrowthNeeds
+): GrowthNeeds {
+    return loop({ pos: 0, needs }, {
+        while: s => s.pos < exprs.kinds.length && !complete(s.needs),
+        next: s => {
+            const tag = exprs.kinds[s.pos]
+
+            if (tag == ExpressionKind.ListUpdate) {
+                const list = exprs.types[exprs.rhs[s.pos]]
+
+                if (kind(types.kinds[list]) == Kind.List) {
+                    const child = types.first[list]
+                    const managed = match kind(types.kinds[child]) {
+                        Kind.Scalar => types.first[child] == scalar_string,
+                        Kind.Enumeration => false,
+                        Kind.ErrorSet => false,
+                        _ => true
+                    }
+
+                    s.needs.drop = s.needs.drop || managed
+                    s.needs.duplicate = true
+                }
+            } else if (tag == ExpressionKind.Unary) {
+                const op = decodeUnaryOperator(exprs.rhs[s.pos])
+
+                s.needs.copy = s.needs.copy || op == UnaryOperator.Copy
+            } else if (!s.needs.mutate) {
+                const ty = exprs.types[s.pos]
+
+                s.needs.mutate = match tag {
+                    ExpressionKind.Transform => true,
+                    ExpressionKind.Template => true,
+                    ExpressionKind.MutRef => true,
+                    ExpressionKind.MutProject => true,
+                    ExpressionKind.MutWrite => true,
+                    ExpressionKind.Binary =>
+                        isStringAdd(types, ty, exprs.rhs[s.pos]),
+                    ExpressionKind.ListOperation => match decodeCollectionKind(
+                        exprs.extra[exprs.lhs[s.pos]]
+                    ) {
+                        CollectionKind.Slice => false,
+                        CollectionKind.MapGet => false,
+                        CollectionKind.MapHas => false,
+                        CollectionKind.SetHas => false,
+                        CollectionKind.AppendAssumeCapacity => false,
+                        CollectionKind.AppendSliceAssumeCapacity => false,
+                        CollectionKind.AssumeCapacitySlice => false,
+                        _ => true
+                    },
+                    _ => false
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.needs
+    })
+}
+
+function isStringAdd(types: TypeTable, ty: u32, rhs: u32): bool {
+    if (kind(types.kinds[ty]) != Kind.Scalar || types.first[ty] != scalar_string) {
+        return false
+    }
+
+    return decodeBinaryOperator(rhs) == BinaryOperator.Add
+}

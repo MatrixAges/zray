@@ -1,20 +1,25 @@
 import {
     assignment,
     binary,
+    branch,
+    builtin,
+    expressionStatement,
+    integer,
     result,
     subscript,
     undefined as undefinedValue,
-    variable
-} from "@/ast/context"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op, ExpressionsBuiltinName } from "@/printer/model"
 
-import { addFn, branchStmt, stmtPos, whileLoop } from "../map_runtime/declarations/ast"
+import { stmtPos } from "../runtime_ast"
+import { addFn } from "../runtime_ast/mut"
 
-import type { FieldSpec } from "../map_runtime/declarations/model"
+import type { FieldSpec, State } from "../runtime_ast"
 import type { Symbols } from "./model"
 
-export type Input = {
-    source: Symbols,
+export type LaneSpec = {
     name: string,
     params: FieldSpec[],
     return_type: u32,
@@ -25,91 +30,78 @@ export type Input = {
     reduce?: bool
 }
 
-export type Output = Symbols
+export default function (mut s: State, syms: Symbols, spec: LaneSpec): void {
+    const { initial } = spec
+    const { out, i, zero, one, usize_prim } = syms
 
-export default function (in: Input): Output {
-    const { source, initial } = in
-    const { rows, out, i } = source
-    const { zero, one, usize_prim } = rows.symbols
+    const native_start = stmtPos(s)
+    const slot = subscript(s.context, out, i)
 
-    const native_start = stmtPos(rows)
+    const advance = binary(
+        s.context,
+        Op.Add,
+        i,
+        one
+    )
 
-    const slot = subscript({ state: rows.context, target: out, index: i })
+    const test = binary(
+        s.context,
+        Op.Less,
+        i,
+        spec.count
+    )
 
-    const advance = binary({
-        state: slot.state,
-        operator: Op.Add,
-        left: i,
-        right: one
-    })
+    const empty = undefinedValue(s.context)
 
-    const test = binary({
-        state: advance.state,
-        operator: Op.Less,
-        left: i,
-        right: in.count
-    })
+    result(s.context, spec.native)
+    assignment(s.context, initial.is_not_null ? out : slot, spec.scalar)
+    assignment(s.context, i, advance)
 
-    const empty = undefinedValue(test.state)
+    const quota_value = integer(s.context, 100000)
 
-    const native = result({ state: empty.state, value: in.native })
+    const quota_call = builtin(
+        s.context,
+        ExpressionsBuiltinName.SetEvalBranchQuota,
+        [quota_value]
+    )
 
-    const store = assignment({
-        state: native,
-        target: initial.is_not_null ? out : slot.id,
-        value: in.scalar
-    })
+    const start = stmtPos(s)
 
-    const step = assignment({ state: store, target: i, value: advance.id })
-    const before = { ...rows, context: step }
-    const start = stmtPos(before)
+    expressionStatement(s.context, quota_call)
 
-    const branch = branchStmt({
-        state: before,
-        condition: source.llvm,
+    branch(s.context, {
+        condition: syms.llvm,
         yes_start: native_start,
         yes_count: 1,
         no_start: 0,
         no_count: 0
     })
 
-    const acc = variable({
-        state: branch.context,
+    variable(s.context, {
         name: "out",
-        type_expr: in.return_type,
+        type_expr: spec.return_type,
         value: match {
             initial.is_not_null => initial,
-            _ => empty.id
+            _ => empty
         }
     })
 
-    const index = variable({
-        state: acc,
-        name: "i",
-        type_expr: usize_prim,
-        value: in.reduce == true ? one : zero
+    variable(
+        s.context,
+        { name: "i", type_expr: usize_prim, value: spec.reduce.or_false ? one : zero }
+    )
+
+    whileLoop(s.context, { condition: test, body_start: native_start + 1, body_count: 2 })
+
+    result(s.context, out)
+
+    addFn(s, {
+        name: spec.name,
+        params: spec.params,
+        return_type: spec.return_type,
+        body_start: start,
+        body_count: 6,
+        exported: true,
+        inlined: true
     })
-
-    const iter = whileLoop({
-        state: { ...branch, context: index },
-        condition: test.id,
-        body_start: native_start + 1,
-        body_count: 2
-    })
-
-    const done = result({ state: iter.context, value: out })
-
-    return {
-        ...source,
-        rows: addFn({
-            state: { ...iter, context: done },
-            name: in.name,
-            params: in.params,
-            return_type: in.return_type,
-            body_start: start,
-            body_count: 5,
-            exported: true,
-            inlined: true
-        })
-    }
 }

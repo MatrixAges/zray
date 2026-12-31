@@ -10,6 +10,7 @@ pub const Loaded = struct {
     source: []const u8,
     project: manifest.Project,
     extra_alias_roots: []const []const u8 = &.{},
+    path_prefixes: []const manifest.Prefix = &.{},
 };
 
 fn eql(a: Text, b: Text) bool {
@@ -317,6 +318,7 @@ const Package = struct {
     entry: Text = "",
     exports: []const Pair = &.{},
     dependencies: []const Pair = &.{},
+    prefixes: []const Pair = &.{},
     patterns: []const Value = &.{},
     interfaces: []manifest.Interface = &.{},
     fn parse(allocator: Allocator, source: Text) !Package {
@@ -342,6 +344,8 @@ const Package = struct {
                 pkg.exports = try value.fields();
             } else if (eql(key, "dependencies")) {
                 pkg.dependencies = try value.fields();
+            } else if (eql(key, "prefixes")) {
+                pkg.prefixes = try value.fields();
             } else if (eql(key, "workspace")) {
                 for (try value.fields()) |sub| {
                     if (!eql(sub.key, "packages")) return error.UnknownManifestField;
@@ -559,6 +563,7 @@ const Loader = struct {
         const pkg = try Package.parse(allocator, bytes);
         const entries = try pkg.entries(allocator);
         const deps = try self.dependencies(pkg);
+        const path_prefixes = try parsePrefixes(allocator, pkg.prefixes);
         const root = try self.ownRoot(entries, deps);
         var roots: std.ArrayList(manifest.Root) = .empty;
         var aliases: std.ArrayList(Text) = .empty;
@@ -596,15 +601,59 @@ const Loader = struct {
         return .{
             .source = if (deps.len == 0) bytes else source.items,
             .extra_alias_roots = aliases.items,
+            .path_prefixes = path_prefixes,
             .project = .{
                 .roots = roots.items,
                 .entries = entries,
                 .interfaces = pkg.interfaces,
                 .packages = packages.items,
+                .path_prefixes = path_prefixes,
             },
         };
     }
 };
+
+fn isPrefixChar(c: u8) bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_' or c == '-';
+}
+
+fn parsePrefixes(allocator: Allocator, pairs: []const Pair) ![]const manifest.Prefix {
+    if (pairs.len == 0) return &.{};
+
+    const result = try allocator.alloc(manifest.Prefix, pairs.len);
+
+    for (pairs, 0..) |field, idx| {
+        const name = field.key;
+
+        if (name.len < 2 or name[0] != '@') return error.InvalidPathPrefix;
+
+        for (name[1..]) |c| {
+            if (!isPrefixChar(c)) return error.InvalidPathPrefix;
+        }
+
+        for (result[0..idx]) |prev| {
+            if (eql(prev.name, name)) return error.DuplicatePathPrefix;
+        }
+
+        const raw_target = try field.value.string();
+
+        if (raw_target.len == 0 or raw_target[0] == '/' or raw_target[raw_target.len - 1] == '/') {
+            return error.InvalidPathPrefix;
+        }
+
+        if (std.mem.indexOfScalar(u8, raw_target, '\\') != null) return error.InvalidPathPrefix;
+
+        var seg_iter = std.mem.splitScalar(u8, raw_target, '/');
+
+        while (seg_iter.next()) |seg| {
+            if (seg.len == 0 or eql(seg, ".") or eql(seg, "..")) return error.InvalidPathPrefix;
+        }
+
+        result[idx] = .{ .name = name, .target = raw_target };
+    }
+
+    return result;
+}
 
 pub fn load(io: std.Io, allocator: std.mem.Allocator, manifest_path: []const u8) !Loaded {
     if (!std.mem.endsWith(u8, manifest_path, ".yaml") and !std.mem.endsWith(u8, manifest_path, ".yml"))
@@ -790,4 +839,32 @@ test "load finds compiler sources above a cached package manifest" {
     const loaded = try load(io, allocator, try tmp.dir.realPathFileAlloc(io, file, allocator));
 
     try std.testing.expectEqualStrings(try tmp.dir.realPathFileAlloc(io, src, allocator), loaded.project.roots[0].path);
+}
+
+test "parse valid and invalid package prefixes in manifest" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const a = arena.allocator();
+    const pkg = try Package.parse(a, "exports: { .: ./index.zx }\nprefixes:\n  '@frontend': zx/frontend\n  '@zig_backend': backends/zig");
+    const parsed = try parsePrefixes(a, pkg.prefixes);
+
+    try std.testing.expectEqual(2, parsed.len);
+    try std.testing.expectEqualStrings("@frontend", parsed[0].name);
+    try std.testing.expectEqualStrings("zx/frontend", parsed[0].target);
+    try std.testing.expectEqualStrings("@zig_backend", parsed[1].name);
+    try std.testing.expectEqualStrings("backends/zig", parsed[1].target);
+
+    const bad_key = try Package.parse(a, "exports: { .: ./index.zx }\nprefixes: { frontend: zx/frontend }");
+
+    try std.testing.expectError(error.InvalidPathPrefix, parsePrefixes(a, bad_key.prefixes));
+
+    const bad_target = try Package.parse(a, "exports: { .: ./index.zx }\nprefixes: { '@bad': ../outside }");
+
+    try std.testing.expectError(error.InvalidPathPrefix, parsePrefixes(a, bad_target.prefixes));
+
+    const dup_key = try Package.parse(a, "exports: { .: ./index.zx }\nprefixes:\n  '@a': x\n  '@a': y");
+
+    try std.testing.expectError(error.DuplicatePathPrefix, parsePrefixes(a, dup_key.prefixes));
 }

@@ -1,120 +1,53 @@
-import { binary, builtin, identifier, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, builtin, identifier, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
 
-import { addFn, branchStmt, stmtPos } from "../ast"
+import { branchCase } from "../ast"
 import anyParts from "./any_parts"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function any(mut s: RuntimeState, symbols: Symbols): void {
+    const a_id = identifier(s.context, "a")
+    const b_id = identifier(s.context, "b")
+    const t_expr = builtin(s.context, ExpressionsBuiltinName.TypeOf, [a_id])
+    const ti = builtin(s.context, ExpressionsBuiltinName.TypeInfo, [t_expr])
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const syms = in.symbols
-
-    const a_id = identifier({
-        state: in.context,
-        name: "a"
+    const parts = anyParts(s, symbols, {
+        a_id,
+        b_id,
+        t_expr,
+        ti
     })
 
-    const b_id = identifier({
-        state: a_id.state,
-        name: "b"
-    })
+    const fb_eq = binary(
+        s.context,
+        ExpressionsBinaryOperator.Equal,
+        a_id,
+        b_id
+    )
 
-    const t_expr = builtin({
-        state: b_id.state,
-        name: ExpressionsBuiltinName.TypeOf,
-        arguments: [a_id.id]
-    })
+    const fb_start = stmtPos(s)
 
-    const ti = builtin({
-        state: t_expr.state,
-        name: ExpressionsBuiltinName.TypeInfo,
-        arguments: [t_expr.id]
-    })
+    result(s.context, fb_eq)
 
-    const parts = anyParts({
-        state: {
-            ...in,
-            context: ti.state,
-            valid: in.valid && ti.state.valid
-        },
-        a_id: a_id.id,
-        b_id: b_id.id,
-        t_expr: t_expr.id,
-        ti: ti.id
-    })
+    const fallback = { start: fb_start, count: stmtPos(s) - fb_start }
+    const array_case = branchCase(s, parts.array, fallback)
+    const optional_case = branchCase(s, parts.optional, array_case)
+    const structure_case = branchCase(s, parts.structure, optional_case)
+    const chained = branchCase(s, parts.str, structure_case)
 
-    const fb_eq = binary({
-        state: parts.state.context,
-        operator: ExpressionsBinaryOperator.Equal,
-        left: a_id.id,
-        right: b_id.id
-    })
-
-    const s_fb_pre: State = {
-        ...parts.state,
-        context: fb_eq.state,
-        valid: parts.state.valid && fb_eq.state.valid
-    }
-
-    const fb_start = stmtPos(s_fb_pre)
-
-    const fb_ctx = result({
-        state: s_fb_pre.context,
-        value: fb_eq.id
-    })
-
-    const s_fb_done: State = {
-        ...s_fb_pre,
-        context: fb_ctx,
-        valid: s_fb_pre.valid && fb_ctx.valid
-    }
-
-    const chained = loop({
-        state: s_fb_done,
-        pos: parts.cases.length,
-        else_start: fb_start,
-        else_count: stmtPos(s_fb_done) - fb_start
-    }, {
-        while: x => x.pos.is_positive,
-        next: x => {
-            x.pos -= 1
-            const c = parts.cases[x.pos]
-            const s_branch = stmtPos(x.state)
-
-            x.state = branchStmt({
-                state: x.state,
-                condition: c.cond,
-                yes_start: c.yes_start,
-                yes_count: c.yes_count,
-                no_start: x.else_start,
-                no_count: x.else_count
-            })
-            x.else_start = s_branch
-            x.else_count = stmtPos(x.state) - s_branch
-        },
-        return: x => x
-    })
-
-    return addFn({
-        state: chained.state,
+    addFn(s, {
         name: "eqlAny",
         params: [
-            {
-                name: "a",
-                value: syms.anytype_prim
-            },
-            {
-                name: "b",
-                value: t_expr.id
-            }
+            { name: "a", value: symbols.anytype_prim },
+            { name: "b", value: t_expr }
         ],
-        return_type: syms.bool_prim,
-        body_start: chained.else_start,
-        body_count: chained.else_count,
+        return_type: symbols.bool_prim,
+        body_start: chained.start,
+        body_count: chained.count,
         exported: false
     })
 }

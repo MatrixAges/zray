@@ -1,0 +1,251 @@
+import encoding from "std:encoding"
+import json from "std:json"
+import process from "std:process"
+
+import {
+    emptyDiffReport,
+    recordPass,
+    recordMismatch,
+    buildSuiteOutput
+} from "../../../../src/verify/compare"
+import {
+    createReach,
+    hit,
+    allReached,
+    emptyMutationReport,
+    recordMutation
+} from "../../../../src/verify/fsm"
+import {
+    fromSeed,
+    fromBytes,
+    drawUtf8,
+    encodeToken,
+    decodeToken,
+    parseReplayArg,
+    initShrink,
+    nextCandidate,
+    reportOutcome,
+    isShortLexSmaller
+} from "../../../../src/verify/tape"
+import scalarRef from "./scalar_ref"
+
+import type { SuiteOutput } from "../../../../src/verify/compare"
+import type { ReachTracker } from "../../../../src/verify/fsm"
+
+export type Input = void
+
+export type Output = SuiteOutput
+
+export type Result = { reach: ReachTracker, detail: string, caught: bool }
+
+export default function (in: Input): Output {
+    const replay = parseReplayArg(process.argv())
+
+    const tags: string[] = [
+        "utf8_valid",
+        "utf8_invalid",
+        "utf8_boundary_64",
+        "json_object",
+        "json_array",
+        "json_escaped_string",
+        "json_long_doc"
+    ]
+
+    const none: string[] = []
+    const required = replay.is_null ? tags : none
+    const reach = createReach(required)
+    const limit = replay.is_null ? 166 : 1
+    const diff = emptyDiffReport()
+
+    const results = loop({ i: 0, reach, diff }, {
+        while: s => s.i < limit,
+        next: s => {
+            const data = caseData(s.i, replay)
+            const result = check(data, s.reach)
+
+            s.reach = result.reach
+
+            if (result.detail.is_empty) {
+                s.diff = recordPass(s.diff)
+            } else {
+                s.diff = recordMismatch({
+                    report: s.diff,
+                    tape: data,
+                    detail: result.detail
+                })
+            }
+
+            s.i += 1
+        }
+    })
+
+    const failure = results.diff.first_failure
+    const report = emptyMutationReport()
+    const suite = "diff_json"
+
+    if (replay.is_not_null) {
+        return buildSuiteOutput({
+            suite,
+            diff: results.diff,
+            reach: results.reach,
+            mutations: report,
+            replay_token: replay
+        })
+    }
+
+    const original = sample(160)
+    const reduced = shrink(original)
+    const smaller = isShortLexSmaller({ a: reduced, b: original })
+
+    const caught = (
+        - smaller
+        - and breaks(original)
+        - and breaks(reduced)
+    )
+
+    const mutations = recordMutation({
+        report,
+        name: "accept_continuation",
+        failed_as_expected: caught,
+        detail: "accept_continuation"
+    })
+
+    const token = encodeToken(failure.is_not_null ? failure.tape : reduced)
+
+    const output = buildSuiteOutput({
+        suite,
+        diff: results.diff,
+        reach: results.reach,
+        mutations,
+        replay_token: token
+    })
+
+    return { ...output, ok: output.ok && allReached(results.reach) }
+}
+
+function caseData(i: u64, token: string?): u8[] {
+    if (token.is_null) {
+        return sample(i)
+    }
+
+    const data = decodeToken(token)
+
+    if (data.is_null) {
+        throw error.InvalidReplayToken
+    }
+
+    return data
+}
+
+function breaks(data: u8[]): bool {
+    const result = check(data, createReach([]))
+
+    return result.detail.is_empty && result.caught
+}
+
+function shrink(failure: u8[]): u8[] {
+    const state = initShrink({ failure, max_steps: 512 })
+
+    return loop({ state, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const step = nextCandidate(s.state)
+            const candidate = step.candidate
+
+            if (candidate.is_null) {
+                s.done = true
+            } else {
+                s.state = reportOutcome({
+                    state: step.state,
+                    candidate,
+                    still_fails: breaks(candidate)
+                })
+            }
+        },
+        return: s => s.state.best
+    })
+}
+
+function sample(i: u64): u8[] {
+    if (i < 130) {
+        return fromSeed({ seed: i + 241, length: i }).bytes
+    }
+
+    const lengths: u64[] = [
+        15, 16, 31, 32, 63, 64
+    ]
+
+    const n = lengths[(i - 130) % lengths.length]
+
+    const tail: u8[] = match (i - 130) / lengths.length {
+        0 => [0xc0, 0x80],
+        1 => [0xed, 0xa0, 0x80],
+        2 => [0xe2, 0x82],
+        3 => [0xf0, 0x90, 0x80],
+        4 => [
+            0xf4, 0x90, 0x80, 0x80
+        ],
+        _ => [0x80]
+    }
+
+    const prefix: u8[] = Array.filled(n - tail.length, 'a')
+
+    return prefix.concat(tail).value
+}
+
+function check(data: u8[], tracker: ReachTracker): Result {
+    const text = drawUtf8({ tape: fromBytes(data), max_len: 129 }).value
+    const n = data.length
+    const padding: u8[] = Array.filled(n, 'x')
+    const object = (n % 2).is_zero
+    const document = makeDocument(encoding.trustValidatedUtf8Slice(padding), object, n)
+    const input = { data, document, mutant: false }
+    const expected = scalarRef(input)
+    const valid = json.validateUtf8(data)
+    const drawn = scalarRef({ ...input, data: text.bytes })
+    const compact = json.minify(document)
+    const encoded = json.stringify(json.parse(document))
+
+    const detail = match {
+        valid != expected.valid => "validateUtf8",
+        !drawn.valid => "invalid drawUtf8",
+        !json.validateUtf8(text.bytes) => "validateUtf8 draw",
+        compact != expected.compact => "minify",
+        encoded != expected.compact => "parse/stringify",
+        _ => ""
+    }
+
+    const utf = hit({ tracker, tag: "utf8_valid" })
+    const checked = mark(utf, !valid, "utf8_invalid")
+
+    const boundary = mark(checked, n == 64, "utf8_boundary_64")
+
+    const tag = object ? "json_object" : "json_array"
+    const root = hit({ tracker: boundary, tag })
+    const escaped = hit({ tracker: root, tag: "json_escaped_string" })
+    const long = document.length > 129
+    const reach = mark(escaped, long, "json_long_doc")
+    const buggy = scalarRef({ ...input, mutant: true })
+
+    return { reach, detail, caught: buggy.valid != valid }
+}
+
+function makeDocument(padding: string, object: bool, n: u64): string {
+    const escaped = "雪 \\\"a\\\" \\\\ end"
+    const body = `[ true, false, null, ${n}, { "s" : "${padding}${escaped}" } ]`
+
+    if (object) {
+        return ` { "v": \n${body} } `
+    }
+
+    return body
+}
+
+function mark(tracker: ReachTracker, condition: bool, tag: string): ReachTracker {
+    if (condition) {
+        return hit({ tracker, tag })
+    }
+
+    return tracker
+}
+ 

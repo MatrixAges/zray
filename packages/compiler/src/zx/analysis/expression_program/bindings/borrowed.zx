@@ -11,36 +11,23 @@ export default function (in: Input): Output {
     const rows = in.binding_rows
 
     if (rows.is_null) {
-        return {
-            binding_names: in.binding_names,
-            binding_types: in.binding_types
-        }
+        return { binding_names: in.binding_names, binding_types: in.binding_types }
     }
 
     const names: string[] = []
     const types: u32[] = []
 
-    return loop({
-        row: 0,
-        names,
-        types
-    }, {
+    return loop({ row: 0, names, types }, {
         while: state => state.row < rows.count,
         next: state => {
             const row = state.row
             const name = memory.readTextColumn(rows.names, row, false).or_empty
-            const type_id = readU32({
-                ...rows.types,
-                row
-            })
+            const type_id = readU32({ ...rows.types, row })
 
             state.names = state.names.push(name).value
             state.types = state.types.push(type_id).value
             state.row += 1
         },
-        return: state => ({
-            binding_names: state.names,
-            binding_types: state.types
-        })
+        return: state => ({ binding_names: state.names, binding_types: state.types })
     })
 }

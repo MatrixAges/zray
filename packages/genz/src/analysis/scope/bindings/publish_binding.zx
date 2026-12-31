@@ -1,6 +1,10 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import hasAtomic from "../../types/has_atomic"
+import { constant_temp_value, constant_temp_operand } from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
+
+import { contains as containsOwnedRef } from "../../owned_ref"
+import { hasAtomic } from "../../types"
 import { Action } from "./model"
 
 import type { Expressions } from "core/expression_table/model"
@@ -9,31 +13,34 @@ import type { Input as Publication } from "../../binding/execute/model"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Binding, Input as Scope } from "./model"
 
-export type BindingInput = {
-    source: Scope,
-    binding: Binding,
-    type_id: u32
-}
+export type BindingInput = { binding: Binding, type_id: u32 }
 
-export type Resolved = {
-    request: BindingInput,
-    prepared?: BorrowedOperand
-}
+export type Resolved = { request: BindingInput, prepared?: BorrowedOperand }
 
-export type Input = [Resolved, u32]
+export type Input = [
+    Scope,
+    Resolved,
+    u32,
+    bool[]
+]
 
-export type Output = {
-    publication?: Publication
-}
+export type Output = Publication.Omit("emit")
 
 export default function (in: Input): Output {
-    const [resolved, lowered] = in
+    const [
+        source,
+        resolved,
+        lowered,
+        roots
+    ] = in
+
     const { request, prepared } = resolved
-    const { source, binding } = request
-    const { frame, writer, selection, variables, names } = source
+    const { binding } = request
+    const { variables, names } = source
     const { action, position, symbol, used } = binding
 
     const row: u64 = symbol.or_zero
+    const named = symbol.is_not_null && row.is_not_zero
     const fields = source.loop_fields
     const loop_field = fields.is_not_null && symbol.is_not_null && fields.symbols[row]
 
@@ -42,51 +49,71 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const type_id = used ? source.symbol_types[row] : 0
-    const is_var = position < variables.length && variables[position]
-    const raw_atomic = used && hasAtomic({ types: source.types, id: type_id })
+    const sym_type = match {
+        symbol.is_not_null && row < source.symbol_types.length =>
+            source.symbol_types[row],
+        _ => request.type_id
+    }
 
-    const is_capture_tuple = raw_atomic &&
-        isAtomicCaptureTuple({
+    const not_param = symbol.is_null || row.is_not_zero
+
+    const has_owned = (
+        - not_param
+        - and containsOwnedRef({ types: source.types, id: sym_type })
+    )
+
+    const effective_used = used || has_owned
+    const has_sym = symbol.is_not_null || has_owned
+    const type_id = effective_used ? sym_type : 0
+    const mutated = symbol.is_not_null && row < roots.length && roots[row]
+    const is_var = position < variables.length && variables[position]
+    const raw_atomic = effective_used && hasAtomic({ types: source.types, id: type_id })
+
+    const is_capture_tuple = match {
+        !raw_atomic => false,
+        _ => isAtomicCaptureTuple({
             expressions: source.expressions,
             types: source.types,
             expr_id: binding.value
         })
+    }
 
     const is_atomic = raw_atomic && !is_capture_tuple
 
+    const has_name = symbol.is_not_null && names[row].is_not_empty
+
+    const name: u8[] = match {
+        effective_used && has_name => names[row],
+        effective_used => copy("__zx_ref_s_".bytes)
+            .concat(decimal({ output: [], value: position })).value,
+        _ => []
+    }
+
     return {
-        publication: {
-            writer,
-            frame,
-            parts: match {
-                prepared.is_not_null && prepared.prepared => copy(prepared.parts),
-                _ => []
-            },
-            last: prepared.is_null ? 0 : prepared.last,
-            policy: {
-                has_symbol: symbol.is_not_null,
-                used,
-                by_value: action == Action.Value,
-                loop_field,
-                mutable: is_var || is_atomic
-            },
-            name: match {
-                used => names[row],
-                _ => []
-            },
-            type_id,
-            loop_layout,
-            value: lowered
-        }
+        parts: match {
+            prepared.is_not_null && prepared.prepared => copy(prepared.parts),
+            _ => []
+        },
+        last: prepared.is_null ? 0 : prepared.last,
+        policy: {
+            has_symbol: has_sym,
+            used: effective_used,
+            by_value: action == Action.Value,
+            loop_field,
+            mutable: is_var || is_atomic || mutated
+        },
+        name,
+        synthetic: named ? constant_temp_value : constant_temp_operand,
+        type_id,
+        symbol,
+        loop_layout,
+        value: lowered
     }
 }
 
-function isAtomicCaptureTuple(req: {
-    expressions: Expressions,
-    types: Table,
-    expr_id: u32
-}): bool {
+function isAtomicCaptureTuple(
+    req: { expressions: Expressions, types: Table, expr_id: u32 }
+): bool {
     const idx: u64 = req.expr_id
 
     if (req.expressions.kinds[idx] != ExpressionKind.Tuple) {
@@ -96,10 +123,7 @@ function isAtomicCaptureTuple(req: {
     const offset: u64 = req.expressions.lhs[idx]
     const count: u64 = req.expressions.rhs[idx]
 
-    return loop({
-        j: 0,
-        ok: true
-    }, {
+    return loop({ j: 0, ok: true }, {
         while: st => st.ok && st.j < count,
         next: st => {
             const elem: u64 = req.expressions.extra[offset + st.j]
@@ -109,8 +133,8 @@ function isAtomicCaptureTuple(req: {
             })
 
             if (
-                elem_atomic &&
-                    req.expressions.kinds[elem] != ExpressionKind.Reference
+                - elem_atomic
+                - and req.expressions.kinds[elem] != ExpressionKind.Reference
             ) {
                 st.ok = false
             }

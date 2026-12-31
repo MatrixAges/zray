@@ -1,0 +1,13 @@
+import type { BloomFilter } from "./model"
+
+export default function clear(mut bf: BloomFilter): void {
+    const word_len = bf.words.length
+
+    loop({ i: 0 }, {
+        while: s => s.i < word_len,
+        next: s => {
+            bf.words[s.i] = 0
+            s.i += 1
+        }
+    })
+}

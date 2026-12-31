@@ -1,19 +1,19 @@
+import { hasTypeParam } from "../../generics"
 import parseStages from "./parse_stages"
 import { TerminalKind } from "./state/model"
 import validateLambda from "./validate_lambda"
 
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Tables } from "core/type_table/model"
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "^analysis/semantic/resolving"
 import type { Source } from "../../request"
 import type { GeneratorInfo, PendingExpr, Stage, Terminal } from "./state/model"
 
-export type RawChain = {
-    stage_nodes: u64[],
-    root_node: u64
-}
+export type RawChain = { stage_nodes: u64[], root_node: u64 }
 
 export type Input = {
     source: Source,
+    tables: Tables,
     raw: RawChain,
     term_node: u64,
     term_kind: TerminalKind,
@@ -44,7 +44,8 @@ export default function (in: Input): Output {
     if (root.type_argument.is_not_zero) {
         return diagFail(dummy_terminal, {
             code: "unsupported",
-            message: "generic calls and database operations are not available",
+            message:
+                "type arguments are inferred automatically at call sites; remove <...>",
             start: root.span.start,
             end: root.span.end
         })
@@ -54,17 +55,19 @@ export default function (in: Input): Output {
         return argCountFail(dummy_terminal, root.span)
     }
 
-    const parsed_args = loop({
-        idx: 0,
-        pending: empty_pending
-    }, {
+    const parsed_args = loop({ idx: 0, pending: empty_pending }, {
         while: cur => cur.idx < root.count,
         next: cur => {
             const arg = in.source.tree.extra_data[root.head + cur.idx]
+            const raw_ty = in.gen.params[cur.idx].type_id
+            const expected: u32? = match {
+                hasTypeParam({ tables: in.tables, id: raw_ty }) => null,
+                _ => raw_ty
+            }
 
             cur.pending = cur.pending.push({
                 node: arg,
-                expected: in.gen.params[cur.idx].type_id,
+                expected,
                 kind: 0,
                 index: cur.idx
             }).value

@@ -1,0 +1,143 @@
+import { binary, identifier, integer } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import { probeInit } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type SlowPrep = {
+    val_id: u32,
+    h_id: u32,
+    tag_id: u32,
+    gmask_id: u32,
+    g_id: u32,
+    step_id: u32,
+    first_tomb_id: u32,
+    empty_bucket_id: u32,
+    new_len_id: u32,
+    target_bcount_id: u32,
+    need_rehash_id: u32,
+    tomb_sent: u32,
+    mask_zero: u32,
+    gmask_expr: u32,
+    new_len_expr: u32,
+    need_rehash_expr: u32,
+    hash_call: u32,
+    h2_call: u32,
+    init_g: u32,
+    cap_call: u32
+}
+
+export default function setSlowPrep(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): SlowPrep {
+    const val_id = identifier(s.context, "val")
+    const h_id = identifier(s.context, "h")
+    const tag_id = identifier(s.context, "tag")
+    const gmask_id = identifier(s.context, "gmask")
+    const g_id = identifier(s.context, "g")
+    const step_id = identifier(s.context, "step")
+    const first_tomb_id = identifier(s.context, "first_tomb")
+    const empty_bucket_id = identifier(s.context, "empty_bucket")
+    const new_len_id = identifier(s.context, "new_len")
+    const target_bcount_id = identifier(s.context, "target_bcount")
+    const need_rehash_id = identifier(s.context, "need_rehash")
+    const n15 = integer(s.context, 15)
+    const tomb_sent = integer(s.context, 4294967295)
+
+    const mask_zero = binary(
+        s.context,
+        O.Equal,
+        env.self_mask,
+        symbols.zero
+    )
+
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        env.self_mask,
+        n15
+    )
+
+    const new_len_expr = binary(
+        s.context,
+        O.Add,
+        env.self_len,
+        symbols.one
+    )
+
+    const target_mask = binary(
+        s.context,
+        O.Subtract,
+        target_bcount_id,
+        symbols.one
+    )
+
+    const mask_diff = binary(
+        s.context,
+        O.NotEqual,
+        target_mask,
+        env.self_mask
+    )
+
+    const gl_zero = binary(
+        s.context,
+        O.Equal,
+        env.self_growth_left,
+        symbols.zero
+    )
+
+    const tomb_none = binary(
+        s.context,
+        O.Equal,
+        first_tomb_id,
+        tomb_sent
+    )
+
+    const gl_tomb = binary(
+        s.context,
+        O.LogicalAnd,
+        gl_zero,
+        tomb_none
+    )
+
+    const need_rehash_expr = binary(
+        s.context,
+        O.LogicalOr,
+        mask_diff,
+        gl_tomb
+    )
+
+    const hash_call = callId(s.context, "hashKey", [env.key_id])
+    const h2_call = callId(s.context, "h2", [h_id])
+    const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
+    const cap_call = callId(s.context, "capacityFor", [new_len_id])
+
+    return {
+        val_id,
+        h_id,
+        tag_id,
+        gmask_id,
+        g_id,
+        step_id,
+        first_tomb_id,
+        empty_bucket_id,
+        new_len_id,
+        target_bcount_id,
+        need_rehash_id,
+        tomb_sent,
+        mask_zero,
+        gmask_expr,
+        new_len_expr,
+        need_rehash_expr,
+        hash_call,
+        h2_call,
+        init_g,
+        cap_call
+    }
+}

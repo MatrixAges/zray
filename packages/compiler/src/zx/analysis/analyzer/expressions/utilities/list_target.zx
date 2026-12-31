@@ -7,10 +7,7 @@ import type { Input, ListTarget as Output } from "./model"
 
 export default function (in: Input): Output {
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: in.state.local.expressions.types[in.values[0]]
     })
 
@@ -29,8 +26,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        element_type: target.first,
-        state: in.state
-    }
+    return { element_type: target.first, state: in.state }
 }

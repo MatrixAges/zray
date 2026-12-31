@@ -40,9 +40,9 @@ export declare capability SysHttp {
         timeout_ms: u64,
         max_body_bytes: u64
     }): u8[] throws {
-        Canceled, ConnectionRefused, ConnectionResetByPeer, ConnectionTimedOut,
+        BrokenPipe, Canceled, ConnectionRefused, ConnectionResetByPeer, ConnectionTimedOut,
         HttpHeadersOversize, InvalidHttpHeader, InvalidUrl, NetworkUnreachable,
-        OutOfMemory, ResponseTooBig, Timeout, TlsFailure, Unexpected
+        OutOfMemory, ResponseTooBig, Timeout, TlsFailure, Unexpected, WouldBlock
     } concurrent,
     fetchStatus(allocator, io, in: {
         method: string,
@@ -52,12 +52,13 @@ export declare capability SysHttp {
         header_values: string[],
         timeout_ms: u64
     }): u16 throws {
-        Canceled, ConnectionRefused, ConnectionResetByPeer, ConnectionTimedOut,
+        BrokenPipe, Canceled, ConnectionRefused, ConnectionResetByPeer, ConnectionTimedOut,
         HttpHeadersOversize, InvalidHttpHeader, InvalidUrl, NetworkUnreachable,
-        OutOfMemory, Timeout, TlsFailure, Unexpected
+        OutOfMemory, Timeout, TlsFailure, Unexpected, WouldBlock
     } concurrent,
     request(allocator, io, in: RequestOptions): Response throws {
-        AccessDenied, AddressFamilyUnsupported, AddressInUse, AddressUnavailable, Canceled,
+        AccessDenied, AddressFamilyUnsupported, AddressInUse, AddressUnavailable,
+        BrokenPipe, Canceled,
         CertificateBundleLoadFailure, ConnectionPending, ConnectionRefused,
         ConnectionResetByPeer, DetectingNetworkConfigurationFailed, HostUnreachable,
         HttpChunkInvalid, HttpChunkTruncated, HttpConnectionClosing,

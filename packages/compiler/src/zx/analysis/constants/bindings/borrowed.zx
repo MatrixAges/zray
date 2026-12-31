@@ -19,33 +19,20 @@ export type Output = Comparison
 export default function (in: Input): Output {
     const { previous, current, name, mapping, current_mapping } = in
 
-    const left = find({
-        constants: previous,
-        name
-    })
+    const left = find({ constants: previous, name })
 
     if (left.is_null) {
         return Comparison.Missing
     }
 
-    const right = find({
-        constants: current,
-        name
-    })
+    const right = find({ constants: current, name })
 
     if (right.is_null) {
         return Comparison.Different
     }
 
-    const left_type: u64 = readU32({
-        ...previous.types,
-        row: left
-    })
-
-    const right_type: u64 = readU32({
-        ...current.types,
-        row: right
-    })
+    const left_type: u64 = readU32({ ...previous.types, row: left })
+    const right_type: u64 = readU32({ ...current.types, row: right })
 
     if (left_type >= mapping.length || right_type >= current_mapping.length) {
         return Comparison.Different

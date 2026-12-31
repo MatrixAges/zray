@@ -1,0 +1,100 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    branch,
+    builtin,
+    comptime,
+    field,
+    integer,
+    primitive,
+    result,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+import { asType, callId } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
+
+export default function keyInt(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    key_id: u32
+): HashCase {
+    const i64_prim = primitive(s.context, P.I64)
+    const b64 = integer(s.context, 64)
+    const ti_k = builtin(s.context, B.TypeInfo, [symbols.k])
+    const int_tag = text(s.context, K.EnumLiteral, "int")
+    const signed_tag = text(s.context, K.EnumLiteral, "signed")
+
+    const eq_int = binary(
+        s.context,
+        O.Equal,
+        ti_k,
+        int_tag
+    )
+
+    const ti_int = field(s.context, ti_k, "int")
+    const int_bits = field(s.context, ti_int, "bits")
+    const int_sign = field(s.context, ti_int, "signedness")
+
+    const bits_le_64 = binary(
+        s.context,
+        O.LessEqual,
+        int_bits,
+        b64
+    )
+
+    const small_int = binary(
+        s.context,
+        O.LogicalAnd,
+        eq_int,
+        bits_le_64
+    )
+
+    const is_int = comptime(s.context, small_int)
+
+    const eq_signed = binary(
+        s.context,
+        O.Equal,
+        int_sign,
+        signed_tag
+    )
+
+    const is_signed = comptime(s.context, eq_signed)
+    const key_i64 = asType(s.context, i64_prim, key_id)
+    const bc_i64 = builtin(s.context, B.BitCast, [key_i64])
+    const signed_u64 = asType(s.context, symbols.u64_prim, bc_i64)
+    const mix_signed = callId(s.context, "swarMix", [signed_u64])
+    const unsigned_u64 = asType(s.context, symbols.u64_prim, key_id)
+    const mix_unsigned = callId(s.context, "swarMix", [unsigned_u64])
+
+    const signed_start = stmtPos(s)
+
+    result(s.context, mix_signed)
+
+    const signed_count = stmtPos(s) - signed_start
+
+    const unsigned_start = stmtPos(s)
+
+    result(s.context, mix_unsigned)
+
+    const unsigned_count = stmtPos(s) - unsigned_start
+
+    const yes_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: is_signed,
+        yes_start: signed_start,
+        yes_count: signed_count,
+        no_start: unsigned_start,
+        no_count: unsigned_count
+    })
+
+    return { cond: is_int, yes_start, yes_count: stmtPos(s) - yes_start }
+}

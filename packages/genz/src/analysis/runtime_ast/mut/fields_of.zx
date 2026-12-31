@@ -1,0 +1,40 @@
+import { pushField } from "@/ast/emit"
+
+import type { Context } from "./model"
+
+export default function fieldsOf(mut ctx: Context, target: u32, names: string[]): u32[] {
+    const empty: u32[] = []
+    const base = ctx.source.expression_base
+
+    const res = loop({
+        exprs: ctx.expressions,
+        valid: ctx.valid,
+        ids: empty,
+        pos: 0
+    }, {
+        while: cur => cur.pos < names.length,
+        next: cur => {
+            const next_id = pushField(
+                mut cur.exprs,
+                base,
+                target,
+                names[cur.pos].bytes
+            )
+
+            if (next_id.is_null) {
+                cur.valid = false
+                cur.ids = cur.ids.push(0).value
+            } else {
+                cur.ids = cur.ids.push(next_id).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.pick("exprs", "valid", "ids")
+    })
+
+    ctx.expressions = res.exprs
+    ctx.valid = res.valid
+
+    return res.ids
+}

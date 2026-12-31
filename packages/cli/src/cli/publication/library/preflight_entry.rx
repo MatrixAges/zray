@@ -15,19 +15,13 @@
 
         <Call
             module="../target/check"
-            in={{
-                ...$in.inputs,
-                path: $ctx.join
-            }}
+            in={{ ...$in.inputs, path: $ctx.join }}
         />
 
         <Call
             fn="add_target"
             in={{
-                step: {
-                    ...$in,
-                    index: $in.index + 1
-                },
+                step: { ...$in, index: $in.index + 1 },
                 target: $ctx.join,
                 relative: $in.entries[$in.index].path,
                 status: $ctx.check.status
@@ -38,9 +32,6 @@
     </If>
 
     <Return
-        value={{
-            ...$in,
-            index: $in.index + 1
-        }}
+        value={{ ...$in, index: $in.index + 1 }}
     />
 </Module>

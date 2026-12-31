@@ -8,7 +8,11 @@ import {
     identifier,
     text
 } from "@/ast/context"
-import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+import {
+    constant_temp_operand,
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "@/printer/model"
 
 import { create_member } from "../../construction"
 import { allocator_name } from "../buffer/const"
@@ -21,10 +25,7 @@ export default function (in: Input): Output {
         return in
     }
 
-    const previous = dereference({
-        state: in.context,
-        value: in.owner
-    })
+    const previous = dereference({ state: in.context, value: in.owner })
 
     const owner_type = builtin({
         state: previous.state,
@@ -32,10 +33,7 @@ export default function (in: Input): Output {
         arguments: [previous.id]
     })
 
-    const allocator = identifier({
-        state: owner_type.state,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: owner_type.state, name: allocator_name.bytes })
 
     const create = field({
         state: allocator.state,
@@ -53,26 +51,15 @@ export default function (in: Input): Output {
     const name = "zx_detached_store_owner"
 
     const bound = binding({
-        state: {
-            context: allocated.state,
-            body: {
-                tags: [],
-                offsets: []
-            }
-        },
+        synthetic: constant_temp_operand,
+        state: { context: allocated.state, body: { tags: [], offsets: [] } },
         name,
         value: allocated.id
     })
 
-    const owner = identifier({
-        state: bound.context,
-        name
-    })
+    const owner = identifier({ state: bound.context, name })
 
-    const target = dereference({
-        state: owner.state,
-        value: owner.id
-    })
+    const target = dereference({ state: owner.state, value: owner.id })
 
     const empty = text({
         state: target.state,
@@ -81,18 +68,12 @@ export default function (in: Input): Output {
     })
 
     const initialized = assignment({
-        state: {
-            context: empty.state,
-            body: bound.body
-        },
+        state: { context: empty.state, body: bound.body },
         target: target.id,
         value: empty.id
     })
 
-    const detached = block({
-        state: initialized,
-        value: owner.id
-    })
+    const detached = block({ state: initialized, value: owner.id })
 
     const selected = conditional({
         state: detached.state,
@@ -104,18 +85,13 @@ export default function (in: Input): Output {
     const selected_name = "zx_mutation_owner"
 
     const bound_owner = binding({
-        state: {
-            context: selected.state,
-            body: in.body
-        },
+        synthetic: constant_temp_operand,
+        state: { context: selected.state, body: in.body },
         name: selected_name,
         value: selected.id
     })
 
-    const target_owner = identifier({
-        state: bound_owner.context,
-        name: selected_name
-    })
+    const target_owner = identifier({ state: bound_owner.context, name: selected_name })
 
     return {
         ...in,

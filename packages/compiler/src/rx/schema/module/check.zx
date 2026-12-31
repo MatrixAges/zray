@@ -1,5 +1,7 @@
+import strings from "std:string"
+
 import { alias_attribute, argument_attribute, from_attribute } from "../attribute"
-import { arguments_tag, state_tag, store_tag, type_tag } from "../execution"
+import { arguments_tag, prefix_tag, state_tag, store_tag, type_tag } from "../execution"
 import { claim, empty as emptyKeys } from "../keys"
 import { attribute, name, next } from "../tree"
 
@@ -25,17 +27,44 @@ export default function (in: Input): Output {
         while: state => state.repeated_type.is_null && state.index < count,
         next: state => {
             const node = state.node
-            const visit = {
-                tree,
-                node
-            }
+            const visit = { tree, node }
 
             switch (name(visit)) {
+                case prefix_tag:
+                    const alias = attribute({ ...visit, key: alias_attribute })
+
+                    if (alias.is_not_null) {
+                        const entry = claim({
+                            seen: state.keys,
+                            key: strings.join("", ["@", alias.value]),
+                            secondary: false,
+                            row: state.index,
+                            count
+                        })
+
+                        state.keys = entry.seen
+
+                        if (entry.previous.is_not_null) {
+                            state.repeated_type = {
+                                key: alias_attribute,
+                                message: "Duplicate RX Prefix declaration",
+                                index: state.index
+                            }
+                        }
+                    }
+
+                    const late = state.args || state.steps
+
+                    if (late && state.finding.is_null) {
+                        state.finding = {
+                            key: from_attribute,
+                            message:
+                                "Prefix declarations must precede Args and module steps",
+                            index: state.index
+                        }
+                    }
                 case type_tag:
-                    const alias = attribute({
-                        ...visit,
-                        key: alias_attribute
-                    })
+                    const alias = attribute({ ...visit, key: alias_attribute })
 
                     if (alias.is_not_null) {
                         const entry = claim({
@@ -84,16 +113,10 @@ export default function (in: Input): Output {
                     state.steps = true
 
                     if (state.finding.is_null) {
-                        const explicit = attribute({
-                            ...visit,
-                            key: alias_attribute
-                        })
+                        const explicit = attribute({ ...visit, key: alias_attribute })
                         const alias = match {
                             explicit.is_not_null => explicit,
-                            _ => attribute({
-                                ...visit,
-                                key: from_attribute
-                            })
+                            _ => attribute({ ...visit, key: from_attribute })
                         }
 
                         if (alias.is_not_null) {
@@ -124,16 +147,10 @@ export default function (in: Input): Output {
                     state.steps = true
 
                     if (state.finding.is_null) {
-                        const explicit = attribute({
-                            ...visit,
-                            key: alias_attribute
-                        })
+                        const explicit = attribute({ ...visit, key: alias_attribute })
                         const alias = match {
                             explicit.is_not_null => explicit,
-                            _ => attribute({
-                                ...visit,
-                                key: from_attribute
-                            })
+                            _ => attribute({ ...visit, key: from_attribute })
                         }
 
                         if (alias.is_not_null) {

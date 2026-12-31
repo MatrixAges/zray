@@ -73,76 +73,70 @@ export default function (in: Input): Output {
     const nil = nullValue(count_l.state)
     const alloc_t = standardField({ state: nil.state, path: ["mem", "Allocator"] })
 
-    const arena_t = standardField(
-        {
-            state: alloc_t.state,
-            path: [heap_name, arena_allocator_name]
-        }
-    )
+    const arena_t = standardField({
+        state: alloc_t.state,
+        path: [heap_name, arena_allocator_name]
+    })
 
-    const rc_id = identifier(
-        { state: arena_t.state, name: root_count_const_name.bytes }
-    )
+    const rc_id = identifier({ state: arena_t.state, name: root_count_const_name.bytes })
 
-    const root_t = identifier(
-        { state: rc_id.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: rc_id.state,
+        name: published_root_type_name.bytes
+    })
 
-    const ca_t = identifier(
-        { state: root_t.state, name: counting_allocator_name.bytes }
-    )
-
+    const ca_t = identifier({ state: root_t.state, name: counting_allocator_name.bytes })
     const root_ptr = pointer({ state: ca_t.state, value: root_t.id })
 
-    const dirty_t = fixedArray(
-        { state: root_ptr.state, length: count_l.id, element: bool_t.id }
-    )
+    const dirty_t = fixedArray({
+        state: root_ptr.state,
+        length: count_l.id,
+        element: bool_t.id
+    })
 
-    const bool_arr_t = fixedArray(
-        { state: dirty_t.state, length: rc_id.id, element: bool_t.id }
-    )
+    const bool_arr_t = fixedArray({
+        state: dirty_t.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
 
-    const usize_arr_t = fixedArray(
-        { state: bool_arr_t.state, length: rc_id.id, element: usize_t.id }
-    )
+    const usize_arr_t = fixedArray({
+        state: bool_arr_t.state,
+        length: rc_id.id,
+        element: usize_t.id
+    })
 
-    const slot_arr_t = fixedArray(
-        {
-            state: usize_arr_t.state,
-            length: count_l.id,
-            element: usize_t.id
-        }
-    )
+    const slot_arr_t = fixedArray({
+        state: usize_arr_t.state,
+        length: count_l.id,
+        element: usize_t.id
+    })
 
-    const s_arena = constPointer(
-        {
-            state: { ...in, context: slot_arr_t.state },
-            value: arena_t.id
-        }
-    )
+    const s_arena = constPointer({
+        state: { ...in, context: slot_arr_t.state },
+        value: arena_t.id
+    })
 
     const s_croot = constPointer({ state: s_arena.state, value: root_t.id })
     const s_dirty = constPointer({ state: s_croot.state, value: dirty_t.id })
     const opt_rptr = optionalType({ state: s_dirty.state, value: root_ptr.id })
 
-    const opt_arr_t = fixedArray(
-        {
-            state: opt_rptr.state.context,
-            length: rc_id.id,
-            element: opt_rptr.id
-        }
-    )
+    const opt_arr_t = fixedArray({
+        state: opt_rptr.state.context,
+        length: rc_id.id,
+        element: opt_rptr.id
+    })
 
-    const roots_arr_t = fixedArray(
-        { state: opt_arr_t.state, length: rc_id.id, element: s_croot.id }
-    )
+    const roots_arr_t = fixedArray({
+        state: opt_arr_t.state,
+        length: rc_id.id,
+        element: s_croot.id
+    })
 
-    const s_ret = fallibleType(
-        {
-            state: { ...opt_rptr.state, context: roots_arr_t.state },
-            payload: in.unit
-        }
-    )
+    const s_ret = fallibleType({
+        state: { ...opt_rptr.state, context: roots_arr_t.state },
+        payload: in.unit
+    })
 
     const t_id = identifier({ state: s_ret.state.context, name: "touched" })
     const req_id = identifier({ state: t_id.state, name: "zx_request" })
@@ -188,13 +182,17 @@ export default function (in: Input): Output {
         return: c => c.arr
     })
 
-    const slot_lit = array(
-        { state: cnts_lit.state, element: usize_t.id, values: s_zeros }
-    )
+    const slot_lit = array({
+        state: cnts_lit.state,
+        element: usize_t.id,
+        values: s_zeros
+    })
 
-    const nr_lit = array(
-        { state: slot_lit.state, element: opt_rptr.id, values: nil_list }
-    )
+    const nr_lit = array({
+        state: slot_lit.state,
+        element: opt_rptr.id,
+        values: nil_list
+    })
 
     return {
         state: { ...s_ret.state, context: nr_lit.state },

@@ -3,11 +3,7 @@ import body from "./body"
 import type { Table } from "core/type_table/model"
 import type { Functions } from "../model"
 
-export type Input = {
-    types: Table,
-    functions: Functions,
-    pure: bool[],
-}
+export type Input = { types: Table, functions: Functions, pure: bool[] }
 
 export type Output = bool[]
 
@@ -26,13 +22,16 @@ export default function (in: Input): Output {
         next: current => {
             const index = current.index
 
-            const independent = current.pure[index] && body({
-                types: current.types,
-                expressions: current.expressions[index],
-                contracts: current.contracts[index],
-                allowed: current.safe,
-                limit: index
-            })
+            const independent = match {
+                !current.pure[index] => false,
+                _ => body({
+                    types: current.types,
+                    expressions: current.expressions[index],
+                    contracts: current.contracts[index],
+                    allowed: current.safe,
+                    limit: index
+                })
+            }
 
             current.safe = current.safe.push(independent).value
             current.index += 1

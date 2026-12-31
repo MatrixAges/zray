@@ -7,15 +7,11 @@
         out={Slot.Output}
     />
 
-    <Call fn="@/zx/ir/canonical/native/text" in={$in.name} />
+    <Call fn="@zx_ir/canonical/native/text" in={$in.name} />
 
     <If on={!$ctx.text}>
         <Return
-            value={{
-                valid: false,
-                existing: false,
-                id: null
-            }}
+            value={{ valid: false, existing: false, id: null }}
         />
     </If>
 
@@ -23,10 +19,7 @@
 
     <Call
         fn="registry_slot"
-        in={[
-            $ctx.registered,
-            $in.modules.specifiers.length
-        ]}
+        in={[$ctx.registered, $in.modules.specifiers.length]}
     />
 
     <Return value={$ctx.registry_slot} />

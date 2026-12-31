@@ -1,10 +1,7 @@
 import { checksum, checksum_offset, checksum_width, headerOctal as octal } from "../tar"
 import { Status } from "./model"
 
-export type Input = {
-    source: u8[],
-    offset: u64
-}
+export type Input = { source: u8[], offset: u64 }
 
 export type Output = Status?
 
@@ -19,11 +16,7 @@ export default function (in: Input): Output {
         return Status.TarHeader
     }
 
-    const matches = checksum({
-        source: in.source,
-        offset: in.offset,
-        expected
-    })
+    const matches = checksum({ source: in.source, offset: in.offset, expected })
 
     if (!matches) {
         return Status.TarHeaderChksum

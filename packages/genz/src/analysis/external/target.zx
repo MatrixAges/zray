@@ -6,18 +6,14 @@ import { binding_marker } from "./const"
 
 import type { State, Node } from "../../ast/context"
 
-export type Input = {
-    state: State,
-    module: u32,
-    path: u8[][]
-}
+export type Input = { state: State, module: u32, path: u8[][] }
 
 export type Output = Node
 
 export default function (in: Input): Output {
     if (
-        in.path.length == 2 &&
-            bytes.equals(in.path[0], binding_marker.bytes)
+        - in.path.length == 2
+        - and bytes.equals(in.path[0], binding_marker.bytes)
     ) {
         return binding({
             state: in.state,
@@ -26,13 +22,7 @@ export default function (in: Input): Output {
         })
     }
 
-    return loop({
-        node: {
-            state: in.state,
-            id: in.module
-        },
-        index: 0
-    }, {
+    return loop({ node: { state: in.state, id: in.module }, index: 0 }, {
         while: current => current.node.state.valid && current.index < in.path.length,
         next: current => {
             current.node = field({

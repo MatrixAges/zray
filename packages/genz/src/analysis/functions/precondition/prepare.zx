@@ -6,19 +6,12 @@ import { ExpressionsUnaryOperator } from "@/printer/model"
 import type { State } from "@/ast/context"
 import type { Input } from "./model"
 
-export type Output = {
-    context: State,
-    condition: u32,
-    name: u8[]
-}
+export type Output = { context: State, condition: u32, name: u8[] }
 
 export default function (in: Input): Output {
     const [bases, predicate] = in
 
-    const context = initialize({
-        ...bases,
-        field_base: 0
-    })
+    const context = initialize({ ...bases, field_base: 0 })
 
     const condition = unary({
         state: context,

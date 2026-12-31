@@ -14,10 +14,7 @@ export type Input = {
     kind: Kind
 }
 
-export type Output = {
-    node: u32,
-    register: bool
-}
+export type Output = { node: u32, register: bool }
 
 export default function (in: Input): Output {
     const { source, node, kind } = in
@@ -37,20 +34,11 @@ export default function (in: Input): Output {
         if (in.graph.types.kinds[type_id] == kind_optional) {
             const child = in.graph.types.children[type_id]
 
-            const known = find({
-                known: in.known,
-                type_id: child
-            })
+            const known = find({ known: in.known, type_id: child })
 
-            return {
-                node: known ?? child,
-                register: known.is_null
-            }
+            return { node: known ?? child, register: known.is_null }
         }
     }
 
-    return {
-        node: source,
-        register: false
-    }
+    return { node: source, register: false }
 }

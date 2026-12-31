@@ -13,10 +13,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     if (in.control.token.symbol == Symbol.Comma) {
-        return consume({
-            state: in,
-            phase: Phase.Field
-        })
+        return consume({ state: in, phase: Phase.Field })
     }
 
     if (in.control.token.symbol == Symbol.CloseBrace) {
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
         const state = {
             tree: in.tree,
             frames: in.frames,
-            control: {
-                ...in.control,
-                phase: Phase.Field
-            }
+            control: { ...in.control, phase: Phase.Field }
         }
 
         return field(state)

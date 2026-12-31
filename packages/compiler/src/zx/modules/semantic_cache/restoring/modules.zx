@@ -5,11 +5,7 @@ import { lookup, Status } from "../../link/native"
 
 import type { Modules } from "core/native_module_table/model"
 
-export type Input = {
-    previous: Modules,
-    current: Modules,
-    types: u32[]
-}
+export type Input = { previous: Modules, current: Modules, types: u32[] }
 
 export type Output = u32?[]?
 
@@ -20,21 +16,14 @@ export default function (in: Input): Output {
 
     const empty: u32?[] = []
 
-    return loop({
-        index: 0,
-        mapping: empty,
-        valid: true
-    }, {
+    return loop({ index: 0, mapping: empty, valid: true }, {
         while: state => state.valid && state.index < count,
         next: state => {
             const index = state.index
             const result = lookup({
                 table: current,
                 mapping: types,
-                value: binding({
-                    source: previous,
-                    row: index
-                })
+                value: binding({ source: previous, row: index })
             })
 
             state.valid = result.status == Status.Reuse

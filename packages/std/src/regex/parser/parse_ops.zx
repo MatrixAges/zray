@@ -19,11 +19,7 @@ import applyQuantifier from "./push_quantified"
 import type { Flags } from "../model"
 import type { ParserState } from "./parser_model"
 
-export type Input = {
-    pattern: u8[],
-    state: ParserState,
-    op: u8
-}
+export type Input = { pattern: u8[], state: ParserState, op: u8 }
 
 export type Output = ParserState
 
@@ -39,13 +35,7 @@ export default function stepParser(in: Input): Output {
             return res.st
         }
 
-        return applyQuantifier(
-            {
-                pattern: in.pattern,
-                state: res.st,
-                child: res.root_id
-            }
-        )
+        return applyQuantifier({ pattern: in.pattern, state: res.st, child: res.root_id })
     }
 
     if (in.op == op_lparen) {

@@ -2,11 +2,7 @@ import { aes256EncryptBlock } from "../aes"
 
 import type { Aes256Keys, Block128 } from "../model"
 
-export type Input = {
-    keys: Aes256Keys,
-    nonce: u8[],
-    data: u8[]
-}
+export type Input = { keys: Aes256Keys, nonce: u8[], data: u8[] }
 
 export type Output = u8[]
 
@@ -18,11 +14,7 @@ export default function gcmCrypt256(in: Input): Output {
     const n2 = readU32Be(in.nonce, 8)
     const start_ctr: u32 = 2
 
-    const res = loop({
-        pos: 0,
-        ctr: start_ctr,
-        out: init_out
-    }, {
+    const res = loop({ pos: 0, ctr: start_ctr, out: init_out }, {
         while: s => s.pos < src.length,
         next: s => {
             const ks = aes256EncryptBlock({
@@ -60,10 +52,7 @@ function appendXorBlock(req: {
     const src = req.src
     const ks = req.ks
 
-    return loop({
-        j: 0,
-        out: req.out
-    }, {
+    return loop({ j: 0, out: req.out }, {
         while: s => s.j < 16 && req.off + s.j < src.length,
         next: s => {
             const pos = req.off + s.j

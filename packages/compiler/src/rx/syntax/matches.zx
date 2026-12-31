@@ -29,25 +29,21 @@ export default function (in: Input): Output {
         next: value => {
             const byte = value.source[value.offset + value.index]
             const pattern = value.text[value.index]
-            const left =
-                match {
-                    value.ignore_case && byte >= ascii_upper_first &&
-                        byte <= ascii_upper_last => byte + ascii_case_delta,
-                    _ => byte
-                }
-            const right =
-                match {
-                    value.ignore_case && pattern >= ascii_upper_first &&
-                        pattern <= ascii_upper_last => pattern + ascii_case_delta,
-                    _ => pattern
-                }
+            const lo = ascii_upper_first
+            const hi = ascii_upper_last
+            const is_upper_byte = byte >= lo && byte <= hi
+            const left = match {
+                value.ignore_case && is_upper_byte => byte + ascii_case_delta,
+                _ => byte
+            }
+            const is_upper_pat = pattern >= lo && pattern <= hi
+            const right = match {
+                value.ignore_case && is_upper_pat => pattern + ascii_case_delta,
+                _ => pattern
+            }
             const index = value.index + 1
 
-            value = {
-                ...value,
-                index,
-                matches: left == right
-            }
+            value = { ...value, index, matches: left == right }
         },
         return: state => state.matches
     })

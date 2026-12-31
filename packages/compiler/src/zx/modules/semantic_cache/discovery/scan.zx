@@ -22,33 +22,16 @@ export default function (in: Input): Output {
 
     const empty: string[] = []
 
-    const native_keys = loop({
-        row: 0,
-        keys: empty,
-        remaining: eligible
-    }, {
+    const native_keys = loop({ row: 0, keys: empty, remaining: eligible }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             if (integers.andBits(state.remaining, 1).is_not_zero) {
-                const name = path({
-                    paths,
-                    row: first + state.row
-                })
-                const builtin = find({
-                    registry: standard,
-                    name
-                })
+                const name = path({ paths, row: first + state.row })
+                const builtin = find({ registry: standard, name })
                 const key = match {
                     builtin.is_not_null => builtin,
-                    scope.roots.length.is_zero => find({
-                        registry: fallback,
-                        name
-                    }),
-                    _ => findScoped({
-                        interfaces: scope.interfaces,
-                        selection,
-                        name
-                    })
+                    scope.roots.length.is_zero => find({ registry: fallback, name }),
+                    _ => findScoped({ interfaces: scope.interfaces, selection, name })
                 }
 
                 if (key.is_not_null) {
@@ -66,21 +49,12 @@ export default function (in: Input): Output {
         return native_keys
     }
 
-    return loop({
-        row: 0,
-        keys: native_keys
-    }, {
+    return loop({ row: 0, keys: native_keys }, {
         while: state => state.row < count,
         next: state => {
-            const name = path({
-                paths,
-                row: first + state.row
-            })
+            const name = path({ paths, row: first + state.row })
 
-            const key = find({
-                registry: internal,
-                name
-            })
+            const key = find({ registry: internal, name })
 
             if (key.is_not_null) {
                 state.keys = state.keys.push(key).value

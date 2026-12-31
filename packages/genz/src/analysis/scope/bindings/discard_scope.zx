@@ -1,21 +1,135 @@
-import { publishBasic } from "@/ast/statements/publish"
+import { AstPayloadOwnership } from "ast_rows"
 
+import { fresh } from "@/ast"
+import { binding, identifier, initialize } from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import { empty as emptyStatements } from "@/ast/statements"
+import { constant_temp_aux } from "@/printer/model"
+import {
+    discardOperand,
+    emitOrigin,
+    emitPublish,
+    publishContext
+} from "@lower_state/emit"
+
+import { contains as containsOwnedRef, emitDispose } from "../../owned_ref"
 import discard from "../../statements/basic/discard"
+import { collectAstSpans } from "../../statements/rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
-    value: u32
+    emit: EmitState,
+    value: u32,
+    types?: u32[],
+    expr_id?: u32
 }
 
-export type Output = u64
+export type Output = { emit: EmitState, span: u64 }
 
 export default function (in: Input): Output {
-    return publishBasic([
-        in.writer,
-        discard({
+    const owned_tid = resolveOwnedType(in)
+
+    if (owned_tid.is_not_null) {
+        const start = in.emit.log.stmt_count
+        const ctx0 = initialize(emitOrigin(in.emit))
+        const tmp = fresh({ serial: ctx0.serial, prefix: "__zx_sdisc_" })
+        const ctx1 = { ...ctx0, serial: tmp.serial }
+
+        const bound = binding({
+            state: ctx1,
+            name: tmp.name,
+            synthetic: constant_temp_aux,
             value: in.value
         })
-    ])
+
+        const id = identifier({ state: bound, name: tmp.name })
+        const em = publishContext({ emit: in.emit, context: id.state })
+
+        const disposed = emitDispose({
+            emit: em,
+            env: { types: em.cache.types, natives: em.lower.owned_ref.natives },
+            type_id: owned_tid,
+            value_expr: id.id,
+            allocator_name: "allocator".bytes,
+            defer_mode: null
+        })
+
+        const next_emit: EmitState = match {
+            disposed.uses_allocator => ({
+                ...disposed.emit,
+                lower.flags.uses_allocator: true,
+                log.uses_allocator: true
+            }),
+            _ => disposed.emit
+        }
+
+        const bind_span = packSpan({ start, len: 1 })
+
+        return collectAstSpans({
+            emit: next_emit,
+            starts: [],
+            counts: [],
+            parts: [bind_span, disposed.span],
+            last: 0,
+            at_tail: false,
+            declarations: false
+        })
+    }
+
+    const start = in.emit.log.stmt_count
+    const prepared = discardOperand({ emit: in.emit, value: in.value })
+    const rows = discard({ value: prepared.value })
+
+    const published = emitPublish({
+        state: prepared.emit,
+        publication: {
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    ...rows.omit(
+                        "variable_name",
+                        "variable_synthetic",
+                        "variable_type_expr",
+                        "variable_value",
+                        "variable_exported"
+                    )
+                },
+                variables: rows.pick(
+                    "variable_name",
+                    "variable_synthetic",
+                    "variable_type_expr",
+                    "variable_value",
+                    "variable_exported"
+                ),
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return { emit: published.state, span: packSpan({ start, len: 1 }) }
+}
+
+function resolveOwnedType(req: Input): u32? {
+    if (!req.emit.lower.owned_ref.active) {
+        return null
+    }
+
+    if (req.types.is_null || req.expr_id.is_null) {
+        return null
+    }
+
+    const row: u64 = req.expr_id
+
+    if (row >= req.types.length) {
+        return null
+    }
+
+    const tid = req.types[row]
+
+    if (!containsOwnedRef({ types: req.emit.cache.types, id: tid })) {
+        return null
+    }
+
+    return tid
 }

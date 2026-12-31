@@ -5,24 +5,20 @@
 
     <Call
         module="../../iteration/conversion/emit/operand"
-        in={{
-            ...$in,
-            active_iteration: true
-        }}
+        in={{ ...$in, active_iteration: true }}
     />
 
-    <If on={$ctx.operand.is_not_null}>
+    <If on={$ctx.operand.value.is_not_null}>
         <Return
             value={{
-                root: $ctx.operand.root,
-                declarations: $ctx.operand.span
+                emit: $ctx.operand.emit,
+                root: $ctx.operand.value.root,
+                declarations: $ctx.operand.value.span
             }}
         />
     </If>
 
     <Return
-        value={{
-            root: $in.value
-        }}
+        value={{ emit: $ctx.operand.emit, root: $in.value }}
     />
 </Module>

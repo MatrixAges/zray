@@ -6,11 +6,11 @@ import {
     slice,
     undefined as undefinedValue
 } from "@/ast/context"
-import { branch, open } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
+import { branch, open } from "@ast/statements/builder"
 
 import { sparseBind as bind } from "../../store/transaction"
 import capacity from "./sparse_capacity"
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const available = capacity(in)
 
     const bound = bind({
-        writer: in.writer,
+        emit: in.emit,
         context: available.state,
         statements: in.statements,
         name: "zx_sparse_capacity",
@@ -37,11 +37,7 @@ export default function (in: Input): Output {
         right: in.count
     })
 
-    const pointer = field({
-        state: enough.state,
-        target: in.column,
-        name: "ptr"
-    })
+    const pointer = field({ state: enough.state, target: in.column, name: "ptr" })
 
     const writable = builtin({
         state: pointer.state,
@@ -49,11 +45,7 @@ export default function (in: Input): Output {
         arguments: [pointer.id]
     })
 
-    const reuse = slice({
-        state: writable.state,
-        target: writable.id,
-        end: in.count
-    })
+    const reuse = slice({ state: writable.state, target: writable.id, end: in.count })
 
     const missing = undefinedValue(reuse.state)
 
@@ -65,7 +57,7 @@ export default function (in: Input): Output {
     })
 
     const items = bind({
-        writer: in.writer,
+        emit: bound.emit,
         context: initial.state,
         statements: bound.statements,
         name: "zx_sparse_items",
@@ -84,6 +76,7 @@ export default function (in: Input): Output {
 
     const result: Output = {
         ...in,
+        emit: items.emit,
         context: grow.state,
         statements: scope.state,
         items: items.id,
@@ -94,12 +87,10 @@ export default function (in: Input): Output {
 
     return {
         ...result,
+        emit: allocated.emit,
         context: allocated.context,
         statements: branch({
-            scope: {
-                ...scope,
-                state: allocated.statements
-            },
+            scope: { ...scope, state: allocated.statements },
             condition: grow.id
         })
     }

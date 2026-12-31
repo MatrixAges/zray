@@ -1,0 +1,239 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binding,
+    branch,
+    call,
+    errdefer,
+    expressionStatement,
+    field,
+    identifier,
+    result,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { addFn, callId } from "@runtime_ast/mut"
+
+import { allocBuckets, coldHint } from "../ast"
+import setSlowAlloc from "./set_slow_alloc"
+import setSlowInit from "./set_slow_init"
+import setSlowInsert from "./set_slow_insert"
+import setSlowPrep from "./set_slow_prep"
+import setSlowProbe from "./set_slow_probe"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export default function setSlow(mut s: RuntimeState, symbols: Symbols, env: Env): void {
+    const prep = setSlowPrep(s, symbols, env)
+
+    const init_blk = setSlowInit(s, symbols, { env, val_id: prep.val_id })
+
+    const probe_blk = setSlowProbe(s, symbols, {
+        env,
+        val_id: prep.val_id,
+        tag_id: prep.tag_id,
+        gmask_id: prep.gmask_id,
+        g_id: prep.g_id,
+        step_id: prep.step_id,
+        first_tomb_id: prep.first_tomb_id,
+        empty_bucket_id: prep.empty_bucket_id
+    })
+
+    const ins_blk = setSlowInsert(s, symbols, {
+        env,
+        val_id: prep.val_id,
+        h_id: prep.h_id,
+        tag_id: prep.tag_id,
+        new_len_id: prep.new_len_id,
+        target_bcount_id: prep.target_bcount_id,
+        need_rehash_id: prep.need_rehash_id,
+        first_tomb_id: prep.first_tomb_id,
+        empty_bucket_id: prep.empty_bucket_id
+    })
+
+    const alloc_plan = setSlowAlloc(s, symbols, {
+        env,
+        val_id: prep.val_id,
+        h_id: prep.h_id,
+        tag_id: prep.tag_id,
+        new_len_id: prep.new_len_id,
+        target_bcount_id: prep.target_bcount_id,
+        need_rehash_id: prep.need_rehash_id,
+        first_tomb_id: prep.first_tomb_id,
+        empty_bucket_id: prep.empty_bucket_id
+    })
+
+    const new_cols_id = identifier(s.context, "new_cols")
+    const new_cols_keys = field(s.context, new_cols_id, "keys")
+    const new_cap_id = identifier(s.context, "new_cap")
+
+    const new_cols_raw = callId(s.context, "colRawSlice", [new_cols_keys, new_cap_id])
+
+    const free_new_cols = call(
+        s.context,
+        env.free_fn,
+        [new_cols_raw],
+        false
+    )
+
+    const free_old_call = callId(
+        s.context,
+        "freeOldBuffers",
+        [symbols.self_id, symbols.allocator, env.excl_id]
+    )
+
+    const to_sk = callId(s.context, "toStoredKey", [env.key_id])
+
+    const body_start = stmtPos(s)
+
+    coldHint(s.context)
+    binding(s.context, { name: "sk", value: to_sk })
+
+    branch(s.context, {
+        condition: prep.mask_zero,
+        yes_start: init_blk.start,
+        yes_count: init_blk.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "h", value: prep.hash_call })
+    binding(s.context, { name: "tag", value: prep.h2_call })
+
+    binding(
+        s.context,
+        { name: "gmask", type_expr: symbols.u32_prim, value: prep.gmask_expr }
+    )
+
+    variable(s.context, { name: "g", type_expr: symbols.u32_prim, value: prep.init_g })
+
+    variable(
+        s.context,
+        { name: "step", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
+
+    variable(
+        s.context,
+        { name: "first_tomb", type_expr: symbols.u32_prim, value: prep.tomb_sent }
+    )
+
+    variable(
+        s.context,
+        { name: "empty_bucket", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
+
+    whileLoop(
+        s.context,
+        {
+            condition: symbols.yes,
+            body_start: probe_blk.start,
+            body_count: probe_blk.count
+        }
+    )
+
+    binding(
+        s.context,
+        { name: "new_len", type_expr: symbols.u32_prim, value: prep.new_len_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "target_bcount", type_expr: symbols.u32_prim, value: prep.cap_call }
+    )
+
+    binding(
+        s.context,
+        {
+            name: "need_rehash",
+            type_expr: symbols.bool_prim,
+            value: prep.need_rehash_expr
+        }
+    )
+
+    branch(s.context, {
+        condition: ins_blk.can_excl,
+        yes_start: ins_blk.start,
+        yes_count: ins_blk.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    variable(
+        s.context,
+        { name: "new_cap", type_expr: symbols.u32_prim, value: alloc_plan.init_cap }
+    )
+
+    branch(s.context, {
+        condition: alloc_plan.cap_lt,
+        yes_start: alloc_plan.cap_grow_start,
+        yes_count: alloc_plan.cap_grow_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "new_cols", value: alloc_plan.try_cols })
+
+    errdefer(s.context, free_new_cols)
+
+    branch(s.context, {
+        condition: alloc_plan.len_pos,
+        yes_start: alloc_plan.cp_e_start,
+        yes_count: alloc_plan.cp_e_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    expressionStatement(s.context, alloc_plan.set_key_call)
+    expressionStatement(s.context, alloc_plan.set_val_call)
+    expressionStatement(s.context, alloc_plan.set_hash_call)
+    expressionStatement(s.context, alloc_plan.set_cap_call)
+
+    allocBuckets(s, symbols, {
+        alloc_target: symbols.allocator,
+        bcount: alloc_plan.target_bcount_id,
+        raw_name: "raw",
+        slots_name: "new_slots",
+        ctrl_name: "new_ctrl"
+    })
+
+    variable(
+        s.context,
+        {
+            name: "next_growth_left",
+            type_expr: symbols.u32_prim,
+            value: alloc_plan.init_gl
+        }
+    )
+
+    branch(s.context, {
+        condition: alloc_plan.do_rehash,
+        yes_start: alloc_plan.rehash_yes_start,
+        yes_count: alloc_plan.rehash_yes_count,
+        no_start: alloc_plan.rehash_no_start,
+        no_count: alloc_plan.rehash_no_count
+    })
+
+    expressionStatement(s.context, free_old_call)
+    result(s.context, alloc_plan.ret_tuple)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "setSlow",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: env.ret_type,
+        body_start,
+        body_count,
+        no_inline: true,
+        exported: false
+    })
+}

@@ -2,18 +2,12 @@ import { identifier } from "../../ast/context"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    name: u8[]
-}
+export type Input = { state: State, name: u8[] }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const argument = identifier({
-        state: in.state.context,
-        name: in.name
-    })
+    const argument = identifier({ state: in.state.context, name: in.name })
 
     return {
         ...in.state,

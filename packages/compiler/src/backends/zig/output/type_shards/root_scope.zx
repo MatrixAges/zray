@@ -11,41 +11,22 @@ export type Input = {
     part_files?: string[]
 }
 
-export type Output = {
-    root_used?: bool[],
-    live_used?: bool[]
-}
+export type Output = { root_used?: bool[], live_used?: bool[] }
 
 export default function (in: Input): Output {
     if (in.root_files.is_null) {
-        return {
-            root_used: null,
-            live_used: null
-        }
+        return { root_used: null, live_used: null }
     }
 
-    const empty_index: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const empty_index: Index = { keys: [], values: [], buckets: [] }
 
-    const sources = {
-        abi: in.index,
-        signatures: empty_index
-    }
+    const sources = { abi: in.index, signatures: empty_index }
 
     const empty_bools: bool[] = []
 
     const empty_scope: Scope = {
-        abi: {
-            used: in.index.values.map(row => false).value,
-            whole: false
-        },
-        signatures: {
-            used: empty_bools,
-            whole: false
-        }
+        abi: { used: in.index.values.map(row => false).value, whole: false },
+        signatures: { used: empty_bools, whole: false }
     }
 
     const root_scanned = scan({
@@ -59,10 +40,7 @@ export default function (in: Input): Output {
     const root_used = closeScope(in.types, in.index, root_scanned)
 
     if (in.part_files.is_null || in.part_files.is_empty) {
-        return {
-            root_used,
-            live_used: root_used
-        }
+        return { root_used, live_used: root_used }
     }
 
     const all_scanned = scan({
@@ -75,23 +53,13 @@ export default function (in: Input): Output {
 
     const live_used = closeScope(in.types, in.index, all_scanned)
 
-    return {
-        root_used,
-        live_used
-    }
+    return { root_used, live_used }
 }
 
 function closeScope(types: RawSource, index: Index, scanned: Scope): bool[] {
-    const seeds: string[] = [
-        "native",
-        "layouts",
-        "zx"
-    ]
+    const seeds: string[] = ["native", "layouts", "zx"]
 
-    const seeded_used = loop({
-        index: 0,
-        used: scanned.abi.used.slice()
-    }, {
+    const seeded_used = loop({ index: 0, used: scanned.abi.used.slice() }, {
         while: state => state.index < seeds.length,
         next: state => {
             const hit = mark({
@@ -115,18 +83,12 @@ function closeScope(types: RawSource, index: Index, scanned: Scope): bool[] {
             "dep_starts",
             "dep_counts"
         ),
-        selection: {
-            used: seeded_used,
-            whole: scanned.abi.whole
-        }
+        selection: { used: seeded_used, whole: scanned.abi.whole }
     })
 
     const initial = types.names.map(name => false).value
 
-    return loop({
-        index: 0,
-        marked: initial
-    }, {
+    return loop({ index: 0, marked: initial }, {
         while: state => state.index < rows.length,
         next: state => {
             state.marked[rows[state.index]] = true

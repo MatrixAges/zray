@@ -19,7 +19,11 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    if (in.table.kinds[in.value] != ExpressionKind.Iteration || !candidate({
+    if (in.table.kinds[in.value] != ExpressionKind.Iteration) {
+        return empty
+    }
+
+    if (!candidate({
         types: in.types,
         table: in.table,
         symbol: in.symbol,
@@ -28,9 +32,5 @@ export default function (in: Input): Output {
         return empty
     }
 
-    return iteration({
-        types: in.types,
-        table: in.table,
-        id: in.value
-    })
+    return iteration({ types: in.types, table: in.table, id: in.value })
 }

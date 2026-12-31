@@ -1,6 +1,7 @@
 import type { Values } from "core/constant/model"
-import type { BlockTree } from "@/zx/frontend/parser/body"
-import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { Span } from "@frontend/lexer"
+import type { BlockTree } from "@frontend/parser/body"
+import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Prepared } from "../model"
 import type { NativeModule } from "../source/state/model"
 
@@ -10,7 +11,10 @@ export type Source = {
     tree: ExprTree,
     blocks: BlockTree,
     constant_values?: Values,
-    native?: NativeModule
+    type_only_imports?: string[],
+    native?: NativeModule,
+    context_name?: Span,
+    context_pattern?: u64
 }
 
 export type Request = {

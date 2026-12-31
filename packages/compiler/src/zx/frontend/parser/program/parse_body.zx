@@ -1,28 +1,59 @@
+import { Symbol } from "../../lexer"
 import { Phase } from "../body"
+import { appendBlock } from "../body/state"
 import { initial, step as advance } from "./body"
+import skipBraceBlock from "./skip_brace_block"
 
 import type { BodyStage } from "./body"
 import type { HeaderStage } from "./header"
 
-export type Input = HeaderStage
+export type Input = HeaderStage & { omit_bodies: bool }
 
 export type Output = BodyStage
 
 export default function (in: Input): Output {
-    return loop(initial(in), {
-        while: value => {
-            const header = value.header
-            const header_valid = header.diagnostic.message.is_empty
-            const expression_valid = !header.expression_diagnostic
-            const body_active = value.body.control.phase != Phase.Done
+    const base = initial(in.omit("omit_bodies"))
+    const header_valid = base.header.diagnostic.message.is_empty
+    const expression_valid = !base.header.expression_diagnostic
+    const ready = base.prefix.present && header_valid && expression_valid
 
-            return (
-                - value.prefix.present
-                - and header_valid
-                - and expression_valid
-                - and body_active
-            )
-        },
+    if (!ready) {
+        return base
+    }
+
+    if (in.omit_bodies) {
+        const expression = base.body.expression
+        const start = expression.control.index
+        const prepared = expression.prepared
+        const tok = prepared.lexical.lexed.tokens[start]
+
+        if (tok.symbol == Symbol.OpenBrace) {
+            const skipped = skipBraceBlock({ prepared, start })
+
+            if (skipped.matched) {
+                const block_id = base.body.tree.blocks.length
+
+                const blocks = appendBlock({
+                    blocks: base.body.tree.blocks,
+                    start: tok.span.start,
+                    end: skipped.end,
+                    head: 0,
+                    count: 0
+                })
+
+                return {
+                    ...base,
+                    body.tree.blocks: blocks,
+                    body.control.result: block_id,
+                    body.control.phase: Phase.Done,
+                    body.expression.control.index: skipped.close_index + 1
+                }
+            }
+        }
+    }
+
+    return loop(base, {
+        while: value => value.body.control.phase != Phase.Done,
         next: value => {
             value = advance(value)
         }

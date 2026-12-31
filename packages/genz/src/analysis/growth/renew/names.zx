@@ -6,31 +6,12 @@ import type { State as Output } from "../model"
 import type { State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const size = integer({
-        state: in.growth.context,
-        value: renewal_pair_size
-    })
+    const size = integer({ state: in.growth.context, value: renewal_pair_size })
 
-    const pair = fixed({
-        state: size.state,
-        length: size.id,
-        element: in.text
-    })
+    const pair = fixed({ state: size.state, length: size.id, element: in.text })
+    const values = array({ state: pair.state, element: pair.id, values: in.steps })
 
-    const values = array({
-        state: pair.state,
-        element: pair.id,
-        values: in.steps
-    })
+    const names = address({ state: values.state, value: values.id })
 
-    const names = address({
-        state: values.state,
-        value: values.id
-    })
-
-    return {
-        ...in.growth,
-        source.count: names.id,
-        context: names.state
-    }
+    return { ...in.growth, source.count: names.id, context: names.state }
 }

@@ -7,7 +7,7 @@ import type { Stores } from "core/store_table/model"
 import type { Ownership, Symbols } from "core/symbol_table/model"
 import type { Table } from "core/type_table/model"
 import type { ReadColumn } from "memory"
-import type { Rows } from "@/zx/ir/canonical/validation/names"
+import type { Rows } from "@zx_ir/canonical/validation/names"
 import type { PortRows, PortShape } from "../../binding"
 import type { Header } from "../../module_record/model"
 
@@ -25,6 +25,7 @@ export type Body = {
 export type Entry = Body & {
     ownership: Ownership,
     store_mode: StoreMode,
+    mut_mask: u32,
     root?: u32,
     control: Control
 }
@@ -62,7 +63,4 @@ export type Request = {
     record: Record
 }
 
-export type Selection = {
-    request: Request,
-    body?: Body
-}
+export type Selection = { request: Request, body?: Body }

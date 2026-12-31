@@ -1,0 +1,9 @@
+# Wave 686 — `[x] CM-4` + `[x] DX-95` 通用 4 路 `@Vector` SIMD 过滤计数归约、集合状态求值序列解锁、工具链双容器收敛与仓内文档防漂移闭环
+
+- **结论**：按 [plan-686.md](../plans/plan-686.md) 与 `AR-31`（零 `skills/blood-as-teacher/` 混交、零官网改动）端到端落地 `genz` `Kind.FilterCount` 4 路展开 `@Vector` `@select` SIMD 计数归约与 `E.Object` 纯字段求值序列判定（同时为 `.filter(...).value.length` 与 `.reduce(...)` 解锁自动向量化），抽共享 `walk_body.zx`/`peel_slice.zx` 收口 `[x] DX-95`，简化自举编译器 7 处双维护 `Map/Set+List` 并同步仓内规范文档与漂移测试收口 `[x] CM-4`。
+- **Metrics**：`smoke_stage1(release-small-part)=11.28s/276MB (vs w684 +0MB/+0.1%, ast_check=PASS, STAGE1_SMOKE=PASS)` | `packages/compiler: zig build test=PASS` | `packages/test(SCRUB+GUARD): test-map-set=17/17 PASS (incl. u8/u16/u32/u64/i64/f64 + flipped predicate SIMD FilterCount failing_allocator oracle)` | `doc_examples_drift_test.ts=6/6 PASS (105 standalone ZX/RX blocks + views/E3/fusion)` | `skills/blood-as-teacher/ untouched (AR-31)`
+- **核心改动**：
+    - `packages/genz/src/analysis/iteration/reduction/`：新增 `Kind.FilterCount`（覆盖 8 种数值标量与 6 种正反比较、`condition_parameter != step_parameter` 配对及 `pureEvaluation` 纯字段求值排列放行），`filter_count_emit.zx` 对 32/64 位发射外提 4×`@Vector(lanes, u64)` 累加器、对 8/16 位发射 64B 分块 `@reduce(.Add)`，并通过共享 `walk_body.zx` + `peel_slice.zx` 将 `ast_slices.zx`（`337L -> 150L`）与 `filter_count_slices.zx`（`353L -> 93L`）彻底去重（`[x] DX-95`）。
+    - `packages/compiler/src/`（7 文件净删 36 行）：在 `function_files/collect.zx`、`signature_plan/{select,enqueue_column,enqueue_imports}.zx`、`listener_plan/{union_stores,finalize_group}.zx` 与 `unreferenced/unique_report.zx` 用 `.values`/`.keys` 消除平行保序数组。
+    - `SKILL.md`、`rules/{代码规范,RX开发约定}.md`、`docs/{zx_design_doc,rx_design_doc}.md` & `packages/test/tests/{collections/columnar_map_views_test.zig,ergonomics/doc_examples_drift_test.ts}`：同步列式视图、`E3` 借用安全与零分配过滤计数规范及正反例测试。
+- **Diff 摘要**：遵循 `AR-31` 独立落库编译器/生成器/测试与仓内文档改动（生产 Zig `0` 新增）；下一步紧接在 `plan-687` 独立提交 `skills/blood-as-teacher/` `gh_archive_online_scan` 隔离基准并收口 `[x] CM-3`、`[x] CM-1..4` 与 `[x] BT-30`。

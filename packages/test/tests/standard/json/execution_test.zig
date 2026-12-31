@@ -283,3 +283,21 @@ test "std:json cleans up all allocations on every failure point" {
         try allocation_testing.checkAllAllocationFailures(std.testing.allocator, checkOperation, .{mode});
     }
 }
+
+fn unescapedJson(arena: *std.heap.ArenaAllocator) !void {
+    const text =
+        \\{"name":"zray","tags":["fast","safe"]}
+    ;
+
+    const result = try allocation_testing.expectZeroCopies(program, parse, .{ arena, text });
+
+    try std.testing.expectEqualStrings(text, result.compact);
+
+    const value = try allocation_testing.expectZeroCopies(program, tryParse, .{ arena, text });
+
+    try std.testing.expectEqualStrings("zray", value.?.Object[0].value.String);
+}
+
+test "unescaped parse and tryParse reuse arena capacity without copies" {
+    try allocation_testing.expectWarmArena(unescapedJson);
+}

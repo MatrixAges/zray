@@ -1,0 +1,41 @@
+import clearSlots from "./clear_slots"
+import loopSlots from "./loop_slots"
+
+import type { StateBody } from "@/ast/body"
+import type { Input as Query } from "./loop_slots"
+
+export type Input = {
+    query: Query,
+    borrowed?: bool[],
+    borrowed_types?: bool[],
+    value: u32,
+    state: StateBody
+}
+
+export type Output = StateBody
+
+export default function (in: Input): Output {
+    const { query, borrowed, value, state } = in
+    const { ownership_facts: facts, type_id } = query
+
+    if (!facts.selected[type_id]) {
+        return state
+    }
+
+    const slots = loopSlots(query)
+
+    if (!slots.some(selected => selected)) {
+        return state
+    }
+
+    return clearSlots({
+        facts,
+        slots,
+        borrowed,
+        borrowed_types: in.borrowed_types,
+        type_id,
+        slot: 0,
+        value,
+        state
+    })
+}

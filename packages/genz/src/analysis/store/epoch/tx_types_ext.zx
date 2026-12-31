@@ -1,10 +1,10 @@
 import integers from "std:integer"
 
 import { fixedArray, identifier } from "@/ast/context"
-import { constant } from "@/ast/declarations/table"
 import { header } from "@/ast/expressions"
 import { append as appendField } from "@/ast/fields"
 import { ExpressionsKind as K } from "@/printer/model"
+import { constant } from "@ast/declarations/table"
 
 import { root_count_const_name, tx_op_name } from "../storage/const"
 
@@ -46,9 +46,10 @@ export default function (in: Input): Output {
             offset: in.state.extra.struct_type_start.length
         })
 
-        const tx_decl_id =
-            in.state.source.declaration_base +
-            integers.narrow(in.state.declarations.tags.length)
+        const tx_decl_id = (
+            - in.state.source.declaration_base
+            - add integers.narrow(in.state.declarations.tags.length)
+        )
 
         const tx_decl = constant({
             state: in.state.declarations,
@@ -85,9 +86,10 @@ export default function (in: Input): Output {
         offset: in.state.extra.struct_type_start.length
     })
 
-    const tx_decl_id =
-        in.state.source.declaration_base +
-        integers.narrow(in.state.declarations.tags.length)
+    const tx_decl_id = (
+        - in.state.source.declaration_base
+        - add integers.narrow(in.state.declarations.tags.length)
+    )
 
     const tx_decl = constant({
         state: in.state.declarations,

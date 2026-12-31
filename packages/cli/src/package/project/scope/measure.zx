@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.edge < edges && state.missing.is_null,
         next: state => {
-            const edge = edgeAt({
-                routes: in,
-                index: state.edge
-            })
+            const edge = edgeAt({ routes: in, index: state.edge })
             const target = edge.target
             const count = surfaces[target].rows.length
 
@@ -30,9 +27,6 @@ export default function (in: Input): Output {
                 state.edge += 1
             }
         },
-        return: state => ({
-            count: state.count,
-            missing: state.missing
-        })
+        return: state => ({ count: state.count, missing: state.missing })
     })
 }

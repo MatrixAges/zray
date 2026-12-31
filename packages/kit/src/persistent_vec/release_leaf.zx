@@ -1,0 +1,36 @@
+import { none_node } from "./model"
+
+import type { VecTriePool } from "./model"
+
+export default function releaseLeaf<T>(mut pool: VecTriePool<T>, id: u32): void {
+    if (id == none_node) {
+        return
+    }
+
+    const cur_rc = pool.leaf_rc[id]
+
+    if (cur_rc.is_zero) {
+        return
+    }
+
+    const next_rc = cur_rc - 1
+
+    pool.leaf_rc[id] = next_rc
+
+    if (next_rc.is_zero) {
+        const id64: u64 = id
+        const off = id64 << 5
+        const zero_u64: u64 = 0
+
+        loop({ j: zero_u64 }, {
+            while: st => st.j < 32,
+            next: st => {
+                pool.leaf_vals[off + st.j] = null
+                st.j += 1
+            }
+        })
+
+        pool.free_leaves = pool.free_leaves.push(id).value
+        pool.live_leaves -= 1
+    }
+}

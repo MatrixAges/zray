@@ -1,0 +1,103 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { first_json_intrinsic } from "@zx_modules/intrinsic"
+import items from "^expressions/items"
+
+import { type_code } from "..3/utilities"
+import next from "../next"
+import validateType from "./validate_type"
+
+import type { Imported, Work } from "../../model"
+
+export type Input = { work: Work, index: u64, op: u8 }
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, index, op } = in
+
+    const node = work.source.tree.nodes[work.node]
+    const op_name = opName(op)
+
+    if (node.count != 1) {
+        return fail(work, `${op_name} requires 1 argument`)
+    }
+
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
+
+    if (op == first_json_intrinsic) {
+        if (work.expected.is_null) {
+            return fail(
+                work,
+                "json.decode requires a target type annotation (const v: T = json.decode(...) or const [err, v]: [_, T] = try json.decode(...))"
+            )
+        }
+
+        const checked = validateType({ tables, type_id: work.expected, op_name })
+
+        if (!checked.ok) {
+            return fail(work, checked.message)
+        }
+    } else if (op == first_json_intrinsic + 1) {
+        if (work.expected.is_null) {
+            return fail(
+                work,
+                "json.tryDecode requires an optional target type annotation T?"
+            )
+        }
+
+        const target = row({ tables, id: work.expected })
+
+        if (target.kind != Kind.Optional) {
+            return fail(work, "json.tryDecode requires an optional target type T?")
+        }
+
+        const checked = validateType({ tables, type_id: target.first, op_name })
+
+        if (!checked.ok) {
+            return fail(work, checked.message)
+        }
+    }
+
+    const frame: Imported = {
+        node: work.node,
+        direct_fn: null,
+        expected: work.expected,
+        import_index: index,
+        tuple: false,
+        mut_mask: 0,
+        arguments: items({
+            extra_data: work.source.tree.extra_data,
+            head: node.head,
+            count: node.count
+        }),
+        index: 0,
+        values: []
+    }
+
+    return next({ ...work, frames.imported: work.frames.imported.push(frame).value })
+}
+
+function opName(op: u8): string {
+    return match op - first_json_intrinsic {
+        0 => "json.decode",
+        1 => "json.tryDecode",
+        2 => "json.encode",
+        _ => "json.encodePretty"
+    }
+}
+
+function fail(work: Work, message: string): Work {
+    const span = work.source.tree.nodes[work.node].span
+
+    return {
+        ...work,
+        state.diagnostic: {
+            code: type_code,
+            message,
+            start: span.start,
+            end: span.end
+        }
+    }
+}

@@ -5,10 +5,7 @@ import { Kind, Symbol } from "../lexer"
 
 import type { Result } from "../lexer"
 
-export type Input = {
-    source: string,
-    lexed: Result
-}
+export type Input = { source: string, lexed: Result }
 
 export type Output = string
 
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
 
             if (current.valid) {
                 const text =
-                    encoding.sliceBytes(
-                        current.source,
-                        token.span.start,
-                        token.span.end
-                    )
+                    encoding.sliceBytes(current.source, token.span.start, token.span.end)
 
                 current.parts = current.parts.push(text).value
                 current.index += 1

@@ -1,0 +1,153 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, integer, result } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { asType, callId } from "@runtime_ast/mut"
+
+import keyStrCasts from "./key_str_casts"
+import keyStrWordsLe16 from "./key_str_words_le16"
+import loadWord from "./load_word"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Output = {
+    le3_start: u32,
+    le3_count: u32,
+    le7_start: u32,
+    le7_count: u32,
+    le16_start: u32,
+    le16_count: u32
+}
+
+export type Input = {
+    key_id: u32,
+    key_len: u32,
+    key_ptr: u32,
+    ulen: u32
+}
+
+export default function keyStrWords(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const four = integer(s.context, 4)
+    const eight = integer(s.context, 8)
+    const s16 = integer(s.context, 16)
+    const s24 = integer(s.context, 24)
+    const s32 = integer(s.context, 32)
+    const s64 = integer(s.context, 64)
+    const bits_128 = integer(s.context, 128)
+    const wy_p0 = integer(s.context, 11562461410679940143)
+
+    const le3 = keyStrCasts(s, symbols, {
+        key_id: spec.key_id,
+        key_len: spec.key_len,
+        ulen: spec.ulen,
+        eight,
+        s16,
+        s24
+    })
+
+    const le7 = buildLe7(s, symbols, {
+        key_len: spec.key_len,
+        key_ptr: spec.key_ptr,
+        ulen: spec.ulen,
+        four,
+        s32
+    })
+
+    const le16 = keyStrWordsLe16(s, symbols, {
+        key_len: spec.key_len,
+        key_ptr: spec.key_ptr,
+        ulen: spec.ulen,
+        eight,
+        s64,
+        bits_128,
+        wy_p0
+    })
+
+    return {
+        le3_start: le3.start,
+        le3_count: le3.count,
+        le7_start: le7.start,
+        le7_count: le7.count,
+        le16_start: le16.start,
+        le16_count: le16.count
+    }
+}
+
+function buildLe7(mut s: RuntimeState, symbols: Symbols, spec: {
+    key_len: u32,
+    key_ptr: u32,
+    ulen: u32,
+    four: u32,
+    s32: u32
+}): { start: u32, count: u32 } {
+    const w0 = loadWord(s.context, {
+        ptr: spec.key_ptr,
+        off: symbols.zero,
+        width: spec.four,
+        target_type: symbols.u32_prim
+    })
+
+    const off = binary(
+        s.context,
+        O.Subtract,
+        spec.key_len,
+        spec.four
+    )
+
+    const hi_ptr = binary(
+        s.context,
+        O.Add,
+        spec.key_ptr,
+        off
+    )
+
+    const w1 = loadWord(s.context, {
+        ptr: hi_ptr,
+        off: symbols.zero,
+        width: spec.four,
+        target_type: symbols.u32_prim
+    })
+
+    const w0_u64 = asType(s.context, symbols.u64_prim, w0)
+    const w1_u64 = asType(s.context, symbols.u64_prim, w1)
+
+    const w1_hi = binary(
+        s.context,
+        O.ShiftLeft,
+        w1_u64,
+        spec.s32
+    )
+
+    const sum_words = binary(
+        s.context,
+        O.WrapAdd,
+        w0_u64,
+        w1_u64
+    )
+
+    const sum_all = binary(
+        s.context,
+        O.WrapAdd,
+        sum_words,
+        spec.ulen
+    )
+
+    const xored = binary(
+        s.context,
+        O.BitXor,
+        w1_hi,
+        sum_all
+    )
+
+    const mixed = callId(s.context, "swarMix", [xored])
+
+    const start = stmtPos(s)
+
+    result(s.context, mixed)
+
+    return { start, count: stmtPos(s) - start }
+}

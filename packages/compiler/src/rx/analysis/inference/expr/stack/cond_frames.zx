@@ -24,10 +24,7 @@ export default function (in: Input): Output {
         res
     ] = in
 
-    return stack.push({
-        ...emptyFrame(FrameKind.ReturnVal),
-        value: res
-    }).value.push({
+    return stack.push({ ...emptyFrame(FrameKind.ReturnVal), value: res }).value.push({
         ...emptyFrame(FrameKind.Guarded),
         node: cond_node,
         first: no_node,

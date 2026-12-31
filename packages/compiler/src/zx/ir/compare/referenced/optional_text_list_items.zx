@@ -2,11 +2,7 @@ import { optionalListLength, readListOptionalText } from "memory"
 
 import type { ListColumn } from "memory"
 
-export type Input = {
-    left: ListColumn,
-    right: ListColumn,
-    row: u64
-}
+export type Input = { left: ListColumn, right: ListColumn, row: u64 }
 
 export type Output = bool
 
@@ -21,10 +17,7 @@ export default function (in: Input): Output {
 
     const length = count.or_zero
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < length,
         next: state => {
             const { index } = state

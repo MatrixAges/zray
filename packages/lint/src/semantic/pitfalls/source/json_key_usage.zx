@@ -1,0 +1,209 @@
+import bytes from "std:bytes"
+
+import { ExprKind, Operator, StatementKind } from "@/syntax"
+
+import { sameText } from "../../generator/source"
+
+import type { Span } from "@/source"
+import type { BlockTree, ExprNode, ExprTree, Statement } from "@/syntax"
+import type { Context } from "./model"
+
+export type Input = { ctx: Context, scope: Span, mem: Span }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const bl = in.ctx.header.blocks
+    const ex = in.ctx.header.expressions
+    const ns = ex.nodes
+    const in_expr = ns.some(n => isStaticKeyExpr(in, ex, n))
+
+    if (in_expr) {
+        return true
+    }
+
+    return bl.statements.some(st => isStaticSwitch(
+        in,
+        bl,
+        ns,
+        st
+    ))
+}
+
+function isStaticKeyExpr(req: Input, ex: ExprTree, n: ExprNode): bool {
+    const in_scope = n.span.start >= req.scope.start && n.span.end <= req.scope.end
+
+    if (!in_scope) {
+        return false
+    }
+
+    const ns = ex.nodes
+    const eq_op = n.operator == Operator.Equal || n.operator == Operator.NotEqual
+
+    if (n.kind == ExprKind.Binary && eq_op) {
+        const s1 = ns[n.second].kind == ExprKind.String && isKeyFor(req, n.first)
+        const s2 = ns[n.first].kind == ExprKind.String && isKeyFor(req, n.second)
+
+        return s1 || s2
+    }
+
+    if (n.kind == ExprKind.Match && n.first.is_positive) {
+        const k = isKeyFor(req, n.first - 1)
+        const ar = ex.extra_data.slice(n.head, n.head + n.count)
+
+        return k && ar.some(aid => ns[ex.arms[aid].condition].kind == ExprKind.String)
+    }
+
+    return false
+}
+
+function isStaticSwitch(
+    req: Input,
+    bl: BlockTree,
+    ns: ExprNode[],
+    st: Statement
+): bool {
+    const in_scope = st.span.start >= req.scope.start && st.span.end <= req.scope.end
+    const is_sw = in_scope && st.kind == StatementKind.Switch
+
+    if (!is_sw || !isKeyFor(req, st.first)) {
+        return false
+    }
+
+    return bl.extra_data.slice(st.head, st.head + st.count).some(
+        cid => (
+            - bl.cases[cid].value.is_positive
+            - and ns[bl.cases[cid].value - 1].kind == ExprKind.String
+        )
+    )
+}
+
+function isKeyFor(req: Input, row: u64): bool {
+    const ctx = req.ctx
+    const src = ctx.source
+    const ex = ctx.header.expressions
+    const ns = ex.nodes
+
+    if (row >= ns.length) {
+        return false
+    }
+
+    const n = ns[row]
+    const field_name = src.slice(n.name.start, n.name.end)
+    const not_key = n.kind != ExprKind.Field || !bytes.equals(field_name, "key")
+
+    if (not_key) {
+        return false
+    }
+
+    const b = ns[n.first]
+
+    if (b.kind == ExprKind.Index) {
+        const target = ns[b.first]
+
+        return (
+            - target.kind == ExprKind.Identifier
+            - and sameText({ source: src, a: target.span, b: req.mem })
+        )
+    }
+
+    if (b.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    const from_st = ctx.header.blocks.statements.some(
+        st => isBoundMemberKey(
+            req,
+            ns,
+            b.span,
+            st
+        )
+    )
+
+    if (from_st) {
+        return true
+    }
+
+    return ns.some(c => isLambdaMemberKey(
+        req,
+        ex,
+        n.span,
+        b.span,
+        c
+    ))
+}
+
+function isBoundMemberKey(
+    req: Input,
+    ns: ExprNode[],
+    id_span: Span,
+    st: Statement
+): bool {
+    const src = req.ctx.source
+    const in_scope = st.span.start >= req.scope.start && st.span.end <= req.scope.end
+
+    const bad_st = st.kind != StatementKind.Constant || !in_scope || st.first >= ns.length
+
+    if (bad_st) {
+        return false
+    }
+
+    const rhs = ns[st.first]
+
+    if (
+        - rhs.kind != ExprKind.Index
+        - or !sameText({ source: src, a: st.name, b: id_span })
+    ) {
+        return false
+    }
+
+    const target = ns[rhs.first]
+
+    return (
+        - target.kind == ExprKind.Identifier
+        - and sameText({ source: src, a: target.span, b: req.mem })
+    )
+}
+
+function isLambdaMemberKey(
+    req: Input,
+    ex: ExprTree,
+    key_span: Span,
+    id_span: Span,
+    c: ExprNode
+): bool {
+    const src = req.ctx.source
+    const ns = ex.nodes
+    const in_scope = c.span.start >= req.scope.start && c.span.end <= req.scope.end
+    const in_call = key_span.start >= c.span.start && key_span.end <= c.span.end
+
+    const is_call = c.kind == ExprKind.Call && c.count.is_positive
+    const ok_call = is_call && in_scope && in_call
+
+    if (!ok_call) {
+        return false
+    }
+
+    const ce = ns[c.first]
+    const a0 = ns[ex.extra_data[c.head]]
+
+    const bad_lam = (
+        - ce.kind != ExprKind.Field
+        - or a0.kind != ExprKind.Lambda
+        - or !a0.count.is_positive
+    )
+
+    if (bad_lam) {
+        return false
+    }
+
+    const recv = ns[ce.first]
+    const param = ex.parameters[ex.extra_data[a0.head]]
+
+    const same_mem = (
+        - recv.kind == ExprKind.Identifier
+        - and sameText({ source: src, a: recv.span, b: req.mem })
+    )
+
+    return same_mem && sameText({ source: src, a: param.name, b: id_span })
+}

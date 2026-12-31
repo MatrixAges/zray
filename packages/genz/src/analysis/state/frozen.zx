@@ -10,7 +10,8 @@ export type Input = {
     pure_built: bool[],
     grown: bool[],
     has_list: bool[],
-    small: bool[]
+    small: bool[],
+    borrowed: bool[]
 }
 
 export type Output = bool[]
@@ -26,17 +27,22 @@ export default function (in: Input): Output {
         grown: in.grown,
         has_list: in.has_list,
         small: in.small,
+        borrowed: in.borrowed,
         index: 0
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
             const index = current.index
             const target = kind(current.types.kinds[index])
-            const unboxed_object =
-                target == Kind.Object && !current.boxed[index]
+            const unboxed_object = (
+                - target == Kind.Object
+                - and !current.boxed[index]
+            )
             const count: u64 = current.types.second[index]
-            const small_built =
-                !current.has_list[index] || count < max_inline_fields
+            const small_built = (
+                - !current.has_list[index]
+                - or count < max_inline_fields
+            )
             const check_optional = (
                 - unboxed_object
                 - and current.built[index]
@@ -48,11 +54,14 @@ export default function (in: Input): Output {
                     allFieldsOptional(current.types, index, count),
                 _ => false
             }
-            const compact =
-                current.built[index] && (small_built || all_optional)
+            const compact = (
+                - current.built[index]
+                - and (small_built || all_optional)
+            )
             const keep_inline = (
                 - current.grown[index]
                 - or current.small[index]
+                - or current.borrowed[index]
                 - or compact
             )
 

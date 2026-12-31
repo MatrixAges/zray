@@ -35,7 +35,10 @@ export default function (in: Input): Output {
         found: false
     }, {
         while: current =>
-            !current.found && current.index < current.contracts.expressions.length,
+            (
+                - !current.found
+                - and current.index < current.contracts.expressions.length
+            ),
         next: current => {
             current.found = !expressions({
                 expressions: current.contracts.expressions[current.index],

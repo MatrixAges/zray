@@ -1,6 +1,6 @@
 <Module>
     <Type from="application" as="Length" />
-    <Type from="../fields/model" as="Fields" />
+    <Type from="../fields" as="Fields" />
 
     <Args in={Length.Input} out={Length.LengthOutcome} />
 
@@ -19,8 +19,10 @@
     </If>
 
     <If
-        on={$in.plan.route == Fields.Route.Open ||
-            $in.plan.route == Fields.Route.RequireList}
+        on={(
+            - $in.plan.route == Fields.Route.Open
+            - or $in.plan.route == Fields.Route.RequireList
+        )}
     >
         <Return
             value={{
@@ -35,8 +37,10 @@
     </If>
 
     <If
-        on={$in.plan.route == Fields.Route.Length ||
-            $in.plan.route == Fields.Route.KnownMember}
+        on={(
+            - $in.plan.route == Fields.Route.Length
+            - or $in.plan.route == Fields.Route.KnownMember
+        )}
     >
         <Return
             value={{
@@ -50,7 +54,7 @@
         />
     </If>
 
-    <Call fn="../fields/diagnostic" in={$in.plan.route} />
+    <Call fn="../fields.diagnostic" in={$in.plan.route} />
 
     <Return
         value={{

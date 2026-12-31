@@ -1,0 +1,18 @@
+import integers from "std:integer"
+
+export type Input = { data: u8[], offset: u64, width: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ i: 0, acc: 0 }, {
+        while: s => s.i < in.width,
+        next: s => {
+            const byte_val: u64 = in.data[in.offset + s.i]
+
+            s.acc = s.acc | integers.shiftLeft(byte_val, s.i * 8)
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

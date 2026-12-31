@@ -10,10 +10,7 @@ export type Input = {
     queued: u8[]
 }
 
-export type Output = {
-    dirty: u64[],
-    seen: Seen
-}
+export type Output = { dirty: u64[], seen: Seen }
 
 export default function (in: Input): Output {
     return loop({
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
             const b = st.indices[st.idx]
 
             if (st.queued[b] == clear_flag) {
-                const checked = insert({
-                    seen: st.seen,
-                    key: b + 1
-                })
+                const checked = insert({ seen: st.seen, key: b + 1 })
 
                 if (!checked.found) {
                     st.dirty = st.dirty.push(b).value
@@ -42,9 +36,6 @@ export default function (in: Input): Output {
 
             st.idx += 1
         },
-        return: st => ({
-            dirty: st.dirty,
-            seen: st.seen
-        })
+        return: st => ({ dirty: st.dirty, seen: st.seen })
     })
 }

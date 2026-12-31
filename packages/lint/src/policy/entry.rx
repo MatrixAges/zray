@@ -6,20 +6,11 @@
     <Call fn="filename" in={$in.path} />
 
     <If on={$ctx.filename.rx}>
-        <Call
-            fn="rx_check"
-            in={{
-                source: $in.source,
-                std_source: $ctx.filename.std_source
-            }}
-        />
+        <Call fn="rx_check" in={$in.source} />
 
         <Call
             fn="combine"
-            in={{
-                filename: $ctx.filename.items,
-                findings: $ctx.rx_check
-            }}
+            in={{ filename: $ctx.filename.items, findings: $ctx.rx_check }}
         />
 
         <Return value={{ parsed: false, items: $ctx.combine }} />
@@ -30,10 +21,7 @@
 
         <Call
             fn="combine"
-            in={{
-                filename: $ctx.filename.items,
-                findings: $ctx.std_boundary
-            }}
+            in={{ filename: $ctx.filename.items, findings: $ctx.std_boundary }}
         />
 
         <Return value={{ parsed: false, items: $ctx.combine }} />
@@ -66,7 +54,6 @@
                 in={{
                     source: $in.source,
                     header: $ctx.parsed_view.header,
-                    std_source: $ctx.filename.std_source,
                     wrapper: $ctx.micro_wrapper
                 }}
             />
@@ -81,12 +68,18 @@
             />
 
             <Call
+                fn="advisory"
+                in={{ source: $in.source, header: $ctx.parsed_view.header }}
+            />
+
+            <Call
                 fn="combine"
                 in={{
                     filename: $ctx.filename.items,
                     findings: $ctx.zx_imports,
                     boundary: $ctx.zx_boundary,
-                    extra: $ctx.const_file
+                    extra: $ctx.const_file,
+                    advisory: $ctx.advisory
                 }}
             />
 

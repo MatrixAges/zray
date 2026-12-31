@@ -2,9 +2,7 @@ import integers from "std:integer"
 
 import type { Address, Pending } from "../state/model"
 
-export type Input = Address & {
-    pending: Pending
-}
+export type Input = Address & { pending: Pending }
 
 export type Output = u64
 
@@ -14,13 +12,13 @@ export default function (in: Input): Output {
 
     const mask = buckets.length - 1
 
-    const start = integers.andBits(integers.hash(row), mask) +
-        integers.andBits(slot, mask) + (output ? 1 : 0)
+    const start = (
+        - integers.andBits(integers.hash(row), mask)
+        - add integers.andBits(slot, mask)
+        - add (output ? 1 : 0)
+    )
 
-    return loop({
-        bucket: integers.andBits(start, mask),
-        done: false
-    }, {
+    return loop({ bucket: integers.andBits(start, mask), done: false }, {
         while: state => !state.done,
         next: state => {
             const index: u64 = buckets[state.bucket]
@@ -29,8 +27,11 @@ export default function (in: Input): Output {
                 state.done = true
             } else {
                 const entry = updates[index - 1]
-                const same =
-                    entry.row == row && entry.slot == slot && entry.output == output
+                const same = (
+                    - entry.row == row
+                    - and entry.slot == slot
+                    - and entry.output == output
+                )
 
                 if (same) {
                     state.done = true

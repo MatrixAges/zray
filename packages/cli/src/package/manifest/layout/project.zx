@@ -5,16 +5,9 @@ import offset from "./offset"
 
 import type { Field } from "./scan"
 
-export type Input = {
-    source: u8[],
-    fields: Field[]
-}
+export type Input = { source: u8[], fields: Field[] }
 
-export type Positioned = {
-    start: u64,
-    end: u64,
-    preserve_trailing: bool
-}
+export type Positioned = { start: u64, end: u64, preserve_trailing: bool }
 
 export type Output = Positioned[]
 
@@ -24,27 +17,12 @@ export default function (in: Input): Output {
     const positioned: Positioned[] = []
     const first = bytes.startsWithText(source, 0, utf8_bom) ? utf8_bom_width : 0
 
-    return loop({
-        index: 0,
-        cursor: {
-            character: 0,
-            byte: first
-        },
-        positioned
-    }, {
+    return loop({ index: 0, cursor: { character: 0, byte: first }, positioned }, {
         while: state => state.index < fields.length,
         next: state => {
             const field = fields[state.index]
-            const start = offset({
-                source,
-                cursor: state.cursor,
-                target: field.start
-            })
-            const end = offset({
-                source,
-                cursor: start,
-                target: field.end
-            })
+            const start = offset({ source, cursor: state.cursor, target: field.start })
+            const end = offset({ source, cursor: start, target: field.end })
 
             state.positioned = state.positioned.push({
                 start: start.byte,

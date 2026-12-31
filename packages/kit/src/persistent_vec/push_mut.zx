@@ -1,0 +1,159 @@
+import allocBranch from "./alloc_branch"
+import allocLeaf from "./alloc_leaf"
+import copyLeaf from "./copy_leaf"
+import { none_node } from "./model"
+import newPath from "./new_path"
+import rebuildPath from "./rebuild_path"
+import releaseLeaf from "./release_leaf"
+
+import type { VecBatch, VecTriePool } from "./model"
+
+export default function pushMut<T>(
+    mut pool: VecTriePool<T>,
+    mut batch: VecBatch,
+    value: T
+): void {
+    if (batch.tail == none_node) {
+        const tail = allocLeaf(pool, batch.tx)
+        const t64: u64 = tail
+
+        pool.leaf_vals[t64 << 5] = value
+        batch.tail = tail
+        batch.len = 1
+        batch.shift = 5
+
+        return
+    }
+
+    const tail_off: u32 = ((batch.len - 1) >> 5) << 5
+    const tail_len = batch.len - tail_off
+
+    if (tail_len < 32) {
+        const owned = (
+            - pool.leaf_rc[batch.tail] == 1
+            - and pool.leaf_tx[batch.tail] == batch.tx
+        )
+
+        if (owned) {
+            const t64: u64 = batch.tail
+
+            pool.leaf_vals[(t64 << 5) + tail_len] = value
+        } else {
+            const new_tail = copyLeaf(pool, batch.tail, batch.tx)
+            const t64: u64 = new_tail
+
+            pool.leaf_vals[(t64 << 5) + tail_len] = value
+
+            releaseLeaf(pool, batch.tail)
+
+            batch.tail = new_tail
+        }
+
+        batch.len += 1
+
+        return
+    }
+
+    const full_tail = batch.tail
+
+    insertFullTail(pool, batch, full_tail)
+
+    const next_tail = allocLeaf(pool, batch.tx)
+    const nt64: u64 = next_tail
+
+    pool.leaf_vals[nt64 << 5] = value
+    batch.tail = next_tail
+    batch.len += 1
+}
+
+function insertFullTail<T>(
+    mut pool: VecTriePool<T>,
+    mut batch: VecBatch,
+    full_tail: u32
+): void {
+    if (batch.root == none_node) {
+        const new_root = allocBranch(pool, batch.tx)
+        const r64: u64 = new_root
+
+        pool.branch_children[r64 << 5] = full_tail
+        batch.root = new_root
+        batch.shift = 5
+
+        return
+    }
+
+    const one_u64: u64 = 1
+    const len64: u64 = batch.len
+    const cap_leaves = one_u64 << batch.shift
+
+    if ((len64 >> 5) > cap_leaves) {
+        const new_root = allocBranch(pool, batch.tx)
+        const r64: u64 = new_root
+
+        const tail_path = newPath(
+            pool,
+            batch.shift,
+            full_tail,
+            batch.tx
+        )
+
+        pool.branch_children[r64 << 5] = batch.root
+        pool.branch_children[(r64 << 5) + 1] = tail_path
+        batch.root = new_root
+        batch.shift += 5
+
+        return
+    }
+
+    const idx = batch.len - 1
+    const nodes: u32[] = Array.withCapacity(8)
+    const levels: u32[] = Array.withCapacity(8)
+    const slots: u32[] = Array.withCapacity(8)
+
+    const res = loop({
+        cur: batch.root,
+        level: batch.shift,
+        child: full_tail,
+        done: false,
+        nodes,
+        levels,
+        slots
+    }, {
+        while: st => !st.done,
+        next: st => {
+            const slot: u32 = (idx >> st.level) & 31
+
+            st.nodes = st.nodes.appendAssumeCapacity(st.cur)
+            st.levels = st.levels.appendAssumeCapacity(st.level)
+            st.slots = st.slots.appendAssumeCapacity(slot)
+
+            if (st.level == 5) {
+                st.done = true
+            } else {
+                const c64: u64 = st.cur
+                const next_ch = pool.branch_children[(c64 << 5) + slot]
+
+                if (next_ch == none_node) {
+                    st.child = newPath(
+                        pool,
+                        st.level - 5,
+                        full_tail,
+                        batch.tx
+                    )
+                    st.done = true
+                } else {
+                    st.cur = next_ch
+                    st.level -= 5
+                }
+            }
+        },
+        return: st => st
+    })
+
+    rebuildPath(
+        pool,
+        batch,
+        { nodes: res.nodes, levels: res.levels, slots: res.slots },
+        { initial_child: res.child, collapse_empty: false }
+    )
+}

@@ -1,0 +1,248 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    conditional,
+    field,
+    identifier,
+    integer,
+    subscript,
+    text,
+    tryValue
+} from "@/ast/emit"
+import {
+    constant_temp,
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
+import { stdPath } from "@runtime_ast/mut"
+
+import { cold_hint } from "../../intrinsics/index"
+import { cap_field, len_field, ptr_field } from "../../types/state"
+import { reserve_exclusive_raw_name } from "../const"
+import complete from "./complete"
+import {
+    alignment_type_name,
+    item_name,
+    list_name,
+    mem_name,
+    minimum_capacity
+} from "./const"
+import listHead from "./list_head"
+import { Method } from "./model"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    result
+} from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export default function pushExclusive(mut s: GrowthState, syms: Symbols): void {
+    const list = identifier(s.context, list_name.bytes)
+    const item = identifier(s.context, item_name.bytes)
+
+    const ptr = field(s.context, list, ptr_field.bytes)
+    const len = field(s.context, list, len_field.bytes)
+    const list_cap = field(s.context, list, cap_field.bytes)
+
+    const size_of = builtin(s.context, F.SizeOf, [syms.element])
+
+    const zero_size = binary(
+        s.context,
+        B.Equal,
+        size_of,
+        syms.zero
+    )
+
+    const zst_cond = comptimeExpr(s.context, zero_size)
+
+    const zst_scope = open(s)
+    const zst_next = bindNextLen(s, syms, len)
+
+    const minimum = integer(s.context, minimum_capacity)
+
+    const zst_cap = builtin(s.context, F.Max, [zst_next, minimum])
+
+    const zst_slice = listHead(
+        s,
+        ptr,
+        zst_next,
+        zst_cap
+    )
+
+    result(s, zst_slice)
+    branch(s, zst_scope, { condition: zst_cond })
+
+    const retained = conditional(
+        s.context,
+        { condition: syms.frontier, yes: list_cap, no: syms.zero }
+    )
+
+    const cap_name = "current_cap"
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: cap_name.bytes,
+        value: retained,
+        mutable: false
+    })
+
+    const cap = identifier(s.context, cap_name.bytes)
+
+    const fits = binary(
+        s.context,
+        B.Less,
+        len,
+        cap
+    )
+
+    const yes_scope = open(s)
+    const slot = subscript(s.context, ptr, len)
+
+    assignment(s, slot, item)
+
+    const plus_one = binary(
+        s.context,
+        B.Add,
+        len,
+        syms.one
+    )
+
+    const fast_slice = listHead(
+        s,
+        ptr,
+        plus_one,
+        cap
+    )
+
+    result(s, fast_slice)
+
+    const yes_closed = close(s)
+
+    const cold = text(s.context, K.EnumLiteral, cold_hint.bytes)
+
+    const hint = builtin(s.context, F.BranchHint, [cold])
+
+    evaluate(s, hint, false)
+
+    const cold_next = bindNextLen(s, syms, len)
+
+    const alignment_type = stdPath(s.context, [mem_name, alignment_type_name])
+
+    const alignment_of = field(s.context, alignment_type, "of")
+
+    const elem_align_call = call(
+        s.context,
+        alignment_of,
+        [syms.element],
+        false
+    )
+
+    const elem_align = comptimeExpr(s.context, elem_align_call)
+
+    const ptr_erased = builtin(s.context, F.PtrCast, [ptr])
+
+    const raw_callee = identifier(s.context, reserve_exclusive_raw_name.bytes)
+
+    const raw_call = call(
+        s.context,
+        raw_callee,
+        [
+            syms.allocator,
+            ptr_erased,
+            len,
+            cap,
+            cold_next,
+            syms.zero,
+            size_of,
+            elem_align
+        ],
+        false
+    )
+
+    const try_raw = tryValue(s.context, raw_call)
+
+    const raw_name = "raw"
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: raw_name.bytes,
+        value: try_raw,
+        mutable: false
+    })
+
+    const raw = identifier(s.context, raw_name.bytes)
+
+    const raw_ptr = field(s.context, raw, ptr_field.bytes)
+    const raw_len = field(s.context, raw, len_field.bytes)
+    const raw_cap = field(s.context, raw, cap_field.bytes)
+
+    const ptr_type = builtin(s.context, F.TypeOf, [ptr])
+    const aligned = builtin(s.context, F.AlignCast, [raw_ptr])
+    const typed_ptr = builtin(s.context, F.PtrCast, [aligned])
+
+    const grown_name = "grown"
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: grown_name.bytes,
+        type_expr: ptr_type,
+        value: typed_ptr,
+        mutable: false
+    })
+
+    const grown = identifier(s.context, grown_name.bytes)
+
+    const grown_slot = subscript(s.context, grown, len)
+
+    assignment(s, grown_slot, item)
+
+    const grown_slice = listHead(
+        s,
+        grown,
+        raw_len,
+        raw_cap
+    )
+
+    result(s, grown_slice)
+
+    elseBranch(
+        s,
+        yes_scope,
+        fits,
+        yes_closed
+    )
+
+    complete(s, syms, Method.PushExclusive)
+}
+
+function bindNextLen(mut s: GrowthState, syms: Symbols, len: u32): u32 {
+    const add_fn = stdPath(s.context, ["math", "add"])
+
+    const add_call = call(
+        s.context,
+        add_fn,
+        [syms.size, len, syms.one],
+        false
+    )
+
+    const try_add = tryValue(s.context, add_call)
+    const next_len_name = "next_len"
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: next_len_name.bytes,
+        value: try_add,
+        mutable: false
+    })
+
+    return identifier(s.context, next_len_name.bytes)
+}

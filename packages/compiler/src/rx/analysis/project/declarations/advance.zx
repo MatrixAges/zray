@@ -24,20 +24,13 @@ export default function (in: Input): Output {
         const { failure, entry } = decision
 
         if (failure.is_not_null) {
-            return {
-                ...cursor,
-                namespaces,
-                plan.failure: failure
-            }
+            return { ...cursor, namespaces, plan.failure: failure }
         }
 
         if (entry.is_not_null) {
             return {
                 ...cursor,
-                plan: record({
-                    plan: cursor.plan,
-                    entry
-                }),
+                plan: record({ plan: cursor.plan, entry }),
                 namespaces: decision.namespaces,
                 next,
                 edge: edge.is_null ? cursor.edge : edge + 1

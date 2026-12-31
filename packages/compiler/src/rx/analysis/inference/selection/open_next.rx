@@ -5,41 +5,27 @@
     <Type from="../object_closure/query" as="Query" />
 
     <Args
-        in={{
-            view: Replay.View,
-            final: bool,
-            start: u64
-        }}
+        in={{ view: Replay.View, final: bool, start: u64 }}
         out={Selection.StepOutcome}
     />
 
     <Call
         fn="../object_closure/select/selection"
-        in={[
-            $in.view,
-            $in.start,
-            $in.final
-        ]}
+        in={[$in.view, $in.start, $in.final]}
     />
 
     <Call fn="open_state" in={$ctx.selection.row} />
 
     <If on={$ctx.selection.row == $in.view.selections.sources.length}>
         <Return
-            value={{
-                done: true,
-                state: $ctx.open_state
-            }}
+            value={{ done: true, state: $ctx.open_state }}
         />
     </If>
 
     <If on={$ctx.selection.plan == Query.Action.Reject}>
         <Call
             fn="incomplete_diagnostic"
-            in={[
-                $in.view.selections.spans,
-                $ctx.selection.row
-            ]}
+            in={[$in.view.selections.spans, $ctx.selection.row]}
         />
 
         <Return
@@ -72,10 +58,7 @@
                 },
                 outcome: {
                     action: Objects.ObjectAction.UpdateReadiness,
-                    update: {
-                        key: $ctx.selection.key.or_zero,
-                        spread: false
-                    },
+                    update: { key: $ctx.selection.key.or_zero, spread: false },
                     source: 0,
                     target: 0,
                     type_id: 0,

@@ -1,8 +1,7 @@
 import integers from "std:integer"
+import { DeclarationsKind } from "genz/printer/model"
 
-import { DeclarationsKind } from "../../../../../genz/printer/model"
-
-import type { Ast } from "../../../../../genz/printer/model"
+import type { Ast } from "genz/printer/model"
 import type { Work } from "./model"
 
 export type Input = {
@@ -20,11 +19,7 @@ export default function (in: Input): Output {
 
     const { exprs, decls, stmts, shadows } = in.work
 
-    return loop({
-        row: first,
-        decls,
-        shadows
-    }, {
+    return loop({ row: first, decls, shadows }, {
         while: state => state.row < end,
         next: state => {
             const tag = in.ast.declarations.tags[state.row]

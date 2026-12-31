@@ -59,12 +59,15 @@ export default function (in: Input): Output {
 
                 if (field.is_not_null) {
                     const field_index: u64 = field
+                    const in_bounds = field_index < table.second[type_index]
+                    const field_matches = match {
+                        in_bounds =>
+                            table.field_types[table.first[type_index] + field_index] ==
+                            result,
+                        _ => false
+                    }
 
-                    current.valid =
-                        check.target == Kind.Object &&
-                        field_index < table.second[type_index] &&
-                        table
-                        .field_types[table.first[type_index] + field_index] == result
+                    current.valid = check.target == Kind.Object && field_matches
                     current.fields += 1
                 } else {
                     current.valid = result.is_zero
@@ -82,20 +85,24 @@ export default function (in: Input): Output {
                     found: false
                 }, {
                     while: previous =>
-                        !previous.found && previous.index < previous.limit,
+                        (
+                            - !previous.found
+                            - and previous.index < previous.limit
+                        ),
                     next: previous => {
                         const position = previous.first + previous.index
+                        const fields_start = previous.fields_start
 
-                        previous.found =
-                            previous.tasks[position] == previous.task ||
-                            (
-                                previous.field.is_not_null &&
-                                    decodeOptional(
-                                        previous
-                                            .fields[previous.fields_start +
-                                                previous.index]
-                                    ) == previous.field
-                            )
+                        const same_task = previous.tasks[position] == previous.task
+                        const same_field = match {
+                            previous.field.is_not_null =>
+                                decodeOptional(
+                                    previous.fields[fields_start + previous.index]
+                                ) == previous.field,
+                            _ => false
+                        }
+
+                        previous.found = same_task || same_field
                         previous.index += 1
                     }
                 })

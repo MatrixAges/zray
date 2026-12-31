@@ -1,0 +1,139 @@
+import { initialize } from "@/ast/context"
+import { empty as makeFields } from "@/ast/fields"
+import { create as makeDeclarations } from "@ast/declarations/table"
+import { initialize as makeStatements } from "@ast/statements/builder"
+
+import allocate from "./allocate"
+import convert from "./convert"
+import convertFields from "./convert_fields"
+import convertValue from "./convert_value"
+import copyFields from "./copy_fields"
+import copyMap from "./copy_map"
+import copyShallow from "./copy_shallow"
+import copySlice from "./copy_slice"
+import copySliceShallow from "./copy_slice_shallow"
+import copyTrace from "./copy_trace"
+import copyUnion from "./copy_union"
+import copyValue from "./copy_value"
+import drop from "./drop"
+import dropFields from "./drop_fields"
+import dropUnion from "./drop_union"
+import duplicate from "./duplicate"
+import isPlainData from "./is_plain_data"
+import isPlainFields from "./is_plain_fields"
+import prepare from "./prepare"
+import publish from "./publish"
+import pushExclusive from "./push_exclusive"
+import renew from "./renew"
+import renewFields from "./renew_fields"
+import renewLayout from "./renew_layout"
+import renewOptional from "./renew_optional"
+import renewPointer from "./renew_pointer"
+import renewWrapped from "./renew_wrapped"
+import reserve from "./reserve"
+import reserveExclusive from "./reserve_exclusive"
+import reserveExclusiveRaw from "./reserve_exclusive_raw"
+import sliceMethods from "./slice_methods"
+import sliceType from "./slice_type"
+
+import type { GrowthState, Input as BuildInput, Output } from "./model"
+
+export type Input = BuildInput
+
+export default function build(in: Input): Output {
+    const s: GrowthState = {
+        source: in.omit("needs"),
+        context: initialize(in.bases),
+        statements: makeStatements(in.bases.statement_base),
+        scopes: {
+            scope_start: [],
+            scope_len: [],
+            while_loop_condition: [],
+            while_loop_body_start: [],
+            while_loop_body_len: [],
+            while_loop_capture: []
+        },
+        fields: makeFields({}),
+        declarations: makeDeclarations({}),
+        extra: {
+            optional_type: [],
+            mutable_slice: [],
+            many_pointer: [],
+            container_type_fields_start: [],
+            container_type_fields_len: [],
+            container_type_declarations_start: [],
+            container_type_declarations_len: [],
+            error_union_payload: [],
+            error_union_errors: [],
+            error_union_inferred: [],
+            catch_scope_value: [],
+            catch_scope_capture: [],
+            catch_scope_body_start: [],
+            catch_scope_body_len: [],
+        },
+        valid: true
+    }
+
+    const syms = prepare(mut s)
+    const needs = in.needs
+
+    sliceMethods(mut s, syms)
+    sliceType(mut s, syms)
+
+    const trace_copy = needs.mutate || needs.copy || needs.duplicate
+
+    if (trace_copy) {
+        copyTrace(mut s, syms)
+    }
+
+    if (needs.mutate || needs.duplicate) {
+        duplicate(mut s, syms)
+    }
+
+    if (needs.mutate) {
+        allocate(mut s, syms, true)
+        reserve(mut s, syms)
+        reserveExclusiveRaw(mut s, syms)
+        reserveExclusive(mut s, syms)
+        pushExclusive(mut s, syms)
+
+        const layout = renewLayout(mut s, syms)
+        const optional = renewOptional(mut s, syms, layout)
+        const pointer = renewPointer(mut s, syms, optional)
+        const fields = renewFields(mut s, syms, pointer)
+        const wrapped = renewWrapped(mut s, syms, fields)
+
+        renew(mut s, syms, wrapped)
+    } else if (needs.duplicate && needs.reserve) {
+        allocate(mut s, syms, false)
+    }
+
+    if (needs.convert) {
+        convertFields(mut s, syms)
+        convertValue(mut s, syms)
+        convert(mut s, syms)
+    }
+
+    if (needs.drop || needs.copy) {
+        isPlainFields(mut s, syms)
+        isPlainData(mut s, syms)
+    }
+
+    if (needs.drop) {
+        dropFields(mut s, syms)
+        dropUnion(mut s, syms)
+        drop(mut s, syms)
+    }
+
+    if (needs.copy) {
+        copySlice(mut s, syms)
+        copySliceShallow(mut s, syms)
+        copyFields(mut s, syms)
+        copyUnion(mut s, syms)
+        copyMap(mut s, syms)
+        copyValue(mut s, syms)
+        copyShallow(mut s, syms)
+    }
+
+    return publish(mut s, needs)
+}

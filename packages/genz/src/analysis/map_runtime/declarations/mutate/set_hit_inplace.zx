@@ -1,27 +1,19 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
-    assignment,
     binary,
-    field,
+    expressionStatement,
     identifier,
     result,
-    subscript,
-    tuple,
-    variable
-} from "@/ast/context"
+    tuple
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
 
-import { stmtPos } from "../ast"
-
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { Env } from "./env"
 
-export type Input = {
-    env: Env,
-    val_id: u32
-}
-
 export type Output = {
-    state: State,
     slot_idx_id: u32,
     prev_id: u32,
     cond_id: u32,
@@ -29,94 +21,56 @@ export type Output = {
     count: u32
 }
 
-export default function (in: Input): Output {
-    const { env } = in
-    const { symbols } = env.state
+export type Input = { env: Env, val_id: u32 }
 
-    const slot_idx_id = identifier({
-        state: env.state.context,
-        name: "slot_idx"
-    })
+export default function setHitInplace(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
 
-    const prev_id = identifier({
-        state: slot_idx_id.state,
-        name: "prev"
-    })
+    const slot_idx_id = identifier(s.context, "slot_idx")
+    const prev_id = identifier(s.context, "prev")
 
-    const res_entries = field({
-        state: prev_id.state,
-        target: env.res_id,
-        name: "entries"
-    })
+    const update_call = callId(s.context, "updateSlotVal", [
+        symbols.allocator,
+        env.self_keys,
+        env.self_vals,
+        env.self_cap,
+        slot_idx_id,
+        spec.val_id,
+        env.val_cap_id,
+        env.excl_id,
+        env.drop_prev_id
+    ])
 
-    const res_entry = subscript({
-        state: res_entries.state,
-        target: res_entries.id,
-        index: slot_idx_id.id
-    })
+    const inplace_ret = tuple(s.context, [symbols.self_id, prev_id])
 
-    const res_entry_val = field({
-        state: res_entry.state,
-        target: res_entry.id,
-        name: "val"
-    })
+    const start = stmtPos(s)
 
-    const inplace_ret = tuple({
-        state: res_entry_val.state,
-        values: [
-            env.res_id,
-            prev_id.id
-        ]
-    })
+    expressionStatement(s.context, update_call)
+    result(s.context, inplace_ret)
 
-    const start = stmtPos({
-        ...env.state,
-        context: inplace_ret.state
-    })
+    const cap_nz = binary(
+        s.context,
+        O.NotEqual,
+        env.self_cap,
+        symbols.zero
+    )
 
-    const st_res = variable({
-        state: inplace_ret.state,
-        name: "res",
-        value: symbols.self_id
-    })
-
-    const st_assign = assignment({
-        state: st_res,
-        target: res_entry_val.id,
-        value: in.val_id
-    })
-
-    const st_ret = result({
-        state: st_assign,
-        value: inplace_ret.id
-    })
-
-    const cap_nz = binary({
-        state: st_ret,
-        operator: O.NotEqual,
-        left: env.self_cap,
-        right: symbols.zero
-    })
-
-    const cond = binary({
-        state: cap_nz.state,
-        operator: O.LogicalAnd,
-        left: env.excl_id,
-        right: cap_nz.id
-    })
-
-    const done: State = {
-        ...env.state,
-        context: cond.state,
-        valid: env.state.valid && cond.state.valid
-    }
+    const cond = binary(
+        s.context,
+        O.LogicalAnd,
+        env.excl_id,
+        cap_nz
+    )
 
     return {
-        state: done,
-        slot_idx_id: slot_idx_id.id,
-        prev_id: prev_id.id,
-        cond_id: cond.id,
+        slot_idx_id,
+        prev_id,
+        cond_id: cond,
         start,
-        count: stmtPos(done) - start
+        count: stmtPos(s) - start
     }
 }

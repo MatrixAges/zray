@@ -1,7 +1,7 @@
-import errorReturnFrames from "../error_return_frames"
 import { Action, ByteSource, ExpressionsKind, StatementsKind, Token } from "../model"
+import { elideAs, typed_ctx } from "../simplify"
 
-import type { Step, Frame } from "../model"
+import type { Frame, Step } from "../model"
 
 export type Input = Step
 
@@ -20,7 +20,9 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        flags: 0,
+        prec: 0
     }
 
     const condition = (
@@ -44,34 +46,33 @@ export default function (in: Input): Output {
         }]
     }
 
-    if (kind == StatementsKind.Expression || kind == StatementsKind.Discard) {
+    const synthetic_return = (
+        - kind == StatementsKind.Expression
+        - and in.frame.flags.is_not_zero
+    )
+
+    const expression = kind == StatementsKind.Expression && !synthetic_return
+
+    if (expression || kind == StatementsKind.Discard) {
         const value = match {
+            in.frame.flags.is_not_zero => in.frame.count,
             kind == StatementsKind.Expression => tree.expression[row],
             _ => tree.discard[row]
         }
 
-        const block =
-            kind == StatementsKind.Expression &&
-            in.ast[0].expressions.tags[value] == ExpressionsKind.Block
+        const block = (
+            - kind == StatementsKind.Expression
+            - and isBlockTerminated(in, value)
+        )
 
         const prefix: Frame[] = match {
-            kind == StatementsKind.Discard => [{
-                ...frame,
-                token: Token.Discard
-            }],
+            kind == StatementsKind.Discard => [{ ...frame, token: Token.Discard }],
             _ => []
         }
 
         return prefix.concat([
-            {
-                ...frame,
-                action: Action.Expression,
-                id: value
-            },
-            {
-                ...frame,
-                token: block ? Token.Newline : Token.StatementEnd
-            }
+            { ...frame, action: Action.Expression, id: value },
+            { ...frame, token: block ? Token.Newline : Token.StatementEnd }
         ]).value
     }
 
@@ -82,85 +83,94 @@ export default function (in: Input): Output {
                 action: Action.Expression,
                 id: tree.assignment_target[row]
             },
-            {
-                ...frame,
-                token: Token.Assignment
-            },
+            { ...frame, token: Token.Assignment },
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.assignment_value[row]
+                flags: typed_ctx,
+                index: in.frame.index,
+                id: match {
+                    in.frame.flags.is_not_zero => in.frame.count,
+                    _ => tree.assignment_value[row]
+                }
             },
-            {
-                ...frame,
-                token: Token.StatementEnd
-            }
+            { ...frame, token: Token.StatementEnd }
         ]
     }
 
     if (kind == StatementsKind.BreakValue) {
         return [
-            {
-                ...frame,
-                token: Token.BreakLabel
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.BreakLabel
-            },
-            {
-                ...frame,
-                token: Token.Space
-            },
+            { ...frame, token: Token.BreakLabel },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.BreakLabel },
+            { ...frame, token: Token.Space },
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.break_value_value[row]
+                index: in.frame.index,
+                id: match {
+                    in.frame.flags.is_not_zero => in.frame.count,
+                    _ => tree.break_value_value[row]
+                }
             },
-            {
-                ...frame,
-                token: Token.StatementEnd
-            }
+            { ...frame, token: Token.StatementEnd }
         ]
     }
 
-    const value = tree.result[row]
-
-    if (
-        value.is_not_null &&
-            in.ast[0].expressions.tags[value] == ExpressionsKind.ErrorValue
-    ) {
-        return errorReturnFrames({
-            frame,
-            expr_id: value,
-            tag_num: row * 2,
-            terminated: true
-        })
+    const value: u32? = match {
+        in.frame.flags.is_not_zero => in.frame.count,
+        _ => tree.result[row]
     }
 
-    const prefix: Frame[] = [{
-        ...frame,
-        token: Token.Return
-    }]
+    const end: Frame = { ...frame, token: Token.StatementEnd }
 
-    const returned = match {
-        value.is_null => prefix,
-        _ => prefix.concat([
-            {
-                ...frame,
-                token: Token.Space
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: value
+    if (value.is_null) {
+        return [{ ...frame, token: Token.Return }, end]
+    }
+
+    return [
+        {
+            ...frame,
+            action: Action.ReturnOperand,
+            flags: in.typed_return.to_u8,
+            number: row * 2,
+            index: in.frame.index,
+            id: value
+        },
+        end
+    ]
+}
+
+function isBlockTerminated(step: Step, start: u32): bool {
+    const { ast, breaks, scopes } = step
+
+    const exprs = ast[0].expressions
+
+    return loop({ id: start, done: false, result: false }, {
+        while: cur => !cur.done,
+        next: cur => {
+            const frame: Frame = { ...step.frame, id: cur.id, flags: 0 }
+            const resolved = elideAs({
+                ast,
+                breaks,
+                scopes,
+                frame
+            })
+
+            cur.id = resolved.id
+            const tag = exprs.tags[cur.id]
+
+            if (tag == ExpressionsKind.Conditional) {
+                cur.id = exprs.conditional_no[exprs.offsets[cur.id]]
+            } else {
+                cur.done = true
+                cur.result = match tag {
+                    ExpressionsKind.Block => true,
+                    ExpressionsKind.Unit => true,
+                    ExpressionsKind.Selection => true,
+                    _ => false
+                }
             }
-        ]).value
-    }
-
-    return returned.push({
-        ...frame,
-        token: Token.StatementEnd
-    }).value
+        },
+        return: cur => cur.result
+    })
 }

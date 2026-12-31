@@ -1,20 +1,16 @@
 import bytes from "std:bytes"
 import { get } from "core/bytes/index"
+import { ExpressionsKind } from "genz/printer/model"
 
-import { ExpressionsKind } from "../../../../../genz/printer/model"
 import pushExpr from "./push_expr"
 import walkDecl from "./walk_decl"
 import walkStmt from "./walk_stmt"
 
 import type { Index } from "core/bytes/index"
-import type { Ast } from "../../../../../genz/printer/model"
+import type { Ast } from "genz/printer/model"
 import type { Edges as Output, Work } from "./model"
 
-export type Input = {
-    ast: Ast,
-    rows: u32[],
-    index: Index
-}
+export type Input = { ast: Ast, rows: u32[], index: Index }
 
 export default function (in: Input): Output {
     const dep_targets: u64[] = []
@@ -41,13 +37,12 @@ export default function (in: Input): Output {
                 shadows
             }
 
-            const found = loop({
-                work: initial,
-                targets
-            }, {
-                while: cur => cur.work.decls.is_not_empty ||
-                    cur.work.stmts.is_not_empty ||
-                    cur.work.exprs.is_not_empty,
+            const found = loop({ work: initial, targets }, {
+                while: cur => (
+                    - cur.work.decls.is_not_empty
+                    - or cur.work.stmts.is_not_empty
+                    - or cur.work.exprs.is_not_empty
+                ),
                 next: cur => {
                     if (cur.work.decls.is_not_empty) {
                         const popped = cur.work.decls.pop()
@@ -85,18 +80,10 @@ export default function (in: Input): Output {
                             )
 
                             if (!shadowed) {
-                                const target = get({
-                                    index: in.index,
-                                    key: name
-                                })
+                                const target = get({ index: in.index, key: name })
 
-                                if (
-                                    target.is_not_null &&
-                                        target != self_row
-                                ) {
-                                    cur.targets = cur.targets.push(
-                                        target
-                                    ).value
+                                if (target.is_not_null && target != self_row) {
+                                    cur.targets = cur.targets.push(target).value
                                 }
                             }
 

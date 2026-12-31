@@ -5,10 +5,7 @@
 
     <If on={$in[0].tags.length != $in[0].offsets.length}>
         <Return
-            value={{
-                check: Headers.Check.Invalid,
-                counts: []
-            }}
+            value={{ check: Headers.Check.Invalid, counts: [] }}
         />
     </If>
 
@@ -22,10 +19,7 @@
 
     <If on={!$ctx.fits}>
         <Return
-            value={{
-                check: Headers.Check.Exhausted,
-                counts: []
-            }}
+            value={{ check: Headers.Check.Exhausted, counts: [] }}
         />
     </If>
 
@@ -33,19 +27,13 @@
 
     <If on={!$ctx.count.valid}>
         <Return
-            value={{
-                check: Headers.Check.Invalid,
-                counts: []
-            }}
+            value={{ check: Headers.Check.Invalid, counts: [] }}
         />
     </If>
 
     <If on={$in[3].is_not_null}>
         <Return
-            value={{
-                check: Headers.Check.Valid,
-                counts: $ctx.count.counts
-            }}
+            value={{ check: Headers.Check.Valid, counts: $ctx.count.counts }}
         />
     </If>
 
@@ -59,17 +47,11 @@
 
     <If on={$ctx.dense}>
         <Return
-            value={{
-                check: Headers.Check.Valid,
-                counts: $ctx.count.counts
-            }}
+            value={{ check: Headers.Check.Valid, counts: $ctx.count.counts }}
         />
     </If>
 
     <Return
-        value={{
-            check: Headers.Check.Invalid,
-            counts: []
-        }}
+        value={{ check: Headers.Check.Invalid, counts: [] }}
     />
 </Module>

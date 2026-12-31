@@ -9,26 +9,27 @@ export type Input = {
     shared_functions: u64
 }
 
-export type Output = {
-    end: u64,
-    shared: bool
-}
+export type Output = { end: u64, shared: bool }
 
 export default function (in: Input): Output {
     const { functions, first, count, shared_functions } = in
 
     const shared = memory.listLength(functions, first) == shared_functions
 
-    const end = loop(first + 1, {
-        while: row => row < count &&
-            (memory.listLength(functions, row) == shared_functions) == shared,
-        next: row => {
-            row += 1
-        }
+    const end = loop({ row: first + 1, done: false }, {
+        while: st => st.row < count && !st.done,
+        next: st => {
+            const matches =
+                memory.listLength(functions, st.row) == shared_functions
+
+            if (matches == shared) {
+                st.row += 1
+            } else {
+                st.done = true
+            }
+        },
+        return: st => st.row
     })
 
-    return {
-        end,
-        shared
-    }
+    return { end, shared }
 }

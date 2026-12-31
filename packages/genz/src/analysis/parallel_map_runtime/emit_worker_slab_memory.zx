@@ -1,0 +1,281 @@
+import {
+    assignment,
+    binary,
+    binding,
+    branchIf,
+    conditional,
+    expressionStatement,
+    result
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { stmtPos } from "../runtime_ast"
+import { addFn, methodCall } from "../runtime_ast/mut"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+import type { Slab } from "./prepare_slab"
+
+export default function emitMemoryOps(mut s: State, p: Prepared, slab: Slab): void {
+    emitResize(
+        s,
+        p,
+        slab,
+        false
+    )
+
+    emitResize(
+        s,
+        p,
+        slab,
+        true
+    )
+
+    emitFree(s, p, slab)
+}
+
+function emitResize(
+    mut s: State,
+    p: Prepared,
+    slab: Slab,
+    remap: bool
+): void {
+    const raw = remap ? "rawRemap" : "rawResize"
+
+    const direct = methodCall(
+        s.context,
+        slab.backing,
+        raw,
+        [
+            slab.memory,
+            slab.alignment,
+            slab.new_len,
+            slab.ret_addr
+        ]
+    )
+
+    const stays_large = binary(
+        s.context,
+        O.Greater,
+        slab.new_len,
+        slab.threshold
+    )
+
+    const stays_direct = binary(
+        s.context,
+        O.LogicalOr,
+        stays_large,
+        slab.over_aligned
+    )
+
+    const stays_small = binary(
+        s.context,
+        O.LessEqual,
+        slab.new_len,
+        slab.threshold
+    )
+
+    const space = binary(
+        s.context,
+        O.Subtract,
+        slab.end,
+        slab.start
+    )
+
+    const fits = binary(
+        s.context,
+        O.LessEqual,
+        slab.new_len,
+        space
+    )
+
+    const can_adjust = binary(
+        s.context,
+        O.LogicalAnd,
+        slab.last,
+        stays_small
+    )
+
+    const adjust = binary(
+        s.context,
+        O.LogicalAnd,
+        can_adjust,
+        fits
+    )
+
+    const next = binary(
+        s.context,
+        O.Add,
+        slab.start,
+        slab.new_len
+    )
+
+    const shrink = binary(
+        s.context,
+        O.LessEqual,
+        slab.new_len,
+        slab.len
+    )
+
+    const forward = stmtPos(s)
+
+    result(s.context, direct)
+
+    const backing = stmtPos(s)
+
+    branchIf(
+        s.context,
+        stays_direct,
+        forward,
+        1
+    )
+
+    result(s.context, remap ? p.null_val : p.no)
+
+    const update = stmtPos(s)
+
+    assignment(s.context, slab.pos, next)
+    result(s.context, remap ? slab.ptr : p.yes)
+
+    const active = stmtPos(s)
+
+    binding(s.context, { name: "base", value: slab.base })
+    binding(s.context, { name: "start", value: slab.offset })
+
+    branchIf(
+        s.context,
+        adjust,
+        update,
+        active - update
+    )
+
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "self", type_expr: slab.self_ptr, value: slab.cast })
+    binding(s.context, { name: "direct_block", value: slab.direct_block })
+
+    branchIf(
+        s.context,
+        slab.direct_id,
+        backing,
+        update - backing
+    )
+
+    branchIf(
+        s.context,
+        slab.inside,
+        active,
+        start - active
+    )
+
+    if (remap) {
+        const ptr = conditional(
+            s.context,
+            { condition: shrink, yes: slab.ptr, no: p.null_val }
+        )
+
+        result(s.context, ptr)
+    } else {
+        result(s.context, shrink)
+    }
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: remap ? "remap" : "resize",
+        params: [
+            { name: "ctx", value: p.anyopaque_ptr },
+            { name: "memory", value: p.u8_mut_slice },
+            { name: "alignment", value: p.align_type },
+            { name: "new_len", value: p.usize_prim },
+            { name: "ret_addr", value: p.usize_prim }
+        ],
+        return_type: remap ? p.opt_u8_many_ptr : p.bool_prim,
+        body_start: start,
+        body_count,
+        exported: false
+    })
+}
+
+function emitFree(mut s: State, p: Prepared, slab: Slab): void {
+    const empty = binary(
+        s.context,
+        O.Equal,
+        slab.len,
+        p.zero
+    )
+
+    const direct = methodCall(
+        s.context,
+        slab.backing,
+        "rawFree",
+        [slab.memory, slab.alignment, slab.ret_addr]
+    )
+
+    const done = stmtPos(s)
+
+    result(s.context, null)
+
+    const backing = stmtPos(s)
+
+    expressionStatement(s.context, direct)
+    result(s.context, null)
+
+    const rewind = stmtPos(s)
+
+    assignment(s.context, slab.pos, slab.start)
+
+    const active = stmtPos(s)
+
+    binding(s.context, { name: "base", value: slab.base })
+    binding(s.context, { name: "start", value: slab.offset })
+
+    branchIf(
+        s.context,
+        slab.last,
+        rewind,
+        1
+    )
+
+    const start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        empty,
+        done,
+        1
+    )
+
+    binding(s.context, { name: "self", type_expr: slab.self_ptr, value: slab.cast })
+    binding(s.context, { name: "direct_block", value: slab.direct_block })
+
+    branchIf(
+        s.context,
+        slab.direct_id,
+        backing,
+        rewind - backing
+    )
+
+    branchIf(
+        s.context,
+        slab.inside,
+        active,
+        start - active
+    )
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "free",
+        params: [
+            { name: "ctx", value: p.anyopaque_ptr },
+            { name: "memory", value: p.u8_mut_slice },
+            { name: "alignment", value: p.align_type },
+            { name: "ret_addr", value: p.usize_prim }
+        ],
+        return_type: p.void_prim,
+        body_start: start,
+        body_count,
+        exported: false
+    })
+}

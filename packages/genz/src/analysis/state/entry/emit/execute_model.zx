@@ -1,26 +1,18 @@
-import type { Source } from "../../conversion/prepare/model"
+import type { EmitState } from "@lower_state/emit"
 import type { Facts, Jobs } from "../model"
 
-export type Execute = {
-    source: Source,
-    facts: Facts
-}
+export type Execute = { state: EmitState, facts: Facts }
 
 export type Cursor = {
-    source: Source,
+    state: EmitState,
     jobs: Jobs,
     converted: u32[],
     index: u64,
     running: bool
 }
 
-export type Row = {
-    source: Source,
-    value: u32,
-    layout?: u32
-}
+export type Row = { state: EmitState, value: u32, layout?: u32 }
 
-export type Converted = {
-    slots: u64[],
-    values: u32[]
-}
+export type RowOutput = { state: EmitState, root: u32 }
+
+export type Converted = { state: EmitState, slots: u64[], values: u32[] }

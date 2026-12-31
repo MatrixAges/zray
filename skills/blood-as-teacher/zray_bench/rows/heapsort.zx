@@ -1,0 +1,86 @@
+import i64Bits from "../i64_bits"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function heapsort(in: Input): Output {
+    const a: i64[] = Array.filled(in, 0)
+
+    const filled = loop({ i: 0, rng: 2, a }, {
+        while: s => s.i < in,
+        next: s => {
+            const next_rng = s.rng *% 6364136223846793005 +% 1442695040888963407
+            const v = ((next_rng >> 33).try_i64.or_zero) - 1073741824
+
+            s.a[s.i] = v
+            s.rng = next_rng
+            s.i += 1
+        },
+        return: s => s.a
+    })
+
+    const sorted = loop({
+        phase: 0,
+        idx: in / 2,
+        end: in,
+        root: 0,
+        sifting: false,
+        a: filled
+    }, {
+        while: s => s.phase < 2,
+        next: s => {
+            if (s.sifting) {
+                const c0 = 2 * s.root + 1
+
+                if (c0 >= s.end) {
+                    s.sifting = false
+                } else {
+                    const c1 = c0 + 1
+                    const child = (c1 < s.end && s.a[c0] < s.a[c1]) ? c1 : c0
+                    const ar = s.a[s.root]
+                    const ac = s.a[child]
+
+                    if (ar >= ac) {
+                        s.sifting = false
+                    } else {
+                        s.a[s.root] = ac
+                        s.a[child] = ar
+                        s.root = child
+                    }
+                }
+            } else if (s.phase == 0) {
+                if (s.idx.is_positive) {
+                    const next_idx = s.idx - 1
+
+                    s.idx = next_idx
+                    s.root = next_idx
+                    s.sifting = true
+                } else {
+                    s.phase = 1
+                }
+            } else if (s.end > 1) {
+                const next_end = s.end - 1
+                const t0 = s.a[0]
+
+                s.a[0] = s.a[next_end]
+                s.a[next_end] = t0
+                s.end = next_end
+                s.root = 0
+                s.sifting = true
+            } else {
+                s.phase = 2
+            }
+        },
+        return: s => s.a
+    })
+
+    return loop({ i: 0, h: 0, sorted }, {
+        while: s => s.i < s.sorted.length,
+        next: s => {
+            s.h = s.h +% (i64Bits(s.sorted[s.i]) *% (s.i + 1))
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}

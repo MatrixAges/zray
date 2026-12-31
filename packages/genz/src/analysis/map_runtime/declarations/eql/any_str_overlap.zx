@@ -1,0 +1,98 @@
+import { binary } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { loadWord } from "../hash"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Input = {
+    a_ptr: u32,
+    b_ptr: u32,
+    n_id: u32,
+    width: u32,
+    target_type: u32
+}
+
+export default function anyStrOverlap(
+    mut ctx: Context,
+    symbols: Symbols,
+    spec: Input
+): u32 {
+    const a_lo = loadWord(ctx, {
+        ptr: spec.a_ptr,
+        off: symbols.zero,
+        width: spec.width,
+        target_type: spec.target_type
+    })
+
+    const b_lo = loadWord(ctx, {
+        ptr: spec.b_ptr,
+        off: symbols.zero,
+        width: spec.width,
+        target_type: spec.target_type
+    })
+
+    const off = binary(
+        ctx,
+        O.Subtract,
+        spec.n_id,
+        spec.width
+    )
+
+    const a_hi_ptr = binary(
+        ctx,
+        O.Add,
+        spec.a_ptr,
+        off
+    )
+
+    const b_hi_ptr = binary(
+        ctx,
+        O.Add,
+        spec.b_ptr,
+        off
+    )
+
+    const a_hi = loadWord(ctx, {
+        ptr: a_hi_ptr,
+        off: symbols.zero,
+        width: spec.width,
+        target_type: spec.target_type
+    })
+
+    const b_hi = loadWord(ctx, {
+        ptr: b_hi_ptr,
+        off: symbols.zero,
+        width: spec.width,
+        target_type: spec.target_type
+    })
+
+    const x_lo = binary(
+        ctx,
+        O.BitXor,
+        a_lo,
+        b_lo
+    )
+
+    const x_hi = binary(
+        ctx,
+        O.BitXor,
+        a_hi,
+        b_hi
+    )
+
+    const combined = binary(
+        ctx,
+        O.BitOr,
+        x_lo,
+        x_hi
+    )
+
+    return binary(
+        ctx,
+        O.Equal,
+        combined,
+        symbols.zero
+    )
+}

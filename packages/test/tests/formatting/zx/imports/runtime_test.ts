@@ -47,10 +47,7 @@ test('ZX import order / compiler gate and static execution preserve call order',
         const rejected = fixture.run(['build', 'main_entry.rx', '--out', application, '--optimize', optimize])
 
         assert.equal(rejected.status, 1, rejected.stderr)
-        assert.match(
-            rejected.stderr,
-            /spacing: import order or blank lines do not match built-in rules; run zxc format/
-        )
+        assert.match(rejected.stderr, /spacing: import order or grouping does not match built-in rules; run zxc format/)
         assert.equal(existsSync(application), false)
         assert.equal(readFileSync(main, 'utf8'), source)
 

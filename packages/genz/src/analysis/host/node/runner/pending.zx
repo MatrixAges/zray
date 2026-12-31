@@ -10,17 +10,11 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const running = path({
         state: in.tree.ast.context,
-        path: [
-            context_name,
-            running_name
-        ]
+        path: [context_name, running_name]
     })
 
     const guarded = guard({
-        state: {
-            ...in,
-            tree.ast.context: running.state
-        },
+        state: { ...in, tree.ast.context: running.state },
         condition: running.id,
         error: pending_async
     })

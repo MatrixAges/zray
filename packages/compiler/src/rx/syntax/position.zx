@@ -2,11 +2,7 @@ import { ascii_carriage_return, ascii_line_feed } from "core/ascii/const"
 
 import type { Location } from "./model"
 
-export type Input = {
-    source: u8[],
-    location: Location,
-    count: u64
-}
+export type Input = { source: u8[], location: Location, count: u64 }
 
 export type Output = Location
 
@@ -18,15 +14,16 @@ export default function (in: Input): Output {
         column: in.location.column,
         end: in.location.offset + in.count,
         previous_cr:
-            in.location.offset.is_not_zero &&
-            in.source[in.location.offset - 1] == ascii_carriage_return
+            (
+                - in.location.offset.is_not_zero
+                - and in.source[in.location.offset - 1] == ascii_carriage_return
+            )
     }, {
         while: value => value.offset < value.end,
         next: value => {
             const byte = value.source[value.offset]
-            const newline =
-                byte == ascii_carriage_return ||
-                byte == ascii_line_feed && !value.previous_cr
+            const lf_only = byte == ascii_line_feed && !value.previous_cr
+            const newline = byte == ascii_carriage_return || lf_only
             const offset = value.offset + 1
             const line = newline ? value.line + 1 : value.line
             const column = match {
@@ -45,9 +42,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        offset: state.offset,
-        line: state.line,
-        column: state.column
-    }
+    return { offset: state.offset, line: state.line, column: state.column }
 }

@@ -3,11 +3,7 @@ import current from "./token"
 
 import type { NativeState } from "./model"
 
-export type Input = {
-    state: NativeState,
-    code: string,
-    message: string
-}
+export type Input = { state: NativeState, code: string, message: string }
 
 export type Output = NativeState
 
@@ -21,9 +17,5 @@ export default function (in: Input): Output {
         message: in.message
     }
 
-    return {
-        ...in.state,
-        control.phase: Phase.Done,
-        control.diagnostic: diagnostic
-    }
+    return { ...in.state, control.phase: Phase.Done, control.diagnostic: diagnostic }
 }

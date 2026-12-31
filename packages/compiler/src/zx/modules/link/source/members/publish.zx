@@ -1,6 +1,8 @@
+import { readU32 as readListU32 } from "core/column_view/list"
+import readU32 from "core/column_view/u32"
+import selectColumn from "core/list_column/select"
 import memory from "memory"
 
-import selectColumn from "../../../../../core/list_column/select"
 import map from "../member"
 import { Anonymous } from "./model"
 
@@ -15,10 +17,7 @@ export default function (in: Input): Output {
 
     const intrinsics = match {
         selection.is_not_null && count.is_not_zero =>
-            selectColumn({
-                source: selection.lists.intrinsics,
-                row: selection.row
-            }),
+            selectColumn({ source: selection.lists.intrinsics, row: selection.row }),
         _ => source.intrinsics
     }
 
@@ -74,12 +73,22 @@ export default function (in: Input): Output {
                         ),
                     _ => memory.readColumnOptionalU32(source.outputs, index)
                 }
+                const mut_mask: u32 = match {
+                    selection.is_not_null =>
+                        readListU32({
+                            column: selection.lists.mut_masks,
+                            row: selection.row,
+                            member: index
+                        }),
+                    _ => readU32({ ...source.mut_masks, row: index })
+                }
 
                 const member = map({
                     name,
                     id,
                     input_type,
                     output_type,
+                    mut_mask,
                     intrinsic: intrinsic.is_not_null,
                     type_ids,
                     functions
@@ -96,6 +105,7 @@ export default function (in: Input): Output {
                         id: member.id,
                         input_type: member.input_type,
                         output_type: member.output_type,
+                        mut_mask: member.mut_mask,
                         intrinsic,
                         namespace: null
                     }).value
@@ -103,10 +113,7 @@ export default function (in: Input): Output {
             }
         },
         return: state => match {
-            state.valid => {
-                rows: state.rows,
-                entry: state.entry
-            },
+            state.valid => { rows: state.rows, entry: state.entry },
             _ => null
         }
     })

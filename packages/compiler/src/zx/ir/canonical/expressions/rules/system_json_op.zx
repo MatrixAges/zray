@@ -1,0 +1,124 @@
+import { SystemOpKind } from "core/expression_table/kinds"
+import { scalar_string, scalar_u64, scalar_u8, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    op: SystemOpKind,
+    expressions: Expressions,
+    table: Table,
+    index: u64,
+    first: u64,
+    count: u64,
+    flags: u32,
+    type_id: u32,
+    target: Kind
+}
+
+export type Output = bool?
+
+export default function (in: Input): Output {
+    const { op, expressions, table, index, first, count, flags, type_id, target } = in
+
+    if (op == SystemOpKind.JsonDecode || op == SystemOpKind.JsonTryDecode) {
+        if (count != 1 || flags.is_not_zero) {
+            return false
+        }
+
+        const arg_id: u64 = expressions.extra[first]
+
+        if (arg_id >= index) {
+            return false
+        }
+
+        const arg_type = expressions.types[arg_id]
+        const arg_kind = kind(table.kinds[arg_type])
+        const is_u8_list = arg_kind == Kind.List && table.first[arg_type] == scalar_u8
+        const arg_ok = arg_type == scalar_string || is_u8_list
+
+        if (!arg_ok) {
+            return false
+        }
+
+        if (op == SystemOpKind.JsonDecode) {
+            return type_id != scalar_void
+        }
+
+        return (
+            - target == Kind.Optional
+            - and table.first[type_id] != scalar_void
+            - and kind(table.kinds[table.first[type_id]]) != Kind.Optional
+        )
+    }
+
+    if (op == SystemOpKind.JsonEncode || op == SystemOpKind.JsonEncodePretty) {
+        const bad_header = (
+            - count != 1
+            - or flags.is_not_zero
+            - or type_id != scalar_string
+        )
+
+        if (bad_header) {
+            return false
+        }
+
+        const arg_id: u64 = expressions.extra[first]
+
+        if (arg_id >= index) {
+            return false
+        }
+
+        const arg_type = expressions.types[arg_id]
+
+        if (op == SystemOpKind.JsonEncode) {
+            return arg_type != scalar_void
+        }
+
+        if (kind(table.kinds[arg_type]) != Kind.Object) {
+            return false
+        }
+
+        return validJsonPrettyOptions({ table, obj_id: arg_type })
+    }
+
+    return null
+}
+
+function validJsonPrettyOptions(req: { table: Table, obj_id: u32 }): bool {
+    const obj_first: u64 = req.table.first[req.obj_id]
+    const obj_count: u64 = req.table.second[req.obj_id]
+
+    const scan = loop({ idx: 0, has_value: false, ok: true }, {
+        while: st => st.ok && st.idx < obj_count,
+        next: st => {
+            const fname = req.table.field_names[obj_first + st.idx]
+            const ftype = req.table.field_types[obj_first + st.idx]
+
+            if (fname == "value") {
+                if (ftype == scalar_void) {
+                    st.ok = false
+                } else {
+                    st.has_value = true
+                }
+            } else if (fname == "indent") {
+                const indent_kind = kind(req.table.kinds[ftype])
+
+                const inner = match indent_kind {
+                    Kind.Optional => req.table.first[ftype],
+                    _ => ftype
+                }
+
+                st.ok = inner == scalar_u8 || inner == scalar_u64
+            } else {
+                st.ok = false
+            }
+
+            st.idx += 1
+        }
+    })
+
+    return scan.ok && scan.has_value
+}

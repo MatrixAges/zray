@@ -1,9 +1,13 @@
+import type { Contracts } from "core/contract_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { ReadColumn } from "memory"
 import type { MergedAst } from "@/ast/builder"
 import type { Input as Origin } from "@/ast/context"
 import type { Output as ArenaDecls } from "../../arena_runtime/declarations/model"
 import type { Output as Growth } from "../../growth/declarations/model"
+import type { Output as JsonCodecDecls, ScanResult as JsonScan } from "../../json_codec"
 import type { Output as MapDecls } from "../../map_runtime/declarations/model"
-import type { Input as NativeNamespaceSource } from "../../native_namespaces/model"
+import type { Source as NativeNamespaceSource } from "../../native_namespaces/model"
 import type { GrowthInput } from "../../string_append"
 import type {
     Input as State,
@@ -16,22 +20,59 @@ import type {
     Output
 } from "./model"
 
-export type Input = Definitions.Omit("base", "field_base") & State.Pick(
-    "selected",
-    "element_storage",
-    "borrowed",
-    "unboxed",
-    "keys"
-) & {
-    origin: Origin,
-    declaration_base: u32,
-    shared_types: bool,
-    reuse_workspace: bool,
-    force_growth: bool,
+export type ColumnRootTypes = { types: ReadColumn, count: u64 }
+
+export type CExportRootTypes = {
+    return_types: ReadColumn,
+    param_types: ReadColumn,
+    count: u64
+}
+
+export type ExtraRootSources = {
+    input_type: u32,
+    output_type: u32,
+    store_types: u32[],
+    contracts: Contracts,
+    exports: ColumnRootTypes,
+    constants: ColumnRootTypes,
+    c_exports?: CExportRootTypes
+}
+
+export type Input =
+    Definitions.Pick("types", "names", "exported") & State.Pick(
+        "selected",
+        "element_storage",
+        "state_elements",
+        "borrowed",
+        "unboxed",
+        "keys"
+    ) & {
+        origin: Origin,
+        declaration_base: u32,
+        shared_types: bool,
+        reuse_workspace: bool,
+        force_growth: bool,
+        growth_scan?: GrowthInput,
+        reachable_functions?: bool[],
+        extra_root_types?: ExtraRootSources,
+        has_stores: bool,
+        native_namespaces?: NativeNamespaceSource
+    }
+
+export type RuntimeNeedsInput = {
+    types: TypeTable,
+    selected: bool[],
+    element_storage: bool[],
+    state_elements: bool[],
+    names_present: bool,
     growth_scan?: GrowthInput,
+    reachable_functions?: bool[],
+    extra_root_types?: ExtraRootSources,
     has_stores: bool,
     native_namespaces?: NativeNamespaceSource
 }
+
+export type RuntimeNeedsOutput = { bits: u32, reachable_types?: bool[] }
 
 export type RuntimeOutputs = {
     arena?: ArenaDecls,
@@ -47,17 +88,16 @@ export type Rows = {
     uses_allocator: bool
 }
 
-export type Layouts = {
-    source: Input,
-    abi: Output
-}
+export type Layouts = { source: Input, abi: Output, reachable_types?: bool[] }
 
-export type GrowthLayout = {
+export type GrowthLayout = Input.Pick("selected", "element_storage", "state_elements") & {
     origin: Origin,
     declaration_base: u32,
     exported: bool,
     force_growth: bool,
+    has_stores: bool,
     growth_scan?: GrowthInput,
+    reachable_types?: bool[],
     abi: Output,
     state: StateOutput
 }
@@ -84,6 +124,20 @@ export type ArenaLayout = {
     has_stores: bool
 }
 
-export type ArenaInput = ArenaLayout & {
-    needs_parallel_map: bool
+export type ArenaInput = ArenaLayout & { needs_parallel_map: bool }
+
+export type JsonCodecLayout = RuntimeOutputs.Pick(
+    "arena",
+    "vectors",
+    "mem",
+    "page_region"
+) & {
+    source: Input,
+    abi: Output,
+    state: StateOutput,
+    growth?: Growth,
+    maps?: MapDecls,
+    growth_scan?: GrowthInput,
+    parallel_map?: MapDecls,
+    pre_scan?: JsonScan
 }

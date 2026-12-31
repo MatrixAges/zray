@@ -18,11 +18,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    return loop({
-        at: in.start,
-        value: 0,
-        valid: true
-    }, {
+    return loop({ at: in.start, value: 0, valid: true }, {
         while: state => state.valid && state.at < in.end,
         next: state => {
             const digit = in.text[state.at]

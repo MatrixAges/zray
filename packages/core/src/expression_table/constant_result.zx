@@ -1,0 +1,83 @@
+import { StatementKind } from "../control_table"
+import { unaryOperator } from "./decode"
+import { ExpressionKind, UnaryOperator } from "./kinds"
+
+import type { Control } from "../control_table"
+import type { Expressions } from "./model"
+
+export type Input = {
+    root?: u32,
+    control: Control.Pick(
+        "block_first",
+        "block_count",
+        "statement_kinds",
+        "statement_payloads",
+        "results"
+    ),
+    expressions: Expressions.Pick("kinds", "rhs")
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    if (in.root.is_null) {
+        return null
+    }
+
+    const blk: u64 = in.root
+
+    if (blk >= in.control.block_count.length || in.control.block_count[blk] != 1) {
+        return null
+    }
+
+    const stmt_idx: u64 = in.control.block_first[blk]
+
+    if (in.control.statement_kinds[stmt_idx] != StatementKind.Result) {
+        return null
+    }
+
+    const payload: u64 = in.control.statement_payloads[stmt_idx]
+    const res_expr = in.control.results[payload]
+
+    if (res_expr.is_null) {
+        return null
+    }
+
+    const valid = loop({ idx: 0, ok: true }, {
+        while: st => st.ok && st.idx < in.expressions.kinds.length,
+        next: st => {
+            const k = in.expressions.kinds[st.idx]
+
+            const rejected = match k {
+                ExpressionKind.Reference => true,
+                ExpressionKind.StoreGet => true,
+                ExpressionKind.Call => true,
+                ExpressionKind.Task => true,
+                ExpressionKind.Parallel => true,
+                ExpressionKind.AwaitTask => true,
+                ExpressionKind.CancelTask => true,
+                ExpressionKind.MutRef => true,
+                ExpressionKind.MutProject => true,
+                ExpressionKind.MutWrite => true,
+                ExpressionKind.Capture => true,
+                ExpressionKind.SystemOp => true,
+                _ => false
+            }
+
+            if (rejected) {
+                st.ok = false
+            } else if (k == ExpressionKind.Unary) {
+                const op = unaryOperator(in.expressions.rhs[st.idx])
+
+                if (op == UnaryOperator.Throw || op == UnaryOperator.ArrayWithCapacity) {
+                    st.ok = false
+                }
+            }
+
+            st.idx += 1
+        },
+        return: st => st.ok
+    })
+
+    return valid ? res_expr : null
+}

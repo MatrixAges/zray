@@ -6,11 +6,7 @@ import samePath from "./same_path"
 import type { Expressions } from "core/expression_table/model"
 import type { Facts } from "./model"
 
-export type Input = {
-    facts: Facts,
-    expressions: Expressions,
-    value: u32
-}
+export type Input = { facts: Facts, expressions: Expressions, value: u32 }
 
 export type Output = bool
 
@@ -35,11 +31,16 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.found && current.index < current.values.length,
         next: current => {
-            current.found = current.projected[current.index] && samePath({
-                expressions: current.expressions,
-                left: current.value,
-                right: current.values[current.index]
-            })
+            const is_projected = current.projected[current.index]
+
+            current.found = match {
+                is_projected => samePath({
+                    expressions: current.expressions,
+                    left: current.value,
+                    right: current.values[current.index]
+                }),
+                _ => false
+            }
             current.index += 1
         },
         return: state => state.found

@@ -1,0 +1,234 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    call,
+    field,
+    identifier,
+    integer,
+    path,
+    result,
+    subscript
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import anyStrOverlap from "./any_str_overlap"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Output = { yes_start: u32, yes_count: u32 }
+
+export type Input = { a_id: u32, b_id: u32 }
+
+export default function anyStr(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const n_id = identifier(s.context, "n")
+    const four = integer(s.context, 4)
+    const eight = integer(s.context, 8)
+    const sixteen = integer(s.context, 16)
+    const a_len = field(s.context, spec.a_id, "len")
+    const b_len = field(s.context, spec.b_id, "len")
+    const a_ptr = field(s.context, spec.a_id, "ptr")
+    const b_ptr = field(s.context, spec.b_id, "ptr")
+
+    const len_ne = binary(
+        s.context,
+        O.NotEqual,
+        a_len,
+        b_len
+    )
+
+    const ge8 = binary(
+        s.context,
+        O.GreaterEqual,
+        n_id,
+        eight
+    )
+
+    const le16 = binary(
+        s.context,
+        O.LessEqual,
+        n_id,
+        sixteen
+    )
+
+    const ge4 = binary(
+        s.context,
+        O.GreaterEqual,
+        n_id,
+        four
+    )
+
+    const n_eq0 = binary(
+        s.context,
+        O.Equal,
+        n_id,
+        symbols.zero
+    )
+
+    const mem_eql = path(s.context, ["mem", "eqlBytes"])
+
+    const call_mem_eql = call(
+        s.context,
+        mem_eql,
+        [spec.a_id, spec.b_id],
+        false
+    )
+
+    const a0 = subscript(s.context, spec.a_id, symbols.zero)
+    const b0 = subscript(s.context, spec.b_id, symbols.zero)
+
+    const eq0 = binary(
+        s.context,
+        O.Equal,
+        a0,
+        b0
+    )
+
+    const mid = binary(
+        s.context,
+        O.ShiftRight,
+        n_id,
+        symbols.one
+    )
+
+    const am = subscript(s.context, spec.a_id, mid)
+    const bm = subscript(s.context, spec.b_id, mid)
+
+    const eqm = binary(
+        s.context,
+        O.Equal,
+        am,
+        bm
+    )
+
+    const last_i = binary(
+        s.context,
+        O.Subtract,
+        n_id,
+        symbols.one
+    )
+
+    const al = subscript(s.context, spec.a_id, last_i)
+    const bl = subscript(s.context, spec.b_id, last_i)
+
+    const eql = binary(
+        s.context,
+        O.Equal,
+        al,
+        bl
+    )
+
+    const eq_0m = binary(
+        s.context,
+        O.LogicalAnd,
+        eq0,
+        eqm
+    )
+
+    const eq_123 = binary(
+        s.context,
+        O.LogicalAnd,
+        eq_0m,
+        eql
+    )
+
+    const eq8 = anyStrOverlap(s.context, symbols, {
+        a_ptr,
+        b_ptr,
+        n_id,
+        width: eight,
+        target_type: symbols.u64_prim
+    })
+
+    const eq4 = anyStrOverlap(s.context, symbols, {
+        a_ptr,
+        b_ptr,
+        n_id,
+        width: four,
+        target_type: symbols.u32_prim
+    })
+
+    const rf_start = stmtPos(s)
+
+    result(s.context, symbols.no)
+
+    const rf_count = stmtPos(s) - rf_start
+
+    const rt_start = stmtPos(s)
+
+    result(s.context, symbols.yes)
+
+    const rt_count = stmtPos(s) - rt_start
+
+    const r8_start = stmtPos(s)
+
+    result(s.context, eq8)
+
+    const r8_count = stmtPos(s) - r8_start
+
+    const ge8_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: le16,
+        yes_start: r8_start,
+        yes_count: r8_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, call_mem_eql)
+
+    const ge8_count = stmtPos(s) - ge8_start
+
+    const r4_start = stmtPos(s)
+
+    result(s.context, eq4)
+
+    const r4_count = stmtPos(s) - r4_start
+
+    const yes_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: len_ne,
+        yes_start: rf_start,
+        yes_count: rf_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "n", type_expr: symbols.usize_prim, value: a_len })
+
+    branch(s.context, {
+        condition: ge8,
+        yes_start: ge8_start,
+        yes_count: ge8_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: ge4,
+        yes_start: r4_start,
+        yes_count: r4_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: n_eq0,
+        yes_start: rt_start,
+        yes_count: rt_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, eq_123)
+
+    return { yes_start, yes_count: stmtPos(s) - yes_start }
+}

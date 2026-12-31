@@ -4,25 +4,14 @@ import bind from "../bind"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value = bind({
-        state: in.context,
-        body: in.body,
-        value: in.value
-    })
+    const value = bind({ state: in.context, body: in.body, value: in.value })
 
     const items = match {
-        in.source.selected => view({
-            state: value.state,
-            target: value.id
-        }),
+        in.source.selected => view({ state: value.state, target: value.id }),
         _ => value.pick("state", "id")
     }
 
-    const source = bind({
-        state: items.state,
-        body: value.body,
-        value: items.id
-    })
+    const source = bind({ state: items.state, body: value.body, value: items.id })
 
     return {
         ...in,

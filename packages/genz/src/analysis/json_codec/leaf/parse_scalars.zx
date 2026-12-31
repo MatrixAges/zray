@@ -1,0 +1,312 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    call,
+    dereference,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import {
+    addFn,
+    bindConst,
+    callId,
+    errBlock,
+    ifStmt,
+    stdPath,
+    stmtPos,
+    textLit
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitParseScalars(mut s: State, syms: Symbols): void {
+    emitParseNull(s, syms)
+    emitParseBool(s, syms)
+    emitNarrowU(s, syms, { name: "parseU8", type_expr: syms.u8_prim })
+    emitNarrowU(s, syms, { name: "parseU16", type_expr: syms.u16_prim })
+    emitNarrowU(s, syms, { name: "parseU32", type_expr: syms.u32_prim })
+    emitParseI32(s, syms)
+}
+
+function emitParseNull(mut s: State, syms: Symbols): void {
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const p_id = syms.p_id
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const not_n = binary(
+        s.rt.context,
+        O.NotEqual,
+        subscript(s.rt.context, syms.bytes_id, p_id),
+        integer(s.rt.context, 110)
+    )
+
+    const next_pos = tryValue(
+        s.rt.context,
+        callId(
+            s.rt.context,
+            "skipLiteral",
+            [syms.bytes_id, p_id, textLit(s.rt.context, K.String, "null")]
+        )
+    )
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const type_err_start = errBlock(s.rt.context, "IncorrectType")
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(
+        s.rt.context,
+        { name: "j_p", value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref]) }
+    )
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s.rt.context, { condition: not_n, yes_start: type_err_start, yes_count: 1 })
+    assignment(s.rt.context, at_deref, next_pos)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "parseNull",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr }
+        ],
+        return_type: codecErrUnion(s, syms.void_prim, true),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitParseBool(mut s: State, syms: Symbols): void {
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const p_id = syms.p_id
+    const b_id = identifier(s.rt.context, "j_b".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+    const t_start = stmtPos(s.rt.context)
+
+    assignment(
+        s.rt.context,
+        at_deref,
+        tryValue(
+            s.rt.context,
+            callId(
+                s.rt.context,
+                "skipLiteral",
+                [syms.bytes_id, p_id, textLit(s.rt.context, K.String, "true")]
+            )
+        )
+    )
+
+    result(s.rt.context, syms.yes)
+
+    const f_start = stmtPos(s.rt.context)
+
+    assignment(
+        s.rt.context,
+        at_deref,
+        tryValue(
+            s.rt.context,
+            callId(
+                s.rt.context,
+                "skipLiteral",
+                [syms.bytes_id, p_id, textLit(s.rt.context, K.String, "false")]
+            )
+        )
+    )
+
+    result(s.rt.context, syms.no)
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(
+        s.rt.context,
+        { name: "j_p", value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref]) }
+    )
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    bindConst(s.rt.context, { name: "j_b", value: p_byte })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            b_id,
+            integer(s.rt.context, 116)
+        ),
+        yes_start: t_start,
+        yes_count: 2
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            b_id,
+            integer(s.rt.context, 102)
+        ),
+        yes_start: f_start,
+        yes_count: 2
+    })
+
+    result(s.rt.context, textLit(s.rt.context, K.ErrorValue, "IncorrectType"))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "parseBool",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr }
+        ],
+        return_type: codecErrUnion(s, syms.bool_prim, true),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitNarrowU(
+    mut s: State,
+    syms: Symbols,
+    spec: { name: string, type_expr: u32 }
+): void {
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+
+    const max_val = call(
+        s.rt.context,
+        stdPath(s.rt.context, ["math", "maxInt"]),
+        [spec.type_expr],
+        false
+    )
+
+    const raw_u64 = tryValue(
+        s.rt.context,
+        callId(s.rt.context, "parseU64", [syms.bytes_id, syms.at_id])
+    )
+
+    const ovf_start = errBlock(s.rt.context, "IntegerOverflow")
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_v", value: raw_u64 })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Greater,
+            v_id,
+            max_val
+        ),
+        yes_start: ovf_start,
+        yes_count: 1
+    })
+
+    result(s.rt.context, builtin(s.rt.context, B.IntCast, [v_id]))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: spec.name,
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr }
+        ],
+        return_type: codecErrUnion(s, spec.type_expr, true),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitParseI32(mut s: State, syms: Symbols): void {
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+
+    const min_val = call(
+        s.rt.context,
+        stdPath(s.rt.context, ["math", "minInt"]),
+        [syms.i32_prim],
+        false
+    )
+
+    const max_val = call(
+        s.rt.context,
+        stdPath(s.rt.context, ["math", "maxInt"]),
+        [syms.i32_prim],
+        false
+    )
+
+    const raw_i64 = tryValue(
+        s.rt.context,
+        callId(s.rt.context, "parseI64", [syms.bytes_id, syms.at_id])
+    )
+
+    const oob = binary(
+        s.rt.context,
+        O.LogicalOr,
+        binary(
+            s.rt.context,
+            O.Less,
+            v_id,
+            min_val
+        ),
+        binary(
+            s.rt.context,
+            O.Greater,
+            v_id,
+            max_val
+        )
+    )
+
+    const ovf_start = errBlock(s.rt.context, "IntegerOverflow")
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(s.rt.context, { name: "j_v", value: raw_i64 })
+    ifStmt(s.rt.context, { condition: oob, yes_start: ovf_start, yes_count: 1 })
+    result(s.rt.context, builtin(s.rt.context, B.IntCast, [v_id]))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: "parseI32",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr }
+        ],
+        return_type: codecErrUnion(s, syms.i32_prim, true),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

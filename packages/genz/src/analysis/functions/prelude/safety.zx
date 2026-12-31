@@ -14,10 +14,10 @@ import {
     ExpressionsKind
 } from "@/printer/model"
 
-import type { AstOrigin } from "ast_rows"
+import type { LogOrigin } from "@/ast/log"
 import type { Request, State as Output } from "./model"
 
-export type Input = [Request, AstOrigin, u32?]
+export type Input = [Request, LogOrigin, u32?]
 
 export default function (in: Input): Output {
     const [request, bases, task_type] = in
@@ -53,17 +53,17 @@ export default function (in: Input): Output {
 
     return {
         source: {
-            ...request.omit("writer"),
+            ...request.omit("emit"),
             bases,
             task_type,
             uses_allocator: uses_allocator || scratch_active,
             uses_context:
-                uses_context || (request.store_count.is_positive && scratch_active)
+                (
+                    - uses_context
+                    - or (request.store_count.is_positive && scratch_active)
+                )
         },
-        context: expression({
-            state: call.state,
-            value: call.id
-        }),
+        context: expression({ state: call.state, value: call.id }),
         fields: emptyFields({}),
         discard: [],
         declarations: emptyDeclarations({}),

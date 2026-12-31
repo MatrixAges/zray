@@ -13,15 +13,15 @@ export default function (in: Input): Output {
 
     const expressions = in.root.source.expressions
 
-    const first: u64 = expressions.lhs[in.root.payload] + 1 +
-        2 * expressions.rhs[in.root.payload]
+    const first: u64 = (
+        - expressions.lhs[in.root.payload]
+        - add 1
+        - add 2 * expressions.rhs[in.root.payload]
+    )
 
     const count: u64 = expressions.extra[expressions.lhs[in.root.payload]]
 
-    return loop({
-        index: first,
-        valid: true
-    }, {
+    return loop({ index: first, valid: true }, {
         while: state => state.valid && state.index < first + count,
         next: state => {
             const id = expressions.extra[state.index]
@@ -30,10 +30,10 @@ export default function (in: Input): Output {
             if (expressions.kinds[node] != ExpressionKind.Reference) {
                 state.valid = false
             } else {
-                state.valid = expressions.lhs[node] == in.previous && plain({
-                    flags: in.root.source.flags,
-                    id
-                })
+                state.valid = (
+                    - expressions.lhs[node] == in.previous
+                    - and plain({ flags: in.root.source.flags, id })
+                )
             }
 
             state.index += 1

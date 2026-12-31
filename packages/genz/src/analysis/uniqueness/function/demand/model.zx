@@ -39,16 +39,9 @@ export type Working = {
     grew: bool
 }
 
-export type Input = {
-    context: Context,
-    known: Knowledge[],
-    source: Source
-}
+export type Input = { context: Context, known: Knowledge[], source: Source }
 
-export type Stage = {
-    source: Source,
-    working: Working
-}
+export type Stage = { source: Source, working: Working }
 
 export type Request = {
     node: u32,
@@ -58,26 +51,13 @@ export type Request = {
     wanted: Knowledge
 }
 
-export type Trace = {
-    source: Source,
-    working: Working,
-    request: Request
-}
+export type Trace = { source: Source, working: Working, request: Request }
 
-export type Output = Working.Omit("seen", "pending") & {
-    updates: Cell[]
-}
+export type Output = Working.Omit("seen", "pending") & { updates: Cell[] }
 
-export type Continuation = {
-    working: Working,
-    request?: Request
-}
+export type Continuation = { working: Working, request?: Request }
 
-export type Visit = {
-    context: Context,
-    repeated: u32[],
-    source: Source.Omit("carried")
-}
+export type Visit = { context: Context, repeated: u32[], source: Source.Omit("carried") }
 
 export type Demanded = Context.Pick("normalized", "renewed") &
     Output.Pick(
@@ -85,7 +65,4 @@ export type Demanded = Context.Pick("normalized", "renewed") &
         "changed",
         "updates",
         "grew"
-    ) & {
-        before: Read[],
-        after: Read[]
-    }
+    ) & { before: Read[], after: Read[] }

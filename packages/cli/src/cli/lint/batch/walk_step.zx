@@ -13,11 +13,7 @@ import {
     skip_zxc
 } from "./const"
 
-export type State = {
-    dirs: string[],
-    files: string[],
-    linting: bool
-}
+export type State = { dirs: string[], files: string[], linting: bool }
 
 export type Input = State
 
@@ -34,18 +30,10 @@ export default function (in: Input): Output {
     const [err, entries] = try fs.readdirMetadata(dir_path)
 
     if (err.is_not_null) {
-        return {
-            dirs: rest_dirs,
-            files: in.files,
-            linting: in.linting
-        }
+        return { dirs: rest_dirs, files: in.files, linting: in.linting }
     }
 
-    return loop({
-        idx: 0,
-        dirs: rest_dirs,
-        files: in.files
-    }, {
+    return loop({ idx: 0, dirs: rest_dirs, files: in.files }, {
         while: s => s.idx < entries.length,
         next: s => {
             const entry = entries[s.idx]
@@ -73,15 +61,18 @@ export default function (in: Input): Output {
 
                 if (is_file) {
                     const raw = entry.name.bytes
-                    const is_zx =
-                        raw.length >= 3 &&
-                        bytes.startsWithText(raw, raw.length - 3, ".zx")
-                    const is_rx =
-                        raw.length >= 3 &&
-                        bytes.startsWithText(raw, raw.length - 3, ".rx")
-                    const is_pkg =
-                        entry.name == manifest_file ||
-                        (in.linting && entry.name == lock_file)
+                    const is_zx = (
+                        - raw.length >= 3
+                        - and bytes.startsWithText(raw, raw.length - 3, ".zx")
+                    )
+                    const is_rx = (
+                        - raw.length >= 3
+                        - and bytes.startsWithText(raw, raw.length - 3, ".rx")
+                    )
+                    const is_pkg = (
+                        - entry.name == manifest_file
+                        - or (in.linting && entry.name == lock_file)
+                    )
                     const supported = is_zx || is_rx || is_pkg
 
                     if (supported) {
@@ -92,10 +83,6 @@ export default function (in: Input): Output {
 
             s.idx += 1
         },
-        return: s => ({
-            dirs: s.dirs,
-            files: s.files,
-            linting: in.linting
-        })
+        return: s => ({ dirs: s.dirs, files: s.files, linting: in.linting })
     })
 }

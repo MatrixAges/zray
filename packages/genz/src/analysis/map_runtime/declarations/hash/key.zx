@@ -1,105 +1,72 @@
-import { address, expressionStatement, identifier, result, variable } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    builtin,
+    expressionStatement,
+    identifier,
+    integer,
+    result,
+    variable
+} from "@/ast/emit"
+import { ExpressionsBuiltinName as B } from "@/printer/model"
+import { addFn, callId, methodCall, stdPath } from "@runtime_ast/mut"
 
-import { addFn, callId, methodCall, stdPath, stmtPos } from "../ast"
+import { branchCase } from "../ast"
+import keyEnum from "./key_enum"
+import keyInt from "./key_int"
+import keyStr from "./key_str"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function key(mut s: RuntimeState, symbols: Symbols): void {
+    const key_id = identifier(s.context, "key")
+    const wyhash_ty = stdPath(s.context, ["hash", "Wyhash"])
 
-export type Output = State
+    const init_call = methodCall(
+        s.context,
+        wyhash_ty,
+        "init",
+        [symbols.zero]
+    )
 
-export default function (in: Input): Output {
-    const key_id = identifier({
-        state: in.context,
-        name: "key"
-    })
+    const hasher_id = identifier(s.context, "hasher")
+    const hasher_addr = address(s.context, hasher_id)
+    const call_into = callId(s.context, "hashInto", [hasher_addr, key_id])
 
-    const wyhash_ty = stdPath({
-        state: {
-            ...in,
-            context: key_id.state,
-            valid: in.valid && key_id.state.valid
-        },
-        parts: [
-            "hash",
-            "Wyhash"
-        ]
-    })
+    const final_call = methodCall(
+        s.context,
+        hasher_id,
+        "final",
+        []
+    )
 
-    const init_call = methodCall({
-        state: wyhash_ty.state,
-        target: wyhash_ty.id,
-        member: "init",
-        arguments: [in.symbols.zero]
-    })
+    const c_int = keyInt(s, symbols, key_id)
+    const c_str = keyStr(s, symbols, key_id)
+    const c_enum = keyEnum(s, symbols, key_id)
 
-    const hasher_id = identifier({
-        state: init_call.state.context,
-        name: "hasher"
-    })
+    const quota = integer(s.context, 10000)
+    const set_quota = builtin(s.context, B.SetEvalBranchQuota, [quota])
 
-    const hasher_addr = address({
-        state: hasher_id.state,
-        value: hasher_id.id
-    })
+    const fb_start = stmtPos(s)
 
-    const call_into = callId({
-        state: {
-            ...init_call.state,
-            context: hasher_addr.state,
-            valid: init_call.state.valid && hasher_addr.state.valid
-        },
-        name: "hashInto",
-        arguments: [
-            hasher_addr.id,
-            key_id.id
-        ]
-    })
+    expressionStatement(s.context, set_quota)
+    variable(s.context, { name: "hasher", value: init_call })
+    expressionStatement(s.context, call_into)
+    result(s.context, final_call)
 
-    const final_call = methodCall({
-        state: call_into.state,
-        target: hasher_id.id,
-        member: "final",
-        arguments: []
-    })
+    const fallback = { start: fb_start, count: stmtPos(s) - fb_start }
+    const c_enum_case = branchCase(s, c_enum, fallback)
+    const c_str_case = branchCase(s, c_str, c_enum_case)
+    const chained = branchCase(s, c_int, c_str_case)
 
-    const s_pre = final_call.state
-    const body_start = stmtPos(s_pre)
-
-    const c1 = variable({
-        state: s_pre.context,
-        name: "hasher",
-        value: init_call.id
-    })
-
-    const c2 = expressionStatement({
-        state: c1,
-        value: call_into.id
-    })
-
-    const c3 = result({
-        state: c2,
-        value: final_call.id
-    })
-
-    const s_body: State = {
-        ...s_pre,
-        context: c3,
-        valid: s_pre.valid && c3.valid
-    }
-
-    return addFn({
-        state: s_body,
+    addFn(s, {
         name: "hashKey",
-        params: [
-            {
-                name: "key",
-                value: in.symbols.k
-            }
-        ],
-        return_type: in.symbols.u64_prim,
-        body_start,
-        body_count: stmtPos(s_body) - body_start,
+        params: [{ name: "key", value: symbols.k }],
+        return_type: symbols.u64_prim,
+        body_start: chained.start,
+        body_count: chained.count,
+        inlined: true,
         exported: false
     })
 }

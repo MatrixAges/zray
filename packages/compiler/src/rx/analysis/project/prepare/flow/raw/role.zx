@@ -2,25 +2,14 @@ import columns from "memory/columns"
 
 import { Tag, tag as classify } from "@/rx/schema/execution"
 
-import type { Layout } from "@/rx/syntax/tree/layout"
+import type { Layout } from "@rx_syntax/tree/layout"
 
-export type Input = [
-    Layout,
-    u8[]
-]
+export type Input = [Layout, u8[]]
 
 export type Output = Tag
 
 export default function (in: Input): Output {
     const [layout, node] = in
 
-    return classify(
-        (
-            columns.readBorrowedRowText(
-                node,
-                layout.node_name,
-                false
-            ).or_empty
-        )
-    )
+    return classify((columns.readBorrowedRowText(node, layout.node_name, false).or_empty))
 }

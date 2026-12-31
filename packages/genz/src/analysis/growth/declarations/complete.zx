@@ -1,14 +1,9 @@
-import integers from "std:integer"
-
-import { functionValue as makeFunction } from "@/ast/declarations"
-import { functionValue as makeAppend } from "@/ast/declarations/table"
-import { close as makeClose } from "@/ast/statements/builder"
-
 import { slice_type } from "../../types/state"
 import {
     reserve_name,
     reserve_exclusive_name,
     reserve_exclusive_raw_name,
+    push_exclusive_name,
     allocate_name,
     renew_name,
     convert_fields_name,
@@ -16,6 +11,9 @@ import {
     convert_name,
     is_plain_fields_name,
     is_plain_data_name,
+    drop_fields_name,
+    drop_union_name,
+    drop_name,
     copy_slice_name,
     copy_slice_shallow_name,
     copy_fields_name,
@@ -25,35 +23,39 @@ import {
     copy_shallow_name,
     duplicate_name
 } from "../const"
+import appendFunction from "./append_function"
 import { Method } from "./model"
 import makeParameters from "./parameters"
+import { close } from "./stmt"
 
-import type { State } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export type Input = {
-    state: State,
+export default function complete(
+    mut s: GrowthState,
+    syms: Symbols,
     method: Method
-}
+): void {
+    const body = close(s)
+    const signature = makeParameters(s, syms, method)
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const body = makeClose(in.state.statements)
-    const signature = makeParameters(in)
-    const state = signature.state
-
-    const name = match in.method {
+    const name = match method {
         Method.Reserve => reserve_name,
         Method.ReserveExclusiveRaw => reserve_exclusive_raw_name,
         Method.ReserveExclusive => reserve_exclusive_name,
+        Method.PushExclusive => push_exclusive_name,
         Method.Duplicate => duplicate_name,
         Method.Allocate => allocate_name,
         Method.SliceType => slice_type,
+        Method.RecordCopy => "recordCopy",
+        Method.CopyStats => "copyStats",
         Method.ConvertFields => convert_fields_name,
         Method.ConvertValue => convert_value_name,
         Method.Convert => convert_name,
         Method.IsPlainFields => is_plain_fields_name,
         Method.IsPlainData => is_plain_data_name,
+        Method.DropFields => drop_fields_name,
+        Method.DropUnion => drop_union_name,
+        Method.Drop => drop_name,
         Method.CopySlice => copy_slice_name,
         Method.CopySliceShallow => copy_slice_shallow_name,
         Method.CopyFields => copy_fields_name,
@@ -64,11 +66,14 @@ export default function (in: Input): Output {
         _ => renew_name
     }
 
-    const exported = match in.method {
+    const exported = match method {
+        Method.RecordCopy => false,
         Method.ConvertFields => false,
         Method.ConvertValue => false,
         Method.IsPlainFields => false,
         Method.IsPlainData => false,
+        Method.DropFields => false,
+        Method.DropUnion => false,
         Method.CopySlice => false,
         Method.CopySliceShallow => false,
         Method.CopyFields => false,
@@ -78,37 +83,18 @@ export default function (in: Input): Output {
         _ => true
     }
 
-    const no_inline = match in.method {
-        Method.ReserveExclusive => true,
+    const no_inline = match method {
         Method.ReserveExclusiveRaw => true,
         Method.Duplicate => true,
         _ => false
     }
 
-    const declaration = makeFunction({
-        base: integers.narrow(state.declarations.tags.length),
-        name: name.bytes,
-        parameters_start: signature.first,
-        parameters_count: signature.count,
-        return_type: signature.return_type,
-        body_start: body.first,
-        body_count: body.count,
+    appendFunction(s, {
+        name,
+        signature,
+        body,
         exported,
-        abi_export: false,
-        inlined: in.method == Method.Reserve,
+        inlined: method == Method.Reserve || method == Method.PushExclusive,
         no_inline
     })
-
-    const appended = makeAppend({
-        state: state.declarations,
-        value: declaration.table,
-        parameter_base: 0
-    })
-
-    return {
-        ...state,
-        statements: body.state,
-        declarations: appended.state,
-        valid: state.valid && declaration.valid && appended.valid
-    }
 }

@@ -2,11 +2,7 @@ import { native_tag } from "./const"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    source: Source,
-    ext: u32,
-    fields: u8[][]
-}
+export type Input = { source: Source, ext: u32, fields: u8[][] }
 
 export type Output = u8[][]
 
@@ -19,20 +15,14 @@ export default function (in: Input): Output {
 
     const export_name = renamed ?? members[members.length - 1]
 
-    const initial = in.fields.concat(
-        [
-            native_tag.bytes,
-            in.source.modules.specifiers[position].bytes,
-            in.source.modules.import_names[position].bytes,
-            export_name.bytes
-        ]
-    ).value
+    const initial = in.fields.concat([
+        native_tag.bytes,
+        in.source.modules.specifiers[position].bytes,
+        in.source.modules.import_names[position].bytes,
+        export_name.bytes
+    ]).value
 
-    return loop({
-        fields: initial,
-        members,
-        index: 0
-    }, {
+    return loop({ fields: initial, members, index: 0 }, {
         while: current => current.index < current.members.length,
         next: current => {
             current.fields = current.fields.push(

@@ -10,15 +10,9 @@ import type { Readiness as Input } from "./model"
 export type Output = Status
 
 export default function (in: Input): Output {
-    const path = join([
-        in.directory,
-        ready_file
-    ])
+    const path = join([in.directory, ready_file])
 
-    const [failure, marker] = try fs.readFile({
-        path,
-        max_bytes: marker_limit
-    })
+    const [failure, marker] = try fs.readFile({ path, max_bytes: marker_limit })
 
     if (failure == error.OutOfMemory) {
         return Status.OutOfMemory

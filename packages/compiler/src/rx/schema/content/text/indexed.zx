@@ -1,10 +1,10 @@
 import encoding from "std:encoding"
 
-import { value as selectValue } from "@/rx/syntax/document/publication"
+import { value as selectValue } from "@rx_syntax/document/publication"
 
 import hasContent from "../check"
 
-import type { Text } from "@/rx/syntax/document"
+import type { Text } from "@rx_syntax/document"
 
 export type Input = {
     source: string,
@@ -21,10 +21,7 @@ export default function (in: Input): Output {
 
     const found: u64? = null
 
-    return loop({
-        head: in.head,
-        found
-    }, {
+    return loop({ head: in.head, found }, {
         while: state => state.head.is_not_zero && !(any && state.found.is_not_null),
         next: state => {
             const row = state.head - 1

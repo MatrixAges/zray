@@ -56,9 +56,10 @@ export default function inflateBlock(in: Input): Output {
                 s.err = err_end_of_stream
             } else {
                 const root = litlen_table[s.bitbuf & litlen_root_mask]
-                const is_sub =
-                    (root & huffdec_exceptional).is_not_zero &&
-                    (root & huffdec_subtable_pointer).is_not_zero
+                const is_sub = (
+                    - (root & huffdec_exceptional).is_not_zero
+                    - and (root & huffdec_subtable_pointer).is_not_zero
+                )
                 const entry = match {
                     is_sub => subLookup({
                         table: litlen_table,
@@ -139,9 +140,10 @@ export default function inflateBlock(in: Input): Output {
                             s.err = err_end_of_stream
                         } else {
                             const d_root = dist_table[s.bitbuf & offset_root_mask]
-                            const d_is_sub =
-                                (d_root & offset_exceptional).is_not_zero &&
-                                (d_root & huffdec_subtable_pointer).is_not_zero
+                            const d_is_sub = (
+                                - (d_root & offset_exceptional).is_not_zero
+                                - and (d_root & huffdec_subtable_pointer).is_not_zero
+                            )
                             const d_entry = match {
                                 d_is_sub => subLookup({
                                     table: dist_table,
@@ -241,11 +243,7 @@ function subLookup(req: {
     return req.table[sub_off + sub_idx]
 }
 
-function computeNextCap(req: {
-    cur: u64,
-    needed: u64,
-    max_output_length: u64
-}): u64 {
+function computeNextCap(req: { cur: u64, needed: u64, max_output_length: u64 }): u64 {
     const doubled = req.cur < 256 ? 512 : req.cur * 2
     const target = doubled > req.needed ? doubled : req.needed
 

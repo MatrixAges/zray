@@ -1,0 +1,20 @@
+import type { Deque } from "./model"
+
+export default function iter<T>(dq: Deque<T>): Seq<T> {
+    if (dq.count.is_not_zero) {
+        const mask = dq.items.length - 1
+
+        loop({ i: 0 }, {
+            while: s => s.i < dq.count,
+            next: s => {
+                const val = dq.items[(dq.head + s.i) & mask]
+
+                if (val.is_not_null) {
+                    yield val
+                }
+
+                s.i += 1
+            }
+        })
+    }
+}

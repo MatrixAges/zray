@@ -1,0 +1,158 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { children, unwrapMutRef } from "@/analysis/ir"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, root: u32 }
+
+export type Output = { safe: bool, inner_syms: u32[] }
+
+export default function (in: Input): Output {
+    const { expressions, root } = in
+
+    const limit: u64 = 512
+    const empty_syms: u32[] = []
+
+    if (root >= expressions.kinds.length) {
+        return { safe: false, inner_syms: empty_syms }
+    }
+
+    const initial_visited: u32[] = [root]
+    const initial_stack: u32[] = [root]
+
+    return loop({
+        visited: initial_visited,
+        stack: initial_stack,
+        inner_syms: empty_syms,
+        safe: true
+    }, {
+        while: s => s.safe && s.stack.is_not_empty,
+        next: s => {
+            const cur = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop().value
+
+            if (!isNodeSafe(expressions, cur)) {
+                s.safe = false
+            } else {
+                if (expressions.kinds[cur] == ExpressionKind.Scope) {
+                    const sfirst: u64 = expressions.lhs[cur]
+                    const scount: u64 = expressions.rhs[cur]
+
+                    s.inner_syms = loop({ i: 0, syms: s.inner_syms }, {
+                        while: sc => sc.i < scount,
+                        next: sc => {
+                            const sym =
+                                decodeOptional(expressions.extra[sfirst + 1 + sc.i])
+
+                            if (sym.is_not_null && !sc.syms.includes(sym)) {
+                                sc.syms = sc.syms.push(sym).value
+                            }
+
+                            sc.i += 1
+                        },
+                        return: sc => sc.syms
+                    })
+                }
+
+                const kids = children({ table: expressions, id: cur })
+
+                const pushed = loop({
+                    i: 0,
+                    visited: s.visited,
+                    stack: s.stack,
+                    safe: true
+                }, {
+                    while: a => a.safe && a.i < kids.length,
+                    next: a => {
+                        const kid = kids[a.i]
+
+                        if (kid >= expressions.kinds.length) {
+                            a.safe = false
+                        } else if (!a.visited.includes(kid)) {
+                            if (a.visited.length >= limit) {
+                                a.safe = false
+                            } else {
+                                a.visited = a.visited.push(kid).value
+                                a.stack = a.stack.push(kid).value
+                            }
+                        }
+
+                        a.i += 1
+                    },
+                    return: a => ({ visited: a.visited, stack: a.stack, safe: a.safe })
+                })
+
+                s.visited = pushed.visited
+                s.stack = pushed.stack
+                s.safe = pushed.safe
+            }
+        },
+        return: s => ({ safe: s.safe, inner_syms: s.inner_syms })
+    })
+}
+
+function isNodeSafe(expressions: Expressions, id: u32): bool {
+    const kind = expressions.kinds[id]
+
+    const rejected = match kind {
+        ExpressionKind.Call => true,
+        ExpressionKind.ListOperation => true,
+        ExpressionKind.Transform => true,
+        ExpressionKind.Task => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.CancelTask => true,
+        ExpressionKind.Parallel => true,
+        ExpressionKind.StoreGet => true,
+        ExpressionKind.Iteration => true,
+        ExpressionKind.MutProject => true,
+        ExpressionKind.SystemOp => true,
+        _ => false
+    }
+
+    if (rejected) {
+        return false
+    }
+
+    if (kind == ExpressionKind.MutWrite) {
+        const dst = unwrapMutRef({
+            table: expressions,
+            id: expressions.lhs[id]
+        })
+
+        return expressions.kinds[dst] == ExpressionKind.Index
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const op = decodeBinaryOperator(expressions.rhs[id])
+
+        return match op {
+            BinaryOperator.Divide => false,
+            BinaryOperator.Remainder => false,
+            BinaryOperator.ArrayFilled => false,
+            _ => true
+        }
+    }
+
+    if (kind == ExpressionKind.Unary) {
+        const op = decodeUnaryOperator(expressions.rhs[id])
+
+        return match op {
+            UnaryOperator.Throw => false,
+            UnaryOperator.Copy => false,
+            UnaryOperator.ArrayWithCapacity => false,
+            UnaryOperator.WalkLimit => false,
+            _ => true
+        }
+    }
+
+    return true
+}

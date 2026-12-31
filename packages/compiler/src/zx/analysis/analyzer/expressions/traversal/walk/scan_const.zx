@@ -1,13 +1,13 @@
-import { append as bind } from "@/zx/analysis/analyzer/bindings"
-import { checkAnnotation } from "@/zx/analysis/analyzer/capability"
-import { name as readName, reference } from "@/zx/analysis/analyzer/source"
-import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
-import { annotation } from "@/zx/analysis/analyzer/types"
+import { append as bind } from "^analyzer/bindings"
+import { checkAnnotation } from "^analyzer/capability"
+import { name as readName, reference } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
+import { annotation } from "^analyzer/types"
 
 import { known } from "../../hints"
 
-import type { FunctionImports } from "@/zx/analysis/analyzer/context"
-import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { FunctionImports } from "^analyzer/context"
+import type { Prepared } from "^analyzer/model"
 import type { Source } from "../../request"
 
 export type Input = {
@@ -23,30 +23,19 @@ export type Output = Prepared
 export default function (in: Input): Output {
     const stmt = in.source.blocks.statements[in.sid]
 
-    const cname = readName({
-        source: in.source,
-        kind: NameKind.Statement,
-        index: in.sid
-    })
+    const cname = readName({ source: in.source, kind: NameKind.Statement, index: in.sid })
 
     if (stmt.annotation.is_not_zero) {
         const ann = annotation({
             state: in.probe,
-            reference: reference({
-                source: in.source,
-                index: stmt.annotation - 1
-            })
+            reference: reference({ source: in.source, index: stmt.annotation - 1 })
         })
 
         if (ann.id.is_zero) {
             return ann.state
         }
 
-        const checked = checkAnnotation({
-            state: ann.state,
-            id: ann.id,
-            span: stmt.span
-        })
+        const checked = checkAnnotation({ state: ann.state, id: ann.id, span: stmt.span })
 
         if (checked.diagnostic.message.is_not_empty) {
             return checked

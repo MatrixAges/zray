@@ -1,8 +1,8 @@
-import { StatementKind } from "@/zx/frontend/parser/body"
+import { StatementKind } from "@frontend/parser/body"
 
 import { WorkKind } from "./model"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { WorkItem } from "./model"
 
 export type Input = {
@@ -46,12 +46,29 @@ export default function (in: Input): Output {
         }
     }
 
+    if (k == StatementKind.MutBind) {
+        const w1 = copy(in.work).push({
+            kind: WorkKind.PushStmtShadows,
+            index: in.stmt_idx.or_zero,
+            is_default_top: false,
+            in_lambda: in.in_branch,
+            mark: 0
+        }).value
+
+        const w2 = match {
+            s.second.is_not_zero => pushExpr(w1, s.second - 1, in.in_branch),
+            _ => w1
+        }
+
+        return match {
+            s.first < in.program.expressions.nodes.length =>
+                pushExpr(w2, s.first, in.in_branch),
+            _ => w2
+        }
+    }
+
     if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
-        return pushExpr(
-            pushExpr(in.work, s.second, in.in_branch),
-            s.first,
-            in.in_branch
-        )
+        return pushExpr(pushExpr(in.work, s.second, in.in_branch), s.first, in.in_branch)
     }
 
     if (k == StatementKind.Evaluate) {
@@ -96,10 +113,7 @@ export default function (in: Input): Output {
     }
 
     if (k == StatementKind.Switch) {
-        const with_cases = loop({
-            rem: s.count,
-            items: copy(in.work)
-        }, {
+        const with_cases = loop({ rem: s.count, items: copy(in.work) }, {
             while: c => c.rem.is_positive,
             next: c => {
                 const pos = c.rem - 1
@@ -156,10 +170,7 @@ function pushBlk(req: {
         mark: req.inner_len
     }).value
 
-    return loop({
-        rem: blk.count,
-        items: w1
-    }, {
+    return loop({ rem: blk.count, items: w1 }, {
         while: c => c.rem.is_positive,
         next: c => {
             const pos = c.rem - 1

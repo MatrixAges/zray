@@ -1,4 +1,4 @@
-import { Keyword, Symbol } from "@/zx/frontend/lexer"
+import { Keyword, Symbol } from "@frontend/lexer"
 
 import { FrameKind, Phase } from "../model"
 import { consume, enter, expect, expression } from "../state"
@@ -27,10 +27,7 @@ export default function (in: Input): Output {
             tree: in.tree,
             frames: in.frames,
             suspended: in.suspended,
-            frame: {
-                ...in.frame,
-                first: result
-            },
+            frame: { ...in.frame, first: result },
             control: in.control
         }
 
@@ -44,14 +41,14 @@ export default function (in: Input): Output {
 
     const is_block_open = in.control.phase == Phase.BlockOpen
 
-    const valid_phase = in.control.phase == Phase.IfAlternative &&
-        in.expression.control.token.word != Keyword.If
+    const valid_phase = (
+        - in.control.phase == Phase.IfAlternative
+        - and in.expression.control.token.word != Keyword.If
+    )
 
     const condition = (
         - is_block_open
-        - or (
-            valid_phase
-        )
+        - or (valid_phase)
     )
 
     if (condition) {
@@ -80,10 +77,7 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.IfElse) {
         if (in.expression.control.token.word == Keyword.Else) {
-            return consume({
-                state: in,
-                phase: Phase.IfAlternative
-            })
+            return consume({ state: in, phase: Phase.IfAlternative })
         }
 
         return {
@@ -92,10 +86,7 @@ export default function (in: Input): Output {
             frames: in.frames,
             suspended: in.suspended,
             frame: in.frame,
-            control: {
-                ...in.control,
-                phase: Phase.Publish
-            }
+            control: { ...in.control, phase: Phase.Publish }
         }
     }
 
@@ -109,9 +100,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return expression({
-        state: in,
-        resume: Phase.IfClose,
-        minimum: 0
-    })
+    return expression({ state: in, resume: Phase.IfClose, minimum: 0 })
 }

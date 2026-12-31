@@ -49,44 +49,20 @@ const bit_avx512vbmi: u32 = 1 << 23;
 var cached_bits: std.atomic.Value(u32) = .init(0);
 var probe_calls: std.atomic.Value(u32) = .init(0);
 
-pub const SimdTier = enum(u8) {
-    Scalar,
-    Neon,
-    NeonAes,
-    Sse42,
-    Avx2,
-    Avx512,
-};
+const common = @import("os_common.zig").WithProbe(struct {
+    pub const cpuFeatureBits = localCpuFeatureBits;
+    pub const probeCallCount = localProbeCallCount;
+});
 
-pub fn arch() []const u8 {
-    return switch (builtin.cpu.arch) {
-        .x86 => "ia32",
-        .x86_64 => "x64",
-        .aarch64, .aarch64_be => "arm64",
-        .arm, .armeb, .thumb, .thumbeb => "arm",
-        .loongarch64 => "loong64",
-        .powerpc64, .powerpc64le => "ppc64",
-        else => @tagName(builtin.cpu.arch),
-    };
-}
-
-pub fn platform() []const u8 {
-    if (builtin.abi.isAndroid()) return "android";
-
-    return switch (builtin.os.tag) {
-        .macos => "darwin",
-        .windows => "win32",
-        .illumos => "sunos",
-        else => @tagName(builtin.os.tag),
-    };
-}
-
-pub fn endianness() []const u8 {
-    return switch (builtin.cpu.arch.endian()) {
-        .big => "BE",
-        .little => "LE",
-    };
-}
+pub const SimdTier = common.SimdTier;
+pub const arch = common.arch;
+pub const platform = common.platform;
+pub const endianness = common.endianness;
+pub const cpuFeatureBits = common.cpuFeatureBits;
+pub const probeCallCount = common.probeCallCount;
+pub const simdTierValue = common.simdTierValue;
+pub const simdTier = common.simdTier;
+pub const Dispatcher = common.Dispatcher;
 
 const CpuidRegs = struct {
     eax: u32,
@@ -279,56 +255,10 @@ fn probeOnce() u32 {
     }
 }
 
-pub fn probeCallCount() u32 {
-    return probe_calls.load(.acquire);
-}
-
-pub fn simdTierValue(comptime Tier: type) Tier {
-    const bits = cachedBits();
-    const raw: u3 = @truncate(bits >> 2);
-
-    return switch (raw) {
-        1 => .Neon,
-        2 => .NeonAes,
-        3 => .Sse42,
-        4 => .Avx2,
-        5 => .Avx512,
-        else => .Scalar,
-    };
-}
-
-pub fn simdTier() SimdTier {
-    return simdTierValue(SimdTier);
-}
-
-pub fn Dispatcher(comptime FnType: type, comptime selector: anytype) type {
-    const info = @typeInfo(@TypeOf(selector));
-    const fn_info = if (info == .pointer) @typeInfo(info.pointer.child).@"fn" else info.@"fn";
-    const Tier = fn_info.param_types[0].?;
-
-    return struct {
-        var cached_addr: std.atomic.Value(usize) = .init(0);
-
-        pub inline fn get() FnType {
-            const addr = cached_addr.load(.acquire);
-
-            if (addr != 0) return @ptrFromInt(addr);
-
-            return resolveSlow();
-        }
-
-        fn resolveSlow() FnType {
-            @branchHint(.cold);
-
-            const resolved: FnType = selector(simdTierValue(Tier));
-
-            cached_addr.store(@intFromPtr(resolved), .release);
-
-            return resolved;
-        }
-    };
-}
-
-pub fn cpuFeatureBits() u32 {
+fn localCpuFeatureBits() u32 {
     return cachedBits() & feature_mask;
+}
+
+fn localProbeCallCount() u32 {
+    return probe_calls.load(.acquire);
 }

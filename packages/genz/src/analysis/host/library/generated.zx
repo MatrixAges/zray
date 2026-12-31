@@ -10,10 +10,7 @@ import reference from "./reference"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.index < in.source.generated.length,
         next: current => {
             const value = in.source.generated[current.index]
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
                     public_name: null
                 })
             })
-            const module = reference({
-                ast: bound,
-                name
-            })
+            const module = reference({ ast: bound, name })
             const names = put({
                 index: current.state.pick("keys", "values", "buckets"),
                 key: value.name.bytes,

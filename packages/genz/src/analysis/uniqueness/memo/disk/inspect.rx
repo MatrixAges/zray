@@ -13,11 +13,7 @@
     <Task name="settled" out={$ctx.section}>
         <Call
             fn="section"
-            in={{
-                source: $in.source,
-                start: $ctx.header,
-                kind: Disk.Kind.Settled
-            }}
+            in={{ source: $in.source, start: $ctx.header, kind: Disk.Kind.Settled }}
         />
     </Task>
 
@@ -73,40 +69,28 @@
     <Task name="settled_index" out={$ctx.prepare}>
         <Call
             module="../table/batch/prepare"
-            in={{
-                index: $in.settled,
-                digests: $ctx.task.settled.digests
-            }}
+            in={{ index: $in.settled, digests: $ctx.task.settled.digests }}
         />
     </Task>
 
     <Task name="demanded_index" out={$ctx.prepare}>
         <Call
             module="../table/batch/prepare"
-            in={{
-                index: $in.demanded,
-                digests: $ctx.task.demanded.digests
-            }}
+            in={{ index: $in.demanded, digests: $ctx.task.demanded.digests }}
         />
     </Task>
 
     <Task name="planned_index" out={$ctx.prepare}>
         <Call
             module="../table/batch/prepare"
-            in={{
-                index: $in.planned,
-                digests: $ctx.task.planned.digests
-            }}
+            in={{ index: $in.planned, digests: $ctx.task.planned.digests }}
         />
     </Task>
 
     <Task name="flowed_index" out={$ctx.prepare}>
         <Call
             module="../table/batch/prepare"
-            in={{
-                index: $in.flowed,
-                digests: $ctx.task.flowed.digests
-            }}
+            in={{ index: $in.flowed, digests: $ctx.task.flowed.digests }}
         />
     </Task>
 

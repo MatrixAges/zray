@@ -7,11 +7,7 @@
     <If on={$in.payload.is_not_null}>
         <Call
             fn="header"
-            in={[
-                $in.payload,
-                $in.context,
-                $in.observed.length
-            ]}
+            in={[$in.payload, $in.context, $in.observed.length]}
         />
 
         <If on={$ctx.header.is_null}>
@@ -20,11 +16,7 @@
 
         <Call
             fn="scan"
-            in={[
-                $in.payload,
-                $in.observed,
-                $in.now
-            ]}
+            in={[$in.payload, $in.observed, $in.now]}
         />
 
         <If on={$ctx.scan}>

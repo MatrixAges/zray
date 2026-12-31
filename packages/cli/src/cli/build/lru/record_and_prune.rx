@@ -1,10 +1,6 @@
 <Module>
     <Args
-        in={{
-            argv: string[],
-            build_root: string,
-            max_entries: u64
-        }}
+        in={{ argv: string[], build_root: string, max_entries: u64 }}
         out={bool}
     />
 
@@ -28,26 +24,17 @@
 
         <Call
             fn="write_manifest"
-            in={{
-                build_root: $in.build_root,
-                payload: $ctx.manifest.payload
-            }}
+            in={{ build_root: $in.build_root, payload: $ctx.manifest.payload }}
         />
 
         <Call
             fn="list_stale"
-            in={{
-                build_root: $in.build_root,
-                kept: $ctx.manifest.entries
-            }}
+            in={{ build_root: $in.build_root, kept: $ctx.manifest.entries }}
         />
 
         <Call
             module="prune_loop"
-            in={{
-                stale: $ctx.list_stale,
-                index: 0
-            }}
+            in={{ stale: $ctx.list_stale, index: 0 }}
         />
 
         <Return value={true} />

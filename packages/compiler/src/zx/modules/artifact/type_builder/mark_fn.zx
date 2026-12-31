@@ -23,20 +23,14 @@ export default function (in: Input): Output {
     const idx: u64 = in.id
 
     if (idx >= in.functions.files.length) {
-        return {
-            ...in.state,
-            valid: false
-        }
+        return { ...in.state, valid: false }
     }
 
     if (in.state.func_seen[idx]) {
         return in.state
     }
 
-    const marked = loop({
-        cur: in.state,
-        done: false
-    }, {
+    const marked = loop({ cur: in.state, done: false }, {
         while: it => !it.done,
         next: it => {
             it.cur.func_seen[idx] = true
@@ -63,10 +57,7 @@ export default function (in: Input): Output {
         const ext: u64 = ext_slot
 
         if (ext >= in.functions.external.modules.length) {
-            return {
-                ...s2,
-                valid: false
-            }
+            return { ...s2, valid: false }
         }
 
         return markNative({

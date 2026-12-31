@@ -10,7 +10,6 @@ export default function (in: Input): Output {
 
     return loop({
         count: 0,
-        known: 0,
         node: 0,
         rule: 0,
         ready,
@@ -27,7 +26,6 @@ export default function (in: Input): Output {
                 if (known) {
                     state.queue = state.queue.push(node).value
                     state.count += 1
-                    state.known += 1
                 }
 
                 state.node += 1
@@ -48,7 +46,6 @@ export default function (in: Input): Output {
         },
         return: state => ({
             count: state.count,
-            known: state.known,
             ready: state.ready,
             queue: state.queue
         })

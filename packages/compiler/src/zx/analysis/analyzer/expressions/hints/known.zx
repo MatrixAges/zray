@@ -2,20 +2,12 @@ import probe from "./probe"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64,
-    declared?: bool
-}
+export type Input = { context: Context, node: u64, declared?: bool }
 
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const result = probe({
-        context: in.context,
-        node: in.node,
-        declared: in.declared
-    })
+    const result = probe({ context: in.context, node: in.node, declared: in.declared })
 
     return result.list_depth.is_zero ? result.type_id : null
 }

@@ -103,8 +103,9 @@ pub fn prepare(state: *State, bindings: std.mem.Allocator, cache: *frontend.proj
     const source = sources[state.graph.sources.at(index).zx].source;
     const sig = state.signature(index) orelse return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "source module signature is missing");
     const parsed = try cache.getModule(source, path);
+    const issue = if (checking) try parsed.check(bindings) else parsed.diagnostic();
 
-    if (checking) if (try parsed.check(bindings)) |issue| return diagnostic(state, source, issue);
+    if (issue) |finding| return diagnostic(state, source, finding);
 
     return .{
         .index = index,
@@ -167,6 +168,13 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
     var program = analyzed.result.value.ir;
     program.native_modules = state.native_modules.view();
     program.exports, program.constant_exports = .{ analyzed.signature.signature.exports, analyzed.signature.signature.constant_exports };
+
+    const is_gen = isGenerator(analyzed.parsed);
+    const gen_input, const gen_output = .{ program.input_type, program.output_type };
+
+    if (is_gen and program.type_only) {
+        program.input_type, program.output_type = .{ @fromBackingInt(@as(u32, 0)), @fromBackingInt(@as(u32, 0)) };
+    }
 
     const first_function = state.functions.count();
 
@@ -260,7 +268,22 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
         state.noteTypesRemapped();
     };
 
-    if (isGenerator(analyzed.parsed)) try registerGenModule(state, analyzed, program, first_function);
+    if (is_gen) {
+        program.input_type, program.output_type = .{ gen_input, gen_output };
+
+        try registerGenModule(state, analyzed, program, first_function);
+    }
+
+    if (analyzed.bindings.generator_exports.len != 0) {
+        const saved = try state.allocator.alloc(frontend.project.GeneratorImport, analyzed.bindings.generator_exports.len);
+
+        for (analyzed.bindings.generator_exports, saved) |g, *slot| {
+            slot.* = .{ .name = try state.allocator.dupe(u8, g.name), .module_idx = g.module_idx };
+        }
+
+        state.finished.generator_exports[analyzed.index] = saved;
+    }
+
     try publishSourceCapabilitiesAndHooks(state, analyzed, surface);
 }
 
@@ -272,6 +295,10 @@ fn publishSourceCapabilitiesAndHooks(state: *State, analyzed: Analyzed, surface:
         .none => {},
         .ok => |members| surface.members = members,
         .diagnostic => |d| return diagnostic(state, d.source, d.value),
+    }
+
+    if (frontend.project.standard_sources.isJsonEntry(path)) {
+        surface.members = try Binding.appendJsonMembers(state.allocator, surface.members);
     }
 }
 
@@ -402,6 +429,7 @@ pub const Imports = struct {
     functions: []const Binding,
     published: []const Binding,
     generator_imports: []const frontend.project.GeneratorImport = &.{},
+    generator_exports: []const frontend.project.GeneratorImport = &.{},
     state_imports: []const StateImport = &.{},
     selector_imports: []const SelectorImport = &.{},
     action_imports: []const ActionImport = &.{},
@@ -468,6 +496,7 @@ pub const MixBatch = struct {
             .declarations = declarations,
             .special = special,
             .type_kinds = state.types.items.kinds.items,
+            .type_firsts = state.types.items.first.items,
             .inputs = state.functions.input_types.items,
             .outputs = state.functions.output_types.items,
         }) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
@@ -501,6 +530,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var specials: std.ArrayList(SpecialEntry) = .empty;
     var has_state_def = false;
     var gen_imports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
+    var gen_exports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
     var state_imports: std.ArrayList(StateImport) = .empty;
     var selector_imports: std.ArrayList(SelectorImport) = .empty;
     var action_imports: std.ArrayList(ActionImport) = .empty;
@@ -510,7 +540,11 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
 
     for (sig.function_imports) |imp| _ = try hook_names.record(allocator, imp.intrinsic, imp.name);
 
-    var cursor_imports: std.ArrayList(Binding) = .empty;
+    const edge_functions = try temp.alloc(?zx.ir.FunctionId, decls.imports.len);
+    const edge_members = try temp.alloc([]const Binding, decls.imports.len);
+
+    @memset(edge_functions, null);
+    @memset(edge_members, &.{});
 
     if (edges.len == decls.imports.len) {
         const slots = try temp.alloc(MixBatch.Slot, decls.imports.len);
@@ -521,14 +555,30 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
                 has_state_def = true;
 
-                try specials.append(temp, .{ .row = row, .is_state_def = true, .target_idx = edge.target.source - state.graph.sources.rx_end });
+                try specials.append(temp, .{ .row = row, .is_state_def = true, .target_idx = edge.target.source - state.graph.sources.rx_end, .gen_export_names = &.{}, .gen_export_modules = &.{} });
 
                 continue;
             }
 
-            if (if (edge.target == .source) state.finished.generatorModule(edge.target.source) else null) |gen_idx| {
-                try specials.append(temp, .{ .row = row, .is_state_def = false, .target_idx = gen_idx });
-                if (declaration.kind == .Function) continue;
+            if (edge.target == .source) {
+                if (state.finished.generatorModule(edge.target.source)) |gen_idx| {
+                    try specials.append(temp, .{ .row = row, .is_state_def = false, .target_idx = gen_idx, .gen_export_names = &.{}, .gen_export_modules = &.{} });
+                    if (declaration.kind == .Function) continue;
+                } else {
+                    const barrel_gens = state.finished.generatorExports(edge.target.source);
+
+                    if (barrel_gens.len != 0) {
+                        const g_names = try temp.alloc([]const u8, barrel_gens.len);
+                        const g_mods = try temp.alloc(u64, barrel_gens.len);
+
+                        for (barrel_gens, g_names, g_mods) |g, *gn, *gm| {
+                            gn.* = g.name;
+                            gm.* = g.module_idx;
+                        }
+
+                        try specials.append(temp, .{ .row = row, .is_state_def = false, .target_idx = 0, .gen_export_names = g_names, .gen_export_modules = g_mods });
+                    }
+                }
             }
 
             const function, const types, const constants, const members = switch (edge.target) {
@@ -545,9 +595,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                 .native => unreachable,
             };
 
-            if (declaration.kind == .Function and !declaration.exported and !declaration.wildcard) {
-                if (function) |id| try Cursor.importMethods(allocator, &cursor_imports, state.types.items.view(), @fromBackingInt(state.functions.output_types.items[@backingInt(id)]), members);
-            }
+            edge_functions[row] = function;
+            edge_members[row] = members;
 
             try entries.append(temp, slot.populate(row, edge.target == .source, function, types, constants, members));
         }
@@ -571,6 +620,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     }
 
     for (outcome.gen_imports) |g| try gen_imports.append(allocator, .{ .name = try allocator.dupe(u8, g.name), .module_idx = @intCast(g.module_idx) });
+    for (outcome.gen_exports) |g| try gen_exports.append(allocator, .{ .name = try allocator.dupe(u8, g.name), .module_idx = @intCast(g.module_idx) });
 
     for (outcome.state_matches) |m| {
         const name = try allocator.dupe(u8, m.local_name);
@@ -589,12 +639,15 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     }
 
     const declared = try retainBindings(allocator, sig.function_imports, outcome.functions);
-    const functions = if (cursor_imports.items.len == 0) declared else try std.mem.concat(allocator, Binding, &.{ declared, cursor_imports.items });
+    const functions = try appendCursorCompanions(allocator, declared, outcome.functions, edge_functions, edge_members, state.types.items.view());
+    const declared_pub = try retainBindings(allocator, sig.reexport_functions, outcome.published);
+    const published = try appendCursorCompanions(allocator, declared_pub, outcome.published, edge_functions, edge_members, state.types.items.view());
 
     var out: Imports = .{
         .functions = functions,
-        .published = try retainBindings(allocator, sig.reexport_functions, outcome.published),
+        .published = published,
         .generator_imports = try gen_imports.toOwnedSlice(allocator),
+        .generator_exports = try gen_exports.toOwnedSlice(allocator),
         .state_imports = try state_imports.toOwnedSlice(allocator),
         .selector_imports = try selector_imports.toOwnedSlice(allocator),
         .action_imports = try action_imports.toOwnedSlice(allocator),
@@ -606,6 +659,63 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     try hook_names.finish(allocator, &out);
 
     return out;
+}
+
+fn findCursorEdgeMembers(fn_id: u32, edge_functions: []const ?zx.ir.FunctionId, edge_members: []const []const Binding) ?[]const Binding {
+    for (edge_functions, edge_members) |edge_fn, members| {
+        if (edge_fn) |id| {
+            if (@backingInt(id) == fn_id) return members;
+        }
+    }
+
+    for (edge_members) |members| {
+        for (members) |member| {
+            if (member.id) |id| {
+                if (@backingInt(id) == fn_id) return members;
+            }
+        }
+    }
+
+    return null;
+}
+
+fn appendCursorCompanions(allocator: std.mem.Allocator, declared: []const Binding, rows: anytype, edge_functions: []const ?zx.ir.FunctionId, edge_members: []const []const Binding, table: zx.ir.TypeTable) std.mem.Allocator.Error![]const Binding {
+    var has_cursor = false;
+
+    for (rows) |row| {
+        if (row.namespace != null) continue;
+
+        const out_id = row.output_type orelse continue;
+
+        if (row.id == null) continue;
+
+        if (Cursor.key(table, @fromBackingInt(out_id)) != null) {
+            has_cursor = true;
+
+            break;
+        }
+    }
+
+    if (!has_cursor) return declared;
+
+    var list: std.ArrayList(Binding) = .empty;
+
+    try list.appendSlice(allocator, declared);
+
+    for (rows) |row| {
+        if (row.namespace != null) continue;
+
+        const out_id = row.output_type orelse continue;
+        const fn_id = row.id orelse continue;
+
+        if (Cursor.key(table, @fromBackingInt(out_id)) == null) continue;
+
+        const members = findCursorEdgeMembers(fn_id, edge_functions, edge_members) orelse continue;
+
+        try Cursor.importMethods(allocator, &list, table, @fromBackingInt(out_id), members);
+    }
+
+    return try list.toOwnedSlice(allocator);
 }
 
 pub const HookNameLists = struct {
@@ -785,12 +895,32 @@ pub const Callees = struct {
         const a = arena.allocator();
         const has_disp_or_setter = try a.alloc(bool, calls.len);
         const tx_ops = try a.alloc(u8, calls.len);
+        var allowed_stores: std.ArrayList([]const u8) = .empty;
+
+        try allowed_stores.appendSlice(a, module.state_identities);
+        try allowed_stores.appendSlice(a, state.provided_refs);
+
+        for (state.definitions) |def| {
+            for (def.refs) |rf| if (!rf.has_global_init) try allowed_stores.append(a, rf.identity);
+        }
 
         for (0..calls.len) |c| {
             const disp = calls.items(.dispatch)[c];
 
             has_disp_or_setter[c] = calls.items(.setter)[c] != null or disp != null;
             tx_ops[c] = if (disp) |d| @backingInt(d.tx_op) else 0;
+            const src = (disp orelse continue).provider_with_source orelse continue;
+
+            const surface = state.finished.get(src) orelse
+                return state.fail(calls.items(.node)[c].location, "Provider dependency has not been analyzed");
+
+            const stores = state.functions.stores.items;
+
+            if (state.finished.function(src)) |fid| try allowed_stores.appendSlice(a, stores[@backingInt(fid)].paths);
+
+            for (surface.members) |m| {
+                if (m.id) |fid| try allowed_stores.appendSlice(a, stores[@backingInt(fid)].paths);
+            }
         }
 
         var request: Input = .{
@@ -805,7 +935,7 @@ pub const Callees = struct {
             .post = .{
                 .has_dispatch_or_setter = has_disp_or_setter,
                 .tx_ops = tx_ops,
-                .allowed_stores = module.state_identities,
+                .allowed_stores = allowed_stores.items,
                 .has_local_state = state.local_states.items.len > 0,
             },
         };
@@ -815,7 +945,7 @@ pub const Callees = struct {
         while (true) {
             const table = state.functions.view();
             const stores = zx.columns.slice(@FieldType(Functions, "stores"), table.stores);
-            live = .{ .inputs = table.input_types, .outputs = table.output_types, .stores = stores, .modes = zx.columns.slice(@FieldType(Functions, "modes"), table.store_modes) };
+            live = .{ .inputs = table.input_types, .outputs = table.output_types, .mut_masks = table.mut_masks, .stores = stores, .modes = zx.columns.slice(@FieldType(Functions, "modes"), table.store_modes) };
             request.functions = live;
             request.function_count = table.count();
             const next = rule.executeCanonical(scratch.allocator(), request) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
@@ -828,6 +958,10 @@ pub const Callees = struct {
                     const bound_ids = std.mem.bytesAsSlice(zx.ir.FunctionId, std.mem.sliceAsBytes(next.cursor.ids));
                     const out_ids = try allocator.dupe(zx.ir.FunctionId, bound_ids);
                     const post = next.post.?;
+
+                    if (post.pctx_row) |bad_row| {
+                        return state.reject(calls.items(.node)[@intCast(bad_row)].location, "contract", "function requires Context injected by <Provider capability=... with=... args={...}> and cannot be called directly");
+                    }
 
                     if (post.unauthorized_row) |bad_row| {
                         return state.reject(calls.items(.node)[@intCast(bad_row)].location, "capability", "State slice used by callee is not declared by <State> in this module");
@@ -873,7 +1007,7 @@ pub const Callees = struct {
                     const edge = state.graph.modules.items(.dependencies)[owner][@intCast(effect.target.?)];
                     const exported = try state.loadLibrary(edge.target.compiled, calls.items(.node)[row].location, "");
 
-                    reply = .{ .function_id = if (exported.function) |id| @backingInt(id) else null, .library = true, .setter = calls.items(.setter)[row] != null };
+                    reply = .{ .function_id = if (exported.function) |id| @backingInt(id) else null, .library = true, .setter = calls.items(.setter)[row] != null, .name = edge.target.compiled.name };
                 },
                 .CompileSetter => {
                     var loaded: Source.Loaded = undefined;
@@ -881,18 +1015,23 @@ pub const Callees = struct {
                     try compile(state, cache, sources, @intCast(effect.target.?), calls.items(.setter)[row].?, .{ .value = loaded.destination() });
 
                     state.owner = owner;
-                    reply = .{ .function_id = loaded.function, .library = false, .setter = false };
+                    reply = .{ .function_id = loaded.function, .library = false, .setter = false, .name = calls.items(.name_source)[row].value };
                 },
                 .CompileDispatch => {
                     const dispatch = calls.items(.dispatch)[row].?;
                     const fn_id = try compileDispatch(state, dispatch);
 
-                    reply = .{ .function_id = fn_id, .library = false, .setter = false };
+                    reply = .{ .function_id = fn_id, .library = false, .setter = false, .name = null };
                 },
                 .Reject, .OutsideFunctions => {
                     const location = if (kind == .OutsideFunctions) @import("rx").ast.Location{ .offset = 0, .line = 1, .column = 1 } else if (effect.name orelse false) calls.items(.name_source)[row].value_location else calls.items(.node)[row].location;
+                    const message = effect.message.?;
 
-                    return state.fail(location, effect.message.?);
+                    if (std.mem.startsWith(u8, message, "RX stage cannot call function")) {
+                        return state.reject(location, "contract", message);
+                    }
+
+                    return state.fail(location, message);
                 },
             }
 
@@ -930,12 +1069,26 @@ pub const Callees = struct {
         };
     }
 
-    fn linkIr(temp: std.mem.Allocator, state: *State, fn_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, ir: anytype) State.Error!u32 {
+    pub fn linkIr(temp: std.mem.Allocator, state: *State, fn_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, ir: anytype) State.Error!u32 {
         var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
         try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, try state.allocator.dupe(u8, fn_name), input_type, output_type, store_mode, stores, &.{}, &.{}, ir, .{ .value = loaded.destination() });
 
         return loaded.function.?;
+    }
+    pub fn providerIdentityFn(state: *State, ptype: zx.ir.TypeId) State.Error!u32 {
+        const temp = state.scratch.allocator();
+        const void_id = @backingInt(frontend.types.scalarId(.void));
+        const type_key = @backingInt(ptype);
+
+        if (state.provider_identity_fns.get(type_key)) |cached| return cached;
+
+        const plan = try buildDispatchPlan(temp, .{ .kind = .ProviderIdentity, .fn_count = state.functions.count(), .void_type = void_id, .input_type = type_key });
+        const fn_id = try linkIr(temp, state, plan.fn_name, ptype, ptype, .transaction, .{}, plan.ir);
+
+        try state.provider_identity_fns.put(state.backing, type_key, fn_id);
+
+        return fn_id;
     }
 
     fn buildDispatchPlan(temp: std.mem.Allocator, overrides: anytype) State.Error!@FieldType(@import("listeners.zig").op_output, "BuildDispatchPlan") {
@@ -950,17 +1103,18 @@ pub const Callees = struct {
         const void_type = frontend.types.scalarId(.void);
         const void_id = @backingInt(void_type);
 
+        if (dispatch.provider_ref != null) {
+            if (dispatch.provider_ref_mode == .args or dispatch.provider_ref_mode == .init) {
+                const rf = &state.definitions[dispatch.provider_ref_def.?].refs[dispatch.provider_ref_idx.?];
+
+                return @backingInt(try state.ensureRefInitFn(rf));
+            }
+
+            return providerIdentityFn(state, void_type);
+        }
+
         if (dispatch.provider_type) |ptype| {
-            const type_key = @backingInt(ptype);
-
-            if (state.provider_identity_fns.get(type_key)) |cached| return cached;
-
-            const plan = try buildDispatchPlan(temp, .{ .kind = .ProviderIdentity, .fn_count = state.functions.count(), .void_type = void_id, .input_type = type_key });
-            const fn_id = try linkIr(temp, state, plan.fn_name, ptype, ptype, .transaction, .{}, plan.ir);
-
-            try state.provider_identity_fns.put(alloc, type_key, fn_id);
-
-            return fn_id;
+            return providerIdentityFn(state, ptype);
         }
 
         if (dispatch.tx_op != .none) {
@@ -994,7 +1148,7 @@ pub const Callees = struct {
             const plan = try buildDispatchPlan(temp, .{ .kind = .EmitNoop, .fn_count = state.functions.count(), .void_type = void_id, .input_type = void_id });
             const fn_id = try linkIr(temp, state, plan.fn_name, void_type, void_type, .transaction, .{}, plan.ir);
 
-            try state.context_default_fns.put(alloc, "__zx_emit_noop", fn_id);
+            try state.context_default_fns.put(state.backing, "__zx_emit_noop", fn_id);
 
             return fn_id;
         }

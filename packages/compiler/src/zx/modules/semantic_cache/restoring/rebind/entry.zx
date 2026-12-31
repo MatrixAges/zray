@@ -11,21 +11,14 @@ export type Output = Candidate
 
 export default function (in: Input): Output {
     if (!in.has_body) {
-        return {
-            status: Status.Ready
-        }
+        return { status: Status.Ready }
     }
 
     if (in.linked_count >= max_u32) {
-        return {
-            status: Status.Full
-        }
+        return { status: Status.Full }
     }
 
     const id = integers.narrow(in.linked_count)
 
-    return {
-        status: Status.Ready,
-        entry: id
-    }
+    return { status: Status.Ready, entry: id }
 }

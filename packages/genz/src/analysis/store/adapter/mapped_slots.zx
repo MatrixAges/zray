@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import {
     address,
@@ -16,58 +17,28 @@ import { selected_name, slot_name, slots_name, mapped_label } from "./const"
 
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    mapping: u32[]
-}
+export type Input = { state: State, mapping: u32[] }
 
 export default function (in: Input): Output {
-    const selected = identifier({
-        state: in.state,
-        name: selected_name.bytes
-    })
+    const selected = identifier({ state: in.state, name: selected_name.bytes })
+    const pointer = identifier({ state: selected.state, name: slot_name.bytes })
+    const slot = dereference({ state: pointer.state, value: pointer.id })
+    const slots = identifier({ state: slot.state, name: slots_name.bytes })
+    const iterable = address({ state: slots.state, value: selected.id })
 
-    const pointer = identifier({
-        state: selected.state,
-        name: slot_name.bytes
-    })
+    const safe_mapping = in.mapping.map(
+        raw => (raw & pctx_local_slot_mask).is_not_zero ? 0 : raw
+    ).value
 
-    const slot = dereference({
-        state: pointer.state,
-        value: pointer.id
-    })
+    const mapping = mappingArray({ state: iterable.state, slots: safe_mapping })
 
-    const slots = identifier({
-        state: slot.state,
-        name: slots_name.bytes
-    })
-
-    const iterable = address({
-        state: slots.state,
-        value: selected.id
-    })
-
-    const mapping = mappingArray({
-        state: iterable.state,
-        slots: in.mapping
-    })
-
-    const value = index({
-        state: mapping.state,
-        target: mapping.id,
-        index: slot.id
-    })
+    const value = index({ state: mapping.state, target: mapping.id, index: slot.id })
 
     const body_first = integers.narrow(
-        in.state.source.statement_base +
-            value.state.statements.tags.length
+        in.state.source.statement_base + value.state.statements.tags.length
     )
 
-    const assigned = assignment({
-        state: value.state,
-        target: slot.id,
-        value: value.id
-    })
+    const assigned = assignment({ state: value.state, target: slot.id, value: value.id })
 
     const first = assigned.statements.tags.length
 

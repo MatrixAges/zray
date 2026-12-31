@@ -1,0 +1,138 @@
+import encoding from "std:encoding"
+import { addWord, create, lookup } from "kit/symspell"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function symspellLookup(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const word_count: u64 = 500
+    const words0: string[] = Array.withCapacity(word_count)
+
+    const words = loop({ i: 0, out: words0 }, {
+        while: s => s.i < word_count,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(makeWord(s.i))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const sp = loop({ i: 0, sp: create(2) }, {
+        while: s => s.i < word_count,
+        next: s => {
+            const freq = 1 + (mix(s.i +% 0x7f4a7c159e3779b9) & 1023)
+
+            addWord(mut s.sp, words[s.i], freq)
+            s.i += 1
+        },
+        return: s => s.sp
+    })
+
+    return loop({ q: 0, acc: init_acc }, {
+        while: s => s.q < 200,
+        next: s => {
+            const r = mix(s.q +% 0x3c6ef372fe94f82b)
+            const base = words[r % word_count]
+            const mutated = mutateWord(base, r)
+            const hits = lookup(
+                sp,
+                mutated,
+                2,
+                5
+            )
+
+            const stat = loop({
+                j: 0,
+                d_sum: 0,
+                f_sum: 0,
+                b_sum: 0
+            }, {
+                while: st => st.j < hits.length,
+                next: st => {
+                    const h = hits[st.j]
+
+                    st.d_sum = st.d_sum +% h.distance
+                    st.f_sum = st.f_sum +% h.freq
+                    st.b_sum = st.b_sum +% h.word.bytes.first.or_zero
+                    st.j += 1
+                },
+                return: st => ({ d_sum: st.d_sum, f_sum: st.f_sum, b_sum: st.b_sum })
+            })
+
+            const a1 = fold({ acc: s.acc, x: hits.length })
+            const a2 = fold({ acc: a1, x: stat.d_sum })
+            const a3 = fold({ acc: a2, x: stat.f_sum })
+
+            s.acc = fold({ acc: a3, x: stat.b_sum })
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function makeWord(idx: u64): string {
+    const r = mix(idx +% 0xbf58476d1ce4e5b9)
+    const len: u64 = 5 + (r % 5)
+    const buf0: u8[] = Array.withCapacity(len)
+
+    const buf = loop({ j: 0, b: buf0 }, {
+        while: s => s.j < len,
+        next: s => {
+            const ch: u8 = 'a' + (mix(r +% (s.j *% 29)) % 26).trunc_u8
+
+            s.b = s.b.appendAssumeCapacity(ch)
+            s.j += 1
+        },
+        return: s => s.b
+    })
+
+    return encoding.decodeUtf8(copy(buf))
+}
+
+function mutateWord(base: string, seed: u64): string {
+    const src = base.bytes
+    const n = src.length
+    const mode = mix(seed +% 1) % 3
+    const pos = mix(seed +% 3) % (n - 1)
+    const buf0: u8[] = Array.withCapacity(n)
+
+    const buf1 = loop({ j: 0, b: buf0 }, {
+        while: s => s.j < n,
+        next: s => {
+            const skip = mode == 1 && s.j == pos
+
+            if (!skip) {
+                const sub_ch: u8 = 'a' + (mix(seed +% 5) % 26).trunc_u8
+                const is_sub = mode.is_zero && s.j == pos
+                const swap_a = mode == 2 && s.j == pos
+                const swap_b = mode == 2 && s.j == pos + 1
+                const ch = match {
+                    is_sub => sub_ch,
+                    swap_a => src[pos + 1],
+                    swap_b => src[pos],
+                    _ => src[s.j]
+                }
+
+                s.b = s.b.appendAssumeCapacity(ch)
+            }
+
+            s.j += 1
+        },
+        return: s => s.b
+    })
+
+    if ((mix(seed +% 11) & 1).is_not_zero) {
+        const pos2 = mix(seed +% 13) % buf1.length
+        const ch2: u8 = 'a' + (mix(seed +% 19) % 26).trunc_u8
+        const buf2 = copy(buf1).with(pos2, ch2)
+
+        return encoding.decodeUtf8(copy(buf2))
+    }
+
+    return encoding.decodeUtf8(copy(buf1))
+}

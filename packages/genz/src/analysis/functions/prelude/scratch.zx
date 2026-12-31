@@ -20,10 +20,7 @@ export default function (in: Input): Output {
             has_store,
             shared_types: in.source.shared_types
         }),
-        _ => {
-            state: in.context,
-            types: in.optional_type
-        }
+        _ => { state: in.context, types: in.optional_type }
     }
 
     const scopes = match {
@@ -37,9 +34,5 @@ export default function (in: Input): Output {
         _ => selected
     }
 
-    return {
-        ...in,
-        context: scopes.state,
-        optional_type: scopes.types
-    }
+    return { ...in, context: scopes.state, optional_type: scopes.types }
 }

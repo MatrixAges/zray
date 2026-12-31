@@ -1,0 +1,46 @@
+import keyTrigrams from "./key_trigrams"
+import { none_node } from "./model"
+
+import type { FuzzyMap } from "./model"
+
+export default function put<V>(mut fm: FuzzyMap<V>, key: string, value: V): bool {
+    const existing = fm.exact.get(key)
+
+    if (existing.is_not_null) {
+        fm.values[existing] = value
+
+        return true
+    }
+
+    const [next_keys, entry_id] = fm.keys.append(key)
+
+    fm.keys = next_keys
+    fm.values = fm.values.push(value).value
+    fm.exact = fm.exact.set(key, entry_id).value
+
+    const raw = key.bytes
+
+    if (raw.length < 3) {
+        fm.short_entries = fm.short_entries.push(entry_id).value
+
+        return false
+    }
+
+    const grams = keyTrigrams(raw)
+
+    loop({ i: 0 }, {
+        while: s => s.i < grams.length,
+        next: s => {
+            const gram = grams[s.i]
+            const prev_head = fm.gram_head.get(gram) ?? none_node
+            const [next_entry, edge_id] = fm.gram_entry.append(entry_id)
+
+            fm.gram_entry = next_entry
+            fm.gram_next = fm.gram_next.push(prev_head).value
+            fm.gram_head = fm.gram_head.set(gram, edge_id).value
+            s.i += 1
+        }
+    })
+
+    return false
+}

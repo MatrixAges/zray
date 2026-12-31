@@ -1,13 +1,10 @@
-import type { Input as Bases, State as Context, Variables } from "@/ast/context"
-import type { Table as Declarations } from "@/ast/declarations/table"
+import type { Input as RuntimeInput } from "@/analysis/runtime_ast"
+import type { State as Context, Variables } from "@/ast/context"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
+import type { Table as Declarations } from "@ast/declarations/table"
 
-export type Input = {
-    bases: Bases,
-    exported: bool,
-    declaration_base: u32
-}
+export type Input = RuntimeInput
 
 export type Extra = {
     optional_type: u32[],
@@ -24,6 +21,10 @@ export type Extra = {
 
 export type Symbols = {
     u8_prim: u32,
+    u64_prim: u32,
+    slab_gen: u32,
+    slab_gen_active: u32,
+    clear_slab_gen: u32,
     usize_prim: u32,
     bool_prim: u32,
     void_prim: u32,
@@ -31,52 +32,65 @@ export type Symbols = {
     anyopaque_ptr: u32,
     u8_many_ptr: u32,
     opt_u8_many_ptr: u32,
+    opt_u8_many_ptr_ptr: u32,
     u8_mut_slice: u32,
     inline_buf_type: u32,
+    free_heads_type: u32,
+    free_heads_default: u32,
+    large_cache_type: u32,
+    large_cache_default: u32,
     zero: u32,
+    one: u32,
     two: u32,
+    five: u32,
+    eight: u32,
+    large_shift: u32,
+    thirty_two: u32,
     chunk_align: u32,
     min_chunk: u32,
     inline_cap: u32,
+    small_max: u32,
+    large_cache_classes: u32,
+    large_min: u32,
+    large_max: u32,
+    large_limit: u32,
+    base_slab: u32,
+    chunk_cap: u32,
     rewind_limit: u32,
     null_val: u32,
     undef_val: u32,
-    alloc_type: u32,
     align_type: u32,
-    align_mod: u32,
-    align_16: u32,
-    header_expr: u32,
     chunk_id: u32,
     chunk_ptr: u32,
     opt_chunk_ptr: u32,
+    large_node_id: u32,
+    large_node_ptr: u32,
+    opt_large_node_ptr: u32,
+    mapped_node_id: u32,
+    opt_mapped_node_ptr: u32,
+    mapped_bytes: u32,
     self_id: u32,
     this_type: u32,
-    this_ptr: u32
+    this_ptr: u32,
+    opt_this_ptr: u32
 }
 
-export type State = {
-    source: Input,
-    context: Context,
-    fields: Fields,
-    declarations: Declarations,
-    extra: Extra,
-    symbols: Symbols,
-    arena_decls_start: u32,
-    arena_container: u32,
-    valid: bool
+export type Conditions = {
+    disabled: u32,
+    posix: u32,
+    guard_supported: u32,
+    flags: u32,
+    flags_id: u32,
+    active: u32,
+    scrub: u32,
+    cache: u32,
+    nocache: u32,
+    guard: u32,
+    page: u32,
+    header: u32
 }
 
-export type Node = {
-    state: State,
-    id: u32
-}
-
-export type FieldSpec = {
-    name: string,
-    value: u32,
-    default_value?: u32,
-    comptime_parameter?: bool
-}
+export type Env = { debug: Conditions, symbols: Symbols, arena_decls_start: u32 }
 
 export type Output = {
     context: Context,

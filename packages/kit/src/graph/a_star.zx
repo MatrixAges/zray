@@ -1,0 +1,136 @@
+import { emptyMin, none_pos, pop, push, updatePriority } from "../heap"
+import { none_id } from "./model"
+
+import type { MinHeap } from "../heap"
+import type { CsrGraph, PathResult } from "./model"
+
+export default function aStar(
+    csr: CsrGraph,
+    start: u32,
+    goal: u32,
+    heuristic: f64[]
+): PathResult {
+    if (start >= csr.node_count || goal >= csr.node_count) {
+        return { found: false, cost: 1e300, nodes: [] }
+    }
+
+    if (start == goal) {
+        return { found: true, cost: 0.0, nodes: [start] }
+    }
+
+    const n: u64 = csr.node_count
+    const g_init: f64[] = Array.filled(n, 1e300)
+    const prev_init: u32[] = Array.filled(n, none_id)
+    const slot_init: u32[] = Array.filled(n, none_pos)
+    const pq_init: MinHeap<u32> = emptyMin()
+    const start_h = start < heuristic.length ? heuristic[start] : 0.0
+
+    mut g_score = g_init
+    mut heap_slot = slot_init
+    mut pq = pq_init
+
+    g_score[start] = 0.0
+    heap_slot[start] = push(mut pq, start_h, start)
+
+    const res = loop({
+        pq,
+        g_score,
+        prev: prev_init,
+        heap_slot,
+        found: false
+    }, {
+        while: s => !s.found && s.pq.entries.is_not_empty,
+        next: s => {
+            const item = pop(mut s.pq)
+
+            if (item.is_not_null) {
+                const u = item.value
+
+                s.heap_slot[u] = none_pos
+
+                if (u == goal) {
+                    s.found = true
+                } else {
+                    relaxAStar(
+                        csr,
+                        u,
+                        heuristic,
+                        mut s
+                    )
+                }
+            }
+        },
+        return: s => ({ found: s.found, g_score: s.g_score, prev: s.prev })
+    })
+
+    if (!res.found || res.g_score[goal] >= 1e299) {
+        return { found: false, cost: 1e300, nodes: [] }
+    }
+
+    const nodes = loop({ cur: goal, steps: 0, buf: [] }, {
+        while: s => s.cur != none_id && s.steps <= n,
+        next: s => {
+            s.buf = s.buf.push(s.cur).value
+            s.cur = res.prev[s.cur]
+            s.steps += 1
+        },
+        return: s => s.buf.reverse().value
+    })
+
+    return {
+        found: true,
+        cost: res.g_score[goal],
+        nodes
+    }
+}
+
+function relaxAStar(
+    csr: CsrGraph,
+    u: u32,
+    heuristic: f64[],
+    mut st: {
+        pq: MinHeap<u32>,
+        g_score: f64[],
+        prev: u32[],
+        heap_slot: u32[],
+        found: bool
+    }
+): void {
+    const start_edge = csr.offsets[u]
+    const end_edge = csr.offsets[u + 1]
+    const base_g = st.g_score[u]
+
+    loop({ e: start_edge }, {
+        while: s => s.e < end_edge,
+        next: s => {
+            const v = csr.targets[s.e]
+            const w = csr.weights[s.e]
+
+            if (w >= 0.0) {
+                const cand_g = base_g + w
+
+                if (cand_g < st.g_score[v]) {
+                    const h = v < heuristic.length ? heuristic[v] : 0.0
+                    const f_score = cand_g + h
+
+                    st.g_score[v] = cand_g
+                    st.prev[v] = u
+
+                    const slot = st.heap_slot[v]
+
+                    if (slot == none_pos) {
+                        st.heap_slot[v] = push(st.pq, f_score, v)
+                    } else {
+                        const updated = updatePriority(st.pq, slot, f_score)
+
+                        if (!updated) {
+                            st.heap_slot[v] = push(st.pq, f_score, v)
+                        }
+                    }
+                }
+            }
+
+            s.e += 1
+        }
+    })
+}

@@ -1,0 +1,28 @@
+import { builtin, expressionStatement, integer, slice } from "@/ast/emit"
+import { ExpressionsBuiltinName } from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Input = { ctrl: u32, bcount: u32 }
+
+export default function memsetEmpty(
+    mut ctx: Context,
+    symbols: Symbols,
+    spec: Input
+): void {
+    const empty_val = integer(ctx, 128)
+
+    const ctrl_slice = slice(
+        ctx,
+        { target: spec.ctrl, start: symbols.zero, end: spec.bcount }
+    )
+
+    const memset_call = builtin(
+        ctx,
+        ExpressionsBuiltinName.Memset,
+        [ctrl_slice, empty_val]
+    )
+
+    expressionStatement(ctx, memset_call)
+}

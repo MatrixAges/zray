@@ -1,6 +1,6 @@
 import { binary, integer, path } from "@/ast/context"
-import { assignment } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
+import { assignment } from "@ast/statements/builder"
 
 import { self_name, references_name, retain_name } from "./const"
 import method from "./method"
@@ -13,16 +13,10 @@ export default function (in: Input): Output {
 
     const references = path({
         state: self.state.context,
-        path: [
-            self_name,
-            references_name
-        ]
+        path: [self_name, references_name]
     })
 
-    const one = integer({
-        state: references.state,
-        value: 1
-    })
+    const one = integer({ state: references.state, value: 1 })
 
     const added = binary({
         state: one.state,

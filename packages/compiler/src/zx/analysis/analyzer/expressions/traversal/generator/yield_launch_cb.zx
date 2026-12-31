@@ -1,6 +1,6 @@
 import { max_u32 } from "core/const"
 
-import callbackEnter from "@/zx/analysis/analyzer/collections/callback/enter"
+import callbackEnter from "^analyzer/collections/callback/enter"
 
 import { Phase, Action } from "../model"
 import enterConsumer from "./enter_consumer"
@@ -29,32 +29,17 @@ export default function (in: Input): Output {
 
     const cur_mod = in.work.current_module
 
-    const active_mod: u32? = match c_mod.is_not_null {
-        true => match cur_mod.is_not_null {
-            true => cur_mod,
-            _ => max_u32
-        },
-        _ => null
-    }
+    const active_mod: u32? = c_mod.is_not_null ? (cur_mod ?? max_u32) : null
 
-    const work_cb = match c_mod.is_not_null {
-        true => switchModule({
-            work: in.work,
-            target: c_mod
-        }),
+    const work_cb = match {
+        c_mod.is_not_null => switchModule({ work: in.work, target: c_mod }),
         _ => in.work
     }
 
-    const entered_cons = enterConsumer({
-        local: work_cb.state.local,
-        frame: gframe
-    })
+    const entered_cons = enterConsumer({ local: work_cb.state.local, frame: gframe })
 
     const entered_cb = callbackEnter({
-        state: {
-            ...work_cb.state,
-            local: entered_cons.local
-        },
+        state: { ...work_cb.state, local: entered_cons.local },
         source: work_cb.source,
         node: in.cb_node,
         types: in.param_types
@@ -74,10 +59,7 @@ export default function (in: Input): Output {
         }
 
         if (active_mod.is_not_null) {
-            return switchModule({
-                work: err_work,
-                target: active_mod
-            })
+            return switchModule({ work: err_work, target: active_mod })
         }
 
         return err_work
@@ -89,19 +71,13 @@ export default function (in: Input): Output {
         ...ywork,
         in_terminal: in.in_terminal,
         has_saved_consumer: true,
-        saved_consumer: {
-            ...entered_cons.saved,
-            saved_module: active_mod
-        },
+        saved_consumer: { ...entered_cons.saved, saved_module: active_mod },
         callback_frame: entered_cb.frame,
         callback_params: entered_cb.parameters,
         callback_span: cb_span
     }
 
-    const g_busy = {
-        ...gframe,
-        in_consumer: true
-    }
+    const g_busy = { ...gframe, in_consumer: true }
 
     return {
         ...work_cb,

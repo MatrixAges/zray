@@ -3,10 +3,7 @@ import { Kind } from "std:fs"
 
 import join from "@/standard/path/join"
 
-export type Input = {
-    parent: string,
-    dir_path: string
-}
+export type Input = { parent: string, dir_path: string }
 
 export type Output = string[]
 
@@ -14,19 +11,13 @@ export default function (in: Input): Output {
     const entries = fs.readdirMetadata(in.dir_path)
     const paths: string[] = []
 
-    return loop({
-        index: 0,
-        paths
-    }, {
+    return loop({ index: 0, paths }, {
         while: row => row.index < entries.length,
         next: row => {
             const entry = entries[row.index]
 
             if (entry.kind == Kind.Directory) {
-                const path = join([
-                    in.parent,
-                    entry.name
-                ])
+                const path = join([in.parent, entry.name])
 
                 row.paths = row.paths.push(path).value
             }

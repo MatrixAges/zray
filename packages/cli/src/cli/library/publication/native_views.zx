@@ -1,29 +1,20 @@
 import type { StageAbiFile } from "library_stage_host"
 import type { NativeModules } from "../../command/scope/model"
 
-export type Input = {
-    modules: NativeModules,
-    views: StageAbiFile[]
-}
+export type Input = { modules: NativeModules, views: StageAbiFile[] }
 
 export type Output = string?[]
 
 export default function (in: Input): Output {
     const bindings: Output = []
 
-    return loop({
-        index: 0,
-        bindings
-    }, {
+    return loop({ index: 0, bindings }, {
         while: state => state.index < in.modules.length,
         next: state => {
             const name = in.modules[state.index].name
             const absent: string? = null
 
-            const view = loop({
-                row: in.views.length,
-                path: absent
-            }, {
+            const view = loop({ row: in.views.length, path: absent }, {
                 while: search => search.row.is_positive && search.path.is_null,
                 next: search => {
                     search.row -= 1

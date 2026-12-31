@@ -1,0 +1,18 @@
+import { none_slot } from "./model"
+
+import type { LruCache } from "./model"
+
+export default function linkHead<K, V>(mut cache: LruCache<K, V>, slot: u32): void {
+    const old_head = cache.head
+
+    cache.links[slot].prev = none_slot
+    cache.links[slot].next = old_head
+
+    if (old_head == none_slot) {
+        cache.tail = slot
+    } else {
+        cache.links[old_head].prev = slot
+    }
+
+    cache.head = slot
+}

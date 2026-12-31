@@ -1,0 +1,132 @@
+import { optional as decodeOptional } from "core/expression_table/decode"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import contains from "./contains"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = {
+    stack: u32[],
+    types: TypeTable,
+    expressions: Expressions,
+    id: u64
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { stack, types, id } = in
+
+    const exprs = in.expressions
+    const ek = exprs.kinds[id]
+    const lhs: u64 = exprs.lhs[id]
+    const rhs: u64 = exprs.rhs[id]
+    const extra = exprs.extra
+
+    if (ek == ExpressionKind.Scope) {
+        return copy(stack).push(extra[lhs]).value
+    }
+
+    if (ek == ExpressionKind.Some || ek == ExpressionKind.OptionalValue) {
+        return copy(stack).push(exprs.lhs[id]).value
+    }
+
+    if (ek == ExpressionKind.UnionValue) {
+        const payload = decodeOptional(exprs.rhs[id])
+
+        return match {
+            payload.is_not_null => copy(stack).push(payload).value,
+            _ => stack
+        }
+    }
+
+    if (ek == ExpressionKind.Conditional) {
+        return copy(stack).push(extra[lhs]).value.push(extra[lhs + 1]).value
+    }
+
+    if (ek == ExpressionKind.Field || ek == ExpressionKind.TupleField) {
+        if (contains({
+            types,
+            id: exprs.types[id]
+        })) {
+            return copy(stack).push(exprs.lhs[id]).value
+        }
+
+        return stack
+    }
+
+    if (ek == ExpressionKind.Object) {
+        const eval_cnt: u64 = extra[lhs]
+
+        const with_evals = loop({ cur: copy(stack), k: 0 }, {
+            while: s => s.k < eval_cnt,
+            next: s => {
+                s.cur = s.cur.push(extra[lhs + 1 + 2 * rhs + s.k]).value
+                s.k += 1
+            },
+            return: s => s.cur
+        })
+
+        return loop({ cur: with_evals, j: 0 }, {
+            while: s => s.j < rhs,
+            next: s => {
+                s.cur = s.cur.push(extra[lhs + 1 + rhs + s.j]).value
+                s.j += 1
+            },
+            return: s => s.cur
+        })
+    }
+
+    const is_seq = (
+        - ek == ExpressionKind.Tuple
+        - or ek == ExpressionKind.List
+        - or ek == ExpressionKind.Map
+    )
+
+    if (is_seq) {
+        const cnt = ek == ExpressionKind.Map ? 2 * rhs : rhs
+
+        return loop({ cur: copy(stack), j: 0 }, {
+            while: s => s.j < cnt,
+            next: s => {
+                s.cur = s.cur.push(extra[lhs + s.j]).value
+                s.j += 1
+            },
+            return: s => s.cur
+        })
+    }
+
+    if (ek == ExpressionKind.Match) {
+        const with_fb = copy(stack).push(extra[lhs + 1]).value
+
+        return loop({ cur: with_fb, i: 0 }, {
+            while: s => s.i < rhs,
+            next: s => {
+                s.cur = s.cur.push(extra[lhs + 2 + rhs + s.i]).value
+                s.i += 1
+            },
+            return: s => s.cur
+        })
+    }
+
+    if (ek == ExpressionKind.UnionMatch) {
+        const fb = decodeOptional(extra[lhs + 1])
+
+        const with_fb = match {
+            fb.is_not_null => copy(stack).push(fb).value,
+            _ => copy(stack)
+        }
+
+        return loop({ cur: with_fb, i: 0 }, {
+            while: s => s.i < rhs,
+            next: s => {
+                s.cur = s.cur.push(extra[lhs + 2 + 2 * rhs + s.i]).value
+                s.i += 1
+            },
+            return: s => s.cur
+        })
+    }
+
+    return stack
+}

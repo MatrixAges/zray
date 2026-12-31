@@ -1,0 +1,216 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import { unwrapMutRef } from "@/analysis/ir"
+
+import isUnsigned from "../../bounds/unsigned"
+import isLoopIdx from "./loop_idx"
+import parseOuterPath from "./path"
+import peelExpr from "./peel"
+
+import type { Env, HoistedCheck, PathExpr } from "./model"
+
+export type Input = {
+    env: Env,
+    checks: HoistedCheck[],
+    row: u32,
+    idx_field: u32,
+    alias_limit: u64,
+    is_list_update: bool
+}
+
+export type Output = HoistedCheck[]?
+
+export default function (in: Input): Output {
+    const matched = matchIndexCheck(
+        in.env,
+        in.row,
+        in.idx_field,
+        in.alias_limit,
+        in.is_list_update
+    )
+
+    if (matched.is_null) {
+        return null
+    }
+
+    return insertCheck(
+        in.checks,
+        matched.arr,
+        matched.off,
+        in.row
+    )
+}
+
+function matchIndexCheck(
+    env: Env,
+    row: u32,
+    idx_field: u32,
+    alias_limit: u64,
+    is_list_update: bool
+): { arr: PathExpr, off?: PathExpr }? {
+    const { expressions } = env
+
+    const raw_arr = match is_list_update {
+        true => expressions.rhs[row],
+        _ => expressions.lhs[row]
+    }
+
+    const arr_id = unwrapMutRef({ table: expressions, id: raw_arr })
+
+    const arr = parseOuterPath({
+        env,
+        id: arr_id,
+        alias_limit,
+        want_list: true
+    })
+
+    if (arr.is_null) {
+        return null
+    }
+
+    const raw_idx = match is_list_update {
+        true => expressions.extra[expressions.lhs[row]],
+        _ => expressions.rhs[row]
+    }
+
+    if (isLoopIdx({
+        env,
+        raw_id: raw_idx,
+        idx_field,
+        alias_limit
+    })) {
+        return { arr, off: null }
+    }
+
+    const peeled = peelExpr({
+        expressions,
+        aliases: env.aliases,
+        raw_id: raw_idx,
+        alias_limit,
+        allow_widen: true
+    })
+
+    const idx_id = peeled.id
+    const cur_limit = peeled.limit
+
+    if (expressions.kinds[idx_id] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (!isUnsigned(expressions.types[idx_id])) {
+        return null
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[idx_id]) != BinaryOperator.Add) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[idx_id]
+    const left = expressions.extra[first]
+    const right = expressions.extra[first + 1]
+
+    const left_is_idx = isLoopIdx({
+        env,
+        raw_id: left,
+        idx_field,
+        alias_limit: cur_limit
+    })
+
+    const right_idx_hit = isLoopIdx({
+        env,
+        raw_id: right,
+        idx_field,
+        alias_limit: cur_limit
+    })
+
+    const right_is_idx = !left_is_idx && right_idx_hit
+
+    const off: PathExpr? = match {
+        left_is_idx => parseOuterPath({
+            env,
+            id: right,
+            alias_limit: cur_limit,
+            want_list: false
+        }),
+        right_is_idx => parseOuterPath({
+            env,
+            id: left,
+            alias_limit: cur_limit,
+            want_list: false
+        }),
+        _ => null
+    }
+
+    if (off.is_null) {
+        return null
+    }
+
+    if (off.is_const && off.const_val.is_zero) {
+        return { arr, off: null }
+    }
+
+    return { arr, off }
+}
+
+function insertCheck(
+    checks: HoistedCheck[],
+    arr: PathExpr,
+    off: PathExpr?,
+    row: u32
+): HoistedCheck[] {
+    const hit = loop({ i: 0, found: false, pos: 0 }, {
+        while: s => !s.found && s.i < checks.length,
+        next: s => {
+            const c = checks[s.i]
+            const off_eq = match {
+                c.off.is_null && off.is_null => true,
+                c.off.is_null || off.is_null => false,
+                _ => samePath(c.off, off)
+            }
+
+            if (samePath(c.arr, arr) && off_eq) {
+                s.found = true
+                s.pos = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    if (hit.found) {
+        const old = checks[hit.pos]
+
+        const updated: HoistedCheck = {
+            ...old,
+            expr_ids: copy(old.expr_ids).push(row).value
+        }
+
+        return copy(checks).with(hit.pos, updated)
+    }
+
+    return copy(checks).push({ arr, off, expr_ids: [row] }).value
+}
+
+function samePath(a: PathExpr, b: PathExpr): bool {
+    if (a.is_const != b.is_const || a.is_len != b.is_len) {
+        return false
+    }
+
+    if (a.is_state_field != b.is_state_field) {
+        return false
+    }
+
+    if (a.is_const) {
+        return a.const_val == b.const_val
+    }
+
+    if (a.is_state_field) {
+        return a.field_pos == b.field_pos
+    }
+
+    const same_root = a.sym == b.sym && a.tuple_slot == b.tuple_slot
+
+    return same_root && a.field_pos == b.field_pos
+}

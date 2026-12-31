@@ -1,0 +1,151 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "../../lexer"
+
+import type { Diagnostic, Span, Token } from "../../lexer"
+
+export type Input = {
+    source: u8[],
+    tokens: Token[],
+    start: u64,
+    type_params: Span[]
+}
+
+export type Output = {
+    index: u64,
+    first: u64,
+    count: u64,
+    type_params: Span[],
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const first = in.type_params.length
+    const tokens = in.tokens
+    const source = in.source
+
+    return loop({
+        index: in.start + 1,
+        count: 0,
+        type_params: in.type_params,
+        done: false,
+        diagnostic: empty_diag
+    }, {
+        while: state => !state.done && state.diagnostic.message.is_empty,
+        next: state => {
+            if (state.index >= tokens.length) {
+                const end = source.length
+
+                state.diagnostic = {
+                    code: "syntax",
+                    start: end,
+                    end,
+                    message: "expected type parameter name"
+                }
+            } else {
+                const tok = tokens[state.index]
+
+                if (tok.kind != Kind.Identifier) {
+                    state.diagnostic = {
+                        code: "syntax",
+                        start: tok.span.start,
+                        end: tok.span.end,
+                        message: "expected type parameter name"
+                    }
+                } else if (state.count >= 4) {
+                    state.diagnostic = {
+                        code: "contract",
+                        start: tok.span.start,
+                        end: tok.span.end,
+                        message: "generic declarations support at most 4 type parameters"
+                    }
+                } else {
+                    const name = source.slice(tok.span.start, tok.span.end)
+                    const duplicate = hasDuplicate({
+                        source,
+                        type_params: state.type_params,
+                        first,
+                        count: state.count,
+                        name
+                    })
+
+                    if (duplicate) {
+                        state.diagnostic = {
+                            code: "name",
+                            start: tok.span.start,
+                            end: tok.span.end,
+                            message: "duplicate type parameter"
+                        }
+                    } else {
+                        state.type_params = state.type_params.push(tok.span).value
+                        state.count += 1
+                        const sep_index = state.index + 1
+
+                        if (sep_index >= tokens.length) {
+                            const end = source.length
+
+                            state.index = sep_index
+                            state.diagnostic = {
+                                code: "syntax",
+                                start: end,
+                                end,
+                                message: "expected >"
+                            }
+                        } else {
+                            const sep = tokens[sep_index]
+
+                            if (sep.symbol == Symbol.Greater) {
+                                state.index = sep_index + 1
+                                state.done = true
+                            } else if (sep.symbol == Symbol.Comma) {
+                                state.index = sep_index + 1
+                            } else {
+                                state.index = sep_index
+                                state.diagnostic = {
+                                    code: "syntax",
+                                    start: sep.span.start,
+                                    end: sep.span.end,
+                                    message: "expected >"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: state => ({
+            index: state.index,
+            first,
+            count: state.count,
+            type_params: state.type_params,
+            diagnostic: state.diagnostic
+        })
+    })
+}
+
+function hasDuplicate(req: {
+    source: u8[],
+    type_params: Span[],
+    first: u64,
+    count: u64,
+    name: u8[]
+}): bool {
+    return loop({ pos: 0, found: false }, {
+        while: cur => !cur.found && cur.pos < req.count,
+        next: cur => {
+            const span = req.type_params[req.first + cur.pos]
+            const existing = req.source.slice(span.start, span.end)
+
+            cur.found = bytes.equals(existing, req.name)
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}

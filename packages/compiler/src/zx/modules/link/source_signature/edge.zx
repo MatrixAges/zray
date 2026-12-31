@@ -1,6 +1,6 @@
+import selectColumn from "core/list_column/select"
 import memory from "memory"
 
-import selectColumn from "../../../../core/list_column/select"
 import { shape } from "../../binding"
 import { Visibility } from "./model"
 
@@ -30,32 +30,34 @@ export default function (in: Input): Output {
 
     const files = (memory.readTextListColumn(providers.files, target, false).or_empty)
 
-    const intrinsics = selectColumn({
-        source: providers.intrinsics,
-        row: target
-    })
+    const intrinsics = selectColumn({ source: providers.intrinsics, row: target })
 
-    return loop({
-        row: 0,
-        status: Visibility.Missing
-    }, {
+    return loop({ row: 0, status: Visibility.Missing }, {
         while: state => state.status == Visibility.Missing && state.row < count,
         next: state => {
             const { row } = state
             const id = memory.readListOptionalU32(providers.ids, target, row)
 
-            if (id.is_not_null && shape({
-                id,
-                input_type: memory.readListOptionalU32(providers.inputs, target, row),
-                output_type: memory.readListOptionalU32(providers.outputs, target, row),
-                intrinsic: memory.readColumnOptionalU8(intrinsics, row)
-            })) {
-                const index: u64 = id
+            if (id.is_not_null) {
+                const has_shape = shape({
+                    id,
+                    input_type: memory.readListOptionalU32(providers.inputs, target, row),
+                    output_type: memory.readListOptionalU32(
+                        providers.outputs,
+                        target,
+                        row
+                    ),
+                    intrinsic: memory.readColumnOptionalU8(intrinsics, row)
+                })
 
-                if (index >= files.length) {
-                    state.status = Visibility.Invalid
-                } else if (files[index] == path) {
-                    state.status = Visibility.Found
+                if (has_shape) {
+                    const index: u64 = id
+
+                    if (index >= files.length) {
+                        state.status = Visibility.Invalid
+                    } else if (files[index] == path) {
+                        state.status = Visibility.Found
+                    }
                 }
             }
 

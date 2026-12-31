@@ -1,0 +1,19 @@
+import { StateApi } from "./model"
+
+export type Input = u8
+
+export type Output = StateApi?
+
+export default function (in: Input): Output {
+    return match in {
+        16 => StateApi.CreateState,
+        17 => StateApi.CreateSelector,
+        18 => StateApi.CreateAction,
+        19 => StateApi.CreateAdapter,
+        20 => StateApi.CreateListener,
+        21 => StateApi.CreateRef,
+        22 => StateApi.CreateContext,
+        23 => StateApi.ConfigureState,
+        _ => null
+    }
+}

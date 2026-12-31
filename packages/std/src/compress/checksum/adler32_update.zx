@@ -36,11 +36,7 @@ export default function adler32Update(in: Input): Output {
         16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1
     ]
 
-    const chunks = loop({
-        pos: 0,
-        s1: s1_init,
-        s2: s2_init
-    }, {
+    const chunks = loop({ pos: 0, s1: s1_init, s2: s2_init }, {
         while: c => data.length - c.pos >= 32,
         next: c => {
             const avail_blocks = (data.length - c.pos) / 32
@@ -103,11 +99,7 @@ function adler32Tail(arg: {
 }): u32 {
     const data = arg.data
 
-    const tail = loop({
-        pos: arg.start,
-        s1: arg.s1,
-        s2: arg.s2
-    }, {
+    const tail = loop({ pos: arg.start, s1: arg.s1, s2: arg.s2 }, {
         while: s => s.pos < data.length,
         next: s => {
             const byte32: u32 = data[s.pos]

@@ -22,26 +22,14 @@ export default function (in: Input): Output {
 
     const empty: Row[] = []
 
-    const base = loop({
-        row: 0,
-        rows: empty
-    }, {
+    const base = loop({ row: 0, rows: empty }, {
         while: state => state.row < rows.count,
         next: state => {
-            const name = strings.copy(readName({
-                rows,
-                index: state.row
-            }))
-            const source_id = readId({
-                rows,
-                index: state.row
-            })
+            const name = strings.copy(readName({ rows, index: state.row }))
+            const source_id = readId({ rows, index: state.row })
             const id = mapping[source_id]
 
-            state.rows = state.rows.push({
-                name,
-                type_id: id
-            }).value
+            state.rows = state.rows.push({ name, type_id: id }).value
             state.row += 1
         },
         return: state => state.rows

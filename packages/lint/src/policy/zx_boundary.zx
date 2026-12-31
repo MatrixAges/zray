@@ -2,21 +2,16 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import { ImportKind } from "../../zx/frontend/parser/imports"
+import { zig_import } from "./const"
 import finding from "./finding"
 import { Kind } from "./model"
 import traverse from "./traverse"
 
 import type { Aliases, Finding, Parsed, Visit } from "./model"
 
-export type WrapperCandidate = {
-    candidate?: Finding,
-    target?: u8[]
-}
+export type WrapperCandidate = { candidate?: Finding, target?: u8[] }
 
-export type Input = Parsed & {
-    std_source: bool,
-    wrapper?: WrapperCandidate
-}
+export type Input = Parsed & { wrapper?: WrapperCandidate }
 
 export type Output = Finding[]
 
@@ -25,10 +20,7 @@ export default function (in: Input): Output {
 
     const empty: Finding[] = []
 
-    const aliases: Aliases = {
-        memory: ["memory"],
-        bytes: ["bytes"]
-    }
+    const aliases: Aliases = { memory: ["memory"], bytes: ["bytes"] }
 
     const wrapper_target: u8[]? = match {
         wrapper.is_not_null => wrapper.target,
@@ -65,7 +57,7 @@ export default function (in: Input): Output {
 
                     state.items = state.items.push(finding({
                         source,
-                        kind: 10,
+                        kind: zig_import,
                         span: imp.span,
                         text: encoding.decodeUtf8(raw),
                         extra: encoding.decodeUtf8(module_name)
@@ -92,14 +84,11 @@ export default function (in: Input): Output {
 
                     if (!state.matched_wrapper && wrapper_target.is_not_null) {
                         const target = wrapper_target
-                        const prefix_rel = bytes.startsWithText(raw, 0, "./") ||
-                            bytes.startsWithText(raw, 0, "../")
-                        const local_pref =
-                            prefix_rel || bytes.startsWithText(raw, 0, "@/")
 
-                        if (local_pref) {
-                            const matched = spans.some(s =>
-                                bytes.equals(source.slice(s.start, s.end), target)
+                        if (isLocalFilePrefix(raw)) {
+                            const matched = spans.some(
+                                s =>
+                                    bytes.equals(source.slice(s.start, s.end), target)
                             )
 
                             if (matched) {
@@ -123,24 +112,17 @@ export default function (in: Input): Output {
         _ => imports.items
     }
 
-    const constants = loop({
-        row: 0,
-        items: with_wrapper
-    }, {
+    const constants = loop({ row: 0, items: with_wrapper }, {
         while: state => state.row < header.constants.length,
         next: state => {
             const item = header.constants[state.row]
 
             state.items = traverse({
                 source,
-                std_source: in.std_source,
                 aliases: targets,
                 tables: item.pick("blocks", "expressions"),
                 items: state.items,
-                work: [{
-                    kind: Kind.Expression,
-                    row: item.value
-                }]
+                work: [{ kind: Kind.Expression, row: item.value }]
             })
 
             state.row += 1
@@ -151,17 +133,11 @@ export default function (in: Input): Output {
     const body = header.body
 
     const initial: Visit[] = match {
-        body.is_not_null => [{
-            kind: Kind.Block,
-            row: body
-        }],
+        body.is_not_null => [{ kind: Kind.Block, row: body }],
         _ => []
     }
 
-    const work = loop({
-        remaining: header.private_functions.length,
-        work: initial
-    }, {
+    const work = loop({ remaining: header.private_functions.length, work: initial }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
@@ -176,10 +152,36 @@ export default function (in: Input): Output {
 
     return traverse({
         source,
-        std_source: in.std_source,
         aliases: targets,
         tables: header.pick("blocks", "expressions"),
         items: constants,
         work
     })
+}
+
+function isLocalFilePrefix(raw: u8[]): bool {
+    const is_rel = (
+        - bytes.startsWithText(raw, 0, "./")
+        - or bytes.startsWithText(raw, 0, "../")
+    )
+
+    const is_root_or_caret = (
+        - raw.is_not_empty
+        - and (raw[0] == '@' || raw[0] == '^')
+    )
+
+    const is_dots = raw.length >= 4 && raw[0] == '.' && raw[1] == '.'
+
+    const has_num_parent = (
+        - is_dots
+        - and raw[2] >= '0'
+        - and raw[2] <= '9'
+    )
+
+    const is_num_parent = (
+        - has_num_parent
+        - and bytes.indexOfScalar(raw, 0, '/').is_not_null
+    )
+
+    return is_rel || is_root_or_caret || is_num_parent
 }

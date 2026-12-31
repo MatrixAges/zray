@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Validation" />
-    <Type from="../../resolve/model" as="Resolve" />
+    <Type from="../../resolve" as="Resolve" />
 
     <Args in={Validation.LoopState} out={Validation.LoopState} />
 
@@ -36,29 +36,30 @@
                     />
 
                     <Call
-                        fn="../../resolve/apply_resolve"
-                        in={{
-                            resolver: $in.resolver,
-                            outcome: $ctx.run.omit("state")
-                        }}
+                        fn="../../resolve.applyResolve"
+                        in={{ resolver: $in.resolver, outcome: $ctx.run.omit("state") }}
                     />
 
                     <Return
                         value={{
                             ...$in.omit("resolver", "resolve_state", "resolved_nodes"),
-                            resolver: $ctx.apply_resolve.resolver,
+                            resolver: $ctx.applyResolve.resolver,
                             resolve_state: $ctx.run.state,
                             prepared: false,
-                            index_changed: $in.index_changed ||
-                                $ctx.apply_resolve.index_changed,
+                            index_changed: (
+                                - $in.index_changed
+                                - or $ctx.applyResolve.index_changed
+                            ),
                             resolved_nodes: $ctx.record_resolved
                         }}
                     />
 
                     <Else>
                         <If
-                            on={$ctx.run.kind == Resolve.StepKind.Reject ||
-                                $ctx.run.kind == Resolve.StepKind.RejectType}
+                            on={(
+                                - $ctx.run.kind == Resolve.StepKind.Reject
+                                - or $ctx.run.kind == Resolve.StepKind.RejectType
+                            )}
                         >
                             <Return
                                 value={{
@@ -100,9 +101,7 @@
         <Else>
             <Call
                 module="advance"
-                in={{
-                    state: $in
-                }}
+                in={{ state: $in }}
             />
 
             <Return value={$ctx.advance} />

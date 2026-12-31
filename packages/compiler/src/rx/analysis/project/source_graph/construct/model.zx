@@ -2,10 +2,7 @@ import type { ReadColumn, TextColumn } from "memory"
 import type { Cycle } from "../model"
 import type { Ranges as SourceRanges } from "../source"
 
-export type Ranges = SourceRanges & {
-    state_start: u64,
-    end: u64
-}
+export type Ranges = SourceRanges & { state_start: u64, end: u64 }
 
 export type Registration = {
     ranges: Ranges,
@@ -21,10 +18,7 @@ export type SourcePaths = {
     app_states: TextColumn
 }
 
-export type Index = {
-    keys: string[],
-    buckets: u64[]
-}
+export type Index = { keys: string[], buckets: u64[] }
 
 export type RootPaths = Registration.Pick("ranges", "root") & {
     index: Index,
@@ -42,32 +36,15 @@ export type Input = Registration & RootPaths.Omit("index") & {
     retain_dependencies: bool
 }
 
-export type Selection = {
-    records: ReadColumn,
-    width: u64
-}
+export type Selection = { records: ReadColumn, width: u64 }
 
-export type Setup = Index & {
-    roots: u64[],
-    additional: u64
-}
+export type Setup = Index & { roots: u64[], additional: u64 }
 
-export type Dependencies = {
-    starts: u64[],
-    ends: u64[],
-    targets: u64[]
-}
+export type Dependencies = { starts: u64[], ends: u64[], targets: u64[] }
 
-export type PathIssue = {
-    row: u64,
-    normalized?: string,
-    message: string
-}
+export type PathIssue = { row: u64, normalized?: string, message: string }
 
-export type RootIssue = {
-    path: string,
-    message: string
-}
+export type RootIssue = { path: string, message: string }
 
 export type Output = {
     graph?: Graph,

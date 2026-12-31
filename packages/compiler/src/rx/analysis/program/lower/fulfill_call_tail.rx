@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
     <Type from="../capture/model" as="Capture" />
-    <Type from="../statements/traversal/workflow" as="Traversal" />
+    <Type from="../statements/traversal" as="Traversal" />
 
     <Args
         in={{
@@ -24,10 +24,7 @@
     <If on={$in.call.loop_predicate.is_not_null}>
         <Call
             fn="arg_meta"
-            in={{
-                builder: $in.builder,
-                expr_id: $in.arg_id
-            }}
+            in={{ builder: $in.builder, expr_id: $in.arg_id }}
         />
 
         <Call
@@ -57,9 +54,7 @@
             in={{
                 ...$ctx.link_input,
                 scope: {
-                    active: [
-                        $ctx.push_loop_param.symbol
-                    ],
+                    active: [$ctx.push_loop_param.symbol],
                     target_names: $ctx.push_loop_param.builder.sym_text.names,
                     target_types: $ctx.push_loop_param.builder.sym_loc.types
                 }
@@ -67,20 +62,18 @@
         />
 
         <If
-            on={$ctx.run.rejected.is_not_null ||
-                $ctx.run.initial.is_null ||
-                $ctx.run.linked.is_null}
+            on={(
+                - $ctx.run.rejected.is_not_null
+                - or $ctx.run.initial.is_null
+                - or $ctx.run.linked.is_null
+            )}
         >
             <Return
                 value={{
                     builder: $ctx.push_loop_param.builder,
                     bindings: $in.bindings,
                     check_initializers: $in.check_initializers,
-                    ctrl: {
-                        reject: true,
-                        paused: false,
-                        mapping: []
-                    }
+                    ctrl: { reject: true, paused: false, mapping: [] }
                 }}
             />
 

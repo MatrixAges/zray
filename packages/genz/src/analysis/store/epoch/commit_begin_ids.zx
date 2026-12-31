@@ -41,114 +41,33 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const no = boolean({
-        state: in,
-        value: false
-    })
+    const no = boolean({ state: in, value: false })
 
-    const bool_t = primitive({
-        state: no.state,
-        value: P.Bool
-    })
+    const bool_t = primitive({ state: no.state, value: P.Bool })
 
-    const mono_l = text({
-        state: bool_t.state,
-        kind: K.EnumLiteral,
-        value: "monotonic"
-    })
+    const mono_l = text({ state: bool_t.state, kind: K.EnumLiteral, value: "monotonic" })
 
-    const ca_t = identifier({
-        state: mono_l.state,
-        name: counting_allocator_name.bytes
-    })
+    const ca_t = identifier({ state: mono_l.state, name: counting_allocator_name.bytes })
+    const map_t = identifier({ state: ca_t.state, name: ptr_forward_map_name.bytes })
+    const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
 
-    const map_t = identifier({
-        state: ca_t.state,
-        name: ptr_forward_map_name.bytes
-    })
+    const scr_id = identifier({ state: stats_t.state, name: "scratch" })
+    const dst_id = identifier({ state: scr_id.state, name: "dst" })
+    const prev_id = identifier({ state: dst_id.state, name: "prev_root" })
+    const next_id = identifier({ state: prev_id.state, name: "next_root" })
+    const dirty_id = identifier({ state: next_id.state, name: "dirty" })
+    const slot_added_id = identifier({ state: dirty_id.state, name: "slot_added" })
+    const cnt_id = identifier({ state: slot_added_id.state, name: "counting" })
+    const map_id = identifier({ state: cnt_id.state, name: "map" })
+    const stats_id = identifier({ state: map_id.state, name: "stats" })
 
-    const stats_t = identifier({
-        state: map_t.state,
-        name: promote_stats_name.bytes
-    })
+    const alloc_t = standardField({ state: stats_id.state, path: ["mem", "Allocator"] })
 
-    const scr_id = identifier({
-        state: stats_t.state,
-        name: "scratch"
-    })
-
-    const dst_id = identifier({
-        state: scr_id.state,
-        name: "dst"
-    })
-
-    const prev_id = identifier({
-        state: dst_id.state,
-        name: "prev_root"
-    })
-
-    const next_id = identifier({
-        state: prev_id.state,
-        name: "next_root"
-    })
-
-    const dirty_id = identifier({
-        state: next_id.state,
-        name: "dirty"
-    })
-
-    const slot_added_id = identifier({
-        state: dirty_id.state,
-        name: "slot_added"
-    })
-
-    const cnt_id = identifier({
-        state: slot_added_id.state,
-        name: "counting"
-    })
-
-    const map_id = identifier({
-        state: cnt_id.state,
-        name: "map"
-    })
-
-    const stats_id = identifier({
-        state: map_id.state,
-        name: "stats"
-    })
-
-    const alloc_t = standardField({
-        state: stats_id.state,
-        path: [
-            "mem",
-            "Allocator"
-        ]
-    })
-
-    const cnt_addr = address({
-        state: alloc_t.state,
-        value: cnt_id.id
-    })
-
-    const map_addr = address({
-        state: cnt_addr.state,
-        value: map_id.id
-    })
-
-    const stats_addr = address({
-        state: map_addr.state,
-        value: stats_id.id
-    })
-
-    const dirty_addr = address({
-        state: stats_addr.state,
-        value: dirty_id.id
-    })
-
-    const slot_added_addr = address({
-        state: dirty_addr.state,
-        value: slot_added_id.id
-    })
+    const cnt_addr = address({ state: alloc_t.state, value: cnt_id.id })
+    const map_addr = address({ state: cnt_addr.state, value: map_id.id })
+    const stats_addr = address({ state: map_addr.state, value: stats_id.id })
+    const dirty_addr = address({ state: stats_addr.state, value: dirty_id.id })
+    const slot_added_addr = address({ state: dirty_addr.state, value: slot_added_id.id })
 
     const cnt_bytes = field({
         state: slot_added_addr.state,

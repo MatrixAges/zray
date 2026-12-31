@@ -1,11 +1,11 @@
 import encoding from "std:encoding"
 import { ascii_hash } from "core/ascii/const"
 
-import { matchValue as matches } from "@/zx/analysis/binding_path"
-import { overlaps } from "@/zx/analysis/expression_program/bindings/path"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { matchValue as matches } from "@zx_analysis/binding_path"
+import { overlaps } from "@zx_analysis/expression_program/bindings/path"
 
-import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { ExprNode } from "@frontend/parser/expressions/state"
 
 export type Input = {
     source: u8[],
@@ -17,10 +17,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const expression = loop({
-        index: 0,
-        found: false
-    }, {
+    const expression = loop({ index: 0, found: false }, {
         while: state => !state.found && state.index < in.nodes.length,
         next: state => {
             const kind = in.nodes[state.index].kind
@@ -56,8 +53,5 @@ function overlapsFact(name: string, raw_fact: string): bool {
         _ => raw_fact
     }
 
-    return name.length <= fact.length && overlaps({
-        left: name,
-        right: fact
-    })
+    return name.length <= fact.length && overlaps({ left: name, right: fact })
 }

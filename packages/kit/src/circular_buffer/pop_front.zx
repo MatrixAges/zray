@@ -1,0 +1,17 @@
+import type { CircularBuffer } from "./model"
+
+export default function popFront<T>(mut buf: CircularBuffer<T>): T? {
+    if (buf.count.is_zero) {
+        return null
+    }
+
+    const head = buf.head
+    const cap = buf.capacity
+    const val = buf.items[head]
+
+    buf.items[head] = null
+    buf.head = (head + 1) % cap
+    buf.count -= 1
+
+    return val
+}

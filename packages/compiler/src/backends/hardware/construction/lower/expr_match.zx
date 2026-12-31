@@ -77,10 +77,7 @@ export default function (in: Input): Output {
             })
 
             return {
-                st: {
-                    ...st,
-                    builder: total.builder
-                },
+                st: { ...st, builder: total.builder },
                 stack: rest_stack,
                 res_vals: res_vals.push(c_val).value,
                 res_safes: res_safes.push(total.id).value
@@ -135,10 +132,7 @@ export default function (in: Input): Output {
                 .push({
                     ...f,
                     stage: f.stage + 1,
-                    items: [
-                        cond_node.node,
-                        c_safe
-                    ]
+                    items: [cond_node.node, c_safe]
                 })
                 .value
                 .push(childFrame(res_expr))
@@ -185,10 +179,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...mv.state,
-                builder: total.builder
-            },
+            st: { ...mv.state, builder: total.builder },
             stack: rest_stack,
             res_vals: res_vals.push(mv.value).value,
             res_safes: res_safes.push(total.id).value
@@ -198,10 +189,7 @@ export default function (in: Input): Output {
     const next_cond = program.expressions.extra[first + 2 + arm_idx - 1]
 
     return {
-        st: {
-            ...mv.state,
-            builder: cs.builder
-        },
+        st: { ...mv.state, builder: cs.builder },
         stack: rest_stack
             .push({
                 ...f,

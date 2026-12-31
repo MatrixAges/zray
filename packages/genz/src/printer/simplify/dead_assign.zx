@@ -1,0 +1,62 @@
+import bytes from "std:bytes"
+
+import { ExpressionsKind as E, StatementsKind as S } from "../model"
+import exprEquals from "./expr_eq"
+
+import type { Ast } from "../model"
+
+export type Input = [Ast[], u32, u32]
+
+export type Output = { binding?: u32 }?
+
+export default function (in: Input): Output {
+    const [ast, id, preceding] = in
+
+    const tree = ast[0].expressions
+    const stmts = ast[0].statements
+    const row = stmts.offsets[id]
+    const lhs = stmts.assignment_target[row]
+    const rhs = stmts.assignment_value[row]
+    const field = tree.tags[lhs] == E.Field
+    const target = field ? tree.field_target[tree.offsets[lhs]] : lhs
+
+    if (tree.tags[target] != E.Identifier) {
+        return null
+    }
+
+    if (exprEquals(tree, lhs, rhs)) {
+        return { binding: null }
+    }
+
+    if (!field || tree.tags[rhs] != E.Identifier) {
+        return null
+    }
+
+    const name = tree.identifier[tree.offsets[rhs]]
+    const first = id - preceding
+    const found: Output = null
+
+    return loop({ i: id, found }, {
+        while: s => s.i > first,
+        next: s => {
+            s.i -= 1
+
+            if (stmts.tags[s.i] == S.Constant) {
+                const offset = stmts.offsets[s.i]
+
+                if (bytes.equals(name, stmts.constant_name[offset])) {
+                    const local = !stmts.constant_exported[offset]
+                    const inferred = local && stmts.constant_type_expr[offset].is_null
+                    const value = stmts.constant_value[offset]
+
+                    if (inferred && exprEquals(tree, lhs, value)) {
+                        s.found = { binding: s.i }
+                    }
+
+                    s.i = first
+                }
+            }
+        },
+        return: s => s.found
+    })
+}

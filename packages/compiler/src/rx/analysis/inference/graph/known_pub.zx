@@ -5,7 +5,7 @@ import resolveSite from "./site"
 import type { Result } from "../known"
 import type { SpanSite } from "../solve"
 import type { PendingState } from "../solve/views/views"
-import type { WatchView } from "../watchlist/model"
+import type { WatchView } from "../watchlist"
 import type { Result as KnownOutput } from "./known_req"
 import type { GraphBuf, MetaState, Reject, State } from "./model"
 
@@ -24,25 +24,15 @@ export default function (in: Input): Output {
     const { buf, pending, watch, meta, result, site } = in
 
     const base_state: State = {
-        buf: {
-            ...buf,
-            known: result.table
-        },
+        buf: { ...buf, known: result.table },
         pending,
         watch,
         meta
     }
 
-    const origin = resolveSite([
-        base_state.meta.sites,
-        site
-    ])
+    const origin = resolveSite([base_state.meta.sites, site])
 
-    const updated = appendMany([
-        base_state,
-        result.created,
-        origin
-    ])
+    const updated = appendMany([base_state, result.created, origin])
 
     const failure = result.failure
 
@@ -67,9 +57,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: updated,
-        value: result.value,
-        remaining: result.remaining
-    }
+    return { state: updated, value: result.value, remaining: result.remaining }
 }

@@ -7,17 +7,11 @@ export type Output = Entry[]
 export default function (in: Input): Output {
     const empty: Entry[] = []
 
-    return loop({
-        row: 0,
-        entries: empty
-    }, {
+    return loop({ row: 0, entries: empty }, {
         while: state => state.row < in.rows.length,
         next: state => {
             const path = in.rows[state.row].specifier
-            const name = specifier({
-                path,
-                name: in.name
-            })
+            const name = specifier({ path, name: in.name })
 
             state.entries = state.entries.push({
                 target: in.target,

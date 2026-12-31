@@ -15,17 +15,17 @@ export default function (in: Input): Output {
         while: state => state.index < in.range.end,
         next: state => {
             const selected = in.paths[state.index]
-            const delay = in.classify && path({
-                source: in.facts,
-                path: selected
-            })
+            const delay = in.classify && path({ source: in.facts, path: selected })
 
-            const skip = delay || buffered({
-                types: in.facts.types,
-                type_id: in.facts.state_type,
-                path: selected,
-                inline_lists: in.inline_lists
-            })
+            const skip = match delay {
+                true => true,
+                _ => buffered({
+                    types: in.facts.types,
+                    type_id: in.facts.state_type,
+                    path: selected,
+                    inline_lists: in.inline_lists
+                })
+            }
 
             if (skip) {
                 state.skipped = state.skipped.push(state.index - in.range.first).value

@@ -1,11 +1,11 @@
-import type { Plan } from "@/zx/analysis/semantic/merging/publication"
-import type { TypeHashIndex } from "@/zx/analysis/semantic/types/hash_index"
+import type { Plan } from "@zx_analysis/semantic/merging/publication"
+import type { TypeHashIndex } from "@zx_analysis/semantic/types/hash_index"
 import type {
     BaseCounts,
     Reject,
     Session as Resolver,
     State as ResolveState
-} from "../../inference/resolve/model"
+} from "../../inference/resolve"
 import type { GraphState } from "../../inference/solve/views/views"
 import type { Kind } from "../../inference/unification"
 
@@ -39,20 +39,11 @@ export type Ports = {
     task_ends: u64[]
 }
 
-export type Table = Ports & {
-    binding_values: u32[],
-    task_offsets: u32[]
-}
+export type Table = Ports & { binding_values: u32[], task_offsets: u32[] }
 
-export type Columns = {
-    ports: Table
-}
+export type Columns = { ports: Table }
 
-export type Request = {
-    graph: GraphState,
-    columns: Columns,
-    base_counts: BaseCounts
-}
+export type Request = { graph: GraphState, columns: Columns, base_counts: BaseCounts }
 
 export type PublishState = Cursor & {
     ports: Table,

@@ -1,26 +1,26 @@
-import type { Receipt } from "@/analysis/expressions/evaluate"
+import type { Receipt } from "@expr_analysis/evaluate"
+import type { EmitState } from "@lower_state/emit"
 import type {
     Body,
     Outcome,
     State,
-    StatementsSource,
-    StatementsSync
+    StatementsSource
 } from "../functions/body/execute/phase"
 import type { Plan } from "./model"
 
 export type SwitchCursor = {
-    source: Body,
+    emit: EmitState,
+    source: Body.Omit("emit"),
     state: State,
     fmv: Plan,
     statements: StatementsSource,
-    sync: StatementsSync,
     receipt?: Receipt,
     running: bool,
-    outcome?: Outcome
+    outcome?: Outcome.Omit("emit")
 }
 
 export type InitSwitch = {
-    match_outcome?: Outcome,
-    cursor?: SwitchCursor,
-    fallback: Outcome
+    match_outcome?: Outcome.Omit("emit"),
+    cursor?: SwitchCursor.Omit("emit"),
+    fallback: Outcome.Omit("emit")
 }

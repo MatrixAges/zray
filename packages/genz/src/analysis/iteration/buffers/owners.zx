@@ -6,33 +6,28 @@ import mutates from "./mutates"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    expressions: Expressions,
-    loops: u32[]
-}
+export type Input = { types: Table, expressions: Expressions, loops: u32[] }
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
     const owners: u32[] = []
 
-    return loop({
-        source: in,
-        owners,
-        index: 0
-    }, {
+    return loop({ source: in, owners, index: 0 }, {
         while: current => current.index < current.source.loops.length,
         next: current => {
             const id = current.source.loops[current.index]
             const index: u64 = id
 
-            if (current.source.expressions.kinds[index] == ExpressionKind.Iteration &&
-                eligible({
+            if (current.source.expressions.kinds[index] == ExpressionKind.Iteration) {
+                const is_eligible = eligible({
                     types: current.source.types,
                     id: current.source.expressions.types[index]
-                })) {
+                })
+
+                if (is_eligible) {
                     const lhs_base: u64 = current.source.expressions.lhs[index]
+
                     if (mutates({
                         types: current.source.types,
                         expressions: current.source.expressions,
@@ -44,6 +39,7 @@ export default function (in: Input): Output {
                         current.owners = current.owners.push(id).value
                     }
                 }
+            }
 
             current.index += 1
         },

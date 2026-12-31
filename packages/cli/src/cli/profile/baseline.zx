@@ -1,0 +1,36 @@
+import json from "std:json"
+
+export type BaselineDocument = { metrics: Map<string, u64> }
+
+export type Input = { source?: string, names: string[] }
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const { source, names } = in
+
+    if (source.is_null) {
+        return names.map(name => 0).value
+    }
+
+    const [err, doc]: [_, BaselineDocument] = try json.decode(source.trimmed)
+
+    if (err.is_not_null) {
+        throw error.InvalidBaseline
+    }
+
+    return loop({ i: 0, values: [] }, {
+        while: s => s.i < names.length,
+        next: s => {
+            const value = doc.metrics.get(names[s.i])
+
+            if (value.is_null) {
+                throw error.InvalidBaseline
+            }
+
+            s.values = s.values.push(value).value
+            s.i += 1
+        },
+        return: s => s.values
+    })
+}

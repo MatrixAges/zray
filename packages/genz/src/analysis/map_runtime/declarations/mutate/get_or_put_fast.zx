@@ -1,0 +1,183 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    breakLoop,
+    integer,
+    result,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId, idents, methodCall } from "@runtime_ast/mut"
+
+import { ctzU32, probeBit, probeNext } from "../ast"
+import getOrPutHit from "./get_or_put_hit"
+import insert from "./get_or_put_insert"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Exprs } from "./get_or_put_exprs"
+
+export type Output = { start: u32, count: u32 }
+
+export default function getOrPutFast(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    e: Exprs
+): Output {
+    const { env } = e
+
+    const ids = idents(s.context, [
+        "step",
+        "ms",
+        "em",
+        "b"
+    ])
+
+    const step = ids[0]
+    const ms = ids[1]
+    const em = ids[2]
+    const b = ids[3]
+
+    const empty = integer(s.context, 128)
+    const matches = callId(s.context, "matchByte", [env.self_ctrl, e.g, e.tag])
+    const empties = callId(s.context, "matchByte", [env.self_ctrl, e.g, empty])
+
+    const slow = methodCall(
+        s.context,
+        symbols.self_id,
+        "getOrPutDefaultSlow",
+        [symbols.allocator, env.key_id, e.default_val]
+    )
+
+    const pbit = probeBit(s.context, symbols, { g: e.g, ms })
+    const empty_offset = ctzU32(s.context, symbols, em)
+
+    const first_empty = binary(
+        s.context,
+        O.Add,
+        e.g,
+        empty_offset
+    )
+
+    const has_match = binary(
+        s.context,
+        O.NotEqual,
+        ms,
+        symbols.zero
+    )
+
+    const has_empty = binary(
+        s.context,
+        O.NotEqual,
+        em,
+        symbols.zero
+    )
+
+    const fast = binary(
+        s.context,
+        O.LogicalAnd,
+        e.owned,
+        e.has_buckets
+    )
+
+    const hit = getOrPutHit(s, { env, b_id: b })
+
+    const loop_body_start = stmtPos(s)
+
+    binding(s.context, { name: "b", value: pbit.b_expr })
+    binding(s.context, { name: "slot_idx", value: hit.self_slot })
+
+    branch(s.context, {
+        condition: hit.eql_call,
+        yes_start: hit.hit_start,
+        yes_count: hit.hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, ms, pbit.ms_next)
+
+    const loop_body_count = stmtPos(s) - loop_body_start
+
+    const insert_start = stmtPos(s)
+
+    insert(s.context, { exprs: e, bucket: first_empty, growth: e.next_growth })
+
+    const insert_end = stmtPos(s)
+    const empty_hit_start = insert_end
+
+    branch(s.context, {
+        condition: e.has_room,
+        yes_start: insert_start,
+        yes_count: insert_end - insert_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    breakLoop(s.context)
+
+    const probe_body_start = stmtPos(s)
+
+    variable(s.context, { name: "ms", type_expr: symbols.u64_prim, value: matches })
+
+    whileLoop(
+        s.context,
+        {
+            condition: has_match,
+            body_start: loop_body_start,
+            body_count: loop_body_count
+        }
+    )
+
+    binding(s.context, { name: "em", value: empties })
+
+    branch(s.context, {
+        condition: has_empty,
+        yes_start: empty_hit_start,
+        yes_count: probe_body_start - empty_hit_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const to_sk = callId(s.context, "toStoredKey", [env.key_id])
+    const next_probe = probeNext(s, { step, g: e.g, gmask: e.gmask })
+    const fast_start = next_probe.start + next_probe.count
+
+    binding(s.context, { name: "sk", value: to_sk })
+    binding(s.context, { name: "h", value: e.hash_call })
+    binding(s.context, { name: "tag", value: e.tag_call })
+    binding(s.context, { name: "gmask", value: e.group_mask })
+    variable(s.context, { name: "g", type_expr: symbols.u32_prim, value: e.first_group })
+
+    variable(
+        s.context,
+        { name: "step", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
+
+    whileLoop(
+        s.context,
+        {
+            condition: symbols.yes,
+            body_start: probe_body_start,
+            body_count: fast_start - probe_body_start
+        }
+    )
+
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: fast,
+        yes_start: fast_start,
+        yes_count: start - fast_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, slow)
+
+    return { start, count: stmtPos(s) - start }
+}

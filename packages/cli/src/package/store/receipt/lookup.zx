@@ -11,10 +11,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const normalized = string.replaceAll(in.path, backslash, slash)
 
-    const row = get({
-        index: in.paths,
-        key: normalized.bytes
-    })
+    const row = get({ index: in.paths, key: normalized.bytes })
 
     return row.is_null ? null : row
 }

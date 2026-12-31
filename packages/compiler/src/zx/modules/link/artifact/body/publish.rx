@@ -6,22 +6,17 @@
     <If on={$in.signature.is_not_null}>
         <Call
             fn="own_signature"
-            in={{
-                signature: $in.signature,
-                empty: $in.empty
-            }}
+            in={{ signature: $in.signature, empty: $in.empty }}
         />
 
         <Return
-            value={{
-                signature: $ctx.own_signature
-            }}
+            value={{ signature: $ctx.own_signature }}
         />
     </If>
 
     <If on={$in.request.is_not_null}>
         <Call
-            module="@/zx/modules/artifact/materializing/own_function"
+            module="^modules/artifact/materializing/own_function"
             in={$in.request.body}
         />
 
@@ -43,17 +38,12 @@
                 <Call fn="slot/slot" in={$in.request.append} />
 
                 <Return
-                    value={{
-                        linked: $ctx.slot,
-                        body: $ctx.row
-                    }}
+                    value={{ linked: $ctx.slot, body: $ctx.row }}
                 />
             </If>
 
             <Return
-                value={{
-                    entry: $ctx.retain
-                }}
+                value={{ entry: $ctx.retain }}
             />
         </If>
     </If>

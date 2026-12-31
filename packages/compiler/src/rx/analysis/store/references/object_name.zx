@@ -13,10 +13,7 @@ export type Input = {
 export type Output = string?
 
 export default function (in: Input): Output {
-    if (!identifier({
-        name: in.object,
-        allow_dollar: false
-    })) {
+    if (!identifier({ name: in.object, allow_dollar: false })) {
         return null
     }
 
@@ -28,9 +25,5 @@ export default function (in: Input): Output {
         return `${state_namespace}${reference_separator}${in.scope}${reference_separator}${in.object}`
     }
 
-    return qualify({
-        scope: in.scope,
-        object: in.object,
-        identity: false
-    })
+    return qualify({ scope: in.scope, object: in.object, identity: false })
 }

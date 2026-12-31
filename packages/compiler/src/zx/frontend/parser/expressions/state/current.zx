@@ -1,12 +1,9 @@
-import type { Token } from "@/zx/frontend/lexer"
+import type { Token } from "@frontend/lexer"
 import type { ExprState } from "./model"
 
 export type Input = ExprState
 
-export type Output = {
-    token: Token,
-    template: u64
-}
+export type Output = { token: Token, template: u64 }
 
 export default function (in: Input): Output {
     const stream = in.control.stream
@@ -17,8 +14,10 @@ export default function (in: Input): Output {
         _ => in.prepared.lexical.interpolations[stream - 1].lexed.tokens[index]
     }
 
+    const token_templates = in.prepared.lexical.token_templates
+
     const template = match {
-        stream.is_zero => in.prepared.lexical.token_templates[index],
+        stream.is_zero => token_templates.is_empty ? 0 : token_templates[index],
         _ => in.prepared.lexical.interpolations[stream - 1].token_templates[index]
     }
 
@@ -27,10 +26,7 @@ export default function (in: Input): Output {
             kind: token.kind,
             word: token.word,
             symbol: token.symbol,
-            span: {
-                start: token.span.start,
-                end: token.span.end
-            },
+            span: { start: token.span.start, end: token.span.end },
             line_break: token.line_break,
             dollar: token.dollar
         },

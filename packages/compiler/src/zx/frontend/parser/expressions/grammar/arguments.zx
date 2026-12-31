@@ -1,6 +1,8 @@
-import { Symbol } from "@/zx/frontend/lexer"
+import { max_nesting_depth } from "core/const"
 
-import { consume, frame, Phase, FrameKind, ExprKind, takeFrame } from "../state"
+import { Keyword, Symbol } from "@frontend/lexer"
+
+import { consume, fail, frame, Phase, FrameKind, ExprKind, takeFrame } from "../state"
 import finish from "./arguments_finish"
 import beginBinary from "./begin_binary"
 
@@ -19,38 +21,75 @@ export default function (in: Input): Output {
     }
 
     const is_open_brace = taken.state.control.token.symbol == Symbol.OpenBrace
-
     const options_position = taken.frame.flag && taken.frame.count == 1
 
-    const loop_options = match {
-        !options_position => false,
-        taken.state.tree.nodes[taken.frame.first].kind != ExprKind.Identifier => false,
-        !taken.state.tree.nodes[taken.frame.first].flag => false,
-        _ => is_open_brace
+    if (options_position && is_open_brace) {
+        const first_node = taken.state.tree.nodes[taken.frame.first]
+        const is_loop_callee = first_node.kind == ExprKind.Identifier && first_node.flag
+
+        if (is_loop_callee) {
+            const continuation = {
+                ...frame({
+                    kind: FrameKind.OptionsValue,
+                    start: taken.state.control.token.span.start,
+                    depth: taken.state.control.depth
+                }),
+                head: taken.state.control.scratch.length
+            }
+
+            const frames =
+                taken.state.frames.push(taken.frame).value.push(continuation).value
+
+            return consume({
+                state: {
+                    prepared: taken.state.prepared,
+                    tree: taken.state.tree,
+                    types: taken.state.types,
+                    frames: frames,
+                    control: taken.state.control
+                },
+                phase: Phase.ObjectName
+            })
+        }
     }
 
-    if (loop_options) {
-        const continuation = {
-            ...frame({
-                kind: FrameKind.OptionsValue,
-                start: taken.state.control.token.span.start,
-                depth: taken.state.control.depth
-            }),
-            head: taken.state.control.scratch.length
+    if (taken.frame.flag && taken.state.control.token.word == Keyword.Mut) {
+        if (taken.state.control.depth >= max_nesting_depth) {
+            return fail({
+                state: taken.state,
+                code: "unsupported",
+                message: "syntax nesting exceeds 256 levels"
+            })
         }
 
-        const frames =
+        const depth = taken.state.control.depth + 1
+
+        const continuation = frame({
+            kind: FrameKind.MutArg,
+            start: taken.state.control.token.span.start,
+            depth
+        })
+
+        const arg_frames =
             taken.state.frames.push(taken.frame).value.push(continuation).value
+
+        const arg_control: ExprControl = {
+            ...taken.state.control,
+            depth,
+            minimum: 0,
+            allow_lambda: false,
+            fresh_family: true
+        }
 
         return consume({
             state: {
                 prepared: taken.state.prepared,
                 tree: taken.state.tree,
                 types: taken.state.types,
-                frames: frames,
-                control: taken.state.control
+                frames: arg_frames,
+                control: arg_control
             },
-            phase: Phase.ObjectName
+            phase: Phase.BeginBinary
         })
     }
 

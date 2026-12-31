@@ -5,11 +5,7 @@ import type { Frame, LoopState } from "../model"
 
 export type Input = LoopState
 
-export type Output = {
-    loop: LoopState,
-    rest: Frame[],
-    frame: Frame
-}
+export type Output = { loop: LoopState, rest: Frame[], frame: Frame }
 
 export default function (in: Input): Output {
     const [rest, popped] = in.stack.pop()
@@ -17,10 +13,7 @@ export default function (in: Input): Output {
     const empty: Frame[] = []
 
     return {
-        loop: {
-            ...in,
-            stack: empty
-        },
+        loop: { ...in, stack: empty },
         rest,
         frame: popped ?? emptyFrame(FrameKind.Eval)
     }

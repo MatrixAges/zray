@@ -1,0 +1,75 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function vecSortStr(in: Input): Output {
+    const base0: string[] = Array.withCapacity(256)
+
+    const base = loop({ i: 0, out: base0 }, {
+        while: s => s.i < 256,
+        next: s => {
+            const num = ((s.i *% 2654435761) % 1000003) + 1000000
+
+            s.out = s.out.appendAssumeCapacity(`key_${num}`)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const passes = in / 256
+
+    return loop({ p: 0, sum: 0 }, {
+        while: s => s.p < passes,
+        next: s => {
+            const sorted = copy(base).sort().value
+
+            const word = loop({ i: 0, w: 0 }, {
+                while: c => c.i < 256,
+                next: c => {
+                    const bs = sorted[c.i].bytes
+
+                    c.w = loop({ bi: 0, w: c.w }, {
+                        while: b => b.bi < bs.length,
+                        next: b => {
+                            const ch: u64 = bs[b.bi]
+
+                            b.w = (b.w *% 31) +% ch
+                            b.bi += 1
+                        },
+                        return: b => b.w
+                    })
+
+                    if (c.i < 255 && strGreater(sorted[c.i], sorted[c.i + 1])) {
+                        c.w = c.w +% (c.i + 1)
+                    }
+
+                    c.i += 1
+                },
+                return: c => c.w
+            })
+
+            s.sum = s.sum +% word
+            s.p += 1
+        },
+        return: s => s.sum
+    })
+}
+
+function strGreater(a: string, b: string): bool {
+    const ab = a.bytes
+    const bb = b.bytes
+    const n = ab.length < bb.length ? ab.length : bb.length
+
+    return loop({ i: 0, decided: false, gt: false }, {
+        while: s => !s.decided && s.i < n,
+        next: s => {
+            if (ab[s.i] != bb[s.i]) {
+                s.gt = ab[s.i] > bb[s.i]
+                s.decided = true
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.decided ? s.gt : (ab.length > bb.length)
+    })
+}

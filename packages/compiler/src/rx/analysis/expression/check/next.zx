@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const pending: Cursor[] = []
     const items: Item[] = []
 
-    const empty: Cursor = {
-        head: 0,
-        rows: []
-    }
+    const empty: Cursor = { head: 0, rows: [] }
 
     return loop({
         node: in.root,
@@ -24,15 +21,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.node.head.is_not_zero || state.node.rows.is_not_empty,
         next: state => {
-            const visit = {
-                tree: in.tree,
-                node: state.node
-            }
+            const visit = { tree: in.tree, node: state.node }
 
-            state.items = collect([
-                visit,
-                state.items
-            ])
+            state.items = collect([visit, state.items])
 
             const child = children(visit)
             const sibling = state.root ? empty : next(visit)

@@ -1,9 +1,9 @@
 import { block } from "@/ast/expressions"
-import { close, evaluate, forLoop } from "@/ast/statements/builder"
+import { close, evaluate, forLoop } from "@ast/statements/builder"
 
 import { discard_name } from "../const"
 
-import type { Scope } from "@/ast/statements/builder"
+import type { Scope } from "@ast/statements/builder"
 import type { State } from "../model"
 
 export type SavedScope = Scope.Omit("state")
@@ -50,16 +50,8 @@ export default function (in: Input): Output {
 
     return {
         source: in.state.source,
-        context: {
-            ...ctx0,
-            expressions: blk.table,
-            valid: ctx0.valid && blk.valid
-        },
-        statements: evaluate({
-            state: restored,
-            value: blk.id,
-            discard: false
-        }),
+        context: { ...ctx0, expressions: blk.table, valid: ctx0.valid && blk.valid },
+        statements: evaluate({ state: restored, value: blk.id, discard: false }),
         loops: looped.columns,
         breaks: in.state.breaks,
         fields: in.state.fields,

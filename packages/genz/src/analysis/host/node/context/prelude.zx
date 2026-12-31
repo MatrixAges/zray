@@ -1,6 +1,6 @@
 import { builtin, importPath as imported, primitive } from "@/ast/context"
-import { constant } from "@/ast/declarations/table"
 import { ExpressionsPrimitive as P, ExpressionsBuiltinName as B } from "@/printer/model"
+import { constant } from "@ast/declarations/table"
 
 import {
     std_name,
@@ -33,10 +33,7 @@ export default function (in: Input): Output {
         task_module
     ]
 
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const value = match {

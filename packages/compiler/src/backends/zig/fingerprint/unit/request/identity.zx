@@ -8,23 +8,16 @@ export type Input = Request.Pick(
     "file",
     "index",
     "names",
+    "shard_functions",
     "unit"
-) & {
-    digest: u8[]
-}
+) & { digest: u8[], interface_digest: u8[], body_digest: u8[] }
 
 export default function (in: Input): Output {
-    const { digest, file, index, names, unit } = in
+    const { digest, interface_digest, body_digest, file, index, names, unit } = in
 
     const name = match unit {
-        Unit.Entry => strings.join(":", [
-            "entry",
-            file
-        ]),
-        Unit.Types => strings.join(":", [
-            "types",
-            file
-        ]),
+        Unit.Entry => strings.join(":", ["entry", file]),
+        Unit.Types => strings.join(":", ["types", file]),
         Unit.Regular => strings.join(":", [
             names[index],
             "call"
@@ -33,7 +26,12 @@ export default function (in: Input): Output {
     }
 
     return {
-        name,
-        digest
+        name: match {
+            in.shard_functions => strings.join(":", ["shard", name]),
+            _ => name
+        },
+        digest,
+        interface_digest,
+        body_digest
     }
 }

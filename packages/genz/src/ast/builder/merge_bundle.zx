@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import emptyAst from "./empty_ast"
+import errHelper from "./err_helper"
 import mergeDeclarations from "./merge_declarations"
 import { DeclarationChunk } from "./merge_declarations"
 import mergeExpressions from "./merge_expressions"
@@ -14,6 +15,7 @@ import type {
     ArenaChunk,
     BundleInput,
     GrowthChunk,
+    JsonCodecChunk,
     MapChunk,
     MergedAst,
     MergedState,
@@ -30,10 +32,7 @@ export default function (in: Input): Output {
     const abi_decl_len = integers.narrow(in.abi.declarations.tags.length)
     const state_decl_len = integers.narrow(in.state.declarations.tags.length)
 
-    const abi_span: Span = {
-        start: in.declaration_base,
-        len: abi_decl_len
-    }
+    const abi_span: Span = { start: in.declaration_base, len: abi_decl_len }
 
     const state_span: Span = {
         start: in.declaration_base + abi_decl_len,
@@ -78,18 +77,10 @@ export default function (in: Input): Output {
 
     const r1 = match {
         in.growth.is_not_null => applyGrowth(
-            {
-                state: s2,
-                spans: empty_spans,
-                has_runtime: false
-            },
+            { state: s2, spans: empty_spans },
             in.growth
         ),
-        _ => {
-            state: s2,
-            spans: empty_spans,
-            has_runtime: false
-        }
+        _ => { state: s2, spans: empty_spans }
     }
 
     const r2 = match {
@@ -122,11 +113,23 @@ export default function (in: Input): Output {
         _ => r6
     }
 
+    const r8 = match {
+        in.json_codec.is_not_null => applyJsonCodec(r7, in.json_codec),
+        _ => r7
+    }
+
+    const runtime = errHelper({
+        ...r8,
+        expression_base: in.expression_base,
+        statement_base: in.statement_base,
+        field_base: in.field_base
+    })
+
     const wrapped = wrapNamespace({
-        expressions: r7.state.expressions.table,
-        declarations: r7.state.declarations.table,
-        runtime_spans: r7.spans,
-        has_runtime: r7.has_runtime,
+        expressions: runtime.state.expressions.table,
+        declarations: runtime.state.declarations.table,
+        runtime_spans: runtime.spans,
+        has_runtime: true,
         expression_base: in.expression_base,
         declaration_base: in.declaration_base,
         abi_span,
@@ -136,26 +139,18 @@ export default function (in: Input): Output {
 
     return {
         expressions: wrapped.expressions,
-        statements: r7.state.statements.table,
+        statements: runtime.state.statements.table,
         declarations: wrapped.declarations,
-        fields: r7.state.fields,
-        arms: r7.state.arms,
+        fields: runtime.state.fields,
+        arms: runtime.state.arms,
         root_spans: wrapped.root_spans
     }
 }
 
 function applyGrowth(
-    acc: {
-        state: MergedState,
-        spans: Span[],
-        has_runtime: bool
-    },
+    acc: { state: MergedState, spans: Span[] },
     chunk: GrowthChunk
-): {
-    state: MergedState,
-    spans: Span[],
-    has_runtime: bool
-} {
+): { state: MergedState, spans: Span[] } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
@@ -193,23 +188,14 @@ function applyGrowth(
             }),
             arms: acc.state.arms
         },
-        spans,
-        has_runtime: true
+        spans
     }
 }
 
 function applyMap(
-    acc: {
-        state: MergedState,
-        spans: Span[],
-        has_runtime: bool
-    },
+    acc: { state: MergedState, spans: Span[] },
     chunk: MapChunk
-): {
-    state: MergedState,
-    spans: Span[],
-    has_runtime: bool
-} {
+): { state: MergedState, spans: Span[] } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
@@ -246,23 +232,14 @@ function applyMap(
             }),
             arms: acc.state.arms
         },
-        spans,
-        has_runtime: true
+        spans
     }
 }
 
 function applyArena(
-    acc: {
-        state: MergedState,
-        spans: Span[],
-        has_runtime: bool
-    },
+    acc: { state: MergedState, spans: Span[] },
     chunk: ArenaChunk
-): {
-    state: MergedState,
-    spans: Span[],
-    has_runtime: bool
-} {
+): { state: MergedState, spans: Span[] } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
@@ -299,7 +276,61 @@ function applyArena(
             }),
             arms: acc.state.arms
         },
-        spans,
-        has_runtime: true
+        spans
+    }
+}
+
+function applyJsonCodec(
+    acc: { state: MergedState, spans: Span[] },
+    chunk: JsonCodecChunk
+): { state: MergedState, spans: Span[] } {
+    const start = acc.state.declarations.table.tags.length + chunk.declaration_start
+    const len = chunk.declarations.tags.length - chunk.declaration_start
+
+    const spans = match {
+        len.is_not_zero => acc.spans.push({
+            start: integers.narrow(start),
+            len: integers.narrow(len)
+        }).value,
+        _ => acc.spans
+    }
+
+    const arm_base = integers.narrow(acc.state.arms.result.length)
+
+    const selection_arms_start = match {
+        arm_base.is_zero => chunk.extra.selection_arms_start,
+        _ => chunk.extra.selection_arms_start.map(pos => pos + arm_base).value
+    }
+
+    return {
+        state: {
+            expressions: mergeExpressions({
+                state: acc.state.expressions,
+                chunk: ExpressionChunk.JsonCodec({
+                    expressions: chunk.context.expressions,
+                    forms: chunk.context.forms,
+                    extra: { ...chunk.extra, selection_arms_start }
+                })
+            }),
+            statements: mergeStatements({
+                state: acc.state.statements,
+                statements: chunk.statements,
+                variables: chunk.variables
+            }),
+            declarations: mergeDeclarations({
+                state: acc.state.declarations,
+                chunk: DeclarationChunk.Table(chunk.declarations)
+            }),
+            fields: mergeFields({
+                target: acc.state.fields,
+                chunk: FieldChunk.Plain(chunk.fields)
+            }),
+            arms: {
+                value: acc.state.arms.value.concat(chunk.arms.value).value,
+                capture: acc.state.arms.capture.concat(chunk.arms.capture).value,
+                result: acc.state.arms.result.concat(chunk.arms.result).value
+            }
+        },
+        spans
     }
 }

@@ -1,0 +1,57 @@
+import encoding from "std:encoding"
+import simd from "std:simd"
+
+import { decodeString } from "../string"
+import scanString from "./scan_string"
+import stringHits8 from "./string_hits8"
+
+import type { StreamCursor } from "./model"
+
+export default function streamReadString(raw: u8[], mut cur: StreamCursor): string {
+    const pos = cur.pos
+    const quoted = pos < raw.length && raw[pos] == '"'
+
+    if (quoted && pos + 9 <= raw.length) {
+        const start = pos + 1
+        const hits = stringHits8(simd.loadU64Le(raw, start))
+
+        if (hits.is_not_zero) {
+            const end = start + ((hits.trailing_zeros >> 3) & 7)
+
+            if (raw[end] == '"') {
+                cur.pos = end + 1
+
+                return encoding.trustValidatedUtf8Slice(raw.slice(start, end))
+            }
+        }
+    }
+
+    if (quoted && pos + 17 <= raw.length) {
+        const start = pos + 1
+        const quote: Vec<u8, 16> = Vec.splat('"')
+        const slash: Vec<u8, 16> = Vec.splat('\\')
+        const a = simd.loadVec16(raw, start)
+        const special = a.eq(quote) | a.eq(slash) | simd.signedLteq16(a, 31)
+        const hits = simd.boolMask16(special)
+
+        if (hits.is_not_zero) {
+            const end = start + (hits.trailing_zeros & 15)
+
+            if (raw[end] == '"') {
+                cur.pos = end + 1
+
+                return encoding.trustValidatedUtf8Slice(raw.slice(start, end))
+            }
+        }
+    }
+
+    const span = scanString(raw, pos)
+
+    cur.pos = span.end + 1
+
+    if (span.escaped) {
+        return decodeString({ raw, start: span.start - 1, limit: cur.pos }).value
+    }
+
+    return encoding.trustValidatedUtf8Slice(raw.slice(span.start, span.end))
+}

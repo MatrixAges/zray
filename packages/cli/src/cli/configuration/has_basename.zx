@@ -2,10 +2,7 @@ import bytes from "std:bytes"
 
 import { slash } from "./const"
 
-export type Input = {
-    path: u8[],
-    name: string
-}
+export type Input = { path: u8[], name: string }
 
 export type Output = bool
 
@@ -32,6 +29,8 @@ export default function (in: Input): Output {
 
     const expected = in.name.bytes
 
-    return end - start == expected.length &&
-        bytes.startsWithText(in.path, start, in.name)
+    return (
+        - end - start == expected.length
+        - and bytes.startsWithText(in.path, start, in.name)
+    )
 }

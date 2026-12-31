@@ -1,11 +1,16 @@
 import { packFinish } from "../continuation"
 import { ProjectionDestination } from "../flow_model"
 
-import type { State as Cache } from "@/analysis/expressions/cache"
-import type { Output as FinishPlan } from "@/analysis/iteration/result/finish/model"
-import type { Assembly } from "../flow_model"
+import type { State as Cache } from "@expr_analysis/cache"
+import type { Output as FinishPlan } from "^iteration/result/finish/model"
+import type { Finish } from "../emission_model"
+import type { Snapshot } from "../spans"
 
-export type Input = [Assembly, FinishPlan, Cache]
+export type Input = [
+    { source: Finish.Omit("result"), spans: Snapshot },
+    FinishPlan,
+    Cache
+]
 
 export type Output = ProjectionDestination
 
@@ -13,10 +18,7 @@ export default function (in: Input): Output {
     const [assembly, plan, cached] = in
 
     return ProjectionDestination.Finish({
-        assembly: {
-            source: packFinish(assembly.source),
-            spans: assembly.spans
-        },
+        assembly: { source: packFinish(assembly.source), spans: assembly.spans },
         plan,
         cached
     })

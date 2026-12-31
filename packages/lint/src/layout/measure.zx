@@ -1,4 +1,5 @@
-import { print_width, indent_width } from "./const"
+import { open_call, open_list, print_width, indent_width } from "./const"
+import { LayoutMode } from "./model"
 
 import type { Graph, Plan } from "./model"
 
@@ -7,13 +8,9 @@ export type Input = Graph
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const wraps: bool[] = []
+    const wraps: LayoutMode[] = []
 
-    const result = loop({
-        graph: in,
-        wraps,
-        index: 0
-    }, {
+    const result = loop({ graph: in, wraps, index: 0 }, {
         while: current => current.index < current.graph.input.tokens.length,
         next: current => {
             const token = current.graph.input.tokens[current.index]
@@ -22,9 +19,11 @@ export default function (in: Input): Output {
             const nonempty = partner.is_not_null && partner > current.index + 1
             const width =
                 match {
-                    opening => current.graph.widths[partner] -
-                        current.graph.widths[current.index] +
-                        current.graph.input.tokens[partner].text.length,
+                    opening => (
+                        - current.graph.widths[partner]
+                        - sub current.graph.widths[current.index]
+                        - add current.graph.input.tokens[partner].text.length
+                    ),
                     _ => 0
                 }
             const margin =
@@ -33,21 +32,27 @@ export default function (in: Input): Output {
                         current.graph.input.prefix + current.graph.input.suffix,
                     _ => 0
                 }
-            const tail =
-                match {
-                    opening &&
-                        partner + 1 < current.graph.trailers.length =>
-                        current.graph.trailers[partner + 1],
-                    _ => 0
-                }
-            const prefix =
-                current.graph.input.level * indent_width +
-                current.graph.depths[current.index] * indent_width +
-                current.graph.prefixes[current.index] + margin
-            const children =
-                opening &&
-                current.graph.vertical_counts[partner] >
-                current.graph.vertical_counts[current.index]
+            const has_tail = (
+                - opening
+                - and partner + 1 < current.graph.trailers.length
+            )
+
+            const tail = match {
+                has_tail => current.graph.trailers[partner + 1],
+                _ => 0
+            }
+            const prefix = (
+                - current.graph.input.level * indent_width
+                - add current.graph.depths[current.index] * indent_width
+                - add current.graph.prefixes[current.index]
+                - add margin
+            )
+            const children = match {
+                opening =>
+                    current.graph.vertical_counts[partner] >
+                    current.graph.vertical_counts[current.index],
+                _ => false
+            }
             const limit = match {
                 current.graph.input.width.is_zero => print_width,
                 _ => current.graph.input.width
@@ -59,7 +64,14 @@ export default function (in: Input): Output {
             )
 
             const forced = current.graph.forced_wraps[current.index]
+            const container = (
+                - token.object
+                - or token.text == open_call
+                - or token.text == open_list
+            )
+
             const measured = match {
+                container => false,
                 active && !forced && !children => prefix + width + tail > limit,
                 _ => false
             }
@@ -69,13 +81,12 @@ export default function (in: Input): Output {
                 - and (forced || measured)
             )
 
-            current.wraps = current.wraps.push(wrap).value
+            const mode = wrap ? LayoutMode.Wrap : LayoutMode.Keep
+
+            current.wraps = current.wraps.push(mode).value
             current.index += 1
         }
     })
 
-    return {
-        graph: in,
-        wraps: result.wraps
-    }
+    return { graph: in, wraps: result.wraps }
 }

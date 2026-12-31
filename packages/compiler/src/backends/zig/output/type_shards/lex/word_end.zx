@@ -13,10 +13,7 @@ import type { Cursor as Input } from "./model"
 export type Output = u64
 
 export default function (in: Input): Output {
-    return loop({
-        end: in.start,
-        done: false
-    }, {
+    return loop({ end: in.start, done: false }, {
         while: state => !state.done && state.end < in.source.length,
         next: state => {
             const byte = in.source[state.end]

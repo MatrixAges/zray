@@ -6,6 +6,7 @@
     <Call
         fn="prepare_input"
         in={{
+            emit: $in.emit,
             ...$in.source.pick(
                 "ast",
                 "represented",
@@ -13,7 +14,8 @@
                 "aligned_slice",
                 "source_type",
                 "exact",
-                "shared"
+                "shared",
+                "drop_safe"
             ),
             ...$in.buffer,
             evaluated: $in.evaluated.omit("spans")
@@ -22,33 +24,24 @@
 
     <Call
         module="execute"
-        in={{
-            writer: $in.source.ast.writer,
-            update: $ctx.prepare_input
-        }}
+        in={{ emit: $ctx.prepare_input.emit, update: $ctx.prepare_input.update }}
     />
 
     <Call
         fn="../workflow/append_spans"
-        in={[
-            $in.evaluated.spans,
-            [$ctx.execute.span]
-        ]}
+        in={[$in.evaluated.spans, [$ctx.execute.span]]}
     />
 
     <Call
         module="../workflow/finish_block"
         in={{
-            frame: $in.source.ast.lower,
-            writer: $in.source.ast.writer,
+            emit: $ctx.execute.emit,
             value: $ctx.execute.root,
             spans: $ctx.append_spans
         }}
     />
 
     <Return
-        value={{
-            expression: $ctx.finish_block
-        }}
+        value={{ emit: $ctx.finish_block.emit, expression: $ctx.finish_block.value }}
     />
 </Module>

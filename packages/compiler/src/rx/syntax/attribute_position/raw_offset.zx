@@ -20,11 +20,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const lf = ascii_line_feed
 
-    return loop({
-        raw: 0,
-        decoded: 0,
-        valid: true
-    }, {
+    return loop({ raw: 0, decoded: 0, valid: true }, {
         while: state => state.valid && state.decoded < in.offset,
         next: state => {
             if (state.raw == in.raw.length) {

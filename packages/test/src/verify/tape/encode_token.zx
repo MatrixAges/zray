@@ -1,0 +1,29 @@
+import encoding from "std:encoding"
+
+export type Input = u8[]
+
+export type Output = string
+
+export default function encodeToken(in: Input): Output {
+    const alphabet: u8[] = "abcdefghijklmnopqrstuvwxyz234567"
+    const count = ((in.length * 8) + 4) / 5
+    const out: u8[] = Array.filled(count, 0)
+
+    const text = loop({ i: 0, out }, {
+        while: s => s.i < count,
+        next: s => {
+            const bit = s.i * 5
+            const p = bit / 8
+            const hi: u64 = in[p]
+            const lo: u64 = p + 1 < in.length ? in[p + 1] : 0
+            const pair = (hi << 8) | lo
+            const digit = (pair >> (11 - (bit % 8))) & 31
+
+            s.out[s.i] = alphabet[digit]
+            s.i += 1
+        },
+        return: s => encoding.decodeUtf8(s.out)
+    })
+
+    return `bt1_${text}`
+}

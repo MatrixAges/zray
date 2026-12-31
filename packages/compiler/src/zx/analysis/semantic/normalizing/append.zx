@@ -8,16 +8,19 @@ import type { Table } from "core/type_table/model"
 import type { Entry } from "../entries"
 import type { Mapping } from "./model"
 
-export type Input = {
-    source: Entry,
-    delta: Table,
-    mapping: Mapping
-}
+export type Input = { source: Entry, delta: Table, mapping: Mapping }
 
 export type Output = Table
 
 export default function (in: Input): Output {
     const source = in.source
+
+    const owned_native = (
+        - source.kind == Kind.NativeReference
+        - and (source.second & 1).is_not_zero
+    )
+
+    const ref_first = owned_native ? integers.narrow(in.delta.names.length) : source.first
 
     const first = match source.kind {
         Kind.Object => integers.narrow(in.delta.field_types.length),
@@ -25,42 +28,17 @@ export default function (in: Input): Output {
         Kind.Tuple => integers.narrow(in.delta.children.length),
         Kind.ErrorSet => integers.narrow(in.delta.names.length),
         Kind.Enumeration => integers.narrow(in.delta.names.length),
-        Kind.Optional => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
-        Kind.List => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
-        Kind.Task => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
-        Kind.Map => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
-        Kind.Set => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
-        Kind.Vector => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
-        Kind.Atomic => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
-        Kind.AlignedSlice => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
-        Kind.FixedArray => reference({
-            mapping: in.mapping,
-            id: source.first
-        }),
+        Kind.NativeReference => ref_first,
+        Kind.Optional => reference({ mapping: in.mapping, id: source.first }),
+        Kind.List => reference({ mapping: in.mapping, id: source.first }),
+        Kind.Task => reference({ mapping: in.mapping, id: source.first }),
+        Kind.Map => reference({ mapping: in.mapping, id: source.first }),
+        Kind.Set => reference({ mapping: in.mapping, id: source.first }),
+        Kind.Vector => reference({ mapping: in.mapping, id: source.first }),
+        Kind.Atomic => reference({ mapping: in.mapping, id: source.first }),
+        Kind.AlignedSlice => reference({ mapping: in.mapping, id: source.first }),
+        Kind.FixedArray => reference({ mapping: in.mapping, id: source.first }),
+        Kind.TypeTemplate => reference({ mapping: in.mapping, id: source.first }),
         _ => source.first
     }
 
@@ -69,10 +47,7 @@ export default function (in: Input): Output {
     const two_children = source.kind == Kind.Task || source.kind == Kind.Map
 
     const second = match {
-        two_children => reference({
-            mapping: in.mapping,
-            id: source.second
-        }),
+        two_children => reference({ mapping: in.mapping, id: source.second }),
         _ => source.second
     }
 
@@ -84,6 +59,7 @@ export default function (in: Input): Output {
                 Kind.Tuple => true,
                 Kind.ErrorSet => true,
                 Kind.Enumeration => true,
+                Kind.NativeReference => owned_native,
                 _ => false
             }
         )
@@ -100,8 +76,8 @@ export default function (in: Input): Output {
             const index = current.source.offset + current.index
 
             if (
-                current.source.kind == Kind.Object ||
-                    current.source.kind == Kind.TaggedUnion
+                - current.source.kind == Kind.Object
+                - or current.source.kind == Kind.TaggedUnion
             ) {
                 current.delta.field_names =
                     current.delta.field_names.push(

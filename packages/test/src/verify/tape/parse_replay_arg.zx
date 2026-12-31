@@ -1,0 +1,32 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+export type Input = string[]
+
+export type Output = string?
+
+export default function parseReplayArg(in: Input): Output {
+    const index = loop({ i: 0 }, {
+        while: s => s.i < in.length && !isReplay(in[s.i]),
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    if (index == in.length) {
+        return null
+    }
+
+    const arg = in[index]
+
+    if (arg == "--replay") {
+        return index + 1 < in.length ? in[index + 1] : null
+    }
+
+    return encoding.decodeUtf8(arg.bytes.slice(9, arg.bytes.length))
+}
+
+function isReplay(arg: string): bool {
+    return arg == "--replay" || strings.startsWith(arg, "--replay=")
+}

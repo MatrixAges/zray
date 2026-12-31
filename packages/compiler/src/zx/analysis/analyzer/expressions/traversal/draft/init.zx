@@ -1,5 +1,5 @@
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
-import { mark } from "@/zx/ir/canonical/refinement/facts"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { mark } from "@zx_ir/canonical/refinement/facts"
 
 import { Action, Phase } from "../model"
 import bindParameter from "./bind_param"
@@ -35,10 +35,7 @@ export default function (in: Input): Output {
     }
 
     if (frame.action_node.is_not_null) {
-        const updated_frame = {
-            ...frame,
-            init_value
-        }
+        const updated_frame = { ...frame, init_value }
 
         return {
             ...in,

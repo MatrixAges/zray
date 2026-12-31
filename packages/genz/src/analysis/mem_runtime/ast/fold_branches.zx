@@ -1,77 +1,61 @@
-import { close, open, selection } from "@/ast/statements/builder"
+import integers from "std:integer"
 
-import type { State } from "../model"
+import { branchCols } from "@/ast/emit"
 
-export type BranchArm = {
-    cond: u32,
-    first: u32,
-    count: u32
-}
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
 
-export type Input = {
-    state: State,
+export type BranchArm = { cond: u32, first: u32, count: u32 }
+
+export default function foldBranches(
+    mut s: RuntimeState,
     arms: BranchArm[],
     else_first: u32,
     else_count: u32
-}
+): BranchSpec {
+    const base = s.context.source.statement_base
 
-export type Output = State
-
-export default function (in: Input): Output {
-    if (in.arms.is_empty) {
-        return in.state
-    }
-
-    const saved = open(in.state.statements)
-
-    return loop({
-        stmts: saved.state,
-        pos: in.arms.length,
-        no_first: in.else_first,
-        no_count: in.else_count
+    const tail = loop({
+        stmts: s.context.statements,
+        valid: s.context.valid,
+        pos: arms.length,
+        no_start: else_first,
+        no_count: else_count
     }, {
         while: cur => cur.pos > 1,
         next: cur => {
             cur.pos -= 1
-            const arm = in.arms[cur.pos]
-            const sc = open(cur.stmts)
 
-            const sel = selection({
-                state: sc.state,
-                condition: arm.cond,
-                yes_first: arm.first,
-                yes_count: arm.count,
-                no_first: cur.no_first,
-                no_count: cur.no_count
-            })
+            const arm = arms[cur.pos]
+            const start = base + integers.narrow(cur.stmts.tags.length)
 
-            const cl = close(sel)
-
-            cur.stmts = cl.state
-            cur.no_first = cl.first
-            cur.no_count = cl.count
-        },
-        return: cur => {
-            const first_arm = in.arms[0]
-
-            const done = selection({
-                state: {
-                    ...cur.stmts,
-                    root_tags: saved.parent_tags,
-                    root_offsets: saved.parent_offsets
-                },
-                condition: first_arm.cond,
-                yes_first: first_arm.first,
-                yes_count: first_arm.count,
-                no_first: cur.no_first,
-                no_count: cur.no_count
-            })
-
-            return {
-                ...in.state,
-                statements: done,
-                valid: in.state.valid && done.valid
+            if (
+                !branchCols(mut cur.stmts, base, {
+                    condition: arm.cond,
+                    yes_start: arm.first,
+                    yes_count: arm.count,
+                    no_start: cur.no_start,
+                    no_count: cur.no_count
+                })
+            ) {
+                cur.valid = false
             }
+
+            cur.no_start = start
+            cur.no_count = base + integers.narrow(cur.stmts.tags.length) - start
         }
     })
+
+    s.context.statements = tail.stmts
+    s.context.valid = tail.valid
+
+    const head = arms[0]
+
+    return {
+        condition: head.cond,
+        yes_start: head.first,
+        yes_count: head.count,
+        no_start: tail.no_start,
+        no_count: tail.no_count
+    }
 }

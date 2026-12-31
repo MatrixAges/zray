@@ -1,0 +1,119 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import { eligible } from "../state/ownership"
+import { objectMember } from "../uniqueness/function/levels"
+import { shared_entry_plane } from "../uniqueness/function/plan"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Layout } from "../uniqueness/slots"
+import type { BindingsState } from "./control_bindings"
+import type { PlanView } from "./model"
+
+export type Input = {
+    bindings: BindingsState,
+    expressions: Expressions,
+    loop_expr?: u32,
+    mut_symbols: u32[],
+    plan: PlanView,
+    slot_layout: Layout,
+    target: u32,
+    type_kinds: u8[]
+}
+
+export type Capture = { symbol: u32, transferred: bool }
+
+export type Output = Capture?
+
+export default function (in: Input): Output {
+    const { bindings, expressions, loop_expr, target } = in
+
+    if (loop_expr.is_null || in.mut_symbols.is_empty) {
+        return null
+    }
+
+    const base: u64 = expressions.lhs[loop_expr]
+    const loop_param = expressions.extra[base + 2]
+
+    const unwrapped = loop({ cur: target, steps: 0, done: false }, {
+        while: s => !s.done && s.steps < 8,
+        next: s => {
+            if (expressions.kinds[s.cur] != ExpressionKind.Reference) {
+                s.done = true
+            } else {
+                const sym: u64 = expressions.lhs[s.cur]
+
+                const stop = (
+                    - sym == loop_param
+                    - or sym >= bindings.has_rhs.length
+                    - or !bindings.has_rhs[sym]
+                )
+
+                if (stop) {
+                    s.done = true
+                } else {
+                    s.cur = bindings.rhs[sym]
+                    s.steps += 1
+                }
+            }
+        },
+        return: s => s.cur
+    })
+
+    const list = in.type_kinds[expressions.types[unwrapped]] == kind_list
+
+    if (!list || expressions.kinds[unwrapped] != ExpressionKind.Field) {
+        return null
+    }
+
+    const state = expressions.lhs[unwrapped]
+    const initial = expressions.extra[base]
+
+    const param = (
+        - expressions.kinds[state] == ExpressionKind.Reference
+        - and expressions.lhs[state] == loop_param
+    )
+
+    if (!param || expressions.kinds[initial] != ExpressionKind.Object) {
+        return null
+    }
+
+    const index = expressions.rhs[unwrapped]
+
+    const member = objectMember({
+        expressions,
+        first: expressions.lhs[initial] + 1,
+        count: expressions.rhs[initial],
+        index
+    })
+
+    if (member.is_null || expressions.kinds[member] != ExpressionKind.Reference) {
+        return null
+    }
+
+    const symbol = expressions.lhs[member]
+
+    if (!in.mut_symbols.includes(symbol)) {
+        return null
+    }
+
+    const owner = in.slot_layout.unwrapped[expressions.types[initial]]
+
+    const query = {
+        first: in.plan.slot_first,
+        transfers: in.plan.transfers,
+        slot: in.slot_layout.offsets[owner][index]
+    }
+
+    const init_eligible = eligible({ ...query, node: initial, plane: null })
+
+    const entry_shared = eligible({
+        ...query,
+        node: loop_expr,
+        plane: shared_entry_plane
+    })
+
+    const transferred = init_eligible && !entry_shared
+
+    return { symbol, transferred }
+}

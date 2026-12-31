@@ -1,0 +1,27 @@
+import { conditional, expressionStatement, identifier, method } from "@/ast/emit"
+
+import type { Context } from "@/ast/emit"
+import type { Env } from "^declarations/model"
+
+export default function releaseChunk(
+    mut ctx: Context,
+    env: Env,
+    name: string,
+    normal: u32
+): void {
+    const chunk = identifier(ctx, name.bytes)
+
+    const release = method(
+        ctx,
+        env.symbols.self_id,
+        ["rtReleaseChunk"],
+        [chunk, env.debug.header, env.debug.flags_id]
+    )
+
+    const action = conditional(
+        ctx,
+        { condition: env.debug.active, yes: release, no: normal }
+    )
+
+    expressionStatement(ctx, action)
+}

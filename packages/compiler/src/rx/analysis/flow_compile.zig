@@ -11,9 +11,16 @@ const expression = @import("expression.zig");
 const Self = @This();
 pub const Error = rx.HostError || error{InvalidFlow};
 
+pub const RefExitAction = struct {
+    binding_name: ?[]const u8 = null,
+    ref_type: zx.ir.TypeId = @fromBackingInt(0),
+    dispose_fn_id: ?zx.ir.FunctionId = null,
+};
+
 allocator: std.mem.Allocator,
 scratch: std.mem.Allocator,
 binding_allocator: std.mem.Allocator,
+type_allocator: ?std.mem.Allocator = null,
 retain_metadata: bool = false,
 root_return: ?*const zx.ir.Program = null,
 owner: []const u8,
@@ -41,6 +48,9 @@ tx_depth: u32 = 0,
 context_identities: std.ArrayList([]const u8) = .empty,
 context_names: std.ArrayList([]const u8) = .empty,
 context_depths: std.ArrayList(u64) = .empty,
+context_scope_saves: std.ArrayList(usize) = .empty,
+ref_exit_stack: std.ArrayList(RefExitAction) = .empty,
+isolated_ref_types: std.ArrayList(u32) = .empty,
 issue: ?expression.Diagnostic = null,
 pub fn root(self: *Self, sequence: Prepared.Unit) Error!u32 {
     return Prepared.lower(self, sequence);
@@ -176,7 +186,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
         .types = self.types,
         .borrow_types = true,
         .type_storage = if (has_storage or self.type_storage.count() == 0) &self.type_storage else null,
-        .type_allocator = self.allocator,
+        .type_allocator = self.typeAllocator(),
         .native_modules = self.native_modules,
         .borrow_native_modules = true,
         .alias_columns = self.aliases,
@@ -211,7 +221,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
 
 pub fn internTuple(self: *Self, elems: []const ir.TypeId, loc: rx.ast.Location) Error!ir.TypeId {
     var reporter: zx.Reporter = .{};
-    var types: frontend.types = .{ .allocator = self.allocator, .reporter = &reporter, .declarations = &.{}, .items = try self.takeTypeStorage() };
+    var types: frontend.types = .{ .allocator = self.typeAllocator(), .reporter = &reporter, .declarations = &.{}, .items = try self.takeTypeStorage() };
 
     defer {
         self.type_storage, self.types = .{ types.items, types.items.view() };
@@ -234,7 +244,7 @@ pub fn takeTypeStorage(self: *Self) zx.HostError!zx.ir.TypeStorage {
 fn ensureTypeStorage(self: *Self) zx.HostError!void {
     if (viewed(self.type_storage, self.types)) return;
 
-    self.type_storage = try frontend.type_table.columns(self.allocator, self.types);
+    self.type_storage = try frontend.type_table.columns(self.typeAllocator(), self.types);
     self.types = self.type_storage.view();
 }
 
@@ -278,6 +288,10 @@ pub fn appendCall(self: *Self, invocation: Module.Call) std.mem.Allocator.Error!
     return index;
 }
 
+pub fn typeAllocator(self: *const Self) std.mem.Allocator {
+    return self.type_allocator orelse self.allocator;
+}
+
 pub fn metadataAllocator(self: *const Self) std.mem.Allocator {
     return if (self.retain_metadata) self.allocator else self.binding_allocator;
 }
@@ -292,6 +306,108 @@ pub fn pushContext(self: *Self, identity: []const u8, name: []const u8, binding_
     try self.context_identities.append(self.binding_allocator, identity);
     try self.context_names.append(self.binding_allocator, name);
     try self.context_depths.append(self.binding_allocator, binding_depth);
+}
+
+pub fn pushContextScope(self: *Self) std.mem.Allocator.Error!void {
+    try self.context_scope_saves.append(self.binding_allocator, self.context_identities.items.len);
+}
+
+pub fn popContextScope(self: *Self) void {
+    const saved = self.context_scope_saves.pop() orelse return;
+    const keep_len = @min(saved, self.context_identities.items.len);
+
+    self.context_identities.items.len = keep_len;
+    self.context_names.items.len = keep_len;
+    self.context_depths.items.len = keep_len;
+}
+
+pub fn pushRefExitScope(self: *Self, act: RefExitAction) std.mem.Allocator.Error!void {
+    try self.ref_exit_stack.append(self.binding_allocator, act);
+}
+
+pub fn popRefExitScope(self: *Self) RefExitAction {
+    return if (self.ref_exit_stack.items.len != 0) self.ref_exit_stack.pop().? else .{};
+}
+
+pub fn buildRefDisposeCall(self: *Self, act: RefExitAction, loc: rx.ast.Location) Error!u32 {
+    const bname = act.binding_name.?;
+    var bpos: u32 = 0;
+    var found = false;
+    var i = self.bindings.len;
+
+    while (i > 0) {
+        i -= 1;
+
+        if (std.mem.eql(u8, self.bindings.items(.name)[i], bname)) {
+            bpos = @intCast(i);
+            found = true;
+
+            break;
+        }
+    }
+
+    if (!found) return self.failAt(loc, .contract, "missing scoped ref binding for Provider exit");
+
+    const env_type = try self.internTuple(&.{act.ref_type}, loc);
+    const backing = self.metadataAllocator();
+
+    const callee = try @import("project/mixed/state.zig").programView(
+        backing,
+        self.inputs.shared_functions.at(@backingInt(act.dispose_fn_id.?)),
+        act.dispose_fn_id.?,
+        self.inputs.shared_functions,
+        self.types,
+        self.native_modules,
+    );
+
+    const direct_arg = @backingInt(callee.input_type) == @backingInt(act.ref_type);
+
+    const res = (try execWrapArgOp(backing, "BuildIr", .{
+        .wrap_kind = if (direct_arg) .DirectWrap else .TupleWrap,
+        .expected = @backingInt(callee.input_type),
+        .expected_field_names = &.{},
+        .span_start = loc.offset,
+        .span_end = loc.offset,
+        .ctx_sym_ids = &.{1},
+        .ctx_types = &.{@backingInt(act.ref_type)},
+        .existing = null,
+        .fresh = .{
+            .env_type = @backingInt(env_type),
+            .names = &.{bname},
+            .types = &.{@backingInt(act.ref_type)},
+        },
+    })).BuildIr;
+
+    const exprs = zx.columns.view(ir.ExpressionTable, res.expressions);
+
+    if (self.captures) |cap| try cap.observeMapped(exprs, &.{bpos});
+
+    const ctrl_ptr = try backing.create(ir.ControlTable);
+
+    ctrl_ptr.* = zx.columns.view(ir.ControlTable, res.control.?);
+
+    const arg_prog: ir.Program = .{
+        .file_name = self.owner,
+        .types = self.types,
+        .native_modules = self.native_modules,
+        .input_type = env_type,
+        .output_type = callee.input_type,
+        .symbols = zx.columns.view(ir.SymbolTable, res.symbols.?),
+        .expressions = exprs,
+        .body = .{ .control = ctrl_ptr, .root = @fromBackingInt(res.root) },
+    };
+
+    return try self.appendCall(.{
+        .function_id = act.dispose_fn_id.?,
+        .callee = callee,
+        .argument = arg_prog,
+        .store_initializers = self.inputs.store_initializers,
+        .input_omitted = false,
+        .loop = null,
+        .getters = &.{},
+        .out = null,
+        .callee_suffix = null,
+    });
 }
 
 pub fn shrinkContextScope(self: *Self, binding_len: usize) void {
@@ -424,16 +540,43 @@ pub const Call = struct {
         const options = compiler.inputs;
         const id = options.ids[row];
         const base = options.shared_functions;
-        const callee = try @import("project/mixed/state.zig").programView(compiler.metadataAllocator(), base.at(@backingInt(id)), id, base, options.types, options.native_modules);
+        var callee = try @import("project/mixed/state.zig").programView(compiler.metadataAllocator(), base.at(@backingInt(id)), id, base, options.types, options.native_modules);
+
+        if (options.calls.items(.dispatch)[row]) |disp| {
+            if (disp.provider_ref_mode == .value) {
+                callee.input_type = disp.provider_ref_type.?;
+                callee.output_type = disp.provider_ref_type.?;
+            }
+        }
+
+        if (callee.mut_mask != 0) {
+            const loc = options.calls.items(.node)[row].location;
+            const raw_name = options.calls.items(.name_source)[row].value;
+            const msg = try @import("call/target.zig").mutMessage(compiler.allocator, raw_name);
+
+            return compiler.failAt(loc, .contract, msg);
+        }
+
         const input = options.calls.items(.input)[row];
+        var pctx_match: bool = false;
+
+        for (options.pctx_providers) |pp| {
+            if (pp.call_idx == row) {
+                pctx_match = true;
+
+                break;
+            }
+        }
+
+        const eff_input = input orelse if (pctx_match) options.calls.items(.dispatch)[row].?.provider_args else null;
 
         work.row = row;
-        work.input = input;
+        work.input = eff_input;
         work.loop_condition = options.calls.items(.loop_condition)[row];
         work.invocation.function_id = id;
         work.invocation.callee = callee;
         work.invocation.store_initializers = options.store_initializers;
-        work.invocation.input_omitted = input == null;
+        work.invocation.input_omitted = eff_input == null;
         work.invocation.loop = null;
         work.invocation.getters = options.calls.items(.getters)[row];
         work.invocation.callee_suffix = null;
@@ -491,25 +634,153 @@ pub const Call = struct {
 
         return true;
     }
+    fn tableHasTypeParam(types: ir.TypeTable) bool {
+        return std.mem.indexOfScalar(u8, types.kinds, @intFromEnum(ir.TypeTable.Rows.Kind.type_param)) != null;
+    }
+    fn typeHasTypeParam(temp: std.mem.Allocator, types: ir.TypeTable, root_id: u32) std.mem.Allocator.Error!bool {
+        if (!tableHasTypeParam(types)) return false;
+
+        var stack: std.ArrayList(u32) = .empty;
+        var seen: std.ArrayList(u32) = .empty;
+
+        defer stack.deinit(temp);
+        defer seen.deinit(temp);
+
+        try stack.append(temp, root_id);
+
+        while (stack.pop()) |cur| {
+            if (cur >= types.kinds.len) continue;
+            if (std.mem.indexOfScalar(u32, seen.items, cur) != null) continue;
+            try seen.append(temp, cur);
+
+            const kind: ir.TypeTable.Rows.Kind = @fromBackingInt(types.kinds[cur]);
+            const first = types.first[cur];
+            const second = types.second[cur];
+
+            switch (kind) {
+                .type_param => return true,
+                .optional, .list, .set, .vector, .atomic, .aligned_slice, .fixed_array => try stack.append(temp, first),
+                .map, .task => try stack.appendSlice(temp, &.{ first, second }),
+                .tuple => for (0..second) |k| {
+                    if (first + k < types.children.len) try stack.append(temp, types.children[first + k]);
+                },
+                .object, .tagged_union => for (0..second) |k| {
+                    if (first + k < types.field_types.len) {
+                        const cid = types.field_types[first + k];
+
+                        if (kind != .tagged_union or cid != 0) try stack.append(temp, cid);
+                    }
+                },
+                else => {},
+            }
+        }
+
+        return false;
+    }
+
+    fn expectedOutputType(compiler: *const Compiler) std.mem.Allocator.Error!?u32 {
+        if (compiler.next_binding >= compiler.results.types.len) return null;
+
+        const raw = @backingInt(compiler.results.types[compiler.next_binding]);
+
+        if (raw == @backingInt(frontend.types.scalarId(.void))) return null;
+        if (try typeHasTypeParam(compiler.scratch, compiler.types, raw)) return null;
+
+        return raw;
+    }
+    fn resolveGenericCall(self: *Work, compiler: *Compiler, arg_type: u32, loc: rx.ast.Location) Compiler.Error!struct { input_type: ir.TypeId, output_type: ir.TypeId } {
+        const expected_out = try expectedOutputType(compiler);
+        var storage = try compiler.takeTypeStorage();
+
+        defer {
+            compiler.type_storage = storage;
+            compiler.types = storage.view();
+        }
+
+        const resolved = try frontend.project.monomorphize.resolveCallSignature(
+            compiler.typeAllocator(),
+            compiler.scratch,
+            &storage,
+            @backingInt(self.invocation.callee.input_type),
+            @backingInt(self.invocation.callee.output_type),
+            arg_type,
+            expected_out,
+        );
+
+        return switch (resolved) {
+            .diagnostic => |diag| compiler.failAt(loc, diag.code, diag.message),
+            .concrete => |conc| .{
+                .input_type = @fromBackingInt(conc.input_type),
+                .output_type = @fromBackingInt(conc.output_type),
+            },
+        };
+    }
 
     pub fn argument(self: *Work, compiler: *Compiler) Compiler.Error!void {
         const attribute = self.input.?;
+        const input_generic = try typeHasTypeParam(compiler.scratch, compiler.types, @backingInt(self.invocation.callee.input_type));
+        const output_generic = try typeHasTypeParam(compiler.scratch, compiler.types, @backingInt(self.invocation.callee.output_type));
 
-        if (try self.wrapArgument(compiler, attribute)) return;
+        if (!input_generic and !output_generic) {
+            if (try self.wrapArgument(compiler, attribute)) return;
 
-        const expected = self.invocation.callee.input_type;
+            const expected = self.invocation.callee.input_type;
 
-        self.invocation.argument = if (@import("project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row)) |parsed|
-            try compiler.valueParsed(parsed, attribute.*, expected, compiler.retain_metadata)
+            self.invocation.argument = if (@import("project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row)) |parsed|
+                try compiler.valueParsed(parsed, attribute.*, expected, compiler.retain_metadata)
+
+            else
+                try compiler.value(attribute.*, expected, compiler.retain_metadata);
+
+            return;
+        }
+
+        const parsed_opt = @import("project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row);
+
+        const initial_expected: ?ir.TypeId = if (input_generic) blk: {
+            const in_row = compiler.types.get(self.invocation.callee.input_type);
+
+            break :blk if (in_row == .tuple) self.invocation.callee.input_type else null;
+        } else self.invocation.callee.input_type;
+
+        var compiled_arg = if (parsed_opt) |parsed|
+            try compiler.valueParsed(parsed, attribute.*, initial_expected, compiler.retain_metadata)
 
         else
-            try compiler.value(attribute.*, expected, compiler.retain_metadata);
+            try compiler.value(attribute.*, initial_expected, compiler.retain_metadata);
+
+        const arg_type = @backingInt(compiled_arg.output_type);
+        const loc = compiler.inputs.calls.items(.node)[self.row].location;
+        const resolved = try self.resolveGenericCall(compiler, arg_type, loc);
+        self.invocation.callee.input_type = resolved.input_type;
+        self.invocation.callee.output_type = resolved.output_type;
+        self.invocation.callee.types = compiler.types;
+
+        if (arg_type != @backingInt(resolved.input_type)) {
+            compiled_arg = if (parsed_opt) |parsed|
+                try compiler.valueParsed(parsed, attribute.*, resolved.input_type, compiler.retain_metadata)
+
+            else
+                try compiler.value(attribute.*, resolved.input_type, compiler.retain_metadata);
+        }
+
+        self.invocation.argument = compiled_arg;
     }
 
     pub fn unit(self: *Work, compiler: *Compiler) Compiler.Error!void {
-        if (try self.wrapArgument(compiler, null)) return;
-
+        const input_generic = try typeHasTypeParam(compiler.scratch, compiler.types, @backingInt(self.invocation.callee.input_type));
+        const output_generic = try typeHasTypeParam(compiler.scratch, compiler.types, @backingInt(self.invocation.callee.output_type));
         const node_loc = compiler.inputs.calls.items(.node)[self.row].location;
+
+        if (input_generic or output_generic) {
+            const void_id = @backingInt(frontend.types.scalarId(.void));
+            const resolved = try self.resolveGenericCall(compiler, void_id, node_loc);
+            self.invocation.callee.input_type = resolved.input_type;
+            self.invocation.callee.output_type = resolved.output_type;
+            self.invocation.callee.types = compiler.types;
+        }
+
+        if (try self.wrapArgument(compiler, null)) return;
 
         self.invocation.argument = try @import("call.zig").unit(compiler.metadataAllocator(), compiler.owner, compiler.types, node_loc);
     }
@@ -567,6 +838,7 @@ pub const ParallelTask = struct {
             prefix_external: ExtTable = undefined,
             tail: FnTable = undefined,
             tail_external: ExtTable = undefined,
+            allowed_ext_ids: ?[]const u32 = null,
             pub fn bind(self: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) PurityType {
                 ir.FunctionTable.bind(FnTable, &self.prefix, &self.prefix_external, &program.functions);
 
@@ -581,6 +853,7 @@ pub const ParallelTask = struct {
                     .expressions = zx.columns.pointer(@FieldType(PurityType, "expressions"), &program.expressions),
                     .concurrent = true,
                     .allow_state_writes = null,
+                    .allowed_ext_ids = self.allowed_ext_ids,
                 };
             }
         };
@@ -618,13 +891,14 @@ pub const ParallelTask = struct {
         @memcpy(bindings.items(.type_id), @as([]const ir.TypeId, @ptrCast(prepared.scope_types)));
 
         var reporter: zx.Reporter = .{};
-        var types: frontend.types = .{ .allocator = parent.allocator, .reporter = &reporter, .declarations = &.{}, .items = try parent.takeTypeStorage() };
+        var types: frontend.types = .{ .allocator = parent.typeAllocator(), .reporter = &reporter, .declarations = &.{}, .items = try parent.takeTypeStorage() };
         var captures: Captures = .{ .allocator = temp, .marked = prepared.marked, .remaining = @intCast(prepared.remaining) };
 
         var nested: Self = .{
             .allocator = parent.allocator,
             .scratch = parent.scratch,
             .binding_allocator = temp,
+            .type_allocator = parent.type_allocator,
             .owner = parent.owner,
             .aliases = parent.aliases,
             .types = types.items.view(),
@@ -656,6 +930,11 @@ pub const ParallelTask = struct {
 
         parent.next_binding = nested.next_binding;
 
+        const allowed_ext_ids: ?[]const u32 = if (nested.isolated_ref_types.items.len != 0)
+            try collectIsolatedRefExts(temp, nested.types, parent.shared_functions, nested.isolated_ref_types.items)
+        else
+            null;
+
         if (nested.calls.items.len != 0) {
             const CallsPayload = zx.facade.DerefOptional(@FieldType(Input, "calls"));
             const PurityElem = std.meta.Elem(@FieldType(CallsPayload, "purities"));
@@ -663,6 +942,7 @@ pub const ParallelTask = struct {
             const purities = try temp.alloc(PurityElem, nested.calls.items.len);
 
             for (nested.calls.items, binds, purities) |*compiled, *bind_slot, *slot| {
+                bind_slot.* = .{ .allowed_ext_ids = allowed_ext_ids };
                 compiled.callee.types, compiled.argument.types = .{ nested.types, nested.types };
                 slot.* = bind_slot.bind(&compiled.callee, compiled.callee_suffix);
             }
@@ -716,7 +996,7 @@ pub const ParallelTask = struct {
 
         if (suffix_ptr) |tail| tail.* = lowered.function_suffix;
 
-        var program_purity: PurityBind = .{};
+        var program_purity: PurityBind = .{ .allowed_ext_ids = allowed_ext_ids };
 
         const checked = try callTask(parent.metadataAllocator(), "program", .{
             .purity = program_purity.bind(&program, suffix_ptr),
@@ -779,5 +1059,49 @@ pub const ParallelTask = struct {
         @field(req, field) = payload;
 
         return entry.executeCanonical(allocator, req) catch |err| return mapFacadeError(err);
+    }
+    fn collectIsolatedRefExts(temp: std.mem.Allocator, types: ir.TypeTable, fns: ir.FunctionTable, targets: []const u32) std.mem.Allocator.Error![]const u32 {
+        var out: std.ArrayList(u32) = .empty;
+
+        for (0..fns.count()) |f| {
+            const ext_id = fns.externals[f] orelse continue;
+
+            if (try typeContainsAny(temp, types, fns.input_types[f], targets) or try typeContainsAny(temp, types, fns.output_types[f], targets)) {
+                try out.append(temp, ext_id);
+            }
+        }
+
+        return out.items;
+    }
+    fn typeContainsAny(temp: std.mem.Allocator, types: ir.TypeTable, root_id: u32, targets: []const u32) std.mem.Allocator.Error!bool {
+        var stack: std.ArrayList(u32) = .empty;
+        var seen: std.ArrayList(u32) = .empty;
+
+        defer stack.deinit(temp);
+        defer seen.deinit(temp);
+
+        try stack.append(temp, root_id);
+
+        while (stack.pop()) |cur| {
+            for (targets) |needle| if (cur == needle) return true;
+            if (cur >= types.kinds.len) continue;
+            if (std.mem.indexOfScalar(u32, seen.items, cur) != null) continue;
+            try seen.append(temp, cur);
+
+            const kind: ir.TypeTable.Rows.Kind = @fromBackingInt(types.kinds[cur]);
+            const first = types.first[cur];
+            const second = types.second[cur];
+
+            switch (kind) {
+                .optional, .list, .set, .vector, .atomic, .aligned_slice, .fixed_array => try stack.append(temp, first),
+                .map => try stack.appendSlice(temp, &.{ first, second }),
+                .tuple, .tagged_union => for (0..second) |k| if (first + k < types.children.len) try stack.append(temp, types.children[first + k]),
+                .object => for (0..second) |k| if (first + k < types.field_types.len) try stack.append(temp, types.field_types[first + k]),
+                .type_param, .type_template => {},
+                else => {},
+            }
+        }
+
+        return false;
     }
 };

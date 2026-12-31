@@ -6,11 +6,7 @@ import exprFrame from "./expr_frame"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -29,10 +25,7 @@ export default function (in: Input): Output {
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 1
-                })
+                .with(top, { ...f, stage: 1 })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,
@@ -48,10 +41,7 @@ export default function (in: Input): Output {
     const got_safe = has_got ? vm.evals[vm.evals.length - 1].safe : smt_true
 
     const base_vm: Vm = match has_got {
-        true => {
-            ...vm,
-            evals: vm.evals.pop().value
-        },
+        true => { ...vm, evals: vm.evals.pop().value },
         _ => vm
     }
 
@@ -60,19 +50,10 @@ export default function (in: Input): Output {
 
     const tag = pushScalar({
         pool: base_vm.state.pool,
-        text: bvLit({
-            val: variant,
-            width: enumWidth(count)
-        })
+        text: bvLit({ val: variant, width: enumWidth(count) })
     })
 
-    const built = loop({
-        i: 0,
-        pool: tag.pool,
-        elems: [
-            tag.id
-        ]
-    }, {
+    const built = loop({ i: 0, pool: tag.pool, elems: [tag.id] }, {
         while: s => s.i < count,
         next: s => {
             if (s.i == variant && has_got) {
@@ -90,19 +71,13 @@ export default function (in: Input): Output {
 
             s.i += 1
         },
-        return: s => pushAggregate({
-            pool: s.pool,
-            items: s.elems
-        })
+        return: s => pushAggregate({ pool: s.pool, items: s.elems })
     })
 
     return {
         ...base_vm,
         state.pool: built.pool,
         stack: base_vm.stack.pop().value,
-        evals: base_vm.evals.push({
-            value: built.id,
-            safe: got_safe
-        }).value
+        evals: base_vm.evals.push({ value: built.id, safe: got_safe }).value
     }
 }

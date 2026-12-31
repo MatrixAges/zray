@@ -1,9 +1,10 @@
 import bytes from "std:bytes"
 
-import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind } from "@/syntax/model"
+
 import sliceSpan from "./slice_span"
 
-import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprNode } from "@/syntax/model"
 import type { CheckInput as Input, ShortcutIssue } from "./model"
 
 export type { CheckInput as Input, ShortcutIssue } from "./model"
@@ -51,8 +52,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const is_from_text = bytes.equals(ns, "bytes") &&
-        bytes.equals(method, "fromText")
+    const is_from_text = (
+        - bytes.equals(ns, "bytes")
+        - and bytes.equals(method, "fromText")
+    )
 
     const msg = match {
         bytes.equals(ns, "floats") => floatsMessage(method),
@@ -184,6 +187,8 @@ function isSecondArgOne(req: Input, node: ExprNode): bool {
 
     const span_bytes = sliceSpan({ source: req.source, span: second.span })
 
-    return second.kind == ExprKind.Number &&
-        bytes.equals(span_bytes, "1")
+    return (
+        - second.kind == ExprKind.Number
+        - and bytes.equals(span_bytes, "1")
+    )
 }

@@ -5,24 +5,17 @@ import returnOnlyTypes from "./return_only_types"
 import type { Table as Functions } from "core/function_table/model"
 import type { Types } from "./slots"
 
-export type Input = {
-    functions: Functions,
-    types: Types,
-    counts: u32[]
-}
+export type Input = { functions: Functions, types: Types, counts: u32[] }
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
     const { functions, types, counts } = in
 
-    const type_info = returnOnlyTypes({
-        types,
-        counts
-    })
+    const type_info = returnOnlyTypes({ types, counts })
 
     const total = functions.externals.length
-    const seed = functions.externals.map(value => false).value
+    const seed: bool[] = Array.filled(functions.externals.length, false)
 
     const initial = loop({
         functions,
@@ -41,8 +34,10 @@ export default function (in: Input): Output {
                 const ext_idx: u64 = ext
                 const in_id: u64 = state.functions.input_types[index]
                 const out_id: u64 = state.functions.output_types[index]
-                const both_lists =
-                    state.counts[in_id].is_not_zero && state.counts[out_id].is_not_zero
+                const both_lists = (
+                    - state.counts[in_id].is_not_zero
+                    - and state.counts[out_id].is_not_zero
+                )
                 const flat_in = !state.type_info.nested_collection[in_id]
                 const flat_out = !state.type_info.nested_collection[out_id]
                 const flat_pair = flat_in && flat_out
@@ -117,10 +112,7 @@ export default function (in: Input): Output {
 
                     inner.index += 1
                 },
-                return: inner => ({
-                    allowed: inner.allowed,
-                    changed: inner.changed
-                })
+                return: inner => ({ allowed: inner.allowed, changed: inner.changed })
             })
 
             outer.allowed = pass.allowed

@@ -1,0 +1,95 @@
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as E
+} from "@/printer/model"
+
+import peelSlice from "./peel_slice"
+import walkBody from "./walk_body"
+
+import type { MergedExpressions, MergedStatements } from "@/ast/builder"
+import type { Locals, SlicePath } from "./walk_body"
+
+export type Input = {
+    tree: MergedExpressions,
+    statements: MergedStatements,
+    field_values: u32[],
+    start: u32,
+    len: u32,
+    cmp_op: Op,
+    cmp_flipped: bool
+}
+
+export type Output = { slice: SlicePath, threshold: SlicePath }?
+
+export default function (in: Input): Output {
+    const walked = walkBody({
+        ...in.pick(
+            "tree",
+            "statements",
+            "field_values",
+            "start",
+            "len"
+        ),
+        collect_ifb: true
+    })
+
+    const missing: Output = null
+
+    return loop({ i: 0, found: missing }, {
+        while: s => s.found.is_null && s.i < walked.int_from_bool_args.length,
+        next: s => {
+            s.found = matchIntFromBool(in, walked.locals, walked.int_from_bool_args[s.i])
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function matchIntFromBool(spec: Input, locals: Locals, arg0: u32): Output {
+    const { tree, statements } = spec
+
+    const cmp_node = peelSlice({
+        tree,
+        statements,
+        locals,
+        expr: arg0,
+        ptr_index: false
+    }).base
+
+    const is_cmp = (
+        - tree.tags[cmp_node] == E.Binary
+        - and tree.binary_operator[tree.offsets[cmp_node]] == spec.cmp_op
+    )
+
+    if (!is_cmp) {
+        return null
+    }
+
+    const cmp_off = tree.offsets[cmp_node]
+    const lhs = tree.binary_left[cmp_off]
+    const rhs = tree.binary_right[cmp_off]
+    const elem_side = spec.cmp_flipped ? rhs : lhs
+    const thresh_side = spec.cmp_flipped ? lhs : rhs
+
+    const slice = peelSlice({
+        tree,
+        statements,
+        locals,
+        expr: elem_side,
+        ptr_index: true
+    }).path
+
+    const threshold = peelSlice({
+        tree,
+        statements,
+        locals,
+        expr: thresh_side,
+        ptr_index: false
+    }).path
+
+    if (slice.is_not_null && threshold.is_not_null) {
+        return { slice, threshold }
+    }
+
+    return null
+}

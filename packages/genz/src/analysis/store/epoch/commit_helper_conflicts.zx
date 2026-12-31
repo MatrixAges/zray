@@ -28,9 +28,7 @@ export default function (in: Input): Output {
             if (objects.writable[c.i]) {
                 const sn = name({ prefix: store_prefix.bytes, index: c.i })
                 const vn = name({ prefix: version_prefix.bytes, index: c.i })
-                const chg_slot = field(
-                    { state: c.ctx, target: in.changes_id, name: sn }
-                )
+                const chg_slot = field({ state: c.ctx, target: in.changes_id, name: sn })
                 const nil_chk = nullValue(chg_slot.state)
                 const is_wr = binary({
                     state: nil_chk.state,

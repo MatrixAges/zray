@@ -1,0 +1,270 @@
+import {
+    child,
+    ExpressionKind,
+    isAlignedSliceMutation,
+    isEffectfulSystemOp
+} from "core/expression_table"
+import {
+    optional as decodeOptional,
+    systemOpKind as decodeSystemOpKind
+} from "core/expression_table/decode"
+
+import { unwrapScopes } from "@/analysis/ir"
+
+import type { Expressions } from "core/expression_table"
+import type { Request } from "./model"
+
+export type Input = {
+    source: Request,
+    pos: u64,
+    src: u32,
+    sym_id: u32
+}
+
+export type Output = { ok: bool, order: u32[] }
+
+export default function (in: Input): Output {
+    const expressions = in.source.expressions
+    const n = expressions.kinds.length
+    const reach: bool[] = Array.filled(n, false)
+    const empty_order: u32[] = []
+
+    if (in.source.result >= n) {
+        return { ok: false, order: empty_order }
+    }
+
+    const values = in.source.selection.values
+    const used = in.source.selection.used
+    const init_work: u32[] = [in.source.result]
+
+    const seeded = loop({ k: in.pos + 1, work: init_work, ok: true }, {
+        while: s => s.ok && s.k < values.length,
+        next: s => {
+            const is_used = s.k >= used.length || used[s.k]
+
+            if (is_used) {
+                const v = values[s.k]
+
+                if (v < n) {
+                    s.work = s.work.push(v).value
+                } else {
+                    s.ok = false
+                }
+            }
+
+            s.k += 1
+        },
+        return: s => s
+    })
+
+    if (!seeded.ok) {
+        return { ok: false, order: empty_order }
+    }
+
+    const syms = { src: in.src, sym_id: in.sym_id }
+
+    return loop({
+        work: seeded.work,
+        reach,
+        order: empty_order,
+        ok: true
+    }, {
+        while: s => s.ok && s.work.is_not_empty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top >= n) {
+                s.ok = false
+            } else if (!s.reach[top]) {
+                s.reach[top] = true
+                s.order = s.order.push(top).value
+
+                if (!rowSafe(expressions, top, syms)) {
+                    s.ok = false
+                } else {
+                    s.work = loop({ idx: 0, work: s.work, done: false }, {
+                        while: c => !c.done,
+                        next: c => {
+                            const item = child({
+                                table: expressions,
+                                id: top,
+                                index: c.idx
+                            })
+
+                            if (item.is_null) {
+                                c.done = true
+                            } else {
+                                c.work = c.work.push(item).value
+                                c.idx += 1
+                            }
+                        },
+                        return: c => c.work
+                    })
+                }
+            }
+        },
+        return: s => ({ ok: s.ok, order: s.order })
+    })
+}
+
+function rowSafe(
+    expressions: Expressions,
+    row: u64,
+    syms: { src: u32, sym_id: u32 }
+): bool {
+    const k = expressions.kinds[row]
+    const extra = expressions.extra
+    const extra_len = extra.length
+
+    const disallowed = match k {
+        ExpressionKind.Task => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.CancelTask => true,
+        ExpressionKind.Parallel => true,
+        ExpressionKind.StoreGet => true,
+        _ => false
+    }
+
+    if (disallowed) {
+        return false
+    }
+
+    if (k == ExpressionKind.SystemOp) {
+        const off: u64 = expressions.lhs[row]
+
+        if (off >= extra_len) {
+            return false
+        }
+
+        const op = decodeSystemOpKind(extra[off])
+
+        return !isEffectfulSystemOp(op) && !isAlignedSliceMutation(op)
+    }
+
+    if (k == ExpressionKind.Iteration) {
+        const ib: u64 = expressions.lhs[row]
+
+        if (ib + 5 >= extra_len) {
+            return false
+        }
+
+        const cond_p = extra[ib + 1]
+        const param = extra[ib + 2]
+        const env_sym = decodeOptional(extra[ib + 3])
+        const cond_hit = cond_p == syms.src || cond_p == syms.sym_id
+        const param_hit = param == syms.src || param == syms.sym_id
+
+        const env_hit = match {
+            env_sym.is_not_null => env_sym == syms.src || env_sym == syms.sym_id,
+            _ => false
+        }
+
+        return !cond_hit && !param_hit && !env_hit
+    }
+
+    if (k == ExpressionKind.Scope) {
+        const off: u64 = expressions.lhs[row]
+        const cnt: u64 = expressions.rhs[row]
+
+        if (off + 1 + 2 * cnt > extra_len) {
+            return false
+        }
+
+        return loop({ j: 0, ok: true }, {
+            while: s => s.ok && s.j < cnt,
+            next: s => {
+                const bound = decodeOptional(extra[off + 1 + s.j])
+
+                if (bound.is_not_null) {
+                    const hit = bound == syms.src || bound == syms.sym_id
+
+                    if (hit) {
+                        s.ok = false
+                    }
+                }
+
+                s.j += 1
+            },
+            return: s => s.ok
+        })
+    }
+
+    const is_mut = match k {
+        ExpressionKind.MutRef => true,
+        ExpressionKind.MutWrite => true,
+        ExpressionKind.MutProject => true,
+        _ => false
+    }
+
+    if (!is_mut) {
+        return true
+    }
+
+    return mutPlaceSafe(expressions, row, syms)
+}
+
+function mutPlaceSafe(
+    expressions: Expressions,
+    row: u64,
+    syms: { src: u32, sym_id: u32 }
+): bool {
+    const k = expressions.kinds[row]
+    const extra = expressions.extra
+    const extra_len = extra.length
+    const lhs_val: u64 = expressions.lhs[row]
+
+    if (k == ExpressionKind.MutProject && lhs_val >= extra_len) {
+        return false
+    }
+
+    const start: u32 = match k {
+        ExpressionKind.MutProject => extra[lhs_val],
+        _ => expressions.lhs[row]
+    }
+
+    const n = expressions.kinds.length
+
+    const root = loop({ cur: start, depth: 0, active: true }, {
+        while: s => s.active && s.depth < 32 && s.cur < n,
+        next: s => {
+            const ck = expressions.kinds[s.cur]
+            const peelable = match ck {
+                ExpressionKind.Field => true,
+                ExpressionKind.TupleField => true,
+                ExpressionKind.Index => true,
+                ExpressionKind.MutRef => true,
+                _ => false
+            }
+
+            if (peelable) {
+                s.cur = expressions.lhs[s.cur]
+                s.depth += 1
+            } else {
+                const next_cur = unwrapScopes({
+                    table: expressions,
+                    start: s.cur,
+                    limit: 1,
+                    empty_only: true
+                })
+
+                if (next_cur != s.cur) {
+                    s.cur = next_cur
+                    s.depth += 1
+                } else {
+                    s.active = false
+                }
+            }
+        },
+        return: s => s.cur
+    })
+
+    if (root >= n || expressions.kinds[root] != ExpressionKind.Reference) {
+        return false
+    }
+
+    const root_sym = expressions.lhs[root]
+
+    return root_sym != syms.src && root_sym != syms.sym_id
+}

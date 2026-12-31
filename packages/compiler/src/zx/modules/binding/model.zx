@@ -30,16 +30,9 @@ export type Name = {
     end: u64
 }
 
-export type Exports = {
-    rows: NamedRows,
-    length: u64
-}
+export type Exports = { rows: NamedRows, length: u64 }
 
-export type PublicNames = {
-    rows: TextColumn,
-    length: u64,
-    default_name?: string
-}
+export type PublicNames = { rows: TextColumn, length: u64, default_name?: string }
 
 export type Request = {
     target: Target,
@@ -51,17 +44,16 @@ export type Request = {
     end: u64,
     names: Names,
     type_kinds: u8[],
+    type_firsts: u32[],
     exports: Exports,
     constants: PublicNames,
     members: PublicNames,
     signatures?: PublicNames,
-    member_intrinsics?: ReadColumn
+    member_intrinsics?: ReadColumn,
+    generator_names?: string[]
 }
 
-export type Bindings = {
-    names: string[],
-    indices: u64[]
-}
+export type Bindings = { names: string[], indices: u64[] }
 
 export type FunctionBinding = {
     namespace?: string,
@@ -69,6 +61,7 @@ export type FunctionBinding = {
     id?: u32,
     input_type?: u32,
     output_type?: u32,
+    mut_mask?: u32,
     intrinsic?: u8
 }
 
@@ -84,7 +77,8 @@ export type PortRows = {
 
 export type BindingColumns = PortRows & {
     namespace: ReadColumn,
-    name: TextColumn
+    name: TextColumn,
+    mut_mask: ReadColumn
 }
 
 export type Result = {

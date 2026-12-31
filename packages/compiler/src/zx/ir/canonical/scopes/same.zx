@@ -3,11 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    left: u64,
-    right: u64
-}
+export type Input = { expressions: Expressions, left: u64, right: u64 }
 
 export type Output = bool
 
@@ -19,25 +15,27 @@ export default function (in: Input): Output {
     const b = in.right
 
     if (left != right) {
+        const left_zero = decodeU64({
+            lo: expressions.lhs[a],
+            hi: expressions.rhs[a]
+        }).is_zero
+
+        const right_zero = decodeU64({
+            lo: expressions.lhs[b],
+            hi: expressions.rhs[b]
+        }).is_zero
+
+        const both_zero = left_zero && right_zero
+
         return match {
-            left == ExpressionKind.Integer =>
-                decodeU64({
-                    lo: expressions.lhs[a],
-                    hi: expressions.rhs[a]
-                }).is_zero && right == ExpressionKind.NegativeInteger &&
-                decodeU64({
-                    lo: expressions.lhs[b],
-                    hi: expressions.rhs[b]
-                }).is_zero,
-            right == ExpressionKind.Integer =>
-                decodeU64({
-                    lo: expressions.lhs[b],
-                    hi: expressions.rhs[b]
-                }).is_zero && left == ExpressionKind.NegativeInteger &&
-                decodeU64({
-                    lo: expressions.lhs[a],
-                    hi: expressions.rhs[a]
-                }).is_zero,
+            (
+                - left == ExpressionKind.Integer
+                - and right == ExpressionKind.NegativeInteger
+            ) => both_zero,
+            (
+                - right == ExpressionKind.Integer
+                - and left == ExpressionKind.NegativeInteger
+            ) => both_zero,
             _ => false
         }
     }

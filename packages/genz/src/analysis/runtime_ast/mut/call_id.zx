@@ -1,0 +1,14 @@
+import { call, identifier } from "@/ast/emit"
+
+import type { Context } from "./model"
+
+export default function callId(mut ctx: Context, name: string, arguments: u32[]): u32 {
+    const callee = identifier(ctx, name.bytes)
+
+    return call(
+        ctx,
+        callee,
+        arguments,
+        false
+    )
+}

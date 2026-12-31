@@ -1,11 +1,11 @@
-import { allNodeSpans, resolveSpan } from "@/rx/analysis/inference/graph"
-import { Action } from "@/rx/analysis/inference/solve"
+import { allNodeSpans, resolveSpan } from "^analysis/inference/graph"
+import { Action } from "^analysis/inference/solve"
 
-import type { Span } from "@/rx/analysis/inference/graph"
-import type { Result as SolveResult, SpanSite } from "@/rx/analysis/inference/solve"
+import type { Span } from "^analysis/inference/graph"
+import type { Result as SolveResult, SpanSite } from "^analysis/inference/solve"
 import type {
     StepOutcome as SignaturesOutcome
-} from "@/rx/analysis/project/signatures/model"
+} from "^project/signatures/model"
 import type { CollectState, InferOutcome } from "../model"
 import type { FinishPorts } from "./to_signatures"
 import type { CollectTail } from "./to_solve"
@@ -70,11 +70,7 @@ export default function (in: Input): Output {
                 binding_names: ports.binding_names,
                 case_truths,
                 reject: match {
-                    rej.is_not_null => resolveSpan([
-                        spans,
-                        sites,
-                        rej
-                    ]),
+                    rej.is_not_null => resolveSpan([spans, sites, rej]),
                     _ => null
                 }
             }
@@ -109,10 +105,7 @@ export default function (in: Input): Output {
 
     const node_sites: SpanSite[] = override_sites ?? solve_sites
 
-    const node_spans: Span[] = allNodeSpans([
-        spans,
-        node_sites
-    ])
+    const node_spans: Span[] = allNodeSpans([spans, node_sites])
 
     const sig_reject = signatures.is_not_null ? signatures.reject : null
 

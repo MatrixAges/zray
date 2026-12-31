@@ -6,30 +6,17 @@ export enum Layout {
     Selected
 }
 
-export type Columns = {
-    groups: ColumnTransfers,
-    counts: u32[]
-}
+export type Columns = { groups: ColumnTransfers, counts: u32[] }
 
 export type Preparation = Columns
 
-export type Input = Headers & Preparation & {
-    layout: Layout
-}
+export type Input = Headers & Preparation & { layout: Layout }
 
-export type SourceShape = {
-    lengths: u64?[][],
-    complete: bool[]
-}
+export type SourceShape = { lengths: u64?[][], complete: bool[] }
 
-export type Shape = SourceShape & {
-    counts: u32[]
-}
+export type Shape = SourceShape & { counts: u32[] }
 
-export type Validation = Headers & SourceShape & {
-    existing: u64,
-    layout: Layout
-}
+export type Validation = Headers & SourceShape & { existing: u64, layout: Layout }
 
 export type ValidationResult = CheckResult
 
@@ -40,19 +27,11 @@ export type Bound = Headers & SourceShape & {
     layout: Layout
 }
 
-export type Appended = {
-    count: u64,
-    offsets: u32[]
-}
+export type Appended = { count: u64, offsets: u32[] }
 
-export type Published = Appended & {
-    check: Check
-}
+export type Published = Appended & { check: Check }
 
-export type PublishCursor = Columns & {
-    index: u64,
-    running: bool
-}
+export type PublishCursor = Columns & { index: u64, running: bool }
 
 export type PublishCount = PublishCursor.Pick("counts", "index")
 

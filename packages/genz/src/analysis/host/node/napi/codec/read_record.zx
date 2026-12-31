@@ -1,7 +1,7 @@
 import { Kind } from "core/type_table/model"
 
 import { path, undefined as undefinedValue } from "@/ast/context"
-import { binding } from "@/ast/statements/builder"
+import { binding } from "@ast/statements/builder"
 
 import { env_name } from "../../context"
 import { value_name, result_name } from "../../task"
@@ -11,25 +11,16 @@ import recordGuard from "./record_guard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
 
     const tuple = in.kind == Kind.Tuple
 
     const count: u64 = in.source.types.second[in.source.id]
 
     const guarded = recordGuard({
-        state: {
-            ...in.tree,
-            ast.context: value.state
-        },
+        state: { ...in.tree, ast.context: value.state },
         tuple,
         count,
         env: env.id,

@@ -10,11 +10,7 @@
             value={{
                 accepted: false,
                 candidate: $ctx.select,
-                expression: {
-                    valid: false,
-                    nodes: [],
-                    uses_element: false
-                }
+                expression: { valid: false, nodes: [], uses_element: false }
             }}
         />
     </If>
@@ -33,27 +29,16 @@
 
     <If on={!$ctx.plan.valid}>
         <Return
-            value={{
-                accepted: false,
-                candidate: $ctx.select,
-                expression: $ctx.plan
-            }}
+            value={{ accepted: false, candidate: $ctx.select, expression: $ctx.plan }}
         />
     </If>
 
     <Call
         module="iteration/verify"
-        in={{
-            expressions: $in.expressions,
-            candidate: $ctx.select
-        }}
+        in={{ expressions: $in.expressions, candidate: $ctx.select }}
     />
 
     <Return
-        value={{
-            accepted: $ctx.verify,
-            candidate: $ctx.select,
-            expression: $ctx.plan
-        }}
+        value={{ accepted: $ctx.verify, candidate: $ctx.select, expression: $ctx.plan }}
     />
 </Module>

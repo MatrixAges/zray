@@ -1,19 +1,33 @@
 <Module>
-    <Type from="request/model" as="Request" />
+    <Type from="request" as="Request" />
 
     <Args in={Request.Input} out={Request.Identity} />
 
-    <Call fn="request/context" in={$in} />
+    <Call fn="request.context" in={$in} />
 
-    <Call
-        fn="../header"
-        in={{
-            unit: $in.unit,
-            version: $in.version,
-            value_function: $in.value.values[$in.index],
-            thread_needed: $in.thread_needed
-        }}
-    />
+    <Task name="iface_header" out={$ctx.header}>
+        <Call
+            fn="../header"
+            in={{
+                unit: $in.unit,
+                version: $in.version,
+                shard_functions: $in.shard_functions
+            }}
+        />
+    </Task>
+
+    <Task name="body_header" out={$ctx.header}>
+        <Call
+            fn="../header"
+            in={{
+                unit: $in.unit,
+                version: $in.version,
+                shard_functions: $in.shard_functions,
+                value_function: $in.value.values[$in.index],
+                thread_needed: $in.thread_needed
+            }}
+        />
+    </Task>
 
     <Call
         module="../plan"
@@ -26,7 +40,20 @@
             prefix: $ctx.context.prefix,
             stores: $in.functions.stores[$in.index],
             mode: $in.functions.store_modes[$in.index],
-            ownership: $in.functions.ownership[$in.index]
+            ownership: $in.functions.ownership[$in.index],
+            mut_mask: $in.functions.mut_masks[$in.index],
+            errors: $in.effects.errors[$in.index]
+        }}
+    />
+
+    <Call
+        fn="bounds_seed"
+        in={{
+            functions: $in.functions,
+            entry_expressions: $in.entry_expressions,
+            entry_control: $in.entry_control,
+            internal_functions: $in.effects.internal_functions,
+            index: $in.index
         }}
     />
 
@@ -70,28 +97,47 @@
     />
 
     <Call
-        fn="../hash.digest"
-        in={[
-            $ctx.header,
-            $ctx.plan,
-            $ctx.function_state,
-            $ctx.contracts,
-            $ctx.external,
-            $ctx.ports,
-            $ctx.build
-        ]}
+        fn="../heap_flags"
+        in={{
+            first: $in.effects.heap_first,
+            flags: $in.effects.heap_flags,
+            row: $in.index
+        }}
     />
 
     <Call
-        fn="request/identity"
+        fn="dual_digest"
+        in={{
+            interface_parts: [
+                $ctx.task.iface_header,
+                $ctx.function_state,
+                $ctx.external,
+                $ctx.ports
+            ],
+            body_parts: [
+                $ctx.task.body_header,
+                $ctx.plan,
+                $ctx.contracts,
+                $ctx.build,
+                $ctx.heap_flags,
+                $ctx.bounds_seed
+            ]
+        }}
+    />
+
+    <Call
+        fn="request.identity"
         in={{
             ...$in.pick(
                 "file",
                 "index",
                 "names",
+                "shard_functions",
                 "unit"
             ),
-            digest: $ctx.digest
+            digest: $ctx.dual_digest.digest,
+            interface_digest: $ctx.dual_digest.interface_digest,
+            body_digest: $ctx.dual_digest.body_digest
         }}
     />
 

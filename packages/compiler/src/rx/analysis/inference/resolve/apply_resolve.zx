@@ -4,10 +4,7 @@ import applyIndex from "./apply_index"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { ApplyInput as Input, Session as Resolver } from "./model"
 
-export type Output = {
-    resolver: Resolver,
-    index_changed: bool
-}
+export type Output = { resolver: Resolver, index_changed: bool }
 
 export default function (in: Input): Output {
     const { resolver, outcome } = in
@@ -49,9 +46,7 @@ export default function (in: Input): Output {
                 delta_plan.delta.names.is_empty =>
                     resolver.tables.base.names,
                 _ =>
-                    resolver.tables.base.names.concat(
-                        delta_plan.delta.names
-                    ).value
+                    resolver.tables.base.names.concat(delta_plan.delta.names).value
             }
         })
     }

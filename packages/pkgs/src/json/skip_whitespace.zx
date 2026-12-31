@@ -5,13 +5,7 @@ import {
     ascii_tab
 } from "core/ascii/const"
 
-export type Input = [string, u64]
-
-export type Output = u64
-
-export default function (in: Input): Output {
-    const [source, start] = in
-
+export default function skipWhitespace(source: string, start: u64): u64 {
     return loop(start, {
         while: pos => pos < source.length && isWhitespace(source[pos]),
         next: pos => {

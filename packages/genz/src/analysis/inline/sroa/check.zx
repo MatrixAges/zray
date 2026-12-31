@@ -1,5 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import pure from "./pure"
 import scanUse from "./scan_use"
 
 import type { Inline } from "../model"
@@ -45,11 +46,10 @@ export default function (in: Input): Output {
         return fail
     }
 
-    if (
-        !is_tuple &&
-            exprs.extra[exprs.lhs[in.argument]].is_not_zero
-    ) {
-        return fail
+    if (!is_tuple && exprs.extra[exprs.lhs[in.argument]].is_not_zero) {
+        if (!pure({ exprs, id: in.argument })) {
+            return fail
+        }
     }
 
     const sym_idx: u64 = in.symbol
@@ -80,10 +80,7 @@ export default function (in: Input): Output {
     const arg_first = is_tuple ? raw_lhs : raw_lhs + 1
     const arg_count: u64 = exprs.rhs[in.argument]
 
-    const initial_used = loop({
-        remaining: arg_count,
-        items: empty_bool
-    }, {
+    const initial_used = loop({ remaining: arg_count, items: empty_bool }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.items = state.items.push(false).value
@@ -106,7 +103,10 @@ export default function (in: Input): Output {
         used: initial_used
     }, {
         while: current =>
-            current.eligible && current.idx < current.exprs.kinds.length,
+            (
+                - current.eligible
+                - and current.idx < current.exprs.kinds.length
+            ),
         next: current => {
             const step = scanUse({
                 exprs: current.exprs,

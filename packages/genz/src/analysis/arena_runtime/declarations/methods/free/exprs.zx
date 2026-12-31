@@ -1,178 +1,134 @@
-import { binary, builtin, field, identifier, optionalUnwrap } from "@/ast/context"
+import { binary, builtin, field, identifier, optionalUnwrap } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
+import { methodCall } from "@runtime_ast/mut"
 
-import { stdPath } from "../../ast"
 import headerConst from "../header_const"
 
-import type { State } from "../../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../../model"
 
-export type Input = State
-
-export type Output = {
-    state: State,
+export type FreeExprs = {
     header_expr: u32,
-    align_type: u32,
+    mem_id: u32,
+    mem_ptr: u32,
+    mem_len: u32,
+    mem_int: u32,
     align_id: u32,
+    align_bytes_id: u32,
+    align_bytes_expr: u32,
     ret_addr_id: u32,
     base_id: u32,
     ptr_cast_self: u32,
     self_cur: u32,
     self_end: u32,
+    self_child: u32,
     cur_ne_null: u32,
     unwrap_cur: u32,
     cast_raw: u32,
     base_expr: u32,
-    mem_len: u32,
-    mem_int: u32
+    is_large: u32,
+    len_nz: u32
 }
 
-export default function (in: Input): Output {
-    const sym = in.symbols
-    const header_expr = headerConst(in)
+export default function freeExprs(mut ctx: Context, sym: Symbols): FreeExprs {
+    const header_expr = headerConst(ctx, sym)
+    const ctx_id = identifier(ctx, "context")
+    const mem_id = identifier(ctx, "memory")
+    const align_id = identifier(ctx, "alignment")
+    const ret_addr_id = identifier(ctx, "ret_addr")
+    const align_bytes_id = identifier(ctx, "align_bytes")
+    const chunk_id = identifier(ctx, "chunk")
+    const raw_id = identifier(ctx, "raw")
+    const hdr_id = identifier(ctx, "header")
+    const base_id = identifier(ctx, "base_addr")
 
-    const align_type = stdPath({
-        state: header_expr.state,
-        parts: [
-            "mem",
-            "Alignment"
-        ]
-    })
+    const align_cast_ctx = builtin(ctx, B.AlignCast, [ctx_id])
+    const ptr_cast_self = builtin(ctx, B.PtrCast, [align_cast_ctx])
 
-    const ctx_id = identifier({
-        state: align_type.state.context,
-        name: "context"
-    })
+    const align_bytes_expr = methodCall(
+        ctx,
+        align_id,
+        "toByteUnits",
+        []
+    )
 
-    const mem_id = identifier({
-        state: ctx_id.state,
-        name: "memory"
-    })
+    const self_cur = field(ctx, sym.self_id, "current")
+    const self_end = field(ctx, sym.self_id, "end")
+    const self_child = field(ctx, sym.self_id, "child")
 
-    const align_id = identifier({
-        state: mem_id.state,
-        name: "alignment"
-    })
+    const cur_ne_null = binary(
+        ctx,
+        O.NotEqual,
+        self_cur,
+        sym.null_val
+    )
 
-    const ret_addr_id = identifier({
-        state: align_id.state,
-        name: "ret_addr"
-    })
+    const unwrap_cur = optionalUnwrap(ctx, self_cur)
+    const cast_raw = builtin(ctx, B.PtrCast, [chunk_id])
+    const raw_int = builtin(ctx, B.IntFromPtr, [raw_id])
 
-    const chunk_id = identifier({
-        state: ret_addr_id.state,
-        name: "chunk"
-    })
+    const base_expr = binary(
+        ctx,
+        O.Add,
+        raw_int,
+        hdr_id
+    )
 
-    const raw_id = identifier({
-        state: chunk_id.state,
-        name: "raw"
-    })
+    const mem_ptr = field(ctx, mem_id, "ptr")
+    const mem_len = field(ctx, mem_id, "len")
+    const mem_int = builtin(ctx, B.IntFromPtr, [mem_ptr])
 
-    const hdr_id = identifier({
-        state: raw_id.state,
-        name: "header"
-    })
+    const len_nz = binary(
+        ctx,
+        O.NotEqual,
+        mem_len,
+        sym.zero
+    )
 
-    const base_id = identifier({
-        state: hdr_id.state,
-        name: "base_addr"
-    })
+    const gt_small_len = binary(
+        ctx,
+        O.Greater,
+        mem_len,
+        sym.small_max
+    )
 
-    const align_cast_ctx = builtin({
-        state: base_id.state,
-        name: B.AlignCast,
-        arguments: [ctx_id.id]
-    })
+    const gt_small_align = binary(
+        ctx,
+        O.Greater,
+        align_bytes_id,
+        sym.chunk_align
+    )
 
-    const ptr_cast_self = builtin({
-        state: align_cast_ctx.state,
-        name: B.PtrCast,
-        arguments: [align_cast_ctx.id]
-    })
-
-    const self_cur = field({
-        state: ptr_cast_self.state,
-        target: sym.self_id,
-        name: "current"
-    })
-
-    const self_end = field({
-        state: self_cur.state,
-        target: sym.self_id,
-        name: "end"
-    })
-
-    const cur_ne_null = binary({
-        state: self_end.state,
-        operator: O.NotEqual,
-        left: self_cur.id,
-        right: sym.null_val
-    })
-
-    const unwrap_cur = optionalUnwrap({
-        state: cur_ne_null.state,
-        value: self_cur.id
-    })
-
-    const cast_raw = builtin({
-        state: unwrap_cur.state,
-        name: B.PtrCast,
-        arguments: [chunk_id.id]
-    })
-
-    const raw_int = builtin({
-        state: cast_raw.state,
-        name: B.IntFromPtr,
-        arguments: [raw_id.id]
-    })
-
-    const base_expr = binary({
-        state: raw_int.state,
-        operator: O.Add,
-        left: raw_int.id,
-        right: hdr_id.id
-    })
-
-    const mem_ptr = field({
-        state: base_expr.state,
-        target: mem_id.id,
-        name: "ptr"
-    })
-
-    const mem_len = field({
-        state: mem_ptr.state,
-        target: mem_id.id,
-        name: "len"
-    })
-
-    const mem_int = builtin({
-        state: mem_len.state,
-        name: B.IntFromPtr,
-        arguments: [mem_ptr.id]
-    })
+    const is_large = binary(
+        ctx,
+        O.LogicalOr,
+        gt_small_len,
+        gt_small_align
+    )
 
     return {
-        state: {
-            ...align_type.state,
-            context: mem_int.state,
-            valid: align_type.state.valid && mem_int.state.valid
-        },
-        header_expr: header_expr.id,
-        align_type: align_type.id,
-        align_id: align_id.id,
-        ret_addr_id: ret_addr_id.id,
-        base_id: base_id.id,
-        ptr_cast_self: ptr_cast_self.id,
-        self_cur: self_cur.id,
-        self_end: self_end.id,
-        cur_ne_null: cur_ne_null.id,
-        unwrap_cur: unwrap_cur.id,
-        cast_raw: cast_raw.id,
-        base_expr: base_expr.id,
-        mem_len: mem_len.id,
-        mem_int: mem_int.id
+        header_expr,
+        mem_id,
+        mem_ptr,
+        mem_len,
+        mem_int,
+        align_id,
+        align_bytes_id,
+        align_bytes_expr,
+        ret_addr_id,
+        base_id,
+        ptr_cast_self,
+        self_cur,
+        self_end,
+        self_child,
+        cur_ne_null,
+        unwrap_cur,
+        cast_raw,
+        base_expr,
+        is_large,
+        len_nz
     }
 }

@@ -6,10 +6,7 @@ import type { State as Context } from "@/ast/context"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const context: Context = loop({
-        context: initialize(in.bases),
-        index: 0
-    }, {
+    const context: Context = loop({ context: initialize(in.bases), index: 0 }, {
         while: current => current.index < in.futures.length,
         next: current => {
             const future = identifier({

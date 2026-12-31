@@ -19,18 +19,14 @@ export default function (in: Input): Output {
     const kind = plan.kinds[row]
 
     if (kind == Kind.Call) {
-        return {
-            call: item
-        }
+        return { call: item }
     }
 
     if (kind == Kind.Task) {
         const task = plan.tasks[item]
 
         if (task.output.is_not_null) {
-            return {
-                task: task.node
-            }
+            return { task: task.node }
         }
     }
 

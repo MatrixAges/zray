@@ -21,10 +21,7 @@ export default function (in: Input): Output {
     })
 
     const return_type = fallible({
-        state: {
-            ...in.state,
-            context: output.state
-        },
+        state: { ...in.state, context: output.state },
         payload: output.id
     })
 
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
 
     return method({
         state: scopeClaim({
-            state: {
-                ...return_type.state,
-                context: invoked.state
-            },
+            state: { ...return_type.state, context: invoked.state },
             invoked: invoked.id
         }),
         name: execute_name.bytes,

@@ -8,10 +8,7 @@ import type { Body as Input, Update as Output } from "./model"
 export default function (in: Input): Output {
     const source = in.source
 
-    const index = identifier({
-        state: in.context,
-        name: source.index.or_empty
-    })
+    const index = identifier({ state: in.context, name: source.index.or_empty })
 
     const target = subscript({
         state: index.state,
@@ -26,9 +23,7 @@ export default function (in: Input): Output {
 
     const update = assignment({
         table: empty({}),
-        base: integers.narrow(
-            loop_start + source.element_count
-        ),
+        base: integers.narrow(loop_start + source.element_count),
         target: target.id,
         value: source.value
     })

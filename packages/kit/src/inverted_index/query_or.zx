@@ -1,0 +1,17 @@
+import queryOrIds from "./query_or_ids"
+
+import type { InvertedIndex } from "./model"
+
+export default function queryOr<T>(index: InvertedIndex<T>, terms: string[]): T[] {
+    const ids = queryOrIds(index, terms)
+    const init_out: T[] = Array.withCapacity(ids.length)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < ids.length,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(index.docs[ids[s.i]])
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

@@ -1,0 +1,110 @@
+import {
+    Metric,
+    build,
+    kNearest,
+    withinRadius
+} from "kit/vp_tree"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function vpTreeMetric(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const n: u64 = 2048
+    const dims: u32 = 4
+    const total_coords: u64 = n * dims
+    const coords0: f64[] = Array.withCapacity(total_coords)
+    const vals0: u64[] = Array.withCapacity(n)
+
+    const dataset = loop({ i: 0, coords: coords0, vals: vals0 }, {
+        while: s => s.i < n,
+        next: s => {
+            const r = mix(s.i +% 0x9e3779b97f4a7c15)
+            const c0 = (r & 255).to_f64
+            const c1 = ((r >> 8) & 255).to_f64
+            const c2 = ((r >> 16) & 255).to_f64
+            const c3 = ((r >> 24) & 255).to_f64
+
+            const next_c = s.coords
+                .appendAssumeCapacity(c0)
+                .appendAssumeCapacity(c1)
+                .appendAssumeCapacity(c2)
+                .appendAssumeCapacity(c3)
+
+            s.coords = next_c
+            s.vals = s.vals.appendAssumeCapacity(s.i)
+            s.i += 1
+        },
+        return: s => ({ coords: s.coords, vals: s.vals })
+    })
+
+    const tree = build(
+        dims,
+        Metric.L1,
+        dataset.coords,
+        dataset.vals
+    )
+
+    const after_knn = loop({ q: 0, acc: init_acc }, {
+        while: s => s.q < 500,
+        next: s => {
+            const r = mix(s.q +% 0x517cc1b727220a95)
+            const query: f64[] = [
+                (r & 255).to_f64,
+                ((r >> 8) & 255).to_f64,
+                ((r >> 16) & 255).to_f64,
+                ((r >> 24) & 255).to_f64
+            ]
+            const hits = kNearest(tree, query, 5)
+
+            const next_acc = loop({ j: 0, acc: s.acc }, {
+                while: st => st.j < hits.length,
+                next: st => {
+                    const h = hits[st.j]
+                    const a1 = fold({ acc: st.acc, x: h.index })
+
+                    st.acc = fold({ acc: a1, x: h.distance.round.try_u64.or_zero })
+                    st.j += 1
+                },
+                return: st => st.acc
+            })
+
+            s.acc = next_acc
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+
+    return loop({ q: 0, acc: after_knn }, {
+        while: s => s.q < 500,
+        next: s => {
+            const r = mix(s.q +% 0x2545f4914f6cdd1d)
+            const query: f64[] = [
+                (r & 255).to_f64,
+                ((r >> 8) & 255).to_f64,
+                ((r >> 16) & 255).to_f64,
+                ((r >> 24) & 255).to_f64
+            ]
+            const hits = withinRadius(tree, query, 120.0)
+
+            const xor_idx = loop({ j: 0, x: 0 }, {
+                while: st => st.j < hits.length,
+                next: st => {
+                    st.x = st.x ^ hits[st.j].index
+                    st.j += 1
+                },
+                return: st => st.x
+            })
+
+            const a1 = fold({ acc: s.acc, x: hits.length })
+
+            s.acc = fold({ acc: a1, x: xor_idx })
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+}

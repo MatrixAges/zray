@@ -1,0 +1,346 @@
+import slotOp from "./entry_rel_slots"
+import { SlotAction } from "./entry_rel_slots"
+import intersectOp from "./entry_scan_intersect"
+import { IntersectAction } from "./entry_scan_intersect"
+import factScan from "./fact_scan"
+import resolveKey from "./key"
+import { FactKind} from "./model"
+import sameKey from "./same_key"
+
+import type { Expressions } from "core/expression_table/model"
+import type { ArgSlot } from "./entry_rel_slots"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    exprs: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    arg: u32
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const slots = slotOp(
+        SlotAction.Collect({ exprs: in.exprs, aliases: in.aliases, arg: in.arg })
+    ).slots
+
+    const empty: Fact[] = []
+
+    if (slots.is_empty) {
+        return empty
+    }
+
+    const with_lens = collectArgLengths(in, slots)
+
+    const raw = loop({ pos: 0, out: with_lens }, {
+        while: s => s.pos < slots.length && s.out.length < 64,
+        next: s => {
+            const slot = slots[s.pos]
+
+            if (slot.key.valid) {
+                s.out = s.out
+                    .concat(collectByArray(in, slots, slot)).value
+                    .concat(collectByIndex(in, slots, slot)).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    return loop({ pos: 0, list: empty }, {
+        while: s => s.pos < raw.length && s.list.length < 32,
+        next: s => {
+            const fact = raw[s.pos]
+            const hit = findMergeIndex(s.list, fact)
+
+            if (hit.is_not_null) {
+                const cur = s.list[hit]
+
+                const better = match cur.kind {
+                    FactKind.LessConst => fact.len < cur.len ? fact : cur,
+                    _ => fact.len > cur.len ? fact : cur
+                }
+
+                s.list[hit] = better
+            } else {
+                s.list = s.list.push(fact).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.list
+    })
+}
+
+function collectArgLengths(input: Input, slots: ArgSlot[]): Fact[] {
+    const empty: Fact[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: s => s.pos < slots.length && s.out.length < 64,
+        next: s => {
+            const slot = slots[s.pos]
+
+            if (slot.is_len) {
+                const arr_key = resolveKey({
+                    expressions: input.exprs,
+                    aliases: input.aliases,
+                    id: input.exprs.lhs[slot.val]
+                })
+
+                const arr_slot = findSlot(
+                    input,
+                    slots,
+                    { key: arr_key, allow_same: true }
+                )
+
+                if (arr_slot.is_not_null) {
+                    s.out = s.out.push({
+                        kind: FactKind.LengthEqVar,
+                        idx: slot.param_key,
+                        rhs: {
+                            valid: false,
+                            symbol: 0,
+                            field_depth: 0,
+                            field0: 0,
+                            field1: 0
+                        },
+                        arr: arr_slot.param_key,
+                        len: 0
+                    }).value
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function collectByArray(input: Input, slots: ArgSlot[], slot: ArgSlot): Fact[] {
+    const empty: Fact[] = []
+
+    const scan = factScan({
+        index: input.index,
+        count: input.facts.length,
+        symbol: slot.key.symbol,
+        by_array: true
+    })
+
+    return loop({ slot_pos: scan.start, out: empty }, {
+        while: s => s.slot_pos.is_positive && s.out.length < 64,
+        next: s => {
+            const pos: u64 = s.slot_pos - 1
+            const fact = input.facts[pos]
+
+            s.slot_pos = scan.prev.is_not_null ? scan.prev[pos] : pos
+
+            if (fact.kind == FactKind.Positive && sameKey({ a: fact.arr, b: slot.key })) {
+                s.out = s.out.push({
+                    kind: FactKind.Positive,
+                    idx: slot.param_key,
+                    rhs: {
+                        valid: false,
+                        symbol: 0,
+                        field_depth: 0,
+                        field0: 0,
+                        field1: 0
+                    },
+                    arr: slot.param_key,
+                    len: fact.len
+                }).value
+            } else if (
+                - fact.kind == FactKind.SumBound
+                - and sameKey({ a: fact.arr, b: slot.key })
+            ) {
+                const s1 = findSlot(input, slots, { key: fact.idx, allow_same: false })
+
+                const s2 = findSlot(input, slots, { key: fact.rhs, allow_same: false })
+
+                if (s1.is_not_null && s2.is_not_null) {
+                    s.out = s.out.push({
+                        kind: FactKind.SumBound,
+                        idx: s1.param_key,
+                        rhs: s2.param_key,
+                        arr: slot.param_key,
+                        len: fact.len
+                    }).value
+                }
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function collectByIndex(input: Input, slots: ArgSlot[], slot: ArgSlot): Fact[] {
+    const empty: Fact[] = []
+
+    const scan = factScan({
+        index: input.index,
+        count: input.facts.length,
+        symbol: slot.key.symbol,
+        by_array: false
+    })
+
+    return loop({ slot_pos: scan.start, out: empty }, {
+        while: s => s.slot_pos.is_positive && s.out.length < 64,
+        next: s => {
+            const pos: u64 = s.slot_pos - 1
+            const fact = input.facts[pos]
+
+            s.slot_pos = scan.prev.is_not_null ? scan.prev[pos] : pos
+
+            if (sameKey({ a: fact.idx, b: slot.key })) {
+                const is_upper = match fact.kind {
+                    FactKind.UpperBound => true,
+                    FactKind.LessEqLen => true,
+                    FactKind.LengthEqVar => true,
+                    _ => false
+                }
+
+                if (is_upper) {
+                    const arr_slot = findSlot(
+                        input,
+                        slots,
+                        { key: fact.arr, allow_same: true }
+                    )
+
+                    if (arr_slot.is_not_null) {
+                        s.out = s.out.push({
+                            kind: fact.kind,
+                            idx: slot.param_key,
+                            rhs: {
+                                valid: false,
+                                symbol: 0,
+                                field_depth: 0,
+                                field0: 0,
+                                field1: 0
+                            },
+                            arr: arr_slot.param_key,
+                            len: fact.len
+                        }).value
+                    }
+                } else if (fact.kind == FactKind.LessVar) {
+                    const lim = findSlot(
+                        input,
+                        slots,
+                        { key: fact.arr, allow_same: false }
+                    )
+
+                    if (lim.is_not_null) {
+                        s.out = s.out.push({
+                            kind: FactKind.LessVar,
+                            idx: slot.param_key,
+                            rhs: {
+                                valid: false,
+                                symbol: 0,
+                                field_depth: 0,
+                                field0: 0,
+                                field1: 0
+                            },
+                            arr: lim.param_key,
+                            len: fact.len
+                        }).value
+                    }
+                } else if (fact.kind == FactKind.SameLength) {
+                    const arr_slot = findSlot(
+                        input,
+                        slots,
+                        { key: fact.arr, allow_same: false }
+                    )
+
+                    if (arr_slot.is_not_null) {
+                        s.out = s.out.push({
+                            kind: FactKind.SameLength,
+                            idx: slot.param_key,
+                            rhs: {
+                                valid: false,
+                                symbol: 0,
+                                field_depth: 0,
+                                field0: 0,
+                                field1: 0
+                            },
+                            arr: arr_slot.param_key,
+                            len: 0
+                        }).value
+                    }
+                } else if (fact.kind == FactKind.LessConst) {
+                    s.out = s.out.push({
+                        kind: FactKind.LessConst,
+                        idx: slot.param_key,
+                        rhs: {
+                            valid: false,
+                            symbol: 0,
+                            field_depth: 0,
+                            field0: 0,
+                            field1: 0
+                        },
+                        arr: slot.param_key,
+                        len: fact.len
+                    }).value
+                } else if (fact.kind == FactKind.SumBound) {
+                    const rhs_slot = findSlot(
+                        input,
+                        slots,
+                        { key: fact.rhs, allow_same: false }
+                    )
+
+                    const arr_slot = findSlot(
+                        input,
+                        slots,
+                        { key: fact.arr, allow_same: true }
+                    )
+
+                    if (rhs_slot.is_not_null && arr_slot.is_not_null) {
+                        s.out = s.out.push({
+                            kind: FactKind.SumBound,
+                            idx: slot.param_key,
+                            rhs: rhs_slot.param_key,
+                            arr: arr_slot.param_key,
+                            len: fact.len
+                        }).value
+                    }
+                }
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function findMergeIndex(list: Fact[], fact: Fact): u64? {
+    const zero: u64 = 0
+    const none: u64? = null
+
+    return loop({ pos: 0, found: false, idx: zero }, {
+        while: s => !s.found && s.pos < list.length,
+        next: s => {
+            if (intersectOp(IntersectAction.Pair({
+                a: list[s.pos],
+                b: fact
+            })).rel.is_not_null) {
+                s.found = true
+                s.idx = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found ? s.idx : none
+    })
+}
+
+function findSlot(
+    input: Input,
+    slots: ArgSlot[],
+    ctx: { key: PathKey, allow_same: bool }
+): ArgSlot? {
+    return slotOp(SlotAction.Find({
+        facts: input.facts,
+        index: input.index,
+        slots,
+        key: ctx.key,
+        allow_same: ctx.allow_same
+    })).found
+}

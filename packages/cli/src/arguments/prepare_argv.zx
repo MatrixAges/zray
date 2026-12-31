@@ -28,11 +28,7 @@ export default function (in: Input): Output {
     const c = expandStyleArgs(in)
     const out: string[] = []
 
-    return loop({
-        c,
-        out,
-        done: false
-    }, {
+    return loop({ c, out, done: false }, {
         while: s => !s.done,
         next: s => {
             const [next_c, item] = s.c.next()
@@ -51,11 +47,7 @@ export default function (in: Input): Output {
 function expandStyleArgs(args: string[]): Cursor<string> {
     yield args[0]
 
-    loop({
-        index: 1,
-        seen_positional: false,
-        tail_mode: false
-    }, {
+    loop({ index: 1, seen_positional: false, tail_mode: false }, {
         while: s => !s.tail_mode && s.index < args.length,
         next: s => {
             const token = args[s.index]
@@ -100,7 +92,5 @@ function expandStyleArgs(args: string[]): Cursor<string> {
 }
 
 function isStyleValueFlag(token: string): bool {
-    return (
-        token == flag_kind || token == flag_project || token == flag_max_lines
-    )
+    return (token == flag_kind || token == flag_project || token == flag_max_lines)
 }

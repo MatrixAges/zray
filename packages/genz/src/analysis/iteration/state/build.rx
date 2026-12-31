@@ -6,18 +6,15 @@
     <Call fn="declare" in={$in.declaration} />
 
     <Call
-        fn="@/ast/statements/publish/publish_binding"
-        in={{
-            writer: $in.writer,
-            rows: $ctx.declare
-        }}
+        fn="@/analysis/statements/rows.publishBinding"
+        in={{ emit: $in.emit, rows: $ctx.declare }}
     />
 
     <If on={$in.tracking.is_not_null}>
         <Call
             fn="track"
             in={{
-                writer: $in.writer,
+                emit: $ctx.publishBinding.emit,
                 name: $in.tracking,
                 expression_base: $in.expression_base
             }}
@@ -25,19 +22,18 @@
 
         <Return
             value={{
+                emit: $ctx.track.emit,
                 mark: $ctx.track.mark,
-                spans: [
-                    $ctx.publish_binding,
-                    $ctx.track.span
-                ]
+                spans: [$ctx.publishBinding.span, $ctx.track.span]
             }}
         />
     </If>
 
     <Return
         value={{
+            emit: $ctx.publishBinding.emit,
             mark: null,
-            spans: [$ctx.publish_binding]
+            spans: [$ctx.publishBinding.span]
         }}
     />
 </Module>

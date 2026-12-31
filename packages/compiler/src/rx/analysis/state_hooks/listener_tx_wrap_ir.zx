@@ -1,18 +1,22 @@
+import prefix ctrl_append from "core/control_table/append"
+import prefix expr_append from "core/expression_table/append"
+
 import integers from "std:integer"
 import strings from "std:string"
 import { type_id_void } from "core/const"
-import block from "core/control_table/append/block"
-import constant from "core/control_table/append/constant"
-import evaluate from "core/control_table/append/evaluate"
-import result from "core/control_table/append/result"
 import emptyControl from "core/control_table/empty"
-import callExpr from "core/expression_table/append/call"
-import emptyLiteral from "core/expression_table/append/empty"
-import { ValueKind } from "core/expression_table/append/model"
-import valueExpr from "core/expression_table/append/value"
 import emptyExpressions from "core/expression_table/empty"
 import symbolAppend from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
+
+import block from "@ctrl_append/block"
+import constant from "@ctrl_append/constant"
+import evaluate from "@ctrl_append/evaluate"
+import result from "@ctrl_append/result"
+import callExpr from "@expr_append/call"
+import emptyLiteral from "@expr_append/empty"
+import { ValueKind } from "@expr_append/model"
+import valueExpr from "@expr_append/value"
 
 import buildSimpleFnIr from "./listener_simple_fn_ir"
 import { SimpleFnKind } from "./listener_simple_fn_ir"
@@ -173,8 +177,10 @@ function findTxSlot(paths: string[], writable: bool[]): u64 {
         while: c => !c.done && c.pos < paths.length,
         next: c => {
             const p = paths[c.pos]
-            const is_ref =
-                strings.startsWith(p, "$ref.") || strings.startsWith(p, "$lref.")
+            const is_ref = (
+                - strings.startsWith(p, "$ref.")
+                - or strings.startsWith(p, "$lref.")
+            )
 
             if (writable[c.pos] && !is_ref) {
                 c.found = c.pos
@@ -223,11 +229,7 @@ function bindWrapResult(
         ownership: Ownership.Copy
     })
 
-    const cs = constant({
-        table: req.ctrl,
-        symbol: res_sym.id,
-        value: req.call_id
-    })
+    const cs = constant({ table: req.ctrl, symbol: res_sym.id, value: req.call_id })
 
     const rv = valueExpr({
         table: req.exprs,

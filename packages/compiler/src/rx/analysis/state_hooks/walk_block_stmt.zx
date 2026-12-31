@@ -1,7 +1,7 @@
 import encoding from "std:encoding"
 
-import { StatementKind } from "@/zx/frontend/parser/body"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { StatementKind } from "@frontend/parser/body"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import { WorkKind } from "./model"
 import refTargetName from "./ref_target_name"
@@ -9,7 +9,7 @@ import walkBranch from "./walk_branch"
 import walkEvaluate from "./walk_evaluate"
 import walkShadows from "./walk_shadows"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { LocalStateHook } from "./local_state_model"
 import type { Extracted, Input as HooksInput, WalkState, WorkItem } from "./model"
 
@@ -46,11 +46,7 @@ export default function (in: Input): Output {
                 _ => state.work
             }
 
-            return {
-                ...state,
-                work: next_work,
-                shadows: next_sh
-            }
+            return { ...state, work: next_work, shadows: next_sh }
         }
 
         const sel_hook = extracted.selector_hooks.find(sh => sh.stmt_idx == item.index)
@@ -118,6 +114,25 @@ export default function (in: Input): Output {
         }
     }
 
+    if (stmt.kind == StatementKind.MutBind) {
+        const w1 = pushExpr({
+            work: pushShadow(state.work, item.index),
+            index: stmt.second.is_not_zero ? stmt.second - 1 : 0,
+            in_lambda: item.in_lambda,
+            valid: stmt.second.is_not_zero
+        })
+
+        return {
+            ...state,
+            work: pushExpr({
+                work: w1,
+                index: stmt.first,
+                in_lambda: item.in_lambda,
+                valid: stmt.first < program.expressions.nodes.length
+            })
+        }
+    }
+
     if (stmt.kind == StatementKind.Destructure) {
         return {
             ...state,
@@ -170,12 +185,13 @@ export default function (in: Input): Output {
             idx: stmt.first
         })
 
-        const bad_ref =
-            target_name.is_not_null &&
-            !state.shadows.includes(target_name) &&
-            extracted.ref_hooks.some(
+        const bad_ref = match {
+            target_name.is_null => false,
+            state.shadows.includes(target_name) => false,
+            _ => extracted.ref_hooks.some(
                 rh => rh.value_name.is_not_null && rh.value_name == target_name
             )
+        }
 
         if (bad_ref) {
             return {
@@ -189,19 +205,28 @@ export default function (in: Input): Output {
         }
 
         const lref = match {
-            target_name.is_not_null && !state.shadows.includes(target_name) =>
-                extracted.local_ref_hooks.find(lr => lr.value_name == target_name),
+            (
+                - target_name.is_not_null
+                - and !state.shadows.includes(target_name)
+            ) => extracted.local_ref_hooks.find(lr => lr.value_name == target_name),
             _ => null
         }
 
         if (lref.is_not_null) {
             const lhs = program.expressions.nodes[stmt.first]
 
-            const lhs_valid =
-                lhs.kind == ExprKind.Field &&
-                program.expressions.nodes[lhs.first].kind == ExprKind.Identifier &&
-                encoding.sliceBytes(hooks.source, lhs.name.start, lhs.name.end) ==
-                "current"
+            const is_ident = match lhs.kind == ExprKind.Field {
+                true =>
+                    program.expressions.nodes[lhs.first].kind == ExprKind.Identifier,
+                _ => false
+            }
+
+            const lhs_name = match is_ident {
+                true => encoding.sliceBytes(hooks.source, lhs.name.start, lhs.name.end),
+                _ => ""
+            }
+
+            const lhs_valid = is_ident && lhs_name == "current"
 
             if (!lhs_valid) {
                 return {
@@ -292,10 +317,7 @@ function pushExpr(req: {
     }).value
 }
 
-function pushLocalStateWork(
-    work: WorkItem[],
-    ls: LocalStateHook
-): WorkItem[] {
+function pushLocalStateWork(work: WorkItem[], ls: LocalStateHook): WorkItem[] {
     const w1 = pushExpr({
         work,
         index: ls.init_expr,

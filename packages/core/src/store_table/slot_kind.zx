@@ -1,5 +1,6 @@
 import strings from "std:string"
 
+import { pctx_prefix } from "./const"
 import { SlotKind } from "./model"
 
 export type Input = string
@@ -11,6 +12,7 @@ export default function (in: Input): Output {
         strings.startsWith(in, "$store.") => SlotKind.Store,
         strings.startsWith(in, "$ref.") => SlotKind.Ref,
         strings.startsWith(in, "$lref.") => SlotKind.LocalRef,
+        strings.startsWith(in, pctx_prefix) => SlotKind.ProviderContext,
         _ => SlotKind.Invalid
     }
 }

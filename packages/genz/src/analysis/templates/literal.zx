@@ -1,27 +1,32 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_string
+} from "core/type_table/const"
 
 import { initialize, text } from "../../ast/context"
 import { ExpressionsKind } from "../../printer/model"
+import boolean from "./boolean"
+import decimal from "./decimal"
+import float from "./float"
 
-import type { Input, Output as Template } from "./model"
+import type { Node } from "../../ast/context"
+import type { Input as Source, Normalized, Output as Template } from "./model"
+
+export type Input = { source: Source, normalized: Normalized }
 
 export type Output = Template?
 
 export default function (in: Input): Output {
-    const { items, values, expression_kinds } = in
+    const { source, normalized } = in
+    const { pieces } = normalized
 
-    if (items.length > 1) {
+    if (pieces.length > 1) {
         return null
     }
 
-    if (
-        items.is_single &&
-            expression_kinds[items[0]] != ExpressionKind.String
-    ) {
-        return null
-    }
-
-    const context = initialize(in.pick(
+    const context = initialize(source.pick(
         "capture",
         "expression_base",
         "statement_base",
@@ -29,20 +34,103 @@ export default function (in: Input): Output {
         "serial"
     ))
 
-    const value = match {
-        items.is_empty => text({
-            state: context,
-            kind: ExpressionsKind.String,
-            value: []
-        }),
-        _ => {
-            state: context,
-            id: values[0]
-        }
+    const empty_static = (
+        - normalized.static_max.is_not_null
+        - and normalized.static_max.is_zero
+    )
+
+    if (pieces.is_empty || empty_static) {
+        const empty = text({ state: context, kind: ExpressionsKind.String, value: [] })
+
+        return buildOutput(
+            empty,
+            false,
+            false,
+            false
+        )
     }
 
+    const piece = pieces[0]
+
+    if (piece.is_literal) {
+        const lit = text({
+            state: context,
+            kind: ExpressionsKind.String,
+            value: piece.bytes
+        })
+
+        return buildOutput(
+            lit,
+            false,
+            false,
+            false
+        )
+    }
+
+    if (piece.scalar == scalar_string) {
+        return buildOutput(
+            { state: context, id: piece.expr_id },
+            false,
+            false,
+            false
+        )
+    }
+
+    if (piece.scalar == scalar_bool) {
+        const res = boolean({ state: context, value: piece.expr_id })
+
+        return buildOutput(
+            res,
+            false,
+            false,
+            false
+        )
+    }
+
+    if (piece.scalar == scalar_f32 || piece.scalar == scalar_f64) {
+        const res = float({
+            state: context,
+            value: piece.expr_id,
+            scratch: source.scratch
+        })
+
+        return buildOutput(
+            res,
+            source.scratch.is_null,
+            source.scratch.is_not_null,
+            false
+        )
+    }
+
+    const stack_buf = source.stack_buf
+
+    if (stack_buf.is_not_null) {
+        const res = decimal({
+            state: context,
+            value: piece.expr_id,
+            shared_types: source.shared_types,
+            stack_buf: stack_buf.name
+        })
+
+        return buildOutput(
+            res,
+            false,
+            false,
+            true
+        )
+    }
+
+    return null
+}
+
+function buildOutput(
+    node: Node,
+    uses_allocator: bool,
+    uses_scratch: bool,
+    used_stack_buf: bool
+): Template {
     return {
-        ...value.state.pick(
+        ...node.state.pick(
             "expressions",
             "forms",
             "statements",
@@ -50,7 +138,9 @@ export default function (in: Input): Output {
             "serial",
             "valid"
         ),
-        root: value.id,
-        uses_allocator: false
+        root: node.id,
+        uses_allocator,
+        uses_scratch,
+        used_stack_buf
     }
 }

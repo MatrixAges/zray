@@ -1,8 +1,8 @@
-import { constants as ownConstants } from "@/zx/modules/artifact/surface"
+import { constants as ownConstants } from "^modules/artifact/surface"
 
 import shared from "./prefix"
 
-import type { ConstantsOutput as Constants } from "@/zx/modules/artifact/surface"
+import type { ConstantsOutput as Constants } from "^modules/artifact/surface"
 import type { Input } from "./model"
 
 export type Output = Constants?
@@ -11,17 +11,9 @@ export default function (in: Input): Output {
     const { rows, prefix } = in
     const { constants, types } = rows
 
-    if (shared([
-        constants.types,
-        constants.count,
-        prefix
-    ])) {
+    if (shared([constants.types, constants.count, prefix])) {
         return null
     }
 
-    return ownConstants({
-        source: constants,
-        types,
-        own_text: true
-    })
+    return ownConstants({ source: constants, types, own_text: true })
 }

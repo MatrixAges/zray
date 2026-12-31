@@ -1,35 +1,20 @@
-import { branch, header, open } from "@/ast/statements/builder"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { stmtHeader } from "@/ast/emit"
 import { StatementsKind } from "@/printer/model"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
 
-export type Input = {
-    state: State,
-    condition: u32
-}
+export default function ifUnreachable(mut s: RuntimeState, condition: u32): BranchSpec {
+    const yes_start = stmtPos(s)
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const scope = open(in.state.statements)
-
-    const stmt = header({
-        state: scope.state,
-        kind: StatementsKind.UnreachableStmt,
-        offset: 0
-    })
-
-    const done = branch({
-        scope: {
-            ...scope,
-            state: stmt
-        },
-        condition: in.condition
-    })
+    const emitted = stmtHeader(s.context, StatementsKind.UnreachableStmt, 0)
 
     return {
-        ...in.state,
-        statements: done,
-        valid: in.state.valid && done.valid
+        condition,
+        yes_start,
+        yes_count: emitted.to_u8,
+        no_start: 0,
+        no_count: 0
     }
 }

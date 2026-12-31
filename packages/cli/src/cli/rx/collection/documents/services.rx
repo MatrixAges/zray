@@ -12,28 +12,18 @@
 
     <Call
         fn="../ops.resolvePathParts"
-        in={[
-            $in.root,
-            $ctx.service_path
-        ]}
+        in={[$in.root, $ctx.service_path]}
     />
 
     <Call
         fn="../enqueue"
         in={{
             work: $state.work,
-            paths: [{
-                path: $ctx.resolvePathParts,
-                line: 0,
-                column: 0
-            }]
+            paths: [{ path: $ctx.resolvePathParts, line: 0, column: 0 }]
         }}
     />
 
     <Return
-        value={{
-            ...$in,
-            index: $in.index + 1
-        }}
+        value={{ ...$in, index: $in.index + 1 }}
     />
 </Module>

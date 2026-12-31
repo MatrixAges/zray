@@ -1,24 +1,14 @@
 import { scalar_void } from "core/type_table/const"
 
-export type Rows = {
-    row: u64,
-    types: u32[]
-}
+export type Rows = { row: u64, types: u32[] }
 
 export type Input = Rows?
 
-export type Output = {
-    row: u64,
-    visible: bool,
-    next?: u64
-}
+export type Output = { row: u64, visible: bool, next?: u64 }
 
 export default function (in: Input): Output {
     if (in.is_null) {
-        return {
-            row: 0,
-            visible: false
-        }
+        return { row: 0, visible: false }
     }
 
     const row = in.row

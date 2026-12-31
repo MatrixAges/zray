@@ -5,29 +5,14 @@ import type { Locked as Input, Called as Output } from "./model"
 export default function (in: Input): Output {
     const called = in.called
 
-    const lock = expression({
-        state: called.prepared.state.context,
-        value: in.lock
-    })
+    const lock = expression({ state: called.prepared.state.context, value: in.lock })
 
-    const unlock = deferExpression({
-        state: lock,
-        value: in.unlock
-    })
+    const unlock = deferExpression({ state: lock, value: in.unlock })
 
     const context = match {
-        called.prepared.spec.release => expression({
-            state: unlock,
-            value: called.raw
-        }),
-        _ => result({
-            state: unlock,
-            value: called.raw
-        })
+        called.prepared.spec.release => expression({ state: unlock, value: called.raw }),
+        _ => result({ state: unlock, value: called.raw })
     }
 
-    return {
-        ...called,
-        prepared.state.context: context
-    }
+    return { ...called, prepared.state.context: context }
 }

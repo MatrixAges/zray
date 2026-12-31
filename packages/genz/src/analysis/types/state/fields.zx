@@ -5,10 +5,7 @@ import objectField from "./object_field"
 import type { Field } from "@/ast/fields"
 import type { Plan, Types, Output } from "./model"
 
-export type Input = {
-    plan: Plan,
-    types: Types
-}
+export type Input = { plan: Plan, types: Types }
 
 export default function (in: Input): Output {
     const result = loop({
@@ -27,9 +24,10 @@ export default function (in: Input): Output {
             const record = current.records[current.record]
             const owner = record.owner
             const has_origin = !record.view && current.origins[owner].is_not_empty
-            const count =
-                current.source.second[owner] +
-                (has_origin ? 1 : 0)
+            const count = (
+                - current.source.second[owner]
+                - add (has_origin ? 1 : 0)
+            )
 
             if (current.member == count) {
                 current.record += 1
@@ -65,10 +63,7 @@ export default function (in: Input): Output {
     return {
         types: {
             ...in.types.omit("expressions", "definitions", "records"),
-            expressions: {
-                ...in.types.expressions,
-                ...in.types.definitions
-            }
+            expressions: { ...in.types.expressions, ...in.types.definitions }
         },
         fields: result.fields
     }

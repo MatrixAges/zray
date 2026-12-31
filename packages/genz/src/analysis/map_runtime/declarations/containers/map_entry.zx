@@ -1,42 +1,124 @@
 import integers from "std:integer"
 
-import { addConst, structType } from "../ast"
+import {
+    binary,
+    builtin,
+    conditional,
+    constSlice,
+    field,
+    identifier,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
+import { addConst, methodCall } from "@runtime_ast/mut"
 
-import type { State } from "../model"
+import colAccess from "./col_access"
+import colCopy from "./col_copy"
+import colKeysOwned from "./col_keys_owned"
+import colLayout from "./col_layout"
+import colPtrs from "./col_ptrs"
+import colSliceEntry from "./col_slice_entry"
+import colSlots from "./col_slots"
+import colTypes from "./col_types"
+import colViews from "./col_views"
+import storedKeyHelpers from "./stored_key"
+import umbraStr from "./umbra_str"
 
-export type Input = State
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Output = State
+export default function mapEntry(mut s: RuntimeState, symbols: Symbols): u32 {
+    const umbra_struct = umbraStr(mut s, symbols)
+    const str_ty = constSlice(s.context, symbols.u8_prim)
 
-export default function (in: Input): Output {
-    const entry_struct = structType({
-        state: in,
-        fields: [
-            {
-                name: "key",
-                value: in.symbols.k
-            },
-            {
-                name: "val",
-                value: in.symbols.v
-            }
-        ]
-    })
+    const is_str_ty = binary(
+        s.context,
+        B.Equal,
+        symbols.k,
+        str_ty
+    )
+
+    const builtin_str = text(s.context, K.String, "builtin")
+    const builtin_mod = builtin(s.context, F.Import, [builtin_str])
+    const arch_fld = field(s.context, field(s.context, builtin_mod, "cpu"), "arch")
+
+    const endian_call = methodCall(
+        s.context,
+        arch_fld,
+        "endian",
+        []
+    )
+
+    const little_tag = text(s.context, K.EnumLiteral, "little")
+
+    const is_little = binary(
+        s.context,
+        B.Equal,
+        endian_call,
+        little_tag
+    )
+
+    const is_str_key_val = binary(
+        s.context,
+        B.LogicalAnd,
+        is_str_ty,
+        is_little
+    )
+
+    const umbra_id = identifier(s.context, "UmbraStr")
+
+    const stored_key_val = conditional(
+        s.context,
+        { condition: symbols.is_str_key_id, yes: umbra_id, no: symbols.k }
+    )
 
     const decls_start =
-        entry_struct.state.source.declaration_base +
-        integers.narrow(entry_struct.state.declarations.tags.length)
+        s.source.declaration_base + integers.narrow(s.declarations.tags.length)
 
-    const added = addConst({
-        state: entry_struct.state,
-        name: "Entry",
-        value: entry_struct.id,
+    addConst(s, { name: "UmbraStr", value: umbra_struct, exported: false })
+
+    addConst(s, {
+        name: "is_zray_map",
+        type_expr: symbols.bool_prim,
+        value: symbols.yes,
         exported: true
     })
 
-    return {
-        ...added,
-        map_decls_start: decls_start,
-        map_decls_count: 1
-    }
+    addConst(s, {
+        name: "is_str_key",
+        type_expr: symbols.bool_prim,
+        value: is_str_key_val,
+        exported: true
+    })
+
+    addConst(s, {
+        name: "StoredKey",
+        type_expr: symbols.type_prim,
+        value: stored_key_val,
+        exported: true
+    })
+
+    addConst(s, {
+        name: "ValType",
+        type_expr: symbols.type_prim,
+        value: symbols.v,
+        exported: true
+    })
+
+    storedKeyHelpers(mut s, symbols, symbols.is_str_key_id)
+    colTypes(mut s, symbols)
+    colLayout(mut s, symbols)
+    colPtrs(mut s, symbols)
+    colCopy(mut s, symbols)
+    colAccess(mut s, symbols)
+    colSlots(mut s, symbols)
+    colSliceEntry(mut s, symbols)
+    colViews(mut s, symbols)
+    colKeysOwned(mut s, symbols)
+
+    return decls_start
 }

@@ -1,0 +1,300 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import heapSource from "../../collections/update/heap_source"
+import { closure } from "../../types"
+import listUses from "./list_uses"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Expressions as Operands } from "../../collections/update/heap_source"
+import type { GrowthInput } from "../../string_append"
+
+export type Input = GrowthInput & { selected: bool[] }
+
+export type Output = { mutate: bool, duplicate: bool, reserve: bool }
+
+export default function (in: Input): Output {
+    const tables = in.functions.expressions
+    const symbols = in.body_symbols.types
+    const input: u32? = symbols.is_empty ? null : symbols[0]
+
+    const entry = analyze(
+        in,
+        in.body_expressions,
+        input,
+        symbols.length
+    )
+
+    const reachable = in.reachable_functions
+
+    return loop({ i: 0, needs: entry }, {
+        while: s => !s.needs.mutate && s.i < tables.length,
+        next: s => {
+            if (reachable.is_null || reachable[s.i]) {
+                const needs = analyze(
+                    in,
+                    tables[s.i],
+                    in.functions.input_types[s.i],
+                    in.function_symbols[s.i].types.length
+                )
+
+                s.needs.duplicate = s.needs.duplicate || needs.duplicate
+                s.needs.reserve = s.needs.reserve || needs.reserve
+                s.needs.mutate = needs.mutate
+            }
+
+            s.i += 1
+        },
+        return: s => s.needs
+    })
+}
+
+function analyze(
+    scan: Input,
+    table: Expressions,
+    input: u32?,
+    symbols: u64
+): Output {
+    const types = scan.types
+
+    const updates = table.kinds.some((tag, i) =>
+        (
+            - tag == ExpressionKind.ListUpdate
+            - and types.kinds[table.types[table.rhs[i]]] == kind_list
+        )
+    )
+
+    if (!updates) {
+        return { mutate: false, duplicate: false, reserve: false }
+    }
+
+    const expressions = table.pick(
+        "kinds",
+        "types",
+        "lhs",
+        "rhs",
+        "extra"
+    )
+
+    if (!table.kinds.some(tag => tag == ExpressionKind.Iteration)) {
+        return {
+            duplicate: true,
+            reserve: table.kinds.some((tag, i) =>
+                (
+                    - tag == ExpressionKind.ListUpdate
+                    - and needsReserve(scan.selected, expressions, table.rhs[i])
+                )
+            ),
+            mutate: table.kinds.some((tag, i) =>
+                (
+                    - tag == ExpressionKind.ListUpdate
+                    - and table.kinds[table.rhs[i]] == ExpressionKind.Call
+                )
+            )
+        }
+    }
+
+    const roots: u32[] = match {
+        input.is_not_null => [input],
+        _ => []
+    }
+
+    const allocated = Array.filled(types.kinds.length, false)
+
+    const carried = Array.filled(symbols, false)
+    const read = Array.filled(symbols, false)
+    const scope_origin: u32?[] = Array.filled(symbols, null)
+    const uses = listUses(table)
+
+    const sources = loop({
+        i: 0,
+        allocated,
+        roots,
+        carried,
+        read,
+        scope_origin
+    }, {
+        while: s => s.i < table.kinds.length,
+        next: s => {
+            const tag = table.kinds[s.i]
+            const ty = table.types[s.i]
+
+            const external = match tag {
+                ExpressionKind.Call => true,
+                ExpressionKind.Index => true,
+                ExpressionKind.AwaitTask => true,
+                ExpressionKind.StoreGet => true,
+                _ => false
+            }
+
+            if (tag == ExpressionKind.Iteration) {
+                const base: u64 = table.lhs[s.i]
+
+                s.carried[table.extra[base + 2]] = true
+            } else if (tag == ExpressionKind.Scope) {
+                const base: u64 = table.lhs[s.i]
+                const count: u64 = table.rhs[s.i]
+
+                s.scope_origin = loop({ j: 0, origins: s.scope_origin }, {
+                    while: b => b.j < count,
+                    next: b => {
+                        const sym = decodeOptional(table.extra[base + 1 + b.j])
+
+                        if (sym.is_not_null && sym < symbols) {
+                            const val = table.extra[base + 1 + count + b.j]
+
+                            if (table.kinds[val] == ExpressionKind.Object) {
+                                b.origins[sym] =
+                                    objectOrigin(expressions, types.kinds, val)
+                            } else if (types.kinds[table.types[val]] == kind_list) {
+                                b.origins[sym] = sourceSymbol(expressions, val)
+                            }
+                        }
+
+                        b.j += 1
+                    },
+                    return: b => b.origins
+                })
+            } else if (external) {
+                s.roots = s.roots.push(ty).value
+            } else if (types.kinds[ty] == kind_list) {
+                const id = integers.narrow(s.i)
+                const origin = heapSource([expressions, id])
+                const symbol = sourceSymbol(expressions, id)
+
+                if (uses[s.i].is_not_zero && symbol.is_not_null) {
+                    if (s.read[symbol] || uses[s.i] > 1) {
+                        s.roots = s.roots.push(ty).value
+                    }
+
+                    s.read[symbol] = true
+                }
+
+                if (origin.allocated) {
+                    s.allocated[ty] = true
+                } else if (origin.previous.is_null && !forwarded(tag)) {
+                    s.roots = s.roots.push(ty).value
+                }
+            }
+
+            s.i += 1
+        }
+    })
+
+    const borrowed = closure({
+        types,
+        boxed: Array.filled(types.kinds.length, false),
+        roots: sources.roots
+    })
+
+    const uncertain = loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.i] == ExpressionKind.ListUpdate) {
+                const target = table.rhs[s.i]
+                const list = table.types[target]
+
+                if (types.kinds[list] == kind_list) {
+                    const symbol = sourceSymbol(expressions, target)
+                    const carried_root = (
+                        - symbol.is_not_null
+                        - and isCarried(sources.carried, sources.scope_origin, symbol)
+                    )
+
+                    s.found = (
+                        - !scan.selected[list]
+                        - or borrowed[list]
+                        - or !sources.allocated[list]
+                        - or !carried_root
+                    )
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+
+    return { mutate: uncertain, duplicate: uncertain, reserve: uncertain }
+}
+
+function isCarried(carried: bool[], origins: u32?[], start: u32): bool {
+    return loop({
+        cur: start,
+        has: true,
+        steps: 0,
+        ok: false
+    }, {
+        while: s => !s.ok && s.has && s.steps <= carried.length,
+        next: s => {
+            if (carried[s.cur]) {
+                s.ok = true
+            } else {
+                const next = origins[s.cur]
+
+                if (next.is_not_null) {
+                    s.cur = next
+                } else {
+                    s.has = false
+                }
+            }
+
+            s.steps += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function needsReserve(selected: bool[], table: Operands, target: u32): bool {
+    const symbol = sourceSymbol(table, target)
+
+    return selected[table.types[target]] || symbol.is_null || symbol.is_not_zero
+}
+
+function forwarded(tag: ExpressionKind): bool {
+    return match tag {
+        ExpressionKind.Reference => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Scope => true,
+        _ => false
+    }
+}
+
+function sourceSymbol(table: Operands, target: u32): u32? {
+    const tag = table.kinds[target]
+    const projection = tag == ExpressionKind.Field || tag == ExpressionKind.TupleField
+    const base = projection ? table.lhs[target] : target
+
+    return table.kinds[base] == ExpressionKind.Reference ? table.lhs[base] : null
+}
+
+function objectOrigin(table: Operands, kinds: u8[], id: u32): u32? {
+    const base: u64 = table.lhs[id]
+    const count: u64 = table.rhs[id]
+    const first = base + 1 + count
+    const origin: u32? = null
+
+    return loop({ i: first, origin, valid: true }, {
+        while: s => s.valid && s.i < first + count,
+        next: s => {
+            const field = table.extra[s.i]
+
+            if (kinds[table.types[field]] == kind_list) {
+                const symbol = sourceSymbol(table, field)
+
+                if (symbol.is_not_null) {
+                    s.valid = s.origin.is_null || s.origin == symbol
+                    s.origin = symbol
+                } else {
+                    s.valid = heapSource([table, field]).allocated
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.valid ? s.origin : null
+    })
+}

@@ -10,10 +10,7 @@ import type { Plan, Output } from "./model"
 export type Input = Plan
 
 export default function (in: Input): Output {
-    return loop({
-        expressions: empty({}),
-        index: 0
-    }, {
+    return loop({ expressions: empty({}), index: 0 }, {
         while: current => in.valid && current.index < in.steps.length,
         next: current => {
             const step = in.steps[current.index]
@@ -30,21 +27,9 @@ export default function (in: Input): Output {
                     second_child: step.second_child,
                     start: step.base
                 }),
-                Action.Optional => wrapped({
-                    table,
-                    child: step.child,
-                    slice: false
-                }),
-                Action.Slice => wrapped({
-                    table,
-                    child: step.child,
-                    slice: true
-                }),
-                _ => named({
-                    table,
-                    source: in.source,
-                    step
-                })
+                Action.Optional => wrapped({ table, child: step.child, slice: false }),
+                Action.Slice => wrapped({ table, child: step.child, slice: true }),
+                _ => named({ table, source: in.source, step })
             }
 
             current.index += 1

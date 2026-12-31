@@ -1,0 +1,22 @@
+import bytes from "std:bytes"
+import { sha256 } from "std:crypto"
+
+import fold from "../fold"
+
+export type Input = {
+    raw: u8[],
+    trim: u64
+}
+
+export type Output = u64
+
+export default function hashSha256(in: Input): Output {
+    const src = in.raw.slice(0, in.raw.length - in.trim)
+    const d = sha256(src)
+    const acc0: u64 = 0xcbf29ce484222325
+    const a1 = fold({ acc: acc0, x: bytes.readU64Le([d, 0]) })
+    const a2 = fold({ acc: a1, x: bytes.readU64Le([d, 8]) })
+    const a3 = fold({ acc: a2, x: bytes.readU64Le([d, 16]) })
+
+    return fold({ acc: a3, x: bytes.readU64Le([d, 24]) })
+}

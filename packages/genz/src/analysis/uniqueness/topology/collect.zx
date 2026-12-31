@@ -2,9 +2,7 @@ import callees from "./callees"
 
 import type { Bodies } from "./model"
 
-export type Input = Bodies.Pick("expressions", "entry") & {
-    active: bool[]
-}
+export type Input = Bodies.Pick("expressions", "entry") & { active: bool[] }
 
 export type Output = u32[][]
 
@@ -12,15 +10,8 @@ export default function (in: Input): Output {
     const empty: u32[] = []
     const rows: u32[][] = []
 
-    const functions_initial = {
-        rows,
-        index: 0
-    }
-
-    const functions_scope = {
-        input: in,
-        empty
-    }
+    const functions_initial = { rows, index: 0 }
+    const functions_scope = { input: in, empty }
 
     const functions = loop(functions_initial, {
         while: state => state.index < functions_scope.input.expressions.length,

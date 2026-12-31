@@ -1,30 +1,18 @@
 import type { ManifestData } from "package_workspace_host"
 
-export type Request = {
-    data: ManifestData,
-    copy_text: bool
-}
+export type Request = { data: ManifestData, copy_text: bool }
 
-export type Workspace = {
-    packages: string[]
-}
+export type Workspace = { packages: string[] }
 
 export type Input = ManifestData
 
-export type Output = ManifestData.Omit("workspace") & {
-    workspace?: Workspace
-}
+export type Output = ManifestData.Omit("workspace") & { workspace?: Workspace }
 
 export default function (in: Input): Output {
     const workspace: Workspace? = match {
-        in.workspace.is_not_null => ({
-            packages: in.workspace
-        }),
+        in.workspace.is_not_null => ({ packages: in.workspace }),
         _ => null
     }
 
-    return {
-        ...in.omit("workspace"),
-        workspace
-    }
+    return { ...in.omit("workspace"), workspace }
 }

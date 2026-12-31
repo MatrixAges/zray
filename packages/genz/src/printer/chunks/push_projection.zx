@@ -1,0 +1,37 @@
+import integers from "std:integer"
+
+import { Action, ByteSource, Token } from "../model"
+import emptyFrame from "./empty_frame"
+
+import type { Frame } from "../model"
+
+export type Input = [Frame[], Frame]
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const [stack, frame] = in
+
+    const base = emptyFrame({})
+
+    const projected = stack.push({
+        ...base,
+        action: Action.Identifier,
+        bytes: ByteSource.FieldName,
+        id: integers.narrow(frame.index - 1)
+    }).value.push({ ...base, token: Token.Field }).value.push({
+        ...base,
+        action: Action.Expression,
+        id: frame.id,
+        prec: 90
+    }).value
+
+    if (frame.action == Action.ReturnOperand) {
+        return projected.push({ ...base, token: Token.Space }).value.push({
+            ...base,
+            token: Token.Return
+        }).value
+    }
+
+    return projected
+}

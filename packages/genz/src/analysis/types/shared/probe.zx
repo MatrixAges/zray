@@ -5,11 +5,7 @@ import { Mode } from "./model"
 
 import type { Entry, Request } from "./model"
 
-export type Input = {
-    entries: Entry[],
-    buckets: u32[],
-    request: Request
-}
+export type Input = { entries: Entry[], buckets: u32[], request: Request }
 
 export type Output = u64
 
@@ -39,8 +35,8 @@ export default function (in: Input): Output {
                 const request = current.entries[index].request
 
                 if (
-                    request.id == current.request.id &&
-                        request.mode == current.request.mode
+                    - request.id == current.request.id
+                    - and request.mode == current.request.mode
                 ) {
                     current.found = true
                 } else {

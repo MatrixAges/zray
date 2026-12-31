@@ -1,0 +1,67 @@
+import mixHash from "./mix_hash"
+import { none_node } from "./model"
+import readChild from "./read_child"
+
+import type { HamtPool, MapSnap } from "./model"
+
+export default function findLeaf<K, V>(pool: HamtPool<K, V>, snap: MapSnap, key: K): u32 {
+    if (snap.root == none_node) {
+        return none_node
+    }
+
+    const key_id = pool.key_to_id.get(key)
+
+    if (key_id.is_null) {
+        return none_node
+    }
+
+    const hash = mixHash(key_id)
+    const zero_depth: u32 = 0
+    const one_u32: u32 = 1
+
+    return loop({
+        cur: snap.root,
+        depth: zero_depth,
+        done: false,
+        hit: none_node
+    }, {
+        while: s => !s.done,
+        next: s => {
+            if (pool.is_leaf[s.cur]) {
+                if (pool.leaf_key_id[s.cur] == key_id) {
+                    s.hit = s.cur
+                }
+
+                s.done = true
+            } else {
+                const chunk = chunkAt(hash, s.depth)
+                const bit = one_u32 << chunk
+                const bm = pool.bitmap[s.cur]
+
+                if ((bm & bit).is_zero) {
+                    s.done = true
+                } else {
+                    const slot = (bm & (bit - 1)).ones_count
+                    const cls = pool.child_class[s.cur]
+                    const base = pool.child_base[s.cur]
+
+                    s.cur = readChild(
+                        pool,
+                        cls,
+                        base,
+                        slot
+                    )
+                    s.depth += 1
+                }
+            }
+        },
+        return: s => s.hit
+    })
+}
+
+function chunkAt(hash: u64, depth: u32): u32 {
+    const shift: u32 = depth * 5
+    const mask: u64 = 31
+
+    return ((hash >> shift) & mask).try_u32.or_zero
+}

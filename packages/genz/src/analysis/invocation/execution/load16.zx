@@ -1,23 +1,22 @@
 import { initialize } from "@/ast/context"
-import { origin } from "@/ast/rows"
+import { emitOrigin } from "@lower_state/emit"
 
 import { invoke, publish } from "../../vector_runtime"
 
+import type { EmitState } from "@lower_state/emit"
 import type { TargetInput } from "./model"
 
-export type Input = TargetInput.Pick("writer", "value") & {
-    shared: bool
-}
+export type Input = TargetInput.Pick("emit", "value") & { shared: bool }
 
-export type Output = u32
+export type Output = { emit: EmitState, root: u32 }
 
 export default function (in: Input): Output {
     const node = invoke({
-        state: initialize(origin(in.writer)),
+        state: initialize(emitOrigin(in.emit)),
         shared: in.shared,
         method: "load16",
         args: [in.value]
     })
 
-    return publish([in.writer, node])
+    return publish({ emit: in.emit, node })
 }

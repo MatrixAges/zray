@@ -7,10 +7,7 @@ export default function (in: Input): Output {
 
     const position = in.source.selected[in.row]
 
-    const id: u64 = readU32({
-        ...registry.ids,
-        row: position
-    })
+    const id: u64 = readU32({ ...registry.ids, row: position })
 
     const ext = externals[id]
 
@@ -19,9 +16,5 @@ export default function (in: Input): Output {
         _ => external_modules[ext]
     }
 
-    return {
-        id,
-        position,
-        native
-    }
+    return { id, position, native }
 }

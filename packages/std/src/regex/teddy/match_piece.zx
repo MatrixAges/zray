@@ -16,11 +16,7 @@ export type Input = {
     matches: SetMatch[]
 }
 
-export type Output = {
-    matched: bool,
-    count: u64,
-    matches: SetMatch[]
-}
+export type Output = { matched: bool, count: u64, matches: SetMatch[] }
 
 export default function matchBucket(in: Input): Output {
     const stop_first = in.mode.is_zero
@@ -71,11 +67,7 @@ export default function matchBucket(in: Input): Output {
             s.bm = s.bm & (s.bm - 1)
         },
         return: s => {
-            return {
-                matched: s.matched,
-                count: s.count,
-                matches: s.matches
-            }
+            return { matched: s.matched, count: s.count, matches: s.matches }
         }
     })
 }

@@ -3,10 +3,7 @@ import resolveSite from "./site"
 import type { SpanSite } from "../solve"
 import type { NodeSpec, State } from "./model"
 
-export type Added = {
-    state: State,
-    id: u32
-}
+export type Added = { state: State, id: u32 }
 
 export type Input = [State, NodeSpec, SpanSite]
 
@@ -16,10 +13,7 @@ export default function (in: Input): Output {
     const [state, spec, site] = in
     const { core, meta } = state.buf
 
-    const origin = resolveSite([
-        state.meta.sites,
-        site
-    ])
+    const origin = resolveSite([state.meta.sites, site])
 
     const [kinds, id] = core.kinds.append(spec.kind)
 

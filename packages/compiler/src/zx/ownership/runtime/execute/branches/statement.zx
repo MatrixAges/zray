@@ -120,26 +120,23 @@ export default function (in: Input): Output {
                         })
                     }
                 } else {
+                    const branch_no_returns =
+                        current.returns[current.program.control.branch_no[branch]]
+
                     current.memory = apply({
                         types: current.program.types,
                         layout: current.layout.tree,
                         memory: current.memory,
                         stack: current.snapshots,
                         frame: frame.index + 1,
-                        action:
-                            match {
-                                current
-                                    .returns[current.program.control.branch_no[branch]] =>
-                                    Action.RestoreStates,
-                                _ => Action.MergeStates
-                            }
+                        action: match {
+                            branch_no_returns => Action.RestoreStates,
+                            _ => Action.MergeStates
+                        }
                     })
                 }
 
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: frame.index
-                })
+                current.snapshots = drop({ stack: current.snapshots, frame: frame.index })
             }
         }
     })

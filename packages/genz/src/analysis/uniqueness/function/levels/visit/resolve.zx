@@ -1,9 +1,7 @@
+import prefix expr_decode from "core/expression_table/decode"
+
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeOptional from "core/expression_table/decode/optional"
-import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
     ExpressionKind,
@@ -12,7 +10,11 @@ import {
 } from "core/expression_table/kinds"
 import memory from "memory"
 
-import { buffer_slot } from "@/analysis/uniqueness/flow/body"
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeOptional from "@expr_decode/optional"
+import decodeSystemOpKind from "@expr_decode/system_op_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
+import { buffer_slot } from "^uniqueness/flow/body"
 
 import aggregate from "../aggregate"
 import { Knowledge, Operation, Table } from "../model"
@@ -21,21 +23,18 @@ import collection from "./collection"
 import control from "./control"
 import reference from "./reference"
 
-import type { Body, Request } from "../model"
+import type { Environment, Request } from "../model"
 import type { Resolution as Output } from "./model"
 
-export type Input = {
-    body: Body,
-    function_index: u32,
-    request: Request
-}
+export type Input = { environment: Environment, request: Request }
 
 export default function (in: Input): Output {
-    const body = in.body
     const request = in.request
-    const expressions = body.expressions
+    const kinds = in.environment.context.body.expressions.kinds
+    const lhs = in.environment.context.body.expressions.lhs
+    const rhs = in.environment.context.body.expressions.rhs
     const node: u64 = request.node
-    const kind = expressions.kinds[node]
+    const kind = kinds[node]
 
     const base: Output = {
         operation: Operation.Pass,
@@ -53,144 +52,121 @@ export default function (in: Input): Output {
         read_function: 0
     }
 
+    const targets = in.environment.context.body.facts.mut_targets
+
+    if (targets.is_not_empty && targets[node]) {
+        return { ...base, value: Knowledge.All }
+    }
+
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
-            body,
+            body: in.environment.context.body,
             slot: request.slot,
-            target: expressions.lhs[node],
-            index: expressions.rhs[node]
+            target: lhs[node],
+            index: rhs[node]
         })
 
         if (selected.is_null) {
             return base
         }
 
-        return {
-            ...base,
-            child_node: selected.node,
-            child_slot: selected.slot
-        }
+        return { ...base, child_node: selected.node, child_slot: selected.slot }
     }
 
     if (kind == ExpressionKind.OptionalValue) {
         return {
             ...base,
-            child_node: expressions.lhs[node]
+            child_node: lhs[node]
         }
     }
 
     if (kind == ExpressionKind.Reference) {
-        return reference({
-            ...in,
-            base
-        })
+        return reference({ environment: in.environment, request, base })
     }
+
+    const is_list_or_map = (
+        - kind == ExpressionKind.List
+        - or kind == ExpressionKind.Map
+    )
 
     const current = {
         ...base,
-        linear_root: integers.narrow(body.symbols + node),
-        empty: (kind == ExpressionKind.List || kind == ExpressionKind.Map) &&
-            expressions.rhs[node].is_zero
+        linear_root: integers.narrow(in.environment.context.body.symbols + node),
+        empty: is_list_or_map && rhs[node].is_zero
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const selected = aggregate({
-            body,
+            body: in.environment.context.body,
             node: request.node,
             slot: request.slot
         })
 
         return match {
             selected.is_null => current,
-            _ => {
-                ...current,
-                child_node: selected.node,
-                child_slot: selected.slot
-            }
+            _ => { ...current, child_node: selected.node, child_slot: selected.slot }
         }
     }
 
-    if (
-        kind == ExpressionKind.Binary &&
-            decodeBinaryOperator(expressions.rhs[node]) == BinaryOperator.ArrayFilled
-    ) {
-        return {
-            ...current,
-            value: Knowledge.All
+    if (kind == ExpressionKind.Binary) {
+        if (decodeBinaryOperator(rhs[node]) == BinaryOperator.ArrayFilled) {
+            return { ...current, value: Knowledge.All }
         }
     }
 
     switch (kind) {
         case ExpressionKind.List:
-            return {
-                ...current,
-                value: current.empty ? Knowledge.All : Knowledge.None
-            }
+            return { ...current, value: current.empty ? Knowledge.All : Knowledge.None }
 
         case ExpressionKind.Map:
-            return {
-                ...current,
-                value: current.empty ? Knowledge.All : Knowledge.Unique
-            }
+            return { ...current, value: current.empty ? Knowledge.All : Knowledge.Unique }
 
         case ExpressionKind.Unary:
-            const unary_op = decodeUnaryOperator(expressions.rhs[node])
+            const unary_op = decodeUnaryOperator(rhs[node])
 
             if (unary_op == UnaryOperator.ArrayWithCapacity) {
-                return {
-                    ...current,
-                    empty: true,
-                    value: Knowledge.All
-                }
+                return { ...current, empty: true, value: Knowledge.All }
             }
 
             if (unary_op == UnaryOperator.Throw) {
-                return {
-                    ...base,
-                    empty: true,
-                    value: Knowledge.All
-                }
+                return { ...base, empty: true, value: Knowledge.All }
             }
 
             if (unary_op == UnaryOperator.Copy) {
-                return {
-                    ...current,
-                    value: Knowledge.Unique
-                }
+                return { ...current, value: Knowledge.Unique }
             }
 
             return current
 
         case ExpressionKind.Call:
-            if (body.output_lengths.count.is_zero) {
+            if (in.environment.context.body.output_lengths.count.is_zero) {
                 return current
             }
 
-            const callee = expressions.extra[expressions.lhs[node]]
+            const callee = in.environment.context.body.expressions.extra[lhs[node]]
+
+            const out_len = memory.readColumnIndex(
+                in.environment.context.body.output_lengths,
+                callee
+            )
 
             return match {
-                request.slot >= memory.readColumnIndex(
-                    body.output_lengths,
-                    callee
-                ) => current,
-                _ => {
-                    ...current,
-                    read_table: Table.Output,
-                    read_function: callee
-                }
+                request.slot >= out_len => current,
+                _ => { ...current, read_table: Table.Output, read_function: callee }
             }
 
         case ExpressionKind.ListOperation:
-            return collection({
-                body,
-                request,
-                base: current
-            })
+            return collection({ environment: in.environment, request, base: current })
 
         case ExpressionKind.ListUpdate:
-            const update_target = expressions.rhs[node]
+            const update_target = rhs[node]
 
-            if (body.counts[expressions.types[update_target]].is_zero) {
+            if (
+                in.environment.context.body
+                    .counts[
+                        in.environment.context.body.expressions.types[update_target]
+                    ].is_zero
+            ) {
                 return current
             }
 
@@ -204,25 +180,35 @@ export default function (in: Input): Output {
         case ExpressionKind.Some:
             return {
                 ...current,
-                child_node: expressions.lhs[node]
+                child_node: lhs[node]
             }
 
         case ExpressionKind.UnionValue:
-            const variant: u64 = expressions.lhs[node]
-            const payload = decodeOptional(expressions.rhs[node])
-            const owner: u64 = body.layout.unwrapped[expressions.types[node]]
-            const offsets = body.layout.offsets[owner]
-            const members = body.layout.members[owner]
+            const variant: u64 = lhs[node]
+            const payload = decodeOptional(rhs[node])
 
-            const has_variant =
-                payload.is_not_null &&
-                variant < offsets.length &&
-                variant < members.length
+            const owner: u64 = in.environment.context.body.layout
+                .unwrapped[
+                    in.environment.context.body.expressions.types[node]
+                ]
+
+            const offsets = in.environment.context.body.layout.offsets[owner]
+            const members = in.environment.context.body.layout.members[owner]
+
+            const has_variant = (
+                - payload.is_not_null
+                - and variant < offsets.length
+                - and variant < members.length
+            )
 
             if (has_variant) {
                 const v_off = offsets[variant]
                 const v_type: u64 = members[variant]
-                const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
+
+                const v_cnt = match {
+                    v_type.is_not_zero => in.environment.context.body.counts[v_type],
+                    _ => 0
+                }
 
                 if (request.slot >= v_off && request.slot < v_off + v_cnt) {
                     return {
@@ -233,53 +219,34 @@ export default function (in: Input): Output {
                 }
             }
 
-            return {
-                ...base,
-                empty: true,
-                value: Knowledge.All
-            }
+            return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.Scope:
             return {
                 ...current,
-                child_node: expressions
-                    .extra[expressions.lhs[node]]
+                child_node: in.environment.context.body.expressions.extra[lhs[node]]
             }
 
         case ExpressionKind.None:
-            return {
-                ...base,
-                empty: true,
-                value: Knowledge.All
-            }
+            return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.Unit:
-            return {
-                ...base,
-                empty: true,
-                value: Knowledge.All
-            }
+            return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.ErrorValue:
-            return {
-                ...base,
-                empty: true,
-                value: Knowledge.All
-            }
+            return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.SystemOp:
             const sys_op = decodeSystemOpKind(
-                expressions.extra[expressions.lhs[node]]
+                in.environment.context.body.expressions.extra[lhs[node]]
             )
 
-            const unique_sys =
-                sys_op == SystemOpKind.AlignedSliceAlloc ||
-                sys_op == SystemOpKind.PageRegionIntoAlignedSlice
+            const unique_sys = (
+                - sys_op == SystemOpKind.AlignedSliceAlloc
+                - or sys_op == SystemOpKind.PageRegionIntoAlignedSlice
+            )
 
-            return {
-                ...current,
-                value: unique_sys ? Knowledge.Unique : Knowledge.None
-            }
+            return { ...current, value: unique_sys ? Knowledge.Unique : Knowledge.None }
 
         default:
             const branching = match kind {
@@ -294,7 +261,7 @@ export default function (in: Input): Output {
 
             return match {
                 branching => control({
-                    body,
+                    environment: in.environment,
                     request,
                     base: current
                 }),

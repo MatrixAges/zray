@@ -1,15 +1,23 @@
 import { StatementsKind } from "@/printer/model"
 
+import emitReset from "./emit_reset"
+
 import type { Prepared as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.reuse_direct) {
+        return emitReset({
+            state: in.state,
+            target: in.source.target,
+            value: in.source.value
+        })
+    }
+
     return {
         ...in.state,
-        assignments: {
-            tags: [StatementsKind.Assignment],
-            offsets: [0],
-            assignment_target: [in.source.target],
-            assignment_value: [in.source.value]
-        }
+        assignments.tags: [StatementsKind.Assignment],
+        assignments.offsets: [0],
+        assignments.assignment_target: [in.source.target],
+        assignments.assignment_value: [in.source.value]
     }
 }

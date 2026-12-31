@@ -1,0 +1,31 @@
+import { binary, builtin, integer } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { asType } from "@runtime_ast/mut"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Input = { h: u32, mask: u32 }
+
+export default function probeInit(mut ctx: Context, symbols: Symbols, spec: Input): u32 {
+    const trunc_h = builtin(ctx, B.Truncate, [spec.h])
+    const h_u32 = asType(ctx, symbols.u32_prim, trunc_h)
+    const four = integer(ctx, 4)
+
+    const shifted = binary(
+        ctx,
+        O.ShiftLeft,
+        h_u32,
+        four
+    )
+
+    return binary(
+        ctx,
+        O.BitAnd,
+        shifted,
+        spec.mask
+    )
+}

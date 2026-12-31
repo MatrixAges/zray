@@ -1,0 +1,10 @@
+import { binding } from "@/ast/emit"
+
+import type { Context } from "./model"
+
+export default function bindConst(
+    mut ctx: Context,
+    spec: { name: string, type_expr?: u32, value: u32 }
+): void {
+    binding(ctx, { name: spec.name.bytes, type_expr: spec.type_expr, value: spec.value })
+}

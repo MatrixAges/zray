@@ -4,9 +4,7 @@ import memory from "memory"
 
 import type { DeferredSignatures, SignatureCheck } from "./model"
 
-export type Input = SignatureCheck.Omit("delegate") & {
-    deferred: DeferredSignatures
-}
+export type Input = SignatureCheck.Omit("delegate") & { deferred: DeferredSignatures }
 
 export type Output = SignatureCheck
 
@@ -14,21 +12,17 @@ export default function (in: Input): Output {
     const { default_call, rejected, deferred } = in
 
     if (!default_call || rejected.is_not_null) {
-        return {
-            default_call,
-            rejected
-        }
+        return { default_call, rejected }
     }
 
     const { flags, paths } = deferred
 
     const row = loop(0, {
         while: index =>
-            index < flags.count &&
-            !readBool({
-                column: flags,
-                row: index
-            }),
+            (
+                - index < flags.count
+                - and !readBool({ column: flags, row: index })
+            ),
         next: index => {
             index += 1
         }

@@ -4,9 +4,7 @@ import type { ReadColumn } from "memory"
 import type { Column, Pair } from "./model"
 import type { Window } from "./window"
 
-export type Input = Window & Pair & {
-    column: Column
-}
+export type Input = Window & Pair & { column: Column }
 
 export type Output = u64
 
@@ -21,15 +19,9 @@ export default function (in: Input): Output {
         stride: width
     }
 
-    const b: ReadColumn = {
-        ...a,
-        bytes: right
-    }
+    const b: ReadColumn = { ...a, bytes: right }
 
-    return loop({
-        index: in.first,
-        equal: true
-    }, {
+    return loop({ index: in.first, equal: true }, {
         while: state => state.equal && state.index < in.end,
         next: state => {
             state.equal = readColumnOptionalU32(a, state.index) ==

@@ -1,0 +1,101 @@
+import { constant_temp } from "@/printer/model"
+
+import exprs from "./drop_map_exprs"
+import { assignment, binding, branch, evaluate, open, result, whileLoop } from "./stmt"
+
+import type { GrowthState, Symbols } from "./model"
+
+export type Input = {
+    t_id: u32,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    u8_many_ptr: u32
+}
+
+export default function dropMap(mut s: GrowthState, syms: Symbols, spec: Input): void {
+    const e = exprs(s.context, syms, spec)
+
+    const yes_scope = open(s)
+    const cap_scope = open(s)
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: "key_nonplain",
+        value: e.key_nonplain_expr,
+        mutable: false
+    })
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: "val_nonplain",
+        value: e.val_nonplain_expr,
+        mutable: false
+    })
+
+    const loop_outer = open(s)
+
+    binding(s, {
+        name: "map_idx",
+        type_expr: syms.size,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const lp_scope = open(s)
+    const dk_scope = open(s)
+
+    evaluate(s, e.drop_key, false)
+    branch(s, dk_scope, { condition: e.c_key_nonplain })
+
+    const dv_scope = open(s)
+
+    evaluate(s, e.drop_val, false)
+    branch(s, dv_scope, { condition: e.c_val_nonplain })
+
+    const ov_scope = open(s)
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: "vc",
+        value: e.vc_call,
+        mutable: false
+    })
+
+    const ev_scope = open(s)
+
+    evaluate(s, e.free_val, false)
+    branch(s, ev_scope, { condition: e.e_vc_nz })
+    branch(s, ov_scope, { condition: e.c_has_ov })
+
+    assignment(s, e.map_idx_id, e.next_idx)
+
+    whileLoop(s, lp_scope, e.idx_lt)
+
+    branch(s, loop_outer, { condition: e.c_need_loop })
+
+    evaluate(s, e.free_cols, false)
+
+    const mask_scope = open(s)
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: "bcount",
+        value: e.bcount_expr,
+        mutable: false
+    })
+
+    binding(s, {
+        synthetic: constant_temp,
+        name: "raw",
+        value: e.raw_ptr,
+        mutable: false
+    })
+
+    evaluate(s, e.free_buckets, false)
+    branch(s, mask_scope, { condition: e.mask_nz })
+    branch(s, cap_scope, { condition: e.cap_nz })
+
+    result(s, null)
+    branch(s, yes_scope, { condition: e.c_map })
+}

@@ -29,10 +29,7 @@ export default function (in: Input): Output {
 
     const first = request.first - request.source_first
 
-    const initial = {
-        ...state,
-        mapping
-    }
+    const initial = { ...state, mapping }
 
     if (state.status != Status.Ready || first >= request.source.kinds.length) {
         return initial
@@ -45,16 +42,13 @@ export default function (in: Input): Output {
         merge.base_index
     ])
 
-    if (hasForward({
-        table: request.source,
-        first,
-        base_offset: request.source_first
-    })) {
+    if (hasForward({ table: request.source, first, base_offset: request.source_first })) {
         return appendRecursive({
             merge,
             initial,
             first,
             base_index: prepared.base,
+            delta_index: prepared.delta,
             nominal_index: prepared.nominal
         })
     }
@@ -68,8 +62,10 @@ export default function (in: Input): Output {
         index: first
     }, {
         while: current =>
-            current.state.status == Status.Ready &&
-            current.index < current.request.source.kinds.length,
+            (
+                - current.state.status == Status.Ready
+                - and current.index < current.request.source.kinds.length
+            ),
         next: current => {
             const request = current.request
             const index = current.index
@@ -107,22 +103,22 @@ export default function (in: Input): Output {
                         owner: request.origins.owners[origin_index],
                         member: request.origins.members[origin_index]
                     },
-                    _ => {
-                        kind: 0,
-                        owner: "",
-                        member: ""
-                    }
+                    _ => { kind: 0, owner: "", member: "" }
                 }
-                const tables = {
-                    base: request.base,
-                    delta: current.state.delta
-                }
+                const base_count = request.base.kinds.length
+                const tables = { base: request.base, delta: current.state.delta }
                 const base_index = current.base_index
                 const delta_index = current.delta_index
                 const nominal_index = current.nominal_index
+                const has_index = (
+                    - base_index.is_not_null
+                    - or delta_index.is_not_null
+                )
                 const key = match {
-                    !is_nominal && (base_index.is_not_null || delta_index.is_not_null) =>
-                        hash(entry(value)),
+                    (
+                        - !is_nominal
+                        - and has_index
+                    ) => hash(entry(value)),
                     _ => 0
                 }
                 const identity_hash = match {
@@ -163,12 +159,9 @@ export default function (in: Input): Output {
                     const id =
                         match {
                             result.is_zero => integers.narrow(
-                                request.base.kinds.length +
-                                    current.state.delta.kinds.length
+                                base_count + current.state.delta.kinds.length
                             ),
-                            _ => integers.narrow(
-                                result - 2
-                            )
+                            _ => integers.narrow(result - 2)
                         }
                     const added = match {
                         result.is_zero => delta({
@@ -187,17 +180,11 @@ export default function (in: Input): Output {
                     }
                     if (result.is_zero) {
                         if (delta_index.is_not_null) {
-                            current.delta_index = insert([
-                                delta_index,
-                                key
-                            ])
+                            current.delta_index = insert([delta_index, key])
                         }
 
                         if (is_nominal && nominal_index.is_not_null) {
-                            current.nominal_index = insert([
-                                nominal_index,
-                                identity_hash
-                            ])
+                            current.nominal_index = insert([nominal_index, identity_hash])
                         }
                     }
 

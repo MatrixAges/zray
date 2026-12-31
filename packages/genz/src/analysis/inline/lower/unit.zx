@@ -11,10 +11,7 @@ export type Input = {
     span_end: u64
 }
 
-export type Output = {
-    state: Inline,
-    id: u32
-}
+export type Output = { state: Inline, id: u32 }
 
 export default function (in: Input): Output {
     const made = empty({
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
 
     return {
         state: append({
-            state: {
-                ...in.state,
-                tables.expressions: made.table
-            },
+            state: { ...in.state, tables.expressions: made.table },
             id: made.id
         }),
         id: made.id

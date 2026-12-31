@@ -19,21 +19,13 @@
 
     <If on={$ctx.validate.check != Headers.Check.Valid || $in.tags.is_empty}>
         <Return
-            value={{
-                check: $ctx.validate.check,
-                count: 0,
-                offsets: []
-            }}
+            value={{ check: $ctx.validate.check, count: 0, offsets: [] }}
         />
     </If>
 
     <If on={!$in.reserved}>
         <Return
-            value={{
-                check: Headers.Check.Exhausted,
-                count: 0,
-                offsets: []
-            }}
+            value={{ check: Headers.Check.Exhausted, count: 0, offsets: [] }}
         />
     </If>
 
@@ -52,17 +44,11 @@
 
     <If on={$ctx.append.count == $in.tags.length}>
         <Return
-            value={{
-                ...$ctx.append,
-                check: Headers.Check.Valid
-            }}
+            value={{ ...$ctx.append, check: Headers.Check.Valid }}
         />
     </If>
 
     <Return
-        value={{
-            ...$ctx.append,
-            check: Headers.Check.Exhausted
-        }}
+        value={{ ...$ctx.append, check: Headers.Check.Exhausted }}
     />
 </Module>

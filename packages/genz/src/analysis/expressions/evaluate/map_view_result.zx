@@ -1,0 +1,195 @@
+import { AstPayloadOwnership, StateValueMode } from "ast_rows"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { requireAllocation } from "memory"
+
+import { collectSpans } from "@/analysis/transform/execute/rows"
+import { call, field, identifier, initialize } from "@/ast/context"
+import { effects } from "@/ast/rows"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize, emitOrigin, emitPublish } from "@lower_state/emit"
+import { convertStateValue } from "@state_analysis/conversion"
+
+import { finishStored } from "../../aggregate/execute"
+import { resultOwner } from "../../allocator"
+import { emitBorrowed } from "../../state/list/emit"
+
+import type { EmitState } from "@lower_state/emit"
+import type { Unary } from "./operator"
+
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
+
+export type Output = { emit: EmitState, value: u32 }
+
+export type ConvResult = { emit: EmitState, value: u32, converted: bool }
+
+export default function (in: Input): Output {
+    const is_keys_or_set = (
+        - in.operator == UnaryOperator.MapKeys
+        - or in.operator == UnaryOperator.SetValues
+    )
+
+    const is_str_umbra = is_keys_or_set && in.inner_is_string
+
+    const raw = is_str_umbra ? emitStrUmbra(in) : emitDirectView(in)
+
+    if (in.needs_state_conv) {
+        const conv = convertViewState(raw.emit, in.type_id, raw.value)
+
+        if (conv.converted || !in.wrap_bytes) {
+            return { emit: conv.emit, value: conv.value }
+        }
+
+        const borrowed = emitBorrowed({
+            state: conv.emit,
+            type_id: in.type_id,
+            value: conv.value
+        })
+
+        return { emit: borrowed.state, value: borrowed.root }
+    }
+
+    if (in.wrap_bytes) {
+        const borrowed = emitBorrowed({
+            state: raw.emit,
+            type_id: in.type_id,
+            value: raw.value
+        })
+
+        return { emit: borrowed.state, value: borrowed.root }
+    }
+
+    return raw
+}
+
+function emitDirectView(req: Input): Output {
+    const method_name = match req.operator {
+        UnaryOperator.MapValues => "valuesSlice",
+        UnaryOperator.MapKeys => "keysDirectSlice",
+        _ => "valuesSlice"
+    }
+
+    const ctx0 = initialize(emitOrigin(req.emit))
+
+    const callee = field({ state: ctx0, target: req.value, name: method_name.bytes })
+
+    const invoked = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [],
+        fallible: false
+    })
+
+    requireAllocation(invoked.state.valid)
+
+    const published = emitPublish({
+        state: req.emit,
+        publication: {
+            effects: effects([invoked.state.serial, false]),
+            expression: {
+                source: invoked.state.expressions,
+                forms: invoked.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return { emit: published.state, value: invoked.id }
+}
+
+function emitStrUmbra(req: Input): Output {
+    const use_borrowed = req.scratch.is_not_null
+
+    const method_name = match {
+        use_borrowed && req.operator == UnaryOperator.MapKeys => "keysBorrowedSlice",
+        use_borrowed => "valuesBorrowedSlice",
+        req.operator == UnaryOperator.MapKeys => "keysOwnedSlice",
+        _ => "valuesOwnedSlice"
+    }
+
+    const ctx0 = initialize(emitOrigin(req.emit))
+
+    const alloc_id = identifier({ state: ctx0, name: resultOwner(req.scratch).bytes })
+
+    const callee = field({
+        state: alloc_id.state,
+        target: req.value,
+        name: method_name.bytes
+    })
+
+    const invoked = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [alloc_id.id],
+        fallible: true
+    })
+
+    requireAllocation(invoked.state.valid)
+
+    const published = emitPublish({
+        state: req.emit,
+        publication: {
+            effects: effects([invoked.state.serial, req.scratch.is_null]),
+            expression: {
+                source: invoked.state.expressions,
+                forms: invoked.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return { emit: published.state, value: invoked.id }
+}
+
+function convertViewState(emit: EmitState, type_id: u32, value: u32): ConvResult {
+    if (!emit.lower.flags.state_active) {
+        return { emit, value, converted: false }
+    }
+
+    const abi_ty = emitMaterialize({
+        state: emit,
+        type_id,
+        representation: Representation.AbiType
+    })
+
+    const state_ty = emitMaterialize({
+        state: abi_ty.state,
+        type_id,
+        representation: Representation.StateType
+    })
+
+    const skip_conv = !abi_ty.valid || !state_ty.valid || abi_ty.id == state_ty.id
+
+    if (skip_conv) {
+        return { emit: state_ty.state, value, converted: false }
+    }
+
+    const res = convertStateValue({
+        state: state_ty.state,
+        type_id,
+        value,
+        mode: StateValueMode.Value,
+        bind: false,
+        ownership: null
+    })
+
+    const conv = res.conversion
+
+    const spanned = collectSpans({
+        emit: res.state,
+        starts: [],
+        counts: [],
+        parts: conv.parts,
+        last: conv.last,
+        at_tail: true,
+        declarations: false
+    })
+
+    const stored = finishStored([
+        spanned.emit,
+        spanned.span,
+        conv.root,
+        null
+    ])
+
+    return { emit: stored.emit, value: stored.value, converted: true }
+}

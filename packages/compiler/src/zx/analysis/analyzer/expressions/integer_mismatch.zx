@@ -8,10 +8,7 @@ import {
 } from "core/type_table/const"
 import widens from "core/type_table/widens"
 
-export type Input = {
-    actual: u32,
-    expected: u32
-}
+export type Input = { actual: u32, expected: u32 }
 
 export type Output = string?
 
@@ -42,10 +39,7 @@ export default function (in: Input): Output {
         _ => "i64"
     }
 
-    if (widens({
-        from: in.expected,
-        to: in.actual
-    })) {
+    if (widens({ from: in.expected, to: in.actual })) {
         const narrow_u32 = in.actual == scalar_u64 && in.expected == scalar_u32
         const narrow_u16 = in.expected == scalar_u16 && in.actual <= scalar_u64
         const narrow_u8 = in.expected == scalar_u8 && in.actual <= scalar_u64

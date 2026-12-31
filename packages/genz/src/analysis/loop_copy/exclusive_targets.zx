@@ -2,10 +2,7 @@ import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
 
-export type StackState = {
-    exprs: u32[],
-    blocks: u32[]
-}
+export type StackState = { exprs: u32[], blocks: u32[] }
 
 export type Input = {
     control: Control,
@@ -18,11 +15,7 @@ export type Input = {
 export type Output = StackState
 
 export default function (in: Input): Output {
-    return loop({
-        pos: in.start,
-        exprs: in.exprs,
-        blocks: in.blocks
-    }, {
+    return loop({ pos: in.start, exprs: in.exprs, blocks: in.blocks }, {
         while: s => s.pos < in.end,
         next: s => {
             const out = pushStmtTargets({
@@ -54,6 +47,7 @@ function pushStmtTargets(req: {
     const direct: u32? = match sk {
         StatementKind.Evaluate => control.evaluations[pl],
         StatementKind.Constant => control.constant_values[pl],
+        StatementKind.MutBind => control.mut_bind_values[pl],
         StatementKind.Destructure => control.destructure_values[pl],
         StatementKind.StoreSet => control.setter_values[pl],
         StatementKind.Result => control.results[pl],

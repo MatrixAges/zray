@@ -23,10 +23,7 @@ export default function (in: Input): Output {
 
     const directory = match {
         parent.is_empty => root_dir,
-        _ => resolve([
-            root_dir,
-            parent
-        ])
+        _ => resolve([root_dir, parent])
     }
 
     const [err, entries] = try fs.readdirMetadata(directory)
@@ -42,11 +39,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        index: 0,
-        dirs: rest_dirs,
-        files
-    }, {
+    return loop({ index: 0, dirs: rest_dirs, files }, {
         while: s => s.index < entries.length,
         next: s => {
             const entry = entries[s.index]
@@ -62,10 +55,7 @@ export default function (in: Input): Output {
                     s.dirs = s.dirs.push(path).value
                 } else if (entry.kind == Kind.File && source) {
                     const file = match {
-                        resolve_root => resolve([
-                            root_dir,
-                            path
-                        ]),
+                        resolve_root => resolve([root_dir, path]),
                         _ => strings.replaceAll(path, "\\", "/")
                     }
 

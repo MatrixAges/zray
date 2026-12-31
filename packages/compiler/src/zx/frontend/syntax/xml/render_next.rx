@@ -7,7 +7,7 @@
 
     <If on={!$ctx.render_request.edit.remove}>
         <Call
-            fn="../../../../lint/layout/attribute_required"
+            fn="lint/layout/attribute_required"
             in={[
                 $ctx.render_request.bytes,
                 $ctx.render_request.edit.level,
@@ -16,14 +16,11 @@
         />
 
         <If on={$ctx.attribute_required}>
-            <Call fn="../../lexer/scan" in={$ctx.render_request.bytes} />
+            <Call fn="../../lexer.scan" in={$ctx.render_request.bytes} />
 
             <Call
                 fn="render_ready"
-                in={[
-                    $ctx.render_request.bytes,
-                    $ctx.scan
-                ]}
+                in={[$ctx.render_request.bytes, $ctx.scan]}
             />
 
             <If on={$ctx.render_ready}>
@@ -31,7 +28,8 @@
                     module="render_marks"
                     in={[
                         $ctx.render_request.bytes,
-                        $ctx.render_request.edit.parse
+                        $ctx.render_request.edit.parse,
+                        $ctx.scan
                     ]}
                 />
 
@@ -46,21 +44,14 @@
 
                 <Call
                     fn="attribute_layout"
-                    in={[
-                        $ctx.render_request,
-                        $in.newline,
-                        $ctx.render_projection
-                    ]}
+                    in={[$ctx.render_request, $in.newline, $ctx.render_projection]}
                 />
 
-                <Call module="../../../../lint/layout/entry" />
+                <Call module="lint/layout/entry" />
 
                 <Call
                     fn="render_edit"
-                    in={[
-                        $in,
-                        $ctx.entry.formatted
-                    ]}
+                    in={[$in, $ctx.entry.formatted]}
                 />
 
                 <Return value={$ctx.render_edit} />
@@ -70,10 +61,7 @@
 
     <Call
         fn="render_edit"
-        in={[
-            $in,
-            null
-        ]}
+        in={[$in, null]}
     />
 
     <Return value={$ctx.render_edit} />

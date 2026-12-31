@@ -1,9 +1,6 @@
 import bytes from "std:bytes"
 
-export type Input = {
-    ids: u32[],
-    count: u64
-}
+export type Input = { ids: u32[], count: u64 }
 
 export type Output = u8[]
 
@@ -12,10 +9,7 @@ export default function (in: Input): Output {
         return []
     }
 
-    return loop({
-        row: 0,
-        flags: bytes.repeat(in.count, 0)
-    }, {
+    return loop({ row: 0, flags: bytes.repeat(in.count, 0) }, {
         while: state => state.row < in.ids.length,
         next: state => {
             const id: u64 = in.ids[state.row]

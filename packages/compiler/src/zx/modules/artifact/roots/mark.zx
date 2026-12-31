@@ -1,7 +1,4 @@
-export type Input = {
-    roots: bool[],
-    values: u32[]
-}
+export type Input = { roots: bool[], values: u32[] }
 
 export type Output = bool[]?
 
@@ -9,11 +6,7 @@ export default function (in: Input): Output {
     const values = in.values
     const count = in.roots.length
 
-    return loop({
-        index: 0,
-        valid: true,
-        roots: in.roots
-    }, {
+    return loop({ index: 0, valid: true, roots: in.roots }, {
         while: state => state.valid && state.index < values.length,
         next: state => {
             const id: u64 = values[state.index]

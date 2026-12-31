@@ -3,10 +3,7 @@ import declarations from "./declarations"
 
 import type { Program } from "../ir"
 
-export type Input = {
-    program: Program,
-    expression: u64
-}
+export type Input = { program: Program, expression: u64 }
 
 export type Output = bool[]
 
@@ -29,8 +26,10 @@ export default function (in: Input): Output {
         body
     }, {
         while: current =>
-            current.reachable.length < current.count ||
-            current.locals.length < current.symbols,
+            (
+                - current.reachable.length < current.count
+                - or current.locals.length < current.symbols
+            ),
         next: current => {
             if (current.reachable.length < current.count) {
                 const index = current.reachable.length

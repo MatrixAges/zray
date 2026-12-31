@@ -2,7 +2,7 @@ import { Action, WrapLeft, WrapRight } from "./model"
 import { SpanSource } from "./span_site"
 
 import type { StepOutcome as NonNullOutcome } from "../non_null/model"
-import type { WatchUpdate } from "../watchlist/model"
+import type { WatchUpdate } from "../watchlist"
 import type { Cursor, StepOutcome as Output } from "./model"
 
 export type Input = [Cursor, NonNullOutcome, WatchUpdate?]
@@ -22,20 +22,15 @@ export default function (in: Input): Output {
         cursor,
         watch_update,
         unify: {
-            items: [
-                {
-                    left: nn.left,
-                    right: nn.right,
-                    left_wrap: WrapLeft.None,
-                    right_wrap,
-                    layers: 0,
-                    site: {
-                        source: SpanSource.NonNull,
-                        row: nn.row
-                    },
-                    unify: true
-                }
-            ]
+            items: [{
+                left: nn.left,
+                right: nn.right,
+                left_wrap: WrapLeft.None,
+                right_wrap,
+                layers: 0,
+                site: { source: SpanSource.NonNull, row: nn.row },
+                unify: true
+            }]
         }
     }
 }

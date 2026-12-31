@@ -19,6 +19,7 @@ export default function (in: Input): Output {
         "Module" => Policy.Module,
         "Call" => Policy.Call,
         "Import" => Policy.Import,
+        "Prefix" => Policy.Prefix,
         "Type" => Policy.Type,
         "Route" => Policy.Route,
         "Field" => store_field ? Policy.Common : Policy.Field,
@@ -29,12 +30,14 @@ export default function (in: Input): Output {
         Policy.Module => function_attribute,
         Policy.Call => module_attribute,
         Policy.Import => from_attribute,
+        Policy.Prefix => from_attribute,
         Policy.Type => from_attribute,
         Policy.Route => service_attribute,
         _ => null
     }
 
     const identifier_key: string? = match policy {
+        Policy.Prefix => alias_attribute,
         Policy.Type => alias_attribute,
         Policy.Field => name_attribute,
         _ => null
@@ -51,10 +54,7 @@ export default function (in: Input): Output {
     }, {
         while: state => policy != Policy.Common && state.row < rows.count,
         next: state => {
-            const item = {
-                rows,
-                row: state.row
-            }
+            const item = { rows, row: state.row }
 
             const key = name(item)
 

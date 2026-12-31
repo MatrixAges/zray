@@ -1,11 +1,13 @@
+import prefix expr_append from "core/expression_table/append"
+
 import { type_id_string, type_id_u64 } from "core/const"
-import appendCollection from "core/expression_table/append/collection"
-import { SequenceKind, ValueKind } from "core/expression_table/append/model"
-import appendSequence from "core/expression_table/append/sequence"
-import appendString from "core/expression_table/append/string"
 import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
 
-import { Operation } from "@/zx/modules/intrinsic"
+import appendCollection from "@expr_append/collection"
+import { SequenceKind, ValueKind } from "@expr_append/model"
+import appendSequence from "@expr_append/sequence"
+import appendString from "@expr_append/string"
+import { Operation } from "@zx_modules/intrinsic"
 
 import { binary } from "../../operators"
 import { bindings, finish } from "../../utilities"
@@ -61,10 +63,7 @@ export default function (in: Input): Output {
     })
 
     const end_bound = match {
-        in.name.text == "tail" => {
-            state: cond.state,
-            value: length.value
-        },
+        in.name.text == "tail" => { state: cond.state, value: length.value },
         _ => binary({
             state: cond.state,
             operator: BinaryOperator.Subtract,
@@ -85,16 +84,10 @@ export default function (in: Input): Output {
         },
         kind: CollectionKind.Slice,
         target: source,
-        arguments: [
-            start_bound,
-            end_bound.value
-        ]
+        arguments: [start_bound, end_bound.value]
     })
 
-    const sliced_state = {
-        ...end_bound.state,
-        local.expressions: sliced.table
-    }
+    const sliced_state = { ...end_bound.state, local.expressions: sliced.table }
 
     const empty = match {
         in.type_id == type_id_string => appendString({
@@ -118,10 +111,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const empty_state = {
-        ...sliced_state,
-        local.expressions: empty.table
-    }
+    const empty_state = { ...sliced_state, local.expressions: empty.table }
 
     const chosen = choice({
         state: empty_state,
@@ -133,10 +123,6 @@ export default function (in: Input): Output {
 
     return {
         handled: true,
-        result: finish({
-            result: chosen,
-            bindings: bound.bindings,
-            span: in.span
-        })
+        result: finish({ result: chosen, bindings: bound.bindings, span: in.span })
     }
 }

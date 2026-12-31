@@ -1,6 +1,8 @@
+import strings from "std:string"
+import { pctx_prefix } from "core/store_table/const"
 import memory from "memory"
 
-import { checkCalleeStores } from "@/rx/analysis/state_hooks/listener_plan"
+import { checkCalleeStores } from "^analysis/state_hooks/listener_plan"
 
 import { TargetKind } from "./model"
 
@@ -25,9 +27,15 @@ export default function (in: Input): Output {
     const checked = loop({
         pos: 0,
         unauthorized_row: no_row,
+        pctx_row: no_row,
         specialize_rows: empty_rows
     }, {
-        while: st => st.unauthorized_row.is_null && st.pos < in.calls.kinds.length,
+        while: st =>
+            (
+                - st.unauthorized_row.is_null
+                - and st.pctx_row.is_null
+                - and st.pos < in.calls.kinds.length
+            ),
         next: st => {
             const row = st.pos
 
@@ -38,17 +46,19 @@ export default function (in: Input): Output {
                     const target = memory.readColumnIndex(in.calls.rows, row)
 
                     if (target < in.rx_end) {
-                        const authorized = match {
-                            target < in.zx_count => checkRow(in, row),
-                            _ => true
-                        }
-
-                        if (!authorized) {
-                            st.unauthorized_row = row
+                        if (target < in.zx_count && hasPctxSlot(in, row)) {
+                            st.pctx_row = row
                         } else {
-                            st.specialize_rows = st.specialize_rows.push(
-                                row
-                            ).value
+                            const authorized = match {
+                                target < in.zx_count => checkRow(in, row),
+                                _ => true
+                            }
+
+                            if (!authorized) {
+                                st.unauthorized_row = row
+                            } else {
+                                st.specialize_rows = st.specialize_rows.push(row).value
+                            }
                         }
                     }
                 }
@@ -58,20 +68,23 @@ export default function (in: Input): Output {
         }
     })
 
-    if (checked.unauthorized_row.is_not_null || !in.post.has_local_state) {
+    const skip_tx = (
+        - checked.unauthorized_row.is_not_null
+        - or checked.pctx_row.is_not_null
+        - or !in.post.has_local_state
+    )
+
+    if (skip_tx) {
         return {
             unauthorized_row: checked.unauthorized_row,
+            pctx_row: checked.pctx_row,
             specialize_rows: checked.specialize_rows,
             tx_begin_fns: empty_fns,
             tx_commit_fns: empty_fns
         }
     }
 
-    return loop({
-        pos: 0,
-        tx_begin_fns: empty_fns,
-        tx_commit_fns: empty_fns
-    }, {
+    return loop({ pos: 0, tx_begin_fns: empty_fns, tx_commit_fns: empty_fns }, {
         while: st => st.pos < in.calls.kinds.length,
         next: st => {
             const op = in.post.tx_ops[st.pos]
@@ -92,11 +105,19 @@ export default function (in: Input): Output {
         },
         return: st => ({
             unauthorized_row: no_row,
+            pctx_row: no_row,
             specialize_rows: checked.specialize_rows,
             tx_begin_fns: st.tx_begin_fns,
             tx_commit_fns: st.tx_commit_fns
         })
     })
+}
+
+function hasPctxSlot(req: Input, row: u64): bool {
+    const fn_id = req.bound_ids[row]
+    const paths = req.functions.stores[fn_id].paths
+
+    return paths.some(p => strings.startsWith(p, pctx_prefix))
 }
 
 function checkRow(req: Input, row: u64): bool {

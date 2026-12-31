@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import strings from "std:string"
 import { c_abi_label_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
@@ -7,6 +8,7 @@ import enumeration from "./enumeration"
 import fail from "./fail"
 import frame from "./frame"
 import { Operation } from "./model"
+import openGeneric from "./open_generic"
 import recursiveDecl from "./recursive_decl"
 import replace from "./replace"
 import shellReserve from "./shell_reserve"
@@ -29,14 +31,23 @@ export type Output = State
 export default function (in: Input): Output {
     const { declared, name, head } = in
 
-    const value = node({
-        source: in.state.context.source,
-        reference: declared.value
-    })
+    const value = node({ source: in.state.context.source, reference: declared.value })
 
     const is_c_extern = declared.c_extern
     const is_enum = value.kind == NodeKind.Enumeration
     const is_obj = value.kind == NodeKind.Object
+    const is_tagged = value.kind == NodeKind.TaggedUnion
+
+    if (declared.type_params.is_not_empty) {
+        return openGeneric({
+            state: in.state,
+            declaration_index: in.declaration_index,
+            declared,
+            name,
+            head,
+            is_tagged
+        })
+    }
 
     if (is_c_extern && !is_enum) {
         if (!is_obj) {
@@ -50,23 +61,19 @@ export default function (in: Input): Output {
     }
 
     const c_label = match {
-        is_c_extern => strings.join("", [
-            c_abi_label_prefix,
-            declared.name.text
-        ]),
+        is_c_extern => strings.join("", [c_abi_label_prefix, declared.name.text]),
         _ => ""
     }
 
-    const is_tagged = value.kind == NodeKind.TaggedUnion
-
-    const is_recursive_object =
-        is_obj &&
-        recursiveDecl({
+    const is_recursive_object = match {
+        !is_obj => false,
+        _ => recursiveDecl({
             source: in.state.context.source,
             declaration_index: in.declaration_index,
             start: declared.value,
             target: name
         })
+    }
 
     if (is_c_extern && is_recursive_object) {
         return fail({
@@ -85,10 +92,7 @@ export default function (in: Input): Output {
             kind: is_tagged ? Kind.TaggedUnion : Kind.Object,
             label: is_tagged ? declared.name.text : ""
         }),
-        _ => {
-            state: in.state,
-            id: 0
-        }
+        _ => { state: in.state, id: 0 }
     }
 
     const shell_id: u32? = is_shell ? reserved.id : null
@@ -125,9 +129,15 @@ export default function (in: Input): Output {
     const borrowed_ref = is_ref_decl && value.name.text == "borrowed"
     const mutable = value.name.text == "mutable_opaque" || owned_ref
 
-    const opaque_type =
-        !is_ref_decl &&
-        (value.name.text == "opaque" || value.name.text == "mutable_opaque")
+    const is_opaque_name = (
+        - value.name.text == "opaque"
+        - or value.name.text == "mutable_opaque"
+    )
+
+    const opaque_type = (
+        - !is_ref_decl
+        - and is_opaque_name
+    )
 
     const native_ref_type = opaque_type || owned_ref || borrowed_ref
 
@@ -138,6 +148,33 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
+        if (is_ref_decl) {
+            const ref_flags = integers.narrow(value.position)
+
+            const dispose_names: string[] = match {
+                owned_ref => [
+                    node({
+                        source: in.state.context.source,
+                        reference: value.child
+                    }).name.text
+                ],
+                _ => []
+            }
+
+            return construct({
+                state: entered,
+                candidate: {
+                    kind: Kind.NativeReference,
+                    first: 0,
+                    second: ref_flags,
+                    label: declared.name.text,
+                    children: [],
+                    fields: { names: [], types: [] },
+                    names: dispose_names
+                }
+            })
+        }
+
         return construct({
             state: entered,
             candidate: {
@@ -146,10 +183,7 @@ export default function (in: Input): Output {
                 second: 0,
                 label: declared.name.text,
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             }
         })
@@ -162,11 +196,7 @@ export default function (in: Input): Output {
     if (is_tagged || is_recursive_object) {
         const body_frame = frame({
             operation: is_tagged ? Operation.TaggedUnion : Operation.Object,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
+            name: { text: "", start: 0, end: 0 },
             reference: declared.value
         })
 
@@ -207,11 +237,7 @@ export default function (in: Input): Output {
 
     const child = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
+        name: { text: "", start: 0, end: 0 },
         reference: target_ref
     })
 

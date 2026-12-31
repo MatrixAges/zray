@@ -11,21 +11,14 @@ export type Input = Publication.Pick("source", "decoded", "indexed") & {
     extent: u64
 }
 
-export type Output = {
-    extent: u64,
-    items: PublishedText[]
-}
+export type Output = { extent: u64, items: PublishedText[] }
 
 export default function (in: Input): Output {
     const { source, decoded, indexed, rows, text_slots } = in
 
     const empty: PublishedText[] = []
 
-    return loop({
-        row: 0,
-        extent: in.extent,
-        items: empty
-    }, {
+    return loop({ row: 0, extent: in.extent, items: empty }, {
         while: state => state.row < rows.length,
         next: state => {
             const item = rows[state.row]
@@ -39,11 +32,7 @@ export default function (in: Input): Output {
             })
             const { location } = item
 
-            state.items = state.items.push({
-                slot,
-                value: selected,
-                location
-            }).value
+            state.items = state.items.push({ slot, value: selected, location }).value
 
             if (indexed) {
                 const end = location.offset + selected.length

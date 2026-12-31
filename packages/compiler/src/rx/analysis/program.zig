@@ -28,19 +28,30 @@ pub const Flow = struct {
     const FlowRows = @This();
     pub const Kind = enum { Call, Parallel, Return, Task, Selection };
     pub const Publish = enum { None, Evaluate, Constant };
-    pub const Step = struct { kind: Kind, output: Publish = .None, first: u32 = 0, count: u32 = 0, exhaustive: bool = false, value: ?*const ir.Program = null, name: ?[]const u8 = null };
+    pub const Step = struct { kind: Kind, output: Publish = .None, first: u32 = 0, count: u32 = 0, exhaustive: bool = false, skipped: bool = false, is_provider_exit: bool = false, value: ?*const ir.Program = null, name: ?[]const u8 = null };
     pub const Case = struct { body: u32, value: ?*const ir.Program };
     pub const Call = struct { getters: u32, publishes: bool };
     const Unit = struct { first: u32, count: u32, block: bool };
 
     steps: std.MultiArrayList(Step) = .{},
     units: std.MultiArrayList(Unit) = .{},
+    unit_terminates: std.ArrayList(bool) = .empty,
     cases: std.MultiArrayList(Case) = .{},
     calls: std.MultiArrayList(Call) = .{},
     pub fn reserveSteps(self: *FlowRows, allocator: std.mem.Allocator, count: u32) std.mem.Allocator.Error!u32 {
         const first = try index(self.steps.len);
 
         try self.steps.resize(allocator, std.math.add(u32, first, count) catch return error.OutOfMemory);
+
+        @memset(self.steps.items(.kind)[first..], .Call);
+        @memset(self.steps.items(.output)[first..], .None);
+        @memset(self.steps.items(.first)[first..], 0);
+        @memset(self.steps.items(.count)[first..], 0);
+        @memset(self.steps.items(.exhaustive)[first..], false);
+        @memset(self.steps.items(.skipped)[first..], true);
+        @memset(self.steps.items(.is_provider_exit)[first..], false);
+        @memset(self.steps.items(.value)[first..], null);
+        @memset(self.steps.items(.name)[first..], null);
 
         return first;
     }
@@ -53,10 +64,43 @@ pub const Flow = struct {
     }
     /// Child units are published before their enclosing unit so layout can read their summaries in one pass.
     pub fn unit(self: *FlowRows, allocator: std.mem.Allocator, first: u32, count: u32, block: bool) std.mem.Allocator.Error!u32 {
+        var write_idx: u32 = first;
+        var terminated = false;
+        const skipped = self.steps.items(.skipped);
+        const end = first + count;
+
+        for (first..end) |read_idx| {
+            if (!skipped[read_idx]) {
+                const s = self.steps.get(read_idx);
+
+                if (s.is_provider_exit and terminated) continue;
+
+                if (write_idx != read_idx) {
+                    self.steps.set(write_idx, s);
+                }
+
+                write_idx += 1;
+
+                if (s.kind == .Return) {
+                    terminated = true;
+                } else if (s.kind == .Selection and s.exhaustive and s.count > 0) {
+                    const case_slice = self.cases.items(.body)[s.first .. s.first + s.count];
+
+                    const all_term = for (case_slice) |body_id| {
+                        if (body_id >= self.unit_terminates.items.len or !self.unit_terminates.items[body_id]) break false;
+                    } else true;
+
+                    if (all_term) terminated = true;
+                }
+            }
+        }
+
+        const final_count = write_idx - first;
         const id = try index(self.units.len);
 
         if (id == std.math.maxInt(u32)) return error.OutOfMemory;
-        try self.units.append(allocator, .{ .first = first, .count = count, .block = block });
+        try self.units.append(allocator, .{ .first = first, .count = final_count, .block = block });
+        try self.unit_terminates.append(allocator, terminated);
 
         return id;
     }
@@ -117,12 +161,28 @@ pub fn lower(allocator: std.mem.Allocator, contract: Options) Error!Result {
 
         const exp = &call.callee;
 
-        const shared_val: SharedSpec = if (call.function_id) |id| .{
-            .file_name = exp.file_name, .input_type = @backingInt(exp.input_type), .output_type = @backingInt(exp.output_type),
-            .ownership = @backingInt(exp.output_ownership), .store_mode = @backingInt(exp.store_mode),
-            .stores = zx.columns.pointer(@FieldType(SharedSpec, "stores"), &exp.stores), .index = @backingInt(id),
-            .has_suffix = call.callee_suffix != null, .init_count = call.store_initializers.len,
-            .init_verified = contract.store_initializers.len, .init_same_storage = call.store_initializers.ptr == contract.store_initializers.ptr,
+        const shared_val: SharedSpec = if (call.function_id) |id| blk: {
+            const idx: usize = @intCast(@backingInt(id));
+            var shared_in: u32 = @backingInt(exp.input_type);
+            var shared_out: u32 = @backingInt(exp.output_type);
+
+            if (idx < contract.shared_functions.count()) {
+                const raw_in = contract.shared_functions.input_types[idx];
+                const raw_out = contract.shared_functions.output_types[idx];
+
+                if (try typeHasTypeParam(temp, contract.types, raw_in) or try typeHasTypeParam(temp, contract.types, raw_out)) {
+                    shared_in = raw_in;
+                    shared_out = raw_out;
+                }
+            }
+
+            break :blk .{
+                .file_name = exp.file_name, .input_type = shared_in, .output_type = shared_out,
+                .ownership = @backingInt(exp.output_ownership), .store_mode = @backingInt(exp.store_mode),
+                .stores = zx.columns.pointer(@FieldType(SharedSpec, "stores"), &exp.stores), .index = @backingInt(id),
+                .has_suffix = call.callee_suffix != null, .init_count = call.store_initializers.len,
+                .init_verified = contract.store_initializers.len, .init_same_storage = call.store_initializers.ptr == contract.store_initializers.ptr,
+            };
         } else undefined;
 
         const arg_span: zx.Span = if (call.input_omitted) call.argument.symbols.at(0).span else .{ .start = 0, .end = 0 };
@@ -306,4 +366,45 @@ fn packOptInline(comptime Elem: type, comptime InlineProgram: type, allocator: s
 
 fn linkFailure(err: anyerror) Error {
     return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
+}
+
+fn typeHasTypeParam(temp: std.mem.Allocator, types: ir.TypeTable, root_id: u32) std.mem.Allocator.Error!bool {
+    if (std.mem.indexOfScalar(u8, types.kinds, @intFromEnum(ir.TypeTable.Rows.Kind.type_param)) == null) return false;
+
+    var stack: std.ArrayList(u32) = .empty;
+    var seen: std.ArrayList(u32) = .empty;
+
+    defer stack.deinit(temp);
+    defer seen.deinit(temp);
+
+    try stack.append(temp, root_id);
+
+    while (stack.pop()) |cur| {
+        if (cur >= types.kinds.len) continue;
+        if (std.mem.indexOfScalar(u32, seen.items, cur) != null) continue;
+        try seen.append(temp, cur);
+
+        const kind: ir.TypeTable.Rows.Kind = @fromBackingInt(types.kinds[cur]);
+        const first = types.first[cur];
+        const second = types.second[cur];
+
+        switch (kind) {
+            .type_param => return true,
+            .optional, .list, .set, .vector, .atomic, .aligned_slice, .fixed_array => try stack.append(temp, first),
+            .map, .task => try stack.appendSlice(temp, &.{ first, second }),
+            .tuple => for (0..second) |k| {
+                if (first + k < types.children.len) try stack.append(temp, types.children[first + k]);
+            },
+            .object, .tagged_union => for (0..second) |k| {
+                if (first + k < types.field_types.len) {
+                    const cid = types.field_types[first + k];
+
+                    if (kind != .tagged_union or cid != 0) try stack.append(temp, cid);
+                }
+            },
+            else => {},
+        }
+    }
+
+    return false;
 }

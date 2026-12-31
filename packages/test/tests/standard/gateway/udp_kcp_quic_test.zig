@@ -172,7 +172,7 @@ const QuicHarness = struct {
 };
 
 test "UdpReactor(UdpHandler) handles batched UDP datagram echo across concurrent clients" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     var harness = UdpHarness{};
 
@@ -202,7 +202,7 @@ test "UdpReactor(UdpHandler) handles batched UDP datagram echo across concurrent
 }
 
 test "UdpReactor(KcpHandler) handles KCP fragmentation (64 KB) and fast retransmit recovery" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     const alloc = std.testing.allocator;
     var harness = KcpHarness{};
@@ -438,7 +438,7 @@ test "quic codecs and UdpReactor(QuicHandler) handle Initial, out-of-order 32 KB
 
     try std.testing.expectEqual(@as(u64, 17), wt_dec.quarter_stream_id);
     try std.testing.expectEqualStrings("wt-msg", wt_dec.payload);
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     var harness = QuicHarness{};
 

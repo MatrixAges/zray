@@ -4,10 +4,7 @@ import mark from "./mark/mark"
 import type { Retention } from "../../zx/modules/cache_retention"
 import type { Read, Update as Output } from "./model"
 
-export type Input = {
-    read: Read,
-    same: bool
-}
+export type Input = { read: Read, same: bool }
 
 export default function (in: Input): Output {
     const { previous, text, clock, counters, borrowable } = in.read
@@ -15,11 +12,7 @@ export default function (in: Input): Output {
     if (previous.is_not_null && in.same) {
         return {
             reuse: true,
-            mark: mark({
-                previous: previous.mark,
-                current: clock.current,
-                borrowable
-            }),
+            mark: mark({ previous: previous.mark, current: clock.current, borrowable }),
             previous: null,
             counters
         }

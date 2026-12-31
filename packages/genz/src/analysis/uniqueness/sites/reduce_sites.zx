@@ -10,29 +10,17 @@ export type Input = {
     fork_region_count: u32[]
 }
 
-export type Output = {
-    frames: Frame[],
-    arm_pool: u32[]
-}
+export type Output = { frames: Frame[], arm_pool: u32[] }
 
 export default function (in: Input): Output {
     if (in.frames.length <= 1) {
-        return {
-            frames: in.frames,
-            arm_pool: in.arm_pool
-        }
+        return { frames: in.frames, arm_pool: in.arm_pool }
     }
 
-    const coalesced = coalesce({
-        frames: in.frames,
-        arm_pool: in.arm_pool
-    })
+    const coalesced = coalesce({ frames: in.frames, arm_pool: in.arm_pool })
 
     if (coalesced.length <= 1 || !hasOverlap(coalesced)) {
-        return {
-            frames: coalesced,
-            arm_pool: in.arm_pool
-        }
+        return { frames: coalesced, arm_pool: in.arm_pool }
     }
 
     if (singleDelta(coalesced)) {
@@ -54,11 +42,7 @@ export default function (in: Input): Output {
 
     const empty_deltas: i64[] = []
 
-    const deltas = loop({
-        frames: coalesced,
-        deltas: empty_deltas,
-        idx: 0
-    }, {
+    const deltas = loop({ frames: coalesced, deltas: empty_deltas, idx: 0 }, {
         while: s => s.idx < s.frames.length,
         next: s => {
             const d = s.frames[s.idx].delta
@@ -131,11 +115,7 @@ export default function (in: Input): Output {
 
             state.arm_pool = partitioned.arm_pool
 
-            state.out = loop({
-                dst: state.out,
-                src: partitioned.frames,
-                idx: 0
-            }, {
+            state.out = loop({ dst: state.out, src: partitioned.frames, idx: 0 }, {
                 while: cp => cp.idx < cp.src.length,
                 next: cp => {
                     cp.dst = cp.dst.push(cp.src[cp.idx]).value
@@ -149,20 +129,13 @@ export default function (in: Input): Output {
     })
 
     return {
-        frames: coalesce({
-            frames: reduced.out,
-            arm_pool: reduced.arm_pool
-        }),
+        frames: coalesce({ frames: reduced.out, arm_pool: reduced.arm_pool }),
         arm_pool: reduced.arm_pool
     }
 }
 
 function hasOverlap (frames: Frame[]): bool {
-    return loop({
-        frames,
-        i: 0,
-        hit: false
-    }, {
+    return loop({ frames, i: 0, hit: false }, {
         while: outer => !outer.hit && outer.i + 1 < outer.frames.length,
         next: outer => {
             const a = outer.frames[outer.i]

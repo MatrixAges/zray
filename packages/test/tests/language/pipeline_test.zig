@@ -163,12 +163,23 @@ fn runGeneratedRunner(allocator: std.mem.Allocator, generated_code: []const u8, 
     }
 }
 
+fn isNumberedLabel(slice: []const u8, prefix: []const u8) bool {
+    if (!std.mem.startsWith(u8, slice, prefix) or slice.len == prefix.len) return false;
+
+    for (slice[prefix.len..]) |ch| {
+        if (!std.ascii.isDigit(ch)) return false;
+    }
+
+    return true;
+}
+
 fn isGeneratedBlockLabel(slice: []const u8) bool {
-    return std.mem.startsWith(u8, slice, "block_");
+    return isNumberedLabel(slice, "block_") or isNumberedLabel(slice, "l");
 }
 
 fn collectCoreOpsNormalized(allocator: std.mem.Allocator, code: [:0]const u8) ![]u8 {
-    var tokenizer = std.zig.Tokenizer.init(code);
+    const body = code;
+    var tokenizer = std.zig.Tokenizer.init(body);
     var renames: std.StringHashMap(usize) = .init(allocator);
 
     defer renames.deinit();
@@ -187,11 +198,14 @@ fn collectCoreOpsNormalized(allocator: std.mem.Allocator, code: [:0]const u8) ![
     var next_id: usize = 0;
 
     for (tokens.items, 0..) |tok, i| {
-        if ((tok.tag == .keyword_const or tok.tag == .keyword_var) and i + 1 < tokens.items.len) {
+        if ((tok.tag == .keyword_const or tok.tag == .keyword_var) and
+            i + 2 < tokens.items.len and
+            (tokens.items[i + 2].tag == .colon or tokens.items[i + 2].tag == .equal))
+        {
             const name_tok = tokens.items[i + 1];
 
             if (name_tok.tag == .identifier) {
-                const slice = code[name_tok.loc.start..name_tok.loc.end];
+                const slice = body[name_tok.loc.start..name_tok.loc.end];
 
                 if (!renames.contains(slice)) {
                     try renames.put(slice, next_id);
@@ -211,7 +225,7 @@ fn collectCoreOpsNormalized(allocator: std.mem.Allocator, code: [:0]const u8) ![
 
     while (i < tokens.items.len) {
         const tok = tokens.items[i];
-        const slice = code[tok.loc.start..tok.loc.end];
+        const slice = body[tok.loc.start..tok.loc.end];
 
         // Skip `block_N : {`
         if (tok.tag == .identifier and isGeneratedBlockLabel(slice) and
@@ -228,7 +242,7 @@ fn collectCoreOpsNormalized(allocator: std.mem.Allocator, code: [:0]const u8) ![
         if (tok.tag == .keyword_break and i + 2 < tokens.items.len and tokens.items[i + 1].tag == .colon) {
             const lbl_tok = tokens.items[i + 2];
 
-            if (lbl_tok.tag == .identifier and isGeneratedBlockLabel(code[lbl_tok.loc.start..lbl_tok.loc.end])) {
+            if (lbl_tok.tag == .identifier and isGeneratedBlockLabel(body[lbl_tok.loc.start..lbl_tok.loc.end])) {
                 i += 3;
 
                 continue;
@@ -860,20 +874,20 @@ test "pipeline: generated Zig matches equivalent named const chain" {
     defer allocator.free(const_norm);
 
     // Confirm the flattened operation tokens match identically up to pipeline scope wrappers (only extra staging `const v : u64 = v` omitted/present if needed)
-    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "( v * @as ( u64 , 2 ) )") != null);
-    try std.testing.expect(std.mem.indexOf(u8, const_norm, "( v * @as ( u64 , 2 ) )") != null);
-    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "( v + v )") != null);
-    try std.testing.expect(std.mem.indexOf(u8, const_norm, "( v + v )") != null);
-    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "( v * @as ( u64 , 3 ) )") != null);
-    try std.testing.expect(std.mem.indexOf(u8, const_norm, "( v * @as ( u64 , 3 ) )") != null);
+    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "in * 2") != null);
+    try std.testing.expect(std.mem.indexOf(u8, const_norm, "in * 2") != null);
+    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "v + @as ( u64 , 7 )") != null);
+    try std.testing.expect(std.mem.indexOf(u8, const_norm, "v + @as ( u64 , 7 )") != null);
+    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "v * 3") != null);
+    try std.testing.expect(std.mem.indexOf(u8, const_norm, "v * 3") != null);
 
     // Verify exact order: step1 -> step2 -> step3
-    const p1 = std.mem.indexOf(u8, pipeline_norm, "( v * @as ( u64 , 2 ) )").?;
-    const p2 = std.mem.indexOfPos(u8, pipeline_norm, p1, "( v + v )").?;
-    const p3 = std.mem.indexOfPos(u8, pipeline_norm, p2, "( v * @as ( u64 , 3 ) )").?;
-    const c1 = std.mem.indexOf(u8, const_norm, "( v * @as ( u64 , 2 ) )").?;
-    const c2 = std.mem.indexOfPos(u8, const_norm, c1, "( v + v )").?;
-    const c3 = std.mem.indexOfPos(u8, const_norm, c2, "( v * @as ( u64 , 3 ) )").?;
+    const p1 = std.mem.indexOf(u8, pipeline_norm, "in * 2").?;
+    const p2 = std.mem.indexOfPos(u8, pipeline_norm, p1, "v + @as ( u64 , 7 )").?;
+    const p3 = std.mem.indexOfPos(u8, pipeline_norm, p2, "v * 3").?;
+    const c1 = std.mem.indexOf(u8, const_norm, "in * 2").?;
+    const c2 = std.mem.indexOfPos(u8, const_norm, c1, "v + @as ( u64 , 7 )").?;
+    const c3 = std.mem.indexOfPos(u8, const_norm, c2, "v * 3").?;
 
     try std.testing.expect(p1 < p2 and p2 < p3);
     try std.testing.expect(c1 < c2 and c2 < c3);

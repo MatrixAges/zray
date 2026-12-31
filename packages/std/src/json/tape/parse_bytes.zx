@@ -130,9 +130,11 @@ export default function parseTapeBytes(in: Input): Output {
                             const object = byte == '{'
                             const close: u64 = object ? '}' : ']'
                             const idx = s.tape.length
-                            const empty =
-                                vp + 1 < count && limit < raw.length &&
-                                raw[limit] == close
+                            const empty = (
+                                - vp + 1 < count
+                                - and limit < raw.length
+                                - and raw[limit] == close
+                            )
 
                             if (empty) {
                                 const end = (close << tag_shift) | idx
@@ -170,16 +172,21 @@ export default function parseTapeBytes(in: Input): Output {
                                         trimQuoteEnd(raw, first, raw_end),
                                     _ => raw_end
                                 }
-                                const quoted =
-                                    last_byte == 34 || (valid_end && raw[end] == 34)
+                                const quoted = (
+                                    - last_byte == 34
+                                    - or (valid_end && raw[end] == 34)
+                                )
                                 const slen = quoted ? end - first : 0
                                 const fits = first <= offset_mask && slen <= field_mask
                                 const direct = quoted && fits
 
                                 if (direct && hasNoSlash({ slashes, first, end })) {
-                                    const word =
-                                        (34 << tag_shift) | source_bit | (first << 24) |
-                                        slen
+                                    const word = (
+                                        - (34 << tag_shift)
+                                        - bit_or source_bit
+                                        - bit_or (first << 24)
+                                        - bit_or slen
+                                    )
 
                                     s.tape = s.tape.appendAssumeCapacity(word)
                                 } else {
@@ -207,15 +214,17 @@ export default function parseTapeBytes(in: Input): Output {
                                 const after = byte == 'f' ? start + 5 : start + 4
                                 const offset = byte == 'f' ? start + 1 : start
                                 const bits = bytes.readU32LeOrZero(raw, offset)
-                                const after_ok =
-                                    after == limit ||
-                                    (after < limit && isWsByte(raw[after]))
-                                const fast = after_ok && match byte {
+                                const after_ok = (
+                                    - after == limit
+                                    - or (after < limit && isWsByte(raw[after]))
+                                )
+                                const fast_bits = match byte {
                                     't' => bits == 1702195828,
                                     'n' => bits == 1819047278,
                                     'f' => bits == 1702063201,
                                     _ => false
                                 }
+                                const fast = after_ok && fast_bits
 
                                 if (!fast) {
                                     const word = match byte {

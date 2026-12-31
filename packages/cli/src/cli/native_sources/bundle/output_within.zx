@@ -3,25 +3,14 @@ import path from "std:path"
 import { relativeFrom } from "../../standard/path"
 import within from "../path/within"
 
-export type Input = {
-    resource: string,
-    output: string,
-    separator: u8
-}
+export type Input = { resource: string, output: string, separator: u8 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const { resource, output, separator } = in
 
-    const relative = relativeFrom([
-        resource,
-        output
-    ])
+    const relative = relativeFrom([resource, output])
 
-    return within({
-        path: relative,
-        absolute: path.isAbsolute(relative),
-        separator
-    })
+    return within({ path: relative, absolute: path.isAbsolute(relative), separator })
 }

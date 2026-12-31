@@ -18,8 +18,11 @@ export default function (in: Input): Output {
     const legacy = bytes.startsWithText(source, 0, legacy_marker)
     const known = legacy || bytes.startsWithText(source, 0, marker)
 
-    const accepted = known && source.length >= header_width &&
-        source[header_width - newline_width] == newline
+    const accepted = (
+        - known
+        - and source.length >= header_width
+        - and source[header_width - newline_width] == newline
+    )
 
     return {
         accepted,

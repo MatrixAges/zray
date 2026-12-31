@@ -1,9 +1,9 @@
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { text } from "@zx_analysis/semantic/resolving/source"
 
 import { AdapterSelectorOp } from "./model"
 
-import type { Diagnostic, Span } from "@/zx/frontend/lexer"
-import type { AdapterSelectorDecl } from "@/zx/frontend/parser/app_state/model"
+import type { Diagnostic, Span } from "@frontend/lexer"
+import type { AdapterSelectorDecl } from "@frontend/parser/app_state/model"
 import type { PreparedSelector, PreparedSlice, ResolvedAdapter } from "./model"
 
 export type Input = {
@@ -14,23 +14,19 @@ export type Input = {
     slices: PreparedSlice[]
 }
 
-export type Output = {
-    selectors: PreparedSelector[],
-    diagnostic?: Diagnostic
-}
+export type Output = { selectors: PreparedSelector[], diagnostic?: Diagnostic }
 
 export default function (in: Input): Output {
     const { source, raw_selectors, adapter_selectors, adapters, slices } = in
 
     const no_diag: Diagnostic? = null
 
-    return loop({
-        pos: 0,
-        selectors: copy(raw_selectors),
-        diagnostic: no_diag
-    }, {
+    return loop({ pos: 0, selectors: copy(raw_selectors), diagnostic: no_diag }, {
         while: cur =>
-            cur.pos < adapter_selectors.length && cur.diagnostic.is_null,
+            (
+                - cur.pos < adapter_selectors.length
+                - and cur.diagnostic.is_null
+            ),
         next: cur => {
             const decl = adapter_selectors[cur.pos]
             const adap_name = text({ source, span: decl.adapter_name }).text
@@ -88,18 +84,11 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            selectors: cur.selectors,
-            diagnostic: cur.diagnostic
-        })
+        return: cur => ({ selectors: cur.selectors, diagnostic: cur.diagnostic })
     })
 }
 
-function resolveSlice(
-    source: u8[],
-    slices: PreparedSlice[],
-    slice_ref: Span?
-): u64 {
+function resolveSlice(source: u8[], slices: PreparedSlice[], slice_ref: Span?): u64 {
     if (slice_ref.is_null) {
         return slices.is_single ? 0 : slices.length
     }
@@ -111,11 +100,10 @@ function resolveSlice(
     ) ?? slices.length
 }
 
-function mapAdapterSelector(adapter: ResolvedAdapter, method: string): {
-    op?: AdapterSelectorOp,
-    arg_param?: string,
-    arg_type?: u32
-} {
+function mapAdapterSelector(
+    adapter: ResolvedAdapter,
+    method: string
+): { op?: AdapterSelectorOp, arg_param?: string, arg_type?: u32 } {
     const no_arg: string? = null
     const no_tid: u32? = null
 

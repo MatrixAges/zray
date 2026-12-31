@@ -1,0 +1,237 @@
+import {
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "@/printer/model"
+
+import type { MergedExpressions, MergedStatements } from "@/ast/builder"
+
+export type LocalConst = { name: u8[], value: u32 }
+
+export type Locals = { consts: LocalConst[], vars: u8[][] }
+
+export type SlicePath = { base: u32, fields: u8[][] }
+
+export type Input = {
+    tree: MergedExpressions,
+    statements: MergedStatements,
+    field_values: u32[],
+    start: u32,
+    len: u32,
+    collect_ifb: bool
+}
+
+export type Output = {
+    stmts: u64[],
+    stmt_exprs: u32[],
+    locals: Locals,
+    int_from_bool_args: u32[]
+}
+
+export default function (in: Input): Output {
+    const { tree, statements } = in
+
+    const stmts = collectBodyStatements(in)
+    const consts: LocalConst[] = []
+    const vars: u8[][] = []
+    const exprs: u32[] = []
+
+    const scanned = loop({
+        i: 0,
+        consts,
+        vars,
+        exprs
+    }, {
+        while: s => s.i < stmts.length,
+        next: s => {
+            const idx = stmts[s.i]
+            const tag = statements.tags[idx]
+            const off = statements.offsets[idx]
+
+            if (tag == S.Constant) {
+                s.consts = s.consts.push({
+                    name: statements.constant_name[off],
+                    value: statements.constant_value[off]
+                }).value
+            } else if (tag == S.Variable) {
+                s.vars = s.vars.push(statements.variable_name[off]).value
+            }
+
+            const expr = stmtValueExpr(statements, idx)
+
+            if (expr.is_not_null && expr < tree.tags.length) {
+                s.exprs = s.exprs.push(expr).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.pick("consts", "vars", "exprs")
+    })
+
+    const locals: Locals = { consts: scanned.consts, vars: scanned.vars }
+
+    const empty_args: u32[] = []
+
+    const int_from_bool_args: u32[] = match in.collect_ifb {
+        true => collectIntFromBool(in, scanned.exprs),
+        _ => empty_args
+    }
+
+    return {
+        stmts,
+        stmt_exprs: scanned.exprs,
+        locals,
+        int_from_bool_args
+    }
+}
+
+function collectIntFromBool(spec: Input, roots: u32[]): u32[] {
+    const tree = spec.tree
+    const pending = copy(roots)
+    const args: u32[] = []
+
+    return loop({ pending, args }, {
+        while: s => s.pending.is_not_empty,
+        next: s => {
+            const cur = s.pending[s.pending.length - 1]
+            const tag = tree.tags[cur]
+            const off = tree.offsets[cur]
+
+            s.pending = s.pending.pop().value
+
+            const is_ifb = (
+                - tag == E.Builtin
+                - and tree.builtin_name[off] == Fn.IntFromBool
+                - and tree.builtin_arguments[off].is_single
+            )
+
+            if (is_ifb) {
+                s.args = s.args.push(tree.builtin_arguments[off][0]).value
+            }
+
+            s.pending = s.pending.concat(exprChildren(spec, cur)).value
+        },
+        return: s => s.args
+    })
+}
+
+function collectBodyStatements(spec: Input): u64[] {
+    const stack: { start: u32, len: u32 }[] = []
+    const exprs: u32[] = []
+    const out: u64[] = []
+    const first: u64 = spec.start
+
+    return loop({
+        cur: first,
+        end: first + spec.len,
+        stack,
+        exprs,
+        out,
+        steps: 0
+    }, {
+        while: s => {
+            const more = (
+                - s.exprs.is_not_empty
+                - or s.cur < s.end
+                - or s.stack.is_not_empty
+            )
+
+            return s.steps < 512 && more
+        },
+        next: s => {
+            if (s.exprs.is_not_empty) {
+                const e = s.exprs[s.exprs.length - 1]
+
+                s.exprs = s.exprs.pop().value
+                s.steps += 1
+
+                if (e < spec.tree.tags.length) {
+                    if (spec.tree.tags[e] == E.Block) {
+                        const eoff = spec.tree.offsets[e]
+                        const bl = spec.tree.block_statements_len[eoff]
+
+                        if (bl.is_positive) {
+                            s.stack = s.stack.push({
+                                start: spec.tree.block_statements_start[eoff],
+                                len: bl
+                            }).value
+                        }
+                    } else {
+                        s.exprs = s.exprs.concat(exprChildren(spec, e)).value
+                    }
+                }
+            } else if (s.cur >= s.end || s.cur >= spec.statements.tags.length) {
+                const top = s.stack[s.stack.length - 1]
+
+                s.stack = s.stack.pop().value
+                s.cur = top.start
+                s.end = s.cur + top.len
+                s.steps += 1
+            } else {
+                const idx = s.cur
+                const tag = spec.statements.tags[idx]
+                const off = spec.statements.offsets[idx]
+
+                s.out = s.out.push(idx).value
+                s.cur += 1
+
+                if (tag == S.Scope && spec.statements.scope_len[off].is_positive) {
+                    s.stack = s.stack.push({
+                        start: spec.statements.scope_start[off],
+                        len: spec.statements.scope_len[off]
+                    }).value
+                } else if (tag != S.Scope) {
+                    const expr = stmtValueExpr(spec.statements, idx)
+
+                    if (expr.is_not_null) {
+                        s.exprs = s.exprs.push(expr).value
+                    }
+                }
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function exprChildren(spec: Input, cur: u32): u32[] {
+    const tag = spec.tree.tags[cur]
+    const off = spec.tree.offsets[cur]
+
+    if (tag == E.Object) {
+        const fs: u64 = spec.tree.object_fields_start[off]
+        const fe = fs + spec.tree.object_fields_len[off]
+
+        if (fe <= spec.field_values.length) {
+            return spec.field_values.slice(fs, fe)
+        }
+
+        return []
+    }
+
+    return match tag {
+        E.Binary => [
+            spec.tree.binary_left[off],
+            spec.tree.binary_right[off]
+        ],
+        E.Unary => [spec.tree.unary_operand[off]],
+        E.Builtin => spec.tree.builtin_arguments[off],
+        E.Field => [spec.tree.field_target[off]],
+        E.Dereference => [spec.tree.dereference[off]],
+        E.Tuple => spec.tree.tuple[off],
+        _ => []
+    }
+}
+
+function stmtValueExpr(st: MergedStatements, idx: u64): u32? {
+    const off = st.offsets[idx]
+
+    return match st.tags[idx] {
+        S.Constant => st.constant_value[off],
+        S.Variable => st.variable_value[off],
+        S.Assignment => st.assignment_value[off],
+        S.Discard => st.discard[off],
+        S.Expression => st.expression[off],
+        S.BreakValue => st.break_value_value[off],
+        _ => null
+    }
+}

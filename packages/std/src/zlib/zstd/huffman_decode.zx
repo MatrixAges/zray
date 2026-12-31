@@ -58,10 +58,7 @@ export default function decodeHuffmanTree(in: Input): Output {
 
     const zero8: u8 = 0
 
-    const weights = loop({
-        i: 0,
-        arr: Array.filled(256, zero8)
-    }, {
+    const weights = loop({ i: 0, arr: Array.filled(256, zero8) }, {
         while: s => s.i < num_weights,
         next: s => {
             const byte = in.data[body_start + (s.i >> 1)]
@@ -79,16 +76,10 @@ export default function decodeHuffmanTree(in: Input): Output {
 
     const table = buildCanonicalTable(weights, num_weights + 1)
 
-    return {
-        table,
-        next_offset: body_start + num_bytes
-    }
+    return { table, next_offset: body_start + num_bytes }
 }
 
-function decodeFseWeights(
-    stream: u8[],
-    fse: FseTable
-): WeightList {
+function decodeFseWeights(stream: u8[], fse: FseTable): WeightList {
     const rev = initRevBits(stream)
     const acc = fse.accuracy_log
 
@@ -116,85 +107,82 @@ function decodeFseWeights(
         odd_state: s1.value,
         bit_pos: s1.bit_pos,
         weights: Array.filled(256, zero8),
-        done: false,
-        err: false
+        done: false
     }, {
-        while: s => !s.done && !s.err && s.i < 254,
+        while: s => !s.done && s.i < 254,
         next: s => {
             const e_sym: u64 = fse.symbols[s.even_state]
             const e_bits: u64 = fse.bits[s.even_state]
             const e_base: u64 = fse.baselines[s.even_state]
 
             if (e_sym > 15) {
-                s.err = true
+                throw error.MalformedHuffmanTree
+            }
+
+            const er = readRevBits({
+                data: rev.data,
+                bit_pos: s.bit_pos,
+                total_bits: rev.total_bits,
+                count: e_bits,
+                strict: false
+            })
+
+            s.weights[s.i] = e_sym.try_u8.or_zero
+            s.i += 1
+            s.bit_pos = er.bit_pos
+
+            if (er.read < e_bits) {
+                const last_sym: u64 = fse.symbols[s.odd_state]
+
+                if (last_sym > 15) {
+                    throw error.MalformedHuffmanTree
+                }
+
+                s.weights[s.i] = last_sym.try_u8.or_zero
+                s.i += 1
+                s.done = true
             } else {
-                const er = readRevBits({
+                s.even_state = e_base + er.value
+
+                const o_sym: u64 = fse.symbols[s.odd_state]
+                const o_bits: u64 = fse.bits[s.odd_state]
+                const o_base: u64 = fse.baselines[s.odd_state]
+
+                if (o_sym > 15) {
+                    throw error.MalformedHuffmanTree
+                }
+
+                const odd_bits_res = readRevBits({
                     data: rev.data,
                     bit_pos: s.bit_pos,
                     total_bits: rev.total_bits,
-                    count: e_bits,
+                    count: o_bits,
                     strict: false
                 })
 
-                s.weights[s.i] = e_sym.try_u8.or_zero
+                s.weights[s.i] = o_sym.try_u8.or_zero
                 s.i += 1
-                s.bit_pos = er.bit_pos
+                s.bit_pos = odd_bits_res.bit_pos
 
-                if (er.read < e_bits) {
-                    const last_sym: u64 = fse.symbols[s.odd_state]
+                if (odd_bits_res.read < o_bits) {
+                    const last_sym2: u64 = fse.symbols[s.even_state]
 
-                    if (last_sym > 15) {
-                        s.err = true
-                    } else {
-                        s.weights[s.i] = last_sym.try_u8.or_zero
-                        s.i += 1
-                        s.done = true
+                    if (s.i == 255 || last_sym2 > 15) {
+                        throw error.MalformedHuffmanTree
                     }
+
+                    s.weights[s.i] = last_sym2.try_u8.or_zero
+                    s.i += 1
+                    s.done = true
                 } else {
-                    s.even_state = e_base + er.value
-
-                    const o_sym: u64 = fse.symbols[s.odd_state]
-                    const o_bits: u64 = fse.bits[s.odd_state]
-                    const o_base: u64 = fse.baselines[s.odd_state]
-
-                    if (o_sym > 15) {
-                        s.err = true
-                    } else {
-                        const odd_bits_res = readRevBits({
-                            data: rev.data,
-                            bit_pos: s.bit_pos,
-                            total_bits: rev.total_bits,
-                            count: o_bits,
-                            strict: false
-                        })
-
-                        s.weights[s.i] = o_sym.try_u8.or_zero
-                        s.i += 1
-                        s.bit_pos = odd_bits_res.bit_pos
-
-                        if (odd_bits_res.read < o_bits) {
-                            const last_sym2: u64 = fse.symbols[s.even_state]
-
-                            if (s.i == 255 || last_sym2 > 15) {
-                                s.err = true
-                            } else {
-                                s.weights[s.i] = last_sym2.try_u8.or_zero
-                                s.i += 1
-                                s.done = true
-                            }
-                        } else {
-                            s.odd_state = o_base + odd_bits_res.value
-                        }
-                    }
+                    s.odd_state = o_base + odd_bits_res.value
                 }
             }
         },
         return: s => s
     })
 
-    const bad_huff = res.err || !res.done
-
-    if (bad_huff || res.bit_pos != rev.total_bits) {
+    if (!res.done || res.bit_pos != rev.total_bits) {
         throw error.MalformedHuffmanTree
     }
 
@@ -253,10 +241,7 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
 
     const zero64: u64 = 0
 
-    const rank_count = loop({
-        idx: 0,
-        arr: Array.filled(16, zero64)
-    }, {
+    const rank_count = loop({ idx: 0, arr: Array.filled(16, zero64) }, {
         while: s => s.idx < symbol_count,
         next: s => {
             const w: u64 = weights[s.idx]
@@ -272,11 +257,7 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
         return: s => s.arr
     })
 
-    const rank_start = loop({
-        nb: max_bits,
-        val: 0,
-        arr: Array.filled(16, zero64)
-    }, {
+    const rank_start = loop({ nb: max_bits, val: 0, arr: Array.filled(16, zero64) }, {
         while: s => s.nb >= 1,
         next: s => {
             s.arr[s.nb] = s.val
@@ -309,11 +290,7 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
                 const sym_u8 = s.sym.try_u8.or_zero
                 const nb_u8 = nb.try_u8.or_zero
 
-                const wrote = loop({
-                    k: 0,
-                    symbols: s.symbols,
-                    num_bits: s.num_bits
-                }, {
+                const wrote = loop({ k: 0, symbols: s.symbols, num_bits: s.num_bits }, {
                     while: f => f.k < span,
                     next: f => {
                         f.symbols[start_idx + f.k] = sym_u8
@@ -333,9 +310,5 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
         return: s => s
     })
 
-    return {
-        max_bits,
-        symbols: filled.symbols,
-        num_bits: filled.num_bits
-    }
+    return { max_bits, symbols: filled.symbols, num_bits: filled.num_bits }
 }

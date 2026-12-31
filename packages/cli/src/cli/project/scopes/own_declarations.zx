@@ -3,10 +3,7 @@ import strings from "std:string"
 import type { YamlExternal } from "package_workspace_host"
 import type { DeclarationsPlan } from "./model"
 
-export type Input = {
-    plan: DeclarationsPlan,
-    configured: YamlExternal[]
-}
+export type Input = { plan: DeclarationsPlan, configured: YamlExternal[] }
 
 export type Declaration = {
     specifier: string,
@@ -15,10 +12,7 @@ export type Declaration = {
     namespace: string[]
 }
 
-export type NativeDeclaration = Declaration & {
-    identity?: string,
-    source: u8[]
-}
+export type NativeDeclaration = Declaration & { identity?: string, source: u8[] }
 
 export type Output = {
     names: string[],
@@ -35,10 +29,7 @@ export default function (in: Input): Output {
 
     const empty: string[] = []
 
-    const modules = loop({
-        row: 0,
-        values: empty
-    }, {
+    const modules = loop({ row: 0, values: empty }, {
         while: state => state.row < plan.bindings.length,
         next: state => {
             const binding = plan.bindings[state.row]

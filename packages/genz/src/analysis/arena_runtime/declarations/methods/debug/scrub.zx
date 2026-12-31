@@ -1,0 +1,91 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    branch,
+    builtin,
+    constSlice,
+    emptyObject,
+    expressionStatement,
+    forLoop,
+    identifier,
+    integer,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import stdCall from "./std_call"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function scrub(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const fill_start = stmtPos(s)
+
+    const bytes = identifier(s.context, "bytes")
+    const poison = integer(s.context, 221)
+    const fill = builtin(s.context, B.Memset, [bytes, poison])
+
+    expressionStatement(s.context, fill)
+
+    addFn(s, {
+        name: "rtScrubSlice",
+        params: [{ name: "bytes", value: sym.u8_mut_slice }],
+        return_type: sym.void_prim,
+        body_start: fill_start,
+        body_count: 1,
+        exported: false
+    })
+
+    const start = stmtPos(s)
+
+    const readonly = constSlice(s.context, sym.u8_prim)
+    const byte = identifier(s.context, "byte")
+
+    const corrupt = binary(
+        s.context,
+        O.NotEqual,
+        byte,
+        poison
+    )
+
+    const message = text(
+        s.context,
+        K.String,
+        "ZXC_RT_SCRUB: corrupted reclaimed Arena memory"
+    )
+
+    const args = emptyObject(s.context)
+    const panic = stdCall(s.context, ["debug", "panic"], [message, args])
+
+    expressionStatement(s.context, panic)
+
+    branch(s.context, {
+        condition: corrupt,
+        yes_start: start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    forLoop(s.context, {
+        iterable: bytes,
+        capture: "byte",
+        start: start + 1,
+        count: 1
+    })
+
+    addFn(s, {
+        name: "rtVerifyScrubbed",
+        params: [{ name: "bytes", value: readonly }],
+        return_type: sym.void_prim,
+        body_start: start + 2,
+        body_count: 1,
+        exported: false
+    })
+}

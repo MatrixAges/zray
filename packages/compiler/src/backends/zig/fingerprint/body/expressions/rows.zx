@@ -16,12 +16,7 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: [
-                bytes.encodeU64Le(expressions.kinds.length)
-            ]
-        },
+        { index: start_index, parts: [bytes.encodeU64Le(expressions.kinds.length)] },
         {
             while: state => state.index < expressions.kinds.length,
             next: state => {
@@ -29,16 +24,8 @@ export default function (in: Input): Output {
                 const payload = state.index
 
                 const tail = match kind == ExpressionKind.Call {
-                    true => call({
-                        context,
-                        expressions,
-                        payload
-                    }),
-                    _ => payloadBytes({
-                        expressions,
-                        kind,
-                        payload
-                    })
+                    true => call({ context, expressions, payload }),
+                    _ => payloadBytes({ expressions, kind, payload })
                 }
 
                 state.parts = state.parts
@@ -48,16 +35,8 @@ export default function (in: Input): Output {
                             id: expressions.types[state.index]
                         })
                     ).value
-                    .push(
-                        bytes.encodeU64Le(
-                            tag(
-                                kind
-                            )
-                        )
-                    ).value
-                    .push(
-                        tail
-                    ).value
+                    .push(bytes.encodeU64Le(tag(kind))).value
+                    .push(tail).value
                 state.index += 1
             }
         }

@@ -1,0 +1,17 @@
+export type Input = { a: u64[], b: u64[] }
+
+export type Output = bool
+
+export default function u64sEqual(in: Input): Output {
+    if (in.a.length != in.b.length) {
+        return false
+    }
+
+    return loop({ i: 0 }, {
+        while: s => s.i < in.a.length && in.a[s.i] == in.b[s.i],
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i == in.a.length
+    })
+}

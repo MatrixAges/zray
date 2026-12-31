@@ -7,21 +7,13 @@
 
     <Call
         module="bind"
-        in={{
-            state: $ctx.initial,
-            contract: $in.contract,
-            output_type: $in.output_type
-        }}
+        in={{ state: $ctx.initial, contract: $in.contract, output_type: $in.output_type }}
     />
 
     <If on={$ctx.bind.diagnostic.message.is_empty}>
         <Call
             fn="expression"
-            in={{
-                state: $ctx.bind,
-                source: $in.source,
-                node: $in.contract.predicate
-            }}
+            in={{ state: $ctx.bind, source: $in.source, node: $in.contract.predicate }}
         />
 
         <Call module="../../expressions/traversal/advance" />

@@ -5,20 +5,18 @@
     <Args in={Program.Progress} out={Program.Output} />
 
     <If on={$in.resume.state.phase == Program.Phase.Open}>
-        <Call module="standard" in={$in.source.writer} />
+        <Call module="standard" in={$in.source.emit} />
 
         <Call
             fn="adapter_selection"
-            in={[
-                $in.source,
-                $in.resume.reply.adapter_flags
-            ]}
+            in={[$in.source, $in.resume.reply.adapter_flags]}
         />
 
         <Call fn="submit" in={Workflow.Step.Types} />
 
         <Return
             value={{
+                emit: $ctx.standard,
                 valid: true,
                 next: {
                     operation: $ctx.submit,
@@ -35,29 +33,29 @@
     <If on={$in.resume.state.phase == Program.Phase.Types}>
         <Call
             module="function_sections"
-            in={{
-                source: $in.source,
-                state: $in.resume.state
-            }}
+            in={{ source: $in.source, state: $in.resume.state }}
         />
 
         <Return
             value={{
+                emit: $ctx.function_sections.emit,
                 valid: true,
-                next: $ctx.function_sections
+                next: $ctx.function_sections.next
             }}
         />
     </If>
 
     <If
-        on={$in.resume.state.phase == Program.Phase.Regular ||
-            $in.resume.state.phase == Program.Phase.Value ||
-            $in.resume.state.phase == Program.Phase.Thread}
+        on={(
+            - $in.resume.state.phase == Program.Phase.Regular
+            - or $in.resume.state.phase == Program.Phase.Value
+            - or $in.resume.state.phase == Program.Phase.Thread
+        )}
     >
         <Call
             module="publish_body"
             in={{
-                writer: $in.source.writer,
+                emit: $in.source.emit,
                 publish_exported: true,
                 body: $in.resume.reply.body
             }}
@@ -65,14 +63,12 @@
 
         <Call
             module="function_bodies"
-            in={{
-                source: $in.source,
-                state: $in.resume.state
-            }}
+            in={{ source: $in.source, state: $in.resume.state }}
         />
 
         <Return
             value={{
+                emit: $ctx.publish_body.emit,
                 valid: true,
                 next: $ctx.function_bodies
             }}
@@ -82,33 +78,22 @@
     <If on={$in.resume.state.phase == Program.Phase.Suffix}>
         <Call
             module="finish"
-            in={[
-                {
-                    writer: $in.source.writer,
-                    frame: $in.source.frame,
-                    function_file: true
-                },
-                $in.resume.reply
-            ]}
+            in={[{ emit: $in.source.emit, function_file: true }, $in.resume.reply]}
         />
 
         <Return
             value={{
+                emit: $ctx.finish.emit,
                 valid: true,
                 next: {
-                    operation: $ctx.finish,
-                    state: {
-                        ...$in.resume.state,
-                        phase: Program.Phase.Auxiliary
-                    }
+                    operation: $ctx.finish.operation,
+                    state: { ...$in.resume.state, phase: Program.Phase.Auxiliary }
                 }
             }}
         />
     </If>
 
     <Return
-        value={{
-            valid: true
-        }}
+        value={{ emit: $in.source.emit, valid: true }}
     />
 </Module>

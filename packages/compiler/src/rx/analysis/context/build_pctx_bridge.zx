@@ -1,0 +1,335 @@
+import prefix ctrl_append from "core/control_table/append"
+import prefix expr_append from "core/expression_table/append"
+
+import integers from "std:integer"
+import { type_id_void } from "core/const"
+import emptyControl from "core/control_table/empty"
+import emptyExpressions from "core/expression_table/empty"
+import { pctx_local_slot_mask } from "core/store_table/const"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import block from "@ctrl_append/block"
+import constant from "@ctrl_append/constant"
+import evaluate from "@ctrl_append/evaluate"
+import result from "@ctrl_append/result"
+import callExpr from "@expr_append/call"
+import emptyLiteral from "@expr_append/empty"
+import { SequenceKind, ValueKind } from "@expr_append/model"
+import projection from "@expr_append/projection"
+import sequence from "@expr_append/sequence"
+import valueExpr from "@expr_append/value"
+
+import type { Control } from "core/control_table"
+import type { Expressions } from "core/expression_table"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    pack_mode: bool,
+    fn_id: u32,
+    orig_input_type: u32,
+    orig_output_type: u32,
+    orig_input_void: bool,
+    orig_output_void: bool,
+    bridge_input_type: u32,
+    pctx_slot_indices: u32[],
+    pctx_types: u32[],
+    non_pctx_slots: u32[]
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32
+}
+
+export default function (in: Input): Output {
+    if (in.pack_mode) {
+        return buildPackBridge(in)
+    }
+
+    const empty_syms: Symbols = {
+        names: [],
+        types: [],
+        span_start: [],
+        span_end: [],
+        ownership: []
+    }
+
+    const in_sym = symbolAppend({
+        table: empty_syms,
+        name: "in",
+        type_id: in.bridge_input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const in_ref = valueExpr({
+        table: emptyExpressions(),
+        metadata: { type_id: in.bridge_input_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: in_sym.id
+    })
+
+    const direct_wrap = in.orig_input_void && in.pctx_types.is_single
+    const pctx_offset: u64 = in.orig_input_void ? 0 : 1
+    const empty_u: u32[] = []
+
+    const bound = loop({
+        pos: 0,
+        syms: in_sym.table,
+        exprs: in_ref.table,
+        ctrl: emptyControl(),
+        pctx_syms: empty_u
+    }, {
+        while: c => c.pos < in.pctx_types.length,
+        next: c => {
+            const sym = symbolAppend({
+                table: c.syms,
+                name: `__pctx_${c.pos}`,
+                type_id: in.pctx_types[c.pos],
+                span_start: 0,
+                span_end: 0,
+                ownership: Ownership.Copy
+            })
+
+            const val_res = match {
+                direct_wrap => { table: c.exprs, id: in_ref.id },
+                _ => projection({
+                    table: c.exprs,
+                    metadata: {
+                        type_id: in.pctx_types[c.pos],
+                        span_start: 0,
+                        span_end: 0
+                    },
+                    target: in_ref.id,
+                    index: integers.narrow(pctx_offset + c.pos),
+                    tuple: true
+                })
+            }
+
+            c.syms = sym.table
+            c.exprs = val_res.table
+            c.ctrl = constant({ table: c.ctrl, symbol: sym.id, value: val_res.id })
+            c.pctx_syms = c.pctx_syms.push(sym.id).value
+            c.pos += 1
+        }
+    })
+
+    const arg_res = match {
+        in.orig_input_void => emptyLiteral({
+            table: bound.exprs,
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            optional: false
+        }),
+        _ => projection({
+            table: bound.exprs,
+            metadata: { type_id: in.orig_input_type, span_start: 0, span_end: 0 },
+            target: in_ref.id,
+            index: 0,
+            tuple: true
+        })
+    }
+
+    const call_stores = buildCallStores(
+        in.pctx_slot_indices,
+        in.non_pctx_slots,
+        bound.pctx_syms
+    )
+
+    const target_call = callExpr({
+        table: arg_res.table,
+        metadata: { type_id: in.orig_output_type, span_start: 0, span_end: 0 },
+        function_id: in.fn_id,
+        argument: arg_res.id,
+        stores: call_stores
+    })
+
+    const no_res: u32? = null
+
+    const body_ctrl = match {
+        in.orig_output_void => result({
+            table: evaluate({ table: bound.ctrl, value: target_call.id }),
+            value: no_res
+        }),
+        _ => result({ table: bound.ctrl, value: target_call.id })
+    }
+
+    const blk = block({ table: body_ctrl, first: 0 })
+
+    return {
+        symbols: bound.syms,
+        expressions: target_call.table,
+        control: blk.table,
+        root: blk.id
+    }
+}
+
+function buildCallStores(
+    pctx_slot_indices: u32[],
+    non_pctx_slots: u32[],
+    pctx_syms: u32[]
+): u32[] {
+    const total = pctx_slot_indices.length + non_pctx_slots.length
+    const empty_u: u32[] = []
+
+    return loop({
+        slot: 0,
+        pi: 0,
+        ni: 0,
+        out: empty_u
+    }, {
+        while: c => c.slot < total,
+        next: c => {
+            const is_pctx = (
+                - c.pi < pctx_slot_indices.length
+                - and pctx_slot_indices[c.pi] == c.slot
+            )
+
+            if (is_pctx) {
+                const sentinel: u32 = pctx_local_slot_mask + pctx_syms[c.pi]
+
+                c.out = c.out.push(sentinel).value
+                c.pi += 1
+            } else {
+                c.out = c.out.push(integers.narrow(c.ni)).value
+                c.ni += 1
+            }
+
+            c.slot += 1
+        },
+        return: c => c.out
+    })
+}
+
+function buildPackBridge(req: Input): Output {
+    const empty_syms: Symbols = {
+        names: [],
+        types: [],
+        span_start: [],
+        span_end: [],
+        ownership: []
+    }
+
+    const in_sym = symbolAppend({
+        table: empty_syms,
+        name: "in",
+        type_id: req.orig_input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const empty_u: u32[] = []
+
+    const gets = loop({ pos: 0, exprs: emptyExpressions(), ids: empty_u }, {
+        while: c => c.pos < req.pctx_slot_indices.length,
+        next: c => {
+            const get_res = valueExpr({
+                table: c.exprs,
+                metadata: {
+                    type_id: req.pctx_types[c.pos],
+                    span_start: 0,
+                    span_end: 0
+                },
+                kind: ValueKind.StoreGet,
+                value: req.pctx_slot_indices[c.pos]
+            })
+
+            c.exprs = get_res.table
+            c.ids = c.ids.push(get_res.id).value
+            c.pos += 1
+        }
+    })
+
+    const arg_res = match {
+        req.pctx_slot_indices.is_empty => match {
+            req.orig_input_void => emptyLiteral({
+                table: gets.exprs,
+                metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+                optional: false
+            }),
+            _ => valueExpr({
+                table: gets.exprs,
+                metadata: { type_id: req.orig_input_type, span_start: 0, span_end: 0 },
+                kind: ValueKind.Reference,
+                value: in_sym.id
+            })
+        },
+        req.orig_input_void && req.pctx_slot_indices.is_single => {
+            table: gets.exprs,
+            id: gets.ids[0]
+        },
+        _ => buildPackedTuple({
+            table: gets.exprs,
+            in_sym: in_sym.id,
+            orig_input_type: req.orig_input_type,
+            orig_input_void: req.orig_input_void,
+            bridge_input_type: req.bridge_input_type,
+            pctx_ids: gets.ids
+        })
+    }
+
+    const target_call = callExpr({
+        table: arg_res.table,
+        metadata: { type_id: req.orig_output_type, span_start: 0, span_end: 0 },
+        function_id: req.fn_id,
+        argument: arg_res.id,
+        stores: req.non_pctx_slots
+    })
+
+    const no_res: u32? = null
+
+    const body_ctrl = match {
+        req.orig_output_void => result({
+            table: evaluate({ table: emptyControl(), value: target_call.id }),
+            value: no_res
+        }),
+        _ => result({ table: emptyControl(), value: target_call.id })
+    }
+
+    const blk = block({ table: body_ctrl, first: 0 })
+
+    return {
+        symbols: in_sym.table,
+        expressions: target_call.table,
+        control: blk.table,
+        root: blk.id
+    }
+}
+
+function buildPackedTuple(req: {
+    table: Expressions,
+    in_sym: u32,
+    orig_input_type: u32,
+    orig_input_void: bool,
+    bridge_input_type: u32,
+    pctx_ids: u32[]
+}): { table: Expressions, id: u32 } {
+    if (req.orig_input_void) {
+        return sequence({
+            table: req.table,
+            metadata: { type_id: req.bridge_input_type, span_start: 0, span_end: 0 },
+            kind: SequenceKind.Tuple,
+            values: req.pctx_ids
+        })
+    }
+
+    const in_ref = valueExpr({
+        table: req.table,
+        metadata: { type_id: req.orig_input_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: req.in_sym
+    })
+
+    const vals: u32[] = [in_ref.id]
+
+    return sequence({
+        table: in_ref.table,
+        metadata: { type_id: req.bridge_input_type, span_start: 0, span_end: 0 },
+        kind: SequenceKind.Tuple,
+        values: vals.concat(req.pctx_ids).value
+    })
+}

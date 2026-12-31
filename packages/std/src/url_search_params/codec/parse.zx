@@ -106,8 +106,11 @@ function replaceInvalid(data: u8[]): u8[] {
             }
 
             const count = loop({ size: 1 }, {
-                while: p => p.size < width && s.index + p.size < data.length &&
-                    continues(lead, data[s.index + p.size], p.size),
+                while: p => (
+                    - p.size < width
+                    - and s.index + p.size < data.length
+                    - and continues(lead, data[s.index + p.size], p.size)
+                ),
                 next: p => {
                     p.size += 1
                 },

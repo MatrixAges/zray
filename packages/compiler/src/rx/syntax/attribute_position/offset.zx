@@ -13,11 +13,7 @@ export type Input = {
     locate: bool
 }
 
-export type Output = {
-    offset?: u64,
-    line: u64,
-    column: u64
-}
+export type Output = { offset?: u64, line: u64, column: u64 }
 
 export default function (in: Input): Output {
     const { offset, line, column } = in
@@ -34,11 +30,7 @@ export default function (in: Input): Output {
     }
 
     if (relative.is_null) {
-        return {
-            offset: null,
-            line,
-            column
-        }
+        return { offset: null, line, column }
     }
 
     const location = match {
@@ -49,14 +41,8 @@ export default function (in: Input): Output {
             column,
             xml_newlines: true
         }),
-        _ => {
-            line,
-            column
-        }
+        _ => { line, column }
     }
 
-    return {
-        offset: in.start + relative,
-        ...location
-    }
+    return { offset: in.start + relative, ...location }
 }

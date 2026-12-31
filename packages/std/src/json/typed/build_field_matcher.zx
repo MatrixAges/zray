@@ -53,7 +53,11 @@ export default function (in: Input): Output {
     const buckets: Bucket[] = Array.withCapacity(size)
     const sorted: u64[] = Array.withCapacity(in.length)
 
-    const indices = loop({ i: 0, index: groups.heads[0], sorted }, {
+    const indices = loop({
+        i: 0,
+        index: groups.heads[0],
+        sorted
+    }, {
         while: s => s.i < size,
         next: s => {
             if (s.index < in.length) {

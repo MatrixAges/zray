@@ -1,54 +1,46 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { StateValueMode } from "ast_rows"
+
+import { convertStateValue } from "@state_analysis/conversion"
 
 import { publishOperand as bind } from "../../aggregate/execute"
 
+import type { EmitState } from "@lower_state/emit"
 import type { Input as Update } from "./update_model"
 
-export type Input = Update.Pick("frame", "writer", "expression_types") & {
+export type Input = Update.Pick("emit", "expression_types") & {
     expression: u32,
     value: u32
 }
 
-export type Output = {
-    value: u32,
-    spans: u64[]
-}
+export type Output = { emit: EmitState, value: u32, spans: u64[] }
 
 export default function (in: Input): Output {
-    const { frame, writer, expression, value } = in
+    const { emit, expression, value } = in
 
-    const binding = bind({
-        frame,
-        writer,
-        value
+    const binding = bind({ emit, value })
+
+    const rendered = convertStateValue({
+        state: binding.emit,
+        type_id: in.expression_types[expression],
+        value: binding.root,
+        mode: StateValueMode.Pointer,
+        bind: false,
+        ownership: null
     })
-
-    const rendered = convertStateValue(
-        writer,
-        in.expression_types[expression],
-        binding.root,
-        StateValueMode.Pointer,
-        false,
-        null
-    )
 
     const spans: u64[] = [binding.span]
-    const parts = spans.concat(rendered.parts).value.push(rendered.last).value
 
-    if (rendered.root == binding.root) {
-        return {
-            value: binding.root,
-            spans: parts
-        }
+    const parts =
+        spans.concat(rendered.conversion.parts).value.push(rendered.conversion.last).value
+
+    if (rendered.conversion.root == binding.root) {
+        return { emit: rendered.state, value: binding.root, spans: parts }
     }
 
-    const rebound = bind({
-        frame,
-        writer,
-        value: rendered.root
-    })
+    const rebound = bind({ emit: rendered.state, value: rendered.conversion.root })
 
     return {
+        emit: rebound.emit,
         value: rebound.root,
         spans: parts.push(rebound.span).value
     }

@@ -9,10 +9,7 @@ export default function countUtf16FromUtf8(in: Input): Output {
     const zero: Vec<u8, 16> = Vec.splat(0)
     const lead: Vec<u8, 16> = Vec.splat(240)
 
-    const blocks = loop({
-        pos: 0,
-        count: in.length
-    }, {
+    const blocks = loop({ pos: 0, count: in.length }, {
         while: s => in.length - s.pos >= 16,
         next: s => {
             const remaining = in.length - s.pos
@@ -59,10 +56,12 @@ export default function countUtf16FromUtf8(in: Input): Output {
                 }
             })
 
-            const sum = simd.widenU8ToU16Vec16(tail.c0) +
-                simd.widenU8ToU16Vec16(tail.c1) +
-                simd.widenU8ToU16Vec16(tail.c2) +
-                simd.widenU8ToU16Vec16(tail.c3)
+            const sum = (
+                - simd.widenU8ToU16Vec16(tail.c0)
+                - add simd.widenU8ToU16Vec16(tail.c1)
+                - add simd.widenU8ToU16Vec16(tail.c2)
+                - add simd.widenU8ToU16Vec16(tail.c3)
+            )
             const pairs =
                 simd.widenU8ToU16Vec16(tail.f0) + simd.widenU8ToU16Vec16(tail.f1)
 

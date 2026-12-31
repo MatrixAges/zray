@@ -6,8 +6,7 @@ import {
     scalar
 } from "./const"
 import classify from "./token"
-
-import type { Token } from "./token"
+import { Token } from "./token"
 
 export type Input = {
     kinds: i32[],
@@ -16,11 +15,7 @@ export type Input = {
     styles: i32[]
 }
 
-export type Field = {
-    start: u64,
-    end: u64,
-    preserve_trailing: bool
-}
+export type Field = { start: u64, end: u64, preserve_trailing: bool }
 
 export type Output = Field[]
 
@@ -44,14 +39,19 @@ export default function (in: Input): Output {
             const root_field = state.root_block && state.depth == 1
             const starts_field = root_field && token == key
             const closing = kind == Token.BlockClose || kind == Token.FlowClose
-            const material = kind == Token.Material || kind == Token.FlowOpen ||
-                kind == Token.FlowClose
+            const material = (
+                - kind == Token.Material
+                - or kind == Token.FlowOpen
+                - or kind == Token.FlowClose
+            )
 
             if (state.pending && material) {
                 state.end = in.ends[state.index]
                 const style = in.styles[state.index]
-                const block =
-                    style == literal_scalar_style || style == folded_scalar_style
+                const block = (
+                    - style == literal_scalar_style
+                    - or style == folded_scalar_style
+                )
 
                 state.preserve_trailing = token == scalar && block
             }

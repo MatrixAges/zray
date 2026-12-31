@@ -37,14 +37,8 @@ export default function hmac512Init(in: Input): Output {
     }
 
     return {
-        ipad: sha512Compress({
-            state: iv,
-            block: xorBlock(block, 0x3636363636363636)
-        }),
-        opad: sha512Compress({
-            state: iv,
-            block: xorBlock(block, 0x5c5c5c5c5c5c5c5c)
-        })
+        ipad: sha512Compress({ state: iv, block: xorBlock(block, 0x3636363636363636) }),
+        opad: sha512Compress({ state: iv, block: xorBlock(block, 0x5c5c5c5c5c5c5c5c) })
     }
 }
 
@@ -68,10 +62,7 @@ function readKeyBlock(key: u8[]): Block64 {
         w15: 0
     }
 
-    return loop({
-        buf: zero,
-        i: 0
-    }, {
+    return loop({ buf: zero, i: 0 }, {
         while: s => s.i < key.length && s.i < 128,
         next: s => {
             s.buf = sha512PutByte({

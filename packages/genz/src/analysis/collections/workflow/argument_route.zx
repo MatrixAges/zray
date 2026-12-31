@@ -1,0 +1,32 @@
+import { CollectionKind } from "core/expression_table/kinds"
+
+import type { ArgumentsCursor as Input } from "./run_model"
+
+export enum Output {
+    WriteElement,
+    CollectItems,
+    Record
+}
+
+export default function (in: Input): Output {
+    const kind = in.operation.kind
+
+    const writes = match kind {
+        CollectionKind.Push => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.Append => true,
+        _ => false
+    }
+
+    if (writes) {
+        return Output.WriteElement
+    }
+
+    const collects = match kind {
+        CollectionKind.Concat => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        _ => in.index == 2
+    }
+
+    return collects ? Output.CollectItems : Output.Record
+}

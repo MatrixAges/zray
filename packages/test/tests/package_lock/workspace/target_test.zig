@@ -15,11 +15,11 @@ test "lock workspace resolves or rejects named alias" {
 }
 
 test "lock workspace resolves or rejects scoped alias" {
-    try check(std.testing.allocator, .{ .name = "alias", .requirement = "workspace:@scope/b@^2.0.0", .target = 2 });
+    try check(std.testing.allocator, .{ .name = "alias", .requirement = "workspace:~scope/b@^2.0.0", .target = 2 });
 }
 
 test "lock workspace resolves or rejects scoped name shortcut" {
-    try check(std.testing.allocator, .{ .name = "@scope/b", .requirement = "workspace:^", .target = 2 });
+    try check(std.testing.allocator, .{ .name = "~scope/b", .requirement = "workspace:^", .target = 2 });
 }
 
 test "lock workspace resolves or rejects root relative member" {

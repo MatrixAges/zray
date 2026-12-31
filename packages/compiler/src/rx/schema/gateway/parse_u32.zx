@@ -1,7 +1,4 @@
-export type Input = {
-    raw: string,
-    expression: bool
-}
+export type Input = { raw: string, expression: bool }
 
 export type Output = u64?
 
@@ -16,11 +13,7 @@ export default function (in: Input): Output {
 
     const zero: u64 = 0
 
-    return loop({
-        pos: start,
-        acc: zero,
-        valid: true
-    }, {
+    return loop({ pos: start, acc: zero, valid: true }, {
         while: s => s.valid && s.pos < end,
         next: s => {
             const ch = bytes[s.pos]

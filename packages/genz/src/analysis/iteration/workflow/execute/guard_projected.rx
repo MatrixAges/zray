@@ -2,7 +2,7 @@
     <Type from="flow_model" as="Flow" />
     <Type from="../../result/apply/model" as="Result" />
 
-    <Args in={[Flow.GuardFinish, Result.Applied]} out={Flow.Outcome} />
+    <Args in={[Flow.GuardFinishMeta, Result.Applied]} out={Flow.Outcome} />
 
     <Call
         fn="initial_result"
@@ -27,6 +27,7 @@
 
     <Return
         value={{
+            emit: $in[1].emit,
             next: {
                 restore_initial: true,
                 activate: $in[0].source.body.initial_plan.state_scope,

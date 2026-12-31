@@ -1,10 +1,11 @@
 import path from "std:path"
 
-import resolve from "@/zx/modules/project/target/file/scoped"
+import resolve from "@zx_modules/project/target/file/scoped"
 
 import { Kind, send } from "../references"
 import { missing_source, position } from "../references/registered"
 
+import type { PathPrefix } from "@zx_modules/path"
 import type { Owner, ReferenceDelivery, Site } from "../references"
 import type { Registration } from "../references/registered"
 
@@ -12,7 +13,8 @@ export type Input = {
     owner: Owner,
     reference: string,
     site: Site,
-    registration: Registration
+    registration: Registration,
+    path_prefixes?: PathPrefix[]
 }
 
 export type Output = ReferenceDelivery
@@ -34,15 +36,12 @@ export default function (in: Input): Output {
         index: registration.selection_index ?? registration.index,
         allow_rx: false,
         check_direction: true,
-        windows_basename
+        windows_basename,
+        path_prefixes: in.path_prefixes
     })
 
     if (selected.issue.is_not_null) {
-        return send({
-            kind: Kind.Diagnostic,
-            site,
-            value: selected.issue
-        })
+        return send({ kind: Kind.Diagnostic, site, value: selected.issue })
     }
 
     const target = position({
@@ -52,11 +51,7 @@ export default function (in: Input): Output {
     })
 
     if (target.is_null) {
-        return send({
-            kind: Kind.Diagnostic,
-            site,
-            value: missing_source
-        })
+        return send({ kind: Kind.Diagnostic, site, value: missing_source })
     }
 
     return send({

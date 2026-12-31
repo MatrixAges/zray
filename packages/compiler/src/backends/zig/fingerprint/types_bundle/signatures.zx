@@ -14,12 +14,7 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: [
-                bytes.encodeU64Le(count(functions.externals))
-            ]
-        },
+        { index: start_index, parts: [bytes.encodeU64Le(count(functions.externals))] },
         {
             while: state => state.index < functions.externals.length,
             next: state => {

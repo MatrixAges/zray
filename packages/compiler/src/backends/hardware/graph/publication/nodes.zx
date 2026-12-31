@@ -20,9 +20,7 @@ export default function (in: Input): Output {
         next: state => {
             const { node, origin } = in[state.row]
 
-            if (
-                origin.is_not_null && !strings.sameStorage(state.file, origin.file)
-            ) {
+            if (origin.is_not_null && !strings.sameStorage(state.file, origin.file)) {
                 state.file = origin.file
                 state.owned = strings.copy(origin.file)
             }
@@ -30,10 +28,7 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 node,
                 origin: match {
-                    origin.is_not_null => {
-                        file_name: state.owned,
-                        span: origin.span
-                    },
+                    origin.is_not_null => { file_name: state.owned, span: origin.span },
                     _ => null
                 }
             }).value

@@ -13,10 +13,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const parts: u8[][] = [bytes.encodeU64Le(in.count)]
 
-    const collected = loop({
-        row: 0,
-        parts
-    }, {
+    const collected = loop({ row: 0, parts }, {
         while: state => state.row < in.count,
         next: state => {
             const row = state.row
@@ -26,14 +23,8 @@ export default function (in: Input): Output {
                 path: (memory.readTextColumn(in.path, row, false).or_empty),
                 type_name: memory.readTextColumn(in.type_name, row, true),
                 type_id: memory.readColumnOptionalU32(in.type_id, row),
-                readable: readByte({
-                    column: in.readable,
-                    row
-                }).is_not_zero,
-                writable: readByte({
-                    column: in.writable,
-                    row
-                }).is_not_zero
+                readable: readByte({ column: in.readable, row }).is_not_zero,
+                writable: readByte({ column: in.writable, row }).is_not_zero
             })
 
             state.parts = state.parts.push(encoded).value

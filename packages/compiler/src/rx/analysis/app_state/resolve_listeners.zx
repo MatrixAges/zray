@@ -1,12 +1,12 @@
-import { frame, Operation, run } from "@/zx/analysis/semantic/resolving"
-import { text } from "@/zx/analysis/semantic/resolving/source"
-import { ListenerTargetKind } from "@/zx/frontend/parser/app_state/model"
-import { ImportKind } from "@/zx/frontend/parser/imports"
+import { ListenerTargetKind } from "@frontend/parser/app_state/model"
+import { ImportKind } from "@frontend/parser/imports"
+import { frame, Operation, run } from "@zx_analysis/semantic/resolving"
+import { text } from "@zx_analysis/semantic/resolving/source"
 
 import unquote from "./unquote"
 
-import type { State } from "@/zx/analysis/semantic/resolving"
-import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { Output as Parsed } from "@frontend/parser/app_state/model"
+import type { State } from "@zx_analysis/semantic/resolving"
 import type {
     PreparedContext,
     PreparedListener,
@@ -28,10 +28,7 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    listeners: PreparedListener[]
-}
+export type Output = { state: State, listeners: PreparedListener[] }
 
 export default function (in: Input): Output {
     const {
@@ -47,14 +44,12 @@ export default function (in: Input): Output {
 
     const empty_listeners: PreparedListener[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        listeners: empty_listeners
-    }, {
+    return loop({ state: copy(in.state), pos: 0, listeners: empty_listeners }, {
         while: cur =>
-            cur.pos < parsed.listeners.length &&
-            cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < parsed.listeners.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const decl = parsed.listeners[cur.pos]
             const no_str: string? = null
@@ -94,8 +89,8 @@ export default function (in: Input): Output {
                 }
 
                 if (
-                    decl.target_kind == ListenerTargetKind.EventName &&
-                        target_root.is_empty
+                    - decl.target_kind == ListenerTargetKind.EventName
+                    - and target_root.is_empty
                 ) {
                     cur.state = failState(cur.state, {
                         start: decl.target_root.start,
@@ -105,8 +100,10 @@ export default function (in: Input): Output {
                     })
                 } else {
                     const is_ev = decl.target_kind == ListenerTargetKind.EventName
-                    const missing_t =
-                        decl.param_name.is_not_null && decl.type_node.is_null
+                    const missing_t = (
+                        - decl.param_name.is_not_null
+                        - and decl.type_node.is_null
+                    )
 
                     if (is_ev && missing_t) {
                         cur.state = failState(cur.state, {
@@ -191,12 +188,9 @@ export default function (in: Input): Output {
 function findImportOrigin(
     source: u8[],
     parsed: Parsed,
-    local_name: string
-): {
-    import_source?: string,
-    import_export?: string,
-    import_is_default: bool
-} {
+    local_name:
+        string
+): { import_source?: string, import_export?: string, import_is_default: bool } {
     const no_str: string? = null
 
     return loop({
@@ -222,11 +216,7 @@ function findImportOrigin(
                     c.done = true
                 }
             } else if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
-                const inner = loop({
-                    i: 0,
-                    matched: false,
-                    exp: no_str
-                }, {
+                const inner = loop({ i: 0, matched: false, exp: no_str }, {
                     while: x => x.i < imp.count && !x.matched,
                     next: x => {
                         const slot = imp.first + x.i
@@ -304,44 +294,46 @@ function hasCollision(req: {
         )
     }
 
-    const dup_base =
-        slices.some(s => s.export_name.is_not_null && s.export_name == name) ||
-        raw_selectors.some(s => s.name == name) ||
-        raw_actions.some(a => a.name == name)
+    const dup_slices = slices.some(
+        s => s.export_name.is_not_null && s.export_name == name
+    )
 
-    const dup_meta =
-        contexts.some(c => c.export_name.is_not_null && c.export_name == name) ||
-        refs.some(r => r.export_name.is_not_null && r.export_name == name) ||
-        listeners.some(l => l.export_name.is_not_null && l.export_name == name)
+    const dup_selectors = raw_selectors.some(s => s.name == name)
+    const dup_actions = raw_actions.some(a => a.name == name)
+
+    const dup_contexts = contexts.some(
+        c => c.export_name.is_not_null && c.export_name == name
+    )
+
+    const dup_refs = refs.some(r => r.export_name.is_not_null && r.export_name == name)
+
+    const dup_listeners = listeners.some(
+        l => l.export_name.is_not_null && l.export_name == name
+    )
+
+    const dup_base = dup_slices || dup_selectors || dup_actions
+    const dup_meta = dup_contexts || dup_refs || dup_listeners
 
     if (dup_base || dup_meta) {
         return true
     }
 
     return parsed.roots.some(
-        r => r.export_name.is_not_null &&
-            text({ source, span: r.export_name }).text == name
+        r => (
+            - r.export_name.is_not_null
+            - and text({ source, span: r.export_name }).text == name
+        )
     )
 }
 
 function resolveNode(state: State, node_index: u64): State {
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: node_index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }
 
 function failState(
@@ -353,8 +345,5 @@ function failState(
         message: string
     }
 ): State {
-    return {
-        ...state,
-        diagnostic: err
-    }
+    return { ...state, diagnostic: err }
 }

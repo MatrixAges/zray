@@ -6,11 +6,7 @@ import { check, Reach } from "../unification/occurs"
 import type { Output as Admission } from "../unification/admission"
 import type { Prepare as Input } from "./model"
 
-export type Output = {
-    admission: Admission,
-    seen_epoch: u32[],
-    visit_epoch: u32
-}
+export type Output = { admission: Admission, seen_epoch: u32[], visit_epoch: u32 }
 
 export default function (in: Input): Output {
     const { graph, parents, types } = in.view
@@ -45,11 +41,7 @@ export default function (in: Input): Output {
 
     if (occurs.reach != Reach.Absent) {
         return {
-            admission: reject({
-                left,
-                right,
-                reach: occurs.reach
-            }),
+            admission: reject({ left, right, reach: occurs.reach }),
             seen_epoch: occurs.seen_epoch,
             visit_epoch: occurs.visit_epoch
         }

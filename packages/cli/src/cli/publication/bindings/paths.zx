@@ -12,11 +12,7 @@ import {
     relative_prefix
 } from "./const"
 
-export type Input = {
-    output: string,
-    runner: bool,
-    signature: bool
-}
+export type Input = { output: string, runner: bool, signature: bool }
 
 export enum Status {
     Ready,
@@ -25,22 +21,13 @@ export enum Status {
     MissingNodeSignature
 }
 
-export type Paths = {
-    module: string,
-    declaration: string,
-    source: string
-}
+export type Paths = { module: string, declaration: string, source: string }
 
-export type Output = {
-    status: Status,
-    paths?: Paths
-}
+export type Output = { status: Status, paths?: Paths }
 
 export default function (in: Input): Output {
     if (in.runner) {
-        return {
-            status: Status.UnsupportedNodeRunner
-        }
+        return { status: Status.UnsupportedNodeRunner }
     }
 
     const has_addon_extension = endsWith({
@@ -49,15 +36,11 @@ export default function (in: Input): Output {
     })
 
     if (!has_addon_extension) {
-        return {
-            status: Status.NodeAddonExtensionRequired
-        }
+        return { status: Status.NodeAddonExtensionRequired }
     }
 
     if (!in.signature) {
-        return {
-            status: Status.MissingNodeSignature
-        }
+        return { status: Status.MissingNodeSignature }
     }
 
     const { output } = in

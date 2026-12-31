@@ -1,17 +1,9 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 
-export type Input = {
-    source: u8[],
-    start: u64,
-    zx: bool
-}
+export type Input = { source: u8[], start: u64, zx: bool }
 
-export type Output = {
-    end: u64,
-    name: string,
-    symbol: bool
-}
+export type Output = { end: u64, name: string, symbol: bool }
 
 export default function (in: Input): Output {
     const { source, start, zx } = in
@@ -25,11 +17,7 @@ export default function (in: Input): Output {
     const newline = c == 10 || c == 13
 
     if (quoted) {
-        return {
-            end: quoteEnd(source, start),
-            name: "",
-            symbol: false
-        }
+        return { end: quoteEnd(source, start), name: "", symbol: false }
     }
 
     if (comment && bytes.startsWithText(source, start, "//")) {
@@ -63,18 +51,10 @@ export default function (in: Input): Output {
             _ => encoding.decodeUtf8(bytes.slice(source, start, end))
         }
 
-        return {
-            end,
-            name: text,
-            symbol: false
-        }
+        return { end, name: text, symbol: false }
     }
 
-    return {
-        end: after,
-        name: "",
-        symbol: !space && !newline
-    }
+    return { end: after, name: "", symbol: !space && !newline }
 }
 
 function letter(c: u8): bool {
@@ -95,10 +75,7 @@ function part(c: u8, numeric: bool): bool {
 }
 
 function quoteEnd(source: u8[], start: u64): u64 {
-    return loop({
-        i: start + 1,
-        done: false
-    }, {
+    return loop({ i: start + 1, done: false }, {
         while: s => s.i < source.length && !s.done,
         next: s => {
             const c = source[s.i]

@@ -7,32 +7,16 @@ export default function (in: Input): Output {
     const { initializers, paths } = in
 
     if (initializers.is_zero || paths.is_zero) {
-        return {
-            mode: Mode.Empty,
-            indexed: 0,
-            keys: in.path_keys
-        }
+        return { mode: Mode.Empty, indexed: 0, keys: in.path_keys }
     }
 
     if (paths <= linear_lookup_limit || initializers <= linear_lookup_limit) {
-        return {
-            mode: Mode.Scan,
-            indexed: 0,
-            keys: in.path_keys
-        }
+        return { mode: Mode.Scan, indexed: 0, keys: in.path_keys }
     }
 
     if (paths <= initializers) {
-        return {
-            mode: Mode.Paths,
-            indexed: paths,
-            keys: in.path_keys
-        }
+        return { mode: Mode.Paths, indexed: paths, keys: in.path_keys }
     }
 
-    return {
-        mode: Mode.Candidates,
-        indexed: initializers,
-        keys: in.candidate_keys
-    }
+    return { mode: Mode.Candidates, indexed: initializers, keys: in.candidate_keys }
 }

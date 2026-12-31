@@ -1,0 +1,16 @@
+import type { YamlPathPrefix } from "package_workspace_host"
+
+export default function samePrefixes(
+    left: YamlPathPrefix[],
+    right: YamlPathPrefix[]
+): bool {
+    if (left.length != right.length) {
+        return false
+    }
+
+    return left.every((item, index) => {
+        const other = right[index]
+
+        return item.name == other.name && item.target == other.target
+    })
+}

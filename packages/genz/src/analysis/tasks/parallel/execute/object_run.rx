@@ -1,23 +1,28 @@
 <Module>
+    <Prefix as="obj_emit" from="@/analysis/object_update/emit" />
+
     <Type from="model" as="Parallel" />
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
     <Call fn="object_source" in={$in} />
 
-    <If on={$in.resume.is_not_null && $in.resume.state.pending.is_not_null}>
-        <Switch on={$in.resume.state.pending}>
+    <If on={$in.resume.is_not_null && $in.resume.pending.is_not_null}>
+        <Switch on={$in.resume.pending}>
             <Case value={Parallel.PendingState.Object}>
                 <If
-                    on={$in.resume.state.pending.Object.work.is_not_null &&
-                        $in.resume.receipt.expression.is_not_null}
+                    on={(
+                        - $in.resume.pending.Object.work.is_not_null
+                        - and $in.resume.receipt.expression.is_not_null
+                    )}
                 >
                     <Call
-                        module="@/analysis/object_update/emit/expression"
+                        module="@obj_emit/expression"
                         in={{
-                            source: $ctx.object_source,
+                            emit: $ctx.object_source.emit,
+                            source: $ctx.object_source.omit("emit"),
                             receipt: {
-                                work: $in.resume.state.pending.Object.work,
+                                work: $in.resume.pending.Object.work,
                                 value: $in.resume.receipt.expression
                             }
                         }}
@@ -28,19 +33,20 @@
                     <Return value={$ctx.object_dispatch} />
                 </If>
 
-                <If on={$in.resume.state.pending.Object.operands.is_not_null}>
+                <If on={$in.resume.pending.Object.operands.is_not_null}>
                     <Call
                         fn="object_progress"
                         in={{
-                            exchange: $in.resume.state.pending.Object.operands,
+                            exchange: $in.resume.pending.Object.operands,
                             receipt: $in.resume.receipt
                         }}
                     />
 
                     <Call
-                        module="@/analysis/object_update/emit/expression"
+                        module="@obj_emit/expression"
                         in={{
-                            source: $ctx.object_source,
+                            emit: $ctx.object_source.emit,
+                            source: $ctx.object_source.omit("emit"),
                             operands: $ctx.object_progress
                         }}
                     />
@@ -49,9 +55,10 @@
                         <Call fn="object_environment" in={$in} />
 
                         <Call
-                            module="@/analysis/object_update/emit/resume"
+                            module="@obj_emit/resume"
                             in={{
-                                source: $ctx.object_source,
+                                emit: $ctx.expression.emit,
+                                source: $ctx.object_source.omit("emit"),
                                 observed: $ctx.expression.observed,
                                 environment: $ctx.object_environment
                             }}
@@ -71,19 +78,18 @@
     </If>
 
     <Call
-        module="@/analysis/object_update/emit/expression"
-        in={{
-            source: $ctx.object_source
-        }}
+        module="@obj_emit/expression"
+        in={{ emit: $ctx.object_source.emit, source: $ctx.object_source.omit("emit") }}
     />
 
     <If on={$ctx.expression.observed.is_not_null}>
         <Call fn="object_environment" in={$in} />
 
         <Call
-            module="@/analysis/object_update/emit/resume"
+            module="@obj_emit/resume"
             in={{
-                source: $ctx.object_source,
+                emit: $ctx.expression.emit,
+                source: $ctx.object_source.omit("emit"),
                 observed: $ctx.expression.observed,
                 environment: $ctx.object_environment
             }}

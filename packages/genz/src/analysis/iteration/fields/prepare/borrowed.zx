@@ -3,11 +3,7 @@ import type { Check as Input, Borrowed as Output } from "./model"
 export default function (in: Input): Output {
     const values: bool[] = []
 
-    return loop({
-        values,
-        changed: false,
-        index: 0
-    }, {
+    return loop({ values, changed: false, index: 0 }, {
         while: current => current.index < in.candidates.length,
         next: current => {
             const mutable = in.plan.mutable[current.index]

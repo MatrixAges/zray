@@ -1,0 +1,38 @@
+import type { Deque } from "./model"
+
+export default function ensureCapacity<T>(mut dq: Deque<T>): void {
+    const empty_item: T? = null
+
+    if (dq.items.is_empty) {
+        const buf: T?[] = Array.filled(8, empty_item)
+
+        dq.items = buf
+        dq.head = 0
+
+        return
+    }
+
+    const old_cap = dq.items.length
+
+    if (dq.count < old_cap) {
+        return
+    }
+
+    const old_mask = old_cap - 1
+    const new_cap = old_cap * 2
+    const head = dq.head
+    const count = dq.count
+    const old_items = dq.items
+    const next_items: T?[] = Array.filled(new_cap, empty_item)
+
+    dq.items = loop({ i: 0, buf: next_items }, {
+        while: s => s.i < count,
+        next: s => {
+            s.buf[s.i] = old_items[(head + s.i) & old_mask]
+            s.i += 1
+        },
+        return: s => s.buf
+    })
+
+    dq.head = 0
+}

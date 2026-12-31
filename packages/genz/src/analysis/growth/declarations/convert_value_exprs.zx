@@ -1,24 +1,16 @@
-import {
-    address,
-    call,
-    identifier,
-    method,
-    nullValue,
-    undefined as undef
-} from "@/ast/context"
+import { address, call, identifier, nullValue, undefined as undef } from "@/ast/emit"
+import { call_list_view, call_list_from_slice } from "@/printer/model"
 
 import { convert_fields_name, convert_value_name } from "../const"
 import { out_name } from "./const"
 import predicates from "./convert_value_preds"
+import listMethod from "./list_method"
 
-import type { State } from "./model"
-
-export type Input = State
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "./model"
 
 export type Output = {
-    state: State,
     dst: u32,
-    src: u32,
     src_deref: u32,
     c_same: u32,
     c_ptr: u32,
@@ -35,115 +27,78 @@ export type Output = {
     view_call: u32
 }
 
-export default function (in: Input): Output {
-    const p = predicates(in)
-    const st = p.state
+export default function convertValueExprs(mut ctx: Context, syms: Symbols): Output {
+    const p = predicates(ctx)
 
-    const { symbols } = st
+    const cap_v = identifier(ctx, "v")
+    const cap_v_addr = address(ctx, cap_v)
 
-    const cap_v = identifier({
-        state: st.context,
-        name: "v"
-    })
+    const conv_fn = identifier(ctx, convert_value_name.bytes)
 
-    const cap_v_addr = address({
-        state: cap_v.state,
-        value: cap_v.id
-    })
+    const call_ptr = call(
+        ctx,
+        conv_fn,
+        [p.dst, p.src_deref],
+        false
+    )
 
-    const conv_fn = identifier({
-        state: cap_v_addr.state,
-        name: convert_value_name.bytes
-    })
+    const call_opt = call(
+        ctx,
+        conv_fn,
+        [p.opt_child, cap_v_addr],
+        false
+    )
 
-    const call_ptr = call({
-        state: conv_fn.state,
-        callee: conv_fn.id,
-        arguments: [
+    const opt_null = nullValue(ctx)
+
+    const from_slice = listMethod(
+        ctx,
+        p.dst,
+        call_list_from_slice,
+        [p.src_deref, syms.zero]
+    )
+
+    const out_id = identifier(ctx, out_name.bytes)
+    const out_addr = address(ctx, out_id)
+
+    const fields_fn = identifier(ctx, convert_fields_name.bytes)
+
+    const call_fields = call(
+        ctx,
+        fields_fn,
+        [
             p.dst,
-            p.src_deref
-        ],
-        fallible: false
-    })
-
-    const call_opt = call({
-        state: call_ptr.state,
-        callee: conv_fn.id,
-        arguments: [
-            p.opt_child,
-            cap_v_addr.id
-        ],
-        fallible: false
-    })
-
-    const opt_null = nullValue(call_opt.state)
-
-    const from_slice = method({
-        state: opt_null.state,
-        target: p.dst,
-        path: ["fromSlice"],
-        arguments: [
-            p.src_deref,
-            symbols.zero
-        ]
-    })
-
-    const out_id = identifier({
-        state: from_slice.state,
-        name: out_name.bytes
-    })
-
-    const out_addr = address({
-        state: out_id.state,
-        value: out_id.id
-    })
-
-    const fields_fn = identifier({
-        state: out_addr.state,
-        name: convert_fields_name.bytes
-    })
-
-    const call_fields = call({
-        state: fields_fn.state,
-        callee: fields_fn.id,
-        arguments: [
-            p.dst,
-            symbols.zero,
-            out_addr.id,
+            syms.zero,
+            out_addr,
             p.src
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const undef_val = undef(call_fields.state)
+    const undef_val = undef(ctx)
 
-    const view_call = method({
-        state: undef_val.state,
-        target: p.src_deref,
-        path: ["view"],
-        arguments: []
-    })
+    const view_call = listMethod(
+        ctx,
+        p.src_deref,
+        call_list_view,
+        []
+    )
 
     return {
-        state: {
-            ...st,
-            context: view_call.state
-        },
         dst: p.dst,
-        src: p.src,
         src_deref: p.src_deref,
         c_same: p.c_same,
         c_ptr: p.c_ptr,
         c_opt: p.c_opt,
         c_struct: p.c_struct,
         c_from: p.c_from,
-        call_ptr: call_ptr.id,
-        call_opt: call_opt.id,
-        opt_null: opt_null.id,
-        from_slice: from_slice.id,
-        out_id: out_id.id,
-        call_fields: call_fields.id,
-        undef_val: undef_val.id,
-        view_call: view_call.id
+        call_ptr,
+        call_opt,
+        opt_null,
+        from_slice,
+        out_id,
+        call_fields,
+        undef_val,
+        view_call
     }
 }

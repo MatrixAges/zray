@@ -8,6 +8,8 @@ pub const RequestError = http_request.RequestError;
 pub const request = http_request.request;
 
 pub const FetchError = error{
+    BrokenPipe,
+    WouldBlock,
     Canceled,
     ConnectionRefused,
     ConnectionResetByPeer,
@@ -24,6 +26,8 @@ pub const FetchError = error{
 };
 
 pub const StatusError = error{
+    BrokenPipe,
+    WouldBlock,
     Canceled,
     ConnectionRefused,
     ConnectionResetByPeer,
@@ -45,6 +49,8 @@ const FetchResult = struct {
 
 fn mapFetchError(err: anyerror) FetchError {
     return switch (err) {
+        error.BrokenPipe => error.BrokenPipe,
+        error.WouldBlock => error.WouldBlock,
         error.Canceled => error.Canceled,
         error.ConnectionRefused => error.ConnectionRefused,
         error.ConnectionResetByPeer => error.ConnectionResetByPeer,
@@ -75,6 +81,8 @@ fn mapFetchError(err: anyerror) FetchError {
 
 fn mapStatusError(err: anyerror) StatusError {
     return switch (mapFetchError(err)) {
+        error.BrokenPipe => error.BrokenPipe,
+        error.WouldBlock => error.WouldBlock,
         error.Canceled => error.Canceled,
         error.ConnectionRefused => error.ConnectionRefused,
         error.ConnectionResetByPeer => error.ConnectionResetByPeer,

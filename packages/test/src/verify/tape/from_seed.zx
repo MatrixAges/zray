@@ -1,0 +1,16 @@
+import rand from "std:rand"
+
+import fromBytes from "./from_bytes"
+
+import type { Tape } from "./model"
+
+export type Input = { seed: u64, length: u64 }
+
+export type Output = Tape
+
+export default function fromSeed(in: Input): Output {
+    const state = rand.initScalar(in.seed)
+    const result = rand.fillBytesScalar({ state, count: in.length })
+
+    return fromBytes(result.bytes)
+}

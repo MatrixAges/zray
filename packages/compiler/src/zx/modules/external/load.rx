@@ -5,11 +5,7 @@
 
     <Call
         fn="../../frontend/parser/source_request"
-        in={[
-            $in.bytes,
-            false,
-            false
-        ]}
+        in={[$in.bytes, false, false]}
     />
 
     <Call module="../../frontend/parser/program" />
@@ -19,18 +15,12 @@
     <If on={$ctx.declaration_only}>
         <Call
             module="signature"
-            in={{
-                input: $in,
-                syntax: $ctx.program
-            }}
+            in={{ input: $in, syntax: $ctx.program }}
         />
 
         <Call
             module="implementation"
-            in={{
-                input: $in,
-                analysis: $ctx.signature
-            }}
+            in={{ input: $in, analysis: $ctx.signature }}
         />
 
         <Call fn="publish" />

@@ -1,0 +1,222 @@
+import integers from "std:integer"
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
+import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
+
+import { irPeel, PeelQuery } from "@/analysis/ir"
+
+import cowPeel from "./hoistable_cow_peel"
+import { CowPeelQuery as P } from "./hoistable_cow_peel"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { PeelReq } from "./hoistable_cow_peel"
+
+export type { PeelReq } from "./hoistable_cow_peel"
+
+export type BodySummary = { skipped: bool[], call_rows: u32[] }
+
+export type CowTarget = { fn_id?: u32, sym: u32, path: u32[] }
+
+export type ResolveReq = {
+    table: Expressions,
+    functions?: Functions,
+    call_rows: u32[],
+    ref_row: u32,
+    rem_path: u32[],
+    depth: u32
+}
+
+export enum CowQuery {
+    BuildSummary({ table: Expressions }),
+    CollectMutSyms({ table: Expressions, skipped: bool[] }),
+    SamePath({ a: u32[], b: u32[] }),
+    ResolveCall(ResolveReq),
+    PeelValue(PeelReq),
+    LookupBinding({ table: Expressions, ctrl?: Control, sym: u32 })
+}
+
+export type Input = CowQuery
+
+export type Output = {
+    callee?: CowTarget,
+    next_depth: u32,
+    value: u32,
+    summary?: BodySummary,
+    mut_syms: u32[],
+    same: bool,
+    found_expr?: u32,
+    is_tuple_zero: bool,
+    destructure_pos?: u32
+}
+
+export default function (in: Input): Output {
+    const base: Output = {
+        callee: null,
+        next_depth: 0,
+        value: 0,
+        summary: null,
+        mut_syms: [],
+        same: false,
+        found_expr: null,
+        is_tuple_zero: false,
+        destructure_pos: null
+    }
+
+    return match in {
+        CowQuery.BuildSummary(q) => { ...base, summary: buildSummary(q.table) },
+        CowQuery.CollectMutSyms(q) => {
+            ...base,
+            mut_syms: cowPeel(P.CollectMutSyms(q)).mut_syms
+        },
+        CowQuery.SamePath(q) => {
+            ...base,
+            same: q.a.length == q.b.length && q.a.every((x, i) => x == q.b[i])
+        },
+        CowQuery.ResolveCall(q) => resolveCall(q, base),
+        CowQuery.PeelValue(q) => { ...base, value: cowPeel(P.PeelValue(q)).value },
+        CowQuery.LookupBinding(q) => lookup(q, base)
+    }
+}
+
+function buildSummary(table: Expressions): BodySummary {
+    const kinds = table.kinds
+    const n = kinds.length
+
+    if (!kinds.includes(Kind.MutRef)) {
+        return { skipped: [], call_rows: [] }
+    }
+
+    return loop({ r: 0, skipped: Array.filled(n, false), call_rows: [] }, {
+        while: s => s.r < n,
+        next: s => {
+            const k = kinds[s.r]
+
+            if (k == Kind.Call) {
+                s.call_rows = s.call_rows.push(integers.narrow(s.r)).value
+            } else {
+                const lhs = table.lhs[s.r]
+                const hit_op = k == Kind.Index || k == Kind.MutWrite || k == Kind.Field
+                const hit = hit_op || k == Kind.TupleField
+                const hit_ref = lhs < n && kinds[lhs] == Kind.MutRef
+
+                if (hit && hit_ref) {
+                    s.skipped[lhs] = true
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.pick("skipped", "call_rows")
+    })
+}
+
+function resolveCall(q: ResolveReq, base: Output): Output {
+    const { table, functions, call_rows, ref_row, depth } = q
+
+    if (depth + 1 >= 12 || functions.is_null) {
+        return base
+    }
+
+    const tk = table.kinds
+    const empty_arg: [u32, u32, bool]? = null
+    const zero_pair: [u64, u64] = [0, 0]
+
+    const found = loop({ pos: zero_pair, hits: 0, hit: empty_arg }, {
+        while: s => s.hits < 2 && s.pos.value < call_rows.length,
+        next: s => {
+            const [i, j] = s.pos
+            const first: u64 = table.lhs[call_rows[i]]
+            const callee = table.extra[first]
+            const arg = table.extra[first + 1]
+            const is_tup = arg < tk.length && tk[arg] == Kind.Tuple
+
+            if (arg == ref_row) {
+                s.hits += 1
+                s.hit = [callee, 0, true]
+                s.pos = [i + 1, 0]
+            } else if (is_tup && j < table.rhs[arg]) {
+                if (table.extra[table.lhs[arg] + j] == ref_row) {
+                    s.hits += 1
+                    s.hit = [callee, integers.narrow(j), false]
+                }
+
+                s.pos = [i, j + 1]
+            } else {
+                s.pos = [i + 1, 0]
+            }
+        },
+        return: s => s.hits == 1 ? s.hit : empty_arg
+    })
+
+    if (found.is_null) {
+        return base
+    }
+
+    const [callee, idx, direct] = found
+
+    const f = functions
+    const ok_ex = callee < f.expressions.length && callee < f.control.length
+    const ok_bounds = ok_ex && callee < f.mut_masks.length
+    const is_ext = callee < f.externals.length && f.externals[callee].is_not_null
+
+    if (!ok_bounds || is_ext) {
+        return base
+    }
+
+    const mask = f.mut_masks[callee]
+    const single_ok = direct && idx.is_zero && mask.is_odd
+    const multi_ok = !direct && idx < mut_max_params && (mask >> idx).is_odd
+
+    const callee_sym: u32? = match {
+        mask < mut_multi_param_bit && single_ok => 0,
+        mask < mut_multi_param_bit => null,
+        multi_ok => findParamSym(f.expressions[callee], f.control[callee], idx),
+        _ => null
+    }
+
+    if (callee_sym.is_null) {
+        return base
+    }
+
+    const target: CowTarget = { fn_id: callee, sym: callee_sym, path: copy(q.rem_path) }
+
+    return { ...base, callee: target, next_depth: depth + 1 }
+}
+
+function findParamSym(table: Expressions, ctrl: Control, param_idx: u32): u32? {
+    const empty: u32? = null
+
+    return loop({ i: 0, count: 0, hit: empty }, {
+        while: s => s.count < 2 && s.i < ctrl.constant_values.length,
+        next: s => {
+            const v = ctrl.constant_values[s.i]
+
+            if (v < table.kinds.length && table.kinds[v] == Kind.TupleField) {
+                const base = table.lhs[v]
+                const tk = table.kinds
+                const is_p = table.rhs[v] == param_idx && base < tk.length
+                const is_r = is_p && tk[base] == Kind.Reference
+
+                if (is_r && table.lhs[base].is_zero) {
+                    s.count += 1
+                    s.hit = ctrl.constant_symbols[s.i]
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.count == 1 ? s.hit : empty
+    })
+}
+
+function lookup(q: { table: Expressions, ctrl?: Control, sym: u32 }, b: Output): Output {
+    const r = irPeel(PeelQuery.LookupBinding(q))
+
+    return {
+        ...b,
+        found_expr: r.found_expr,
+        is_tuple_zero: r.flag,
+        destructure_pos: r.destructure_pos
+    }
+}

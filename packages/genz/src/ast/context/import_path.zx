@@ -5,11 +5,7 @@ import text from "./text"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    module: string,
-    path: string[]
-}
+export type Input = { state: State, module: string, path: string[] }
 
 export default function (in: Input): Output {
     const name = text({
@@ -24,10 +20,7 @@ export default function (in: Input): Output {
         arguments: [name.id]
     })
 
-    return loop({
-        node: imported,
-        index: 0
-    }, {
+    return loop({ node: imported, index: 0 }, {
         while: current => current.index < in.path.length && current.node.state.valid,
         next: current => {
             current.node = field({

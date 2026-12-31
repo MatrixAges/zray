@@ -1,0 +1,79 @@
+export type Block = Vec<u8, 16>
+
+export type Blocks = {
+    state: Block,
+    a: Block,
+    b: Block,
+    c: Block,
+    d: Block
+}
+
+export type Result = { value: Block, previous?: Block }
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ i: 0, total: 0 }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const a: Block = Vec.splat(in[s.i])
+            const b = maskLanes(a)
+            const c = combine(a, b)
+            const result = foldBlocks({
+                state: a,
+                a,
+                b,
+                c,
+                d: b
+            })
+            const previous = result.previous ?? c
+
+            s.total += (result.value ^ previous).reduce_max
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}
+
+function maskLanes(v: Block): Block {
+    const mask: Block = [
+        15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15
+    ]
+
+    const bias = laneBias(v.reduce_min)
+
+    return (v & mask) +% bias
+}
+
+function laneBias(first: u8): Block {
+    return [
+        first,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+    ]
+}
+
+function combine(a: Block, b: Block): Block {
+    return a ^ b
+}
+
+function foldBlocks(blocks: Blocks): Result {
+    const value = (blocks.a +% blocks.b) ^ (blocks.c +% blocks.d)
+
+    return { value, previous: blocks.state }
+}

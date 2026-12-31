@@ -36,10 +36,7 @@ export type Output = {
 export default function (in: Input): Output {
     const elem_t = standard({
         state: in.context,
-        path: [
-            "meta",
-            "Elem"
-        ],
+        path: ["meta", "Elem"],
         arguments: [in.ptr_ft],
         fallible: false
     })
@@ -50,33 +47,13 @@ export default function (in: Input): Output {
         lits: in.lits
     })
 
-    const ct_elem_comp = comptime({
-        state: elem_comp.state,
-        value: elem_comp.id
-    })
+    const ct_elem_comp = comptime({ state: elem_comp.state, value: elem_comp.id })
 
-    const val_cap = field({
-        state: ct_elem_comp.state,
-        target: in.val_id,
-        name: "cap"
-    })
+    const val_cap = field({ state: ct_elem_comp.state, target: in.val_id, name: "cap" })
+    const v_ptr = field({ state: val_cap.state, target: in.val_id, name: "ptr" })
+    const v_len = field({ state: v_ptr.state, target: in.val_id, name: "len" })
 
-    const v_ptr = field({
-        state: val_cap.state,
-        target: in.val_id,
-        name: "ptr"
-    })
-
-    const v_len = field({
-        state: v_ptr.state,
-        target: in.val_id,
-        name: "len"
-    })
-
-    const idx_id = identifier({
-        state: v_len.state,
-        name: "si"
-    })
+    const idx_id = identifier({ state: v_len.state, name: "si" })
 
     const si_next = binary({
         state: idx_id.state,
@@ -91,18 +68,12 @@ export default function (in: Input): Output {
         index: idx_id.id
     })
 
-    const elem_addr = address({
-        state: elem_at.state,
-        value: elem_at.id
-    })
+    const elem_addr = address({ state: elem_at.state, value: elem_at.id })
 
     const seal_elem = call({
         state: elem_addr.state,
         callee: in.seal_fn,
-        arguments: [
-            elem_t.id,
-            elem_addr.id
-        ],
+        arguments: [elem_t.id, elem_addr.id],
         fallible: false
     })
 

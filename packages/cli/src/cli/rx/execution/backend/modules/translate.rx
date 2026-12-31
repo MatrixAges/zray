@@ -7,12 +7,8 @@
     <State from="../translation" as="translation" />
 
     <Call
-        fn="@/workspace_files/native_header"
-        in={{
-            directory: $in.options.directory,
-            name: $in.name,
-            header: $in.header
-        }}
+        fn="@/workspace_files.nativeHeader"
+        in={{ directory: $in.options.directory, name: $in.name, header: $in.header }}
     />
 
     <Call module="@/workspace_files/retain_file" />
@@ -27,7 +23,7 @@
                 global: $in.options.global,
                 settings: $in.settings,
                 includes: $in.includes,
-                header: $ctx.native_header.path
+                header: $ctx.nativeHeader.path
             }
         }}
     />
@@ -42,63 +38,76 @@
         }}
     />
 
-    <Call
-        fn="../record_translation"
-        in={{
-            history: $state.translation,
-            response: $ctx.listen,
-            observed: $in.observed,
-            succeeded: $ctx.listen.response.digest.is_not_null &&
-                $ctx.listen.response.status != IO.ProtocolStatus.BackendFailed
-        }}
-    />
+    <If on={$ctx.listen.response.digest.is_null}>
+        <Call
+            fn="../record_translation"
+            in={{
+                history: $state.translation,
+                response: $ctx.listen,
+                observed: $in.observed,
+                succeeded: false
+            }}
+        />
 
-    <If
-        on={$ctx.listen.response.digest.is_null ||
-            $ctx.listen.response.status == IO.ProtocolStatus.BackendFailed}
-    >
         <Return value={null} />
 
         <Else>
-            <Call fn="../translation_digest" in={$ctx.listen.response.digest} />
+            <If on={$ctx.listen.response.status == IO.ProtocolStatus.BackendFailed}>
+                <Call
+                    fn="../record_translation"
+                    in={{
+                        history: $state.translation,
+                        response: $ctx.listen,
+                        observed: $in.observed,
+                        succeeded: false
+                    }}
+                />
 
-            <Call
-                fn="@/backend_dependencies/cache_path"
-                in={{
-                    root: $in.options.local,
-                    hash: $ctx.translation_digest,
-                    stem: $in.name
-                }}
-            />
+                <Return value={null} />
 
-            <Call
-                fn="@/workspace_files/native_path"
-                in={{
-                    directory: $in.options.directory,
-                    name: $in.name
-                }}
-            />
+                <Else>
+                    <Call
+                        fn="../record_translation"
+                        in={{
+                            history: $state.translation,
+                            response: $ctx.listen,
+                            observed: $in.observed,
+                            succeeded: true
+                        }}
+                    />
 
-            <Call fn="../../../../genz/analysis/host/bindings/c_adapter" in={{}} />
+                    <Call fn="../translation_digest" in={$ctx.listen.response.digest} />
 
-            <Call fn="@/library/resources/adapter_declarations" />
+                    <Call
+                        fn="@/backend_dependencies/cache_path"
+                        in={{
+                            root: $in.options.local,
+                            hash: $ctx.translation_digest,
+                            stem: $in.name
+                        }}
+                    />
 
-            <Call module="@/abi/print_declarations" />
+                    <Call
+                        fn="@/workspace_files.nativePath"
+                        in={{ directory: $in.options.directory, name: $in.name }}
+                    />
 
-            <Call
-                module="@/workspace_files/retain_file"
-                in={{
-                    path: $ctx.native_path,
-                    source: $ctx.print_declarations
-                }}
-            />
+                    <Call fn="genz/analysis/host/bindings/c_adapter" in={{}} />
 
-            <Return
-                value={{
-                    path: $ctx.native_path,
-                    source: $ctx.cache_path
-                }}
-            />
+                    <Call fn="@/library/resources/adapter_declarations" />
+
+                    <Call module="@/abi/print_declarations" />
+
+                    <Call
+                        module="@/workspace_files/retain_file"
+                        in={{ path: $ctx.nativePath, source: $ctx.print_declarations }}
+                    />
+
+                    <Return
+                        value={{ path: $ctx.nativePath, source: $ctx.cache_path }}
+                    />
+                </Else>
+            </If>
         </Else>
     </If>
 </Module>

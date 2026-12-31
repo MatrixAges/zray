@@ -6,19 +6,21 @@ export enum Property {
     Represented
 }
 
-export type Input = {
-    value: Layout,
-    property: Property
-}
+export type Input = { value: Layout, property: Property }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     return match in.property {
         Property.Flat => in.value == Layout.FlatProduct,
-        Property.Aggregate => in.value == Layout.Product ||
-            in.value == Layout.FlatProduct,
-        _ => in.value == Layout.Product ||
-            in.value == Layout.FlatProduct || in.value == Layout.WrappedProduct
+        Property.Aggregate => (
+            - in.value == Layout.Product
+            - or in.value == Layout.FlatProduct
+        ),
+        _ => (
+            - in.value == Layout.Product
+            - or in.value == Layout.FlatProduct
+            - or in.value == Layout.WrappedProduct
+        )
     }
 }

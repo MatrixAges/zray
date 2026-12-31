@@ -17,27 +17,17 @@ export default function (in: Input): Output {
     if (found.entry.is_not_zero) {
         const previous = found.entry - 1
 
-        const version = readU32({
-            ...in.source.schema_version,
-            row: previous
-        })
+        const version = readU32({ ...in.source.schema_version, row: previous })
 
         return {
             status: version == in.version ? Status.Compare : Status.Conflict,
-            function: readU32({
-                ...in.source.function,
-                row: previous
-            }),
+            function: readU32({ ...in.source.function, row: previous }),
             slot: found.slot
         }
     }
 
     if (in.functions == max_u32) {
-        return {
-            status: Status.Exhausted,
-            function: 0,
-            slot: found.slot
-        }
+        return { status: Status.Exhausted, function: 0, slot: found.slot }
     }
 
     return {

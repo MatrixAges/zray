@@ -22,19 +22,13 @@
         <Switch on={$ctx.module_aliases.status}>
             <Case value={Alias.Status.Conflict}>
                 <Return
-                    value={{
-                        ...$in,
-                        status: Host.Admission.ConflictingNativeAbiAlias
-                    }}
+                    value={{ ...$in, status: Host.Admission.ConflictingNativeAbiAlias }}
                 />
             </Case>
 
             <Case value={Alias.Status.Unknown}>
                 <Return
-                    value={{
-                        ...$in,
-                        status: Host.Admission.UnknownNativeAbiAlias
-                    }}
+                    value={{ ...$in, status: Host.Admission.UnknownNativeAbiAlias }}
                 />
             </Case>
         </Switch>
@@ -49,10 +43,7 @@
 
         <If on={!$ctx.register_module}>
             <Return
-                value={{
-                    ...$in,
-                    status: Host.Admission.DuplicateNativeModule
-                }}
+                value={{ ...$in, status: Host.Admission.DuplicateNativeModule }}
             />
         </If>
 
@@ -73,19 +64,12 @@
         />
 
         <Return
-            value={{
-                ...$in,
-                published: $ctx.collect_module,
-                row: $in.row + 1
-            }}
+            value={{ ...$in, published: $ctx.collect_module, row: $in.row + 1 }}
         />
 
         <Else>
             <Return
-                value={{
-                    ...$in,
-                    status: Host.Admission.UnknownNativeDependency
-                }}
+                value={{ ...$in, status: Host.Admission.UnknownNativeDependency }}
             />
         </Else>
     </If>

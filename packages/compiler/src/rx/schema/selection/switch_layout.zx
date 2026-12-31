@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.repeated_case.is_null && state.index < count,
         next: state => {
-            const visit = {
-                tree,
-                node: state.node
-            }
+            const visit = { tree, node: state.node }
 
             if (name(visit) == default_tag) {
                 if (state.seen_default && state.repeated_default.is_null) {
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
 
                 state.seen_default = true
             } else {
-                const key = attribute({
-                    ...visit,
-                    key: value_attribute
-                })
+                const key = attribute({ ...visit, key: value_attribute })
 
                 if (key.is_not_null) {
                     const entered = claim({

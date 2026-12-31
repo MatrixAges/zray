@@ -3,11 +3,7 @@ import type { Diagnostic } from "../../analysis/semantic/resolving"
 import type { Program } from "../../frontend/parser/syntax/model"
 import type { Analysis } from "./model"
 
-export type Input = {
-    syntax: Program,
-    types: Types,
-    diagnostic: Diagnostic
-}
+export type Input = { syntax: Program, types: Types, diagnostic: Diagnostic }
 
 export type Output = Analysis
 
@@ -17,6 +13,7 @@ export default function (in: Input): Output {
         nominal_delta: in.types.nominal_delta,
         input_type: 0,
         output_type: 0,
+        mut_mask: 0,
         members: [],
         surface: {
             export_names: [],
@@ -25,7 +22,7 @@ export default function (in: Input): Output {
             constant_first: 0
         },
         type_only: in.syntax.body.is_null || in.syntax.generator,
-        has_store: in.syntax.has_store,
+        has_store: false,
         diagnostic: in.diagnostic
     }
 }

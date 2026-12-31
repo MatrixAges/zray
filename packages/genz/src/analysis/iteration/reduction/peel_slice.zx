@@ -1,0 +1,181 @@
+import {
+    call_list_view,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "@/printer/model"
+
+import { ptr_member } from "../../intrinsics/index"
+
+import type { MergedExpressions, MergedStatements } from "@/ast/builder"
+import type { Locals, SlicePath } from "./walk_body"
+
+export type Input = {
+    tree: MergedExpressions,
+    statements: MergedStatements,
+    locals: Locals,
+    expr: u32,
+    ptr_index: bool
+}
+
+export type Output = { base: u32, path?: SlicePath }
+
+export type PeelCtx = {
+    tree: MergedExpressions,
+    statements: MergedStatements,
+    locals: Locals
+}
+
+export default function (in: Input): Output {
+    const ctx = in.pick("tree", "statements", "locals")
+    const base = peelExpr(ctx, in.expr, false).base
+    const path = in.ptr_index ? readPtrSlice(ctx, base) : resolvePurePath(ctx, base)
+
+    return { base, path }
+}
+
+function readPtrSlice(ctx: PeelCtx, idx_node: u32): SlicePath? {
+    const t = ctx.tree
+
+    if (t.tags[idx_node] != E.Index) {
+        return null
+    }
+
+    const idx_off = t.offsets[idx_node]
+    const cast_node = peelExpr(ctx, t.index_index[idx_off], false).base
+    const ptr_node = peelExpr(ctx, t.index_target[idx_off], false).base
+    const cast_off = t.offsets[cast_node]
+    const ptr_off = t.offsets[ptr_node]
+
+    const is_cast = (
+        - t.tags[cast_node] == E.Builtin
+        - and t.builtin_name[cast_off] == Fn.IntCast
+    )
+
+    const is_ptr = (
+        - t.tags[ptr_node] == E.Field
+        - and t.field_name[ptr_off] == ptr_member.bytes
+    )
+
+    return is_cast && is_ptr ? resolvePurePath(ctx, t.field_target[ptr_off]) : null
+}
+
+function resolvePurePath(ctx: PeelCtx, raw: u32): SlicePath? {
+    if (isLoopFreePure(ctx.tree, ctx.locals, raw)) {
+        return { base: raw, fields: [] }
+    }
+
+    const peeled = peelExpr(ctx, raw, true)
+
+    return isLoopFreePure(ctx.tree, ctx.locals, peeled.base) ? peeled : null
+}
+
+function peelExpr(ctx: PeelCtx, id: u32, peel_fields: bool): SlicePath {
+    const t = ctx.tree
+    const rev: u8[][] = []
+
+    return loop({ cur: id, rev, steps: 0 }, {
+        while: s => s.steps < 16,
+        next: s => {
+            const tag = t.tags[s.cur]
+            const off = t.offsets[s.cur]
+            const prev = s.cur
+
+            if (tag == E.Identifier) {
+                const name = t.identifier[off]
+                const hit = ctx.locals.consts.find(c => c.name == name)
+
+                s.cur = hit.is_not_null ? hit.value : s.cur
+            } else if (tag == E.Builtin && t.builtin_name[off] == Fn.As) {
+                const args = t.builtin_arguments[off]
+
+                s.cur = args.length == 2 ? args[1] : s.cur
+            } else if (tag == E.Block) {
+                const bs: u64 = t.block_statements_start[off]
+                const bl: u64 = t.block_statements_len[off]
+
+                if (bl.is_positive) {
+                    const last = bs + bl - 1
+                    const prefix_ok = ctx.statements.tags
+                        .slice(bs, last)
+                        .every(st => st == S.Constant)
+
+                    if (prefix_ok && ctx.statements.tags[last] == S.BreakValue) {
+                        const loff = ctx.statements.offsets[last]
+
+                        s.cur = ctx.statements.break_value_value[loff]
+                    }
+                }
+            } else if (peel_fields) {
+                if (tag == E.Field) {
+                    s.rev = s.rev.push(copy(t.field_name[off])).value
+                    s.cur = t.field_target[off]
+                } else if (tag == E.Call && t.call_kind[off] == call_list_view) {
+                    const callee = t.call_callee[off]
+
+                    if (t.call_arguments[off].is_empty && t.tags[callee] == E.Field) {
+                        s.cur = t.field_target[t.offsets[callee]]
+                    }
+                }
+            }
+
+            s.steps = s.cur != prev ? s.steps + 1 : 16
+        },
+        return: s => ({ base: s.cur, fields: s.rev.reverse().value })
+    })
+}
+
+function isLoopFreePure(tree: MergedExpressions, locals: Locals, root: u32): bool {
+    const pending: u32[] = [root]
+
+    return loop({ pending, steps: 0, valid: true }, {
+        while: s => s.valid && s.steps < 64 && s.pending.is_not_empty,
+        next: s => {
+            const cur = s.pending[s.pending.length - 1]
+            const tag = tree.tags[cur]
+            const off = tree.offsets[cur]
+
+            s.pending = s.pending.pop().value
+            s.steps += 1
+
+            if (tag == E.Identifier) {
+                const name = tree.identifier[off]
+                const in_const = locals.consts.some(c => c.name == name)
+
+                s.valid = !in_const && !locals.vars.some(v => v == name)
+            } else if (tag == E.Builtin) {
+                const name = tree.builtin_name[off]
+
+                s.valid = name == Fn.As || name == Fn.IntCast
+
+                if (s.valid) {
+                    s.pending = s.pending.concat(tree.builtin_arguments[off]).value
+                }
+            } else {
+                const next_nodes: u32[] = match tag {
+                    E.Field => [tree.field_target[off]],
+                    E.Dereference => [tree.dereference[off]],
+                    E.Unary => [tree.unary_operand[off]],
+                    E.Binary => [
+                        tree.binary_left[off],
+                        tree.binary_right[off]
+                    ],
+                    _ => []
+                }
+
+                s.pending = s.pending.concat(next_nodes).value
+
+                const is_leaf = match tag {
+                    E.Integer => true,
+                    E.Float => true,
+                    E.Boolean => true,
+                    E.Primitive => true,
+                    _ => false
+                }
+
+                s.valid = next_nodes.is_not_empty || is_leaf
+            }
+        },
+        return: s => s.valid && s.pending.is_empty
+    })
+}

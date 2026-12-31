@@ -1,34 +1,32 @@
-import { text } from "@/zx/analysis/semantic/resolving/source"
+import { pascalToSnake } from "@zx_analysis/analyzer/module/effects"
+import { text } from "@zx_analysis/semantic/resolving/source"
 
-import type { Declaration } from "@/zx/frontend/parser/declarations"
+import type { Declaration } from "@frontend/parser/declarations"
+import type { Function as NativeFunction } from "@frontend/parser/native/model"
 
 export type Input = {
     source: u8[],
     declarations: Declaration[],
+    functions: NativeFunction[],
     ok: bool,
-    acc: string[]
+    acc: string[],
+    methods: string[]
 }
 
-export type Output = string[]
+export type Output = { caps: string[], methods: string[] }
 
 export default function (in: Input): Output {
     if (!in.ok) {
-        return in.acc
+        return { caps: in.acc, methods: in.methods }
     }
 
-    return loop({
-        pos: 0,
-        names: in.acc
-    }, {
+    const caps = loop({ pos: 0, names: in.acc }, {
         while: c => c.pos < in.declarations.length,
         next: c => {
             const decl = in.declarations[c.pos]
 
             if (decl.capability) {
-                const name = text({
-                    source: in.source,
-                    span: decl.name
-                }).text
+                const name = text({ source: in.source, span: decl.name }).text
 
                 if (name.is_not_empty && !c.names.includes(name)) {
                     c.names = c.names.push(name).value
@@ -39,4 +37,29 @@ export default function (in: Input): Output {
         },
         return: c => c.names
     })
+
+    const methods = loop({ pos: 0, list: in.methods }, {
+        while: c => c.pos < in.functions.length,
+        next: c => {
+            const fn = in.functions[c.pos]
+
+            if (fn.capability.end > fn.capability.start) {
+                const cap_raw = text({ source: in.source, span: fn.capability }).text
+                const method = text({ source: in.source, span: fn.name }).text
+
+                if (cap_raw.is_not_empty && method.is_not_empty) {
+                    const entry = `${pascalToSnake(cap_raw)}.${method}`
+
+                    if (!c.list.includes(entry)) {
+                        c.list = c.list.push(entry).value
+                    }
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.list
+    })
+
+    return { caps, methods }
 }

@@ -26,10 +26,7 @@ export default function (in: Input): Output {
         _ => ExpressionsBinaryOperator.Multiply
     }
 
-    const lane_name = fresh({
-        serial: in.serial,
-        prefix: index_prefix
-    })
+    const lane_name = fresh({ serial: in.serial, prefix: index_prefix })
 
     const lane = identifier({
         table: in.expressions,
@@ -72,9 +69,7 @@ export default function (in: Input): Output {
         end: in.values.width
     })
 
-    const body_start = integers.narrow(
-        in.source.statement_base + in.vector.tags.length
-    )
+    const body_start = integers.narrow(in.source.statement_base + in.vector.tags.length)
 
     const guard = forLoop({
         table: in.reduce_guard,
@@ -94,9 +89,7 @@ export default function (in: Input): Output {
         right: zero.id
     })
 
-    const guard_start = integers.narrow(
-        body_start + body.table.tags.length
-    )
+    const guard_start = integers.narrow(body_start + body.table.tags.length)
 
     const main = branch({
         table: in.main,

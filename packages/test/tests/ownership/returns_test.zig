@@ -1479,8 +1479,8 @@ test "csr out_held preserves call-site exclusivity for 50-slot (>2048) structs" 
         \\    g4: { ...seed.g4, f9: tail }
         \\  }
         \\  const res = helper(s)
-        \\  const [mut, _] = tail.push(30)
-        \\  return res.g0.f0[res.g0.f0.length - 1] * 100 + mut[mut.length - 1]
+        \\  const [updated, _] = tail.push(30)
+        \\  return res.g0.f0[res.g0.f0.length - 1] * 100 + updated[updated.length - 1]
         \\}
     ;
 
@@ -2141,7 +2141,7 @@ fn checkNonStoreIterationScratch(bundle: *const compiler.zig.ModuleBundle) !void
     errdefer std.debug.print("--- missing iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena.init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
@@ -2154,7 +2154,7 @@ fn checkNonStoreTemplateScratch(bundle: *const compiler.zig.ModuleBundle) !void 
 
     errdefer std.debug.print("--- missing template iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.alloc(u8,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "allocPrint(zx_iteration_allocator,") != null);
 }
 
@@ -2163,21 +2163,21 @@ fn checkNonStoreListScratch(bundle: *const compiler.zig.ModuleBundle) !void {
 
     errdefer std.debug.print("--- missing list iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(zx_iteration_allocator).dupe(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(allocator).dupe(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, " allocator.dupe(") == null);
 }
 
 fn checkEscapingTemplateAndListSplit(bundle: *const compiler.zig.ModuleBundle) !void {
     errdefer std.debug.print("--- unexpected template/list escape split in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena.init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(allocator,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(zx_iteration_allocator).dupe(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(allocator).dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.alloc(u8,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "allocator.alloc(u8,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, " allocator.dupe(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxc_context") == null);
 }
 
@@ -2185,7 +2185,7 @@ fn checkEscapingAndScratchSplit(bundle: *const compiler.zig.ModuleBundle) !void 
     errdefer std.debug.print("--- unexpected escape placement in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena.init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "callValue(allocator,") != null);
@@ -3243,7 +3243,7 @@ test "ownership conflicts detect straight-line subsequent live reference with ex
     try std.testing.expect(std.mem.indexOf(u8, formatted, "error[ownership-conflict]") != null);
     try std.testing.expect(std.mem.indexOf(u8, formatted, "still live at line 7") != null);
     try std.testing.expect(std.mem.indexOf(u8, formatted, "copy(a)") != null);
-    try std.testing.expect(std.mem.indexOf(u8, formatted, "<State>") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "<State>") == null);
 }
 
 test "ownership conflicts detect aliased binding across straight-line reverse" {
@@ -6325,4 +6325,848 @@ comptime {
     _ = @import("reduce/root.zig");
     _ = @import("reduce/tuple.zig");
     _ = @import("reduce/receiver.zig");
+}
+
+test "a returned list snapshot survives with and push, including explicit copy" {
+    const caller =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const res = pair(xs)
+        \\    const updated = res.a.with(0, 99).push(4).value
+        \\    const old = res.b[0]
+        \\
+        \\    const preserved = old[0] == 1 && old[1] == 2 && old[2] == 3
+        \\    const changed = updated[0] == 99 && updated[3] == 4
+        \\
+        \\    return changed && old.length == 3 && preserved
+        \\}
+        \\
+        \\function pair(xs: u64[]): { a: u64[], b: u64[][] } {
+    ;
+
+    const runner =
+        \\const std = @import("std");
+        \\test "original and updated contents" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ "\n    return { a: xs, b: [xs] }\n}\n" },
+    }, null, runner);
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ "\n    return { a: xs, b: [copy(xs)] }\n}\n" },
+    }, expectNoWeakenInEntry, runner);
+
+    const deep =
+        \\
+        \\    const x1 = xs
+        \\    const x2 = x1
+        \\    const x3 = x2
+        \\    const x4 = x3
+        \\    const x5 = x4
+        \\    const x6 = x5
+        \\    const x7 = x6
+        \\    const x8 = x7
+        \\    const x9 = x8
+        \\    const x10 = x9
+        \\    const x11 = x10
+        \\    const x12 = x11
+        \\    const x13 = x12
+        \\    const x14 = x13
+        \\    const x15 = x14
+        \\    const x16 = x15
+        \\    const x17 = x16
+        \\    const x18 = x17
+        \\    const x19 = x18
+        \\    const x20 = x19
+        \\    return { a: x20, b: [x20] }
+        \\}
+        \\
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ deep },
+    }, null, runner);
+}
+
+test "a loop update preserves the state captured by a helper in an earlier iteration" {
+    const prefix =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export type Snapshot = { xs: u64[], other: u64[] }
+        \\export type Work = { state: Snapshot, frames: { snap: Snapshot[] }[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const work: Work = { state: { xs, other: [5] }, frames: [] }
+        \\
+        \\    return loop({ i: 0, w: work }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            if (s.i.is_zero) {
+    ;
+
+    const suffix =
+        \\            } else {
+        \\                s.w.state.xs = s.w.state.xs.with(0, 99)
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => {
+        \\            const old = s.w.frames[0].snap[0].xs
+        \\
+        \\            const preserved = old[0] == 1 && old[1] == 2 && old[2] == 3
+        \\
+        \\            return s.w.state.xs[0] == 99 && old.length == 3 && preserved
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function enter(w: Work): Work {
+        \\    const frame = { snap: [w.state] }
+        \\
+        \\    return { ...w, frames: w.frames.push(frame).value }
+        \\}
+    ;
+
+    const direct = prefix ++ "\n                s.w = enter(s.w)\n" ++ suffix;
+    const wrapped = prefix ++ "\n                s.w = outer(s.w)\n" ++ suffix;
+    const outer = "\nfunction outer(w: Work): Work { return enter(w) }\n";
+
+    inline for (.{ direct, wrapped ++ outer }) |program| {
+        try runEmittedModulesTest(std.testing.allocator, &.{
+            .{ .path = "main.zx", .source = program },
+        }, null,
+            \\const std = @import("std");
+            \\test "saved state" {
+            \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+            \\}
+        );
+    }
+}
+
+test "a zero-argument constructor returns a list shared with its snapshot" {
+    const program =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res = make()
+        \\    const updated = res.a.with(0, 99).push(4).value
+        \\    const old = res.b[0]
+        \\
+        \\    return updated[0] == 99 && updated[3] == 4 && old.length == 3 && old[0] == 1
+        \\}
+        \\
+        \\function make(): { a: u64[], b: u64[][] } {
+        \\    const w: u64[] = Array.withCapacity(8)
+        \\    const xs = w.appendSliceAssumeCapacity([1, 2, 3])
+        \\
+        \\    return { a: xs, b: [xs] }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = program },
+    }, null,
+        \\const std = @import("std");
+        \\test "saved contents" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    );
+}
+
+test "saving and resetting state keeps the active list exclusive across loop iterations" {
+    const program =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export type Snapshot = { xs: u64[], other: u64[] }
+        \\export type Work = { state: Snapshot, frames: { snap: Snapshot[] }[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const work: Work = { state: { xs, other: [5] }, frames: [] }
+        \\
+        \\    return loop({ i: 0, w: work }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.w = maybeSave(s.w, s.i.is_zero)
+        \\            s.w.state.xs = s.w.state.xs.push(99).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => {
+        \\            const old = s.w.frames[0].snap[0].xs
+        \\
+        \\            return old[0] == 1 && s.w.state.xs.length == 2 && s.w.state.xs[1] == 99
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function maybeSave(w: Work, save: bool): Work {
+        \\    if (save) {
+        \\        const frame = { snap: [w.state] }
+        \\
+        \\        return { state: { xs: [], other: [] }, frames: w.frames.push(frame).value }
+        \\    }
+        \\
+        \\    return w
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = program },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "saved contents" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    );
+}
+
+test "linear loop appends reuse transferred capacity and isolate shared callers" {
+    const extend =
+        \\export type Input = { state: { offsets: u64[] }, count: u64 }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, offsets: in.state.offsets }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            s.offsets = s.offsets.push(s.i).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.offsets
+        \\    })
+        \\}
+    ;
+
+    const caller =
+        \\import extend from "./extend"
+        \\
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8192)
+        \\    const offsets = buf.appendAssumeCapacity(42)
+        \\
+    ;
+
+    const exclusive =
+        \\    const result = extend({ state: { offsets }, count: 8191 })
+        \\
+        \\    return result.length == 8192 && result[0] == 42 && result[8191] == 8190
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ exclusive },
+        .{ .path = "extend.zx", .source = extend },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "room for the seed but not another 8192 elements" {
+        \\    var storage: [120 * 1024]u8 = undefined;
+        \\    var pool = std.heap.FixedBufferAllocator.init(&storage);
+        \\
+        \\    try std.testing.expect(try entry.callRawValue(pool.allocator()));
+        \\}
+    );
+
+    const shared =
+        \\    const result = extend({ state: { offsets }, count: 2 })
+        \\    const sibling = offsets.push(99).value
+        \\
+        \\    const intact = sibling.length == 2 && sibling[0] == 42 && sibling[1] == 99
+        \\
+        \\    return intact && result[1] == 0 && result[2] == 1
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ shared },
+        .{ .path = "extend.zx", .source = extend },
+    }, null,
+        \\const std = @import("std");
+        \\test "both append results survive" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    );
+}
+
+test "nested stack pushes retain the buffer returned by pop" {
+    const program =
+        \\export type Input = void
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const ids: u64[] = [1]
+        \\
+        \\    return loop({ ids, i: 0 }, {
+        \\        while: s => s.i < 3 && s.ids.is_not_empty,
+        \\        next: s => {
+        \\            const popped = s.ids.pop()
+        \\            const id = popped.part
+        \\
+        \\            s.ids = popped.value
+        \\
+        \\            if (id.is_not_null) {
+        \\                const first = id + 1
+        \\                const pushed = loop({ ids: s.ids, k: 0 }, {
+        \\                    while: p => p.k < 2,
+        \\                    next: p => {
+        \\                        p.ids = p.ids.push(first + p.k).value
+        \\                        p.k += 1
+        \\                    }
+        \\                })
+        \\
+        \\                s.ids = pushed.ids
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.ids
+        \\    })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = program },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "stack order" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const out = try entry.callRawValue(arena.allocator());
+        \\    try std.testing.expectEqualSlices(u64, &.{ 2, 4, 6, 7 }, out);
+        \\}
+    );
+}
+
+test "snapshot before a loop append keeps the previous contents" {
+    const program =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendAssumeCapacity(42)
+        \\    const snap: u64[] = []
+        \\
+        \\    return loop({ xs, snap, i: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.snap = s.xs
+        \\            s.xs = s.xs.push(s.i).value
+        \\            s.xs = s.xs.with(0, s.i)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => {
+        \\            const saved = s.snap.length == 2 && s.snap[0] == 0 && s.snap[1] == 0
+        \\
+        \\            return saved && s.xs.length == 3 && s.xs[0] == 1
+        \\        }
+        \\    })
+        \\}
+    ;
+
+    const Check = struct {
+        fn snapshot(bundle: *const compiler.zig.ModuleBundle) !void {
+            try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".xs.cap = 0") != null);
+        }
+    };
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = program },
+    }, Check.snapshot,
+        \\const std = @import("std");
+        \\test "saved prefix" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    );
+}
+
+test "spread overwriting a field does not report false subsequent-ref conflicts" {
+    const allocator = std.testing.allocator;
+
+    const owned_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = void
+        \\export type Output = Box
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\    const box: Box = { a: buf.appendAssumeCapacity(2), b: 3 }
+        \\
+        \\    return { ...box, a: box.a.push(1).value }
+        \\}
+    ;
+
+    const owned_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = owned_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, owned_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), owned_conflicts.len);
+
+    const borrowed_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = { box: Box }
+        \\export type Output = Box
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { ...in.box, a: in.box.a.appendAssumeCapacity(1) }
+        \\}
+    ;
+
+    const borrowed_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = borrowed_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, borrowed_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), borrowed_conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.borrowed_input, borrowed_conflicts[0].reason);
+
+    const live_spread_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = void
+        \\export type Output = Box
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\    const box: Box = { a: buf.appendAssumeCapacity(2), b: 3 }
+        \\    const pushed = box.a.push(1).value
+        \\
+        \\    return { ...box, b: pushed.length }
+        \\}
+    ;
+
+    const live_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = live_spread_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, live_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), live_conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, live_conflicts[0].reason);
+}
+
+test "same-type map on borrowed input and spread struct passes strict ownership without copy" {
+    const allocator = std.testing.allocator;
+
+    const strict_src =
+        \\export type Body = { types: u32[], lhs: u32[] }
+        \\export type Input = { body: Body, symbols: u32[], mapped: u32?[] }
+        \\export type Output = { body: Body, symbol_types: u32[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const { body, symbols, mapped } = in
+        \\    const types = body.types.map(id => mapped[id] ?? id).value
+        \\    const symbol_types = symbols.map(id => mapped[id] ?? id).value
+        \\
+        \\    return { body: { ...body, types }, symbol_types }
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = strict_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
+test "imported recursive JsonMember slice parameter compiles without ownership panic" {
+    const allocator = std.testing.allocator;
+
+    const json_src =
+        \\import json from "std:json"
+        \\import { JsonValue } from "std:json"
+        \\
+        \\import type { JsonMember } from "std:json"
+        \\
+        \\export type Input = string
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const val = json.parse(in)
+        \\
+        \\    return match val {
+        \\        JsonValue.Object(members) => extractDomRec(members),
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+        \\function extractDomRec(members: JsonMember[]): u64 {
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < members.length,
+        \\        next: s => {
+        \\            const item = members[s.i].value
+        \\
+        \\            s.acc += match item {
+        \\                JsonValue.Null => 1,
+        \\                JsonValue.Bool(b) => b ? 2 : 1,
+        \\                JsonValue.Number(n) => n.is_finite ? 3 : 0,
+        \\                JsonValue.String(str) => str.length,
+        \\                JsonValue.Array(xs) => xs.length,
+        \\                JsonValue.Object(inner) => inner.length
+        \\            }
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = json_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
+test "polonius early-exit borrow release via non-inlined view helper" {
+    const allocator = std.testing.allocator;
+
+    const pos_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Input = { flag: bool }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: u64[] = Array.withCapacity(4)
+        \\    const buf = init.appendAssumeCapacity(1)
+        \\    const tag = "ok@".bytes
+        \\    const view = getSlice(buf, tag)
+        \\
+        \\    if (in.flag) {
+        \\        return view
+        \\    }
+        \\
+        \\    return buf.appendAssumeCapacity(2)
+        \\}
+        \\
+        \\function getSlice(xs: u64[], tag: u8[]): u64[] {
+        \\    const count = loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < tag.length,
+        \\        next: s => {
+        \\            const hit = bytes.indexOfScalar([tag, s.i, '@'])
+        \\
+        \\            if (hit.is_not_null) {
+        \\                s.acc += 1
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\
+        \\    const end = count < xs.length ? count : xs.length
+        \\
+        \\    return xs.slice(0, end)
+        \\}
+    ;
+
+    const pos_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = pos_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, pos_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), pos_conflicts.len);
+
+    const neg_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Input = { flag: bool }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: u64[] = Array.withCapacity(4)
+        \\    const buf = init.appendAssumeCapacity(1)
+        \\    const tag = "ok@".bytes
+        \\    const view = getSlice(buf, tag)
+        \\
+        \\    if (in.flag) {
+        \\        return view
+        \\    }
+        \\
+        \\    const next = buf.appendAssumeCapacity(2)
+        \\
+        \\    return next.push(view[0]).value
+        \\}
+        \\
+        \\function getSlice(xs: u64[], tag: u8[]): u64[] {
+        \\    const count = loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < tag.length,
+        \\        next: s => {
+        \\            const hit = bytes.indexOfScalar([tag, s.i, '@'])
+        \\
+        \\            if (hit.is_not_null) {
+        \\                s.acc += 1
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\
+        \\    const end = count < xs.length ? count : xs.length
+        \\
+        \\    return xs.slice(0, end)
+        \\}
+    ;
+
+    const neg_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = neg_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, neg_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), neg_conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.shared_storage, neg_conflicts[0].reason);
+}
+
+test "field-disjoint non-inlined helper mutation allows sibling read without copy" {
+    const allocator = std.testing.allocator;
+
+    const pos_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Pair = { a: u64[], b: u64[], tag: u8[] }
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a0: u64[] = Array.withCapacity(4)
+        \\    const b0: u64[] = Array.withCapacity(4)
+        \\    const p: Pair = {
+        \\        a: a0.appendAssumeCapacity(10),
+        \\        b: b0.appendAssumeCapacity(20),
+        \\        tag: "a@".bytes
+        \\    }
+        \\    const next_b = bumpB(p)
+        \\    const a_view = p.a
+        \\
+        \\    return a_view[0] + next_b.length
+        \\}
+        \\
+        \\function bumpB(p: Pair): u64[] {
+        \\    return loop({ i: 0, out: p.b }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            const idx = bytes.indexOfScalar([p.tag, 0, '@'])
+        \\            const v: u64 = idx ?? s.i
+        \\
+        \\            s.out = s.out.push(v).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+    ;
+
+    const pos_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = pos_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, pos_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), pos_conflicts.len);
+
+    const neg_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Pair = { a: u64[], b: u64[], tag: u8[] }
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a0: u64[] = Array.withCapacity(4)
+        \\    const b0: u64[] = Array.withCapacity(4)
+        \\    const p: Pair = {
+        \\        a: a0.appendAssumeCapacity(10),
+        \\        b: b0.appendAssumeCapacity(20),
+        \\        tag: "a@".bytes
+        \\    }
+        \\    const next_a = bumpB(p)
+        \\    const a_view = p.a
+        \\
+        \\    return a_view[0] + next_a.length
+        \\}
+        \\
+        \\function bumpB(p: Pair): u64[] {
+        \\    return loop({ i: 0, out: p.a }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            const idx = bytes.indexOfScalar([p.tag, 0, '@'])
+        \\            const v: u64 = idx ?? s.i
+        \\
+        \\            s.out = s.out.push(v).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+    ;
+
+    const neg_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = neg_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, neg_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), neg_conflicts.len);
+}
+
+test "cross-private-helper linear exclusivity loop passthrough without copy" {
+    const allocator = std.testing.allocator;
+
+    const scan_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Hit = {
+        \\    doc: u64,
+        \\    offset: u64,
+        \\    length: u64
+        \\}
+        \\export type Input = {
+        \\    docs: u8[][],
+        \\    pat: u8[]
+        \\}
+        \\export type Output = Hit[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return scanAll(in.docs, in.pat)
+        \\}
+        \\
+        \\function scanAll(docs: u8[][], pat: u8[]): Hit[] {
+        \\    const out0: Hit[] = []
+        \\
+        \\    if (pat.is_empty) {
+        \\        return out0
+        \\    }
+        \\
+        \\    return loop({ i: 0, out: out0 }, {
+        \\        while: s => s.i < docs.length,
+        \\        next: s => {
+        \\            s.out = scanExact(
+        \\                docs[s.i],
+        \\                s.i,
+        \\                pat,
+        \\                s.out
+        \\            )
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+        \\
+        \\function scanExact(
+        \\    txt: u8[],
+        \\    doc: u64,
+        \\    pat: u8[],
+        \\    hits0: Hit[]
+        \\): Hit[] {
+        \\    if (pat.is_empty) {
+        \\        return hits0
+        \\    }
+        \\
+        \\    return loop({ at: 0, hits: hits0, done: false }, {
+        \\        while: s => !s.done && pat.length <= txt.length - s.at,
+        \\        next: s => {
+        \\            const found = bytes.indexOfSlice([txt, s.at, pat])
+        \\
+        \\            if (found.is_null) {
+        \\                s.done = true
+        \\            } else {
+        \\                const f: u64 = found
+        \\
+        \\                s.hits = s.hits.push({
+        \\                    doc,
+        \\                    offset: f,
+        \\                    length: pat.length
+        \\                }).value
+        \\                s.at = f + pat.length
+        \\            }
+        \\        },
+        \\        return: s => s.hits
+        \\    })
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = scan_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
+test "DX-38: aliased struct spread overwriting mutated field passes and whole-struct escape fails" {
+    const allocator = std.testing.allocator;
+
+    const pos_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = void
+        \\export type Output = Box
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\    const box: Box = { a: buf.appendAssumeCapacity(2), b: 3 }
+        \\    const r = box
+        \\    const next = r.a.push(1).value
+        \\
+        \\    return { ...r, a: next }
+        \\}
+    ;
+
+    const pos_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = pos_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, pos_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), pos_conflicts.len);
+
+    const neg_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = void
+        \\export type Output = { orig: Box, next: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\    const box: Box = { a: buf.appendAssumeCapacity(2), b: 3 }
+        \\    const next = box.a.push(1).value
+        \\
+        \\    return { orig: box, next }
+        \\}
+    ;
+
+    const neg_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = neg_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, neg_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), neg_conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, neg_conflicts[0].reason);
 }

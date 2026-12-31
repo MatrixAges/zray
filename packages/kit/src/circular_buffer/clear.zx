@@ -1,0 +1,24 @@
+import type { CircularBuffer } from "./model"
+
+export default function clear<T>(mut buf: CircularBuffer<T>): void {
+    if (buf.count.is_zero) {
+        buf.head = 0
+
+        return
+    }
+
+    const cap = buf.capacity
+    const head = buf.head
+    const count = buf.count
+
+    loop({ i: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            buf.items[(head + s.i) % cap] = null
+            s.i += 1
+        }
+    })
+
+    buf.head = 0
+    buf.count = 0
+}

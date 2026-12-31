@@ -14,10 +14,7 @@ export type Input = {
     borrowed?: bool[]
 }
 
-export type Output = Fields & {
-    project: bool,
-    construct: bool
-}
+export type Output = Fields & { project: bool, construct: bool }
 
 export default function (in: Input): Output {
     if (in.updated) {
@@ -42,9 +39,5 @@ export default function (in: Input): Output {
         convert: in.state_active && !in.selected
     })
 
-    return {
-        ...routes,
-        project,
-        construct: !in.layout_only && !project
-    }
+    return { ...routes, project, construct: !in.layout_only && !project }
 }

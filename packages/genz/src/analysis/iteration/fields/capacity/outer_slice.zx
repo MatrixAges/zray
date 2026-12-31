@@ -36,13 +36,15 @@ export default function (in: Input): Output {
                 const sym = expressions.lhs[cur.id]
                 const bound_in_scope = aliases.some(alias => alias.symbol == sym)
 
-                cur.valid = !bound_in_scope &&
-                    sym != condition_parameter &&
-                    sym != step_parameter
+                cur.valid = (
+                    - !bound_in_scope
+                    - and sym != condition_parameter
+                    - and sym != step_parameter
+                )
                 cur.done = true
             } else if (
-                kind == ExpressionKind.Field ||
-                    kind == ExpressionKind.TupleField
+                - kind == ExpressionKind.Field
+                - or kind == ExpressionKind.TupleField
             ) {
                 cur.id = expressions.lhs[cur.id]
                 cur.steps += 1

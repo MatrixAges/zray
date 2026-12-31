@@ -4,17 +4,9 @@ import { ExpressionsKind } from "@/printer/model"
 
 import type { AstFieldAddressRows } from "@/ast/rows"
 
-export type Input = {
-    seed: u32,
-    name: u8[],
-    base: u32
-}
+export type Input = { seed: u32, name: u8[], base: u32 }
 
-export type Output = {
-    nodes: AstFieldAddressRows,
-    root: u32,
-    next: u32
-}
+export type Output = { nodes: AstFieldAddressRows, root: u32, next: u32 }
 
 export default function (in: Input): Output {
     const base: u64 = in.base
@@ -22,14 +14,8 @@ export default function (in: Input): Output {
 
     return {
         nodes: {
-            tags: [
-                ExpressionsKind.Field,
-                ExpressionsKind.AddressOf
-            ],
-            offsets: [
-                0,
-                0
-            ],
+            tags: [ExpressionsKind.Field, ExpressionsKind.AddressOf],
+            offsets: [0, 0],
             field_target: [in.seed],
             field_name: [in.name],
             address_of: [in.base]

@@ -1,0 +1,189 @@
+import type { LitState, ShortDist } from "./model"
+
+export type ShortMatchReq = {
+    len: u64,
+    tmask: u64,
+    lit: LitState,
+    sd: ShortDist
+}
+
+export default function placeShortMatches(
+    mut totals: u8[],
+    mut steps: u64[],
+    req: ShortMatchReq
+): void {
+    const { len, tmask, lit, sd } = req
+
+    if (sd.first.length < 16) {
+        return
+    }
+
+    if (tmask >= totals.length || tmask >= steps.length) {
+        return
+    }
+
+    if (lit.sm_n > lit.sm_lw.length || lit.sm_n > lit.sm_lex.length) {
+        return
+    }
+
+    if (lit.sm_n > lit.sm_lbase.length || lit.sm_n > lit.sm_rev.length) {
+        return
+    }
+
+    const len_part = len << 32
+    const one: u64 = 1
+
+    loop({ mi: 0 }, {
+        while: m => m.mi < lit.sm_n,
+        next: m => {
+            const lw: u64 = lit.sm_lw[m.mi]
+            const lex: u64 = lit.sm_lex[m.mi]
+            const after_len = lw + lex
+
+            if (after_len < len) {
+                const dw = len - after_len
+                const d0: u64 = sd.first[dw & 15]
+                const d1: u64 = sd.first[(dw + 1) & 15]
+
+                if (d0 < d1) {
+                    const ecnt: u64 = one << (lex & 7)
+                    const lrev: u64 = lit.sm_rev[m.mi]
+                    const lbase: u64 = lit.sm_lbase[m.mi]
+
+                    placeShortMatchEx(totals, steps, {
+                        lw,
+                        after_len,
+                        d0,
+                        d1,
+                        ecnt,
+                        lrev,
+                        lbase,
+                        len,
+                        len_part,
+                        tmask,
+                        sd
+                    })
+                }
+            }
+
+            m.mi += 1
+        }
+    })
+}
+
+function placeShortMatchEx(
+    mut totals: u8[],
+    mut steps: u64[],
+    req: {
+        lw: u64,
+        after_len: u64,
+        d0: u64,
+        d1: u64,
+        ecnt: u64,
+        lrev: u64,
+        lbase: u64,
+        len: u64,
+        len_part: u64,
+        tmask: u64,
+        sd: ShortDist
+    }
+): void {
+    const {
+        lw,
+        after_len,
+        d0,
+        d1,
+        ecnt,
+        lrev,
+        lbase,
+        len,
+        len_part,
+        tmask,
+        sd
+    } = req
+
+    loop({ e: 0 }, {
+        while: el => el.e < ecnt,
+        next: el => {
+            const mlen = lbase + el.e
+
+            if (mlen <= 32) {
+                const base_rev = lrev | (el.e << (lw & 15))
+                const run_part = mlen << 48
+
+                placeShortMatchDist(totals, steps, {
+                    d0,
+                    d1,
+                    base_rev,
+                    after_len,
+                    len,
+                    len_part,
+                    run_part,
+                    tmask,
+                    sd
+                })
+            }
+
+            el.e += 1
+        }
+    })
+}
+
+function placeShortMatchDist(
+    mut totals: u8[],
+    mut steps: u64[],
+    req: {
+        d0: u64,
+        d1: u64,
+        base_rev: u64,
+        after_len: u64,
+        len: u64,
+        len_part: u64,
+        run_part: u64,
+        tmask: u64,
+        sd: ShortDist
+    }
+): void {
+    const {
+        d0,
+        d1,
+        base_rev,
+        after_len,
+        len,
+        len_part,
+        run_part,
+        tmask,
+        sd
+    } = req
+
+    if (d1 > sd.rev.length || d1 > sd.ex.length) {
+        return
+    }
+
+    if (d1 > sd.mask.length || d1 > sd.base.length) {
+        return
+    }
+
+    if (tmask >= totals.length || tmask >= steps.length) {
+        return
+    }
+
+    loop({ di: d0 }, {
+        while: dl => dl.di < d1,
+        next: dl => {
+            const dbase: u64 = sd.base[dl.di]
+
+            if (dbase >= 32) {
+                const drev: u64 = sd.rev[dl.di]
+                const at = (base_rev | (drev << (after_len & 15))) & tmask
+                const dex: u64 = sd.ex[dl.di]
+                const dmask: u64 = sd.mask[dl.di]
+
+                totals[at] = (len + dex).trunc_u8
+                steps[at] = dmask | (dbase << 16) | len_part | run_part
+            }
+
+            dl.di += 1
+        }
+    })
+}

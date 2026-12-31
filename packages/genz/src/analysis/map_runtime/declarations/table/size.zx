@@ -1,45 +1,24 @@
-import { field, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { field, result } from "@/ast/emit"
+import { addFn } from "@runtime_ast/mut"
 
-import { addFn, stmtPos } from "../ast"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-import type { State } from "../model"
+export default function size(mut s: RuntimeState, symbols: Symbols): void {
+    const body_start = stmtPos(s)
+    const self_len = field(s.context, symbols.self_id, "len")
 
-export type Input = State
+    result(s.context, self_len)
 
-export type Output = State
+    const body_count = stmtPos(s) - body_start
 
-export default function (in: Input): Output {
-    const body_start = stmtPos(in)
-
-    const self_len = field({
-        state: in.context,
-        target: in.symbols.self_id,
-        name: "len"
-    })
-
-    const ret_ctx = result({
-        state: self_len.state,
-        value: self_len.id
-    })
-
-    const s = {
-        ...in,
-        context: ret_ctx,
-        valid: in.valid && ret_ctx.valid
-    }
-
-    return addFn({
-        state: s,
+    addFn(s, {
         name: "size",
-        params: [
-            {
-                name: "self",
-                value: in.symbols.this_type
-            }
-        ],
-        return_type: in.symbols.u64_prim,
+        params: [{ name: "self", value: symbols.this_type }],
+        return_type: symbols.u64_prim,
         body_start,
-        body_count: stmtPos(s) - body_start,
+        body_count,
         exported: true
     })
 }

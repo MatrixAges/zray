@@ -1,4 +1,4 @@
-import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { ExprTree } from "@frontend/parser/expressions/state"
 
 export type Input = {
     expressions: ExprTree,
@@ -10,10 +10,7 @@ export type Input = {
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    return loop({
-        pos: 0,
-        we: in.work_exprs
-    }, {
+    return loop({ pos: 0, we: in.work_exprs }, {
         while: a => a.pos < in.count,
         next: a => {
             a.we = a.we.push(in.expressions.extra_data[in.head + a.pos]).value

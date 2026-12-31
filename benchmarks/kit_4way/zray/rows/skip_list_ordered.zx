@@ -1,0 +1,75 @@
+import {
+    deleteKey,
+    empty,
+    get,
+    lowerBound,
+    put,
+    range,
+    selectByRank
+} from "kit/skip_list"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { SkipList } from "kit/skip_list"
+
+export type Input = void
+
+export type Output = u64
+
+export default function skipListOrdered(): Output {
+    const sl0: SkipList<u64> = empty()
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, sl: sl0 }, {
+        while: s => s.i < 40000,
+        next: s => {
+            const r = mix(s.i +% 0x2545f4914f6cdd1d)
+            const key: i64 = (r & 16383).try_i64.or_zero - 8192
+            const op = r & 3
+
+            if (op < 2) {
+                const upd = put(mut s.sl, key, r)
+
+                s.acc = fold({ acc: s.acc, x: upd ? 1 : 0 })
+            } else if (op == 2) {
+                const g = get(s.sl, key)
+
+                s.acc = fold({ acc: s.acc, x: g.or_zero })
+            } else {
+                const d = deleteKey(mut s.sl, key)
+
+                s.acc = fold({ acc: s.acc, x: d.or_zero })
+            }
+
+            if ((s.i & 31).is_zero && s.sl.size.is_not_zero) {
+                const lb = lowerBound(s.sl, key)
+
+                if (lb.is_not_null) {
+                    const lb_k = (lb.value + 65536).try_u64.or_zero
+
+                    s.acc = fold({ acc: s.acc, x: lb_k ^ lb.part })
+                }
+
+                const rk = (r >> 20) % s.sl.size
+                const sel = selectByRank(s.sl, rk)
+
+                if (sel.is_not_null) {
+                    const sel_k = (sel.value + 65536).try_u64.or_zero
+
+                    s.acc = fold({ acc: s.acc, x: sel_k ^ sel.part })
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, sl: s.sl })
+    })
+
+    const acc_items = range(done.sl, -2048, 2048).reduce(
+        (acc, pair) => fold({ acc, x: (pair.value + 65536).try_u64.or_zero ^ pair.part }),
+        done.acc
+    )
+
+    return fold({ acc: acc_items, x: done.sl.size })
+}

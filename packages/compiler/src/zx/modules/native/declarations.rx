@@ -1,30 +1,20 @@
 <Module>
-    <Type from="../../analysis/semantic/resolving/model" as="Model" />
+    <Type from="../../analysis/semantic/resolving" as="Model" />
 
     <Args in={Model.Context} out={Model.State} />
 
-    <Call fn="../../../core/type_table/empty" in={{}} />
+    <Call fn="core/type_table/empty" in={{}} />
 
     <Call
-        fn="../../analysis/semantic/resolving/initial"
+        fn="../../analysis/semantic/resolving.initial"
         in={{
             context: $in,
             delta: $ctx.empty,
-            cache: {
-                names: [],
-                ids: []
-            },
+            cache: { names: [], ids: [] },
             initialize: true,
             named: false,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
-            reference: {
-                enumeration: false,
-                index: 0
-            }
+            name: { text: "", start: 0, end: 0 },
+            reference: { enumeration: false, index: 0 }
         }}
     />
 
@@ -32,7 +22,7 @@
 
     <If on={$ctx.initialize.diagnostic.message.is_empty}>
         <Call
-            fn="../../analysis/semantic/resolving/declarations"
+            fn="../../analysis/semantic/resolving.declarations"
             in={$ctx.initialize}
         />
 

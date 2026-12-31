@@ -4,10 +4,7 @@ import row from "core/type_table/row"
 
 import type { Fields, Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    id: u32
-}
+export type Input = { tables: Tables, id: u32 }
 
 export type Output = Fields?
 
@@ -37,9 +34,6 @@ export default function (in: Input): Output {
             state.types = state.types.push(table.field_types[state.index]).value
             state.index += 1
         },
-        return: state => ({
-            names: state.names,
-            types: state.types
-        })
+        return: state => ({ names: state.names, types: state.types })
     })
 }

@@ -8,21 +8,13 @@ import empty from "./empty"
 import type { Emit as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const initial = empty({
-        fallback: in.fallback
-    })
+    const initial = empty({ fallback: in.fallback })
 
     if (in.count.is_zero) {
-        return {
-            ...initial,
-            valid: false
-        }
+        return { ...initial, valid: false }
     }
 
-    const arms = loop({
-        ...initial.arms,
-        index: 0
-    }, {
+    const arms = loop({ ...initial.arms, index: 0 }, {
         while: state => state.index < in.count,
         next: state => {
             const last = state.index + 1 == in.count
@@ -49,14 +41,8 @@ export default function (in: Input): Output {
 
     return {
         nodes: {
-            tags: [
-                ExpressionsKind.Conditional,
-                ExpressionsKind.Selection
-            ],
-            offsets: [
-                0,
-                0
-            ],
+            tags: [ExpressionsKind.Conditional, ExpressionsKind.Selection],
+            offsets: [0, 0],
             conditional_condition: [in.values[0]],
             conditional_yes: [in.values[1]],
             conditional_no: [in.fallback],

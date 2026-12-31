@@ -13,11 +13,12 @@ import {
     primitive
 } from "@/ast/context"
 import { appendValues as appendFields } from "@/ast/fields"
-import { assignment, binding, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBuiltinName as Builtin,
     ExpressionsPrimitive as P
 } from "@/printer/model"
+import { assignment, binding, result } from "@ast/statements/builder"
 
 import {
     effect_box_name,
@@ -51,25 +52,29 @@ export default function (in: Input): Output {
 
     const req_deref = dereference({ state: pr_id.state, value: req_id.id })
 
-    const req_t = builtin(
-        {
-            state: req_deref.state,
-            name: Builtin.TypeOf,
-            arguments: [req_deref.id]
-        }
-    )
+    const req_t = builtin({
+        state: req_deref.state,
+        name: Builtin.TypeOf,
+        arguments: [req_deref.id]
+    })
 
-    const env_t = builtin(
-        { state: req_t.state, name: Builtin.TypeOf, arguments: [ev_id.id] }
-    )
+    const env_t = builtin({
+        state: req_t.state,
+        name: Builtin.TypeOf,
+        arguments: [ev_id.id]
+    })
 
-    const io_t = builtin(
-        { state: env_t.state, name: Builtin.TypeOf, arguments: [io_id.id] }
-    )
+    const io_t = builtin({
+        state: env_t.state,
+        name: Builtin.TypeOf,
+        arguments: [io_id.id]
+    })
 
-    const proc_t = builtin(
-        { state: io_t.state, name: Builtin.TypeOf, arguments: [pr_id.id] }
-    )
+    const proc_t = builtin({
+        state: io_t.state,
+        name: Builtin.TypeOf,
+        arguments: [pr_id.id]
+    })
 
     const box_fn = identifier({ state: proc_t.state, name: effect_box_name.bytes })
 
@@ -104,9 +109,10 @@ export default function (in: Input): Output {
     const box_id = identifier({ state: create_box.state, name: "box" })
     const box_deref = dereference({ state: box_id.state, value: box_id.id })
 
-    const bf_first =
-        ret_t.state.source.bases.field_base +
-        integers.narrow(ret_t.state.fields.name.length)
+    const bf_first = (
+        - ret_t.state.source.bases.field_base
+        - add integers.narrow(ret_t.state.fields.name.length)
+    )
 
     const fields1 = appendFields({
         table: ret_t.state.fields,
@@ -124,17 +130,16 @@ export default function (in: Input): Output {
     const box_run = field({ state: box_val.state, target: box_t_id.id, name: "run" })
     const run_ptr = address({ state: box_run.state, value: box_run.id })
 
-    const ctx_ptr = builtin(
-        {
-            state: run_ptr.state,
-            name: Builtin.PtrCast,
-            arguments: [box_id.id]
-        }
-    )
+    const ctx_ptr = builtin({
+        state: run_ptr.state,
+        name: Builtin.PtrCast,
+        arguments: [box_id.id]
+    })
 
-    const ef_first =
-        ret_t.state.source.bases.field_base +
-        integers.narrow(fields1.name.length)
+    const ef_first = (
+        - ret_t.state.source.bases.field_base
+        - add integers.narrow(fields1.name.length)
+    )
 
     const fields2 = appendFields({
         table: fields1,
@@ -149,13 +154,11 @@ export default function (in: Input): Output {
         count: 2
     })
 
-    const tx_effs = field(
-        {
-            state: eff_obj.state,
-            target: req_id.id,
-            name: tx_effects_field_name.bytes
-        }
-    )
+    const tx_effs = field({
+        state: eff_obj.state,
+        target: req_id.id,
+        name: tx_effects_field_name.bytes
+    })
 
     const app_call = checked(
         invoke({
@@ -167,6 +170,7 @@ export default function (in: Input): Output {
     )
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: ret_t.state.statements,
         name: "BoxT",
         value: box_t.id,
@@ -174,6 +178,7 @@ export default function (in: Input): Output {
     })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "box",
         value: create_box.id,

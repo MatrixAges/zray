@@ -1,17 +1,11 @@
-export type Input = {
-    valid: bool[],
-    completed: u32[]
-}
+export type Input = { valid: bool[], completed: u32[] }
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
     const { completed } = in
 
-    return loop({
-        valid: in.valid,
-        row: 0
-    }, {
+    return loop({ valid: in.valid, row: 0 }, {
         while: state => state.row < completed.length,
         next: state => {
             const partition: u64 = completed[state.row]

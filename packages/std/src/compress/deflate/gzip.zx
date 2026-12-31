@@ -38,13 +38,7 @@ export default function compressGzip(in: Input): Output {
     const isize = (in.data.length & 0xffffffff).try_u32.or_zero
 
     return compressed.appendSliceAssumeCapacity(
-        simd.u32ToBytesLe(
-            crc
-        )
+        simd.u32ToBytesLe(crc)
     )
-        .appendSliceAssumeCapacity(
-            simd.u32ToBytesLe(
-                isize
-            )
-        )
+        .appendSliceAssumeCapacity(simd.u32ToBytesLe(isize))
 }

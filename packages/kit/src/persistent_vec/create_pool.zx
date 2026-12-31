@@ -1,0 +1,26 @@
+import { none_node } from "./model"
+
+import type { VecTriePool } from "./model"
+
+export default function createPool<T>(): VecTriePool<T> {
+    return {
+        branch_children: [],
+        branch_rc: [],
+        branch_tx: [],
+        free_branches: [],
+        live_branches: 0,
+        leaf_vals: [],
+        leaf_rc: [],
+        leaf_tx: [],
+        free_leaves: [],
+        live_leaves: 0,
+        next_tx: 1,
+        empty_snap: {
+            root: none_node,
+            tail: none_node,
+            len: 0,
+            shift: 5,
+            tx: 0
+        }
+    }
+}

@@ -34,10 +34,7 @@ export default function (in: Input): Output {
         _ => tree.nodes[node.head - 1].attribute_count
     }
 
-    return loop({
-        items,
-        index: 0
-    }, {
+    return loop({ items, index: 0 }, {
         while: state => state.index < count,
         next: state => {
             const row = state.index
@@ -49,24 +46,17 @@ export default function (in: Input): Output {
                 ),
                 _ => []
             }
+            const { attributes, nodes } = tree
             const expression = match {
                 layout.is_not_null => data[layout.attribute_kind].is_not_zero,
                 _ =>
-                    tree.attributes[tree.nodes[node.head - 1].attribute_start +
-                        row].expression
+                    attributes[nodes[node.head - 1].attribute_start + row].expression
             }
 
             if (expression) {
-                const attribute = attributeName([
-                    visit,
-                    row,
-                    data
-                ])
+                const attribute = attributeName([visit, row, data])
 
-                if (classify({
-                    element,
-                    attribute
-                }) != Role.Type) {
+                if (classify({ element, attribute }) != Role.Type) {
                     state.items = state.items.push({
                         node: node.head,
                         attribute: row,

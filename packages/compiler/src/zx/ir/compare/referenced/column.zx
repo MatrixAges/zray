@@ -17,16 +17,8 @@ export default function (in: Input): Output {
 
     return match storage {
         Storage.Bytes => bytes.equals(left, right),
-        Storage.Tags => tags({
-            left,
-            right,
-            mask
-        }),
-        Storage.OptionalIds => optionalIds({
-            left,
-            right,
-            width
-        }),
+        Storage.Tags => tags({ left, right, mask }),
+        Storage.OptionalIds => optionalIds({ left, right, width }),
         _ => match {
             storage == Storage.Texts || storage == Storage.OptionalTexts => texts({
                 left,

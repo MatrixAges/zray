@@ -12,10 +12,7 @@ import {
     word_base
 } from "./const"
 
-export type Input = {
-    source: u8[],
-    start: u64
-}
+export type Input = { source: u8[], start: u64 }
 
 export type Output = u64?
 
@@ -38,7 +35,10 @@ export default function (in: Input): Output {
 
     const first = loop(start, {
         while: i =>
-            i < end && (source[i] == ascii_space || source[i] == ascii_null),
+            (
+                - i < end
+                - and (source[i] == ascii_space || source[i] == ascii_null)
+            ),
         next: i => {
             i += 1
         }
@@ -66,11 +66,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    return loop({
-        i: digits,
-        value: 0,
-        valid: true
-    }, {
+    return loop({ i: digits, value: 0, valid: true }, {
         while: s => s.valid && s.i < last,
         next: s => {
             const byte = source[s.i]
@@ -79,9 +75,9 @@ export default function (in: Input): Output {
                 s.valid = byte >= ascii_digit_first && byte <= octal_last
 
                 if (s.valid) {
-                    s.value =
-                        s.value * octal_radix +
-                        (byte - ascii_digit_first)
+                    const digit = byte - ascii_digit_first
+
+                    s.value = s.value * octal_radix + digit
                 }
             }
 

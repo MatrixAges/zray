@@ -11,15 +11,9 @@ export type Output = Search
 export default function (in: Input): Output {
     const [index, name, limit] = in
 
-    const row = get({
-        index,
-        key: name.bytes
-    })
+    const row = get({ index, key: name.bytes })
 
     const found = row.is_not_null && row < limit
 
-    return {
-        found,
-        index: row.or_zero
-    }
+    return { found, index: row.or_zero }
 }

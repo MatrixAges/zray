@@ -9,21 +9,13 @@ export type Input = {
     count_only: bool
 }
 
-export type Output = {
-    matched: bool,
-    first?: Match,
-    count: u64
-}
+export type Output = { matched: bool, first?: Match, count: u64 }
 
 export default function thompsonMatch(in: Input): Output {
     if (!in.count_only) {
         const m = findAt({ nfa: in.nfa, text: in.text, start: in.start })
 
-        return {
-            matched: m.is_not_null,
-            first: m,
-            count: m.is_not_null ? 1 : 0
-        }
+        return { matched: m.is_not_null, first: m, count: m.is_not_null ? 1 : 0 }
     }
 
     const none_match: Match? = null
@@ -50,11 +42,7 @@ export default function thompsonMatch(in: Input): Output {
             }
         },
         return: w => {
-            return {
-                matched: w.count.is_positive,
-                first: w.first,
-                count: w.count
-            }
+            return { matched: w.count.is_positive, first: w.first, count: w.count }
         }
     })
 }

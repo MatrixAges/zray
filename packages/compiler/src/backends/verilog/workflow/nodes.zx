@@ -12,16 +12,10 @@ export default function (in: Input): Output {
 
     const initial: string[] = []
 
-    const collected = loop({
-        index: 0,
-        parts: initial
-    }, {
+    const collected = loop({ index: 0, parts: initial }, {
         while: state => state.index < count,
         next: state => {
-            const node = readNode({
-                nodes,
-                index: state.index
-            })
+            const node = readNode({ nodes, index: state.index })
 
             const line = write({
                 index: state.index,

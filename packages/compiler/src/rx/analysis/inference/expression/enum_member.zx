@@ -8,7 +8,7 @@ import member from "core/type_table/member"
 import rooted from "../scope/rooted"
 
 import type { Table } from "core/type_table/model"
-import type { Cache } from "@/zx/analysis/semantic/resolving"
+import type { Cache } from "@zx_analysis/semantic/resolving"
 
 export type Input = {
     aliases: Cache,
@@ -46,11 +46,7 @@ export default function (in: Input): Output {
         _ => `${in.prefix}.${in.qualifier}`
     }
 
-    if (rooted({
-        names: in.bindings,
-        path: owner.bytes,
-        implicit_input: true
-    })) {
+    if (rooted({ names: in.bindings, path: owner.bytes, implicit_input: true })) {
         return empty
     }
 

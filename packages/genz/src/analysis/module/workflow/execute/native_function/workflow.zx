@@ -1,11 +1,13 @@
 import type { Table as Types } from "core/type_table/model"
 import type { NativeSignatures } from "@/analysis/external"
-import type { AstBundle as Bundle, AstState } from "@/ast/builder/state"
-import type { TypeCache } from "@/ast/builder/types"
 import type { Columns as Fields } from "@/ast/fields"
+import type { AstBundle as Bundle, AstState } from "@ast/builder/state"
+import type { TypeCache } from "@ast/builder/types"
 
 export type Request = {
     id: u32,
+    shard_functions: bool,
+    module_name: string,
     native_modules: string[],
     native_module: u32,
     native_signatures: NativeSignatures,
@@ -13,32 +15,20 @@ export type Request = {
     type_names?: string[],
     state_selected: bool[],
     state_borrowed: bool[],
+    val_aliases_abi: bool[],
+    view_aliases_abi: bool[],
     state_keys: u8[],
     store_types: u32[],
     pending_name: string
 }
 
-export type Output = {
-    valid: bool,
-    bundle?: Bundle
-}
+export type Output = { valid: bool, bundle?: Bundle }
 
-export type Prepared = {
-    ast: AstState,
-    cache: TypeCache,
-    valid: bool
-}
+export type Prepared = { ast: AstState, cache: TypeCache, valid: bool }
 
-export type Imported = {
-    ast: AstState,
-    aliases: u8[][],
-    valid: bool
-}
+export type Imported = { ast: AstState, aliases: u8[][], valid: bool }
 
-export type BodySpan = {
-    start: u32,
-    len: u32
-}
+export type BodySpan = { start: u32, len: u32 }
 
 export type CallSpec = {
     native: u8[],
@@ -76,7 +66,4 @@ export type SignatureOutput = {
     valid: bool
 }
 
-export type FunctionOutput = {
-    ast: AstState,
-    valid: bool
-}
+export type FunctionOutput = { ast: AstState, valid: bool }

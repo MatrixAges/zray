@@ -1,0 +1,226 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    builtin,
+    expressionStatement,
+    field,
+    identifier,
+    tryValue,
+    tuple
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import mapObject from "./map_object"
+import setSlowAllocFill from "./set_slow_alloc_fill"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type AllocPlan = {
+    init_cap: u32,
+    cap_lt: u32,
+    cap_grow_start: u32,
+    cap_grow_count: u32,
+    try_cols: u32,
+    len_pos: u32,
+    cp_e_start: u32,
+    cp_e_count: u32,
+    set_key_call: u32,
+    set_val_call: u32,
+    set_hash_call: u32,
+    set_cap_call: u32,
+    target_bcount_id: u32,
+    init_gl: u32,
+    do_rehash: u32,
+    rehash_yes_start: u32,
+    rehash_yes_count: u32,
+    rehash_no_start: u32,
+    rehash_no_count: u32,
+    ret_tuple: u32
+}
+
+export type Input = {
+    env: Env,
+    val_id: u32,
+    h_id: u32,
+    tag_id: u32,
+    new_len_id: u32,
+    target_bcount_id: u32,
+    need_rehash_id: u32,
+    first_tomb_id: u32,
+    empty_bucket_id: u32
+}
+
+export default function setSlowAlloc(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): AllocPlan {
+    const { env } = spec
+
+    const new_cap_id = identifier(s.context, "new_cap")
+    const new_cols_id = identifier(s.context, "new_cols")
+    const new_cols_keys = field(s.context, new_cols_id, "keys")
+    const new_cols_vals = field(s.context, new_cols_id, "vals")
+    const new_slots_id = identifier(s.context, "new_slots")
+    const new_ctrl_id = identifier(s.context, "new_ctrl")
+    const next_gl_id = identifier(s.context, "next_growth_left")
+    const max_load_call = callId(s.context, "maxLoad", [spec.target_bcount_id])
+    const init_cap = builtin(s.context, B.Max, [env.self_cap, max_load_call])
+
+    const cap_lt = binary(
+        s.context,
+        O.Less,
+        new_cap_id,
+        spec.new_len_id
+    )
+
+    const cap_x2 = binary(
+        s.context,
+        O.Multiply,
+        new_cap_id,
+        symbols.two
+    )
+
+    const grown_cap = builtin(s.context, B.Max, [cap_x2, spec.new_len_id])
+
+    const alloc_cols = callId(s.context, "allocCols", [symbols.allocator, new_cap_id])
+
+    const try_cols = tryValue(s.context, alloc_cols)
+
+    const len_pos = binary(
+        s.context,
+        O.Greater,
+        env.self_len,
+        symbols.zero
+    )
+
+    const copy_cols = callId(s.context, "copyColsFrom", [
+        new_cols_keys,
+        new_cols_vals,
+        new_cap_id,
+        env.self_keys,
+        env.self_vals,
+        env.self_cap,
+        env.self_len,
+        env.excl_id
+    ])
+
+    const set_key_call = callId(
+        s.context,
+        "setKeyAt",
+        [new_cols_keys, env.self_len, env.sk_id]
+    )
+
+    const set_val_call = callId(
+        s.context,
+        "setValAt",
+        [new_cols_vals, env.self_len, spec.val_id]
+    )
+
+    const set_hash_call = callId(
+        s.context,
+        "setHashAt",
+        [
+            new_cols_keys,
+            new_cap_id,
+            env.self_len,
+            spec.h_id
+        ]
+    )
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            new_cols_keys,
+            new_cap_id,
+            env.self_len,
+            env.val_cap_id
+        ]
+    )
+
+    const new_mask = binary(
+        s.context,
+        O.Subtract,
+        spec.target_bcount_id,
+        symbols.one
+    )
+
+    const init_gl = binary(
+        s.context,
+        O.Subtract,
+        max_load_call,
+        spec.new_len_id
+    )
+
+    const ret_obj = mapObject(s, {
+        keys_ptr: new_cols_keys,
+        vals_ptr: new_cols_vals,
+        len: spec.new_len_id,
+        cap: new_cap_id,
+        ctrl_ptr: new_ctrl_id,
+        slots_ptr: new_slots_id,
+        bucket_mask: new_mask,
+        growth_left: next_gl_id
+    })
+
+    const ret_tuple = tuple(s.context, [ret_obj, symbols.null_val])
+
+    const cap_grow_start = stmtPos(s)
+
+    assignment(s.context, new_cap_id, grown_cap)
+
+    const cap_grow_count = stmtPos(s) - cap_grow_start
+
+    const cp_e_start = stmtPos(s)
+
+    expressionStatement(s.context, copy_cols)
+
+    const cp_e_count = stmtPos(s) - cp_e_start
+
+    const fill = setSlowAllocFill(s, symbols, {
+        env,
+        tag_id: spec.tag_id,
+        new_len_id: spec.new_len_id,
+        target_bcount_id: spec.target_bcount_id,
+        need_rehash_id: spec.need_rehash_id,
+        first_tomb_id: spec.first_tomb_id,
+        empty_bucket_id: spec.empty_bucket_id,
+        new_cols_keys,
+        new_cap_id,
+        new_ctrl_id,
+        new_slots_id,
+        next_gl_id,
+        new_mask
+    })
+
+    return {
+        init_cap,
+        cap_lt,
+        cap_grow_start,
+        cap_grow_count,
+        try_cols,
+        len_pos,
+        cp_e_start,
+        cp_e_count,
+        set_key_call,
+        set_val_call,
+        set_hash_call,
+        set_cap_call,
+        target_bcount_id: spec.target_bcount_id,
+        init_gl,
+        do_rehash: fill.do_rehash,
+        rehash_yes_start: fill.rehash_yes_start,
+        rehash_yes_count: fill.rehash_yes_count,
+        rehash_no_start: fill.rehash_no_start,
+        rehash_no_count: fill.rehash_no_count,
+        ret_tuple
+    }
+}

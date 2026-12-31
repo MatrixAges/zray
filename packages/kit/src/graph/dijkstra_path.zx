@@ -1,0 +1,30 @@
+import dijkstra from "./dijkstra"
+import { none_id } from "./model"
+
+import type { CsrGraph, PathResult } from "./model"
+
+export default function dijkstraPath(csr: CsrGraph, start: u32, goal: u32): PathResult {
+    const res = dijkstra(csr, start)
+
+    if (goal >= csr.node_count || res.dist[goal] >= 1e299) {
+        return { found: false, cost: 1e300, nodes: [] }
+    }
+
+    const limit: u64 = csr.node_count
+
+    const nodes = loop({ cur: goal, steps: 0, buf: [] }, {
+        while: s => s.cur != none_id && s.steps <= limit,
+        next: s => {
+            s.buf = s.buf.push(s.cur).value
+            s.cur = res.prev[s.cur]
+            s.steps += 1
+        },
+        return: s => s.buf.reverse().value
+    })
+
+    return {
+        found: true,
+        cost: res.dist[goal],
+        nodes
+    }
+}

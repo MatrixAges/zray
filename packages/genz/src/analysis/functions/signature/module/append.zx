@@ -7,11 +7,7 @@ import { signature_name } from "./const"
 
 import type { Prototype, State } from "./model"
 
-export type Input = {
-    state: State,
-    prototype?: Prototype,
-    name: u8[]
-}
+export type Input = { state: State, prototype?: Prototype, name: u8[] }
 
 export type Output = State
 
@@ -72,11 +68,7 @@ export default function (in: Input): Output {
                 ExpressionsKind.Field,
                 ExpressionsKind.Builtin
             ]).value,
-            offsets: expressions.offsets.concat([
-                offset,
-                offset,
-                offset
-            ]).value,
+            offsets: expressions.offsets.concat([offset, offset, offset]).value,
             namespace_type_start:
                 expressions.namespace_type_start.push(declaration).value,
             namespace_type_len: expressions.namespace_type_len.push(1).value,

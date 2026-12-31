@@ -4,11 +4,7 @@ import flush from "./flush"
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    codepoint: u64,
-    count: u64
-}
+export type Input = { state: State, codepoint: u64, count: u64 }
 
 export type Output = State
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
     const decoded_length = state.control.decoded_length + utf8Width(in.codepoint)
 
     const parts = state.tree.parts.push({
-        span: {
-            start: 0,
-            end: 0
-        },
+        span: { start: 0, end: 0 },
         character: true,
         codepoint: in.codepoint
     }).value
@@ -36,11 +29,7 @@ export default function (in: Input): Output {
                 parts: parts
             },
             frame: state.frame,
-            control: {
-                ...state.control,
-                decoded_length,
-                text_start: end
-            }
+            control: { ...state.control, decoded_length, text_start: end }
         },
         count: in.count
     })

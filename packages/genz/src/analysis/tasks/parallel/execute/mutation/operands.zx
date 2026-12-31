@@ -1,0 +1,200 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import get from "core/integer/index/get"
+
+import { isParamMut, multi_param, parameterTypes } from "@/analysis/lower_state"
+import eligibleParam from "@state_analysis/borrowing/eligible_param"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Evaluation as Input, Mutation as Output } from "../model"
+
+export default function (in: Input): Output {
+    const table = in.core_expressions
+    const id = in.id
+    const base: u64 = table.lhs[id]
+    const kind = table.kinds[id]
+
+    if (kind == ExpressionKind.Call) {
+        const callee_id = table.extra[base]
+        const mask = in.call.mut_masks[callee_id]
+        const arg = table.extra[base + 1]
+        const first: u64 = table.lhs[arg]
+
+        const args = match {
+            mask >= multi_param => table.extra.slice(first, first + table.rhs[arg]),
+            _ => [arg]
+        }
+
+        const param_ids: u32[] = match {
+            mask >= multi_param =>
+                parameterTypes([
+                    in.types,
+                    in.call.input_types[callee_id],
+                    mask
+                ]),
+            _ => []
+        }
+
+        const empty: u32[] = []
+
+        const plan = loop({
+            i: 0,
+            ids: empty,
+            const_borrow: [],
+            already_ptr: [],
+            operand_allow_ptr: []
+        }, {
+            while: s => s.i < args.length,
+            next: s => {
+                const child = args[s.i]
+
+                if (isParamMut([mask, s.i])) {
+                    const prev_len = s.ids.length
+                    const next_ids = indices(table, child, s.ids)
+                    const added = next_ids.length - prev_len
+
+                    s.ids = next_ids
+                    s.const_borrow = s.const_borrow.push(false).value
+                    s.already_ptr = s.already_ptr.push(false).value
+                    s.operand_allow_ptr = pushFalses(s.operand_allow_ptr, added)
+                } else {
+                    const check_cb = mask >= multi_param && s.i < param_ids.length
+
+                    const cb = match {
+                        check_cb => eligibleParam({
+                            types: in.types,
+                            id: param_ids[s.i],
+                            borrowed: in.emit.cache.borrowed
+                        }),
+                        _ => false
+                    }
+
+                    const ap = match {
+                        cb => isAlreadyStatePtr(in, child, param_ids[s.i]),
+                        _ => false
+                    }
+
+                    s.ids = s.ids.push(child).value
+                    s.const_borrow = s.const_borrow.push(cb).value
+                    s.already_ptr = s.already_ptr.push(ap).value
+                    s.operand_allow_ptr = s.operand_allow_ptr.push(ap).value
+                }
+
+                s.i += 1
+            },
+            return: s => s.omit("i")
+        })
+
+        return {
+            operands: plan.ids,
+            values: [],
+            args,
+            mask,
+            const_borrow: plan.const_borrow,
+            already_ptr: plan.already_ptr,
+            operand_allow_ptr: plan.operand_allow_ptr
+        }
+    }
+
+    const project = kind == ExpressionKind.MutProject
+    const place = project ? table.extra[base] : table.lhs[id]
+    const ids = indices(table, place, [])
+
+    const operands = match {
+        kind == ExpressionKind.MutWrite => ids.push(table.rhs[id]).value,
+        project && table.rhs[id].is_not_zero =>
+            ids.push(table.extra[base + 1]).value.push(table.extra[base + 2]).value,
+        _ => ids
+    }
+
+    return {
+        operands,
+        values: [],
+        args: [place],
+        mask: 1,
+        const_borrow: [],
+        already_ptr: [],
+        operand_allow_ptr: []
+    }
+}
+
+function isAlreadyStatePtr(eval: Input, child: u32, param_type: u32): bool {
+    const table = eval.core_expressions
+
+    if (table.kinds[child] != ExpressionKind.Reference) {
+        return false
+    }
+
+    if (table.types[child] != param_type) {
+        return false
+    }
+
+    const sym = table.lhs[child]
+    const refs = eval.references
+    const symbols = eval.emit.lower.symbols
+    const has_root_state = get({ index: symbols.state_symbols, key: 0 }).is_not_null
+
+    const borrow_self = (
+        - sym.is_zero
+        - and refs.borrow_input
+        - and !refs.abi_state
+        - and !refs.public_value_output
+        - and !refs.thread
+        - and eval.store.active
+        - and has_root_state
+    )
+
+    if (borrow_self) {
+        return true
+    }
+
+    const sym_idx: u64 = sym
+
+    const borrowed = (
+        - sym_idx < refs.borrowed_symbols.length
+        - and refs.borrowed_symbols[sym_idx]
+    )
+
+    if (!borrowed) {
+        return false
+    }
+
+    const has_state_sym = get({ index: symbols.state_symbols, key: sym }).is_not_null
+
+    return has_state_sym || symbols.unpacked_params.includes(sym)
+}
+
+function pushFalses(items: bool[], count: u64): bool[] {
+    return loop({ i: 0, out: items }, {
+        while: s => s.i < count,
+        next: s => {
+            s.out = s.out.push(false).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function indices(table: Expressions, id: u32, previous: u32[]): u32[] {
+    const path: u32[] = []
+
+    const reversed = loop({ id, path }, {
+        while: s => table.kinds[s.id] != ExpressionKind.Reference,
+        next: s => {
+            if (table.kinds[s.id] == ExpressionKind.Index) {
+                s.path = s.path.push(table.rhs[s.id]).value
+            }
+
+            s.id = table.lhs[s.id]
+        },
+        return: s => s.path
+    })
+
+    return loop({ i: reversed.length, ids: previous }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            s.i -= 1
+            s.ids = s.ids.push(reversed[s.i]).value
+        },
+        return: s => s.ids
+    })
+}

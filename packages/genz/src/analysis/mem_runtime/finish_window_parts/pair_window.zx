@@ -1,0 +1,116 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    conditional,
+    identifier,
+    result,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export default function pairWindow(
+    mut s: RuntimeState,
+    syms: Symbols,
+    items_len: u32,
+    max_eq_2: u32
+): BranchSpec {
+    const key_id = identifier(s.context, "key".bytes)
+    const lo_id = identifier(s.context, "lo".bytes)
+    const hi_id = identifier(s.context, "hi".bytes)
+
+    const tmp_0 = subscript(s.context, syms.tmp, syms.zero)
+
+    const i_lt_len = binary(
+        s.context,
+        Op.Less,
+        syms.i,
+        items_len
+    )
+
+    const tmp_i = subscript(s.context, syms.tmp, syms.i)
+
+    const key_lt_a = binary(
+        s.context,
+        Op.Less,
+        key_id,
+        syms.a
+    )
+
+    const lo_expr = conditional(
+        s.context,
+        { condition: key_lt_a, yes: key_id, no: syms.a }
+    )
+
+    const hi_expr = conditional(
+        s.context,
+        { condition: key_lt_a, yes: syms.a, no: key_id }
+    )
+
+    const i_m1 = binary(
+        s.context,
+        Op.Subtract,
+        syms.i,
+        syms.one
+    )
+
+    const items_im1 = subscript(s.context, syms.items, i_m1)
+
+    const i_p1 = binary(
+        s.context,
+        Op.Add,
+        syms.i,
+        syms.one
+    )
+
+    const len_m1 = binary(
+        s.context,
+        Op.Subtract,
+        items_len,
+        syms.one
+    )
+
+    const items_lm1 = subscript(s.context, syms.items, len_m1)
+
+    const pair_start = stmtPos(s)
+
+    binding(s.context, { name: "key", value: tmp_i })
+    binding(s.context, { name: "lo", value: lo_expr })
+    binding(s.context, { name: "hi", value: hi_expr })
+    assignment(s.context, items_im1, lo_id)
+    assignment(s.context, syms.a, hi_id)
+    assignment(s.context, syms.i, i_p1)
+
+    const pair_count = stmtPos(s) - pair_start
+
+    const window_start = stmtPos(s)
+
+    variable(s.context, { name: "a", type_expr: syms.t, value: tmp_0 })
+
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.one })
+
+    whileLoop(
+        s.context,
+        { condition: i_lt_len, body_start: pair_start, body_count: pair_count }
+    )
+
+    assignment(s.context, items_lm1, syms.a)
+    result(s.context, null)
+
+    const window_count = stmtPos(s) - window_start
+
+    return {
+        condition: max_eq_2,
+        yes_start: window_start,
+        yes_count: window_count,
+        no_start: 0,
+        no_count: 0
+    }
+}

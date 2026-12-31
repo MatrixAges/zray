@@ -28,6 +28,7 @@ const Inputs = struct {
     internal_modules: []const compiler.project.NativeInterface,
     packages: []const compiler.project.Package,
     alias_roots: []const []const u8 = &.{},
+    path_prefixes: []const compiler.project.PathPrefix = &.{},
     /// Identifies every input besides the ZX sources.
     frame: [32]u8,
     /// The frame without the RX sources' texts, and their digests by path.
@@ -54,6 +55,10 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
 
     const allocator = target.allocator;
     const resident = target.resident;
+
+    // Diagnostics and report-only requests can return before library compaction.
+    defer if (resident.one_shot_frontend != null) resident.releaseOneShotFrontend();
+
     const started = std.Io.Timestamp.now(target.io, .awake);
     const roots = try allocator.alloc([]const u8, entries.len);
     const exports = try allocator.alloc(analysis.project.Export, entries.len);
@@ -65,6 +70,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .native_interfaces = inputs.interfaces,
         .internal_modules = inputs.internal_modules,
         .packages = inputs.packages,
+        .path_prefixes = inputs.path_prefixes,
         .alias_roots = inputs.alias_roots,
     };
 

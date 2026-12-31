@@ -1,0 +1,9 @@
+import rank1 from "./rank1"
+
+import type { BitVector } from "./model"
+
+export default function rank0(bv: BitVector, limit: u64): u64 {
+    const clamped = limit < bv.bit_len ? limit : bv.bit_len
+
+    return clamped -| rank1(bv, clamped)
+}

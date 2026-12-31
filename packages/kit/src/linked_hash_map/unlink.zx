@@ -1,0 +1,23 @@
+import { none_slot } from "./model"
+
+import type { LinkedHashMap } from "./model"
+
+export default function unlink<K, V>(mut map: LinkedHashMap<K, V>, slot: u32): void {
+    const prev = map.nodes[slot].prev
+    const next = map.nodes[slot].next
+
+    if (prev == none_slot) {
+        map.head = next
+    } else {
+        map.nodes[prev].next = next
+    }
+
+    if (next == none_slot) {
+        map.tail = prev
+    } else {
+        map.nodes[next].prev = prev
+    }
+
+    map.nodes[slot].prev = none_slot
+    map.nodes[slot].next = none_slot
+}

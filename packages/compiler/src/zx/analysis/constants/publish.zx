@@ -14,10 +14,7 @@ export default function (in: Input): Output {
     const value = in.cursor.values[index]
 
     if (in.cursor.diagnostic.message.is_not_empty || value.is_null) {
-        return {
-            value: null,
-            diagnostic: in.cursor.diagnostic
-        }
+        return { value: null, diagnostic: in.cursor.diagnostic }
     }
 
     const empty_items: ScalarLiteral[] = []
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
         _ => empty_items
     }
 
-    const published: Literal = {
-        ...value.omit("list_index"),
-        items
-    }
+    const published: Literal = { ...value.omit("list_index"), items }
 
     if (hasNonFinite(published)) {
         return {
@@ -44,10 +38,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        value: published,
-        diagnostic: in.cursor.diagnostic
-    }
+    return { value: published, diagnostic: in.cursor.diagnostic }
 }
 
 function hasNonFinite(value: Literal): bool {
@@ -59,10 +50,7 @@ function hasNonFinite(value: Literal): bool {
         return false
     }
 
-    return loop({
-        index: 0,
-        bad: false
-    }, {
+    return loop({ index: 0, bad: false }, {
         while: state => !state.bad && state.index < value.items.length,
         next: state => {
             const item = value.items[state.index]

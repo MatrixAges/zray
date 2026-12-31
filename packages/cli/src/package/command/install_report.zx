@@ -4,10 +4,7 @@ import installFailure from "./install_failure"
 import type { Result } from "../install"
 import type { Report } from "./model"
 
-export type Input = {
-    path: string,
-    result: Result
-}
+export type Input = { path: string, result: Result }
 
 export type Output = Report
 
@@ -24,8 +21,5 @@ export default function (in: Input): Output {
 
     const cause = result.error_name ?? installFailure(result)
 
-    return {
-        success: false,
-        diagnostic: `${path}: install: ${cause}\n`
-    }
+    return { success: false, diagnostic: `${path}: install: ${cause}\n` }
 }

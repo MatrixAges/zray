@@ -99,37 +99,36 @@ export default function (in: Input): Output {
                     const matched = rawKeyEquals(search, key_pos)
                     const value_pos = key_pos + 2
 
-                    if (value_pos >= indexes.length ||
-                        indexes[value_pos] >= doc.raw.length) {
-                            failLoop(1)
+                    if (
+                        - value_pos >= indexes.length
+                        - or indexes[value_pos] >= doc.raw.length
+                    ) {
+                        failLoop(1)
+                    } else {
+                        const c = doc.raw[indexes[value_pos]]
+                        const separator = c == ',' || c == ':'
+                        const closing = c == ']' || c == '}'
+                        s.started = true
+
+                        if (separator || closing) {
+                            failLoop(2)
+                        } else if (matched) {
+                            s.pos = value_pos
+                            s.depth = depth + 1
+                            s.found = true
+                        } else if (c == '{' || c == '[') {
+                            const skipped = skipRest({
+                                doc,
+                                cursor: { pos: value_pos + 1, depth: depth + 1 },
+                                parent_depth: depth
+                            })
+
+                            s.pos = skipped.pos
+                            s.depth = skipped.depth
                         } else {
-                            const c = doc.raw[indexes[value_pos]]
-                            const separator = c == ',' || c == ':'
-                            const closing = c == ']' || c == '}'
-                            s.started = true
-
-                            if (separator || closing) {
-                                failLoop(2)
-                            } else if (matched) {
-                                s.pos = value_pos
-                                s.depth = depth + 1
-                                s.found = true
-                            } else if (c == '{' || c == '[') {
-                                const skipped = skipRest({
-                                    doc,
-                                    cursor: {
-                                        pos: value_pos + 1,
-                                        depth: depth + 1
-                                    },
-                                    parent_depth: depth
-                                })
-
-                                s.pos = skipped.pos
-                                s.depth = skipped.depth
-                            } else {
-                                s.pos = value_pos + 1
-                            }
+                            s.pos = value_pos + 1
                         }
+                    }
                 }
             }
         }
@@ -199,8 +198,11 @@ function rawKeyEquals(search: Search, pos: u64): bool {
             return false
         }
 
-        const equal = key_len == target.length &&
-            (key_len.is_zero || bytes.equals(raw.slice(first, last), target))
+        const equal = match {
+            key_len != target.length => false,
+            key_len.is_zero => true,
+            _ => bytes.equals(raw.slice(first, last), target)
+        }
 
         if (key_len == target.length && !equal) {
             return false

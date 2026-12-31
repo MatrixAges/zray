@@ -1,0 +1,87 @@
+import encoding from "std:encoding"
+
+export default function genDeletes(word: string, max_edit: u32): string[] {
+    if (max_edit.is_zero || word.is_empty) {
+        return []
+    }
+
+    const init_queue: string[] = [word]
+    const init_depths: u32[] = [0]
+    const init_seen: Set<string> = Set.empty()
+    const init_out: string[] = []
+
+    return loop({
+        queue: init_queue,
+        depths: init_depths,
+        head: 0,
+        seen: init_seen,
+        out: init_out
+    }, {
+        while: s => s.head < s.queue.length,
+        next: s => {
+            const cur = s.queue[s.head]
+            const depth = s.depths[s.head]
+            const raw = cur.bytes
+
+            s.head += 1
+
+            const next_step = loop({
+                pos: 0,
+                seen: s.seen,
+                out: s.out,
+                queue: s.queue,
+                depths: s.depths
+            }, {
+                while: p => p.pos < raw.length,
+                next: p => {
+                    const cp_end = codepointEnd(raw, p.pos)
+                    const del = deleteSpan(raw, p.pos, cp_end)
+
+                    if (!p.seen.has(del)) {
+                        p.seen = p.seen.add(del).value
+                        p.out = p.out.push(del).value
+
+                        if (depth + 1 < max_edit) {
+                            p.queue = p.queue.push(del).value
+                            p.depths = p.depths.push(depth + 1).value
+                        }
+                    }
+
+                    p.pos = cp_end
+                },
+                return: p => ({
+                    seen: p.seen,
+                    out: p.out,
+                    queue: p.queue,
+                    depths: p.depths
+                })
+            })
+
+            s.seen = next_step.seen
+            s.out = next_step.out
+            s.queue = next_step.queue
+            s.depths = next_step.depths
+        },
+        return: s => s.out
+    })
+}
+
+function codepointEnd(raw: u8[], start: u64): u64 {
+    return loop({ pos: start + 1 }, {
+        while: s => s.pos < raw.length && (raw[s.pos] & 0xc0) == 0x80,
+        next: s => {
+            s.pos += 1
+        },
+        return: s => s.pos
+    })
+}
+
+function deleteSpan(raw: u8[], start: u64, end: u64): string {
+    const out_len = raw.length - (end - start)
+    const buf: u8[] = Array.withCapacity(out_len)
+    const prefix = raw.slice(0, start)
+    const suffix = raw.slice(end, raw.length)
+    const filled = buf.appendSliceAssumeCapacity(prefix).appendSliceAssumeCapacity(suffix)
+
+    return encoding.decodeUtf8(filled)
+}

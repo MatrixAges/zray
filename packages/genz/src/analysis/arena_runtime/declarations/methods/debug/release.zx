@@ -1,0 +1,139 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    builtin,
+    expressionStatement,
+    field,
+    identifier,
+    invoke,
+    method,
+    slice
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import mapping from "./mapping"
+import stdCall from "./std_call"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function release(mut s: RuntimeState, env: Env): void {
+    const start = stmtPos(s)
+    const sym = env.symbols
+    const debug = env.debug
+
+    const chunk = identifier(s.context, "chunk")
+    const size = field(s.context, chunk, "size")
+
+    const m = mapping(s.context, {
+        size,
+        header: debug.header,
+        page_size: debug.page,
+        guard: debug.guard,
+        usize_prim: sym.usize_prim
+    })
+
+    const cast = builtin(s.context, B.PtrCast, [chunk])
+    const raw = identifier(s.context, "raw")
+
+    const end = binary(
+        s.context,
+        O.Add,
+        debug.header,
+        size
+    )
+
+    const payload = slice(s.context, { target: raw, start: debug.header, end })
+
+    const scrub = invoke(
+        s.context,
+        ["rtScrubSlice"],
+        [payload],
+        false
+    )
+
+    const bytes = slice(s.context, { target: raw, start: sym.zero, end })
+
+    const alignment = stdCall(
+        s.context,
+        ["mem", "Alignment", "fromByteUnits"],
+        [sym.chunk_align]
+    )
+
+    const free = method(
+        s.context,
+        sym.self_id,
+        ["child", "rawFree"],
+        [bytes, alignment, sym.zero]
+    )
+
+    const address = builtin(s.context, B.IntFromPtr, [chunk])
+
+    const base = binary(
+        s.context,
+        O.Subtract,
+        address,
+        m.page
+    )
+
+    const ptr = builtin(s.context, B.PtrFromInt, [base])
+    const many = builtin(s.context, B.As, [sym.u8_many_ptr, ptr])
+
+    const region = slice(s.context, { target: many, start: sym.zero, end: m.total })
+
+    const aligned = builtin(s.context, B.AlignCast, [region])
+    const unmap = stdCall(s.context, ["posix", "munmap"], [aligned])
+
+    expressionStatement(s.context, scrub)
+    expressionStatement(s.context, free)
+    binding(s.context, { name: "page", value: debug.page })
+    binding(s.context, { name: "usable", value: m.aligned })
+    binding(s.context, { name: "total_map", value: m.length })
+    expressionStatement(s.context, unmap)
+
+    branch(s.context, {
+        condition: m.guarded,
+        yes_start: start + 2,
+        yes_count: 4,
+        no_start: start + 1,
+        no_count: 1
+    })
+
+    binding(s.context, { name: "raw", type_expr: sym.u8_many_ptr, value: cast })
+
+    branch(s.context, {
+        condition: debug.scrub,
+        yes_start: start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: debug.posix,
+        yes_start: start + 6,
+        yes_count: 1,
+        no_start: start + 1,
+        no_count: 1
+    })
+
+    addFn(s, {
+        name: "rtReleaseChunk",
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "chunk", value: sym.chunk_ptr },
+            { name: "header", value: sym.usize_prim },
+            { name: "flags", value: sym.u8_prim }
+        ],
+        return_type: sym.void_prim,
+        body_start: start + 7,
+        body_count: 3,
+        exported: false
+    })
+}

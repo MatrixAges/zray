@@ -64,11 +64,7 @@ export default function (in: Input): Output {
 
     const reference = value({
         table: state.tables.expressions,
-        metadata: {
-            type_id: subject_type,
-            span_start: in.frame.d,
-            span_end: in.frame.e
-        },
+        metadata: { type_id: subject_type, span_start: in.frame.d, span_end: in.frame.e },
         kind: ValueKind.Reference,
         value: symbol.id
     })
@@ -100,8 +96,5 @@ export default function (in: Input): Output {
         start: counted.pool.length
     }
 
-    return {
-        ...counted,
-        frames: counted.frames.push(header).value
-    }
+    return { ...counted, frames: counted.frames.push(header).value }
 }

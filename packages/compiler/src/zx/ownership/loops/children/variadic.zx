@@ -1,3 +1,4 @@
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import matchChildren from "./match"
@@ -25,15 +26,14 @@ export default function (in: Input): Output {
         const raw_count: u64 = in.expressions.rhs[payload]
         const count = kind == ExpressionKind.Map ? 2 * raw_count : raw_count
         const first: u64 = in.expressions.lhs[payload]
+        const in_bounds = in.index < count
 
         return {
-            found: in.index < count,
-            expression:
-                match {
-                    in.index <
-                        count => in.expressions.extra[first + in.index],
-                    _ => 0
-                }
+            found: in_bounds,
+            expression: match {
+                in_bounds => in.expressions.extra[first + in.index],
+                _ => 0
+            }
         }
     }
 
@@ -53,15 +53,14 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Parallel) {
         const count: u64 = in.expressions.rhs[payload]
         const first: u64 = in.expressions.lhs[payload]
+        const in_bounds = in.index < count
 
         return {
-            found: in.index < count,
-            expression:
-                match {
-                    in.index <
-                        count => in.expressions.extra[first + in.index],
-                    _ => 0
-                }
+            found: in_bounds,
+            expression: match {
+                in_bounds => in.expressions.extra[first + in.index],
+                _ => 0
+            }
         }
     }
 
@@ -80,16 +79,14 @@ export default function (in: Input): Output {
         }
 
         const index = in.index - evaluations
+        const in_bounds = index < fields
 
         return {
-            found: index < fields,
-            expression:
-                match {
-                    index <
-                        fields => in.expressions
-                        .extra[lhs + 1 + index + fields],
-                    _ => 0
-                }
+            found: in_bounds,
+            expression: match {
+                in_bounds => in.expressions.extra[lhs + 1 + index + fields],
+                _ => 0
+            }
         }
     }
 
@@ -97,15 +94,14 @@ export default function (in: Input): Output {
         const count: u64 = in.expressions.rhs[payload]
         const lhs: u64 = in.expressions.lhs[payload]
         const first = lhs + 1
+        const has_arg = in.index < count
 
         return {
             found: in.index <= count,
-            expression:
-                match {
-                    in.index <
-                        count => in.expressions.extra[first + in.index + count],
-                    _ => in.expressions.extra[lhs]
-                }
+            expression: match {
+                has_arg => in.expressions.extra[first + in.index + count],
+                _ => in.expressions.extra[lhs]
+            }
         }
     }
 
@@ -122,15 +118,40 @@ export default function (in: Input): Output {
         const index = in.index - 1
         const count: u64 = in.expressions.rhs[payload]
         const first = lhs + 2
+        const in_bounds = index < count
 
         return {
-            found: index < count,
-            expression:
-                match {
-                    index <
-                        count => in.expressions.extra[first + index],
-                    _ => 0
-                }
+            found: in_bounds,
+            expression: match {
+                in_bounds => in.expressions.extra[first + index],
+                _ => 0
+            }
+        }
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        const first: u64 = in.expressions.lhs[payload]
+        const has_map = in.expressions.rhs[payload].is_not_zero
+
+        if (!has_map) {
+            return {
+                found: in.index.is_zero,
+                expression: in.index.is_zero ? in.expressions.extra[first] : 0
+            }
+        }
+
+        if (in.index < 2) {
+            return {
+                found: true,
+                expression: in.expressions.extra[first + in.index]
+            }
+        }
+
+        const def_expr = decodeOptional(in.expressions.extra[first + 2])
+
+        return {
+            found: in.index == 2 && def_expr.is_not_null,
+            expression: def_expr.is_not_null ? def_expr : 0
         }
     }
 
@@ -142,8 +163,5 @@ export default function (in: Input): Output {
         return unionMatchChildren(in)
     }
 
-    return {
-        found: false,
-        expression: 0
-    }
+    return { found: false, expression: 0 }
 }

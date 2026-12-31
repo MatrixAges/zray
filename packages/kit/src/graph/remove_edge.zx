@@ -1,0 +1,65 @@
+import { none_id } from "./model"
+
+import type { EdgeRecord, Graph } from "./model"
+
+export default function removeEdge<K, N, E>(mut g: Graph<K, N, E>, edge_id: u32): bool {
+    if (edge_id >= g.edges.length) {
+        return false
+    }
+
+    const active = g.edges[edge_id].active
+
+    if (!active) {
+        return false
+    }
+
+    const from = g.edges[edge_id].from
+    const to = g.edges[edge_id].to
+    const prev_out = g.edges[edge_id].prev_out
+    const next_out = g.edges[edge_id].next_out
+    const prev_in = g.edges[edge_id].prev_in
+    const next_in = g.edges[edge_id].next_in
+
+    if (prev_out == none_id) {
+        g.out_head[from] = next_out
+    } else {
+        g.edges[prev_out].next_out = next_out
+    }
+
+    if (next_out == none_id) {
+        g.out_tail[from] = prev_out
+    } else {
+        g.edges[next_out].prev_out = prev_out
+    }
+
+    if (prev_in == none_id) {
+        g.in_head[to] = next_in
+    } else {
+        g.edges[prev_in].next_in = next_in
+    }
+
+    if (next_in == none_id) {
+        g.in_tail[to] = prev_in
+    } else {
+        g.edges[next_in].prev_in = prev_in
+    }
+
+    const empty_edge: EdgeRecord = {
+        from: 0,
+        to: 0,
+        weight: 0.0,
+        directed: false,
+        active: false,
+        prev_out: none_id,
+        next_out: none_id,
+        prev_in: none_id,
+        next_in: none_id
+    }
+
+    g.edges[edge_id] = empty_edge
+    g.edge_attrs[edge_id] = null
+    g.free_edges = g.free_edges.push(edge_id).value
+    g.edge_count -= 1
+
+    return true
+}

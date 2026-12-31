@@ -1,0 +1,232 @@
+import prefix expr_dec from "core/expression_table/decode"
+
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import decodeBinaryOperator from "@expr_dec/binary_operator"
+import decodeUnaryOperator from "@expr_dec/unary_operator"
+
+import exprText from "./expr_text"
+
+import type { Input as LintInput } from "./model"
+
+export type Input = {
+    req: LintInput,
+    cond_row: u64,
+    cond_sym: u32,
+    idx_field: u32,
+    res_field: u32,
+    is_false: bool
+}
+
+export type Output = { seq_text: u8[], idx_row: u64 }?
+
+export default function (in: Input): Output {
+    const { req, cond_row, cond_sym, idx_field, res_field, is_false } = in
+
+    if (cond_row >= req.expr_kinds.length) {
+        return null
+    }
+
+    if (req.expr_kinds[cond_row] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(req.expr_rhs[cond_row]) != BinaryOperator.LogicalAnd) {
+        return null
+    }
+
+    const cond_lhs: u64 = req.expr_lhs[cond_row]
+
+    if (cond_lhs + 1 >= req.expr_extra.length) {
+        return null
+    }
+
+    const cl: u64 = req.expr_extra[cond_lhs]
+    const cr: u64 = req.expr_extra[cond_lhs + 1]
+
+    const left = matchRange(
+        req,
+        cl,
+        cond_sym,
+        idx_field
+    )
+
+    const range_row = left.is_not_empty ? cl : cr
+    const stop_row = left.is_not_empty ? cr : cl
+
+    const seq_text = match {
+        left.is_not_empty => left,
+        _ => matchRange(
+            req,
+            cr,
+            cond_sym,
+            idx_field
+        )
+    }
+
+    if (seq_text.is_empty) {
+        return null
+    }
+
+    if (!matchStop(
+        req,
+        stop_row,
+        cond_sym,
+        res_field,
+        is_false
+    )) {
+        return null
+    }
+
+    return {
+        seq_text,
+        idx_row: req.expr_extra[req.expr_lhs[range_row]]
+    }
+}
+
+function matchRange(
+    req: LintInput,
+    row: u64,
+    sym: u32,
+    field: u32
+): u8[] {
+    if (row >= req.expr_kinds.length || req.expr_kinds[row] != ExpressionKind.Binary) {
+        return []
+    }
+
+    if (decodeBinaryOperator(req.expr_rhs[row]) != BinaryOperator.Less) {
+        return []
+    }
+
+    const first: u64 = req.expr_lhs[row]
+
+    if (first + 1 >= req.expr_extra.length) {
+        return []
+    }
+
+    const lhs: u64 = req.expr_extra[first]
+    const rhs: u64 = req.expr_extra[first + 1]
+
+    if (!isFieldOf(
+        req,
+        lhs,
+        sym,
+        field
+    )) {
+        return []
+    }
+
+    if (rhs >= req.expr_kinds.length || req.expr_kinds[rhs] != ExpressionKind.Length) {
+        return []
+    }
+
+    const seq_row: u64 = req.expr_lhs[rhs]
+
+    if (seq_row >= req.expr_types.length) {
+        return []
+    }
+
+    const seq_type: u64 = req.expr_types[seq_row]
+
+    if (seq_type >= req.type_kinds.length) {
+        return []
+    }
+
+    const is_list = kindOf(req.type_kinds[seq_type]) == Kind.List
+
+    if (!is_list && seq_type != scalar_string) {
+        return []
+    }
+
+    return exprText({ req, row: seq_row }).text
+}
+
+function matchStop(
+    req: LintInput,
+    row: u64,
+    sym: u32,
+    field: u32,
+    is_bool: bool
+): bool {
+    if (row >= req.expr_kinds.length) {
+        return false
+    }
+
+    if (is_bool) {
+        if (req.expr_kinds[row] != ExpressionKind.Unary) {
+            return false
+        }
+
+        if (decodeUnaryOperator(req.expr_rhs[row]) != UnaryOperator.Not) {
+            return false
+        }
+
+        return isFieldOf(
+            req,
+            req.expr_lhs[row],
+            sym,
+            field
+        )
+    }
+
+    if (req.expr_kinds[row] != ExpressionKind.Binary) {
+        return false
+    }
+
+    if (decodeBinaryOperator(req.expr_rhs[row]) != BinaryOperator.Equal) {
+        return false
+    }
+
+    const first: u64 = req.expr_lhs[row]
+
+    if (first + 1 >= req.expr_extra.length) {
+        return false
+    }
+
+    const lhs: u64 = req.expr_extra[first]
+    const rhs: u64 = req.expr_extra[first + 1]
+
+    if (lhs >= req.expr_kinds.length || rhs >= req.expr_kinds.length) {
+        return false
+    }
+
+    const left_none = req.expr_kinds[lhs] == ExpressionKind.None
+
+    if (!left_none && req.expr_kinds[rhs] != ExpressionKind.None) {
+        return false
+    }
+
+    return isFieldOf(
+        req,
+        left_none ? rhs : lhs,
+        sym,
+        field
+    )
+}
+
+function isFieldOf(
+    req: LintInput,
+    row: u64,
+    sym: u32,
+    field: u32
+): bool {
+    if (row >= req.expr_kinds.length || req.expr_kinds[row] != ExpressionKind.Field) {
+        return false
+    }
+
+    const target: u64 = req.expr_lhs[row]
+
+    const is_ref = (
+        - target < req.expr_kinds.length
+        - and req.expr_kinds[target] == ExpressionKind.Reference
+    )
+
+    return is_ref && req.expr_lhs[target] == sym && req.expr_rhs[row] == field
+}

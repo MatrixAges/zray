@@ -1,0 +1,85 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import {
+    binding,
+    identifier,
+    initialize as initContext,
+    method
+} from "@/ast/context"
+import { emitOrigin, emitPublish, publishSpan } from "@lower_state/emit"
+
+import freshName from "./fresh_name"
+
+import type { Published } from "../../state/elements"
+import type { ElementCapture as Input } from "./model"
+
+export type Output = Published
+
+export default function (in: Input): Output {
+    const { ast, symbol } = in
+
+    const idx: u64 = symbol
+    const used = ast.used[idx] || in.force_bind.or_false
+
+    if (!used) {
+        return {
+            state: ast.emit,
+            root: 0,
+            binding: 0,
+            body: 0,
+            name: "_".bytes
+        }
+    }
+
+    const uk = freshName({ emit: ast.emit, prefix: "uk_" })
+    const origin = emitOrigin(uk.emit)
+    const elem_name = ast.names[idx]
+
+    const ctx0 = initContext({
+        capture: null,
+        expression_base: origin.expression_base,
+        statement_base: origin.statement_base,
+        field_base: 0,
+        serial: 0
+    })
+
+    const uk_id = identifier({ state: ctx0, name: uk.name })
+
+    const as_slice = method({
+        state: uk_id.state,
+        target: uk_id.id,
+        path: ["asSlice"],
+        arguments: []
+    })
+
+    const bound = binding({ state: as_slice.state, name: elem_name, value: as_slice.id })
+
+    requireAllocation(bound.valid)
+
+    const expr_pub = emitPublish({
+        state: uk.emit,
+        publication: {
+            expression: {
+                source: bound.expressions,
+                forms: bound.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    }).state
+
+    const stmt_pub = publishSpan({
+        emit: expr_pub,
+        rows: bound.statements,
+        variables: null,
+        ownership: AstPayloadOwnership.BorrowingText
+    })
+
+    return {
+        state: stmt_pub.emit,
+        root: 0,
+        binding: stmt_pub.span,
+        body: 0,
+        name: uk.name
+    }
+}

@@ -12,22 +12,12 @@ import cast from "./cast"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const size = primitive({
-        state: in.context,
-        value: Primitive.Usize
-    })
+    const size = primitive({ state: in.context, value: Primitive.Usize })
 
-    const start = cast({
-        state: size.state,
-        type: size.id,
-        value: in.source.start
-    })
+    const start = cast({ state: size.state, type: size.id, value: in.source.start })
 
     const begin = bind({
-        state: {
-            context: start.state,
-            body: in.body
-        },
+        state: { context: start.state, body: in.body },
         value: start.id
     })
 
@@ -38,10 +28,7 @@ export default function (in: Input): Output {
     })
 
     const removed = bind({
-        state: {
-            ...begin.state,
-            context: count.state
-        },
+        state: { ...begin.state, context: count.state },
         value: count.id
     })
 
@@ -67,23 +54,13 @@ export default function (in: Input): Output {
 
     const sum = standard({
         state: remaining.state,
-        path: [
-            math_member,
-            add_member
-        ],
-        arguments: [
-            size.id,
-            remaining.id,
-            inserted.id
-        ],
+        path: [math_member, add_member],
+        arguments: [size.id, remaining.id, inserted.id],
         fallible: true
     })
 
     const total = bind({
-        state: {
-            context: sum.state,
-            body: removed.state.body
-        },
+        state: { context: sum.state, body: removed.state.body },
         value: sum.id
     })
 

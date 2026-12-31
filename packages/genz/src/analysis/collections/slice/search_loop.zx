@@ -1,0 +1,161 @@
+import { type_id_u8 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind as Kind } from "core/expression_table/kinds"
+
+import member from "../../bounds/member"
+import stable from "../stable_symbol"
+import constant from "./constant"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Bindings } from "./constant"
+
+export type Input = { bindings: Bindings, call: u32 }
+
+export type Output = { source: u32, needle: u32 }?
+
+export default function (in: Input): Output {
+    const { bindings, call } = in
+    const { expressions } = bindings
+
+    const scoped = expressions.kinds[call] == Kind.Scope
+    const result = scoped ? expressions.extra[expressions.lhs[call]] : call
+
+    if (expressions.kinds[result] != Kind.Field) {
+        return null
+    }
+
+    const base = binding(in, expressions.lhs[result])
+    const iteration = constant([bindings, base])
+
+    if (expressions.kinds[iteration] != Kind.Iteration) {
+        return null
+    }
+
+    const start: u64 = expressions.lhs[iteration]
+    const initial = expressions.extra[start]
+    const param = expressions.extra[start + 2]
+    const body = expressions.extra[start + 5]
+    const field = expressions.rhs[result]
+    const seed = member({ expressions, id: initial, field })
+    const step = member({ expressions, id: body, field })
+
+    if (seed.is_null || expressions.kinds[seed] != Kind.None) {
+        return null
+    }
+
+    if (step.is_null || expressions.kinds[step] != Kind.Conditional) {
+        return null
+    }
+
+    const arms: u64 = expressions.lhs[step]
+    const hit = expressions.extra[arms]
+    const miss = expressions.extra[arms + 1]
+
+    if (expressions.kinds[hit] != Kind.Some || !projection(expressions, miss, param)) {
+        return null
+    }
+
+    const test = expressions.rhs[step]
+
+    if (expressions.rhs[miss] != field || expressions.kinds[test] != Kind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[test]) != BinaryOperator.Equal) {
+        return null
+    }
+
+    const operands: u64 = expressions.lhs[test]
+    const read = expressions.extra[operands]
+    const needle = expressions.extra[operands + 1]
+
+    if (expressions.kinds[read] != Kind.Index || expressions.types[read] != type_id_u8) {
+        return null
+    }
+
+    const index = expressions.rhs[read]
+
+    if (!sameProjection(expressions, [
+        expressions.lhs[hit],
+        index
+    ], param)) {
+        return null
+    }
+
+    const state = { initial, body, param }
+    const source = invariantBinding(in, state, expressions.lhs[read])
+    const value = invariantBinding(in, state, needle)
+
+    if (source.is_null || value.is_null) {
+        return null
+    }
+
+    return { source, needle: value }
+}
+
+function binding(input: Input, id: u32): u32 {
+    const { expressions, symbols } = input.bindings
+
+    const scope = input.call
+
+    const scoped = expressions.kinds[scope] == Kind.Scope
+
+    if (!scoped || expressions.kinds[id] != Kind.Reference) {
+        return id
+    }
+
+    const symbol = expressions.lhs[id]
+
+    if (!stable({ symbols, symbol })) {
+        return id
+    }
+
+    const start: u64 = expressions.lhs[scope] + 1
+    const count: u64 = expressions.rhs[scope]
+    const slot = expressions.extra.slice(start, start + count).indexOf(symbol)
+
+    return slot.is_null ? id : expressions.extra[start + count + slot]
+}
+
+function projection(expressions: Expressions, id: u32, param: u32): bool {
+    const base = expressions.lhs[id]
+
+    return (
+        - expressions.kinds[id] == Kind.Field
+        - and expressions.kinds[base] == Kind.Reference
+        - and expressions.lhs[base] == param
+    )
+}
+
+function sameProjection(expressions: Expressions, pair: [u32, u32], param: u32): bool {
+    const [left, right] = pair
+
+    return (
+        - projection(expressions, left, param)
+        - and projection(expressions, right, param)
+        - and expressions.rhs[left] == expressions.rhs[right]
+    )
+}
+
+function invariantBinding(
+    input: Input,
+    state: { initial: u32, body: u32, param: u32 },
+    id: u32
+): u32? {
+    const { expressions } = input.bindings
+
+    if (!projection(expressions, id, state.param)) {
+        return null
+    }
+
+    const field = expressions.rhs[id]
+    const next = member({ expressions, id: state.body, field })
+
+    if (next.is_null || !sameProjection(expressions, [next, id], state.param)) {
+        return null
+    }
+
+    const initial = member({ expressions, id: state.initial, field })
+
+    return initial.is_null ? null : binding(input, initial)
+}

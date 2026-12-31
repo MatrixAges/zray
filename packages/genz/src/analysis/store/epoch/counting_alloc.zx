@@ -19,86 +19,30 @@ import countingVtable from "./counting_vtable"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const usize_t = primitive({
-        state: in.context,
-        value: P.Usize
-    })
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const u8_t = primitive({ state: usize_t.state, value: P.U8 })
+    const bool_t = primitive({ state: u8_t.state, value: P.Bool })
+    const anyopaque_t = primitive({ state: bool_t.state, value: P.Anyopaque })
+    const ctx_ptr = pointer({ state: anyopaque_t.state, value: anyopaque_t.id })
 
-    const u8_t = primitive({
-        state: usize_t.state,
-        value: P.U8
-    })
+    const alloc_t = standardField({ state: ctx_ptr.state, path: ["mem", "Allocator"] })
+    const align_t = standardField({ state: alloc_t.state, path: ["mem", "Alignment"] })
 
-    const bool_t = primitive({
-        state: u8_t.state,
-        value: P.Bool
-    })
-
-    const anyopaque_t = primitive({
-        state: bool_t.state,
-        value: P.Anyopaque
-    })
-
-    const ctx_ptr = pointer({
-        state: anyopaque_t.state,
-        value: anyopaque_t.id
-    })
-
-    const alloc_t = standardField({
-        state: ctx_ptr.state,
-        path: [
-            "mem",
-            "Allocator"
-        ]
-    })
-
-    const align_t = standardField({
-        state: alloc_t.state,
-        path: [
-            "mem",
-            "Alignment"
-        ]
-    })
-
-    const zero = integer({
-        state: align_t.state,
-        value: 0
-    })
-
-    const no = boolean({
-        state: zero.state,
-        value: false
-    })
+    const zero = integer({ state: align_t.state, value: 0 })
+    const no = boolean({ state: zero.state, value: false })
 
     const nil = nullValue(no.state)
 
-    const ca_id = identifier({
-        state: nil.state,
-        name: counting_allocator_name.bytes
-    })
-
-    const ca_ptr = pointer({
-        state: ca_id.state,
-        value: ca_id.id
-    })
+    const ca_id = identifier({ state: nil.state, name: counting_allocator_name.bytes })
+    const ca_ptr = pointer({ state: ca_id.state, value: ca_id.id })
 
     const s_many_u8 = manyPointer({
-        state: {
-            ...in,
-            context: ca_ptr.state
-        },
+        state: { ...in, context: ca_ptr.state },
         value: u8_t.id
     })
 
-    const s_opt_many = optionalType({
-        state: s_many_u8.state,
-        value: s_many_u8.id
-    })
-
-    const s_buf = mutableSlice({
-        state: s_opt_many.state,
-        value: u8_t.id
-    })
+    const s_opt_many = optionalType({ state: s_many_u8.state, value: s_many_u8.id })
+    const s_buf = mutableSlice({ state: s_opt_many.state, value: u8_t.id })
 
     const s_ca = countingStruct({
         state: s_buf.state,
@@ -158,9 +102,5 @@ export default function (in: Input): Output {
         ca_ptr: ca_ptr.id
     })
 
-    return countingVtable({
-        state: s4,
-        ca_ptr: ca_ptr.id,
-        alloc_t: alloc_t.id
-    })
+    return countingVtable({ state: s4, ca_ptr: ca_ptr.id, alloc_t: alloc_t.id })
 }

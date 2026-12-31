@@ -1,129 +1,78 @@
-import { builtin, call, field, slice, tryValue } from "@/ast/context"
+import { builtin, slice, tryValue } from "@/ast/emit"
 import { ExpressionsBuiltinName } from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
 
-import type { State } from "../model"
-
-export type Input = {
-    state: State,
-    dst: u32,
-    bcount: u32,
-    self_len: u32,
-    self_ctrl: u32,
-    self_slots: u32,
-    new_ctrl: u32,
-    new_slots: u32
-}
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
 
 export type Output = {
-    state: State,
-    alloc_entries: u32,
-    alloc_ctrl: u32,
-    alloc_slots: u32,
+    alloc_cols: u32,
+    cp_vals: u32,
     cp_ctrl: u32,
     cp_slots: u32
 }
 
-export default function (in: Input): Output {
-    const s0 = in.state
+export type Input = {
+    dst: u32,
+    bcount: u32,
+    self_vals: u32,
+    self_len: u32,
+    self_ctrl: u32,
+    self_slots: u32,
+    new_cols_vals: u32,
+    new_ctrl: u32,
+    new_slots: u32
+}
 
-    const dst_alloc = field({
-        state: s0.context,
-        target: in.dst,
-        name: "alloc"
-    })
+export default function promoteEpochAlloc(
+    mut ctx: Context,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const call_cols = callId(ctx, "allocCols", [spec.dst, spec.self_len])
+    const alloc_cols = tryValue(ctx, call_cols)
 
-    const alloc_specs = [
-        [
-            s0.symbols.entry,
-            in.self_len
-        ],
-        [
-            s0.symbols.u8_prim,
-            in.bcount
-        ],
-        [
-            s0.symbols.u32_prim,
-            in.bcount
-        ]
-    ]
+    const cp_vals = copyBuckets(
+        ctx,
+        symbols.zero,
+        spec.self_len,
+        spec.new_cols_vals,
+        spec.self_vals
+    )
 
-    const empty_ids: u32[] = []
+    const cp_ctrl = copyBuckets(
+        ctx,
+        symbols.zero,
+        spec.bcount,
+        spec.new_ctrl,
+        spec.self_ctrl
+    )
 
-    const allocs = loop({
-        ctx: dst_alloc.state,
-        ids: empty_ids,
-        pos: 0
-    }, {
-        while: s => s.pos < alloc_specs.length,
-        next: s => {
-            const spec = alloc_specs[s.pos]
-            const c = call({
-                state: s.ctx,
-                callee: dst_alloc.id,
-                arguments: spec,
-                fallible: false
-            })
-            const t = tryValue({
-                state: c.state,
-                value: c.id
-            })
-            s.ctx = t.state
-            s.ids = s.ids.push(t.id).value
-            s.pos += 1
-        },
-        return: s => s
-    })
-
-    const copy_specs = [
-        [
-            in.new_ctrl,
-            in.self_ctrl
-        ],
-        [
-            in.new_slots,
-            in.self_slots
-        ]
-    ]
-
-    const copies = loop({
-        ctx: allocs.ctx,
-        ids: empty_ids,
-        pos: 0
-    }, {
-        while: s => s.pos < copy_specs.length,
-        next: s => {
-            const spec = copy_specs[s.pos]
-            const slc = slice({
-                state: s.ctx,
-                target: spec[1],
-                start: s0.symbols.zero,
-                end: in.bcount
-            })
-            const cp = builtin({
-                state: slc.state,
-                name: ExpressionsBuiltinName.Memcpy,
-                arguments: [
-                    spec[0],
-                    slc.id
-                ]
-            })
-            s.ctx = cp.state
-            s.ids = s.ids.push(cp.id).value
-            s.pos += 1
-        },
-        return: s => s
-    })
+    const cp_slots = copyBuckets(
+        ctx,
+        symbols.zero,
+        spec.bcount,
+        spec.new_slots,
+        spec.self_slots
+    )
 
     return {
-        state: {
-            ...s0,
-            context: copies.ctx,
-            valid: s0.valid && copies.ctx.valid
-        },
-        alloc_entries: allocs.ids[0],
-        alloc_ctrl: allocs.ids[1],
-        alloc_slots: allocs.ids[2],
-        cp_ctrl: copies.ids[0],
-        cp_slots: copies.ids[1]
+        alloc_cols,
+        cp_vals,
+        cp_ctrl,
+        cp_slots
     }
+}
+
+function copyBuckets(
+    mut ctx: Context,
+    start: u32,
+    end: u32,
+    dst: u32,
+    src: u32
+): u32 {
+    const dst_slc = slice(ctx, { target: dst, start, end })
+    const src_slc = slice(ctx, { target: src, start, end })
+
+    return builtin(ctx, ExpressionsBuiltinName.Memcpy, [dst_slc, src_slc])
 }

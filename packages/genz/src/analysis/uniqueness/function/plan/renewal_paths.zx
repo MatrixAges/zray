@@ -31,8 +31,10 @@ export default function (in: Input): Output {
             const owner = key / sort_owner_stride
             const body = in.body
 
-            const writable = state.next_writable < in.writable.length &&
-                in.writable[state.next_writable] == key
+            const writable = (
+                - state.next_writable < in.writable.length
+                - and in.writable[state.next_writable] == key
+            )
 
             if (writable) {
                 state.next_writable += 1
@@ -50,9 +52,6 @@ export default function (in: Input): Output {
             })).value
             state.index += 1
         },
-        return: state => ({
-            paths: state.paths,
-            keys: state.keys
-        })
+        return: state => ({ paths: state.paths, keys: state.keys })
     })
 }

@@ -7,11 +7,7 @@ export default function (in: Input): Output {
     const { index, updates } = cursor
 
     if (reading.fact.kind == FactKind.Failed) {
-        return {
-            ...cursor,
-            same: false,
-            failure: reading.fact.tag
-        }
+        return { ...cursor, same: false, failure: reading.fact.tag }
     }
 
     if (same && cursor.started.is_not_null) {
@@ -19,16 +15,9 @@ export default function (in: Input): Output {
             ...cursor,
             same,
             index: index + 1,
-            updates: updates.push({
-                row: index,
-                verified: reading.verified
-            }).value
+            updates: updates.push({ row: index, verified: reading.verified }).value
         }
     }
 
-    return {
-        ...cursor,
-        same,
-        index: index + 1
-    }
+    return { ...cursor, same, index: index + 1 }
 }

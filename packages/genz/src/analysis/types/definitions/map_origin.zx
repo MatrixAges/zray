@@ -26,20 +26,23 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const expressions =
-        abi.types.expressions.tags.length +
-        state.types.expressions.tags.length +
-        growth_exprs
+    const expressions = (
+        - abi.types.expressions.tags.length
+        - add state.types.expressions.tags.length
+        - add growth_exprs
+    )
 
-    const fields =
-        abi.fields.name.length +
-        state.fields.name.length +
-        growth_fields
+    const fields = (
+        - abi.fields.name.length
+        - add state.fields.name.length
+        - add growth_fields
+    )
 
-    const decls =
-        abi.types.declarations.tags.length +
-        state.types.declarations.tags.length +
-        growth_decls
+    const decls = (
+        - abi.types.declarations.tags.length
+        - add state.types.declarations.tags.length
+        - add growth_decls
+    )
 
     return {
         bases: {

@@ -21,17 +21,11 @@ export default function (in: Input): Output {
     }, {
         while: s => s.owner < in.count && s.status == Status.Valid,
         next: s => {
-            const result = visit({
-                ...in,
-                row: s.owner
-            })
+            const result = visit({ ...in, row: s.owner })
             s.status = result.status
 
             if (s.status == Status.Valid) {
-                s.edges = appendEdges({
-                    target: s.edges,
-                    items: result.edges
-                })
+                s.edges = appendEdges({ target: s.edges, items: result.edges })
                 s.offsets = s.offsets.push(s.edges.length).value
                 s.owner += 1
             } else {

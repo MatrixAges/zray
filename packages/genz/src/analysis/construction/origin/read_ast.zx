@@ -1,0 +1,21 @@
+import type { AstLog } from "@/ast/log"
+import type { Ast } from "../model"
+
+export type Input = AstLog
+
+export type Output = Ast
+
+export default function (in: Input): Output {
+    const table = in.state.expressions.table
+
+    return {
+        tags: table.tags,
+        offsets: table.offsets,
+        tuple: table.tuple,
+        conditional_condition: table.conditional_condition,
+        conditional_yes: table.conditional_yes,
+        conditional_no: table.conditional_no,
+        conditional_capture: table.conditional_capture,
+        conditional_error_capture: table.conditional_error_capture
+    }
+}

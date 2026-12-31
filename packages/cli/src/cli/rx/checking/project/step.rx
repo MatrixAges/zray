@@ -6,9 +6,7 @@
     <Switch on={$in.phase}>
         <Case value={Check.Phase.Start}>
             <Return
-                value={{
-                    phase: Check.Phase.Load
-                }}
+                value={{ phase: Check.Phase.Load }}
             />
         </Case>
 
@@ -16,18 +14,13 @@
             <If on={$in.load_issue.is_not_null}>
                 <Call
                     fn="@/compilation/stage_diagnostic"
-                    in={{
-                        message: $in.load_issue
-                    }}
+                    in={{ message: $in.load_issue }}
                 />
 
                 <Return
                     value={{
                         phase: Check.Phase.Done,
-                        result: {
-                            valid: false,
-                            diagnostic: $ctx.stage_diagnostic
-                        }
+                        result: { valid: false, diagnostic: $ctx.stage_diagnostic }
                     }}
                 />
             </If>
@@ -35,18 +28,12 @@
             <If on={$in.root.is_not_null && $in.cwd.is_not_null && $in.path.is_not_null}>
                 <Call
                     fn="../../collection/ops.resolvePathParts"
-                    in={[
-                        $in.cwd,
-                        $in.path
-                    ]}
+                    in={[$in.cwd, $in.path]}
                 />
 
                 <Call
                     module="../../collection/files/project_paths"
-                    in={{
-                        root: $in.root,
-                        entry: $ctx.resolvePathParts
-                    }}
+                    in={{ root: $in.root, entry: $ctx.resolvePathParts }}
                 />
 
                 <Return
@@ -102,10 +89,7 @@
             <If on={$in.valid}>
                 <Call
                     module="check_types"
-                    in={{
-                        index: $in.index,
-                        buckets: $in.buckets
-                    }}
+                    in={{ index: $in.index, buckets: $in.buckets }}
                 />
 
                 <Return value={$ctx.check_types} />
@@ -117,10 +101,7 @@
                 <Return
                     value={{
                         phase: Check.Phase.Done,
-                        result: {
-                            valid: false,
-                            diagnostic: `${$in.load_issue}\n`
-                        }
+                        result: { valid: false, diagnostic: `${$in.load_issue}\n` }
                     }}
                 />
             </If>
@@ -140,9 +121,7 @@
 
             <If on={$in.root.is_not_null}>
                 <Return
-                    value={{
-                        phase: Check.Phase.FunctionSources
-                    }}
+                    value={{ phase: Check.Phase.FunctionSources }}
                 />
             </If>
         </Case>
@@ -163,10 +142,7 @@
             <If on={$in.valid}>
                 <Call
                     module="check_types"
-                    in={{
-                        index: $in.index + 1,
-                        buckets: $in.buckets
-                    }}
+                    in={{ index: $in.index + 1, buckets: $in.buckets }}
                 />
 
                 <Return value={$ctx.check_types} />
@@ -175,22 +151,12 @@
 
         <Case value={Check.Phase.Paths}>
             <Return
-                value={{
-                    phase: Check.Phase.Done,
-                    result: {
-                        valid: $in.valid
-                    }
-                }}
+                value={{ phase: Check.Phase.Done, result: { valid: $in.valid } }}
             />
         </Case>
     </Switch>
 
     <Return
-        value={{
-            phase: Check.Phase.Done,
-            result: {
-                valid: false
-            }
-        }}
+        value={{ phase: Check.Phase.Done, result: { valid: false } }}
     />
 </Module>

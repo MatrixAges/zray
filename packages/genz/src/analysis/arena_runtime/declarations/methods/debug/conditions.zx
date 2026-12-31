@@ -1,0 +1,164 @@
+import {
+    binary,
+    comptime as atCompileTime,
+    conditional,
+    field,
+    identifier,
+    importPath,
+    integer,
+    invoke,
+    text,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import stdCall from "./std_call"
+
+import type { Context } from "@/ast/emit"
+import type { Conditions } from "../../model"
+
+export default function conditions(mut ctx: Context, zero: u32): Conditions {
+    const builtin_mod = importPath(ctx, "builtin")
+    const mode = field(ctx, builtin_mod, "mode")
+    const debug = text(ctx, K.EnumLiteral, "debug")
+    const safe = text(ctx, K.EnumLiteral, "safe")
+
+    const is_debug = binary(
+        ctx,
+        O.Equal,
+        mode,
+        debug
+    )
+
+    const is_safe = binary(
+        ctx,
+        O.Equal,
+        mode,
+        safe
+    )
+
+    const enabled = binary(
+        ctx,
+        O.LogicalOr,
+        is_debug,
+        is_safe
+    )
+
+    const check = atCompileTime(ctx, enabled)
+    const off = unary(ctx, U.Not, enabled)
+    const disabled = atCompileTime(ctx, off)
+
+    const os_mod = field(ctx, builtin_mod, "os")
+    const os = field(ctx, os_mod, "tag")
+    const windows = text(ctx, K.EnumLiteral, "windows")
+    const wasi = text(ctx, K.EnumLiteral, "wasi")
+    const bare = text(ctx, K.EnumLiteral, "freestanding")
+
+    const a = binary(
+        ctx,
+        O.NotEqual,
+        os,
+        windows
+    )
+
+    const b = binary(
+        ctx,
+        O.NotEqual,
+        os,
+        wasi
+    )
+
+    const c = binary(
+        ctx,
+        O.NotEqual,
+        os,
+        bare
+    )
+
+    const ab = binary(
+        ctx,
+        O.LogicalAnd,
+        a,
+        b
+    )
+
+    const supported = binary(
+        ctx,
+        O.LogicalAnd,
+        ab,
+        c
+    )
+
+    const posix = atCompileTime(ctx, supported)
+
+    const allow = binary(
+        ctx,
+        O.LogicalAnd,
+        enabled,
+        supported
+    )
+
+    const guard_supported = atCompileTime(ctx, allow)
+
+    const call = invoke(
+        ctx,
+        ["rtDebugFlags"],
+        [],
+        false
+    )
+
+    const flags = conditional(ctx, { condition: check, yes: call, no: zero })
+
+    const local = identifier(ctx, "flags")
+
+    const active = binary(
+        ctx,
+        O.NotEqual,
+        local,
+        zero
+    )
+
+    const scrub = bit(ctx, local, { mask: 1, zero })
+    const nocache = bit(ctx, local, { mask: 2, zero })
+    const cache = unary(ctx, U.Not, nocache)
+    const guard = bit(ctx, local, { mask: 4, zero })
+    const page = stdCall(ctx, ["heap", "pageSize"], [])
+    const header = identifier(ctx, "header")
+
+    return {
+        disabled,
+        posix,
+        guard_supported,
+        flags,
+        flags_id: local,
+        active,
+        scrub,
+        cache,
+        nocache,
+        guard,
+        page,
+        header
+    }
+}
+
+function bit(mut ctx: Context, flags: u32, spec: { mask: u64, zero: u32 }): u32 {
+    const value = integer(ctx, spec.mask)
+
+    const selected = binary(
+        ctx,
+        O.BitAnd,
+        flags,
+        value
+    )
+
+    return binary(
+        ctx,
+        O.NotEqual,
+        selected,
+        spec.zero
+    )
+}

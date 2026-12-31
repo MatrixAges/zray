@@ -1,12 +1,12 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { Status } from "@/zx/analysis/semantic/extracting/planning"
+import { Status } from "@zx_analysis/semantic/extracting/planning"
 
 import includeNative from "./native_include"
 
 import type { Modules } from "core/native_module_table/model"
-import type { Request, State } from "@/zx/analysis/semantic/extracting/planning"
+import type { Request, State } from "@zx_analysis/semantic/extracting/planning"
 import type { NativePlan } from "./model"
 
 export type Input = {
@@ -16,10 +16,7 @@ export type Input = {
     natives: NativePlan
 }
 
-export type Output = {
-    state: State,
-    natives: NativePlan
-}
+export type Output = { state: State, natives: NativePlan }
 
 export default function (in: Input): Output {
     const result = loop({
@@ -31,24 +28,26 @@ export default function (in: Input): Output {
         member: 0
     }, {
         while: current =>
-            current.plan.status == Status.Ready &&
-            current.index < current.modules.specifiers.length,
+            (
+                - current.plan.status == Status.Ready
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const values = current.modules.type_ids[current.index]
 
             if (
-                current.natives.mapping[current.index].is_not_zero ||
-                    current.member >= values.length
+                - current.natives.mapping[current.index].is_not_zero
+                - or current.member >= values.length
             ) {
                 current.index += 1
                 current.member = 0
             } else {
                 const id: u64 = values[current.member]
+                const is_native_ref =
+                    kind(current.request.table.kinds[id]) == Kind.NativeReference
+                const is_mapped = current.plan.mapping[id].is_not_zero
 
-                if (
-                    kind(current.request.table.kinds[id]) == Kind.NativeReference &&
-                        current.plan.mapping[id].is_not_zero
-                ) {
+                if (is_native_ref && is_mapped) {
                     const included = includeNative({
                         request: current.request,
                         state: current.plan,
@@ -68,8 +67,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.plan,
-        natives: result.natives
-    }
+    return { state: result.plan, natives: result.natives }
 }

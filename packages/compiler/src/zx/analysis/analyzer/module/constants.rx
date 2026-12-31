@@ -3,31 +3,26 @@
     <Type from="../context" as="Context" />
 
     <Args
-        in={{
-            analysis: Model.Analysis,
-            module: Context.ModuleInput
-        }}
+        in={{ analysis: Model.Analysis, module: Context.ModuleInput }}
         out={Model.Analysis}
     />
 
+    <If on={$in.analysis.state.diagnostic.message.is_not_empty}>
+        <Return value={$in.analysis} />
+    </If>
+
     <If
-        on={
-        $in.analysis.state.diagnostic.message.is_not_empty ||
-            (
-                $in.module.syntax.constants.is_empty &&
-                    $in.module.context.constant_imports.is_null
-            )
-    }
+        on={(
+            - $in.module.syntax.constants.is_empty
+            - and $in.module.context.constant_imports.is_null
+        )}
     >
         <Return value={$in.analysis} />
     </If>
 
     <Call
         fn="constant_input"
-        in={[
-            $in.module,
-            $in.analysis.state.types
-        ]}
+        in={[$in.module, $in.analysis.state.types]}
     />
 
     <Call module="../../constants/declarations/analyze" />

@@ -5,23 +5,19 @@ import unwrap from "./unwrap"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    value: u32
-}
+export type Input = { expressions: Expressions, value: u32 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
     const expressions = in.expressions
 
-    return loop({
-        cur: in.value,
-        steps: 0,
-        done: false
-    }, {
-        while: state => !state.done && state.steps < 8 &&
-            expressions.kinds[state.cur] == ExpressionKind.Reference,
+    return loop({ cur: in.value, steps: 0, done: false }, {
+        while: state => (
+            - !state.done
+            - and state.steps < 8
+            - and expressions.kinds[state.cur] == ExpressionKind.Reference
+        ),
         next: state => {
             const sym = expressions.lhs[state.cur]
 
@@ -39,11 +35,7 @@ export default function (in: Input): Output {
                         const first: u64 = expressions.lhs[row]
                         const count: u64 = expressions.rhs[row]
 
-                        const hit = loop({
-                            i: 0,
-                            found: false,
-                            target: sc.target
-                        }, {
+                        const hit = loop({ i: 0, found: false, target: sc.target }, {
                             while: h => !h.found && h.i < count,
                             next: h => {
                                 const bound = decodeOptional(
@@ -52,10 +44,12 @@ export default function (in: Input): Output {
 
                                 if (bound.is_not_null && bound == sym) {
                                     h.found = true
+
+                                    const value_index = first + 1 + count + h.i
+
                                     h.target = unwrap({
                                         expressions,
-                                        value: expressions.extra[first + 1 +
-                                            count + h.i]
+                                        value: expressions.extra[value_index]
                                     })
                                 }
 

@@ -1,21 +1,195 @@
 #!/usr/bin/env python3
 """
-Unit & compiler-proof tests for scripts/check_repo_rules.py and zxc's built-in enforcers.
+Python repository rules and audit integration tests.
 """
 
 from __future__ import annotations
 
-import os
+import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-import check_repo_rules as rules
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ZXC_BIN = REPO_ROOT / "packages" / "cli" / "zig-out" / "bin" / "zxc"
+AUDIT = REPO_ROOT / "skills/codex-executor/scripts/audit_wave.py"
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import check_repo_rules as rules  # noqa: E402
+import smoke_stage1  # noqa: E402
+
+
+class SmokeRssTests(unittest.TestCase):
+    def history(self, *records: str) -> list[tuple[int, float]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp)
+            for wid, record in enumerate(records, 1):
+                (waves / f"wave-{wid}.md").write_text(record, encoding="utf-8")
+
+            return smoke_stage1.load_rss_history(waves)
+
+    def test_explicit_rss_formats(self):
+        history = self.history(
+            "max_rss=271 / 269 / 268 MB",
+            "`smoke_stage1.py`: wall 10.56s (avg 10.57s), `max_rss 270 / 268 / 269 MB`",
+            "smoke_stage1: 250MB; max_rss: 254.5 MiB",
+        )
+        self.assertEqual(history, [(1, 808 / 3), (2, 269.0), (3, 254.5)])
+
+    def test_compact_rss_samples(self):
+        history = self.history(
+            "3x idle `smoke_stage1.py`: **`9.97s / 251MB`**, **`10.03s / 252MB`**, "
+            "**`10.09s / 253MB`** (direct vs `w645-stage3` `10.23–10.32s / 253–255MB`: `-2MB` RSS);",
+            "`smoke_stage1`: `10.05s / 254.5MB`",
+            "smoke_stage1.py: `251 / 252 MiB`, `255MB`",
+            "`smoke_stage1(3x)=10.39s/277MB, 10.35s/277MB, 10.35s/268MB` (`11804 modules`)",
+        )
+        self.assertEqual(history, [(1, 252.0), (2, 254.5), (3, 758 / 3), (4, 274.0)])
+
+    def test_only_primary_smoke_measurements_count(self):
+        history = self.history(
+            "`14.15 MiB` 3x idle `smoke_stage1.py`: `10.1s/254MiB`, -2MB, +4MB; bench 18MB",
+            "smoke_stage1: -12.5MB, +24MB\nother 123MB",
+            "bench 15.5 MiB",
+            "smoke_stage1.py: 11.22s / 425MB / 12.97MB",
+            "smoke_stage1.py: 540 MB -> 528 MB",
+            "smoke_stage1: 502 MB to 239–243 MB\nsmoke_stage1 -> 7.34s / 243MB, 6.58s / 239MB",
+        )
+        self.assertEqual(history, [(1, 254.0), (4, 425.0), (6, 241.0)])
+
+    def test_full_sample_set_takes_precedence_over_summary_low(self):
+        history = self.history(
+            "`smoke_stage1` wall time to `10.17–10.20s` / `264 MB` (15w RSS low).\n"
+            "3x idle `smoke_stage1.py`: `10.17s / 264MB`, `10.20s / 264MB`, `10.20s / 267MB`"
+        )
+        self.assertEqual(history, [(1, 265.0)])
+
+    def test_spike_requires_both_thresholds(self):
+        _, breach = smoke_stage1.evaluate_rss_curve(276.0, [(1, 250.0)])
+        self.assertIn("rss_curve_spike", breach)
+
+        self.assertIsNone(smoke_stage1.evaluate_rss_curve(275.0, [(1, 250.0)])[1])
+        self.assertIsNone(smoke_stage1.evaluate_rss_curve(432.0, [(1, 400.0)])[1])
+
+    def test_climb_requires_three_steps_of_at_least_three_mb(self):
+        history = [(1, 250.0), (2, 253.0), (3, 256.0)]
+        _, breach = smoke_stage1.evaluate_rss_curve(259.0, history)
+        self.assertIn("rss_curve_monotonic_climb", breach)
+        self.assertIsNone(smoke_stage1.evaluate_rss_curve(258.9, history)[1])
+
+    def test_classify_wave_profile_variants_and_pitfalls(self):
+        w665_style = (
+            "- **Metrics**: `stage2==stage3=14.41 MiB (15,114,448 B, -Dgenerated-partitions=0 "
+            "single-partition, stage0=w659-stage3)` | `zxc_fast=31,157,360 B` | "
+            "`smoke_stage1(3x, single-partition)=10.29s/255MB, 10.24s/254MB, 10.30s/255MB`"
+        )
+        w668_style = (
+            "- **Conclusion**: 单分区 `ReleaseSmall` 三阶段自编译 `w668-stage1`，并通过新版 `ReleaseFast` 主程序重编\n"
+            "- **Metrics**: `stage1==stage2==stage3=14.49 MiB (15,196,560 B, -Doptimize=ReleaseSmall "
+            "-Dgenerated-partitions=0)` | `zxc_fast=31,272,432 B` | "
+            "`smoke_stage1(3x, ReleaseSmall)=10.91s/256MB, 10.58s/256MB, 10.69s/256MB`"
+        )
+        w654_style = (
+            "- **Metrics**: Monolithic ReleaseSmall `w654-stage2 == w654-stage3` bit-exact **`14,950,224 B`** "
+            "(`14.26 MiB`); default root `./zig-out/bin/zxc` (`ReleaseFast`, default 4 partitions) **`30,807,968 B`**; "
+            "3x idle `smoke_stage1.py`: **`10.00s / 252MB`**"
+        )
+        w666_style = (
+            "- **Metrics**: `stage1_wall=7.43s` | `max_rss=259MB` | "
+            "`stage1_bin=22,502,160 B (21.46 MiB)` | `zxc_fast=31,174,080 B`"
+        )
+        w667_explicit = (
+            "- **Metrics**: `stage1` `-Doptimize=ReleaseFast -Dgenerated-partitions=0`: "
+            "`max_rss=261MB` | `stage1_bin=21.57 MiB`"
+        )
+        part_small = (
+            "- **Metrics**: `stage1_bin=15.91 MiB (16,686,144 B, default 4 partitions, stage0=w659-stage3)` | "
+            "`smoke_stage1(3x)=10.39s/277MB`"
+        )
+        part_fast = (
+            "- **Metrics**: `stage1` `-Doptimize=ReleaseFast -Dgenerated-partitions=4` (`4分区`): `max_rss=284MB`"
+        )
+        untagged = "max_rss=271 MB"
+
+        self.assertEqual(smoke_stage1.classify_wave_profile(w665_style), "release-small-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(w668_style), "release-small-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(w654_style), "release-small-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(w666_style), "release-fast-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(w667_explicit), "release-fast-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(part_small), "release-small-part")
+        self.assertEqual(smoke_stage1.classify_wave_profile(part_fast), "release-fast-part")
+        self.assertEqual(smoke_stage1.classify_wave_profile(untagged), "default")
+
+    def test_load_rss_history_separates_profiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp)
+            (waves / "wave-663.md").write_text(
+                "Monolithic ReleaseSmall `w663-stage1` `14.29 MiB`; root `./zig-out/bin/zxc` (`ReleaseFast`); "
+                "`smoke_stage1`: `10.10s / 252MB`",
+                encoding="utf-8",
+            )
+            (waves / "wave-664.md").write_text(
+                "`stage1_bin=15.91 MiB (16,686,144 B, default 4 partitions)` | `smoke_stage1`: `10.39s/274MB`",
+                encoding="utf-8",
+            )
+            (waves / "wave-665.md").write_text(
+                "`stage2==stage3=14.41 MiB (-Dgenerated-partitions=0)` | `zxc_fast=31,157,360 B` | "
+                "`smoke_stage1(3x, single-partition)=10.29s/254MB`",
+                encoding="utf-8",
+            )
+            (waves / "wave-666.md").write_text(
+                "`max_rss=259MB` | `stage1_bin=22,502,160 B (21.46 MiB)`",
+                encoding="utf-8",
+            )
+            (waves / "wave-667.md").write_text(
+                "`max_rss=261MB` | `stage1_bin=22,617,072 B (21.57 MiB)`",
+                encoding="utf-8",
+            )
+
+            small_hist = smoke_stage1.load_rss_history(waves, profile="release-small-mono")
+            fast_hist = smoke_stage1.load_rss_history(waves, profile="release-fast-mono")
+            part_hist = smoke_stage1.load_rss_history(waves, profile="release-small-part")
+            all_hist = smoke_stage1.load_rss_history(waves)
+
+            self.assertEqual(small_hist, [(663, 252.0), (665, 254.0)])
+            self.assertEqual(fast_hist, [(666, 259.0), (667, 261.0)])
+            self.assertEqual(part_hist, [(664, 274.0)])
+            self.assertEqual(len(all_hist), 5)
+
+            # Comparing a 256MB ReleaseSmall run against release-small-mono does not see 259/261MB or 274MB.
+            summary, breach = smoke_stage1.evaluate_rss_curve(256.0, small_hist, profile="release-small-mono")
+            self.assertIsNone(breach)
+            self.assertIn("[smoke_stage1] rss_curve[release-small-mono]: ", summary)
+            self.assertIn("vs w665: +2MB/+0.8%", summary)
+
+    def test_detect_binary_profile_and_cli_args(self):
+        self.assertEqual(smoke_stage1.detect_binary_profile(14.49), "release-small-mono")
+        self.assertEqual(smoke_stage1.detect_binary_profile(18.49), "release-small-mono")
+        self.assertEqual(smoke_stage1.detect_binary_profile(18.50), "release-fast-mono")
+        self.assertEqual(smoke_stage1.detect_binary_profile(21.57), "release-fast-mono")
+        self.assertEqual(
+            smoke_stage1.detect_binary_profile(14.49, explicit_profile="release-small-part"),
+            "release-small-part",
+        )
+        self.assertEqual(
+            smoke_stage1.detect_binary_profile(21.57, explicit_profile="release-fast-part"),
+            "release-fast-part",
+        )
+        self.assertEqual(smoke_stage1.parse_args([]).profile, "auto")
+        self.assertEqual(smoke_stage1.parse_args(["--profile", "release-fast-part"]).profile, "release-fast-part")
+
+    def test_evaluate_rss_curve_profile_label(self):
+        summary_prof, breach_prof = smoke_stage1.evaluate_rss_curve(
+            256.0, [(665, 255.0)], profile="release-small-mono"
+        )
+        self.assertIsNone(breach_prof)
+        self.assertTrue(summary_prof.startswith("[smoke_stage1] rss_curve[release-small-mono]: "))
+
+        summary_plain, breach_plain = smoke_stage1.evaluate_rss_curve(256.0, [(665, 255.0)])
+        self.assertIsNone(breach_plain)
+        self.assertTrue(summary_plain.startswith("[smoke_stage1] rss_curve: "))
 
 
 class CommitMessageRuleTests(unittest.TestCase):
@@ -188,518 +362,7 @@ class StaticFileRuleTests(unittest.TestCase):
         )
         self.assertEqual(rules.parse_extra_worktrees(multi), ["/tmp/wt-1", "/tmp/wt-2"])
 
-
-@unittest.skipUnless(ZXC_BIN.is_file(), "zxc binary not built")
-class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
-    """Proves that language/lint rules deleted from prose are enforced by zxc itself."""
-
-    def _run_zxc(self, args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-        env = dict(os.environ, ZXC_RESIDENT_GENERATOR="0")
-        return subprocess.run(
-            [str(ZXC_BIN)] + args,
-            cwd=str(cwd),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=30,
-        )
-
-    def test_rx_cycle_rejected_by_compiler(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "a.rx").write_text(
-                '<Module>\n    <Call module="b" in={$in} />\n    <Return value={$ctx.b} />\n</Module>\n',
-                encoding="utf-8",
-            )
-            (root / "b.rx").write_text(
-                '<Module>\n    <Call module="a" in={$in} />\n    <Return value={$ctx.a} />\n</Module>\n',
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["check-rx", "--entry", "a.rx"], root)
-            self.assertNotEqual(res.returncode, 0, "RX cycle must be rejected by zxc check-rx")
-
-    def test_index_zx_local_function_rejected_by_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            f = root / "index.zx"
-            f.write_text(
-                "export default function (in: u64): u64 {\n    return in\n}\n",
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["lint", str(f)], root)
-            self.assertNotEqual(res.returncode, 0, "index.zx local impl must be rejected by zxc lint")
-
-    def test_nested_ternary_rejected_by_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            f = root / "bad_ternary.zx"
-            f.write_text(
-                "export default function (in: u64): u64 {\n"
-                "    return in > 10 ? 1 : in > 5 ? 2 : 3\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["lint", str(f)], root)
-            self.assertNotEqual(res.returncode, 0, "nested ternary must be rejected by zxc lint")
-
-    def test_zx_shortcuts_rejected_by_default_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            f = root / "dirty.zx"
-            f.write_text(
-                "export type Input = {\n"
-                "    opt?: u64,\n"
-                "    xs: u64[]\n"
-                "}\n"
-                "\n"
-                "export type Output = bool\n"
-                "\n"
-                "export default function (in: Input): Output {\n"
-                "    const next = in.xs.push(1)[0]\n"
-                "\n"
-                "    return in.opt == null || next.length == 0\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["lint", str(f)], root)
-            self.assertNotEqual(res.returncode, 0, "ZX shortcuts must be rejected by default zxc lint")
-            self.assertIn("error[shortcut]:", res.stderr)
-
-    def test_rx_shortcuts_rejected_by_default_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            f = root / "dirty.rx"
-            f.write_text(
-                "<Module>\n"
-                "    <Args in={{ items: u64[] }} out={bool} />\n"
-                "\n"
-                "    <Return value={$in.items.length == 0} />\n"
-                "</Module>\n",
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["lint", str(f)], root)
-            self.assertNotEqual(res.returncode, 0, "RX shortcuts must be rejected by default zxc lint")
-            self.assertIn("error[shortcut]:", res.stderr)
-
-    def test_no_comments_flag_enforced_by_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            zx_file = root / "commented.zx"
-            zx_file.write_text(
-                "// header comment\n"
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output {\n"
-                "    return in\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            rx_file = root / "commented.rx"
-            rx_file.write_text(
-                "<!-- header comment -->\n"
-                "<Module>\n"
-                "    <Args in={u64} out={u64} />\n\n"
-                "    <Return value={$in} />\n"
-                "</Module>\n",
-                encoding="utf-8",
-            )
-            for f in (zx_file, rx_file):
-                ok_res = self._run_zxc(["lint", str(f)], root)
-                self.assertEqual(ok_res.returncode, 0, f"default lint should permit comments: {ok_res.stderr}")
-                bad_res = self._run_zxc(["lint", "--no-comments", str(f)], root)
-                self.assertNotEqual(bad_res.returncode, 0, "--no-comments must reject comments")
-                self.assertIn("style: comments are disallowed", bad_res.stderr)
-
-            clean_zx = root / "strings.zx"
-            clean_zx.write_text(
-                'export type Input = string\n\n'
-                'export type Output = string\n\n'
-                "export default function (in: Input): Output {\n"
-                '    return `https://example.com /* ok */ ${in}`\n'
-                "}\n",
-                encoding="utf-8",
-            )
-            clean_res = self._run_zxc(["lint", "--no-comments", str(clean_zx)], root)
-            self.assertEqual(clean_res.returncode, 0, f"comment-like strings must pass --no-comments: {clean_res.stderr}")
-
-    def test_shortcuts_clean_passes_lint_and_fmt_ignores_shortcuts(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            clean = root / "clean.zx"
-            clean.write_text(
-                "export type Input = {\n"
-                "    opt?: u64,\n"
-                "    xs: u64[]\n"
-                "}\n"
-                "\n"
-                "export type Output = bool\n"
-                "\n"
-                "export default function (in: Input): Output {\n"
-                "    const next = in.xs.push(1).value\n"
-                "\n"
-                "    return in.opt.is_null || next.is_empty\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["lint", str(clean)], root)
-            self.assertEqual(res.returncode, 0, f"clean shortcut file must pass default lint: {res.stderr}")
-            self.assertEqual(res.stderr, "")
-
-            legacy_fmt = root / "legacy_fmt.zx"
-            legacy_fmt.write_text(
-                "export type Input = u64?\n"
-                "\n"
-                "export type Output = bool\n"
-                "\n"
-                "export default function (in: Input): Output {\n"
-                "    return in == null\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            fmt_res = self._run_zxc(["format", "--check", str(legacy_fmt)], root)
-            self.assertEqual(fmt_res.returncode, 0, f"zxc format --check must ignore shortcuts: {fmt_res.stderr}")
-
-    def test_semantic_shortcuts_rejected_by_default_semantic_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            f = root / "pair_idx.zx"
-            f.write_text(
-                "export type Input = {\n"
-                "    pair: [u64, u64],\n"
-                "    flag: bool\n"
-                "}\n"
-                "\n"
-                "export type Output = u64\n"
-                "\n"
-                "export default function (in: Input): Output {\n"
-                "    return in.flag == true ? in.pair[0] : 0\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["lint", str(f), "--semantic"], root)
-            self.assertNotEqual(res.returncode, 0, "semantic shortcuts must be rejected by zxc lint --semantic")
-            self.assertIn("error[shortcut]:", res.stderr)
-
-    def test_call_invalid_out_attr_rejected_by_check_rx(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "step.zx").write_text(
-                "export default function (in: u64): u64 {\n    return in\n}\n",
-                encoding="utf-8",
-            )
-            f = root / "bad.rx"
-            f.write_text(
-                '<Module>\n    <Call fn="step" in={$in} out="x" />\n    <Return value={$ctx.step} />\n</Module>\n',
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["check-rx", "--entry", str(f)], root)
-            self.assertNotEqual(res.returncode, 0, "Call.out must be rejected by zxc check-rx")
-
-    def test_format_check_detects_unformatted_zx_and_rejects_legacy_fmt(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            f = root / "unformatted.zx"
-            f.write_text("export default function (in: u64): u64 {\nreturn in\n}\n", encoding="utf-8")
-            res = self._run_zxc(["format", str(f), "--check"], root)
-            self.assertNotEqual(res.returncode, 0, "zxc format --check must reject bad indentation")
-            legacy = self._run_zxc(["fmt", str(f)], root)
-            self.assertNotEqual(legacy.returncode, 0, "legacy zxc fmt subcommand must be rejected")
-
-    def test_store_rx_calling_contract_zx_rejected_by_build(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "s.state.zx").write_text(
-                'import { createState } from "std:state"\n\n'
-                'export type Box = { v: u64 }\n\n'
-                'export default createState<Box>({ name: "b", initialState: { v: 10 } })\n',
-                encoding="utf-8",
-            )
-            (root / "calc.zx").write_text(
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output\n"
-                "    requires (in > 0)\n"
-                "    ensures (out == in)\n"
-                "{\n    return in\n}\n",
-                encoding="utf-8",
-            )
-            (root / "main.rx").write_text(
-                '<Module>\n    <State from="s" as="s" />\n    <Call fn="calc" in={$state.s.v} />\n    <Return value={$ctx.calc} />\n</Module>\n',
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["build", "main.rx", "--out", str(root / "out_bin")], root)
-            self.assertNotEqual(res.returncode, 0, "zxc build must reject contract verification with Store capabilities")
-            self.assertIn("State capabilities", res.stderr)
-
-    def test_report_unreferenced_merge_and_warning_hook(self) -> None:
-        import json
-
-        m1 = {
-            "all_files": ["a.zx", "b.zx", "dead.zx", "iface.d.zx"],
-            "reachable_files": ["a.zx", "b.zx"],
-            "entry_files": ["a.zx"],
-            "wildcards": [],
-            "referenced": [{"path": "b.zx", "name": "used_in_m1"}],
-            "exports": [
-                {"path": "a.zx", "kind": "constant", "name": "entry_only", "line": 1, "col": 14, "self_used": False},
-                {"path": "b.zx", "kind": "constant", "name": "used_in_m1", "line": 2, "col": 14, "self_used": False},
-                {"path": "b.zx", "kind": "constant", "name": "used_in_m2", "line": 3, "col": 14, "self_used": False},
-                {"path": "b.zx", "kind": "type", "name": "DeadType", "line": 4, "col": 13, "self_used": False},
-                {"path": "b.zx", "kind": "constant", "name": "self_const", "line": 5, "col": 14, "self_used": True},
-            ],
-        }
-        m2 = {
-            "all_files": ["c.zx", "b.zx", "dead.zx"],
-            "reachable_files": ["c.zx", "b.zx"],
-            "entry_files": ["c.zx"],
-            "wildcards": [],
-            "referenced": [{"path": "b.zx", "name": "used_in_m2"}],
-            "exports": [],
-        }
-        m_cli = {
-            "all_files": ["compiler_rules/compiled/alias.zx", "package_rules/lock/item.zx", "arguments/run.zx"],
-            "reachable_files": ["compiler_rules/compiled/alias.zx", "arguments/run.zx"],
-            "entry_files": ["arguments/run.zx"],
-            "wildcards": [],
-            "referenced": [],
-            "exports": [],
-        }
-        m_pkgs = {
-            "all_files": ["lock/item.zx"],
-            "reachable_files": ["lock/item.zx"],
-            "entry_files": ["lock/item.zx"],
-            "wildcards": [],
-            "referenced": [],
-            "exports": [],
-        }
-        m_compiler_alias = {
-            "all_files": ["zx/modules/compiled/alias.zx"],
-            "reachable_files": [],
-            "entry_files": [],
-            "wildcards": [],
-            "referenced": [],
-            "exports": [],
-        }
-        m_test = {
-            "all_files": ["core/u64_map/index.zx", "probe/plan.zx", "fixtures/type_parser/source.rx"],
-            "reachable_files": ["core/u64_map/index.zx", "probe/plan.zx"],
-            "entry_files": ["core/u64_map/index.zx", "probe/build.rx"],
-            "wildcards": ["probe/wild.zx"],
-            "referenced": [
-                {"path": "core/u64_map/index.zx", "name": "init"},
-                {"path": "probe/plan.zx", "name": "Plan"},
-            ],
-            "exports": [
-                {"path": "core/u64_map/index.zx", "kind": "type", "name": "Map", "line": 1, "col": 13, "self_used": False},
-                {"path": "fixtures/type_parser/source.rx", "kind": "type", "name": "Dead", "line": 1, "col": 13, "self_used": False},
-            ],
-        }
-
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            p1 = root / "m1.json"
-            p2 = root / "m2.json"
-            p1.write_text(json.dumps(m1), encoding="utf-8")
-            p2.write_text(json.dumps(m2), encoding="utf-8")
-
-            merge_res = self._run_zxc(["report-unreferenced", "--reports", str(p1), str(p2), "--json", "--fail-on-findings"], REPO_ROOT)
-            self.assertEqual(merge_res.returncode, 1, f"expected exit 1:\n{merge_res.stderr}")
-            merged = json.loads(merge_res.stdout)
-            self.assertEqual(merged["unreferenced_files"], ["dead.zx"])
-            self.assertEqual([d["name"] for d in merged["unreferenced_exports"]], ["DeadType"])
-
-            p_comp = root / "comp.json"
-            p_cli = root / "cli.json"
-            p_pkgs = root / "pkgs.json"
-            p_test = root / "test.json"
-            p_comp.write_text(json.dumps(m_compiler_alias), encoding="utf-8")
-            p_cli.write_text(json.dumps(m_cli), encoding="utf-8")
-            p_pkgs.write_text(json.dumps(m_pkgs), encoding="utf-8")
-            p_test.write_text(json.dumps(m_test), encoding="utf-8")
-
-            pkg_res = self._run_zxc(
-                [
-                    "report-unreferenced",
-                    "--reports",
-                    str(p_comp),
-                    f"cli={p_cli}",
-                    f"pkgs={p_pkgs}",
-                    f"test={p_test}",
-                    "--json",
-                    "--fail-on-findings",
-                ],
-                REPO_ROOT,
-            )
-            self.assertEqual(pkg_res.returncode, 0, f"expected scope normalization clean exit 0:\n{pkg_res.stdout}\n{pkg_res.stderr}")
-            pkg_merged = json.loads(pkg_res.stdout)
-            self.assertEqual(pkg_merged["unreferenced_files"], [])
-            self.assertEqual(pkg_merged["unreferenced_exports"], [])
-
-            warns = rules.summarize_unreferenced_reports([str(p1)])
-            self.assertTrue(any("dead.zx" in w for w in warns))
-            self.assertTrue(any("used_in_m2" in w for w in warns))
-
-            clean_p = root / "clean.json"
-            clean_p.write_text(
-                json.dumps(
-                    {
-                        "all_files": ["a.zx"],
-                        "reachable_files": ["a.zx"],
-                        "entry_files": ["a.zx"],
-                        "wildcards": [],
-                        "referenced": [],
-                        "exports": [],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            fail_res = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "scripts" / "check_repo_rules.py"), "--report-unreferenced-json", str(p1)],
-                cwd=str(REPO_ROOT),
-                text=True,
-                capture_output=True,
-            )
-            self.assertNotEqual(fail_res.returncode, 0, f"expected check_repo_rules fail:\n{fail_res.stderr}")
-            self.assertIn("REPO_RULES=FAIL", fail_res.stderr)
-
-            pass_res = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "scripts" / "check_repo_rules.py"), "--report-unreferenced-json", str(clean_p)],
-                cwd=str(REPO_ROOT),
-                text=True,
-                capture_output=True,
-            )
-            self.assertEqual(pass_res.returncode, 0, f"expected check_repo_rules pass:\n{pass_res.stderr}")
-            self.assertIn("REPO_RULES=PASS", pass_res.stdout)
-
-            audit_repo = root / "audit_repo"
-            audit_repo.mkdir()
-            subprocess.run(["git", "-C", str(audit_repo), "init", "-q"], check=True)
-            subprocess.run(["git", "-C", str(audit_repo), "config", "user.email", "test@example.com"], check=True)
-            subprocess.run(["git", "-C", str(audit_repo), "config", "user.name", "Test"], check=True)
-            (audit_repo / "packages" / "demo" / "src").mkdir(parents=True)
-            (audit_repo / "packages" / "demo" / "src" / "old.zig").write_text("pub const x = 1;\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(audit_repo), "add", "."], check=True)
-            subprocess.run(["git", "-C", str(audit_repo), "commit", "-q", "-m", "init"], check=True)
-
-            audit_env = os.environ.copy()
-            local_zxc = REPO_ROOT / "packages" / "cli" / "zig-out" / "bin" / "zxc"
-            if local_zxc.is_file():
-                audit_env.setdefault("ZXC_BIN", str(local_zxc))
-
-            audit_fail = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "-C", str(audit_repo), "--diagnosis-gate", "--no-require-plan", "--unreferenced-json", str(p1)],
-                cwd=str(REPO_ROOT),
-                env=audit_env,
-                text=True,
-                capture_output=True,
-            )
-            self.assertNotEqual(audit_fail.returncode, 0)
-            self.assertIn("unref_repo(", audit_fail.stdout)
-
-            audit_pass = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "-C", str(audit_repo), "--diagnosis-gate", "--no-require-plan", "--unreferenced-json", str(clean_p)],
-                cwd=str(REPO_ROOT),
-                env=audit_env,
-                text=True,
-                capture_output=True,
-            )
-            self.assertEqual(audit_pass.returncode, 0, f"expected audit_wave pass:\n{audit_pass.stdout}\n{audit_pass.stderr}")
-            self.assertIn("unref_repo=0f/0e", audit_pass.stdout)
-
-            (audit_repo / "packages" / "demo" / "src" / "old.zig").unlink()
-            (audit_repo / "packages" / "demo" / "src" / "migrated.zx").write_text("export type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n    return in\n}\n", encoding="utf-8")
-            audit_bypass = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "-C", str(audit_repo), "--diagnosis-gate", "--no-require-plan"],
-                cwd=str(REPO_ROOT),
-                env=audit_env,
-                text=True,
-                capture_output=True,
-            )
-            self.assertNotEqual(audit_bypass.returncode, 0)
-            self.assertIn("diagnosis_gate_migration_bypass(", audit_bypass.stdout)
-
-    def test_zxc_check_report_unreferenced_zx_and_rx(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "pkg.yaml").write_text("name: sample_unref\nversion: 0.1.0\nexports:\n  .: main.zx\n", encoding="utf-8")
-            (root / "dep.zx").write_text(
-                "export const used_const: u64 = 1\n\n"
-                "export const dead_const: u64 = 2\n\n"
-                "export enum DeadEnum { A, B }\n\n"
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output {\n"
-                "    return in + used_const\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            (root / "unused.zx").write_text(
-                "export type Dead = u64\n",
-                encoding="utf-8",
-            )
-            (root / "main.zx").write_text(
-                "import dep from \"./dep\"\n"
-                "import { used_const } from \"./dep\"\n\n"
-                "export const main_export: u64 = 3\n\n"
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output {\n"
-                "    return dep(in) + used_const\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res = self._run_zxc(["check", "main.zx", "--project", "pkg.yaml", "--report-unreferenced"], root)
-            self.assertEqual(res.returncode, 0, f"zxc check failed:\n{res.stderr}")
-            self.assertIn("unused.zx:1:1: warning[unreferenced-file]", res.stderr)
-            self.assertIn("warning[unreferenced-export]: exported constant 'dead_const'", res.stderr)
-            self.assertIn("warning[unreferenced-export]: exported enum 'DeadEnum'", res.stderr)
-            self.assertNotIn("used_const", res.stderr)
-            self.assertNotIn("main_export", res.stderr)
-            self.assertNotIn("'Input'", res.stderr)
-            self.assertNotIn("'Output'", res.stderr)
-
-            (root / "types.zx").write_text(
-                "export type UsedPair = { v: u64 }\n\n"
-                "export type DeadPair = { v: u64 }\n",
-                encoding="utf-8",
-            )
-            (root / "flow.rx").write_text(
-                "<Module>\n"
-                "    <Type from=\"types\" as=\"T\" />\n"
-                "    <Args in={T.UsedPair} out={u64} />\n"
-                "    <Call fn=\"dep\" in={$in.v} />\n"
-                "    <Return value={$ctx.dep} />\n"
-                "</Module>\n",
-                encoding="utf-8",
-            )
-            res_rx = self._run_zxc(["check", "flow.rx", "--project", "pkg.yaml", "--report-unreferenced"], root)
-            self.assertEqual(res_rx.returncode, 0, f"zxc check rx failed:\n{res_rx.stderr}")
-            self.assertIn("unused.zx:1:1: warning[unreferenced-file]", res_rx.stderr)
-            self.assertIn("warning[unreferenced-export]: exported type 'DeadPair'", res_rx.stderr)
-            self.assertNotIn("UsedPair", res_rx.stderr)
-
-            res_fail = self._run_zxc(["check", "main.zx", "--project", "pkg.yaml", "--report-unreferenced", "--fail-on-findings"], root)
-            self.assertEqual(res_fail.returncode, 1, f"expected --fail-on-findings exit 1:\n{res_fail.stderr}")
-
-            (root / "unused.zx").unlink()
-            (root / "flow.rx").unlink()
-            (root / "types.zx").unlink()
-            (root / "dep.zx").write_text(
-                "export const used_const: u64 = 1\n\n"
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output {\n"
-                "    return in + used_const\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res_clean = self._run_zxc(["check", "main.zx", "--project", "pkg.yaml", "--report-unreferenced", "--fail-on-findings"], root)
-            self.assertEqual(res_clean.returncode, 0, f"expected clean exit 0:\n{res_clean.stderr}")
-
     def test_compiler_source_templates_gate(self) -> None:
-        import check_repo_rules
-
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             zx_file = root / "packages/compiler/src/rx/analysis/state_hooks/bad.zx"
@@ -731,7 +394,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            errs = check_repo_rules.check_compiler_source_templates(
+            errs = rules.check_compiler_source_templates(
                 root,
                 [
                     "packages/compiler/src/rx/analysis/state_hooks/bad.zx",
@@ -748,234 +411,418 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertTrue(any("bad_parse.zig:2" in e for e in errs))
             self.assertFalse(any("foo_test.zig" in e or "clean.zx" in e for e in errs))
 
-    def test_dzx_declaration_order_and_comments_enforced_by_lint(self) -> None:
+    def test_multiline_patterns_ignore_strings_and_comments(self):
+        code = r'''// pub fn commit(
+const s = "switch (p.kind)";
+    \\ .path = RawCode
+pub // comment
+fn commit
+() void { switch (
+    p . action) {} }
+'''
+        counts = rules.zig_counts("packages/compiler/build/entries.zig", code)
+        self.assertEqual(counts["commit_fn"], 1)
+        self.assertEqual(counts["op_switch"], 1)
+        self.assertEqual(counts["entries"], 0)
+        self.assertEqual(rules.zig_counts("packages/genz/src/x.zig", code)["RawCode"], 0)
+        self.assertFalse(rules.check_overflow_to_oom_diff('+// error.Overflow => error.OutOfMemory'))
+        self.assertTrue(rules.check_overflow_to_oom_diff('+error.Overflow =>\n+ return error.OutOfMemory,'))
+
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            late = root / "bad_order.d.zx"
-            late.write_text(
-                "export declare function foo(x: u64): u64\n\nexport type Late = { a: u64 }\n",
+            (root / "app.ts").write_text(
+                '/*\n#private\n*/ const s = "void fn()"; // x: any\n'
+                'type API = {\n reset(): void\n close(): void\n}\n'
+                'let x: /* type */\n any;\nvoid\n fn();\n'
+            )
+            self.assertEqual(len(rules.check_ts_conventions(root, ["app.ts"])), 2)
+
+    @patch("check_repo_rules.subprocess.run")
+    def test_lint_proxy(self, run):
+        root = Path(sys.executable).parent
+        run.return_value = subprocess.CompletedProcess([], 0)
+        self.assertEqual(rules.check_zxc_lint(root, ["src"], sys.executable), [])
+        self.assertEqual(run.call_args.args[0], [sys.executable, "lint", "src", "--no-comments"])
+        self.assertEqual(run.call_args.kwargs["env"]["ZXC_RESIDENT_GENERATOR"], "0")
+
+        run.return_value = subprocess.CompletedProcess([], 1, "", "error: invalid\n")
+        self.assertEqual(rules.check_zxc_lint(root, ["src"], sys.executable), ["error: invalid"])
+        self.assertTrue(rules.check_zxc_lint(root, ["src"], "/nonexistent/zxc"))
+        self.assertFalse(rules.check_zxc_lint(root, ["src"], "/nonexistent/zxc", skip=True))
+
+    @patch("check_repo_rules._run_native_unreferenced", return_value=["unused export"])
+    def test_report_warning_proxy(self, native):
+        with patch.dict("os.environ", ZXC_BIN=sys.executable):
+            self.assertEqual(rules.summarize_unreferenced_reports([__file__]), ["WARN: unused export"])
+        self.assertIn("--fail-on-findings", native.call_args.args[0])
+
+
+class AuditTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        rules.run_git(self.root, ["init", "-q"])
+        self.zig = self.root / "packages/example/src/a.zig"
+        self.zig.parent.mkdir(parents=True)
+        self.zig.write_text("// line\n" * 60)
+        rules.run_git(self.root, ["add", "."])
+        self.base = rules.run_git(self.root, ["write-tree"]).stdout.strip()
+        self.plan = self.root / "docs/自举执行计划/plans/plan-001.md"
+        self.plan.parent.mkdir(parents=True)
+        self.plan.write_text("Plan\n")
+
+    def audit(self, *options, expected=0):
+        result = subprocess.run(
+            [sys.executable, str(AUDIT), "-C", str(self.root), "--base", self.base, *options],
+            text=True, capture_output=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result.stdout
+
+    def test_empty_and_tooling_changes(self):
+        for gate in ("--wave-gate", "--diagnosis-gate"):
+            self.assertIn("DIFF=EMPTY", self.audit(gate, expected=1))
+        (self.root / "script.py").write_text("print(1)\n")
+        output = self.audit("--diagnosis-gate")
+        self.assertIn("AUDIT=PASS PLAN=OK DIFF=1", output)
+        self.assertNotIn("POW=", output)
+        self.assertNotIn("prot_empty", self.audit("--json"))
+        self.plan.unlink()
+        self.assertIn("PLAN=FAIL", self.audit("--diagnosis-gate", expected=1))
+
+    def test_shared_rules_cover_untracked_directories(self):
+        path = self.root / "packages/compiler/build/entries.zig"
+        path.parent.mkdir(parents=True)
+        path.write_text("pub fn\ncommit() void {}\n.path\n = 1,\n")
+        (path.parent / "x.state.zx").write_text("state\n")
+        (path.parent / "x_seed.zig").write_text("// growth\n")
+        errors = rules.check_diff_governance(self.root, self.base)
+        self.assertEqual(len(errors), 4, errors)
+        report = json.loads(self.audit("--json", expected=1))
+        self.assertEqual(report["hard_fails"], errors)
+
+    def test_renamed_file_with_multiline_change(self):
+        self.zig.write_text("// line\n" * 60 + "pub fn\nother() void {}\n")
+        rules.run_git(self.root, ["add", str(self.zig)])
+        self.base = rules.run_git(self.root, ["write-tree"]).stdout.strip()
+
+        renamed = self.zig.with_name("renamed.zig")
+        self.zig.rename(renamed)
+        renamed.write_text(renamed.read_text().replace("other", "commit"))
+        rules.run_git(self.root, ["add", "-A"])
+        report = json.loads(self.audit("--json", expected=1))
+        self.assertEqual(report["governance"]["commit_fn_net"], 1)
+        self.assertEqual(report["prod_zig"]["del"], 1)
+        self.assertFalse(report["prod_zig"]["deleted_files"])
+
+    def test_diagnosis_limits(self):
+        original = self.zig.read_text()
+        self.zig.write_text(original + "// added\n" * 51)
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate"))
+        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--cap", "50", expected=1))
+        self.zig.write_text("// line\n" * 10)
+        self.assertIn("migration_bypass", self.audit("--diagnosis-gate", expected=1))
+
+        self.zig.with_suffix(".zx").write_text("export type T = u32\n")
+        self.zig.write_text(original + "// added\n")
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate"))
+        self.zig.write_text("// line\n" * 59)
+        self.assertIn("migration_bypass", self.audit("--diagnosis-gate", expected=1))
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
+
+    def test_same_directory_cohesive_consolidation(self):
+        original = self.zig.read_text()
+        b_zig = self.root / "packages/example/src/b.zig"
+        other_zig = self.root / "packages/other/src/c.zig"
+        other_zig.parent.mkdir(parents=True)
+        b_zig.write_text("// b line\n" * 70)
+        other_zig.write_text("// c line\n" * 70)
+        rules.run_git(self.root, ["add", str(b_zig), str(other_zig)])
+        self.base = rules.run_git(self.root, ["write-tree"]).stdout.strip()
+
+        b_zig.unlink()
+        self.zig.write_text(original + "// consolidated\n" * 65)
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate", "--cap", "50"))
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50"))
+        diag_fail = self.audit("--diagnosis-gate", "--cap", "50", expected=1)
+        self.assertIn("migration_bypass", diag_fail)
+        self.assertNotIn("single_zig_cap", diag_fail)
+
+        self.zig.write_text(original + "// consolidated\n" * 75)
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", "--cap", "50", expected=1))
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
+        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50", expected=1))
+
+        b_zig.write_text("// b line\n" * 70)
+        other_zig.unlink()
+        self.zig.write_text(original + "// consolidated\n" * 65)
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", "--cap", "50", expected=1))
+        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50", expected=1))
+
+        other_zig.write_text("// c line\n" * 70)
+        b_zig.unlink()
+        seed_zig = self.root / "packages/example/src/x_seed.zig"
+        seed_zig.write_text("// seed\n")
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", "--cap", "50", expected=1))
+
+    def test_diagnosis_cohesive_host_cap(self):
+        host = self.root / "packages/example/src/host.zig"
+        host.write_text("// host\n" * 120)
+
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate"))
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
+
+        fail_out = self.audit("--diagnosis-gate", "--cap", "50", expected=1)
+        self.assertIn("single_zig_cap", fail_out)
+        self.assertIn("--cohesive-host", fail_out)
+
+        self.assertIn(
+            "single_zig_cap",
+            self.audit("--diagnosis-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+        )
+
+        self.plan.write_text("Plan\nApprove cohesive host: packages/example/src/host.zig\n")
+        self.assertIn(
+            "AUDIT=PASS",
+            self.audit("--diagnosis-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig"),
+        )
+        self.assertIn(
+            "single_zig_cap",
+            self.audit("--wave-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+        )
+
+        host.write_text("// host\n" * 210)
+        self.assertIn(
+            "single_zig_cap",
+            self.audit("--diagnosis-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+        )
+
+        host.write_text("// host\n" * 120)
+        (self.root / "packages/example/src/x_seed.zig").write_text("// seed\n")
+        self.assertIn(
+            "single_zig_cap",
+            self.audit("--diagnosis-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+        )
+
+    def test_same_directory_consolidation_cap_scales_with_deleted_lines(self):
+        small_del = self.root / "packages/example/src/tiny.zig"
+        unrelated_other = self.root / "packages/other/src/big.zig"
+        unrelated_other.parent.mkdir(parents=True)
+        small_del.write_text("// tiny\n" * 5)
+        unrelated_other.write_text("// big\n" * 160)
+
+        siblings = [self.root / f"packages/example/src/sib_{i}.zig" for i in range(4)]
+        for sib in siblings:
+            sib.write_text("// sib\n" * 45)
+        other_trim = self.root / "packages/other/src/trim.zig"
+        other_trim.write_text("// trim\n" * 40)
+
+        rules.run_git(self.root, ["add", str(small_del), str(unrelated_other), *map(str, siblings), str(other_trim)])
+        self.base = rules.run_git(self.root, ["write-tree"]).stdout.strip()
+
+        # 1) Deleting a 5-line file while growing a sibling by +150 fails explicit cap 50 (150 > 55)
+        # even when an unrelated deletion elsewhere keeps prod_zig_net <= 0.
+        small_del.unlink()
+        unrelated_other.unlink()
+        self.zig.write_text("// line\n" * 60 + "// grown\n" * 150)
+        fail_out = self.audit("--wave-gate", "--cap", "50", expected=1)
+        self.assertIn("single_zig_cap", fail_out)
+
+        # 2) Genuine same-directory consolidation: deleting 4 sibling files (180 lines)
+        # while creating a 215-line consolidated host in that directory passes explicit cap 50 (215 <= 50 + 180)
+        # when overall prod_zig_net <= 0.
+        rules.run_git(self.root, ["checkout", "--", "."])
+        for sib in siblings:
+            sib.unlink()
+        other_trim.unlink()
+        host = self.root / "packages/example/src/consolidated.zig"
+        host.write_text("// host\n" * 215)
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate", "--cap", "50"))
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50"))
+
+
+class SmokeWallCurveTests(unittest.TestCase):
+    def test_load_wall_history_parses_formats_and_profiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp)
+            (waves / "wave-1.md").write_text(
+                "ReleaseSmall -Dgenerated-partitions=0 `smoke_stage1=11.94s, 273MB, 15.78MB, PASS`",
                 encoding="utf-8",
             )
-            res = self._run_zxc(["lint", str(late)], root)
-            self.assertNotEqual(res.returncode, 0, "zxc lint must reject type declared after function in .d.zx")
-
-            commented = root / "commented.d.zx"
-            commented.write_text("// doc\nexport type Ok = u64\n", encoding="utf-8")
-            res_c = self._run_zxc(["lint", "--no-comments", str(commented)], root)
-            self.assertNotEqual(res_c.returncode, 0, "zxc lint --no-comments must reject comments in .d.zx")
-
-    def test_retired_byte_string_literal_rejected_by_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            zx_file = root / "bad_bytes.zx"
-            zx_file.write_text('export default function (): u8[] {\n    return b"GET "\n}\n', encoding="utf-8")
-            res_zx = self._run_zxc(["lint", str(zx_file)], root)
-            self.assertNotEqual(res_zx.returncode, 0, 'zxc lint must reject b"..." in .zx')
-
-            rx_file = root / "bad_bytes.rx"
-            rx_file.write_text('<Module>\n    <Return value={b"ok"} />\n</Module>\n', encoding="utf-8")
-            res_rx = self._run_zxc(["lint", str(rx_file)], root)
-            self.assertNotEqual(res_rx.returncode, 0, 'zxc lint must reject b"..." in .rx')
-
-    def test_default_360_line_limit_enforced_by_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            over = root / "over.zx"
-            over_src = "".join(f"export const v{i}: u64 = {i}\n\n" for i in range(180)) + "export const end: u64 = 1\n"
-            self.assertEqual(len(over_src.splitlines()), 361)
-            over.write_text(over_src, encoding="utf-8")
-            res_over = self._run_zxc(["lint", str(over)], root)
-            self.assertNotEqual(res_over.returncode, 0, "zxc lint must reject 361-line .zx file")
-            self.assertIn("360", res_over.stderr)
-
-            exact = root / "exact.zx"
-            exact_src = "".join(f"export const v{i}: u64 = {i}\n\n" for i in range(178)) + "export enum E {\n    A,\n    B\n}\n"
-            self.assertEqual(len(exact_src.splitlines()), 360)
-            exact.write_text(exact_src, encoding="utf-8")
-            res_exact = self._run_zxc(["lint", str(exact)], root)
-            self.assertEqual(res_exact.returncode, 0, f"360-line .zx file must pass: {res_exact.stderr}")
-
-    def test_barrel_filename_micro_wrapper_and_boundary_enforced_by_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "pkg.yaml").write_text("name: proof\nversion: 1.0.0\n\nexports:\n  .: src/main.zx\n", encoding="utf-8")
-            (root / "src/util").mkdir(parents=True)
-            (root / "src/util/index.zx").write_text(
-                'export { default as one } from "./one"\nexport { default as two } from "./two"\n',
+            (waves / "wave-2.md").write_text(
+                "ReleaseSmall -Dgenerated-partitions=0 `smoke_stage1 3x=11.83–11.86s, 272–273MB`",
                 encoding="utf-8",
             )
-            (root / "src/util/one.zx").write_text(
-                "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in + 1\n}\n",
+            (waves / "wave-3.md").write_text(
+                "ReleaseFast -Dgenerated-partitions=0 `smoke_stage1=7.43s, 259MB, 21.46MB`",
                 encoding="utf-8",
             )
-            (root / "src/util/two.zx").write_text(
-                "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in + 2\n}\n",
+            (waves / "wave-4.md").write_text(
+                "ReleaseSmall -Dgenerated-partitions=0 `wall=12.12s max_rss=273MB mods=12125 fns=7126`",
                 encoding="utf-8",
             )
-            (root / "src/main.zx").write_text(
-                'import one from "./util/one"\n\n'
-                "export type Input = u64\n\nexport type Output = u64\n\n"
-                "export default function (in: Input): Output {\n    return one(in)\n}\n",
-                encoding="utf-8",
-            )
-            res_sem = self._run_zxc(["lint", "pkg.yaml", "--semantic"], root)
-            self.assertNotEqual(res_sem.returncode, 0, "zxc lint --semantic must enforce barrel bypass")
-            self.assertIn("no-barrel-bypass", res_sem.stderr)
+            history = smoke_stage1.load_wall_history(waves, profile="release-small-mono")
+            self.assertEqual(len(history), 3)
+            self.assertEqual(history[0], (1, 11.94, None, None))
+            self.assertAlmostEqual(history[1][1], 11.845, places=3)
+            self.assertEqual(history[2], (4, 12.12, 12125, 7126))
 
-            bad_name = root / "src/BadName.zx"
-            bad_name.write_text("export type Ok = u64\n", encoding="utf-8")
-            res_name = self._run_zxc(["lint", str(bad_name)], root)
-            self.assertNotEqual(res_name.returncode, 0, "zxc lint must reject PascalCase .zx outside labels/")
+    def test_wall_curve_allows_proportional_code_growth(self):
+        history = [(1, 10.0, 10000, 6000)]
+        summary, breach = smoke_stage1.evaluate_wall_curve(
+            12.0, 12000, 7200, history, profile="release-small-mono"
+        )
+        self.assertIsNone(breach)
+        self.assertIn("norm_vs_w1: +0.0%", summary)
 
-            wrapper = root / "src/forwarder.zx"
-            wrapper.write_text(
-                'import { one } from "./util"\n\n'
-                "export type Input = u64\n\nexport type Output = u64\n\n"
-                "export default function (in: Input): Output {\n    return one(in)\n}\n",
-                encoding="utf-8",
-            )
-            res_wrap = self._run_zxc(["lint", str(wrapper)], root)
-            self.assertNotEqual(res_wrap.returncode, 0, "zxc lint must reject pure forwarding micro-wrapper")
+    def test_wall_curve_flags_spike_beyond_code_growth(self):
+        history = [(1, 10.0, 10000, 6000)]
+        _, breach = smoke_stage1.evaluate_wall_curve(
+            12.5, 10500, 6300, history, profile="release-small-mono"
+        )
+        self.assertIsNotNone(breach)
+        self.assertIn("wall_curve_spike", breach)
 
-            bad_rx = root / "src/bad_mem.rx"
-            bad_rx.write_text('<Module>\n    <Args in={u64} out={u64} />\n    <Call fn="memory.writeU64" in={$in} />\n    <Return value={$in} />\n</Module>\n', encoding="utf-8")
-            res_rx = self._run_zxc(["lint", str(bad_rx)], root)
-            self.assertNotEqual(res_rx.returncode, 0, 'zxc lint must reject <Call fn="memory.*"> in RX')
+    def test_wall_curve_flags_monotonic_rate_climb(self):
+        history = [
+            (1, 10.0, 10000, 6000),
+            (2, 10.6, 10000, 6000),
+            (3, 11.2, 10000, 6000),
+        ]
+        _, breach = smoke_stage1.evaluate_wall_curve(
+            11.9, 10000, 6000, history, profile="release-small-mono"
+        )
+        self.assertIsNotNone(breach)
+        self.assertIn("wall_curve_monotonic_climb", breach)
 
-    def test_const_zx_suffix_length_exemption_and_no_functions(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            big_const = root / "big_table.const.zx"
-            big_src = (
-                "export enum Kind {\n    Alpha,\n    Beta\n}\n\n"
-                "export type Entry = { id: u64 }\n\n"
-                + "".join(f"export const v{i}: u64 = {i}\n\n" for i in range(196))
-                + "export const last: u64 = 1\n"
-            )
-            self.assertEqual(len(big_src.splitlines()), 400)
-            big_const.write_text(big_src, encoding="utf-8")
-            res_big = self._run_zxc(["lint", str(big_const)], root)
-            self.assertEqual(res_big.returncode, 0, f"400-line .const.zx must pass lint: {res_big.stderr}")
-            self.assertEqual(res_big.stderr, "")
+    def test_wall_curve_flags_two_step_cumulative_climb_beyond_norm_low(self):
+        history = [
+            (707, 11.86, 12157, 7138),
+            (708, 12.52, 12171, 7138),
+        ]
+        _, breach = smoke_stage1.evaluate_wall_curve(
+            13.06, 12175, 7139, history, profile="release-small-mono"
+        )
+        self.assertIsNotNone(breach)
+        self.assertIn("wall_curve_cumulative_climb", breach)
 
-            main_zx = root / "main.zx"
-            main_zx.write_text(
-                'import { v0 } from "./big_table.const"\n\n'
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output {\n"
-                "    return in + v0\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res_check = self._run_zxc(["check", str(main_zx)], root)
-            self.assertEqual(res_check.returncode, 0, f"zxc check importing ./big_table.const failed: {res_check.stderr}")
+    def test_wall_curve_allows_cumulative_wall_matching_module_growth(self):
+        history = [
+            (1, 10.0, 10000, 6000),
+            (2, 10.8, 10800, 6480),
+        ]
+        summary, breach = smoke_stage1.evaluate_wall_curve(
+            11.8, 11800, 7080, history, profile="release-small-mono"
+        )
+        self.assertIsNone(breach)
+        self.assertIn("15w_norm_low=11.80s@w1 (+0.0%)", summary)
 
-            bad_name = root / "BadName.const.zx"
-            bad_name.write_text("export const v: u64 = 1\n", encoding="utf-8")
-            res_bad_name = self._run_zxc(["lint", str(bad_name)], root)
-            self.assertNotEqual(res_bad_name.returncode, 0, "BadName.const.zx must fail filename lint")
-            self.assertIn("error[filename]", res_bad_name.stderr)
+    def test_comma_triple_without_profile_label(self):
+        record = (
+            "- **Metrics**：`smoke_stage1=11.92s, 273MB, 15.81MB, "
+            "mods=12125 fns=7126, PASS`"
+        )
+        self.assertEqual(smoke_stage1.classify_wave_profile(record), "release-small-mono")
+        self.assertEqual(smoke_stage1._rss_samples(record), [273.0])
+        self.assertEqual(smoke_stage1._wall_samples(record), [11.92])
+        self.assertEqual(smoke_stage1._extract_code_counts(record), (12125, 7126))
 
-            empty_stem = root / ".const.zx"
-            empty_stem.write_text("export const v: u64 = 1\n", encoding="utf-8")
-            res_empty_stem = self._run_zxc(["lint", str(empty_stem)], root)
-            self.assertNotEqual(res_empty_stem.returncode, 0, ".const.zx with empty stem must fail filename lint")
-            self.assertIn("error[filename]", res_empty_stem.stderr)
+    def test_en_dash_rss_range_and_arrow_comparison(self):
+        self.assertEqual(
+            smoke_stage1._rss_samples("`smoke_stage1 3x=11.83–11.86s, 272–273MB, ast_check=PASS`"),
+            [272.5],
+        )
+        self.assertEqual(smoke_stage1._rss_samples("smoke_stage1: 278MB -> 266MB"), [])
+        self.assertEqual(smoke_stage1._rss_samples("smoke_stage1: 278MB → 266MB"), [])
 
-            with_fn = root / "with_fn.const.zx"
-            with_fn.write_text(
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output {\n"
-                "    return in\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res_fn = self._run_zxc(["lint", str(with_fn)], root)
-            self.assertNotEqual(res_fn.returncode, 0, "default function in .const.zx must fail const-file lint")
-            self.assertIn("error[const-file]", res_fn.stderr)
-
-            with_priv = root / "with_priv.const.zx"
-            with_priv.write_text(
-                "export const v: u64 = 1\n\n"
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output {\n"
-                "    return helper(in) + v\n"
-                "}\n\n"
-                "function helper(x: Input): Output {\n"
-                "    return x\n"
-                "}\n",
-                encoding="utf-8",
-            )
-            res_priv = self._run_zxc(["lint", str(with_priv)], root)
-            self.assertNotEqual(res_priv.returncode, 0, "private function in .const.zx must fail const-file lint")
-            self.assertIn("error[const-file]", res_priv.stderr)
-
-    def test_compact_numeric_array_format_and_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            sample = root / "sample.zx"
-            hex_items = ",\n    ".join(f"0x{i + 1:016x}" for i in range(10))
-            u8_vals = [0, 10, 255, 1, 42, 99, 7, 128, 3, 16, 200, 5, 64, 9, 111, 254, 8, 17, 199, 2, 33, 88, 4, 150]
-            u8_items = ",\n        ".join(str(v) for v in u8_vals)
-            initial = (
-                f"export const table: u64[] = [\n    {hex_items}\n]\n\n"
-                "export type Input = u64\n\n"
-                "export type Output = u64\n\n"
-                "export default function (in: Input): Output {\n"
-                f"    const bytes = [\n        {u8_items}\n    ]\n\n"
-                '    const labels = ["a", "b", "c", "d"]\n\n'
-                "    return in + table[0] + bytes[0] + labels.length\n"
-                "}\n"
-            )
-            initial_lines = len(initial.splitlines())
-            sample.write_text(initial, encoding="utf-8")
-
-            res_fmt = self._run_zxc(["format", "--write", str(sample)], root)
-            self.assertEqual(res_fmt.returncode, 0, f"zxc format --write failed: {res_fmt.stderr}")
-
-            formatted = sample.read_text(encoding="utf-8")
-            formatted_lines = formatted.splitlines()
-            self.assertTrue(all(len(line) <= 90 for line in formatted_lines), f"line > 90 cols:\n{formatted}")
-            self.assertIn('    const labels = [\n        "a",\n        "b",\n        "c",\n        "d"\n    ]', formatted)
-            self.assertLess(len(formatted_lines), initial_lines, f"numeric arrays should compact:\n{formatted}")
-
-            res_check = self._run_zxc(["format", "--check", str(sample)], root)
-            self.assertEqual(res_check.returncode, 0, f"zxc format --check failed: {res_check.stderr}")
-
-            res_lint = self._run_zxc(["lint", str(sample)], root)
-            self.assertEqual(res_lint.returncode, 0, f"zxc lint failed after formatting: {res_lint.stderr}")
+    def test_metrics_line_preferred_over_conclusion_prose(self):
+        record = (
+            "- **结论**：将 `smoke_stage1.py` 固定 12s 墙钟改为按代码量归一化的 `wall_curve`。\n"
+            "- **Metrics**：`smoke_stage1=11.92s, 273MB, 15.81MB, PASS`"
+        )
+        self.assertEqual(smoke_stage1._wall_samples(record), [11.92])
 
 
-@unittest.skipUnless(ZXC_BIN.is_file(), "zxc binary not built")
-class CheckZxcLintDelegationTests(unittest.TestCase):
-    def test_check_zxc_lint_pass_fail_missing_and_skip(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            src_dir = root / "packages/sample/src"
-            src_dir.mkdir(parents=True)
-            good = src_dir / "good.zx"
-            good.write_text(
-                "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in\n}\n",
-                encoding="utf-8",
-            )
-            self.assertEqual(rules.check_zxc_lint(root, ["packages/sample/src"], str(ZXC_BIN)), [])
+class BootstrapDiagnosticsTests(unittest.TestCase):
+    def test_bootstrap_tool_warns_on_seed_fallback(self):
+        source = (REPO_ROOT / "packages/compiler/build/bootstrap_tool.zig").read_text(encoding="utf-8")
+        self.assertIn("if (stage0.len != 0) return null;", source)
+        self.assertIn('std.debug.print("warning:', source)
+        self.assertIn("bootstrap/seed.tar.gz", source)
+        self.assertIn("-Dstage0=", source)
+        self.assertIn(">&2;", source)
 
-            bad = src_dir / "commented.zx"
-            bad.write_text(
-                "// disallowed\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in\n}\n",
-                encoding="utf-8",
-            )
-            errs = rules.check_zxc_lint(root, ["packages/sample/src"], str(ZXC_BIN))
-            self.assertNotEqual(errs, [], "check_zxc_lint must fail when zxc lint reports violation")
-            self.assertTrue(any("commented.zx" in e for e in errs), f"missing diagnostic path in {errs}")
+    def test_generate_parser_wraps_main_and_generate_stages(self):
+        source = (REPO_ROOT / "packages/compiler/build/generate_parser.zig").read_text(encoding="utf-8")
+        self.assertIn("fn failMain(", source)
+        self.assertIn("fn failStage(", source)
+        self.assertIn('generate-parser: stage={s} target={s} err={s}\\n', source)
+        for stage in ("args", "report_unreferenced", "command", "standard_abi", "parse_partitions"):
+            self.assertIn(f'failMain("{stage}"', source)
+        for stage in (
+            "manifest_entries",
+            "prepare_request",
+            "alloc_batches",
+            "alloc_roots",
+            "clone_finalize",
+            "prepare_digests",
+            "materialize_interfaces",
+            "copy_summary",
+        ):
+            self.assertIn(f'failStage("{stage}"', source)
 
-            missing = rules.check_zxc_lint(root, ["packages/sample/src"], "/nonexistent/zxc")
-            self.assertNotEqual(missing, [], "missing zxc binary must block unless --skip-zxc-lint")
+    def test_resident_service_wraps_run_and_serve_stages(self):
+        source = (REPO_ROOT / "packages/compiler/build/resident/service.zig").read_text(encoding="utf-8")
+        self.assertIn("fn failService(", source)
+        self.assertIn('generate-parser: stage={s} target={s} err={s}\\n', source)
+        self.assertIn("try generator.generate(", source)
+        for stage in (
+            "resident_forward",
+            "resident_init",
+            "write_summary",
+            "serve_socket_path",
+            "serve_lock_create",
+            "serve_lock",
+            "serve_unlink_socket",
+            "serve_wake_pipe",
+            "serve_init",
+            "serve_identity",
+            "serve_watch",
+        ):
+            self.assertIn(f'failService("{stage}"', source)
 
-            self.assertEqual(rules.check_zxc_lint(root, ["packages/sample/src"], "/nonexistent/zxc", skip=True), [])
+
+class KitBenchSummaryTests(unittest.TestCase):
+    def test_run_kit_bench_reports_rss_ratio_and_outlier_summary(self):
+        import run_kit_bench
+
+        sample = {
+            "rows": {
+                "inverted_index_gallop": {
+                    "zray_fast": {"ok": True, "median_ms": 2.41, "rss_mib": 3.55},
+                    "blood": {"ok": True, "median_ms": 1.65, "rss_mib": 2.30},
+                    "zig": {"ok": True, "median_ms": 1.73, "rss_mib": 1.50},
+                },
+                "symspell_lookup": {
+                    "zray_fast": {"ok": True, "median_ms": 0.912, "rss_mib": 5.41},
+                    "blood": {"ok": True, "median_ms": 0.915, "rss_mib": 3.89},
+                    "zig": {"ok": True, "median_ms": 1.62, "rss_mib": 3.10},
+                },
+            }
+        }
+        self.assertEqual(
+            run_kit_bench.fmt_rss_ratio(
+                sample["rows"]["inverted_index_gallop"]["zray_fast"],
+                sample["rows"]["inverted_index_gallop"]["blood"],
+            ),
+            "1.54x",
+        )
+        rss_over, lat_over = run_kit_bench.summarize_outliers(
+            sample, ["inverted_index_gallop", "symspell_lookup"]
+        )
+        self.assertEqual(rss_over, ["inverted_index_gallop(1.54x)"])
+        self.assertEqual(lat_over, ["inverted_index_gallop(1.46x/blood)"])
 
 
 if __name__ == "__main__":

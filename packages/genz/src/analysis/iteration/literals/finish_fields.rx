@@ -5,15 +5,13 @@
 
     <Call
         fn="../../expressions/aggregate/execute/iteration"
-        in={{
-            ...$in.cursor,
-            value: $in.value
-        }}
+        in={{ ...$in.cursor, value: $in.value }}
     />
 
     <If on={$ctx.iteration.child.is_not_null}>
         <Return
             value={{
+                emit: $in.emit,
                 work: {
                     evaluated: $in.evaluated,
                     cursor: $ctx.iteration.cursor,
@@ -26,6 +24,7 @@
     <Call
         module="finish_input"
         in={{
+            emit: $in.emit,
             prepared: $in.prepared,
             evaluated: $in.evaluated,
             field_values: $ctx.iteration.cursor.values
@@ -34,7 +33,8 @@
 
     <Return
         value={{
-            publication: $ctx.finish_input
+            emit: $ctx.finish_input.emit,
+            publication: $ctx.finish_input.publication
         }}
     />
 </Module>

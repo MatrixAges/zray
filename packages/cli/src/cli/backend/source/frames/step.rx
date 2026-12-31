@@ -32,20 +32,20 @@
                 offset: $ctx.header.end,
                 saw_version: $in.saw_version || $ctx.header.kind == Protocol.Tag.Version,
                 finished:
-                    $ctx.header.kind == Protocol.Tag.Diagnostics ||
-                    ($ctx.header.kind == Protocol.Tag.Digest && $in.translation),
+                    (
+                        - $ctx.header.kind == Protocol.Tag.Diagnostics
+                        - or $ctx.header.kind == Protocol.Tag.Digest && $in.translation
+                    ),
                 running:
-                    $ctx.frame.status == Protocol.Status.Success &&
-                    $ctx.header.end < $in.bytes.length
+                    (
+                        - $ctx.frame.status == Protocol.Status.Success
+                        - and $ctx.header.end < $in.bytes.length
+                    )
             }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            status: Protocol.Status.InvalidBackendProtocol,
-            running: false
-        }}
+        value={{ ...$in, status: Protocol.Status.InvalidBackendProtocol, running: false }}
     />
 </Module>

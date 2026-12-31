@@ -5,10 +5,7 @@ import writeStrings from "./write_strings"
 import type { Table } from "core/type_table/model"
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    table: Table
-}
+export type Input = { into: Chunk, table: Table }
 
 export type Output = Chunk
 
@@ -17,41 +14,17 @@ export default function (in: Input): Output {
 
     const cols = in.into.cols
         .push(table.kinds).value
-        .push(bytes.encodeU32sLe(
-            table.first
-        )).value
-        .push(
-            bytes.encodeU32sLe(
-                table.second
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                table.children
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                table.field_types
-            )
-        ).value
+        .push(bytes.encodeU32sLe(table.first)).value
+        .push(bytes.encodeU32sLe(table.second)).value
+        .push(bytes.encodeU32sLe(table.children)).value
+        .push(bytes.encodeU32sLe(table.field_types)).value
 
     const chunk1 = writeStrings({
-        into: {
-            meta: in.into.meta,
-            strings: in.into.strings,
-            cols
-        },
+        into: { meta: in.into.meta, strings: in.into.strings, cols },
         values: table.labels
     })
 
-    const chunk2 = writeStrings({
-        into: chunk1,
-        values: table.field_names
-    })
+    const chunk2 = writeStrings({ into: chunk1, values: table.field_names })
 
-    return writeStrings({
-        into: chunk2,
-        values: table.names
-    })
+    return writeStrings({ into: chunk2, values: table.names })
 }

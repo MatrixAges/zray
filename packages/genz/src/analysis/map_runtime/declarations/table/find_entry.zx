@@ -1,0 +1,198 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, binding, branch, field, integer, result, subscript } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+import { addFn, callId, idents, methodCall, wrapper } from "@runtime_ast/mut"
+
+import { ctzU32, probeInit } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function findEntry(mut s: RuntimeState, symbols: Symbols): void {
+    const opt_u32 = wrapper(s, K.OptionalType, symbols.u32_prim)
+
+    const ids = idents(s.context, [
+        "key",
+        "sk",
+        "h",
+        "tag",
+        "gmask",
+        "g",
+        "ms",
+        "b",
+        "slot"
+    ])
+
+    const key_id = ids[0]
+    const sk_id = ids[1]
+    const h_id = ids[2]
+    const tag_id = ids[3]
+    const gmask_id = ids[4]
+    const g_id = ids[5]
+    const ms_id = ids[6]
+    const b_id = ids[7]
+    const slot_id = ids[8]
+
+    const n15 = integer(s.context, 15)
+    const n128 = integer(s.context, 128)
+    const self_len = field(s.context, symbols.self_id, "len")
+    const self_mask = field(s.context, symbols.self_id, "bucket_mask")
+    const self_ctrl = field(s.context, symbols.self_id, "ctrl")
+    const self_slots = field(s.context, symbols.self_id, "slots")
+
+    const len_zero = binary(
+        s.context,
+        O.Equal,
+        self_len,
+        symbols.zero
+    )
+
+    const mask_zero = binary(
+        s.context,
+        O.Equal,
+        self_mask,
+        symbols.zero
+    )
+
+    const empty_cond = binary(
+        s.context,
+        O.LogicalOr,
+        len_zero,
+        mask_zero
+    )
+
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        self_mask,
+        n15
+    )
+
+    const to_sk = callId(s.context, "toStoredKey", [key_id])
+    const hash_call = callId(s.context, "hashKey", [key_id])
+    const h2_call = callId(s.context, "h2", [h_id])
+    const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
+    const match_tag = callId(s.context, "matchByte", [self_ctrl, g_id, tag_id])
+    const match_em = callId(s.context, "matchByte", [self_ctrl, g_id, n128])
+    const ctz_ms = ctzU32(s.context, symbols, ms_id)
+
+    const b_expr = binary(
+        s.context,
+        O.Add,
+        g_id,
+        ctz_ms
+    )
+
+    const slot_at = subscript(s.context, self_slots, b_id)
+
+    const entry_key = methodCall(
+        s.context,
+        symbols.self_id,
+        "keyAt",
+        [slot_id]
+    )
+
+    const ms_nz = binary(
+        s.context,
+        O.NotEqual,
+        ms_id,
+        symbols.zero
+    )
+
+    const em_nz = binary(
+        s.context,
+        O.NotEqual,
+        match_em,
+        symbols.zero
+    )
+
+    const eql_call = callId(s.context, "eqlStoredKey", [entry_key, sk_id])
+
+    const slow_call = methodCall(
+        s.context,
+        symbols.self_id,
+        "getSlow",
+        [sk_id, h_id, tag_id]
+    )
+
+    const ret_null_start = stmtPos(s)
+
+    result(s.context, symbols.null_val)
+
+    const ret_null_count = stmtPos(s) - ret_null_start
+
+    const ret_slot_start = stmtPos(s)
+
+    result(s.context, slot_id)
+
+    const ret_slot_count = stmtPos(s) - ret_slot_start
+
+    const ms_hit_start = stmtPos(s)
+
+    binding(s.context, { name: "b", value: b_expr })
+    binding(s.context, { name: "slot", value: slot_at })
+
+    branch(s.context, {
+        condition: eql_call,
+        yes_start: ret_slot_start,
+        yes_count: ret_slot_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const ms_hit_count = stmtPos(s) - ms_hit_start
+
+    const em_hit_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: em_nz,
+        yes_start: ret_null_start,
+        yes_count: ret_null_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const em_hit_count = stmtPos(s) - em_hit_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: empty_cond,
+        yes_start: ret_null_start,
+        yes_count: ret_null_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "sk", value: to_sk })
+    binding(s.context, { name: "h", value: hash_call })
+    binding(s.context, { name: "tag", value: h2_call })
+    binding(s.context, { name: "gmask", type_expr: symbols.u32_prim, value: gmask_expr })
+    binding(s.context, { name: "g", type_expr: symbols.u32_prim, value: init_g })
+    binding(s.context, { name: "ms", value: match_tag })
+
+    branch(s.context, {
+        condition: ms_nz,
+        yes_start: ms_hit_start,
+        yes_count: ms_hit_count,
+        no_start: em_hit_start,
+        no_count: em_hit_count
+    })
+
+    result(s.context, slow_call)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "findEntry",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k }
+        ],
+        return_type: opt_u32,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

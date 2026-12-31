@@ -27,21 +27,14 @@ export default function (in: Input): Output {
     const check_groups = in.mode == 2
     const empty_issues: ShortcutIssue[] = []
 
-    const res = loop({
-        row: 0,
-        local_count: 0,
-        issues: empty_issues
-    }, {
+    const res = loop({ row: 0, local_count: 0, issues: empty_issues }, {
         while: state => state.row < header.imports.length,
         next: state => {
             const span = header.imports[state.row].path
             const norm = normAt(source, span)
 
             if (in.mode.is_zero) {
-                if (
-                    norm.length >= 9 &&
-                        bytes.startsWithText(norm, 0, "../../../")
-                ) {
+                if (norm.length >= 9 && bytes.startsWithText(norm, 0, "../../../")) {
                     state.issues = state.issues.push({
                         span,
                         message: msg_deep_relative
@@ -51,10 +44,7 @@ export default function (in: Input): Output {
                 const syntax_msg = syntaxIssue(norm)
 
                 if (syntax_msg.is_not_null) {
-                    state.issues = state.issues.push({
-                        span,
-                        message: syntax_msg
-                    }).value
+                    state.issues = state.issues.push({ span, message: syntax_msg }).value
                 }
 
                 const is_self = syntax_msg.or_empty == msg_self_import
@@ -77,8 +67,8 @@ export default function (in: Input): Output {
                         const dir = groupDir(norm)
 
                         if (
-                            dir.is_not_empty &&
-                                isSecondInGroup(source, header, state.row)
+                            - dir.is_not_empty
+                            - and isSecondInGroup(source, header, state.row)
                         ) {
                             state.issues = state.issues.push({
                                 span,
@@ -97,16 +87,10 @@ export default function (in: Input): Output {
     if (is_index && res.local_count < 2) {
         const span = match header.imports.is_not_empty {
             true => header.imports[0].path,
-            _ => {
-                start: 0,
-                end: 0
-            }
+            _ => { start: 0, end: 0 }
         }
 
-        return res.issues.push({
-            span,
-            message: msg_min_sources
-        }).value
+        return res.issues.push({ span, message: msg_min_sources }).value
     }
 
     return res.issues
@@ -127,24 +111,27 @@ function normAt(source: u8[], span: Span): u8[] {
 }
 
 function syntaxIssue(norm: u8[]): string? {
-    const is_self =
-        bytes.equals(norm, ".") ||
-        bytes.equals(norm, "./") ||
-        bytes.equals(norm, "./index")
+    const is_self = (
+        - bytes.equals(norm, ".")
+        - or bytes.equals(norm, "./")
+        - or bytes.equals(norm, "./index")
+    )
 
     if (is_self) {
         return msg_self_import
     }
 
-    const is_native =
-        bytes.startsWithText(norm, 0, "std:") ||
-        bytes.startsWithText(norm, 0, "zig:") ||
-        bytes.startsWithText(norm, 0, "c:")
+    const is_native = (
+        - bytes.startsWithText(norm, 0, "std:")
+        - or bytes.startsWithText(norm, 0, "zig:")
+        - or bytes.startsWithText(norm, 0, "c:")
+    )
 
-    const explicit =
-        !is_native &&
-        norm.length >= 6 &&
-        bytes.startsWithText(norm, norm.length - 6, "/index")
+    const explicit = (
+        - !is_native
+        - and norm.length >= 6
+        - and bytes.startsWithText(norm, norm.length - 6, "/index")
+    )
 
     if (explicit) {
         return msg_explicit_index
@@ -158,10 +145,11 @@ function groupDir(norm: u8[]): u8[] {
         return ""
     }
 
-    const is_rel =
-        bytes.startsWithText(norm, 0, "./") ||
-        bytes.startsWithText(norm, 0, "../") ||
-        bytes.startsWithText(norm, 0, "@/")
+    const is_rel = (
+        - bytes.startsWithText(norm, 0, "./")
+        - or bytes.startsWithText(norm, 0, "../")
+        - or bytes.startsWithText(norm, 0, "@/")
+    )
 
     const last_slash = bytes.lastIndexOfScalar(norm, '/')
 
@@ -175,8 +163,11 @@ function groupDir(norm: u8[]): u8[] {
 
     const dir = norm.slice(0, last_slash)
 
-    const exempt =
-        bytes.equals(dir, ".") || bytes.equals(dir, "@") || isPureAncestor(dir)
+    const exempt = (
+        - bytes.equals(dir, ".")
+        - or bytes.equals(dir, "@")
+        - or isPureAncestor(dir)
+    )
 
     if (exempt) {
         return ""
@@ -219,23 +210,22 @@ function isSecondInGroup(source: u8[], header: Header, limit: u64): bool {
 function isLocalExport(path: u8[]): bool {
     const valid_prefix = bytes.startsWithText(path, 0, "./") && path.length > 2
 
-    const ends_parent =
-        path.length >= 3 && bytes.startsWithText(path, path.length - 3, "/..")
+    const ends_parent = (
+        - path.length >= 3
+        - and bytes.startsWithText(path, path.length - 3, "/..")
+    )
 
-    const has_parent =
-        bytes.indexOfText(path, 0, "/../").is_not_null ||
-        ends_parent ||
-        bytes.equals(path, "./..")
+    const has_parent = (
+        - bytes.indexOfText(path, 0, "/../").is_not_null
+        - or ends_parent
+        - or bytes.equals(path, "./..")
+    )
 
     return valid_prefix && !has_parent
 }
 
 function isPureAncestor(dir: u8[]): bool {
-    return loop({
-        pos: 0,
-        seg: 0,
-        ok: dir.is_not_empty
-    }, {
+    return loop({ pos: 0, seg: 0, ok: dir.is_not_empty }, {
         while: state => state.ok && state.pos < dir.length,
         next: state => {
             const b = dir[state.pos]

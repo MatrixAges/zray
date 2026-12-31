@@ -32,7 +32,8 @@ export enum Operator {
 export enum Family {
     None,
     Coalesce,
-    Logical
+    LogicalAnd,
+    LogicalOr
 }
 
 export enum NumericFamily {
@@ -47,7 +48,30 @@ export enum Connector {
     Or,
     Xor,
     Nand,
-    Nor
+    Nor,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    WrapAdd,
+    WrapSub,
+    WrapMul,
+    SatSub,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Coalesce
+}
+
+export enum ConnectorFamily {
+    None,
+    Logical,
+    Arithmetic,
+    Bitwise,
+    Coalesce
 }
 
 export type Binary = {
@@ -57,7 +81,4 @@ export type Binary = {
     numeric_family: NumericFamily
 }
 
-export type PreparedInput = {
-    source: u8[],
-    lexical: Prepared
-}
+export type PreparedInput = { source: u8[], lexical: Prepared }

@@ -1,0 +1,190 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import exprChildren from "../classify/children"
+import propagateMutParents from "./propagate_mut_parents"
+
+import type { Expressions } from "core/expression_table/model"
+import type { SymbolTableInfo } from "../model"
+
+export type Input = {
+    expressions: Expressions,
+    info: SymbolTableInfo,
+    word_count: u64,
+    expr: u32
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const { expressions, info, word_count } = in
+
+    const total = expressions.kinds.length
+
+    if (in.expr >= total) {
+        return Array.filled(word_count, 0)
+    }
+
+    const seen_init: bool[] = Array.filled(total, false)
+    const work_init: u32[] = [in.expr]
+
+    const collected = loop({
+        work: work_init,
+        pos: 0,
+        seen: seen_init,
+        uses: Array.filled(word_count, 0),
+        defined: Array.filled(word_count, 0)
+    }, {
+        while: st => st.pos < st.work.length,
+        next: st => {
+            const cur = st.work[st.pos]
+
+            st.pos += 1
+
+            if (cur < total && !st.seen[cur]) {
+                st.seen = st.seen.with(cur, true)
+
+                const k = expressions.kinds[cur]
+                const lhs = expressions.lhs[cur]
+
+                if (k == ExpressionKind.Reference) {
+                    const word = lhs >> 6
+
+                    if (word < word_count) {
+                        const bit: u64 = 1 << (lhs & 63)
+
+                        st.uses[word] = st.uses[word] | bit
+                    }
+                } else {
+                    if (k == ExpressionKind.Scope) {
+                        const first: u64 = lhs
+                        const count: u64 = expressions.rhs[cur]
+
+                        st.defined = loop({ pos: 0, set: st.defined }, {
+                            while: slot => slot.pos < count,
+                            next: slot => {
+                                const raw = expressions.extra[first + 1 + slot.pos]
+                                const sym = decodeOptional(raw)
+
+                                if (sym.is_not_null) {
+                                    const word = sym >> 6
+
+                                    if (word < word_count) {
+                                        const bit: u64 = 1 << (sym & 63)
+
+                                        slot.set[word] = slot.set[word] | bit
+                                    }
+                                }
+
+                                slot.pos += 1
+                            },
+                            return: slot => slot.set
+                        })
+                    }
+
+                    const kids = directChildren(expressions, cur)
+
+                    st.work = st.work.concat(kids).value
+                }
+            }
+        },
+        return: st => ({ uses: st.uses, defined: st.defined })
+    })
+
+    const defined = collected.defined
+
+    const uses = loop({ pos: 0, set: collected.uses }, {
+        while: st => st.pos < st.set.length && st.pos < defined.length,
+        next: st => {
+            st.set[st.pos] = st.set[st.pos] & ~defined[st.pos]
+            st.pos += 1
+        },
+        return: st => st.set
+    })
+
+    return propagateMutParents({ set: uses, direct_sym: info.mut_direct_sym })
+}
+
+function directChildren(expressions: Expressions, expr: u32): u32[] {
+    const k = expressions.kinds[expr]
+    const lhs = expressions.lhs[expr]
+    const rhs = expressions.rhs[expr]
+    const first: u64 = lhs
+    const extra = expressions.extra
+
+    if (k == ExpressionKind.Scope) {
+        const count: u64 = rhs
+        const out_init: u32[] = [extra[first]]
+
+        return loop({ pos: 0, out: out_init }, {
+            while: st => st.pos < count,
+            next: st => {
+                st.out = st.out.push(extra[first + 1 + count + st.pos]).value
+                st.pos += 1
+            },
+            return: st => st.out
+        })
+    }
+
+    if (k == ExpressionKind.Iteration) {
+        return [
+            extra[first],
+            extra[first + 4],
+            extra[first + 5]
+        ]
+    }
+
+    if (k == ExpressionKind.UnionMatch) {
+        const count: u64 = rhs
+        const fb = decodeOptional(extra[first + 1])
+
+        const out_init = match fb.is_not_null {
+            true => [
+                extra[first],
+                fb.or_zero
+            ],
+            _ => [extra[first]]
+        }
+
+        return loop({ pos: 0, out: out_init }, {
+            while: st => st.pos < count,
+            next: st => {
+                st.out = st.out.push(extra[first + 2 + 2 * count + st.pos]).value
+                st.pos += 1
+            },
+            return: st => st.out
+        })
+    }
+
+    if (k == ExpressionKind.Transform) {
+        const init_e = decodeOptional(extra[first + 3])
+
+        return match init_e.is_not_null {
+            true => [
+                extra[first + 1],
+                extra[first + 2],
+                init_e.or_zero
+            ],
+            _ => [
+                extra[first + 1],
+                extra[first + 2]
+            ]
+        }
+    }
+
+    if (k == ExpressionKind.Task) {
+        const count: u64 = rhs
+        const out_init: u32[] = [extra[first]]
+
+        return loop({ pos: 0, out: out_init }, {
+            while: st => st.pos < count,
+            next: st => {
+                st.out = st.out.push(extra[first + 1 + st.pos]).value
+                st.pos += 1
+            },
+            return: st => st.out
+        })
+    }
+
+    return exprChildren({ expressions, expr })
+}

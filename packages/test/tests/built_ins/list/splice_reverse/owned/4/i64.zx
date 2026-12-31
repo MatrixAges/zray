@@ -11,14 +11,16 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const owned: i64[] = [in.items[0], in.items[1], in.items[2], in.items[3]]
+    const owned: i64[] = [
+        in.items[0],
+        in.items[1],
+        in.items[2],
+        in.items[3]
+    ]
 
     const [next, deleted] = owned.splice(in.start, in.count, in.other)
     const [items, _] = next.reverse()
     const [removed, _] = deleted.reverse()
 
-    return {
-        items,
-        removed
-    }
+    return { items, removed }
 }

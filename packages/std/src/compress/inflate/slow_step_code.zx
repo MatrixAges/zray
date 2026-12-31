@@ -1,0 +1,168 @@
+import { dist_base, dist_extra, len_base, len_extra } from "../tables.const"
+import refillSlow from "./bitreader"
+import codeFind from "./code_find"
+import copyMatch from "./match_copy"
+
+import type { BlockFastOutput, BlockTailOutput, Code } from "./model"
+
+export type Input = BlockTailOutput & { src: u8[], lit_code: Code, dist_code: Code }
+
+export type Output = BlockFastOutput
+
+export default function inflateSlowStepCode(in: Input): Output {
+    const { src, lit_code, dist_code } = in
+
+    const br = refillSlow(in.pick(
+        "src",
+        "in_pos",
+        "bitbuf",
+        "bitsleft"
+    ))
+
+    if (br.bitsleft.is_zero) {
+        throw error.TruncatedInput
+    }
+
+    const r = codeFind({ code: lit_code, word: br.bitbuf })
+
+    if (r.is_zero) {
+        throw error.InvalidCode
+    }
+
+    const clen = r & 255
+    const sym = r >> 8
+
+    if (br.bitsleft < clen) {
+        throw error.TruncatedInput
+    }
+
+    const bits = br.bitbuf >> (clen & 63)
+    const left = br.bitsleft - clen
+
+    if (sym == 256) {
+        return {
+            in_pos: br.in_pos,
+            bitbuf: bits,
+            bitsleft: left,
+            out: in.out,
+            cap: in.cap,
+            done: true
+        }
+    }
+
+    if (sym > 285) {
+        throw error.InvalidCode
+    }
+
+    const resume = in.in_pos + 16 <= src.length
+    const literal = sym < 256
+    const needed: u64 = literal ? 1 : 288
+    const spare: u64 = resume ? 640 : needed
+    const grow = in.cap - in.out.length < spare
+    const cap = grow ? in.cap * 2 + 1056 : in.cap
+    const out: u8[] = grow ? expand(in.out, cap) : in.out
+
+    if (literal) {
+        return {
+            in_pos: br.in_pos,
+            bitbuf: bits,
+            bitsleft: left,
+            out: out.appendAssumeCapacity(sym.trunc_u8),
+            cap,
+            done: false
+        }
+    }
+
+    const slot = sym - 257
+    const extra: u64 = len_extra[slot]
+    const one: u64 = 1
+
+    const br_len = match {
+        left < extra => refillSlow({
+            src,
+            in_pos: br.in_pos,
+            bitbuf: bits,
+            bitsleft: left
+        }),
+        _ => ({ in_pos: br.in_pos, bitbuf: bits, bitsleft: left })
+    }
+
+    if (br_len.bitsleft < extra) {
+        throw error.TruncatedInput
+    }
+
+    const len: u64 = len_base[slot] + (br_len.bitbuf & ((one << (extra & 63)) - 1))
+    const dw0 = br_len.bitbuf >> (extra & 63)
+    const avail0 = br_len.bitsleft - extra
+
+    const br_dist = match {
+        avail0 < 15 => refillSlow({
+            src,
+            in_pos: br_len.in_pos,
+            bitbuf: dw0,
+            bitsleft: avail0
+        }),
+        _ => ({ in_pos: br_len.in_pos, bitbuf: dw0, bitsleft: avail0 })
+    }
+
+    if (br_dist.bitsleft.is_zero) {
+        throw error.TruncatedInput
+    }
+
+    const dr = codeFind({ code: dist_code, word: br_dist.bitbuf })
+
+    if (dr.is_zero) {
+        throw error.InvalidCode
+    }
+
+    const d_clen = dr & 255
+    const d_sym = dr >> 8
+
+    if (br_dist.bitsleft < d_clen) {
+        throw error.TruncatedInput
+    }
+
+    if (d_sym >= 30) {
+        throw error.InvalidCode
+    }
+
+    const d_extra: u64 = dist_extra[d_sym]
+    const d_bits0 = br_dist.bitbuf >> (d_clen & 63)
+    const d_avail0 = br_dist.bitsleft - d_clen
+
+    const br_dext = match {
+        d_avail0 < d_extra => refillSlow({
+            src,
+            in_pos: br_dist.in_pos,
+            bitbuf: d_bits0,
+            bitsleft: d_avail0
+        }),
+        _ => ({ in_pos: br_dist.in_pos, bitbuf: d_bits0, bitsleft: d_avail0 })
+    }
+
+    if (br_dext.bitsleft < d_extra) {
+        throw error.TruncatedInput
+    }
+
+    const d_base: u64 = dist_base[d_sym]
+    const dist = d_base + (br_dext.bitbuf & ((one << (d_extra & 63)) - 1))
+
+    if (dist.is_zero || dist > out.length) {
+        throw error.InvalidMatch
+    }
+
+    return {
+        in_pos: br_dext.in_pos,
+        bitbuf: br_dext.bitbuf >> (d_extra & 63),
+        bitsleft: br_dext.bitsleft - d_extra,
+        out: copyMatch({ out, dist, len }),
+        cap,
+        done: false
+    }
+}
+
+function expand(out: u8[], cap: u64): u8[] {
+    const larger: u8[] = Array.withCapacity(cap)
+
+    return larger.appendSliceAssumeCapacity(out)
+}

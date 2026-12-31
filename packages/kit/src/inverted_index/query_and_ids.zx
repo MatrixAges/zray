@@ -1,0 +1,72 @@
+import gallopFind from "./gallop_find"
+
+import type { InvertedIndex, PostingSpan } from "./model"
+
+export default function queryAndIds<T>(index: InvertedIndex<T>, terms: string[]): u32[] {
+    if (terms.is_empty) {
+        return []
+    }
+
+    const init_spans: PostingSpan[] = Array.withCapacity(terms.length)
+
+    const gathered = loop({ i: 0, spans: init_spans, missing: false }, {
+        while: s => !s.missing && s.i < terms.length,
+        next: s => {
+            const sp = index.term_spans.get(terms[s.i])
+
+            if (sp.is_null) {
+                s.missing = true
+            } else {
+                s.spans = s.spans.appendAssumeCapacity(sp)
+            }
+
+            s.i += 1
+        },
+        return: s => ({ spans: s.spans, missing: s.missing })
+    })
+
+    if (gathered.missing || gathered.spans.is_empty) {
+        return []
+    }
+
+    const sorted = gathered.spans.sort((left, right) => match {
+        left.len < right.len => -1,
+        left.len > right.len => 1,
+        _ => 0
+    }).value
+
+    const first_start: u64 = sorted[0].start
+    const first_end = first_start + sorted[0].len
+    const empty_cur: u32[] = []
+    const init_cur = empty_cur.concat(index.postings.slice(first_start, first_end)).value
+
+    return loop({ t: 1, cur: init_cur }, {
+        while: s => s.t < sorted.length && s.cur.is_not_empty,
+        next: s => {
+            const sp = sorted[s.t]
+            const t_start: u64 = sp.start
+            const t_end = t_start + sp.len
+            const target_slice = index.postings.slice(t_start, t_end)
+            const next_cap: u32[] = Array.withCapacity(s.cur.length)
+            const intersected = loop({ i: 0, pos: 0, out: next_cap }, {
+                while: b => b.i < s.cur.length && b.pos < target_slice.length,
+                next: b => {
+                    const doc_id = s.cur[b.i]
+                    const [found, next_pos] = gallopFind(target_slice, b.pos, doc_id)
+
+                    if (found) {
+                        b.out = b.out.appendAssumeCapacity(doc_id)
+                    }
+
+                    b.pos = next_pos
+                    b.i += 1
+                },
+                return: b => b.out
+            })
+
+            s.cur = intersected
+            s.t += 1
+        },
+        return: s => s.cur
+    })
+}

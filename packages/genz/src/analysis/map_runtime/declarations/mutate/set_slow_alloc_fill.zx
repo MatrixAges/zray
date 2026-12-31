@@ -1,0 +1,163 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    branch,
+    builtin,
+    expressionStatement,
+    integer,
+    slice,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type Output = {
+    do_rehash: u32,
+    rehash_yes_start: u32,
+    rehash_yes_count: u32,
+    rehash_no_start: u32,
+    rehash_no_count: u32
+}
+
+export type Input = {
+    env: Env,
+    tag_id: u32,
+    new_len_id: u32,
+    target_bcount_id: u32,
+    need_rehash_id: u32,
+    first_tomb_id: u32,
+    empty_bucket_id: u32,
+    new_cols_keys: u32,
+    new_cap_id: u32,
+    new_ctrl_id: u32,
+    new_slots_id: u32,
+    next_gl_id: u32,
+    new_mask: u32
+}
+
+export default function setSlowAllocFill(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
+
+    const tomb_sent = integer(s.context, 4294967295)
+
+    const gl_zero = binary(
+        s.context,
+        O.Equal,
+        env.self_growth_left,
+        symbols.zero
+    )
+
+    const do_rehash = binary(
+        s.context,
+        O.LogicalOr,
+        spec.need_rehash_id,
+        gl_zero
+    )
+
+    const rehash_call = callId(s.context, "rehashBuckets", [
+        spec.new_cols_keys,
+        spec.new_cap_id,
+        spec.new_len_id,
+        spec.new_ctrl_id,
+        spec.new_slots_id,
+        spec.new_mask
+    ])
+
+    const dst_c = slice(
+        s.context,
+        { target: spec.new_ctrl_id, start: symbols.zero, end: spec.target_bcount_id }
+    )
+
+    const src_c = slice(
+        s.context,
+        { target: env.self_ctrl, start: symbols.zero, end: spec.target_bcount_id }
+    )
+
+    const cp_c = builtin(s.context, B.Memcpy, [dst_c, src_c])
+
+    const dst_s = slice(
+        s.context,
+        { target: spec.new_slots_id, start: symbols.zero, end: spec.target_bcount_id }
+    )
+
+    const src_s = slice(
+        s.context,
+        { target: env.self_slots, start: symbols.zero, end: spec.target_bcount_id }
+    )
+
+    const cp_s = builtin(s.context, B.Memcpy, [dst_s, src_s])
+
+    const has_tomb = binary(
+        s.context,
+        O.NotEqual,
+        spec.first_tomb_id,
+        tomb_sent
+    )
+
+    const c_tomb = subscript(s.context, spec.new_ctrl_id, spec.first_tomb_id)
+    const s_tomb = subscript(s.context, spec.new_slots_id, spec.first_tomb_id)
+    const c_emp = subscript(s.context, spec.new_ctrl_id, spec.empty_bucket_id)
+    const s_emp = subscript(s.context, spec.new_slots_id, spec.empty_bucket_id)
+
+    const gl_dec = binary(
+        s.context,
+        O.Subtract,
+        env.self_growth_left,
+        symbols.one
+    )
+
+    const rehash_yes_start = stmtPos(s)
+
+    expressionStatement(s.context, rehash_call)
+
+    const rehash_yes_count = stmtPos(s) - rehash_yes_start
+
+    const tomb_yes_start = stmtPos(s)
+
+    assignment(s.context, c_tomb, spec.tag_id)
+    assignment(s.context, s_tomb, env.self_len)
+    assignment(s.context, spec.next_gl_id, env.self_growth_left)
+
+    const tomb_yes_count = stmtPos(s) - tomb_yes_start
+
+    const emp_yes_start = stmtPos(s)
+
+    assignment(s.context, c_emp, spec.tag_id)
+    assignment(s.context, s_emp, env.self_len)
+    assignment(s.context, spec.next_gl_id, gl_dec)
+
+    const emp_yes_count = stmtPos(s) - emp_yes_start
+
+    const rehash_no_start = stmtPos(s)
+
+    expressionStatement(s.context, cp_c)
+    expressionStatement(s.context, cp_s)
+
+    branch(s.context, {
+        condition: has_tomb,
+        yes_start: tomb_yes_start,
+        yes_count: tomb_yes_count,
+        no_start: emp_yes_start,
+        no_count: emp_yes_count
+    })
+
+    return {
+        do_rehash,
+        rehash_yes_start,
+        rehash_yes_count,
+        rehash_no_start,
+        rehash_no_count: stmtPos(s) - rehash_no_start
+    }
+}

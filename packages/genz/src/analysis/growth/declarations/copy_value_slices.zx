@@ -1,45 +1,23 @@
-import { close, elseBranch, open } from "@/ast/statements/builder"
-
 import wrapFromSlice from "./copy_value_from_slice"
+import { close, elseBranch, open } from "./stmt"
 
-import type { State as Statements } from "@/ast/statements/builder"
 import type { Output as Exprs } from "./copy_value_exprs"
+import type { GrowthState } from "./model"
 
-export type Input = {
-    stmts: Statements,
-    e: Exprs
-}
+export default function copyValueSlices(mut s: GrowthState, e: Exprs): void {
+    const from_slice = e.pick("writable", "from_slice_w", "from_slice_ro")
 
-export type Output = Statements
+    wrapFromSlice(s, from_slice, e.zs_from_view)
 
-export default function (in: Input): Output {
-    const e = in.e
+    const v_yes = close(s)
+    const v_no_scope = open(s)
 
-    const v_yes_scope = open(in.stmts)
+    wrapFromSlice(s, from_slice, e.zs_from_raw)
 
-    const v_yes_stmts = wrapFromSlice({
-        stmts: v_yes_scope.state,
-        e,
-        init_val: e.zs_from_view
-    })
-
-    const v_yes = close(v_yes_stmts)
-
-    const v_no_scope = open(v_yes.state)
-
-    const v_no_stmts = wrapFromSlice({
-        stmts: v_no_scope.state,
-        e,
-        init_val: e.zs_from_raw
-    })
-
-    return elseBranch({
-        scope: {
-            ...v_no_scope,
-            state: v_no_stmts
-        },
-        condition: e.c_src_view,
-        yes_first: v_yes.first,
-        yes_count: v_yes.count
-    })
+    elseBranch(
+        s,
+        v_no_scope,
+        e.c_src_view,
+        v_yes
+    )
 }

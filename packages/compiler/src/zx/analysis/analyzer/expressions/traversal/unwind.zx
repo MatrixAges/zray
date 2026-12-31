@@ -1,4 +1,4 @@
-import { restore } from "@/zx/ir/canonical/refinement/facts"
+import { restore } from "@zx_ir/canonical/refinement/facts"
 
 import type { Work } from "./model"
 
@@ -9,21 +9,12 @@ export type Output = Work
 export default function (in: Input): Output {
     const local = in.state.local
 
-    const facts = restore({
-        facts: local.refinement.facts,
-        mark: in.context.facts
-    })
+    const facts = restore({ facts: local.refinement.facts, mark: in.context.facts })
 
     return {
         ...in,
-        scopes: {
-            bindings: {
-                symbols: [],
-                values: [],
-                borrows: []
-            },
-            frames: []
-        },
+        frames.pending_fields: [],
+        scopes: { bindings: { symbols: [], values: [], borrows: [] }, frames: [] },
         state.local: {
             ...local,
             active: local.active.splice(0, in.context.active, []).part,

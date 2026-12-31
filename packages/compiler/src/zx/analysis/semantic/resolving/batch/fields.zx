@@ -3,10 +3,7 @@ import step from "./step"
 import type { State } from "../model"
 import type { Input as Fields, Output as Resolved } from "./model"
 
-export type Input = {
-    fields: Fields,
-    state: State
-}
+export type Input = { fields: Fields, state: State }
 
 export type Output = Resolved
 
@@ -25,7 +22,10 @@ export default function (in: Input): Output {
         ids
     }, {
         while: current =>
-            current.row < count && current.state.diagnostic.message.is_empty,
+            (
+                - current.row < count
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             current = step(current)
         },

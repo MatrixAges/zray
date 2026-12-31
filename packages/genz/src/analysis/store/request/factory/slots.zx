@@ -1,6 +1,6 @@
 import { field, method as invoke, text } from "@/ast/context"
-import { binding } from "@/ast/statements/builder"
-import { ExpressionsKind } from "@/printer/model"
+import { constant_temp, ExpressionsKind } from "@/printer/model"
+import { binding } from "@ast/statements/builder"
 
 import { Policy } from "../../lifecycle"
 import { published_root_field_name } from "../../storage/const"
@@ -12,16 +12,10 @@ export default function (in: Input): Output {
     const objects = in.source.objects
     const base_state = bindRootSnapshot(in)
 
-    return loop({
-        state: base_state,
-        index: 0
-    }, {
+    return loop({ state: base_state, index: 0 }, {
         while: current => current.index < objects.count && current.state.context.valid,
         next: current => {
-            current.state = slot({
-                state: current.state,
-                index: current.index
-            })
+            current.state = slot({ state: current.state, index: current.index })
             current.index += 1
         },
         return: current => current.state
@@ -51,6 +45,7 @@ function bindRootSnapshot(input: Input): Output {
             ...input,
             context: snap.state,
             statements: binding({
+                synthetic: constant_temp,
                 state: input.statements,
                 name: "zx_roots",
                 type_expr: null,
@@ -77,6 +72,7 @@ function bindRootSnapshot(input: Input): Output {
         ...input,
         context: loaded.state,
         statements: binding({
+            synthetic: constant_temp,
             state: input.statements,
             name: "zx_root",
             type_expr: null,

@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const empty_bool: bool[] = []
     const empty_u32: u32[] = []
 
-    const init_seen = loop({
-        idx: 0,
-        out: empty_bool
-    }, {
+    const init_seen = loop({ idx: 0, out: empty_bool }, {
         while: s => s.idx < expr_len,
         next: s => {
             s.out = s.out.push(false).value
@@ -24,10 +21,7 @@ export default function (in: Input): Output {
         return: s => s.out
     })
 
-    const base_acc = {
-        seen: init_seen,
-        stack: empty_u32
-    }
+    const base_acc = { seen: init_seen, stack: empty_u32 }
 
     const seeded = base_acc
         -> seedU32({ acc: _, items: in.control_constant_values })
@@ -40,10 +34,7 @@ export default function (in: Input): Output {
         -> seedOpt({ acc: _, items: in.control_results })
         -> seedOpt({ acc: _, items: in.control_case_values })
 
-    return loop({
-        seen: seeded.seen,
-        stack: seeded.stack
-    }, {
+    return loop({ seen: seeded.seen, stack: seeded.stack }, {
         while: state => state.stack.is_not_empty,
         next: state => {
             const [rest, popped] = state.stack.pop()
@@ -66,17 +57,15 @@ export default function (in: Input): Output {
     })
 }
 
-function seedU32(args: {
-    acc: { seen: bool[], stack: u32[] },
-    items: u32[]
-}): { seen: bool[], stack: u32[] } {
+function seedU32(
+    args: {
+        acc: { seen: bool[], stack: u32[] },
+        items: u32[]
+    }
+): { seen: bool[], stack: u32[] } {
     const { acc, items } = args
 
-    return loop({
-        idx: 0,
-        seen: acc.seen,
-        stack: acc.stack
-    }, {
+    return loop({ idx: 0, seen: acc.seen, stack: acc.stack }, {
         while: s => s.idx < items.length,
         next: s => {
             const raw = items[s.idx]
@@ -94,17 +83,15 @@ function seedU32(args: {
     })
 }
 
-function seedOpt(args: {
-    acc: { seen: bool[], stack: u32[] },
-    items: u32?[]
-}): { seen: bool[], stack: u32[] } {
+function seedOpt(
+    args: {
+        acc: { seen: bool[], stack: u32[] },
+        items: u32?[]
+    }
+): { seen: bool[], stack: u32[] } {
     const { acc, items } = args
 
-    return loop({
-        idx: 0,
-        seen: acc.seen,
-        stack: acc.stack
-    }, {
+    return loop({ idx: 0, seen: acc.seen, stack: acc.stack }, {
         while: s => s.idx < items.length,
         next: s => {
             const raw = items[s.idx]

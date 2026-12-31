@@ -1,16 +1,12 @@
 import encoding from "std:encoding"
 import strings from "std:string"
 
-import { ImportKind } from "@/zx/frontend/parser/imports"
+import { ImportKind } from "@frontend/parser/imports"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { Input as HooksInput } from "./model"
 
-export type Input = {
-    hooks: HooksInput,
-    program: Program,
-    row: u64
-}
+export type Input = { hooks: HooksInput, program: Program, row: u64 }
 
 export type Output = bool
 
@@ -23,8 +19,11 @@ export default function (in: Input): Output {
 
     const raw = encoding.sliceBytes(in.hooks.source, imp.path.start, imp.path.end)
 
-    const has_quotes =
-        raw.length >= 2 && strings.startsWith(raw, "\"") && strings.endsWith(raw, "\"")
+    const has_quotes = (
+        - raw.length >= 2
+        - and strings.startsWith(raw, "\"")
+        - and strings.endsWith(raw, "\"")
+    )
 
     const path_text = match {
         has_quotes =>
@@ -37,8 +36,8 @@ export default function (in: Input): Output {
     }
 
     if (
-        in.row < in.hooks.state_source_edges.length &&
-            in.hooks.state_source_edges[in.row]
+        - in.row < in.hooks.state_source_edges.length
+        - and in.hooks.state_source_edges[in.row]
     ) {
         return true
     }

@@ -1,0 +1,57 @@
+import integers from "std:integer"
+
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { ArmSpec, State } from "../model"
+
+export default function selection(mut s: State, subject: u32, arms: ArmSpec[]): u32 {
+    const arm_start = integers.narrow(s.arms.result.length)
+    const arm_count = integers.narrow(arms.length)
+
+    const empty_vals: u32?[] = []
+    const empty_caps: u8[]?[] = []
+    const empty_ress: u32[] = []
+
+    const added = loop({
+        i: 0,
+        vals: empty_vals,
+        caps: empty_caps,
+        ress: empty_ress
+    }, {
+        while: cur => cur.i < arms.length,
+        next: cur => {
+            const arm = arms[cur.i]
+
+            const cap_bytes: u8[]? = match {
+                arm.capture.is_not_null => arm.capture.bytes,
+                _ => null
+            }
+
+            cur.vals = cur.vals.push(arm.value).value
+            cur.caps = cur.caps.push(cap_bytes).value
+            cur.ress = cur.ress.push(arm.result).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s.arms.value = s.arms.value.concat(added.vals).value
+    s.arms.capture = s.arms.capture.concat(added.caps).value
+    s.arms.result = s.arms.result.concat(added.ress).value
+
+    const offset = s.extra.selection_subject.length
+    const id = exprHeader(s.rt.context, ExpressionsKind.Selection, offset)
+
+    if (id.is_null) {
+        s.rt.valid = false
+
+        return 0
+    }
+
+    s.extra.selection_subject = s.extra.selection_subject.push(subject).value
+    s.extra.selection_arms_start = s.extra.selection_arms_start.push(arm_start).value
+    s.extra.selection_arms_len = s.extra.selection_arms_len.push(arm_count).value
+
+    return id
+}

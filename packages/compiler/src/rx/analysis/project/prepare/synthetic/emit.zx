@@ -21,11 +21,7 @@ export default function (in: Input): Output {
 
     const payload: u32? = null
 
-    const result = loop({
-        i: 0,
-        payload,
-        conflict: false
-    }, {
+    const result = loop({ i: 0, payload, conflict: false }, {
         while: s => s.i < listeners.length && !s.conflict,
         next: s => {
             const listener = listeners[s.i]

@@ -11,7 +11,8 @@ export type Input = {
     catalog: Catalog,
     sources: Sources,
     initial_indices: u64[],
-    bundle: u8[]
+    bundle: u8[],
+    compiled_specifiers?: string[]
 }
 
 export type Output = Expanded
@@ -19,6 +20,7 @@ export type Output = Expanded
 export default function (in: Input): Output {
     const { catalog, sources, initial_indices, bundle } = in
 
+    const compiled_specifiers = in.compiled_specifiers.or_empty
     const empty_u64: u64[] = []
     const empty_str: string[] = []
     const existing_std_paths = collectStdSourcePaths(sources)
@@ -48,11 +50,7 @@ export default function (in: Input): Output {
                 while: inner => inner.row < catalog.count,
                 next: inner => {
                     const mod_idx: u64 = bytes.readU16Native(
-                        memory.readFixedBytes(
-                            catalog.module_indices,
-                            inner.row,
-                            2
-                        ),
+                        memory.readFixedBytes(catalog.module_indices, inner.row, 2),
                         0
                     )
 
@@ -96,7 +94,8 @@ export default function (in: Input): Output {
                     catalog,
                     bundle,
                     added_indices: collected.iter_added,
-                    pkg_indices: state.pkg_indices
+                    pkg_indices: state.pkg_indices,
+                    compiled_specifiers
                 })
             }
 
@@ -110,26 +109,15 @@ export default function (in: Input): Output {
     })
 }
 
-function collectStdAdded(
-    catalog: Catalog,
-    bundle: u8[],
-    added_indices: u64[]
-): u64[] {
+function collectStdAdded(catalog: Catalog, bundle: u8[], added_indices: u64[]): u64[] {
     const empty: u64[] = []
 
-    return loop({
-        k: 0,
-        rows: empty
-    }, {
+    return loop({ k: 0, rows: empty }, {
         while: state => state.k < added_indices.length,
         next: state => {
             const item_idx = added_indices[state.k]
             const offset: u64 = bytes.readU32Native(
-                memory.readFixedBytes(
-                    catalog.offsets,
-                    item_idx,
-                    4
-                ),
+                memory.readFixedBytes(catalog.offsets, item_idx, 4),
                 0
             )
             const len: u64 = bytes.readU32Native(
@@ -152,9 +140,10 @@ function discoverTransitive(req: {
     catalog: Catalog,
     bundle: u8[],
     added_indices: u64[],
-    pkg_indices: u64[]
+    pkg_indices: u64[],
+    compiled_specifiers: string[]
 }): u64[] {
-    const { catalog, bundle, added_indices, pkg_indices } = req
+    const { catalog, bundle, added_indices, pkg_indices, compiled_specifiers } = req
 
     const candidate_added = collectStdAdded(catalog, bundle, added_indices)
 
@@ -162,10 +151,7 @@ function discoverTransitive(req: {
         return pkg_indices
     }
 
-    return loop({
-        meta_idx: 0,
-        pkg_indices
-    }, {
+    return loop({ meta_idx: 0, pkg_indices }, {
         while: state => state.meta_idx < catalog.meta_count,
         next: state => {
             const idx = state.meta_idx
@@ -177,45 +163,17 @@ function discoverTransitive(req: {
                     false
                 ).or_empty
 
-                const hit = loop({
-                    k: 0,
-                    matched: false
-                }, {
-                    while: inner => !inner.matched && inner.k < candidate_added.length,
-                    next: inner => {
-                        const item_idx = candidate_added[inner.k]
-                        const offset: u64 = bytes.readU32Native(
-                            memory.readFixedBytes(
-                                catalog.offsets,
-                                item_idx,
-                                4
-                            ),
-                            0
-                        )
-                        const len: u64 = bytes.readU32Native(
-                            memory.readFixedBytes(
-                                catalog.lens,
-                                item_idx,
-                                4
-                            ),
-                            0
-                        )
-                        const slice = bytes.slice(bundle, offset, offset + len)
+                if (!compiled_specifiers.includes(spec)) {
+                    const has_ref = referencesAdded({
+                        catalog,
+                        bundle,
+                        candidate_added,
+                        spec
+                    })
 
-                        if (references({
-                            source: slice,
-                            specifier: spec
-                        })) {
-                            inner.matched = true
-                        }
-
-                        inner.k += 1
-                    },
-                    return: inner => inner.matched
-                })
-
-                if (hit) {
-                    state.pkg_indices = state.pkg_indices.push(idx).value
+                    if (has_ref) {
+                        state.pkg_indices = state.pkg_indices.push(idx).value
+                    }
                 }
             }
 
@@ -225,13 +183,42 @@ function discoverTransitive(req: {
     })
 }
 
+function referencesAdded(req: {
+    catalog: Catalog,
+    bundle: u8[],
+    candidate_added: u64[],
+    spec: string
+}): bool {
+    const { catalog, bundle, candidate_added, spec } = req
+
+    return loop({ k: 0, matched: false }, {
+        while: inner => !inner.matched && inner.k < candidate_added.length,
+        next: inner => {
+            const item_idx = candidate_added[inner.k]
+            const offset: u64 = bytes.readU32Native(
+                memory.readFixedBytes(catalog.offsets, item_idx, 4),
+                0
+            )
+            const len: u64 = bytes.readU32Native(
+                memory.readFixedBytes(catalog.lens, item_idx, 4),
+                0
+            )
+            const slice = bytes.slice(bundle, offset, offset + len)
+
+            if (references({ source: slice, specifier: spec })) {
+                inner.matched = true
+            }
+
+            inner.k += 1
+        },
+        return: inner => inner.matched
+    })
+}
+
 function collectStdSourcePaths(sources: Sources): Set<string> {
     const empty: Set<string> = Set.empty()
 
-    return loop({
-        row: 0,
-        items: empty
-    }, {
+    return loop({ row: 0, items: empty }, {
         while: state => state.row < sources.count,
         next: state => {
             const path =

@@ -1,20 +1,23 @@
 import integers from "std:integer"
 
-import hasAtomic from "../../types/has_atomic"
+import { constant_local, constant_user } from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
+
+import { contains as containsOwnedRef } from "../../owned_ref"
+import { hasAtomic } from "../../types"
 import { value_route } from "../block/const"
 
+import type { EmitState } from "@lower_state/emit"
 import type { Input as Binding } from "../../binding/execute/model"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Input as Statement } from "./model"
 
-export type Input = [Statement, BorrowedOperand]
+export type Input = [EmitState, Statement, BorrowedOperand]
 
-export type Output = {
-    publication?: Binding
-}
+export type Output = Binding
 
 export default function (in: Input): Output {
-    const [source, prepared] = in
+    const [emit, source, prepared] = in
     const { context, statement, route } = source
 
     const bits: u64 = route
@@ -24,29 +27,42 @@ export default function (in: Input): Output {
     const by_value = integers.andBits(bits, value_route).is_not_zero
 
     const row: u64 = symbol
-    const used = context.used[row]
-    const type_id = used ? context.symbol_types[row] : 0
-    const mutable = used && hasAtomic({ types: context.types, id: type_id })
+    const raw_type = row < context.symbol_types.length ? context.symbol_types[row] : 0
+
+    const force_owned = (
+        - symbol.is_not_zero
+        - and emit.lower.owned_ref.active
+        - and containsOwnedRef({ types: context.types, id: raw_type })
+    )
+
+    const used = context.used[row] || force_owned
+    const type_id = used ? raw_type : 0
+    const roots = emit.lower.symbols.mutated_const_symbols
+    const mutated = row < roots.length && roots[row]
+    const mutable = mutated || (used && hasAtomic({ types: context.types, id: type_id }))
+
+    const name: u8[] = match {
+        used && context.names[row].is_not_empty => context.names[row],
+        used => copy("__zx_ref_u_".bytes)
+            .concat(decimal({ output: [], value: row })).value,
+        _ => []
+    }
 
     return {
-        publication: {
-            frame: context.frame,
-            writer: context.writer,
-            parts: copy(prepared.parts),
-            last: prepared.last,
-            policy: {
-                has_symbol: true,
-                used,
-                by_value,
-                loop_field: false,
-                mutable
-            },
-            name: match {
-                used => context.names[row],
-                _ => []
-            },
-            type_id,
-            value: prepared.root
-        }
+        emit,
+        parts: copy(prepared.parts),
+        last: prepared.last,
+        policy: {
+            has_symbol: true,
+            used,
+            by_value,
+            loop_field: false,
+            mutable
+        },
+        name,
+        synthetic: used && symbol.is_not_zero ? constant_local : constant_user,
+        type_id,
+        symbol,
+        value: prepared.root
     }
 }

@@ -1,0 +1,20 @@
+import { none_slot } from "./model"
+
+import type { LruCache } from "./model"
+
+export default function iterMru<K, V>(cache: LruCache<K, V>): Seq<[K, V]> {
+    loop({ cur: cache.head }, {
+        while: s => s.cur != none_slot,
+        next: s => {
+            const k = cache.keys[s.cur]
+            const v = cache.values[s.cur]
+            const next = cache.links[s.cur].next
+
+            if (k.is_not_null && v.is_not_null) {
+                yield [k, v]
+            }
+
+            s.cur = next
+        }
+    })
+}

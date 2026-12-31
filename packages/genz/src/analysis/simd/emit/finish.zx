@@ -13,18 +13,18 @@ import type { State, Output } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
-    const prefix_alloc = in.source.statement_base +
-        in.vector.tags.length +
-        in.reduce_body.tags.length +
-        in.reduce_guard.tags.length +
-        in.tail.tags.length
+    const prefix_alloc = (
+        - in.source.statement_base
+        - add in.vector.tags.length
+        - add in.reduce_body.tags.length
+        - add in.reduce_guard.tags.length
+        - add in.tail.tags.length
+    )
 
     const alloc_len = in.alloc_body.tags.length
     const prefix = prefix_alloc + alloc_len
 
-    requireAllocation(
-        in.valid && prefix + in.main.tags.length + 2 <= max_u32
-    )
+    requireAllocation(in.valid && prefix + in.main.tags.length + 2 <= max_u32)
 
     const guard = match {
         alloc_len.is_not_zero => branch({
@@ -37,18 +37,19 @@ export default function (in: Input): Output {
             no_count: 0,
             capture: null
         }),
-        _ => {
-            table: in.main,
-            valid: true
-        }
+        _ => { table: in.main, valid: true }
     }
 
-    const allocates = !(in.source.in_place.or_false) ||
-        (in.source.selected_in_place.or_false)
+    const allocates = (
+        - !(in.source.in_place.or_false)
+        - or (in.source.selected_in_place.or_false)
+    )
 
-    const uses_allocator = in.source.reduce.is_null &&
-        allocates &&
-        in.source.scratch.is_null
+    const uses_allocator = (
+        - in.source.reduce.is_null
+        - and allocates
+        - and in.source.scratch.is_null
+    )
 
     const total = guard.table.tags.length
 

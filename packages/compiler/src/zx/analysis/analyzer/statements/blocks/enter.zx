@@ -1,8 +1,8 @@
 import pendingMark from "../pending/mark"
 import order from "./order"
 
-import type { BlockTree } from "@/zx/frontend/parser/body"
-import type { Mark } from "@/zx/ir/canonical/refinement/facts"
+import type { BlockTree } from "@frontend/parser/body"
+import type { Mark } from "@zx_ir/canonical/refinement/facts"
 import type { Blocks, Frame } from "./model"
 
 export type Input = {
@@ -31,8 +31,5 @@ export default function (in: Input): Output {
         facts_mark: in.facts_mark
     }
 
-    return {
-        ...in.blocks,
-        frames: in.blocks.frames.push(frame).value
-    }
+    return { ...in.blocks, frames: in.blocks.frames.push(frame).value }
 }

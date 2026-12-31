@@ -1,7 +1,7 @@
-import type { Append as Types } from "@/zx/analysis/semantic/merging"
-import type { Plan as Publication } from "@/zx/analysis/semantic/merging/publication"
-import type { Program } from "@/zx/ir/canonical/validation"
-import type { Input as Comparison } from "@/zx/ir/compare/initializer/model"
+import type { Append as Types } from "@zx_analysis/semantic/merging"
+import type { Plan as Publication } from "@zx_analysis/semantic/merging/publication"
+import type { Program } from "@zx_ir/canonical/validation"
+import type { Input as Comparison } from "@zx_ir/compare/initializer/model"
 import type { Source } from "../source/initializers/model"
 
 export enum Status {
@@ -31,13 +31,6 @@ export type Input = {
     comparison: Comparison
 }
 
-export type Selection = {
-    status: Status,
-    function: u32,
-    slot: u64
-}
+export type Selection = { status: Status, function: u32, slot: u64 }
 
-export type Plan = Selection & {
-    mapping?: u32[],
-    publication?: Publication
-}
+export type Plan = Selection & { mapping?: u32[], publication?: Publication }

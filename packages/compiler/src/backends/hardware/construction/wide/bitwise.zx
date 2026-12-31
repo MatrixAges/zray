@@ -7,11 +7,7 @@ import traits from "./traits"
 
 import type { WideInt } from "./model"
 
-export type Input = {
-    op: BitOp,
-    left: WideInt,
-    right: WideInt
-}
+export type Input = { op: BitOp, left: WideInt, right: WideInt }
 
 export type Output = WideInt
 
@@ -70,11 +66,7 @@ export default function (in: Input): Output {
             while: s => s.steps.is_positive,
             next: s => {
                 if (integers.andBits(s.rhs.l0, 1).is_not_zero) {
-                    s.acc = addOp({
-                        op: ArithOp.Add,
-                        left: s.acc,
-                        right: s.lhs
-                    })
+                    s.acc = addOp({ op: ArithOp.Add, left: s.acc, right: s.lhs })
                 }
 
                 const c0 = integers.shiftRight(s.lhs.l0, 63)
@@ -85,38 +77,26 @@ export default function (in: Input): Output {
                     width,
                     l0:
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.lhs.l0,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.lhs.l0, sign_clear_mask),
                             1
                         ),
                     l1: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.lhs.l1,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.lhs.l1, sign_clear_mask),
                             1
                         ),
                         c0
                     ),
                     l2: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.lhs.l2,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.lhs.l2, sign_clear_mask),
                             1
                         ),
                         c1
                     ),
                     l3: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.lhs.l3,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.lhs.l3, sign_clear_mask),
                             1
                         ),
                         c2
@@ -157,10 +137,7 @@ export default function (in: Input): Output {
     }
 
     if (op == BitOp.Shl) {
-        return loop({
-            val: left,
-            rem: right.l0
-        }, {
+        return loop({ val: left, rem: right.l0 }, {
             while: s => s.rem.is_positive,
             next: s => {
                 const c0 = integers.shiftRight(s.val.l0, 63)
@@ -171,38 +148,26 @@ export default function (in: Input): Output {
                     width,
                     l0:
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.val.l0,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.val.l0, sign_clear_mask),
                             1
                         ),
                     l1: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.val.l1,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.val.l1, sign_clear_mask),
                             1
                         ),
                         c0
                     ),
                     l2: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.val.l2,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.val.l2, sign_clear_mask),
                             1
                         ),
                         c1
                     ),
                     l3: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.val.l3,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.val.l3, sign_clear_mask),
                             1
                         ),
                         c2
@@ -214,10 +179,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const shifted = loop({
-        val: left,
-        rem: right.l0
-    }, {
+    const shifted = loop({ val: left, rem: right.l0 }, {
         while: s => s.rem.is_positive,
         next: s => {
             const b1 = integers.shiftLeft(integers.andBits(s.val.l1, 1), 63)
@@ -261,41 +223,17 @@ export default function (in: Input): Output {
             s.val = mask({
                 width,
                 l0:
-                    integers.shiftLeft(
-                        integers.andBits(
-                            s.val.l0,
-                            sign_clear_mask
-                        ),
-                        1
-                    ),
+                    integers.shiftLeft(integers.andBits(s.val.l0, sign_clear_mask), 1),
                 l1: integers.orBits(
-                    integers.shiftLeft(
-                        integers.andBits(
-                            s.val.l1,
-                            sign_clear_mask
-                        ),
-                        1
-                    ),
+                    integers.shiftLeft(integers.andBits(s.val.l1, sign_clear_mask), 1),
                     c0
                 ),
                 l2: integers.orBits(
-                    integers.shiftLeft(
-                        integers.andBits(
-                            s.val.l2,
-                            sign_clear_mask
-                        ),
-                        1
-                    ),
+                    integers.shiftLeft(integers.andBits(s.val.l2, sign_clear_mask), 1),
                     c1
                 ),
                 l3: integers.orBits(
-                    integers.shiftLeft(
-                        integers.andBits(
-                            s.val.l3,
-                            sign_clear_mask
-                        ),
-                        1
-                    ),
+                    integers.shiftLeft(integers.andBits(s.val.l3, sign_clear_mask), 1),
                     c2
                 )
             })

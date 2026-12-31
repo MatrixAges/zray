@@ -1,43 +1,20 @@
-import { errorUnion as makeConstruct } from "@/ast/expressions"
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
 
 import { out_of_memory_name } from "./const"
 
-import type { State, Node as Output } from "./model"
+import type { GrowthState } from "./model"
 
-export type Input = {
-    state: State,
-    payload: u32
-}
+export type Spec = { payload: u32, errors?: u8[][] }
 
-export default function (in: Input): Output {
-    const state = in.state
+export default function fallible(mut s: GrowthState, spec: Spec): u32 {
+    const offset = s.extra.error_union_payload.length
+    const id = exprHeader(s.context, ExpressionsKind.ErrorUnion, offset)
+    const errors = spec.errors ?? [out_of_memory_name.bytes]
 
-    const node = makeConstruct({
-        table: {
-            ...state.context.expressions.pick("tags", "offsets"),
-            ...state.extra.pick(
-                "error_union_payload",
-                "error_union_errors",
-                "error_union_inferred"
-            )
-        },
-        base: state.context.source.expression_base,
-        payload: in.payload,
-        errors: [out_of_memory_name.bytes],
-        inferred: false
-    })
+    s.extra.error_union_payload = s.extra.error_union_payload.push(spec.payload).value
+    s.extra.error_union_errors = s.extra.error_union_errors.push(errors).value
+    s.extra.error_union_inferred = s.extra.error_union_inferred.push(false).value
 
-    return {
-        id: node.id,
-        state: {
-            ...state,
-            context.expressions.tags: node.table.tags,
-            context.expressions.offsets: node.table.offsets,
-            context.valid: state.context.valid && node.valid,
-            extra: {
-                ...state.extra,
-                ...node.table.omit("tags", "offsets")
-            }
-        }
-    }
+    return id.or_zero
 }

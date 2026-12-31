@@ -1,0 +1,74 @@
+import findPos from "./find_pos"
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedMap } from "./model"
+
+export default function lowerBound<V>(tree: OrderedMap<V>, key: i64): [i64, V]? {
+    if (tree.root == none_node) {
+        return null
+    }
+
+    const start_idx: u32 = 0
+
+    return loop({
+        cur: tree.root,
+        best_node: none_node,
+        best_idx: start_idx,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = tree.node_meta[s.cur]
+            const pos = findPos(
+                tree.node_keys,
+                s.cur,
+                meta.len,
+                key
+            )
+            const cur_wide: u64 = s.cur
+
+            if (pos < meta.len) {
+                s.best_node = s.cur
+                s.best_idx = pos
+
+                if (tree.node_keys[cur_wide * key_stride + pos] == key) {
+                    s.done = true
+                }
+            }
+
+            if (!s.done) {
+                if (meta.is_leaf) {
+                    s.done = true
+                } else {
+                    s.cur = tree.node_children[cur_wide * child_stride + pos]
+                }
+            }
+        },
+        return: s => entryAt(tree, s.best_node, s.best_idx)
+    })
+}
+
+function entryAt<V>(tree: OrderedMap<V>, node: u32, idx: u32): [i64, V]? {
+    if (node == none_node) {
+        return null
+    }
+
+    const node_wide: u64 = node
+    const kbase = node_wide * key_stride
+    const vslot = tree.node_vals[kbase + idx]
+
+    if (vslot == none_node) {
+        return null
+    }
+
+    const val = tree.values[vslot]
+
+    if (val.is_null) {
+        return null
+    }
+
+    return [
+        tree.node_keys[kbase + idx],
+        val
+    ]
+}

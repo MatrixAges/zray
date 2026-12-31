@@ -16,27 +16,25 @@ import type { Functions } from "../model"
 export type Input = {
     types: Table,
     functions: Functions,
-    pure: bool[]
+    pure: bool[],
+    threaded: bool[]
 }
 
-export type Output = {
-    costs: u64[],
-    available: bool
-}
+export type Output = { costs: u64[], available: bool }
 
 export default function (in: Input): Output {
-    const graph = orderFunctions({
-        functions: in.functions
-    })
+    const graph = orderFunctions({ functions: in.functions })
+    const zero: u64 = 0
 
     return loop({
         types: in.types,
         functions: in.functions,
         pure: in.pure,
+        threaded: in.threaded,
         order: graph.order,
         cyclic: graph.cyclic,
-        costs: in.pure.map(value => 0).value,
-        simd_tier: in.pure.map(value => false).value,
+        costs: Array.filled(in.pure.length, zero),
+        simd_tier: Array.filled(in.pure.length, false),
         available: false,
         step: 0
     }, {
@@ -50,43 +48,61 @@ export default function (in: Input): Output {
             const local = functions.externals[index].is_null
             const no_stores = functions.stores[index].paths.is_empty
 
+            const no_mut_params = (
+                - index >= functions.mut_masks.length
+                - or functions.mut_masks[index].is_zero
+            )
+
             const eligible = (
                 - current.pure[index]
                 - and !current.cyclic[index]
                 - and local
                 - and no_stores
+                - and no_mut_params
                 - and same_kinds
             )
 
-            const primitives =
-                primitive({
-                    types: current.types,
-                    id: input_type
-                }) &&
-                primitive({
+            const in_prim = primitive({ types: current.types, id: input_type })
+
+            const primitives = match {
+                !in_prim => false,
+                _ => primitive({
                     types: current.types,
                     id: functions.output_types[index]
                 })
+            }
 
-            const empty =
-                current.types.kinds[input].is_zero &&
-                current.types.first[input].is_zero
+            const empty = (
+                - current.types.kinds[input].is_zero
+                - and current.types.first[input].is_zero
+            )
 
             const table = functions.expressions[index]
 
             const has_throw = eligible && hasThrowExpr(table)
 
-            const has_error = has_throw || (
-                eligible && functions.control[index].results.some(
-                    result => result.is_not_null &&
-                        current.types.kinds[table.types[result]] == kind_error_set
+            const error_return = match {
+                !eligible => false,
+                _ => functions.control[index].results.some(
+                    result => (
+                        - result.is_not_null
+                        - and current.types.kinds[table.types[result]] == kind_error_set
+                    )
                 )
+            }
+
+            const has_error = has_throw || error_return
+
+            const is_threaded = (
+                - index < current.threaded.length
+                - and current.threaded[index]
             )
 
             const candidate = (
                 - eligible
                 - and !empty
                 - and !has_error
+                - and !is_threaded
             )
 
             const max_cost = primitives ? small_inline_budget : inline_budget
@@ -104,21 +120,20 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (
-                candidate &&
-                    simple({
-                        control: functions.control[index],
-                        root: functions.roots[index]
-                    })
-            ) {
+            const is_simple = match {
+                !candidate => false,
+                _ => simple({
+                    control: functions.control[index],
+                    root: functions.roots[index]
+                })
+            }
+
+            if (is_simple) {
                 const counted = loop({
                     table,
                     index,
                     limit: max_cost,
-                    cost:
-                        table.kinds.length +
-                        functions.symbols[index].names.length +
-                        1,
+                    cost: table.kinds.length + functions.symbols[index].names.length + 1,
                     has_loop: false,
                     has_match: false,
                     has_simd_tier: false,
@@ -126,8 +141,10 @@ export default function (in: Input): Output {
                     position: 0
                 }, {
                     while: items =>
-                        items.cost <= items.limit &&
-                        items.position < items.table.kinds.length,
+                        (
+                            - items.cost <= items.limit
+                            - and items.position < items.table.kinds.length
+                        ),
                     next: items => {
                         const expr_kind = items.table.kinds[items.position]
 
@@ -198,15 +215,12 @@ export default function (in: Input): Output {
 }
 
 function hasThrowExpr(table: Expressions): bool {
-    return loop({
-        pos: 0,
-        found: false
-    }, {
+    return loop({ pos: 0, found: false }, {
         while: s => !s.found && s.pos < table.kinds.length,
         next: s => {
             if (
-                table.kinds[s.pos] == ExpressionKind.Unary &&
-                    decodeUnaryOperator(table.rhs[s.pos]) == UnaryOperator.Throw
+                - table.kinds[s.pos] == ExpressionKind.Unary
+                - and decodeUnaryOperator(table.rhs[s.pos]) == UnaryOperator.Throw
             ) {
                 s.found = true
             }
@@ -237,10 +251,7 @@ function isSimdTierSourceFn(req: {
 
     const first: u64 = req.types.first[out_type]
 
-    const names_ok = loop({
-        idx: 0,
-        ok: true
-    }, {
+    const names_ok = loop({ idx: 0, ok: true }, {
         while: s => s.ok && s.idx < simd_tier_count,
         next: s => {
             const expected = match s.idx {
@@ -267,10 +278,7 @@ function isSimdTierSourceFn(req: {
 
     const table = req.functions.expressions[req.index]
 
-    return loop({
-        pos: 0,
-        found: false
-    }, {
+    return loop({ pos: 0, found: false }, {
         while: s => !s.found && s.pos < table.kinds.length,
         next: s => {
             if (table.kinds[s.pos] == ExpressionKind.Call) {

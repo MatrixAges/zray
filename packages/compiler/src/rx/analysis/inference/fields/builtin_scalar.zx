@@ -17,7 +17,7 @@ import {
     signed_only_message,
     trunc_wider_message,
     unsigned_only_message
-} from "@/zx/analysis/analyzer/expressions/projections/builtin"
+} from "@zx_analysis/analyzer/expressions/projections/builtin"
 
 import { Kind } from "../unification"
 import { Route } from "./model"
@@ -63,9 +63,11 @@ export default function (in: Input): Output {
         return known(scalar_bool)
     }
 
-    const signed_cmp = in.name == "is_negative" ||
-        in.name == "is_non_negative" ||
-        in.name == "is_non_positive"
+    const signed_cmp = (
+        - in.name == "is_negative"
+        - or in.name == "is_non_negative"
+        - or in.name == "is_non_positive"
+    )
 
     if (signed_cmp) {
         return is_signed ? known(scalar_bool) : rejected(signed_only_message)
@@ -126,10 +128,7 @@ export default function (in: Input): Output {
                 return rejected(narrow_try_message)
             }
 
-            return {
-                route: Route.WrapKnownOptional,
-                value: try_inner
-            }
+            return { route: Route.WrapKnownOptional, value: try_inner }
         }
 
         const trunc_dst: u32? = match in.name {
@@ -219,10 +218,7 @@ export default function (in: Input): Output {
         }
 
         if (float_try_inner.is_not_null) {
-            return {
-                route: Route.WrapKnownOptional,
-                value: float_try_inner
-            }
+            return { route: Route.WrapKnownOptional, value: float_try_inner }
         }
 
         return null
@@ -256,16 +252,9 @@ export default function (in: Input): Output {
 }
 
 function known(value: u32): Plan {
-    return {
-        route: Route.KnownMember,
-        value
-    }
+    return { route: Route.KnownMember, value }
 }
 
 function rejected(message: string): Plan {
-    return {
-        route: Route.Reject,
-        value: 0,
-        message
-    }
+    return { route: Route.Reject, value: 0, message }
 }

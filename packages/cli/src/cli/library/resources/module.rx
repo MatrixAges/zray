@@ -15,21 +15,14 @@
     <If on={$in.header.is_not_null}>
         <Call
             fn="../../workspace_files/native_header"
-            in={{
-                directory: $in.directory,
-                name: $in.name,
-                header: $in.header
-            }}
+            in={{ directory: $in.directory, name: $in.name, header: $in.header }}
         />
 
         <Call module="../../workspace_files/write_artifact" />
 
         <Call
             fn="../../workspace_files/native_path"
-            in={{
-                directory: $in.directory,
-                name: $in.name
-            }}
+            in={{ directory: $in.directory, name: $in.name }}
         />
 
         <Call fn="../../genz/analysis/host/bindings/c_adapter" in={{}} />
@@ -40,10 +33,7 @@
 
         <Call
             module="../../workspace_files/write_artifact"
-            in={{
-                path: $ctx.native_path,
-                source: $ctx.print_declarations
-            }}
+            in={{ path: $ctx.native_path, source: $ctx.print_declarations }}
         />
     </If>
 

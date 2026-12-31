@@ -27,20 +27,20 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        modules: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ modules: in, index: 0, valid: true }, {
         while: current =>
-            current.valid && current.index < current.modules.specifiers.length,
+            (
+                - current.valid
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const names = current.modules.type_names[current.index]
             const ids = current.modules.type_ids[current.index]
 
-            current.valid =
-                names.length == ids.length &&
-                names.length <= index_limit
+            current.valid = (
+                - names.length == ids.length
+                - and names.length <= index_limit
+            )
             current.index += 1
         },
         return: state => state.valid

@@ -1,20 +1,12 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 import type { Wrapper } from "@/analysis/module/workflow/execute/kind/operation"
 import type { Sequence } from "@/analysis/node_headers/block/sequence"
+import type { EmitState } from "@lower_state/emit"
 
-export type Target = {
-    writer: AstWriter,
-    frame: Lowering,
-    input_type: u32,
-    output_type: u32
-}
+export type Target = { state: EmitState, input_type: u32, output_type: u32 }
 
-export type Input = Target & {
-    inner: Wrapper
-}
+export type Input = Target & { inner: Wrapper }
 
-export type Arena = Input.Pick("writer", "inner")
+export type Arena = { state: EmitState, inner: Wrapper }
 
 export type Publish = Arena & {
     value: u32,
@@ -24,25 +16,9 @@ export type Publish = Arena & {
     body: u64
 }
 
-export { AstPayloadOwnership, StateValueMode, convertStateValue } from "ast_rows"
-export {
-    StoredType,
-    materializeType as materializeInput,
-    materializeType as materializeOutput
-} from "lowering_host"
-
-export {
-    collectSpans as collectBody,
-    collectSpans as collectReferences,
-    collectSpans as joinBody,
-    publish as publishCall,
-    publish as publishExpressions,
-    publish as publishFields,
-    publish as publishStatements
-} from "@/ast/rows"
-
 export type Prepared = {
-    source: Input,
+    state: EmitState,
+    source: Input.Omit("state"),
     body: Sequence,
     root: u32,
     layout: u32,
@@ -50,7 +26,8 @@ export type Prepared = {
     parameter_count: u64
 }
 
-export type Publication = {
-    view: Prepared,
-    references: u64[]
-}
+export type PreparedState = Prepared.Omit("state")
+
+export type Publication = { state: EmitState, view: PreparedState, references: u64[] }
+
+export type Published = { state: EmitState, span: u64 }

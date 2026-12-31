@@ -57,21 +57,14 @@
             <If on={$ctx.select.status == Initializer.Status.Compare}>
                 <Call
                     fn="compare_request"
-                    in={[
-                        $in.comparison,
-                        $ctx.select.function,
-                        $ctx.register.mapping
-                    ]}
+                    in={[$in.comparison, $ctx.select.function, $ctx.register.mapping]}
                 />
 
                 <Call module="@/zx/ir/compare/initializer/source" />
 
                 <If on={!$ctx.source}>
                     <Return
-                        value={{
-                            ...$ctx.select,
-                            status: Initializer.Status.Conflict
-                        }}
+                        value={{ ...$ctx.select, status: Initializer.Status.Conflict }}
                     />
                 </If>
             </If>
@@ -87,11 +80,7 @@
 
         <Case value={Types.Status.MissingOrigin}>
             <Return
-                value={{
-                    status: Initializer.Status.MissingOrigin,
-                    function: 0,
-                    slot: 0
-                }}
+                value={{ status: Initializer.Status.MissingOrigin, function: 0, slot: 0 }}
             />
         </Case>
 
@@ -107,11 +96,7 @@
 
         <Default>
             <Return
-                value={{
-                    status: Initializer.Status.Invalid,
-                    function: 0,
-                    slot: 0
-                }}
+                value={{ status: Initializer.Status.Invalid, function: 0, slot: 0 }}
             />
         </Default>
     </Switch>

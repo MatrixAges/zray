@@ -12,11 +12,7 @@ export default function (in: Input): Output {
     const depth = in.parent_depth
 
     if (in.cursor.depth < depth) {
-        return {
-            found: false,
-            value_cursor: in.cursor,
-            next_cursor: in.cursor
-        }
+        return { found: false, value_cursor: in.cursor, next_cursor: in.cursor }
     }
 
     const pos = match {
@@ -33,11 +29,7 @@ export default function (in: Input): Output {
     if (c == ']') {
         const end: Cursor = { pos: pos + 1, depth: depth - 1 }
 
-        return {
-            found: false,
-            value_cursor: end,
-            next_cursor: end
-        }
+        return { found: false, value_cursor: end, next_cursor: end }
     }
 
     if (in.started && c != ',') {
@@ -49,9 +41,5 @@ export default function (in: Input): Output {
         cursor: { pos: in.started ? pos + 1 : pos, depth: depth + 1 }
     }).cursor
 
-    return {
-        found: true,
-        value_cursor,
-        next_cursor: value_cursor
-    }
+    return { found: true, value_cursor, next_cursor: value_cursor }
 }

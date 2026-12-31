@@ -1,0 +1,64 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { branch, call, comptime, expressionStatement, unit } from "@/ast/emit"
+import { addFn, callId, stdPath } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function sortSlice(mut s: RuntimeState, syms: Symbols): void {
+    const is_radix_call = callId(s.context, "isRadixInt", [syms.t])
+    const is_radix_ct = comptime(s.context, is_radix_call)
+    const radix_call = callId(s.context, "radixSortInt", [syms.t, syms.items])
+    const std_sort = stdPath(s.context, ["mem", "sortUnstable"])
+    const ctx_unit = unit(s.context)
+
+    const fallback = call(
+        s.context,
+        std_sort,
+        [
+            syms.t,
+            syms.items,
+            ctx_unit,
+            syms.less_than
+        ],
+        false
+    )
+
+    const radix_start = stmtPos(s)
+
+    expressionStatement(s.context, radix_call)
+
+    const radix_count = stmtPos(s) - radix_start
+
+    const fallback_start = stmtPos(s)
+
+    expressionStatement(s.context, fallback)
+
+    const fallback_count = stmtPos(s) - fallback_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: is_radix_ct,
+        yes_start: radix_start,
+        yes_count: radix_count,
+        no_start: fallback_start,
+        no_count: fallback_count
+    })
+
+    const body_count = stmtPos(s) - body_start
+    const exported = s.source.exported
+
+    addFn(s, {
+        name: "sortSlice",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "lessThan", value: syms.anytype_prim, comptime_parameter: true }
+        ],
+        return_type: syms.void_prim,
+        body_start,
+        body_count,
+        exported
+    })
+}

@@ -1,12 +1,9 @@
 import { variable } from "@/ast/context"
+import { variable_aux } from "@/printer/model"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    layout: u32,
-    initial: u32
-}
+export type Input = { state: State, layout: u32, initial: u32 }
 
 export type Output = State
 
@@ -14,6 +11,7 @@ export default function (in: Input): Output {
     return {
         ...in.state,
         context: variable({
+            synthetic: variable_aux,
             state: in.state.context,
             name: in.state.source.target_name,
             type_expr: in.layout,

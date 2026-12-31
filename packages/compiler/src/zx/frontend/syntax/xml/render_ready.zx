@@ -12,6 +12,8 @@ export default function (in: Input): Output {
 
     const newline = bytes.indexOfScalar(source, 0, ascii_line_feed).is_not_null
 
-    return lexical.diagnostic.message.is_empty &&
-        (lexical.tokens.length > 2 || newline)
+    return (
+        - lexical.diagnostic.message.is_empty
+        - and (lexical.tokens.length > 2 || newline)
+    )
 }

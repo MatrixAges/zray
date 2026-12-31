@@ -3,18 +3,12 @@ import { get as lookup } from "core/bytes/index"
 
 import type { Registry } from "./model"
 
-export type Input = {
-    registry: Registry,
-    value: string
-}
+export type Input = { registry: Registry, value: string }
 
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const found = lookup({
-        index: in.registry.index,
-        key: in.value.bytes
-    })
+    const found = lookup({ index: in.registry.index, key: in.value.bytes })
 
     return match {
         found.is_not_null => found,

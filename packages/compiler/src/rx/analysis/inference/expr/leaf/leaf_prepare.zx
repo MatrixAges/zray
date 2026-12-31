@@ -1,8 +1,8 @@
 import encoding from "std:encoding"
 import { scalar_u8 } from "core/type_table/const"
 
-import parseInt from "@/zx/analysis/integer/parse"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import parseInt from "@zx_analysis/integer/parse"
 
 import emptyFrame from "../empty_frame"
 import { FrameKind } from "../model"
@@ -11,7 +11,7 @@ import callPrepare from "./call_prepare"
 import unsupportedReject from "./unsupported_reject"
 
 import type { Table } from "core/type_table/model"
-import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Span } from "../../graph"
 import type { ExprEnv, Frame } from "../model"
 import type { Output as CallOutput } from "./call_prepare"
@@ -93,11 +93,7 @@ export default function (in: Input): Output {
             return: s => s.out
         })
 
-        return {
-            handled: true,
-            input_used: false,
-            stack: reversed
-        }
+        return { handled: true, input_used: false, stack: reversed }
     }
 
     if (kind == ExprKind.Index) {
@@ -167,9 +163,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        handled: false,
-        input_used: false,
-        stack
-    }
+    return { handled: false, input_used: false, stack }
 }

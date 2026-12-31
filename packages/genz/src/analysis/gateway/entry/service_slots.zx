@@ -1,9 +1,7 @@
 import type { SlotRange } from "../adapter"
 import type { ServiceColumns } from "./model"
 
-export type Input = ServiceColumns.Pick("slots", "ends") & {
-    index: u64
-}
+export type Input = ServiceColumns.Pick("slots", "ends") & { index: u64 }
 
 export type Output = SlotRange
 
@@ -13,9 +11,5 @@ export default function (in: Input): Output {
     const first = index.is_zero ? 0 : ends[index - 1]
     const count = ends[index] - first
 
-    return {
-        columns: slots,
-        first,
-        count
-    }
+    return { columns: slots, first, count }
 }

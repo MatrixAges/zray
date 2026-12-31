@@ -1,0 +1,123 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, binding, builtin, identifier, result, text } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import { asType, callId } from "@runtime_ast/mut"
+
+import loadWord from "./load_word"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Output = { start: u32, count: u32 }
+
+export type Input = {
+    key_len: u32,
+    key_ptr: u32,
+    ulen: u32,
+    eight: u32,
+    s64: u32,
+    bits_128: u32,
+    wy_p0: u32
+}
+
+export default function keyStrWordsLe16(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const k0 = loadWord(s.context, {
+        ptr: spec.key_ptr,
+        off: symbols.zero,
+        width: spec.eight,
+        target_type: symbols.u64_prim
+    })
+
+    const off = binary(
+        s.context,
+        O.Subtract,
+        spec.key_len,
+        spec.eight
+    )
+
+    const hi_ptr = binary(
+        s.context,
+        O.Add,
+        spec.key_ptr,
+        off
+    )
+
+    const k1 = loadWord(s.context, {
+        ptr: hi_ptr,
+        off: symbols.zero,
+        width: spec.eight,
+        target_type: symbols.u64_prim
+    })
+
+    const prod_id = identifier(s.context, "prod")
+    const unsigned_tag = text(s.context, K.EnumLiteral, "unsigned")
+    const u128_ty = builtin(s.context, B.Int, [unsigned_tag, spec.bits_128])
+
+    const k0_x = binary(
+        s.context,
+        O.BitXor,
+        k0,
+        spec.wy_p0
+    )
+
+    const k1_len = binary(
+        s.context,
+        O.BitXor,
+        k1,
+        spec.ulen
+    )
+
+    const k1_x = binary(
+        s.context,
+        O.BitXor,
+        k1_len,
+        spec.wy_p0
+    )
+
+    const k0_128 = asType(s.context, u128_ty, k0_x)
+    const k1_128 = asType(s.context, u128_ty, k1_x)
+
+    const prod_expr = binary(
+        s.context,
+        O.Multiply,
+        k0_128,
+        k1_128
+    )
+
+    const trunc_lo = builtin(s.context, B.Truncate, [prod_id])
+    const lo64 = asType(s.context, symbols.u64_prim, trunc_lo)
+
+    const prod_hi = binary(
+        s.context,
+        O.ShiftRight,
+        prod_id,
+        spec.s64
+    )
+
+    const trunc_hi = builtin(s.context, B.Truncate, [prod_hi])
+    const hi64 = asType(s.context, symbols.u64_prim, trunc_hi)
+
+    const folded = binary(
+        s.context,
+        O.BitXor,
+        lo64,
+        hi64
+    )
+
+    const mixed = callId(s.context, "swarMix", [folded])
+
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "prod", type_expr: u128_ty, value: prod_expr })
+    result(s.context, mixed)
+
+    return { start, count: stmtPos(s) - start }
+}

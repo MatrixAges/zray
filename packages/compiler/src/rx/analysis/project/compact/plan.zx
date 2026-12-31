@@ -11,20 +11,13 @@ export default function (in: Input): Output {
     const compact = compactReachable(in)
 
     if (!compact.changed) {
-        return {
-            ...compact,
-            source_rows: empty,
-            kept_rows: empty
-        }
+        return { ...compact, source_rows: empty, kept_rows: empty }
     }
 
     const zero: u64 = 0
     const init_sources: u64[] = Array.filled(compact.selected_count, zero)
 
-    const source_rows = loop({
-        i: 0,
-        items: init_sources
-    }, {
+    const source_rows = loop({ i: 0, items: init_sources }, {
         while: s => s.i < in.order.length,
         next: s => {
             const row = in.order[s.i]
@@ -46,10 +39,7 @@ export default function (in: Input): Output {
     const invalid: u64 = 18446744073709551615
     const init_kept: u64[] = Array.filled(new_len, zero)
 
-    const kept_rows = loop({
-        old_row: 0,
-        items: init_kept
-    }, {
+    const kept_rows = loop({ old_row: 0, items: init_kept }, {
         while: s => s.old_row < in.old_len,
         next: s => {
             const mapped = compact.row_map[s.old_row]
@@ -63,9 +53,5 @@ export default function (in: Input): Output {
         return: s => s.items
     })
 
-    return {
-        ...compact,
-        source_rows,
-        kept_rows
-    }
+    return { ...compact, source_rows, kept_rows }
 }

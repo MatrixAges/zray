@@ -13,11 +13,7 @@ export default function (in: Input): Output {
 
     const units = index.pick("unit_firsts", "unit_counts")
 
-    const branches = inspect({
-        tree,
-        slot,
-        last_child
-    })
+    const branches = inspect({ tree, slot, last_child })
 
     const rows = match {
         event.route == Route.If => conditional({
@@ -34,11 +30,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        selection: {
-            row,
-            subject: branches.subject,
-            cases: rows
-        }
-    }
+    return { selection: { row, subject: branches.subject, cases: rows } }
 }

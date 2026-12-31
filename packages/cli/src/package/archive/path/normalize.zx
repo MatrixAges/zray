@@ -3,25 +3,16 @@ import encoding from "std:encoding"
 import bounds from "./bounds"
 import components from "./components"
 
-export type Input = {
-    name: string,
-    directory: bool
-}
+export type Input = { name: string, directory: bool }
 
 export type Output = string?
 
 export default function (in: Input): Output {
-    const path = {
-        name: in.name.bytes,
-        directory: in.directory
-    }
+    const path = { name: in.name.bytes, directory: in.directory }
 
     const range = bounds(path)
 
-    if (!components({
-        ...path,
-        ...range
-    })) {
+    if (!components({ ...path, ...range })) {
         return null
     }
 

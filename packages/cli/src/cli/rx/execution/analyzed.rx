@@ -6,38 +6,26 @@
 
     <If on={$in.stores.is_null}>
         <Return
-            value={{
-                phase: Execution.Phase.Done,
-                outcome: {
-                    status: IO.Status.failed
-                }
-            }}
+            value={{ phase: Execution.Phase.Done, outcome: { status: IO.Status.failed } }}
         />
     </If>
 
     <If on={$in.settings.verifying}>
         <Return
-            value={{
-                phase: Execution.Phase.Verify
-            }}
+            value={{ phase: Execution.Phase.Verify }}
         />
     </If>
 
     <If on={$in.settings.fpga}>
         <Return
-            value={{
-                phase: Execution.Phase.Fpga
-            }}
+            value={{ phase: Execution.Phase.Fpga }}
         />
     </If>
 
     <If on={$in.settings.native && $in.loaded.is_not_null}>
         <Call
             fn="../../compilation/cache/generation_path"
-            in={{
-                root: $in.loaded.root,
-                digest: $in.cache_digest
-            }}
+            in={{ root: $in.loaded.root, digest: $in.cache_digest }}
         />
 
         <Return
@@ -49,8 +37,6 @@
     </If>
 
     <Return
-        value={{
-            phase: Execution.Phase.Text
-        }}
+        value={{ phase: Execution.Phase.Text }}
     />
 </Module>

@@ -1,0 +1,35 @@
+import { StatementsKind } from "@/printer/model"
+
+import header from "./header"
+
+import type { GrowthState, Range } from "../model"
+
+export type Selection = {
+    condition: u32,
+    yes: Range,
+    no: Range,
+    capture?: u8[],
+    capture_reference?: bool
+}
+
+export default function selection(mut s: GrowthState, spec: Selection): void {
+    const offset = s.statements.branch_condition.length
+
+    header(s, StatementsKind.Branch, offset)
+
+    s.statements.branch_condition =
+        s.statements.branch_condition.push(spec.condition).value
+
+    s.statements.branch_yes_start =
+        s.statements.branch_yes_start.push(spec.yes.first).value
+
+    s.statements.branch_yes_len = s.statements.branch_yes_len.push(spec.yes.count).value
+    s.statements.branch_no_start = s.statements.branch_no_start.push(spec.no.first).value
+    s.statements.branch_no_len = s.statements.branch_no_len.push(spec.no.count).value
+    s.statements.branch_capture = s.statements.branch_capture.push(spec.capture).value
+
+    s.statements.branch_capture_reference =
+        s.statements.branch_capture_reference.push(spec.capture_reference.or_false).value
+
+    s.statements.branch_error_capture = s.statements.branch_error_capture.push(null).value
+}

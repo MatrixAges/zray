@@ -4,10 +4,7 @@ import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const zero = integer({
-        state: in.state.context,
-        value: 0
-    })
+    const zero = integer({ state: in.state.context, value: 0 })
 
     const empty = binary({
         state: zero.state,
@@ -18,13 +15,7 @@ export default function (in: Input): Output {
 
     const absent = nullValue(empty.state)
 
-    const pair = tuple({
-        state: absent.state,
-        values: [
-            in.source.value,
-            absent.id
-        ]
-    })
+    const pair = tuple({ state: absent.state, values: [in.source.value, absent.id] })
 
     const result = conditional({
         state: pair.state,
@@ -39,18 +30,9 @@ export default function (in: Input): Output {
         expressions: result.state.expressions,
         forms: result.state.forms,
         statements: result.state.statements,
-        body: {
-            ...result.state.statements,
-            ...state.body
-        },
-        storage: {
-            ...result.state.statements,
-            ...state.storage
-        },
-        borrow_storage: {
-            ...result.state.statements,
-            ...state.borrow_storage
-        },
+        body: { ...result.state.statements, ...state.body },
+        storage: { ...result.state.statements, ...state.storage },
+        borrow_storage: { ...result.state.statements, ...state.borrow_storage },
         variables: result.state.variables,
         fields: state.fields,
         root: result.id,

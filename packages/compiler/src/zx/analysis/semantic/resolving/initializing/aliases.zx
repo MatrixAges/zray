@@ -11,13 +11,12 @@ export default function (in: Input): Output {
 
     const count = aliases.row_count + aliases.names.length
 
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current =>
-            current.index < count &&
-            current.state.diagnostic.message.is_empty,
+            (
+                - current.index < count
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             current.state = imported({
                 state: current.state,

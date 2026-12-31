@@ -54,8 +54,10 @@ export default function (in: Input): Output {
     const sorted = collected.sort().value
 
     const distinct = sorted.filter(
-        (target, position) => position.is_zero ||
-            target != sorted[position - 1]
+        (target, position) => (
+            - position.is_zero
+            - or target != sorted[position - 1]
+        )
     ).value
 
     const ref_member_bytes = ref_member.bytes
@@ -63,13 +65,11 @@ export default function (in: Input): Output {
     const imports = distinct.map(target => {
         const name = names[target].bytes
         const target_id =
-            encoding.encodeHex(
-                [
-                    integers.narrowByte(
-                        in.buckets.ids[owner[target]]
-                    )
-                ]
-            )
+            encoding.encodeHex([
+                integers.narrowByte(
+                    in.buckets.ids[owner[target]]
+                )
+            ])
         const path = `../${ref_directory}${ref_prefix}${target_id}${zig_suffix}`
         const item: Alias = {
             name,
@@ -82,10 +82,7 @@ export default function (in: Input): Output {
         return item
     }).value
 
-    return loop({
-        member: first,
-        aliases: imports
-    }, {
+    return loop({ member: first, aliases: imports }, {
         while: state => state.member < end,
         next: state => {
             const row = members[state.member]

@@ -2,9 +2,7 @@ import bytes from "std:bytes"
 
 import { out_of_memory_name } from "../../growth/declarations/const"
 
-export type Input = {
-    errors?: u8[][]
-}
+export type Input = { errors?: u8[][] }
 
 export type Output = bool
 
@@ -18,10 +16,7 @@ export default function (in: Input): Output {
     const name = out_of_memory_name.bytes
     const index: u64 = 0
 
-    return loop({
-        index,
-        found: false
-    }, {
+    return loop({ index, found: false }, {
         while: state => state.index < errors.length && !state.found,
         next: state => {
             state.found = bytes.equals(errors[state.index], name)

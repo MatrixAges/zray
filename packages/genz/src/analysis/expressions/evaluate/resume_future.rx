@@ -1,14 +1,14 @@
 <Module>
     <Type from="future_source" as="Future" />
+    <Type from="future_complete" as="Completed" />
 
-    <Args in={Future.Resolved} out={u32} />
+    <Args in={Future.Resolved} out={Completed.Output} />
 
     <If on={$in.receipt.task.is_not_null}>
         <Call
             fn="future_complete"
             in={[
-                $in.pending.source.frame,
-                $in.pending.source.writer,
+                $in.emit,
                 $in.receipt.task.span,
                 null,
                 $in.pending.name,
@@ -22,8 +22,7 @@
     <Call
         fn="future_complete"
         in={[
-            $in.pending.source.frame,
-            $in.pending.source.writer,
+            $in.emit,
             0,
             $in.receipt.expression,
             null,

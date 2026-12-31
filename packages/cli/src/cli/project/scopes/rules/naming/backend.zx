@@ -10,18 +10,12 @@ export default function (in: Input): Output {
     const { scope, value } = in
 
     if (scope.compiled) {
-        return nativeName({
-            instance: scope.owner,
-            value
-        })
+        return nativeName({ instance: scope.owner, value })
     }
 
     if (scope.owner == scope.entry_root) {
         return value
     }
 
-    return packageName({
-        owner: scope.owner,
-        value
-    })
+    return packageName({ owner: scope.owner, value })
 }

@@ -1,10 +1,10 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { checkInterval, foldConstant } from "@/zx/analysis/analyzer/statements/selection"
+import { checkInterval, foldConstant } from "^analyzer/statements/selection"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Interval } from "@/zx/analysis/analyzer/statements/selection"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
+import type { Interval } from "^analyzer/statements/selection"
 
 export type Input = {
     state: Prepared,
@@ -13,34 +13,23 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32,
-    intervals: Interval[]
-}
+export type Output = { state: Prepared, value: u32, intervals: Interval[] }
 
 export default function (in: Input): Output {
     const { state, value, intervals, span } = in
 
-    const folded = foldConstant({
-        state,
-        value,
-        span
-    })
+    const folded = foldConstant({ state, value, span })
 
     const fkind =
         folded.state.local.expressions.kinds[folded.value]
 
-    const is_int =
-        fkind == ExpressionKind.Integer ||
-        fkind == ExpressionKind.NegativeInteger
+    const is_int = (
+        - fkind == ExpressionKind.Integer
+        - or fkind == ExpressionKind.NegativeInteger
+    )
 
     if (!folded.folded || !is_int) {
-        return {
-            state: folded.state,
-            value: folded.value,
-            intervals
-        }
+        return { state: folded.state, value: folded.value, intervals }
     }
 
     const res = checkInterval({
@@ -51,9 +40,5 @@ export default function (in: Input): Output {
         span
     })
 
-    return {
-        state: res.state,
-        value: folded.value,
-        intervals: res.intervals
-    }
+    return { state: res.state, value: folded.value, intervals: res.intervals }
 }

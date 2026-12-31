@@ -50,10 +50,7 @@ export default function advanceRedirect(in: Input): Output {
 
     const location = raw_location.unsafe_utf8_string
 
-    const [err, next_parsed] = try url.resolve({
-        input: location,
-        base: in.current_url
-    })
+    const [err, next_parsed] = try url.resolve({ input: location, base: in.current_url })
 
     if (err == error.OutOfMemory) {
         throw error.OutOfMemory
@@ -67,8 +64,10 @@ export default function advanceRedirect(in: Input): Output {
         throw error.UnsupportedUriScheme
     }
 
-    const has_parsed_creds =
-        next_parsed.username.is_not_empty || next_parsed.password.is_not_empty
+    const has_parsed_creds = (
+        - next_parsed.username.is_not_empty
+        - or next_parsed.password.is_not_empty
+    )
 
     if (has_parsed_creds || hasAuthorityCredentials(raw_location)) {
         throw error.UrlCredentialsUnsupported
@@ -113,12 +112,7 @@ function findLocation(headers: SysHeader[]): u8[]? {
         next: s => {
             const entry = headers[s.i]
 
-            if (
-                eqlIgnoreAsciiCase({
-                    left: entry.name.bytes,
-                    right: "location".bytes
-                })
-            ) {
+            if (eqlIgnoreAsciiCase({ left: entry.name.bytes, right: "location".bytes })) {
                 s.found = entry.value
             }
 

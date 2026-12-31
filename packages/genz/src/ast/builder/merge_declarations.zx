@@ -6,7 +6,7 @@ import type {
     FunctionColumns,
     ModelColumns as DeclarationConstants
 } from "@/ast/declarations"
-import type { Table as DeclarationTable } from "@/ast/declarations/table"
+import type { Table as DeclarationTable } from "@ast/declarations/table"
 import type { DeclarationState, MergedDeclarations } from "./model"
 
 export enum DeclarationChunk {
@@ -15,10 +15,7 @@ export enum DeclarationChunk {
     Table(DeclarationTable)
 }
 
-export type Input = {
-    state: DeclarationState,
-    chunk: DeclarationChunk
-}
+export type Input = { state: DeclarationState, chunk: DeclarationChunk }
 
 export type Output = DeclarationState
 
@@ -41,11 +38,7 @@ export default function (in: Input): Output {
 
     const indices = tags.map(tag => declTagIndex(tag)).value
 
-    const rebased = rebaseOffsets({
-        indices,
-        offsets,
-        counts: in.state.counts
-    })
+    const rebased = rebaseOffsets({ indices, offsets, counts: in.state.counts })
 
     const next_tags = in.state.table.tags.concat(tags).value
     const next_offsets = in.state.table.offsets.concat(rebased.offsets).value
@@ -96,6 +89,11 @@ export default function (in: Input): Output {
                 prev.constant_type_expr.concat(t.constant_type_expr).value,
             constant_value: prev.constant_value.concat(t.constant_value).value,
             constant_exported: prev.constant_exported.concat(t.constant_exported).value,
+            variable_name: prev.variable_name.concat(t.variable_name).value,
+            variable_type_expr:
+                prev.variable_type_expr.concat(t.variable_type_expr).value,
+            variable_value: prev.variable_value.concat(t.variable_value).value,
+            variable_exported: prev.variable_exported.concat(t.variable_exported).value,
             function_name: prev.function_name.concat(t.function_name).value,
             function_parameters_start:
                 prev.function_parameters_start.concat(t.function_parameters_start).value,
@@ -119,10 +117,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        table,
-        counts: rebased.counts
-    }
+    return { table, counts: rebased.counts }
 }
 
 function declTagIndex(kind: DeclarationsKind): u64 {

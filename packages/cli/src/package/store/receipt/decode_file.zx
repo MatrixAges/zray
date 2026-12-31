@@ -3,26 +3,15 @@ import { byteValue, Kind, member, stringValue, token } from "../../package/manif
 import type { ReceiptFile } from "package_receipt_host"
 import type { Cursor as Input } from "../../package/manifest/json"
 
-export type Output = {
-    after: u64,
-    value?: ReceiptFile,
-    error_name?: string
-}
+export type Output = { after: u64, value?: ReceiptFile, error_name?: string }
 
-export type Fields = {
-    path?: u8[],
-    sha256?: string,
-    executable?: bool
-}
+export type Fields = { path?: u8[], sha256?: string, executable?: bool }
 
 export default function (in: Input): Output {
     const first = token(in)
 
     if (first.kind != Kind.OpenObject) {
-        return {
-            after: first.after,
-            error_name: "UnexpectedToken"
-        }
+        return { after: first.after, error_name: "UnexpectedToken" }
     }
 
     const fields: Fields = {}
@@ -50,10 +39,7 @@ export default function (in: Input): Output {
             state.offset = field.offset
 
             if (!field.done) {
-                const item = {
-                    source: in.source,
-                    offset: field.offset
-                }
+                const item = { source: in.source, offset: field.offset }
 
                 switch (field.name.or_empty) {
                     case "path":
@@ -98,10 +84,7 @@ export default function (in: Input): Output {
     })
 
     if (result.error_name.is_not_null) {
-        return {
-            after: result.offset,
-            error_name: result.error_name
-        }
+        return { after: result.offset, error_name: result.error_name }
     }
 
     const { path, sha256, executable } = result.fields
@@ -109,18 +92,8 @@ export default function (in: Input): Output {
     const missing = path.is_null || sha256.is_null || executable.is_null
 
     if (missing) {
-        return {
-            after: result.offset,
-            error_name: "MissingField"
-        }
+        return { after: result.offset, error_name: "MissingField" }
     }
 
-    return {
-        after: result.offset,
-        value: {
-            path,
-            sha256,
-            executable
-        }
-    }
+    return { after: result.offset, value: { path, sha256, executable } }
 }

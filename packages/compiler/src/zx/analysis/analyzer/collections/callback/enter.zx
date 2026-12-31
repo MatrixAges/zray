@@ -1,10 +1,11 @@
 import { Ownership } from "core/symbol_table/model"
 
-import contains from "@/zx/analysis/semantic/querying/contains"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import contains from "^analysis/semantic/querying/contains"
 
 import { append as bind } from "../../bindings"
 import { enter } from "../../captures"
+import { CaptureMode } from "../../run_captures"
 import { name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
 
@@ -51,14 +52,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const entered = enter(in.state.local)
+    const entered = enter({ local: in.state.local, mode: CaptureMode.Closure })
     const parameters: u32[] = []
 
     const result = loop({
-        state: {
-            ...in.state,
-            local: entered.local
-        },
+        state: { ...in.state, local: entered.local },
         source: in.source,
         types: in.types,
         parameters,
@@ -66,8 +64,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < node.count &&
-            current.state.diagnostic.message.is_empty,
+            (
+                - current.index < node.count
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const name = readName({
                 source: current.source,
@@ -86,17 +86,15 @@ export default function (in: Input): Output {
             current.state.diagnostic = binding.diagnostic
 
             if (binding.diagnostic.message.is_empty) {
-                const ownership = match {
-                    contains({
-                        tables: {
-                            base: current.state.types.context.base,
-                            delta: current.state.types.delta
-                        },
-                        id: type_id,
-                        native_references: false
-                    }) => Ownership.Borrowed,
-                    _ => Ownership.Copy
-                }
+                const is_borrowed = contains({
+                    tables: {
+                        base: current.state.types.context.base,
+                        delta: current.state.types.delta
+                    },
+                    id: type_id,
+                    native_references: false
+                })
+                const ownership = is_borrowed ? Ownership.Borrowed : Ownership.Copy
 
                 current.state.local.symbols.ownership =
                     current.state.local.symbols.ownership.with(binding.id, ownership)

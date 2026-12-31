@@ -1,0 +1,96 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { resultOwner } from "@/analysis/allocator"
+import { allocator_name } from "@/analysis/construction"
+import {
+    call,
+    expressionStatement,
+    identifier,
+    initialize
+} from "@/ast/context"
+import { effects } from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
+
+import { policy as transactionMode } from "../../store/transaction"
+import { publishSpan } from "../rows"
+import resultPublish from "./result_publish"
+
+import type { EmitState } from "@lower_state/emit"
+import type { BodyEmit, Input as Emit } from "./model"
+
+export type Input = Emit.Pick("context") & {
+    emit: EmitState,
+    callee: u32,
+    consumed_previous: bool
+}
+
+export type Output = BodyEmit
+
+export default function (in: Input): Output {
+    const { emit, context, callee } = in
+
+    const transaction = transactionMode([context.store_mode, context.store_count])
+
+    const bases = emitOrigin(emit)
+
+    const base_state = initialize({
+        capture: null,
+        expression_base: bases.expression_base,
+        statement_base: bases.statement_base,
+        field_base: 0,
+        serial: 0
+    })
+
+    const allocator = identifier({ state: base_state, name: allocator_name.bytes })
+
+    const state_ptr = identifier({ state: allocator.state, name: "in" })
+
+    const scratch = identifier({ state: state_ptr.state, name: resultOwner(false).bytes })
+
+    const invoked = call({
+        state: scratch.state,
+        callee,
+        arguments: [allocator.id, state_ptr.id, scratch.id],
+        fallible: true
+    })
+
+    const body = expressionStatement({ state: invoked.state, value: invoked.id })
+
+    requireAllocation(body.valid)
+
+    const published_expr = emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: body.expressions,
+                forms: body.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    const spanned = publishSpan({
+        emit: published_expr.state,
+        rows: body.statements,
+        variables: null,
+        ownership: AstPayloadOwnership.Owned
+    })
+
+    const published_effects = emitPublish({
+        state: spanned.emit,
+        publication: {
+            effects: { ...effects([body.serial, true]), scratch: true, input: true }
+        }
+    })
+
+    const res = resultPublish({
+        emit: published_effects.state,
+        parts: [spanned.span],
+        transaction,
+        commit_apply: context.commit_apply,
+        value: null
+    })
+
+    return { emit: res.emit, span: res.span, consumed_previous: in.consumed_previous }
+}

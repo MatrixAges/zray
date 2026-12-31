@@ -1,0 +1,15 @@
+<Module>
+    <Type from="model" as="Graph" />
+
+    <Args in={Graph.MapRequest} out={Graph.Result} />
+
+    <Call fn="discover" in={$in.path} />
+
+    <If on={$ctx.discover.error.is_not_empty}>
+        <Return value={{ ok: false, stdout: "", stderr: $ctx.discover.error }} />
+    </If>
+
+    <Call fn="list_modules" in={{ request: $in, listing: $ctx.discover }} />
+
+    <Return value={$ctx.list_modules} />
+</Module>

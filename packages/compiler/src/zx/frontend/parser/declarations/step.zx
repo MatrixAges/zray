@@ -24,22 +24,12 @@ export default function (in: Input): Output {
     if (in.state.control.index < in.state.control.start) {
         const index = in.state.control.index + 1
 
-        return {
-            ...in.state,
-            control.index: index
-        }
+        return { ...in.state, control.index: index }
     }
 
-    const state = {
-        ...in.state,
-        control.token: in.token
-    }
+    const state = { ...in.state, control.token: in.token }
 
-    const head_input = {
-        state,
-        source: in.source,
-        tokens: in.tokens
-    }
+    const head_input = { state, source: in.source, tokens: in.tokens }
 
     switch (state.control.phase) {
         case Phase.Start: return begin(state)

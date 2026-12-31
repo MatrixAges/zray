@@ -1,9 +1,11 @@
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 
 export enum TransformOp {
     Map,
     Filter,
+    FilterCount,
+    FilterEmpty,
     Reduce,
     Every,
     Some,
@@ -13,23 +15,11 @@ export enum TransformOp {
     ParallelMap
 }
 
-export type Captures = {
-    sources: u32[],
-    targets: u32[],
-    values: u32[]
-}
+export type Captures = { sources: u32[], targets: u32[], values: u32[] }
 
-export type Callback = {
-    parameters: u32[],
-    captures: Captures,
-    body: u32
-}
+export type Callback = { parameters: u32[], captures: Captures, body: u32 }
 
-export type Bindings = {
-    symbols: u32?[],
-    values: u32[],
-    borrows: bool[]
-}
+export type Bindings = { symbols: u32?[], values: u32[], borrows: bool[] }
 
 export type Options = {
     tuple_result: bool,

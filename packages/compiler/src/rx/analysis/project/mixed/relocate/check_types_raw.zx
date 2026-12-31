@@ -15,10 +15,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const count = in.raw.length / 4
 
-    return loop({
-        row: 0,
-        ok: true
-    }, {
+    return loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < count,
         next: state => {
             const id = bytes.readU32(in.raw, state.row * 4, in.little_endian)

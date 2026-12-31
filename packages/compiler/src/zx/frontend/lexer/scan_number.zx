@@ -19,10 +19,7 @@ export default function (in: Input): Output {
         _ => !isDigit(in.next)
     }
 
-    const number = step({
-        byte: in.byte,
-        state: in.state.number
-    })
+    const number = step({ byte: in.byte, state: in.state.number })
 
     if (decimal_boundary || number.phase == Phase.Done) {
         const ended = endNumber(in.state)
@@ -41,8 +38,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        ...in.state,
-        number
-    }
+    return { ...in.state, number }
 }

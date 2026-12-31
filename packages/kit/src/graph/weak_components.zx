@@ -1,0 +1,66 @@
+import { create, find, unite } from "../disjoint_set"
+import { none_id } from "./model"
+
+import type { ComponentsResult, CsrGraph } from "./model"
+
+export default function weakComponents(csr: CsrGraph): ComponentsResult {
+    const n: u64 = csr.node_count
+
+    if (n.is_zero) {
+        return { count: 0, comp_of: [] }
+    }
+
+    const ds_init = create(csr.node_count)
+
+    const ds_merged = loop({
+        u: 0,
+        e: csr.offsets[0],
+        ds: ds_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = csr.targets[s.e]
+                const merged = unite(mut s.ds, s.u.trunc_u32, v)
+
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => s.ds
+    })
+
+    const root_to_comp_init: u32[] = Array.filled(n, none_id)
+    const comp_of_init: u32[] = Array.filled(n, none_id)
+
+    const zero_u32: u32 = 0
+
+    return loop({
+        i: 0,
+        next_comp: zero_u32,
+        ds: ds_merged,
+        root_to_comp: root_to_comp_init,
+        comp_of: comp_of_init
+    }, {
+        while: s => s.i < n,
+        next: s => {
+            const r = find(mut s.ds, s.i.trunc_u32)
+
+            if (s.root_to_comp[r] == none_id) {
+                s.root_to_comp[r] = s.next_comp
+                s.next_comp += 1
+            }
+
+            s.comp_of[s.i] = s.root_to_comp[r]
+            s.i += 1
+        },
+        return: s => ({ count: s.next_comp, comp_of: s.comp_of })
+    })
+}

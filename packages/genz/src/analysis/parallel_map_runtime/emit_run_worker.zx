@@ -1,39 +1,35 @@
 import {
+    address,
+    assignment,
     binary,
     binding,
+    branch,
+    branchIf,
     deferExpression,
+    dereference,
+    field,
     identifier,
+    path,
     pointer,
-    variable
-} from "@/ast/context"
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import {
-    addFn,
-    methodCall,
-    stdPath,
-    stmtPos,
-    whileLoop
-} from "../map_runtime/declarations/ast"
-import { branchStmt, minExpr } from "./ast"
+import { stmtPos } from "../runtime_ast"
+import { addFn, methodCall, objectValues, stdPath } from "../runtime_ast/mut"
+import { minExpr } from "./ast"
 import emitWorkerInner from "./emit_worker_inner"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
-export type Input = Prepared
+export default function emitRunWorker(mut s: State, p: Prepared): void {
+    const inner = emitWorkerInner(s, p)
+    const outer_start = stmtPos(s)
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const p = in
-    const inner = emitWorkerInner(p)
-    const syms = inner.state.symbols
-
-    const outer_start = stmtPos(inner.state)
-
-    const after_outer_brk = branchStmt({
-        state: inner.state,
+    branch(s.context, {
         condition: inner.failed_load_id,
         yes_start: inner.brk_start,
         yes_count: 1,
@@ -41,129 +37,186 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const fetch_add = methodCall({
-        state: after_outer_brk,
-        target: inner.s_next_id,
-        member: "fetchAdd",
-        arguments: [inner.s_chunk_id, inner.mono_lit_id]
-    })
-
-    const bind_start = binding(
-        {
-            state: fetch_add.state.context,
-            name: "start".bytes,
-            value: fetch_add.id
-        }
+    const fetch_add = methodCall(
+        s.context,
+        inner.s_next_id,
+        "fetchAdd",
+        [inner.s_chunk_id, inner.mono_lit_id]
     )
 
-    const start_ge = binary({
-        state: bind_start,
-        operator: Op.GreaterEqual,
-        left: inner.start_id,
-        right: inner.s_items_len_id
-    })
+    binding(s.context, { name: "start".bytes, value: fetch_add })
 
-    const after_ge_brk = branchStmt({
-        state: { ...fetch_add.state, context: start_ge.state },
-        condition: start_ge.id,
+    const start_ge = binary(
+        s.context,
+        Op.GreaterEqual,
+        inner.start_id,
+        inner.s_items_len_id
+    )
+
+    branch(s.context, {
+        condition: start_ge,
         yes_start: inner.brk_start,
         yes_count: 1,
         no_start: inner.brk_start,
         no_count: 0
     })
 
-    const start_plus = binary({
-        state: after_ge_brk.context,
-        operator: Op.Add,
-        left: inner.start_id,
-        right: inner.s_chunk_id
-    })
+    const start_plus = binary(
+        s.context,
+        Op.Add,
+        inner.start_id,
+        inner.s_chunk_id
+    )
 
-    const end_min = minExpr({
-        state: { ...after_ge_brk, context: start_plus.state },
-        left: start_plus.id,
-        right: inner.s_items_len_id
-    })
+    const end_min = minExpr(s.context, start_plus, inner.s_items_len_id)
 
-    const bind_end = binding(
+    binding(s.context, { name: "end".bytes, value: end_min })
+    variable(s.context, { name: "i".bytes, value: inner.start_id })
+
+    whileLoop(
+        s.context,
         {
-            state: end_min.state.context,
-            name: "end".bytes,
-            value: end_min.id
+            condition: inner.i_lt_end_id,
+            body_start: inner.inner_start,
+            body_count: inner.inner_count
         }
     )
 
-    const var_i = variable({ state: bind_end, name: "i".bytes, value: inner.start_id })
+    const outer_count = stmtPos(s) - outer_start
+    const shared = field(s.context, p.state_id, "shared_alloc")
+    const enabled = field(s.context, p.state_id, "use_slab")
+    const select = selectSlab(s, p, shared)
+    const fn_start = stmtPos(s)
+    const page_alloc = stdPath(s.context, ["heap", "page_allocator"])
+    const arena_id = identifier(s.context, "Arena".bytes)
 
-    const after_inner_loop = whileLoop({
-        state: { ...end_min.state, context: var_i },
-        condition: inner.i_lt_end_id,
-        body_start: inner.inner_start,
-        body_count: inner.inner_count
-    })
-
-    const outer_count = stmtPos(after_inner_loop) - outer_start
-
-    const fn_start = stmtPos(after_inner_loop)
-
-    const page_alloc = stdPath(
-        { state: after_inner_loop, parts: ["heap", "page_allocator"] }
+    const arena_init = methodCall(
+        s.context,
+        arena_id,
+        "init",
+        [page_alloc]
     )
 
-    const arena_id = identifier(
-        { state: page_alloc.state.context, name: "Arena".bytes }
+    variable(s.context, { name: "scratch".bytes, value: arena_init })
+
+    const scr_deinit = methodCall(
+        s.context,
+        p.scratch_id,
+        "deinit",
+        []
     )
 
-    const arena_init = methodCall({
-        state: { ...page_alloc.state, context: arena_id.state },
-        target: arena_id.id,
-        member: "init",
-        arguments: [page_alloc.id]
-    })
+    deferExpression(s.context, scr_deinit)
 
-    const var_scr = variable(
-        {
-            state: arena_init.state.context,
-            name: "scratch".bytes,
-            value: arena_init.id
-        }
+    const slab_type = identifier(s.context, "WorkerSlab")
+    const init = objectValues(s, { names: ["backing"], values: [shared] })
+
+    variable(s.context, { name: "slab", type_expr: slab_type, value: init })
+    variable(s.context, { name: "out_alloc", value: shared })
+
+    branchIf(
+        s.context,
+        enabled,
+        select,
+        1
     )
 
-    const scr_deinit = methodCall({
-        state: { ...arena_init.state, context: var_scr },
-        target: p.scratch_id,
-        member: "deinit",
-        arguments: []
-    })
-
-    const defer_scr = deferExpression(
-        { state: scr_deinit.state.context, value: scr_deinit.id }
+    whileLoop(
+        s.context,
+        { condition: p.yes, body_start: outer_start, body_count: outer_count }
     )
 
-    const after_outer_loop = whileLoop({
-        state: { ...scr_deinit.state, context: defer_scr },
-        condition: syms.yes,
-        body_start: outer_start,
-        body_count: outer_count
-    })
+    const self_ptr = pointer(s.context, inner.this_t)
+    const body_count = stmtPos(s) - fn_start
 
-    const self_ptr = pointer({
-        state: after_outer_loop.context,
-        value: inner.this_t
-    })
-
-    const ready = { ...after_outer_loop, context: self_ptr.state }
-
-    return addFn({
-        state: ready,
+    addFn(s, {
         name: "runWorker",
         params: [
-            { name: "state", value: self_ptr.id },
-            { name: "wid", value: syms.usize_prim }
+            { name: "state", value: self_ptr },
+            { name: "wid", value: p.usize_prim }
         ],
-        return_type: syms.void_prim,
+        return_type: p.void_prim,
         body_start: fn_start,
-        body_count: stmtPos(ready) - fn_start,
+        body_count,
         exported: false
     })
+}
+
+function selectSlab(mut s: State, p: Prepared, shared: u32): u32 {
+    const pooled = field(s.context, p.state_id, "pooled")
+    const generation = field(s.context, p.state_id, "arena_gen")
+    const slots = path(s.context, ["ParallelPool", "worker_slabs"])
+    const slot = subscript(s.context, slots, p.wid_id)
+    const ptr = address(s.context, slot)
+    const pool_slab = identifier(s.context, "pool_slab")
+    const target = dereference(s.context, pool_slab)
+    const owner = field(s.context, pool_slab, "owner_gen")
+    const backing = field(s.context, pool_slab, "backing")
+
+    const changed = binary(
+        s.context,
+        Op.NotEqual,
+        owner,
+        generation
+    )
+
+    const fresh = objectValues(
+        s,
+        { names: ["backing", "owner_gen"], values: [shared, generation] }
+    )
+
+    const out_alloc = identifier(s.context, "out_alloc")
+    const slab = identifier(s.context, "slab")
+
+    const local = methodCall(
+        s.context,
+        slab,
+        "allocator",
+        []
+    )
+
+    const cached = methodCall(
+        s.context,
+        pool_slab,
+        "allocator",
+        []
+    )
+
+    const reset = stmtPos(s)
+
+    assignment(s.context, target, fresh)
+
+    const reuse = stmtPos(s)
+
+    assignment(s.context, backing, shared)
+
+    const use_pool = stmtPos(s)
+
+    binding(s.context, { name: "pool_slab", value: ptr })
+
+    branch(s.context, {
+        condition: changed,
+        yes_start: reset,
+        yes_count: 1,
+        no_start: reuse,
+        no_count: 1
+    })
+
+    assignment(s.context, out_alloc, cached)
+
+    const fallback = stmtPos(s)
+
+    assignment(s.context, out_alloc, local)
+
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: pooled,
+        yes_start: use_pool,
+        yes_count: fallback - use_pool,
+        no_start: fallback,
+        no_count: 1
+    })
+
+    return start
 }

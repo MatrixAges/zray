@@ -2,22 +2,25 @@
     <Type from="iteration" as="Iteration" />
     <Type from="model" as="Scope" />
 
-    <Args in={Iteration.Cursor} out={Iteration.Cursor} />
+    <Args in={Iteration.Step} out={Iteration.Step} />
 
     <Call
         fn="next"
-        in={[
-            $in.selection,
-            $in.remaining,
-            []
-        ]}
+        in={{
+            selection: $in.cursor.selection,
+            remaining: $in.cursor.remaining,
+            aliased_used: [],
+            owned_ref_active: $in.emit.lower.owned_ref.active,
+            types: $in.emit.cache.types
+        }}
     />
 
     <If on={$ctx.next.action == Scope.Action.Skip}>
         <Call
             fn="iteration_complete"
             in={[
-                $in,
+                $in.emit,
+                $in.cursor,
                 $ctx.next,
                 null
             ]}
@@ -27,9 +30,6 @@
     </If>
 
     <Return
-        value={{
-            ...$in,
-            binding: $ctx.next
-        }}
+        value={{ emit: $in.emit, cursor: { ...$in.cursor, binding: $ctx.next } }}
     />
 </Module>

@@ -1,24 +1,20 @@
 import { Ownership } from "core/symbol_table/model"
 import { scalar_bool, scalar_void } from "core/type_table/const"
 
-import { symbol } from "@/zx/analysis/analyzer/collections/building"
-import { StatementKind } from "@/zx/frontend/parser/body"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { StatementKind } from "@frontend/parser/body"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { symbol } from "^analyzer/collections/building"
 
 import initial from "../initial"
 import advanceWork from "./advance_work"
 import loopRules from "./loop_rules"
 import { Mode, Op } from "./model"
 
-import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { ResolvedSignature } from "^analyzer/module/privates"
 import type { Action, Work } from "../model"
 import type { Arm, Plan, Point, Request } from "./model"
 
-export type Header = {
-    sig: ResolvedSignature,
-    points: Point[],
-    arms: Arm[]
-}
+export type Header = { sig: ResolvedSignature, points: Point[], arms: Arm[] }
 
 export type Input = Plan
 
@@ -74,11 +70,7 @@ export default function (in: Input): Output {
 
     const first_expr = work.state.local.expressions.kinds.length
 
-    const header: Header = {
-        sig,
-        points,
-        arms
-    }
+    const header: Header = { sig, points, arms }
 
     if (point.mode == Mode.Resume || point.delegate.is_not_null) {
         return makeBase({
@@ -155,15 +147,21 @@ export default function (in: Input): Output {
 
     const returns = sig.cursor_return_type != scalar_void
 
-    const invalid_value =
-        kind == StatementKind.Result && !returns && stmt.first.is_not_zero
+    const invalid_value = (
+        - kind == StatementKind.Result
+        - and !returns
+        - and stmt.first.is_not_zero
+    )
 
     const message = match {
         kind == StatementKind.Throw =>
             "throw is not supported inside cursor blocks",
         kind == StatementKind.StoreSet => "Cursor functions cannot access shared State",
-        kind == StatementKind.Result && returns && stmt.first.is_zero =>
-            "Cursor<Y, R> must return a value",
+        (
+            - kind == StatementKind.Result
+            - and returns
+            - and stmt.first.is_zero
+        ) => "Cursor<Y, R> must return a value",
         invalid_value && sig.cursor_arity >= 2 =>
             "Cursor<Y, void> cannot return a value",
         invalid_value =>

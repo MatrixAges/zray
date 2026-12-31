@@ -25,42 +25,37 @@
         <Return
             value={{
                 operation: $ctx.body_request,
-                state: {
-                    ...$in.state,
-                    phase: Program.Phase.Regular
-                }
+                state: { ...$in.state, phase: Program.Phase.Regular }
             }}
         />
     </If>
 
-    <If
-        on={$in.state.form != Workflow.FunctionForm.Regular &&
-            (
-                $in.state.phase == Program.Phase.Types ||
-                    $in.state.phase == Program.Phase.Regular
+    <If on={$in.state.form != Workflow.FunctionForm.Regular}>
+        <If
+            on={(
+                - $in.state.phase == Program.Phase.Types
+                - or $in.state.phase == Program.Phase.Regular
             )}
-    >
-        <Call
-            fn="local_body"
-            in={[
-                true,
-                false,
-                null,
-                false
-            ]}
-        />
+        >
+            <Call
+                fn="local_body"
+                in={[
+                    true,
+                    false,
+                    null,
+                    false
+                ]}
+            />
 
-        <Call fn="body_request" />
+            <Call fn="body_request" />
 
-        <Return
-            value={{
-                operation: $ctx.body_request,
-                state: {
-                    ...$in.state,
-                    phase: Program.Phase.Value
-                }
-            }}
-        />
+            <Return
+                value={{
+                    operation: $ctx.body_request,
+                    state: { ...$in.state, phase: Program.Phase.Value }
+                }}
+            />
+        </If>
     </If>
 
     <If on={$in.state.phase == Program.Phase.Value}>
@@ -92,10 +87,7 @@
             <Return
                 value={{
                     operation: $ctx.body_request,
-                    state: {
-                        ...$in.state,
-                        phase: Program.Phase.Thread
-                    }
+                    state: { ...$in.state, phase: Program.Phase.Thread }
                 }}
             />
         </If>
@@ -106,10 +98,7 @@
     <Return
         value={{
             operation: $ctx.submit,
-            state: {
-                ...$in.state,
-                phase: Program.Phase.Suffix
-            }
+            state: { ...$in.state, phase: Program.Phase.Suffix }
         }}
     />
 </Module>

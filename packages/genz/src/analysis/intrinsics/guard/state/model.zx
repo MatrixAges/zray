@@ -1,14 +1,12 @@
-import type { AstWriter } from "ast_rows"
 import type { State as Context } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
-import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Statements } from "@/ast/statements"
+import type { Columns as Forms } from "@ast/expressions/forms/model"
+import type { EmitState } from "@lower_state/emit"
 
-export type Failure = {
-    context: Context,
-    first: u32,
-    count: u32
-}
+export { requireAllocation } from "memory"
+
+export type Failure = { context: Context, first: u32, count: u32 }
 
 export type Output = {
     expressions: Expressions,
@@ -18,7 +16,4 @@ export type Output = {
     valid: bool
 }
 
-export type Publication = {
-    writer: AstWriter,
-    fragment: Output
-}
+export type Publication = { emit: EmitState, fragment: Output }

@@ -7,10 +7,7 @@ import type { Expression } from "../../expressions/evaluate"
 import type { Request as Borrow } from "../../value/call/argument/borrow/model"
 import type { Input } from "./model"
 
-export type Output = {
-    borrow: Borrow,
-    child: Expression
-}
+export type Output = { borrow: Borrow, child: Expression }
 
 export default function (in: Input): Output {
     const { context, statement, route } = in
@@ -27,9 +24,6 @@ export default function (in: Input): Output {
             bound: context.control.constant_symbols[payload],
             boundary: context.output_type
         },
-        child: {
-            id,
-            layout: integers.andBits(bits, value_route).is_not_zero
-        }
+        child: { id, layout: integers.andBits(bits, value_route).is_not_zero }
     }
 }

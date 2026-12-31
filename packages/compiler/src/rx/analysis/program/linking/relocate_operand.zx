@@ -1,6 +1,6 @@
 import { none_id } from "core/expression_table/const"
 
-import { Role } from "@/zx/ir/canonical/expressions/validation"
+import { Role } from "@zx_ir/canonical/expressions/validation"
 
 import symbol from "./operands/symbol"
 
@@ -26,10 +26,7 @@ export default function (in: Input): Output {
     }
 
     if (role == Role.Symbol || role == Role.OptionalSymbol) {
-        const mapped = symbol({
-            symbols: in.symbols,
-            source: value
-        })
+        const mapped = symbol({ symbols: in.symbols, source: value })
 
         return mapped == none_id ? null : mapped
     }

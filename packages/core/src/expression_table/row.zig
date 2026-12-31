@@ -72,6 +72,9 @@ pub const Expression = struct {
         object: struct { fields: ObjectFields, evaluation: []const ir.ExprId },
         union_value: @FieldType(Original, "union_value"),
         union_match: struct { subject: ir.ExprId, arms: UnionMatchArms, fallback: ?ir.ExprId },
+        mut_ref: @FieldType(Original, "mut_ref"),
+        mut_project: @FieldType(Original, "mut_project"),
+        mut_write: @FieldType(Original, "mut_write"),
     },
 };
 
@@ -267,6 +270,16 @@ pub const Reader = struct {
                     .len = count,
                 },
             } },
+            .MutRef => .{ .mut_ref = @fromBackingInt(lhs) },
+            .MutProject => .{ .mut_project = if (rhs == 0)
+                .{ .place = @fromBackingInt(extra[first]) }
+            else
+                .{
+                    .place = @fromBackingInt(extra[first]),
+                    .key = @fromBackingInt(extra[first + 1]),
+                    .default_value = optionalId(ir.ExprId, extra[first + 2]),
+                } },
+            .MutWrite => .{ .mut_write = .{ .target = @fromBackingInt(lhs), .value = @fromBackingInt(rhs) } },
         };
 
         const span = table.spans[index * 2 ..][0..2];

@@ -26,7 +26,10 @@ export default function (in: Input): Output {
         represented: false
     }, {
         while: current =>
-            current.scanning || current.index < current.source.types.kinds.length,
+            (
+                - current.scanning
+                - or current.index < current.source.types.kinds.length
+            ),
         next: current => {
             if (current.scanning) {
                 const types = current.source.types
@@ -41,18 +44,19 @@ export default function (in: Input): Output {
                     if (child_idx >= current.values.length) {
                         current.forward = true
                     } else {
-                        current.found =
-                            current.found ||
-                            read({
+                        if (!current.found) {
+                            current.found = read({
                                 value: current.values[child_idx],
                                 property: Property.Represented
                             })
-                        current.rows =
-                            current.rows ||
-                            read({
+                        }
+
+                        if (!current.rows) {
+                            current.rows = read({
                                 value: current.values[child_idx],
                                 property: Property.InlineRows
                             })
+                        }
                     }
 
                     current.pos += 1
@@ -84,12 +88,13 @@ export default function (in: Input): Output {
                     current.rows = !current.source.selected[current.index]
                     current.represented = current.source.selected[current.index]
                 } else {
-                    const child =
-                        optional &&
-                        read({
+                    const child = match optional {
+                        true => read({
                             value: current.values[first],
                             property: Property.Represented
-                        })
+                        }),
+                        _ => false
+                    }
                     const represented = match {
                         optional => child,
                         _ => current.source.selected[current.index]
@@ -98,21 +103,30 @@ export default function (in: Input): Output {
                         Kind.List => kind(types.kinds[first]),
                         _ => Kind.Scalar
                     }
-                    const inline_kind =
-                        first_kind == Kind.Object ||
-                        first_kind == Kind.Tuple ||
-                        first_kind == Kind.TaggedUnion
+                    const inline_kind = (
+                        - first_kind == Kind.Object
+                        - or first_kind == Kind.Tuple
+                        - or first_kind == Kind.TaggedUnion
+                    )
                     const inline_child = match target {
                         Kind.List =>
-                            current.source.selected[first] ||
-                            first_kind == Kind.TaggedUnion,
+                            (
+                                - current.source.selected[first]
+                                - or first_kind == Kind.TaggedUnion
+                            ),
                         _ => false
                     }
+                    const flags = current.source.state_elements
+                    const idx = current.index
+                    const state_rows = idx < flags.length && flags[idx]
+                    const inline_rows = inline_kind && inline_child && !state_rows
+
                     const rows = match target {
                         Kind.List =>
-                            current.source.element_storage[current.index] &&
-                            inline_kind &&
-                            inline_child,
+                            (
+                                - current.source.element_storage[idx]
+                                - and inline_rows
+                            ),
                         Kind.Optional => read({
                             value: current.values[first],
                             property: Property.InlineRows
@@ -139,7 +153,6 @@ export default function (in: Input): Output {
     return loop({
         types: in.types,
         selected: in.selected,
-        element_storage: in.element_storage,
         values: pass1.values,
         index: 0,
         changed: false,
@@ -161,18 +174,19 @@ export default function (in: Input): Output {
                     }
                     const cidx: u64 = id
 
-                    cur.found =
-                        cur.found ||
-                        read({
+                    if (!cur.found) {
+                        cur.found = read({
                             value: cur.values[cidx],
                             property: Property.Represented
                         })
-                    cur.rows =
-                        cur.rows ||
-                        read({
+                    }
+
+                    if (!cur.rows) {
+                        cur.rows = read({
                             value: cur.values[cidx],
                             property: Property.InlineRows
                         })
+                    }
                     cur.pos += 1
                 } else {
                     const value = encode({

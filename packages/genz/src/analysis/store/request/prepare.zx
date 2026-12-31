@@ -1,8 +1,8 @@
 import { identifier, initialize, pointer, primitive, standardField } from "@/ast/context"
-import { create as declarations } from "@/ast/declarations/table"
 import { empty as fields } from "@/ast/fields"
-import { initialize as statements } from "@/ast/statements/builder"
 import { ExpressionsPrimitive } from "@/printer/model"
+import { create as declarations } from "@ast/declarations/table"
+import { initialize as statements } from "@ast/statements/builder"
 
 import { self_name, self_type_name } from "../lifecycle"
 import { arena_allocator_name, heap_name } from "../storage/const"
@@ -11,44 +11,25 @@ import { request_type_name } from "./const"
 import type { Policy } from "../lifecycle"
 import type { Input as Source, State as Output } from "./model"
 
-export type Input = {
-    source: Source,
-    policy: Policy
-}
+export type Input = { source: Source, policy: Policy }
 
 export default function (in: Input): Output {
-    const self = identifier({
-        state: initialize(in.source.bases),
-        name: self_name.bytes
-    })
+    const self = identifier({ state: initialize(in.source.bases), name: self_name.bytes })
 
     const arena = standardField({
         state: self.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
-    const parent = identifier({
-        state: arena.state,
-        name: self_type_name.bytes
-    })
-
-    const parent_pointer = pointer({
-        state: parent.state,
-        value: parent.id
-    })
+    const parent = identifier({ state: arena.state, name: self_type_name.bytes })
+    const parent_pointer = pointer({ state: parent.state, value: parent.id })
 
     const request = identifier({
         state: parent_pointer.state,
         name: request_type_name.bytes
     })
 
-    const request_pointer = pointer({
-        state: request.state,
-        value: request.id
-    })
+    const request_pointer = pointer({ state: request.state, value: request.id })
 
     const unit = primitive({
         state: request_pointer.state,
@@ -60,6 +41,8 @@ export default function (in: Input): Output {
         policy: in.policy,
         context: unit.state,
         statements: statements(in.source.bases.statement_base),
+        scopes: { scope_start: [], scope_len: [] },
+        defer_expression: [],
         fields: fields({}),
         initial: fields({}),
         members: fields({}),

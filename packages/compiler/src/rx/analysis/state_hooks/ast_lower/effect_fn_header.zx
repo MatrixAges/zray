@@ -1,15 +1,16 @@
-import { ImportKind } from "@/zx/frontend/parser/imports"
-import { TypeKind } from "@/zx/frontend/parser/types"
+import { ImportKind } from "@frontend/parser/imports"
+import { TypeKind } from "@frontend/parser/types"
 
 import unpackEffectHeader from "./effect_fn_unpack"
 import filterImports from "./filter_imports"
 import intern from "./intern"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { Declaration } from "@/zx/frontend/parser/declarations"
-import type { Import } from "@/zx/frontend/parser/imports"
-import type { PrivateFunction, Program } from "@/zx/frontend/parser/syntax/model"
+import type { Span } from "@frontend/lexer"
+import type { Declaration } from "@frontend/parser/declarations"
+import type { Import } from "@frontend/parser/imports"
+import type { PrivateFunction, Program } from "@frontend/parser/syntax/model"
 import type { Input as HooksInput, UsedSlice } from "../model"
+import type { RefHook } from "../ref_model"
 import type { EffectEnvSpec } from "./effect_env_spec"
 import type { AstBuf, AtomPool, HeaderTables } from "./model"
 
@@ -18,6 +19,9 @@ export type Input = {
     hooks: HooksInput,
     orig_program: Program,
     effect_used: UsedSlice[],
+    ref_hooks: RefHook[],
+    used_refs: u64[],
+    effect_used_refs: u64[],
     helper_aliases: string[],
     env: EffectEnvSpec,
     keep_privs: bool[],
@@ -84,10 +88,7 @@ export default function (in: Input): Output {
         count: 0
     }).value
 
-    const filtered_decls = dropInputOutputDecls(
-        hooks.source,
-        orig_program.declarations
-    )
+    const filtered_decls = dropInputOutputDecls(hooks.source, orig_program.declarations)
 
     const ri = intern({ pool: r_out_t.pool, text: "Input" })
     const ro = intern({ pool: ri.pool, text: "Output" })
@@ -99,6 +100,8 @@ export default function (in: Input): Output {
         c_extern: false,
         capability: false,
         hook: false,
+        type_param_first: 0,
+        type_param_count: 0,
         value: in_tid,
         first: 0,
         count: 0
@@ -109,6 +112,8 @@ export default function (in: Input): Output {
         c_extern: false,
         capability: false,
         hook: false,
+        type_param_first: 0,
+        type_param_count: 0,
         value: out_tid,
         first: 0,
         count: 0
@@ -118,20 +123,17 @@ export default function (in: Input): Output {
         imports: with_alias.imports,
         import_names: with_alias.names,
         import_sources: with_alias.sources,
-        types: {
-            ...orig_program.types,
-            nodes: next_nodes
-        },
+        types: { ...orig_program.types, nodes: next_nodes },
         declarations: final_decls
     }
 
     const unpacked = unpackEffectHeader({
-        buf: {
-            ...in.buf,
-            pool: ro.pool
-        },
+        buf: { ...in.buf, pool: ro.pool },
         env,
         effect_used,
+        ref_hooks: in.ref_hooks,
+        used_refs: in.used_refs,
+        effect_used_refs: in.effect_used_refs,
         span
     })
 
@@ -177,16 +179,10 @@ function addTypeAlias(
     }
 }
 
-function dropInputOutputDecls(
-    source: string,
-    decls: Declaration[]
-): Declaration[] {
+function dropInputOutputDecls(source: string, decls: Declaration[]): Declaration[] {
     const empty_d: Declaration[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_d
-    }, {
+    return loop({ pos: 0, out: empty_d }, {
         while: st => st.pos < decls.length,
         next: st => {
             const d = decls[st.pos]
@@ -206,16 +202,10 @@ function dropInputOutputDecls(
     })
 }
 
-function filterPrivates(
-    privs: PrivateFunction[],
-    keep: bool[]
-): PrivateFunction[] {
+function filterPrivates(privs: PrivateFunction[], keep: bool[]): PrivateFunction[] {
     const empty_p: PrivateFunction[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_p
-    }, {
+    return loop({ pos: 0, out: empty_p }, {
         while: st => st.pos < privs.length,
         next: st => {
             if (st.pos < keep.length && keep[st.pos]) {

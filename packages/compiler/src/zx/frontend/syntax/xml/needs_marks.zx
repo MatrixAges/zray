@@ -1,0 +1,41 @@
+import { Keyword, Symbol } from "../../lexer"
+
+import type { Result } from "../../lexer"
+
+export type Input = [bool, Result]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [edit_parse, lexical] = in
+
+    if (!edit_parse) {
+        return false
+    }
+
+    const tokens = lexical.tokens
+
+    return loop({ index: 0, found: false }, {
+        while: state => !state.found && state.index < tokens.length,
+        next: state => {
+            const token = tokens[state.index]
+
+            const structural = (
+                - token.symbol == Symbol.OpenBracket
+                - or token.symbol == Symbol.Arrow
+                - or token.word == Keyword.Match
+            )
+
+            const bullet_list = (
+                - token.symbol == Symbol.Minus
+                - and token.line_break
+                - and state.index.is_positive
+                - and tokens[state.index - 1].symbol == Symbol.OpenParen
+            )
+
+            state.found = structural || bullet_list
+            state.index += 1
+        },
+        return: state => state.found
+    })
+}

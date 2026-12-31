@@ -4,16 +4,9 @@ import save from "./save"
 import type { Local } from "../local"
 import type { IterationFrame } from "./model"
 
-export type Input = {
-    local: Local,
-    frame: IterationFrame,
-    value: u32
-}
+export type Input = { local: Local, frame: IterationFrame, value: u32 }
 
-export type Output = {
-    local: Local,
-    frame: IterationFrame
-}
+export type Output = { local: Local, frame: IterationFrame }
 
 export default function (in: Input): Output {
     if (in.frame.readonly.is_null) {
@@ -26,11 +19,7 @@ export default function (in: Input): Output {
         name: initial_binding
     })
 
-    const context = save({
-        local: initial.local,
-        value: in.value,
-        name: context_binding
-    })
+    const context = save({ local: initial.local, value: in.value, name: context_binding })
 
     const readonly = {
         ...in.frame.readonly,
@@ -42,10 +31,6 @@ export default function (in: Input): Output {
 
     return {
         local: context.local,
-        frame: {
-            ...in.frame,
-            initial: initial.reference,
-            readonly
-        }
+        frame: { ...in.frame, initial: initial.reference, readonly }
     }
 }

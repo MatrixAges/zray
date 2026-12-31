@@ -1,10 +1,7 @@
 import data from "../data/norm_compositions"
 import b64 from "./b64"
 
-export type Input = {
-    first: u32,
-    second: u32
-}
+export type Input = { first: u32, second: u32 }
 
 export type Output = u32
 
@@ -39,9 +36,7 @@ export default function (in: Input): Output {
 
     const first = b64({ bytes, start, length: 4 })
 
-    if (
-        first != in.first || b64({ bytes, start: start + 4, length: 4 }) != in.second
-    ) {
+    if (first != in.first || b64({ bytes, start: start + 4, length: 4 }) != in.second) {
         return 0
     }
 

@@ -1,7 +1,7 @@
 <Module>
     <Type from="binding" as="Binding" />
-    <Type from="body/model" as="Body" />
-    <Type from="../native/model" as="Native" />
+    <Type from="body" as="Body" />
+    <Type from="../native" as="Native" />
     <Type from="../dependencies/model" as="Dependencies" />
 
     <Args in={Binding.Input} out={Binding.Output} />
@@ -10,9 +10,7 @@
 
     <If on={!$ctx.check}>
         <Return
-            value={{
-                status: Binding.Status.Invalid
-            }}
+            value={{ status: Binding.Status.Invalid }}
         />
     </If>
 
@@ -29,25 +27,19 @@
         <Switch on={$ctx.bind_native.failure}>
             <Case value={Native.Status.Conflict}>
                 <Return
-                    value={{
-                        status: Binding.Status.Conflict
-                    }}
+                    value={{ status: Binding.Status.Conflict }}
                 />
             </Case>
 
             <Case value={Native.Status.Full}>
                 <Return
-                    value={{
-                        status: Binding.Status.Full
-                    }}
+                    value={{ status: Binding.Status.Full }}
                 />
             </Case>
 
             <Default>
                 <Return
-                    value={{
-                        status: Binding.Status.Invalid
-                    }}
+                    value={{ status: Binding.Status.Invalid }}
                 />
             </Default>
         </Switch>
@@ -55,18 +47,12 @@
 
     <Call
         fn="extend_native_base"
-        in={{
-            base: $in.native_base,
-            added: $ctx.bind_native.published
-        }}
+        in={{ base: $in.native_base, added: $ctx.bind_native.published }}
     />
 
     <Call
         fn="signatures"
-        in={{
-            binding: $in,
-            native_base: $ctx.extend_native_base
-        }}
+        in={{ binding: $in, native_base: $ctx.extend_native_base }}
     />
 
     <Call
@@ -84,9 +70,7 @@
 
     <If on={$ctx.signature_batch.status != Binding.Status.Ready}>
         <Return
-            value={{
-                status: $ctx.signature_batch.status
-            }}
+            value={{ status: $ctx.signature_batch.status }}
         />
     </If>
 
@@ -118,22 +102,18 @@
 
     <If on={$ctx.walk == Dependencies.Status.Conflict}>
         <Return
-            value={{
-                status: Binding.Status.Conflict
-            }}
+            value={{ status: Binding.Status.Conflict }}
         />
     </If>
 
     <If on={$ctx.walk != Dependencies.Status.Ready}>
         <Return
-            value={{
-                status: Binding.Status.Invalid
-            }}
+            value={{ status: Binding.Status.Invalid }}
         />
     </If>
 
     <Call
-        fn="body/admission"
+        fn="body.admission"
         in={{
             ...$in.pick(
                 "entry",
@@ -159,11 +139,13 @@
 
     <If on={$in.source.is_not_null}>
         <If
-            on={$ctx.prepare == Body.Placement.Append ||
-                $ctx.prepare == Body.Placement.Retain}
+            on={(
+                - $ctx.prepare == Body.Placement.Append
+                - or $ctx.prepare == Body.Placement.Retain
+            )}
         >
             <Call
-                fn="body/request"
+                fn="body.request"
                 in={{
                     source: $in.source,
                     types: $in.types,
@@ -177,10 +159,7 @@
 
             <Call
                 module="body/publish"
-                in={{
-                    request: $ctx.request,
-                    empty: $in.empty
-                }}
+                in={{ request: $ctx.request, empty: $in.empty }}
             />
 
             <If on={$ctx.publish.is_not_null}>
@@ -199,8 +178,6 @@
     </If>
 
     <Return
-        value={{
-            status: Binding.Status.Invalid
-        }}
+        value={{ status: Binding.Status.Invalid }}
     />
 </Module>

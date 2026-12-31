@@ -33,8 +33,10 @@ export default function (in: Input): Output {
     const length = in.name == length_name
     const size = in.name == size_name
 
-    const known_map_or_set =
-        in.type_kind == kind_map || in.type_kind == kind_set
+    const known_map_or_set = (
+        - in.type_kind == kind_map
+        - or in.type_kind == kind_set
+    )
 
     return match in.kind {
         Kind.Unknown => match {
@@ -52,8 +54,10 @@ export default function (in: Input): Output {
             in.type_kind == kind_aligned_slice => Route.Length,
             in.type_kind == kind_page_region => Route.Length,
             in.type_kind == kind_fixed_array => Route.Length,
-            in.type_kind == kind_scalar && in.type_argument == scalar_string =>
-                Route.Length,
+            (
+                - in.type_kind == kind_scalar
+                - and in.type_argument == scalar_string
+            ) => Route.Length,
             _ => Route.InvalidDeclared
         },
         _ => Route.InvalidInferred

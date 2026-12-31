@@ -1,0 +1,161 @@
+import process from "std:process"
+import time from "std:time"
+
+import {
+    biMapChurn,
+    bitVectorRankSelect,
+    bkTreeHamming,
+    bloomFilterBlocked,
+    circularBufferRing,
+    dequeWindow,
+    disjointSetUf,
+    fenwickPrefix,
+    fuzzyMapMyers,
+    graphCsrAlgos,
+    heapD4Update,
+    historyTimeTravel,
+    intervalTreeStab,
+    invertedIndexGallop,
+    kdTreeKnn,
+    linkedHashMapOrder,
+    linkedListChurn,
+    lruDualBound,
+    matrixIkjMul,
+    multiMapChains,
+    multiSetOps,
+    orderedMapBtree,
+    orderedSetRank,
+    persistentMapHamt,
+    persistentSetHamt,
+    persistentStackShare,
+    persistentVecTrie,
+    segmentTreeLazy,
+    skipListOrdered,
+    sparseMapOps,
+    sparseSetOps,
+    suffixArrayLcp,
+    symspellLookup,
+    topKStream,
+    trieMapLookup,
+    trieRadixPrefix,
+    vpTreeMetric
+} from "./rows"
+
+export type Input = void
+
+export type Output = void
+
+export default function (in: Input): Output {
+    const argv = process.argv()
+
+    if (argv.length < 2) {
+        throw error.MissingRowName
+    }
+
+    const name = argv[1]
+    const warm = runRow(name)
+    const times0: u64[] = Array.withCapacity(5)
+
+    const res = loop({ r: 0, ck: warm, times: times0 }, {
+        while: s => s.r < 5,
+        next: s => {
+            const t0 = time.monotonicNs()
+            const ck = runRow(name)
+            const t1 = time.monotonicNs()
+
+            s.ck = ck
+            s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+            s.r += 1
+        },
+        return: s => ({ ck: s.ck, times: s.times })
+    })
+
+    process.writeStdoutText(formatRow(name, res.ck, res.times))
+}
+
+function runRow(name: string): u64 {
+    switch (name) {
+        case "linked_list_churn":
+            return linkedListChurn()
+        case "deque_window":
+            return dequeWindow()
+        case "lru_dual_bound":
+            return lruDualBound()
+        case "heap_d4_update":
+            return heapD4Update()
+        case "circular_buffer_ring":
+            return circularBufferRing()
+        case "linked_hash_map_order":
+            return linkedHashMapOrder()
+        case "top_k_stream":
+            return topKStream()
+        case "multi_map_chains":
+            return multiMapChains()
+        case "multi_set_ops":
+            return multiSetOps()
+        case "bi_map_churn":
+            return biMapChurn()
+        case "disjoint_set_uf":
+            return disjointSetUf()
+        case "sparse_set_ops":
+            return sparseSetOps()
+        case "sparse_map_ops":
+            return sparseMapOps()
+        case "bit_vector_rank_select":
+            return bitVectorRankSelect()
+        case "bloom_filter_blocked":
+            return bloomFilterBlocked()
+        case "ordered_map_btree":
+            return orderedMapBtree()
+        case "ordered_set_rank":
+            return orderedSetRank()
+        case "skip_list_ordered":
+            return skipListOrdered()
+        case "fenwick_prefix":
+            return fenwickPrefix()
+        case "segment_tree_lazy":
+            return segmentTreeLazy()
+        case "matrix_ikj_mul":
+            return matrixIkjMul()
+        case "trie_radix_prefix":
+            return trieRadixPrefix()
+        case "trie_map_lookup":
+            return trieMapLookup()
+        case "suffix_array_lcp":
+            return suffixArrayLcp()
+        case "inverted_index_gallop":
+            return invertedIndexGallop()
+        case "symspell_lookup":
+            return symspellLookup()
+        case "fuzzy_map_myers":
+            return fuzzyMapMyers()
+        case "interval_tree_stab":
+            return intervalTreeStab()
+        case "kd_tree_knn":
+            return kdTreeKnn()
+        case "bk_tree_hamming":
+            return bkTreeHamming()
+        case "vp_tree_metric":
+            return vpTreeMetric()
+        case "graph_csr_algos":
+            return graphCsrAlgos()
+        case "persistent_map_hamt":
+            return persistentMapHamt()
+        case "persistent_set_hamt":
+            return persistentSetHamt()
+        case "persistent_vec_trie":
+            return persistentVecTrie()
+        case "persistent_stack_share":
+            return persistentStackShare()
+        case "history_time_travel":
+            return historyTimeTravel()
+        default:
+            throw error.UnknownRow
+    }
+}
+
+function formatRow(name: string, ck: u64, times: u64[]): string {
+    const sorted = copy(times).sort().value
+
+    return `ROW ${name} ${ck} ${sorted[2]} ${sorted[0]}\n`
+}

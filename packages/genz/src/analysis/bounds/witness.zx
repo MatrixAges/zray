@@ -1,0 +1,318 @@
+import { max_u64 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import accessInfo from "./access_info"
+import resolveKey from "./key"
+import literal from "./literal"
+import { FactKind } from "./model"
+import sameArr from "./same_array"
+import sameKey from "./same_key"
+import verifyConstGroup from "./witness_const"
+import { WitnessKind, no_fact } from "./witness_model"
+import checkSliceOrder from "./witness_slice"
+import verifySub from "./witness_sub"
+import verifySumGroup from "./witness_sum"
+import { SumAction } from "./witness_sum"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Output as Access } from "./access_info"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    witness: Witness,
+    types?: Types
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts, witness } = in
+
+    const a_ok = witness.fact_a == no_fact || witness.fact_a < facts.length
+    const b_ok = witness.fact_b == no_fact || witness.fact_b < facts.length
+    const c_ok = witness.fact_c == no_fact || witness.fact_c < facts.length
+    const all_ok = a_ok && b_ok && c_ok
+
+    if (!all_ok) {
+        return false
+    }
+
+    if (witness.kind == WitnessKind.SubNoUnderflow) {
+        return verifySub(in)
+    }
+
+    const access = accessInfo({
+        expressions,
+        aliases,
+        id: witness.expr_id,
+        types: in.types
+    })
+
+    if (!access.valid) {
+        return false
+    }
+
+    return match witness.kind {
+        WitnessKind.SliceAtZero => verifySliceZero(in, access),
+        WitnessKind.SliceEndLength => verifySliceEndLen(in, access),
+        WitnessKind.DirectBound => verifyDirect(in, access),
+        WitnessKind.TransitiveVar => verifyTransitive(in, access),
+        WitnessKind.SumBound => verifySumGroup(
+            SumAction.Verify({ ...in.omit("types"), access })
+        ).verified,
+        WitnessKind.VarLengthMin => verifySumGroup(
+            SumAction.Verify({ ...in.omit("types"), access })
+        ).verified,
+        _ => verifyConstGroup({ ...in, access })
+    }
+}
+
+function verifySliceZero(input: Input, access: Access): bool {
+    if (!access.slice) {
+        return false
+    }
+
+    const zero = literal({ expressions: input.expressions, id: access.index_val })
+
+    if (zero.is_null || zero.is_not_zero) {
+        return false
+    }
+
+    return checkSliceOrder({
+        expressions: input.expressions,
+        aliases: input.aliases,
+        facts: input.facts,
+        access,
+        fact_idx: input.witness.fact_a
+    })
+}
+
+function verifySliceEndLen(input: Input, access: Access): bool {
+    const is_len = input.expressions.kinds[access.index_val] == ExpressionKind.Length
+
+    if (!access.slice || !is_len) {
+        return false
+    }
+
+    const end_arr = resolveKey({
+        expressions: input.expressions,
+        aliases: input.aliases,
+        id: input.expressions.lhs[access.index_val]
+    })
+
+    if (!sameArr({
+        facts: input.facts,
+        candidate: end_arr,
+        target: access.target_key,
+        same_idx: input.witness.fact_b
+    })) {
+        return false
+    }
+
+    return checkSliceOrder({
+        expressions: input.expressions,
+        aliases: input.aliases,
+        facts: input.facts,
+        access,
+        fact_idx: input.witness.fact_a
+    })
+}
+
+function resolveAccessReq(
+    facts: Fact[],
+    access: Access,
+    witness: Witness
+): { ok: bool, match_key: PathKey, required: u64 } {
+    if (witness.direct) {
+        if (!access.can_match_direct) {
+            return { ok: false, match_key: access.idx_key, required: 0 }
+        }
+
+        return { ok: true, match_key: access.index_key, required: access.width }
+    }
+
+    if (access.previous && witness.fact_c != no_fact) {
+        const fc = facts[witness.fact_c]
+        const min_ok = fc.kind == FactKind.Positive || fc.kind == FactKind.LessVar
+        const same_sub = sameKey({ a: fc.arr, b: access.sub_base_key })
+        const ok_sub = min_ok && fc.len.is_positive && same_sub
+
+        if (ok_sub) {
+            return { ok: true, match_key: access.sub_base_key, required: 0 }
+        }
+
+        return { ok: false, match_key: access.idx_key, required: 0 }
+    }
+
+    return { ok: true, match_key: access.idx_key, required: access.amount + access.width }
+}
+
+function verifyDirect(input: Input, access: Access): bool {
+    const { facts, witness } = input
+
+    if (witness.fact_a == no_fact) {
+        return false
+    }
+
+    const slice_ok = match {
+        access.slice => checkSliceOrder({
+            expressions: input.expressions,
+            aliases: input.aliases,
+            facts,
+            access,
+            fact_idx: witness.fact_c
+        }),
+        _ => true
+    }
+
+    if (!slice_ok) {
+        return false
+    }
+
+    const req = resolveAccessReq(facts, access, witness)
+
+    if (!req.ok) {
+        return false
+    }
+
+    const fa = facts[witness.fact_a]
+
+    const bound = match fa.kind {
+        FactKind.UpperBound => true,
+        FactKind.LessEqLen => true,
+        FactKind.LengthEqVar => true,
+        _ => false
+    }
+
+    const bad = (
+        - !bound
+        - or fa.len < req.required
+        - or !sameKey({ a: fa.idx, b: req.match_key })
+    )
+
+    if (bad) {
+        return false
+    }
+
+    return sameArr({
+        facts,
+        candidate: fa.arr,
+        target: access.target_key,
+        same_idx: witness.fact_b
+    })
+}
+
+function verifyTransitive(input: Input, access: Access): bool {
+    const { facts, witness } = input
+
+    if (witness.fact_a == no_fact || witness.fact_b == no_fact) {
+        return false
+    }
+
+    const slice_ok = match {
+        access.slice => checkSliceOrder({
+            expressions: input.expressions,
+            aliases: input.aliases,
+            facts,
+            access,
+            fact_idx: witness.fact_c
+        }),
+        _ => true
+    }
+
+    if (!slice_ok) {
+        return false
+    }
+
+    const req = resolveAccessReq(facts, access, witness)
+
+    if (!req.ok) {
+        return false
+    }
+
+    const fa = facts[witness.fact_a]
+
+    if (fa.kind != FactKind.LessVar || !sameKey({ a: fa.idx, b: req.match_key })) {
+        return false
+    }
+
+    const needed: u64 = req.required > fa.len ? req.required - fa.len : 0
+    const fb = facts[witness.fact_b]
+
+    if (!sameKey({ a: fb.idx, b: fa.arr })) {
+        return false
+    }
+
+    const same_idx = !access.slice && !access.previous ? witness.fact_c : no_fact
+
+    if (fb.kind == FactKind.UpperBound || fb.kind == FactKind.LessEqLen) {
+        if (fb.len < needed) {
+            return false
+        }
+
+        return sameArr({
+            facts,
+            candidate: fb.arr,
+            target: access.target_key,
+            same_idx
+        })
+    }
+
+    if (fb.kind == FactKind.LengthEqVar) {
+        if (needed.is_not_zero) {
+            return false
+        }
+
+        return sameArr({
+            facts,
+            candidate: fb.arr,
+            target: access.target_key,
+            same_idx
+        })
+    }
+
+    if (fb.kind == FactKind.LessConst && fb.len.is_positive) {
+        const slack: u64 = fa.len > req.required ? fa.len - req.required : 0
+        const max_lim = fb.len - 1
+
+        if (max_lim > max_u64 - needed) {
+            return false
+        }
+
+        if (witness.fact_c == no_fact) {
+            const static_len = access.static_len
+
+            if (static_len.is_null || static_len > max_u64 - slack) {
+                return false
+            }
+
+            return max_lim + needed <= static_len + slack
+        }
+
+        const fc = facts[witness.fact_c]
+
+        const fc_kind_ok = (
+            - fc.kind == FactKind.StaticLength
+            - or fc.kind == FactKind.NonEmpty
+        )
+
+        const fc_same_arr = sameKey({ a: fc.arr, b: access.target_key })
+
+        if (!fc_kind_ok || !fc_same_arr) {
+            return false
+        }
+
+        if (fc.len > max_u64 - slack) {
+            return false
+        }
+
+        return max_lim + needed <= fc.len + slack
+    }
+
+    return false
+}

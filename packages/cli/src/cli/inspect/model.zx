@@ -1,0 +1,46 @@
+export type MapRequest = {
+    path: string,
+    sig: bool,
+    deps: bool,
+    json_mode: bool
+}
+
+export type ShowRequest = {
+    target: string,
+    callers: bool,
+    root?: string,
+    json_mode: bool
+}
+
+export type Result = { ok: bool, stdout: string, stderr: string }
+
+export type Listing = { root: string, files: string[], error: string }
+
+export type Token = { text: string, start: u64, end: u64 }
+
+export type Reference = {
+    spec: string,
+    offset: u64,
+    symbols: string[],
+    function_call: bool
+}
+
+export type Summary = {
+    path: string,
+    kind: string,
+    input: string,
+    output: string,
+    exports: string[],
+    deps: string[],
+    effects: string[],
+    states: string[]
+}
+
+export type Site = {
+    file: string,
+    line: u64,
+    column: u64,
+    snippet: string
+}
+
+export type Query = { file: string, symbol: string, root: string }

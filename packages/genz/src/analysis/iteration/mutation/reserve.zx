@@ -6,15 +6,12 @@ import { branch } from "@/ast/statements"
 
 import { length_member } from "../../intrinsics/index"
 import { allocator_name } from "../buffer/const"
-import { items_field } from "../types/const"
+import { items_field } from "../types"
 import { ensure_member } from "./const"
 
 import type { State as Output } from "./model"
 
-export type Input = {
-    state: Output,
-    count: u32
-}
+export type Input = { state: Output, count: u32 }
 
 export default function (in: Input): Output {
     const { state, count } = in
@@ -31,8 +28,10 @@ export default function (in: Input): Output {
         name: length_member.bytes
     })
 
-    const first = length.state.source.statement_base +
-        integers.narrow(length.state.statements.tags.length)
+    const first = (
+        - length.state.source.statement_base
+        - add integers.narrow(length.state.statements.tags.length)
+    )
 
     const synchronized = assignment({
         state: length.state,
@@ -41,10 +40,7 @@ export default function (in: Input): Output {
     })
 
     const guarded = branch({
-        table: {
-            ...synchronized.statements,
-            ...state.body
-        },
+        table: { ...synchronized.statements, ...state.body },
         base: 0,
         condition: state.owned,
         yes_start: first,
@@ -67,32 +63,20 @@ export default function (in: Input): Output {
         name: ensure_member.bytes
     })
 
-    const allocator = identifier({
-        state: target.state,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: target.state, name: allocator_name.bytes })
 
     const reserved = call({
         state: allocator.state,
         callee: target.id,
-        arguments: [
-            allocator.id,
-            count
-        ],
+        arguments: [allocator.id, count],
         fallible: true
     })
 
     const checked = evaluate({
-        state: {
-            context: reserved.state,
-            body: guarded.table.pick("tags", "offsets")
-        },
+        state: { context: reserved.state, body: guarded.table.pick("tags", "offsets") },
         value: reserved.id,
         discard: false
     })
 
-    return {
-        ...state,
-        ...checked
-    }
+    return { ...state, ...checked }
 }

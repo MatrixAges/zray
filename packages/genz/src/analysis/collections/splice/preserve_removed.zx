@@ -16,25 +16,14 @@ import type { Body } from "@/ast/body"
 import type { State } from "@/ast/context"
 import type { State as SpliceState } from "./model"
 
-export type Input = {
-    source: SpliceState,
-    context: State,
-    body: Body
-}
+export type Input = { source: SpliceState, context: State, body: Body }
 
-export type Output = {
-    context: State,
-    body: Body,
-    id: u32
-}
+export type Output = { context: State, body: Body, id: u32 }
 
 export default function (in: Input): Output {
     const splice = in.source
 
-    const zero = integer({
-        state: in.context,
-        value: 0
-    })
+    const zero = integer({ state: in.context, value: 0 })
 
     const is_empty = binary({
         state: zero.state,
@@ -66,10 +55,7 @@ export default function (in: Input): Output {
         state: allocator.state,
         target: allocator.id,
         path: ["dupe"],
-        arguments: [
-            splice.source.element,
-            removed_slice.id
-        ]
+        arguments: [splice.source.element, removed_slice.id]
     }))
 
     const preserved = conditional({
@@ -80,16 +66,9 @@ export default function (in: Input): Output {
     })
 
     const bound = bind({
-        state: {
-            context: preserved.state,
-            body: in.body
-        },
+        state: { context: preserved.state, body: in.body },
         value: preserved.id
     })
 
-    return {
-        context: bound.state.context,
-        body: bound.state.body,
-        id: bound.id
-    }
+    return { context: bound.state.context, body: bound.state.body, id: bound.id }
 }

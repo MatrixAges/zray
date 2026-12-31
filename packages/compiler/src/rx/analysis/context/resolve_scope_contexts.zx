@@ -35,11 +35,7 @@ export default function (in: Input): Output {
         fresh_positions: empty_u
     }
 
-    const bound = loop({
-        k: 0,
-        ok: true,
-        resolved: empty_s
-    }, {
+    const bound = loop({ k: 0, ok: true, resolved: empty_s }, {
         while: st => st.ok && st.k < in.req_identities.length,
         next: st => {
             const name = findContextBinding(
@@ -127,10 +123,7 @@ function findContextBinding(
 ): string? {
     const none: string? = null
 
-    return loop({
-        i: identities.length,
-        found: none
-    }, {
+    return loop({ i: identities.length, found: none }, {
         while: st => st.found.is_null && st.i.is_not_zero,
         next: st => {
             st.i -= 1

@@ -3,10 +3,7 @@ import { max_u32 } from "core/const"
 import { fresh } from "@/ast"
 import { operand_prefix } from "@/ast/context"
 
-export type Input = {
-    expression_base: u32,
-    serial: u64
-}
+export type Input = { expression_base: u32, serial: u64 }
 
 export type Output = {
     name: u8[],
@@ -16,10 +13,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: in.serial, prefix: operand_prefix })
 
     return {
         name: name.name,

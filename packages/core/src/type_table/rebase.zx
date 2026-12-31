@@ -4,6 +4,7 @@ import { Kind } from "./model"
 export type Input = {
     kinds: u8[],
     first: u32[],
+    second: u32[],
     children: u32,
     fields: u32,
     names: u32
@@ -14,10 +15,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const first: u32[] = []
 
-    return loop({
-        index: 0,
-        first
-    }, {
+    return loop({ index: 0, first }, {
         while: state => state.index < in.kinds.length,
         next: state => {
             const index = state.index
@@ -27,6 +25,7 @@ export default function (in: Input): Output {
                 Kind.Tuple => in.children,
                 Kind.ErrorSet => in.names,
                 Kind.Enumeration => in.names,
+                Kind.NativeReference => (in.second[index] & 1).is_not_zero ? in.names : 0,
                 _ => 0
             }
 

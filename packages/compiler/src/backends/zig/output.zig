@@ -44,7 +44,6 @@ pub const tree = struct {
             .assembly = .{
                 .inventory = modules.bind(@FieldType(AssemblyInput, "inventory")),
                 .types = bundle.types,
-                .separator = std.fs.path.sep_str,
             },
             .paths = zx.columns.pointer(@FieldType(TreeInput, "paths"), &paths),
             .bodies = zx.columns.pointer(@FieldType(TreeInput, "bodies"), &bodies),
@@ -57,8 +56,6 @@ pub const tree = struct {
         };
 
         const published = (entry.executeCanonical(scratch, input) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
-
-        try Partition.Scanning.valid(published.status);
 
         return .{
             .head = zx.columns.slice(Mirror.FileRows, published.head),
@@ -73,7 +70,64 @@ pub const tree = struct {
         dep_starts: []const u64,
         dep_counts: []const u64,
     };
+    pub const RawSourceMerger = struct {
+        non_exported: std.StringHashMapUnmanaged(u64) = .empty,
+        names: std.ArrayList([]const u8) = .empty,
+        sources: std.ArrayList([]const u8) = .empty,
+        exported: std.ArrayList(bool) = .empty,
+        dep_targets: std.ArrayList(u64) = .empty,
+        dep_starts: std.ArrayList(u64) = .empty,
+        dep_counts: std.ArrayList(u64) = .empty,
+        pub fn append(self: *RawSourceMerger, workspace: std.mem.Allocator, owned: std.mem.Allocator, chunk: RawSource) !void {
+            const base_offset = self.names.items.len;
+            const row_map = try workspace.alloc(u64, chunk.names.len);
+
+            for (chunk.names, chunk.sources, chunk.exported, chunk.dep_counts, 0..) |name, src, is_exported, dep_count, i| {
+                if (!is_exported) {
+                    if (self.non_exported.get(name)) |existing| {
+                        row_map[i] = existing;
+
+                        continue;
+                    }
+                }
+
+                const new_idx: u64 = @intCast(self.names.items.len);
+                const duped_name = try owned.dupe(u8, name);
+
+                row_map[i] = new_idx;
+
+                try self.names.append(workspace, duped_name);
+                try self.sources.append(workspace, try owned.dupe(u8, src));
+                try self.exported.append(workspace, is_exported);
+                try self.dep_counts.append(workspace, dep_count);
+                if (!is_exported) try self.non_exported.put(workspace, duped_name, new_idx);
+            }
+
+            for (chunk.dep_starts, chunk.dep_counts, 0..) |start, count, i| {
+                if (row_map[i] < base_offset) continue;
+                try self.dep_starts.append(workspace, self.dep_targets.items.len);
+
+                for (chunk.dep_targets[@intCast(start)..][0..@intCast(count)]) |target| {
+                    try self.dep_targets.append(workspace, row_map[@intCast(target)]);
+                }
+            }
+        }
+        pub fn finish(self: *const RawSourceMerger, owned: std.mem.Allocator) !RawSource {
+            return .{
+                .names = try owned.dupe([]const u8, self.names.items),
+                .sources = try owned.dupe([]const u8, self.sources.items),
+                .exported = try owned.dupe(bool, self.exported.items),
+                .dep_targets = try owned.dupe(u64, self.dep_targets.items),
+                .dep_starts = try owned.dupe(u64, self.dep_starts.items),
+                .dep_counts = try owned.dupe(u64, self.dep_counts.items),
+            };
+        }
+    };
+
     pub fn extractRawSource(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.PureAstBundle) (std.mem.Allocator.Error || error{InternalOverflow})!RawSource {
+        return extractRawSourceWith(owned, ast_bundle, true);
+    }
+    pub fn extractRawSourceWith(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.PureAstBundle, compact: bool) (std.mem.Allocator.Error || error{InternalOverflow})!RawSource {
         var names: []const []const u8 = undefined;
         var exported: []const bool = undefined;
         var dep_targets: []const u64 = undefined;
@@ -116,7 +170,8 @@ pub const tree = struct {
 
         defer default_backing.free(rows_copy);
 
-        const sources = try @import("genz").zx.modules.renderDeclarationSlices(owned, std.heap.page_allocator, ast_bundle, rows_copy);
+        const render = @import("genz").zx.modules.PureAstBundle.render;
+        const sources = try render.renderPureSlicesWith(owned, std.heap.page_allocator, ast_bundle, rows_copy, compact);
 
         if (names.len != sources.len) return error.OutOfMemory;
 
@@ -336,19 +391,6 @@ pub const Partition = struct {
     const genz = @import("genz");
     pub const groups = genz.zx.partition;
     pub const File = struct { path: []const u8, source: []const u8 };
-    pub const Scanning = struct {
-        pub const Error = std.mem.Allocator.Error || error{ UnterminatedImport, UnsupportedFunctionReference, MissingFunctionFile };
-
-        pub fn valid(status: anytype) Error!void {
-            return switch (status) {
-                .Valid => {},
-                .UnterminatedImport => error.UnterminatedImport,
-                .UnsupportedFunctionReference => error.UnsupportedFunctionReference,
-                .MissingFunctionFile => error.MissingFunctionFile,
-            };
-        }
-    };
-
     pub const Export = struct { file: []const u8, variant: []const u8 };
 
     pub const Module = struct {

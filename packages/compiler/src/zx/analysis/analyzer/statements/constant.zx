@@ -4,7 +4,7 @@ import { scalar_bool } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { bind as bindPredicate } from "@/zx/ir/canonical/refinement"
+import { bind as bindPredicate } from "@zx_ir/canonical/refinement"
 
 import { append as bind } from "../bindings"
 
@@ -19,38 +19,33 @@ export type Input = {
     value: u32
 }
 
-export type Output = {
-    state: Prepared,
-    blocks: Blocks
-}
+export type Output = { state: Prepared, blocks: Blocks }
 
 export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.value]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    if (row({
-        tables,
-        id: type_id
-    }).kind == Kind.Task &&
-        in.state.local.expressions.kinds[in.value] != ExpressionKind.Task) {
-            return {
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "ownership",
-                        message:
-                            "a task binding must create its own task; task handles cannot be copied",
-                        start: in.name.start,
-                        end: in.name.end
-                    }
-                },
-                blocks: in.blocks
-            }
+    const is_task = row({ tables, id: type_id }).kind == Kind.Task
+
+    const is_task_expr =
+        in.state.local.expressions.kinds[in.value] == ExpressionKind.Task
+
+    if (is_task && !is_task_expr) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "ownership",
+                    message:
+                        "a task binding must create its own task; task handles cannot be copied",
+                    start: in.name.start,
+                    end: in.name.end
+                }
+            },
+            blocks: in.blocks
         }
+    }
 
     if (type_id.is_zero) {
         return {
@@ -91,11 +86,7 @@ export default function (in: Input): Output {
         _ => result.local
     }
 
-    const state = {
-        ...in.state,
-        local: local,
-        diagnostic: result.diagnostic
-    }
+    const state = { ...in.state, local: local, diagnostic: result.diagnostic }
 
     return {
         state: state,

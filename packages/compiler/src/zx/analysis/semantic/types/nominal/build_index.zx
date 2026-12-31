@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     const count = base_count + origins.delta.ids.length
     const base_types = tables.base.kinds.length
 
-    return loop({
-        row: 0,
-        index: empty({})
-    }, {
+    return loop({ row: 0, index: empty({}) }, {
         while: state => state.row < count,
         next: state => {
             const delta = state.row >= base_count
@@ -37,13 +34,7 @@ export default function (in: Input): Output {
                 member: bindings.members[position]
             }
 
-            state.index = insert([
-                state.index,
-                hash([
-                    origin,
-                    label
-                ])
-            ])
+            state.index = insert([state.index, hash([origin, label])])
             state.row += 1
         },
         return: state => state.index

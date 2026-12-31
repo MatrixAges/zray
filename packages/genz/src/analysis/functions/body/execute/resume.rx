@@ -28,26 +28,21 @@
     <If on={$in.state.stage == Phase.Stage.Contracts}>
         <Call
             module="contracts"
-            in={{
-                source: $in.source,
-                state: $in.state,
-                reply: $in.reply
-            }}
+            in={{ source: $in.source, state: $in.state, reply: $in.reply }}
         />
 
         <Return value={$ctx.contracts} />
     </If>
 
     <If
-        on={$in.state.stage == Phase.Stage.PredicateOpen &&
-            $in.reply.predicate.is_not_null}
+        on={(
+            - $in.state.stage == Phase.Stage.PredicateOpen
+            - and $in.reply.predicate.is_not_null
+        )}
     >
         <Call
             module="../../precondition/execute/lower"
-            in={{
-                writer: $in.source.writer,
-                expression: $in.reply.predicate
-            }}
+            in={{ emit: $in.source.emit, expression: $in.reply.predicate }}
         />
 
         <Call
@@ -59,7 +54,7 @@
                     spans: $in.state.contract_spans,
                     running: true
                 },
-                span: $ctx.lower
+                span: $ctx.lower.span
             }}
         />
 
@@ -67,6 +62,7 @@
             module="contracts"
             in={{
                 ...$in,
+                source: { ...$in.source, emit: $ctx.lower.emit },
                 state: {
                     ...$in.state,
                     contract_index: $ctx.advance.index,
@@ -91,33 +87,35 @@
         <If on={$in.state.fmv.is_not_null}>
             <Return
                 value={{
+                    emit: $ctx.prelude.emit,
                     state: {
                         ...$in.state,
                         stage: Phase.Stage.PublishPrelude,
                         prelude: $ctx.prelude.span,
-                        uses_allocator: $in.reply.prelude.uses_allocator,
+                        uses_allocator: $ctx.prelude.uses_allocator,
                         fmv: {
                             ...$in.state.fmv,
-                            uses_allocator: $in.reply.prelude.uses_allocator,
+                            uses_allocator: $ctx.prelude.uses_allocator,
                             uses_io: $ctx.prelude.uses_io,
                             uses_process: $in.reply.prelude.uses_process,
                             used_input: $in.reply.prelude.used_input
                         }
                     },
-                    publish: $ctx.prelude
+                    publish: $ctx.prelude.omit("emit")
                 }}
             />
         </If>
 
         <Return
             value={{
+                emit: $ctx.prelude.emit,
                 state: {
                     ...$in.state,
                     stage: Phase.Stage.PublishPrelude,
                     prelude: $ctx.prelude.span,
-                    uses_allocator: $in.reply.prelude.uses_allocator
+                    uses_allocator: $ctx.prelude.uses_allocator
                 },
-                publish: $ctx.prelude
+                publish: $ctx.prelude.omit("emit")
             }}
         />
     </If>
@@ -126,7 +124,8 @@
 
     <Return
         value={{
-            result: $ctx.finish,
+            emit: $ctx.finish.emit,
+            result: $ctx.finish.output,
             effects: $in.state.effects
         }}
     />

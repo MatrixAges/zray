@@ -6,15 +6,13 @@ export type Input = {
     types: Table,
     names?: string[],
     cached: u32[],
+    sparse_ids?: u32[],
+    sparse_values?: u32[],
     root: u32,
     base: u32
 }
 
-export type Plan = {
-    source: Input,
-    order: u32[],
-    child: u32
-}
+export type Plan = { source: Input, order: u32[], child: u32 }
 
 export type Expressions = {
     tags: ExpressionsKind[],
@@ -37,11 +35,8 @@ export type Expressions = {
     error_union_errors: u8[][]?[],
     error_union_inferred: bool[],
     call_callee: u32[],
+    call_kind: u8[],
     call_arguments: u32[][]
 }
 
-export type Output = {
-    expressions: Expressions,
-    entries: Entry[],
-    valid: bool
-}
+export type Output = { expressions: Expressions, entries: Entry[], valid: bool }

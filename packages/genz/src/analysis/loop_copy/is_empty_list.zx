@@ -4,24 +4,16 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { BindingsState } from "./control_bindings"
 
-export type Input = {
-    expressions: Expressions,
-    bindings: BindingsState,
-    expr_id: u32
-}
+export type Input = { expressions: Expressions, bindings: BindingsState, expr_id: u32 }
 
-export type Output = bool
+export type Output = { empty: bool, exhausted: bool }
 
 export default function (in: Input): Output {
     const { expressions, bindings } = in
 
     const initial_stack: u32[] = [in.expr_id]
 
-    const result = loop({
-        stack: initial_stack,
-        all_empty: true,
-        steps: 0
-    }, {
+    const result = loop({ stack: initial_stack, all_empty: true, steps: 0 }, {
         while: s => s.all_empty && s.stack.is_not_empty && s.steps < 32,
         next: s => {
             const popped = s.stack.pop()
@@ -49,8 +41,8 @@ export default function (in: Input): Output {
                         const sym: u64 = off
 
                         if (
-                            sym < bindings.has_rhs.length &&
-                                bindings.has_rhs[sym]
+                            - sym < bindings.has_rhs.length
+                            - and bindings.has_rhs[sym]
                         ) {
                             s.stack = s.stack.push(bindings.rhs[sym]).value
                         } else {
@@ -62,8 +54,8 @@ export default function (in: Input): Output {
                         s.stack = s.stack.push(expressions.extra[off]).value
                         s.stack = s.stack.push(expressions.extra[off + 1]).value
                     } else if (
-                        k == ExpressionKind.Match ||
-                            k == ExpressionKind.UnionMatch
+                        - k == ExpressionKind.Match
+                        - or k == ExpressionKind.UnionMatch
                     ) {
                         const count: u64 = expressions.rhs[ci]
                         const first = match {
@@ -77,10 +69,7 @@ export default function (in: Input): Output {
                             s.stack = s.stack.push(fb).value
                         }
 
-                        s.stack = loop({
-                            idx: 0,
-                            st: s.stack
-                        }, {
+                        s.stack = loop({ idx: 0, st: s.stack }, {
                             while: a => a.idx < count,
                             next: a => {
                                 a.st =
@@ -98,5 +87,8 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    return result.all_empty && result.stack.is_empty
+    return {
+        empty: result.all_empty && result.stack.is_empty,
+        exhausted: result.all_empty && result.stack.is_not_empty
+    }
 }

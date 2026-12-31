@@ -46,6 +46,10 @@ export default function (in: Input): Output {
             state.row += 1
         },
         return: state =>
-            state.valid && state.digits.is_not_zero && state.octets == ipv4_octets
+            (
+                - state.valid
+                - and state.digits.is_not_zero
+                - and state.octets == ipv4_octets
+            )
     })
 }

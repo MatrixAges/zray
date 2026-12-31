@@ -26,10 +26,7 @@ export type Input = [
     u64
 ]
 
-export type Output = {
-    position: u64,
-    root: u32
-}
+export type Output = { position: u64, root: u32 }
 
 export default function (in: Input): Output {
     const initial_root: u32 = 0
@@ -43,11 +40,7 @@ export default function (in: Input): Output {
 
     const { columns, parents, results, parts } = rows
 
-    return loop({
-        position: first,
-        root: initial_root,
-        found: false
-    }, {
+    return loop({ position: first, root: initial_root, found: false }, {
         while: state => state.position < results.length && !state.found,
         next: state => {
             const row = state.position
@@ -59,10 +52,7 @@ export default function (in: Input): Output {
             const end = start + sources.count[row]
 
             const needs_replay = match {
-                parts[row].is_zero => requiresReplay({
-                    columns,
-                    root
-                }),
+                parts[row].is_zero => requiresReplay({ columns, root }),
                 _ => !settled({
                     graph,
                     root,
@@ -78,9 +68,6 @@ export default function (in: Input): Output {
                 state.position += 1
             }
         },
-        return: state => ({
-            position: state.position,
-            root: state.root
-        })
+        return: state => ({ position: state.position, root: state.root })
     })
 }

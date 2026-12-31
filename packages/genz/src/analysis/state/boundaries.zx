@@ -3,11 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import type { Program } from "../model"
 
-export type Input = {
-    program: Program,
-    roots: u32[],
-    local: bool[]
-}
+export type Input = { program: Program, roots: u32[], local: bool[] }
 
 export type Output = u32[]
 
@@ -29,8 +25,11 @@ export default function (in: Input): Output {
                     functions.output_types[index]
                 ]
             )
-            const scalar = output == Kind.Scalar || output == Kind.Enumeration ||
-                output == Kind.ErrorSet
+            const scalar = (
+                - output == Kind.Scalar
+                - or output == Kind.Enumeration
+                - or output == Kind.ErrorSet
+            )
 
             if (scalar && !current.local[index]) {
                 current.roots =

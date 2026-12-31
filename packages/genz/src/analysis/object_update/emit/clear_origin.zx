@@ -1,6 +1,4 @@
-import { assignment, field, nullValue } from "@/ast/context"
-
-import { origin } from "../../types/state"
+import clearTypeOrigin from "./clear_type_origin"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -9,28 +7,13 @@ export default function (in: Input): Output {
         return in
     }
 
-    const type_id: u64 = in.source.type_id
-
-    const name = origin({
-        names: in.source.types.field_names,
-        start: in.source.types.first[type_id],
-        count: in.source.types.second[type_id]
-    })
-
-    const previous = field({
-        state: in.context,
-        target: in.target,
-        name: name.name
-    })
-
-    const cleared = nullValue(previous.state)
-
     return {
         ...in,
-        context: assignment({
-            state: cleared.state,
-            target: previous.id,
-            value: cleared.id
+        context: clearTypeOrigin({
+            context: in.context,
+            types: in.source.types,
+            type_id: in.source.type_id,
+            target: in.target
         })
     }
 }

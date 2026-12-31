@@ -31,22 +31,11 @@ export type Frame = Operands & {
     declared: string[]
 }
 
-export type Publication = {
-    frame: Frame,
-    members: u32[],
-    view: View
-}
+export type Publication = { frame: Frame, members: u32[], view: View }
 
-export type Row = {
-    snapshot: Frame,
-    alignment?: Alignment,
-    position: u64
-}
+export type Row = { snapshot: Frame, alignment?: Alignment, position: u64 }
 
-export type Merge = {
-    depth: u64,
-    view: View
-}
+export type Merge = { depth: u64, view: View }
 
 export type Prepare = {
     view: View,
@@ -58,20 +47,11 @@ export type Prepare = {
     visit_epoch: u32
 }
 
-export type Prepared = {
-    frame: Frame,
-    seen_epoch: u32[],
-    visit_epoch: u32
-}
+export type Prepared = { frame: Frame, seen_epoch: u32[], visit_epoch: u32 }
 
-export type Forest = {
-    parents: u32[],
-    known: KnownTypes
-}
+export type Forest = { parents: u32[], known: KnownTypes }
 
-export type Request = Merge & {
-    forest: Forest
-}
+export type Request = Merge & { forest: Forest }
 
 export type Cursor = Request & {
     seen_epoch: u32[],
@@ -89,10 +69,7 @@ export type Scan = {
 
 export type Child = [Cursor, Scan]
 
-export type Diagnostic = {
-    message: string,
-    depth: bool
-}
+export type Diagnostic = { message: string, depth: bool }
 
 export type PublishEffect = {
     parent: u32,
@@ -112,16 +89,9 @@ export type PublishEffect = {
     message?: string
 }
 
-export type StartInput = Request & {
-    left: u32,
-    right: u32
-}
+export type StartInput = Request & { left: u32, right: u32 }
 
-export type ChildInput = {
-    cursor: Cursor,
-    scan: Scan,
-    right: u32
-}
+export type ChildInput = { cursor: Cursor, scan: Scan, right: u32 }
 
 export type SavedCursor = Cursor.Omit("view", "forest")
 
@@ -146,17 +116,8 @@ export type StepOutcome = {
     diagnostic?: Diagnostic
 }
 
-export type Outcome = StepOutcome & {
-    cursor?: SavedCursor
-}
+export type Outcome = StepOutcome & { cursor?: SavedCursor }
 
-export type StepState = {
-    running: bool,
-    cursor?: Cursor,
-    outcome?: StepOutcome
-}
+export type StepState = { running: bool, cursor?: Cursor, outcome?: StepOutcome }
 
-export type AlignInput = {
-    view: View,
-    frame: Frame
-}
+export type AlignInput = { view: View, frame: Frame }

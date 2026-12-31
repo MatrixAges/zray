@@ -1,0 +1,9 @@
+import type { CircularBuffer } from "./model"
+
+export default function peekOldest<T>(buf: CircularBuffer<T>): T? {
+    if (buf.count.is_zero) {
+        return null
+    }
+
+    return buf.items[buf.head]
+}

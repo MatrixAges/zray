@@ -5,11 +5,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const bytes: u8[] = []
 
-    return loop({
-        source: in,
-        bytes,
-        index: 0
-    }, {
+    return loop({ source: in, bytes, index: 0 }, {
         while: current => current.index < current.source.length,
         next: current => {
             const byte = current.source[current.index]

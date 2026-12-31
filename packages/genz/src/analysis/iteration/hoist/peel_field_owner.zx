@@ -1,0 +1,88 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import unwrapScopes from "../../bounds/unwrap_scopes"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    raw_owner: u32,
+    limit: u64,
+    field_pos: u32
+}
+
+export type Output = { owner: u32, limit: u64, value?: u32 }
+
+export default function (in: Input): Output {
+    const { expressions, aliases, field_pos } = in
+
+    const none: u32? = null
+
+    return loop({
+        cur: in.raw_owner,
+        limit: in.limit,
+        steps: 0,
+        value: none,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 24,
+        next: s => {
+            const peeled = unwrapScopes({
+                expressions,
+                aliases,
+                start: s.cur,
+                limit: s.limit,
+                peel_ref: true,
+                unwrap_widen: false,
+                empty_scopes_only: true
+            })
+
+            s.cur = peeled.id
+            s.limit = peeled.limit
+
+            if (expressions.kinds[s.cur] != ExpressionKind.Object) {
+                s.done = true
+            } else {
+                const first: u64 = expressions.lhs[s.cur]
+                const count: u64 = expressions.rhs[s.cur]
+                const spreads: u64 = expressions.extra[first]
+                const hit = findFieldValue(
+                    expressions,
+                    first,
+                    count,
+                    field_pos
+                )
+
+                if (hit.is_not_null) {
+                    s.value = hit
+                    s.done = true
+                } else if (spreads == 1) {
+                    s.cur = expressions.extra[first + 1 + 2 * count]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => ({ owner: s.cur, limit: s.limit, value: s.value })
+    })
+}
+
+function findFieldValue(
+    expressions: Expressions,
+    first: u64,
+    count: u64,
+    field_pos: u32
+): u32? {
+    const pos = loop({ i: 0 }, {
+        while: s => s.i < count && expressions.extra[first + 1 + s.i] != field_pos,
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    return pos < count ? expressions.extra[first + 1 + count + pos] : null
+}

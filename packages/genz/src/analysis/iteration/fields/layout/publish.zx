@@ -1,9 +1,9 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { publishBinding } from "@/analysis/statements/rows"
 import { empty } from "@/ast/expressions"
-import { effects, publish as publishAstRows } from "@/ast/rows"
-import { publishBinding } from "@/ast/statements/publish"
+import { emitPublish } from "@lower_state/emit"
 
 import type { Built, Output, Request } from "./model"
 
@@ -11,25 +11,21 @@ export type Input = [Request, Built]
 
 export default function (in: Input): Output {
     const [request, built] = in
-    const { writer } = request
+    const { emit } = request
 
     requireAllocation(built.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
-            field: {
-                source: built.fields,
-                borrow_text: true
-            }
-        }
-    ])
+    const after_fields = emitPublish({
+        state: emit,
+        publication: { field: { source: built.fields, borrow_text: true } }
+    }).state
 
-    const span = publishBinding({
-        writer,
+    const bound = publishBinding({
+        emit: after_fields,
         rows: {
             ...built.statements,
             variable_name: [],
+            variable_synthetic: [],
             variable_type_expr: [],
             variable_value: [],
             variable_exported: [],
@@ -41,9 +37,9 @@ export default function (in: Input): Output {
 
     const expressions = built.expressions
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
+    const after_expr = emitPublish({
+        state: bound.emit,
+        publication: {
             expression: {
                 source: {
                     ...empty({}),
@@ -65,15 +61,14 @@ export default function (in: Input): Output {
                 },
                 ownership: AstPayloadOwnership.Borrowed
             },
-            effects: effects([
-                built.serial,
-                false
-            ])
+            effects: {
+                serial: built.serial,
+                allocation: null,
+                io: null,
+                process: null
+            }
         }
-    ])
+    }).state
 
-    return {
-        root: built.root,
-        span
-    }
+    return { emit: after_expr, root: built.root, span: bound.span }
 }

@@ -5,26 +5,17 @@
 
     <Call
         fn="run"
-        in={{
-            solver: $in.solver,
-            path: $in.path
-        }}
+        in={{ solver: $in.solver, path: $in.path }}
     />
 
     <Call
         fn="classify"
-        in={{
-            result: $ctx.run,
-            preconditions: $in.preconditions
-        }}
+        in={{ result: $ctx.run, preconditions: $in.preconditions }}
     />
 
     <Call
         fn="record"
-        in={{
-            path: $in.record,
-            status: $ctx.classify.status
-        }}
+        in={{ path: $in.record, status: $ctx.classify.status }}
     />
 
     <If on={$ctx.record.is_not_null}>

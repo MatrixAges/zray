@@ -1,4 +1,6 @@
 <Module>
+    <Prefix as="mod_exec" from="../module/workflow/execute" />
+
     <Type from="execution_model" as="Facade" />
     <Type from="execution_response" as="Result" />
 
@@ -28,22 +30,16 @@
 
         <Case value={Facade.Request.LowerEntryDeclarations}>
             <Call
-                module="../module/workflow/execute/entry"
+                module="@mod_exec/driver/entry"
                 in={$in.LowerEntryDeclarations}
             />
 
             <Return value={Result.Response.LowerEntryDeclarations($ctx.entry)} />
         </Case>
 
-        <Case value={Facade.Request.ExecuteSimd}>
-            <Call module="../simd/execute/run" in={$in.ExecuteSimd} />
-
-            <Return value={Result.Response.ExecuteSimd($ctx.run)} />
-        </Case>
-
         <Case value={Facade.Request.LowerModuleSignatures}>
             <Call
-                module="../module/workflow/execute/signatures"
+                module="@mod_exec/signatures"
                 in={$in.LowerModuleSignatures}
             />
 
@@ -54,7 +50,7 @@
 
         <Case value={Facade.Request.LowerNativeFunction}>
             <Call
-                module="../module/workflow/execute/native_function/run"
+                module="@mod_exec/native_function/run"
                 in={$in.LowerNativeFunction}
             />
 
@@ -63,68 +59,22 @@
 
         <Case value={Facade.Request.LowerTypeOnlyEntry}>
             <Call
-                module="../module/workflow/execute/type_only/run"
+                module="@mod_exec/type_only/run"
                 in={$in.LowerTypeOnlyEntry}
             />
 
             <Return value={Result.Response.LowerTypeOnlyEntry($ctx.run)} />
         </Case>
 
-        <Case value={Facade.Request.LowerBuffered}>
-            <Call
-                module="../expressions/evaluate/buffered"
-                in={$in.LowerBuffered}
-            />
-
-            <Return value={Result.Response.LowerBuffered($ctx.buffered)} />
-        </Case>
-
-        <Case value={Facade.Request.LowerFunctionBody}>
-            <Call
-                module="../functions/body/execute/run"
-                in={$in.LowerFunctionBody}
-            />
-
-            <Return value={Result.Response.LowerFunctionBody($ctx.run)} />
-        </Case>
-
         <Case value={Facade.Request.LowerFunctionDeclarations}>
             <Call
-                module="../module/workflow/execute/function_declarations"
+                module="@mod_exec/driver/lower_function"
                 in={$in.LowerFunctionDeclarations}
             />
 
             <Return
-                value={Result.Response.LowerFunctionDeclarations(
-                    $ctx.function_declarations
-                )}
+                value={Result.Response.LowerFunctionDeclarations($ctx.lower_function)}
             />
-        </Case>
-
-        <Case value={Facade.Request.SharedState}>
-            <Call module="../types/cache/prepare" in={$in.SharedState} />
-
-            <Return
-                value={Result.Response.SharedState({ value: $ctx.prepare })}
-            />
-        </Case>
-
-        <Case value={Facade.Request.StateConversionEmit}>
-            <Call
-                module="../state/conversion/emit/run"
-                in={$in.StateConversionEmit}
-            />
-
-            <Return value={Result.Response.StateConversionEmit($ctx.run)} />
-        </Case>
-
-        <Case value={Facade.Request.LowerParallel}>
-            <Call
-                module="../tasks/parallel/execute/run"
-                in={$in.LowerParallel}
-            />
-
-            <Return value={Result.Response.LowerParallel($ctx.run)} />
         </Case>
     </Switch>
 </Module>

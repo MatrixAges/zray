@@ -6,17 +6,11 @@ import fresh from "./fresh"
 
 import type { Input } from "./model"
 
-export type Output = {
-    valid: bool,
-    allowed: bool[]
-}
+export type Output = { valid: bool, allowed: bool[] }
 
 export default function (in: Input): Output {
     if (in.boundary.is_null) {
-        return {
-            valid: true,
-            allowed: in.allowed
-        }
+        return { valid: true, allowed: in.allowed }
     }
 
     const boundary = in.boundary
@@ -24,14 +18,8 @@ export default function (in: Input): Output {
 
     const product = target == Kind.Object || target == Kind.Tuple
 
-    if (!product || !fresh({
-        table: in.expressions,
-        id: boundary.result
-    })) {
-        return {
-            valid: false,
-            allowed: []
-        }
+    if (!product || !fresh({ table: in.expressions, id: boundary.result })) {
+        return { valid: false, allowed: [] }
     }
 
     const functions = in.function_inputs.map((input, index) => allowed({
@@ -41,8 +29,5 @@ export default function (in: Input): Output {
         index
     })).value
 
-    return {
-        valid: true,
-        allowed: functions
-    }
+    return { valid: true, allowed: functions }
 }

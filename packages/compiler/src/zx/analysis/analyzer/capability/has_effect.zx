@@ -6,7 +6,7 @@ import {
 } from "core/expression_table"
 import { systemOpKind as decodeSystemOpKind } from "core/expression_table/decode"
 
-import { capability_method_prefix, parseCapTag } from "@/zx/modules/intrinsic"
+import { capability_method_prefix, parseCapTag } from "@zx_modules/intrinsic"
 
 import isCapability from "./is_capability"
 
@@ -16,10 +16,7 @@ import type { Stores } from "core/store_table/model"
 import type { Tables } from "core/type_table/model"
 import type { Functions } from "../functions"
 
-export type DfsState = {
-    hit: bool,
-    worklist: u64[]
-}
+export type DfsState = { hit: bool, worklist: u64[] }
 
 export type Input = {
     functions: Functions,
@@ -52,8 +49,10 @@ export default function (in: Input): Output {
     const visited_init: bool[] = Array.filled(fn_count, false)
     const forbid_aligned_write = in.forbid_aligned_write.or_false
 
-    const seed_ok =
-        initial_fn.is_not_null && (self_fn.is_null || initial_fn != self_fn)
+    const seed_ok = (
+        - initial_fn.is_not_null
+        - and (self_fn.is_null || initial_fn != self_fn)
+    )
 
     const init_work: u64[] = match {
         seed_ok => [initial_fn],
@@ -71,26 +70,16 @@ export default function (in: Input): Output {
                 self_fn,
                 forbid_aligned_write
             },
-            {
-                hit: false,
-                worklist: init_work
-            }
+            { hit: false, worklist: init_work }
         ),
-        _ => {
-            hit: false,
-            worklist: init_work
-        }
+        _ => { hit: false, worklist: init_work }
     }
 
     if (after_body.hit || after_body.worklist.is_empty) {
         return after_body.hit
     }
 
-    return loop({
-        hit: false,
-        worklist: after_body.worklist,
-        visited: visited_init
-    }, {
+    return loop({ hit: false, worklist: after_body.worklist, visited: visited_init }, {
         while: st => !st.hit && st.worklist.is_not_empty,
         next: st => {
             const [rest, fn_opt] = st.worklist.pop()
@@ -114,21 +103,23 @@ export default function (in: Input): Output {
                             - ext_info.io[ext_idx]
                             - or ext_info.process[ext_idx]
                         )
-                        const cap_exp =
-                            exp.is_not_null &&
-                            strings.startsWith(exp, capability_method_prefix)
+                        const cap_exp = (
+                            - exp.is_not_null
+                            - and strings.startsWith(exp, capability_method_prefix)
+                        )
 
                         if (io_or_proc || cap_exp) {
                             st.hit = true
                         }
                     } else if (fn_id < base_len) {
-                        const cap_tagged =
-                            fn_id < in.fn_files.length &&
-                            parseCapTag(in.fn_files[fn_id]).is_not_null
+                        const cap_tagged = (
+                            - fn_id < in.fn_files.length
+                            - and parseCapTag(in.fn_files[fn_id]).is_not_null
+                        )
 
                         if (
-                            cap_tagged ||
-                                in.functions.stores[fn_id].paths.is_not_empty
+                            - cap_tagged
+                            - or in.functions.stores[fn_id].paths.is_not_empty
                         ) {
                             st.hit = true
                         } else {
@@ -140,10 +131,7 @@ export default function (in: Input): Output {
                                     self_fn: fn_id,
                                     forbid_aligned_write
                                 },
-                                {
-                                    hit: false,
-                                    worklist: st.worklist
-                                }
+                                { hit: false, worklist: st.worklist }
                             )
 
                             st.hit = scanned.hit
@@ -153,13 +141,14 @@ export default function (in: Input): Output {
                         const rel = fn_id - base_len
 
                         if (rel < extra.stores.length) {
-                            const extra_cap =
-                                rel < extra.files.length &&
-                                parseCapTag(extra.files[rel]).is_not_null
+                            const extra_cap = (
+                                - rel < extra.files.length
+                                - and parseCapTag(extra.files[rel]).is_not_null
+                            )
 
                             if (
-                                extra_cap ||
-                                    extra.stores[rel].paths.is_not_empty
+                                - extra_cap
+                                - or extra.stores[rel].paths.is_not_empty
                             ) {
                                 st.hit = true
                             } else {
@@ -171,10 +160,7 @@ export default function (in: Input): Output {
                                         self_fn: fn_id,
                                         forbid_aligned_write
                                     },
-                                    {
-                                        hit: false,
-                                        worklist: st.worklist
-                                    }
+                                    { hit: false, worklist: st.worklist }
                                 )
 
                                 st.hit = scanned.hit
@@ -201,11 +187,7 @@ function scanExprs(
 ): DfsState {
     const { tables, visited, self_fn, forbid_aligned_write } = ctx
 
-    return loop({
-        pos: 0,
-        hit: init.hit,
-        worklist: init.worklist
-    }, {
+    return loop({ pos: 0, hit: init.hit, worklist: init.worklist }, {
         while: cur => !cur.hit && cur.pos < exprs.kinds.length,
         next: cur => {
             const k = exprs.kinds[cur.pos]
@@ -224,15 +206,19 @@ function scanExprs(
                 const op = decodeSystemOpKind(
                     exprs.extra[exprs.lhs[cur.pos]]
                 )
-                const forbidden_op =
-                    isEffectfulSystemOp(op) ||
-                    (forbid_aligned_write && isAlignedSliceMutation(op))
+                const forbidden_op = (
+                    - isEffectfulSystemOp(op)
+                    - or (forbid_aligned_write && isAlignedSliceMutation(op))
+                )
 
                 if (forbidden_op) {
                     cur.hit = true
                 }
             } else if (k == ExpressionKind.EnumValue) {
-                if (isCapability({ tables, id: exprs.types[cur.pos] })) {
+                if (isCapability({
+                    tables,
+                    id: exprs.types[cur.pos]
+                })) {
                     cur.hit = true
                 }
             } else if (k == ExpressionKind.Call || k == ExpressionKind.Parallel) {
@@ -240,18 +226,16 @@ function scanExprs(
                 const count: u64 =
                     k == ExpressionKind.Parallel ? exprs.rhs[cur.pos] : 1
 
-                const inner = loop({
-                    j: 0,
-                    worklist: cur.worklist
-                }, {
+                const inner = loop({ j: 0, worklist: cur.worklist }, {
                     while: p => p.j < count,
                     next: p => {
                         const target: u64 = exprs.extra[first + p.j]
                         const not_self = self_fn.is_null || target != self_fn
-                        const is_new =
-                            not_self &&
-                            target < visited.length &&
-                            !visited[target]
+                        const is_new = (
+                            - not_self
+                            - and target < visited.length
+                            - and !visited[target]
+                        )
 
                         if (is_new) {
                             p.worklist = p.worklist.push(target).value
@@ -266,9 +250,6 @@ function scanExprs(
 
             cur.pos += 1
         },
-        return: cur => ({
-            hit: cur.hit,
-            worklist: cur.worklist
-        })
+        return: cur => ({ hit: cur.hit, worklist: cur.worklist })
     })
 }

@@ -8,25 +8,16 @@
 
     <If on={$ctx.unpack.status != Extract.Status.Valid}>
         <Return
-            value={{
-                status: $ctx.unpack.status,
-                body: []
-            }}
+            value={{ status: $ctx.unpack.status, body: [] }}
         />
     </If>
 
     <Call
         fn="@/store/cache/render_receipt"
-        in={{
-            files: $ctx.unpack.files,
-            digest: $in.digest
-        }}
+        in={{ files: $ctx.unpack.files, digest: $in.digest }}
     />
 
     <Return
-        value={{
-            status: $ctx.unpack.status,
-            body: $ctx.render_receipt
-        }}
+        value={{ status: $ctx.unpack.status, body: $ctx.render_receipt }}
     />
 </Module>

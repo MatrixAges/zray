@@ -1,0 +1,129 @@
+import { child_stride, key_stride, none_node } from "./model"
+import recomputeSize from "./recompute_size"
+
+import type { OrderedMap } from "./model"
+
+export default function mergeChildren<V>(
+    mut tree: OrderedMap<V>,
+    parent: u32,
+    idx: u32
+): void {
+    const parent_wide: u64 = parent
+    const pbase_k = parent_wide * key_stride
+    const pbase_c = parent_wide * child_stride
+    const left = tree.node_children[pbase_c + idx]
+    const right = tree.node_children[pbase_c + idx + 1]
+    const left_wide: u64 = left
+    const right_wide: u64 = right
+    const lbase_k = left_wide * key_stride
+    const rbase_k = right_wide * key_stride
+    const lbase_c = left_wide * child_stride
+    const rbase_c = right_wide * child_stride
+    const l_len = tree.node_meta[left].len
+    const r_len = tree.node_meta[right].len
+    const left_is_leaf = tree.node_meta[left].is_leaf
+
+    tree.node_keys[lbase_k + l_len] = tree.node_keys[pbase_k + idx]
+    tree.node_vals[lbase_k + l_len] = tree.node_vals[pbase_k + idx]
+
+    copyRightIntoLeft(tree, {
+        lbase_k,
+        rbase_k,
+        lbase_c,
+        rbase_c,
+        l_len,
+        r_len,
+        is_leaf: left_is_leaf
+    })
+
+    tree.node_meta[left].len = l_len + 1 + r_len
+
+    const p_len = tree.node_meta[parent].len
+
+    shiftParentLeft(tree, {
+        pbase_k,
+        pbase_c,
+        idx,
+        p_len
+    })
+
+    tree.node_meta[parent].len = p_len - 1
+    tree.node_meta[right].len = 0
+    tree.node_meta[right].subtree_size = 0
+    tree.free_nodes = tree.free_nodes.push(right).value
+
+    recomputeSize(tree, left)
+    recomputeSize(tree, parent)
+}
+
+function copyRightIntoLeft<V>(
+    mut tree: OrderedMap<V>,
+    args: {
+        lbase_k: u64,
+        rbase_k: u64,
+        lbase_c: u64,
+        rbase_c: u64,
+        l_len: u32,
+        r_len: u32,
+        is_leaf: bool
+    }
+): void {
+    const start_k: u64 = args.l_len + 1
+
+    loop({ i: 0 }, {
+        while: s => s.i < args.r_len,
+        next: s => {
+            tree.node_keys[args.lbase_k + start_k + s.i] =
+                tree.node_keys[args.rbase_k + s.i]
+            tree.node_vals[args.lbase_k + start_k + s.i] =
+                tree.node_vals[args.rbase_k + s.i]
+            s.i += 1
+        }
+    })
+
+    if (!args.is_leaf) {
+        loop({ i: 0 }, {
+            while: s => s.i <= args.r_len,
+            next: s => {
+                tree.node_children[args.lbase_c + start_k + s.i] =
+                    tree.node_children[args.rbase_c + s.i]
+                s.i += 1
+            }
+        })
+    }
+}
+
+function shiftParentLeft<V>(
+    mut tree: OrderedMap<V>,
+    args: {
+        pbase_k: u64,
+        pbase_c: u64,
+        idx: u32,
+        p_len: u32
+    }
+): void {
+    loop({ i: args.idx }, {
+        while: s => s.i + 1 < args.p_len,
+        next: s => {
+            tree.node_keys[args.pbase_k + s.i] = tree.node_keys[args.pbase_k + s.i + 1]
+            tree.node_vals[args.pbase_k + s.i] = tree.node_vals[args.pbase_k + s.i + 1]
+            s.i += 1
+        }
+    })
+
+    const last_k: u64 = args.p_len - 1
+
+    tree.node_keys[args.pbase_k + last_k] = 0
+    tree.node_vals[args.pbase_k + last_k] = none_node
+
+    loop({ i: args.idx + 1 }, {
+        while: s => s.i < args.p_len,
+        next: s => {
+            tree.node_children[args.pbase_c + s.i] =
+                tree.node_children[args.pbase_c + s.i + 1]
+            s.i += 1
+        }
+    })
+
+    tree.node_children[args.pbase_c + args.p_len] = none_node
+}

@@ -1,208 +1,70 @@
-import { assignment, binary, binding } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    expressionStatement,
+    field,
+    identifier,
+    slice
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { addFn, methodCall } from "@runtime_ast/mut"
 
-import { addFn, branchStmt, discardStmt, stmtPos } from "../../ast"
+import { scrubBytes } from "../debug/hooks"
+import { largeRange, nodeFromPayload } from "../large_node"
+import cacheOrFree from "../slab_cache"
 import freeExprs from "./exprs"
 import inlineFast from "./inline_fast"
+import smallFree from "./small_free"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
+import type { Env } from "../../model"
+import type { FreeExprs } from "./exprs"
 
-export type Input = State
+export default function free(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const e = freeExprs(s.context, sym)
+    const sm = smallFree(s, env, e)
+    const lg = largeFree(s, env, e)
+    const inl = inlineFast(s, sym, e.mem_len)
 
-export type Output = State
+    const no_start = stmtPos(s)
 
-export default function (in: Input): Output {
-    const e = freeExprs(in)
-    const sym = e.state.symbols
+    binding(
+        s.context,
+        { name: "align_bytes", type_expr: sym.usize_prim, value: e.align_bytes_expr }
+    )
 
-    const mem_end = binary({
-        state: e.state.context,
-        operator: O.Add,
-        left: e.mem_int,
-        right: e.mem_len
+    binding(s.context, { name: "flags", type_expr: sym.u8_prim, value: env.debug.flags })
+
+    branch(s.context, {
+        condition: e.is_large,
+        yes_start: lg.start,
+        yes_count: lg.count,
+        no_start: sm.start,
+        no_count: sm.count
     })
 
-    const arena_end = binary({
-        state: mem_end.state,
-        operator: O.Add,
-        left: e.base_id,
-        right: e.self_end
-    })
+    const no_count = stmtPos(s) - no_start
+    const nz_start = stmtPos(s)
 
-    const len_nz = binary({
-        state: arena_end.state,
-        operator: O.NotEqual,
-        left: e.mem_len,
-        right: sym.zero
-    })
+    binding(s.context, { name: "self", type_expr: sym.this_ptr, value: e.ptr_cast_self })
 
-    const len_le_end = binary({
-        state: len_nz.state,
-        operator: O.LessEqual,
-        left: e.mem_len,
-        right: e.self_end
-    })
+    binding(
+        s.context,
+        { name: "inline_slice", type_expr: sym.u8_mut_slice, value: inl.inline_buf_addr }
+    )
 
-    const nz_and_le = binary({
-        state: len_le_end.state,
-        operator: O.LogicalAnd,
-        left: len_nz.id,
-        right: len_le_end.id
-    })
+    binding(
+        s.context,
+        { name: "inline_base", type_expr: sym.usize_prim, value: inl.inline_base_expr }
+    )
 
-    const eq_end = binary({
-        state: nz_and_le.state,
-        operator: O.Equal,
-        left: mem_end.id,
-        right: arena_end.id
-    })
+    binding(s.context, { name: "mem_addr", type_expr: sym.usize_prim, value: e.mem_int })
 
-    const is_last = binary({
-        state: eq_end.state,
-        operator: O.LogicalAnd,
-        left: nz_and_le.id,
-        right: eq_end.id
-    })
-
-    const rewound_end = binary({
-        state: is_last.state,
-        operator: O.Subtract,
-        left: e.self_end,
-        right: e.mem_len
-    })
-
-    const s_prep: State = {
-        ...e.state,
-        context: rewound_end.state,
-        valid: e.state.valid && rewound_end.state.valid
-    }
-
-    const upd_start = stmtPos(s_prep)
-
-    const u_ctx = assignment({
-        state: s_prep.context,
-        target: e.self_end,
-        value: rewound_end.id
-    })
-
-    const s_u: State = {
-        ...s_prep,
-        context: u_ctx,
-        valid: s_prep.valid && u_ctx.valid
-    }
-
-    const upd_count = stmtPos(s_u) - upd_start
-    const inner_start = stmtPos(s_u)
-
-    const f0 = binding({
-        state: s_u.context,
-        name: "chunk",
-        value: e.unwrap_cur
-    })
-
-    const f1 = binding({
-        state: f0,
-        name: "header",
-        type_expr: sym.usize_prim,
-        value: e.header_expr
-    })
-
-    const f2 = binding({
-        state: f1,
-        name: "raw",
-        type_expr: sym.u8_many_ptr,
-        value: e.cast_raw
-    })
-
-    const f3 = binding({
-        state: f2,
-        name: "base_addr",
-        type_expr: sym.usize_prim,
-        value: e.base_expr
-    })
-
-    const s_f: State = {
-        ...s_u,
-        context: f3,
-        valid: s_u.valid && f3.valid
-    }
-
-    const s_after_upd = branchStmt({
-        state: s_f,
-        condition: is_last.id,
-        yes_start: upd_start,
-        yes_count: upd_count,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const inner_count = stmtPos(s_after_upd) - inner_start
-
-    const inl = inlineFast({
-        state: s_after_upd,
-        mem_len: e.mem_len
-    })
-
-    const no_start = stmtPos(inl.state)
-
-    const s_no = branchStmt({
-        state: inl.state,
-        condition: e.cur_ne_null,
-        yes_start: inner_start,
-        yes_count: inner_count,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const no_count = stmtPos(s_no) - no_start
-    const fn_start = stmtPos(s_no)
-
-    const s_d0 = discardStmt({
-        state: s_no,
-        value: e.align_id
-    })
-
-    const s_d1 = discardStmt({
-        state: s_d0,
-        value: e.ret_addr_id
-    })
-
-    const b_self = binding({
-        state: s_d1.context,
-        name: "self",
-        type_expr: sym.this_ptr,
-        value: e.ptr_cast_self
-    })
-
-    const b_inl0 = binding({
-        state: b_self,
-        name: "inline_slice",
-        type_expr: sym.u8_mut_slice,
-        value: inl.inline_buf_addr
-    })
-
-    const b_inl1 = binding({
-        state: b_inl0,
-        name: "inline_base",
-        type_expr: sym.usize_prim,
-        value: inl.inline_base_expr
-    })
-
-    const b_inl2 = binding({
-        state: b_inl1,
-        name: "mem_addr",
-        type_expr: sym.usize_prim,
-        value: e.mem_int
-    })
-
-    const s_body0: State = {
-        ...s_d1,
-        context: b_inl2,
-        valid: s_d1.valid && b_inl2.valid
-    }
-
-    const s_after_cur = branchStmt({
-        state: s_body0,
+    branch(s.context, {
         condition: inl.in_inline,
         yes_start: inl.yes_start,
         yes_count: inl.yes_count,
@@ -210,30 +72,151 @@ export default function (in: Input): Output {
         no_count
     })
 
-    return addFn({
-        state: s_after_cur,
+    const nz_count = stmtPos(s) - nz_start
+    const fn_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: e.len_nz,
+        yes_start: nz_start,
+        yes_count: nz_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const body_count = stmtPos(s) - fn_start
+
+    addFn(s, {
         name: "free",
         params: [
-            {
-                name: "context",
-                value: sym.anyopaque_ptr
-            },
-            {
-                name: "memory",
-                value: sym.u8_mut_slice
-            },
-            {
-                name: "alignment",
-                value: e.align_type
-            },
-            {
-                name: "ret_addr",
-                value: sym.usize_prim
-            }
+            { name: "context", value: sym.anyopaque_ptr },
+            { name: "memory", value: sym.u8_mut_slice },
+            { name: "alignment", value: sym.align_type },
+            { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.void_prim,
         body_start: fn_start,
-        body_count: stmtPos(s_after_cur) - fn_start,
+        body_count: body_count,
         exported: false
+    })
+}
+
+function largeFree(
+    mut s: RuntimeState,
+    env: Env,
+    e: FreeExprs
+): { start: u32, count: u32 } {
+    const sym = env.symbols
+
+    const node_id = identifier(s.context, "node")
+    const alloc_ptr_id = identifier(s.context, "alloc_ptr")
+    const alloc_len_id = identifier(s.context, "alloc_len")
+    const alloc_align_id = identifier(s.context, "alloc_align")
+
+    const node_ptr_fld = field(s.context, node_id, "alloc_ptr")
+    const node_len_fld = field(s.context, node_id, "alloc_len")
+    const node_align_fld = field(s.context, node_id, "alloc_align")
+
+    const raw_slice = slice(
+        s.context,
+        { target: alloc_ptr_id, start: sym.zero, end: alloc_len_id }
+    )
+
+    const raw_free_call = methodCall(
+        s.context,
+        e.self_child,
+        "rawFree",
+        [raw_slice, alloc_align_id, e.ret_addr_id]
+    )
+
+    const unlink_call = methodCall(
+        s.context,
+        sym.self_id,
+        "unlinkNode",
+        [node_id]
+    )
+
+    const node_expr = nodeFromPayload(s.context, sym, e.mem_ptr)
+
+    const cache = cacheSlab(s, env, {
+        node_id,
+        alloc_len_id,
+        alloc_align_id,
+        raw_free_call
+    })
+
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "node", type_expr: sym.large_node_ptr, value: node_expr })
+
+    expressionStatement(s.context, unlink_call)
+    binding(s.context, { name: "alloc_ptr", value: node_ptr_fld })
+    binding(s.context, { name: "alloc_len", value: node_len_fld })
+    binding(s.context, { name: "alloc_align", value: node_align_fld })
+
+    scrubBytes(
+        s.context,
+        env.debug.scrub,
+        e.mem_id,
+        "rtScrubSlice"
+    )
+
+    branch(s.context, cache)
+
+    return { start, count: stmtPos(s) - start }
+}
+
+function cacheSlab(
+    mut s: RuntimeState,
+    env: Env,
+    ids: {
+        node_id: u32,
+        alloc_len_id: u32,
+        alloc_align_id: u32,
+        raw_free_call: u32
+    }
+): BranchSpec {
+    const sym = env.symbols
+    const total = ids.alloc_len_id
+
+    const align_bytes = methodCall(
+        s.context,
+        ids.alloc_align_id,
+        "toByteUnits",
+        []
+    )
+
+    const in_range = largeRange(s.context, sym, { total, align_bytes })
+    const self_cache = field(s.context, sym.self_id, "cache_large")
+
+    const cache_on = binary(
+        s.context,
+        O.LogicalAnd,
+        env.debug.cache,
+        self_cache
+    )
+
+    const enabled = binary(
+        s.context,
+        O.LogicalAnd,
+        cache_on,
+        in_range
+    )
+
+    const pool = field(s.context, sym.self_id, "pool")
+
+    const owner = binary(
+        s.context,
+        O.Coalesce,
+        pool,
+        sym.self_id
+    )
+
+    return cacheOrFree(s, sym, {
+        enabled,
+        owner: { name: "cache_owner", value: owner },
+        class_name: "lcls",
+        node: ids.node_id,
+        total,
+        free_call: ids.raw_free_call
     })
 }

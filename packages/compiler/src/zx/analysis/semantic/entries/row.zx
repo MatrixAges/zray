@@ -1,23 +1,26 @@
 import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import type { Table } from "core/type_table/model"
 import type { Entry } from "./model"
 
-export type Input = {
-    table: Table,
-    index: u64
-}
+export type Input = { table: Table, index: u64 }
 
 export type Output = Entry
 
 export default function (in: Input): Output {
+    const row_kind = kind(in.table.kinds[in.index])
+    const second = in.table.second[in.index]
+    const ref_count: u32 = (second & 1).is_not_zero ? 1 : 0
+    const count: u32 = row_kind == Kind.NativeReference ? ref_count : second
+
     return {
-        kind: kind(in.table.kinds[in.index]),
+        kind: row_kind,
         first: in.table.first[in.index],
-        second: in.table.second[in.index],
+        second,
         label: in.table.labels[in.index],
         offset: in.table.first[in.index],
-        count: in.table.second[in.index],
+        count,
         children: in.table.children,
         field_names: in.table.field_names,
         field_types: in.table.field_types,

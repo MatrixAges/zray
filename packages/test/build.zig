@@ -6,7 +6,7 @@ fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.bu
     if (!target.query.isNative()) return 0;
     if (optimize == .debug) return 64;
 
-    if (optimize == .safe or optimize == .small) {
+    if (optimize == .safe or optimize == .small or optimize == .fast) {
         const cpus: u32 = @intCast(std.Thread.getCpuCount() catch 4);
 
         return @min(@max(cpus, 4), 4);
@@ -17,14 +17,31 @@ fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.bu
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{});
+
+    const optimize = b.option(
+        std.builtin.OptimizeMode,
+        "optimize",
+        "Prioritize performance, safety, or binary size",
+    ) orelse .safe;
+
     const stage0 = b.option([]const u8, "stage0", "Pinned bootstrap generator executable") orelse "";
-    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
+    const zxc = b.option([]const u8, "zxc", "Reuse an existing prebuilt zxc executable instead of compiling zxc") orelse "";
+
+    const resolved_zxc = if (zxc.len == 0 or std.fs.path.isAbsolute(zxc))
+        zxc
+
+    else blk: {
+        const cwd = std.process.currentPathAlloc(b.graph.io, b.allocator) catch @panic("unable to read the working directory");
+
+        break :blk std.fs.path.resolve(b.allocator, &.{ cwd, zxc }) catch @panic("OOM");
+    };
+
+    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small/Fast, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
-    const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0, .@"generated-partitions" = partitions }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
+    const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0, .zxc = resolved_zxc, .@"generated-partitions" = partitions }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .zxc = resolved_zxc, .@"generated-partitions" = partitions });
     const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = partitions });
-    const test_step = b.step("test", "Run ZX conformance catalogs and their integrity checks");
+    const test_step = b.step("test", "Run ZX conformance tests");
     const suites = @import("build/catalog.zig").load(b);
     const parser_programs = @import("build/parser_programs.zig").create(b, compiler, target, optimize);
     const allocation_testing = consolidate.createAllocationTesting(b, target, optimize);
@@ -85,82 +102,32 @@ pub fn build(b: *std.Build) void {
     const napi_protocol_step = b.step("test-napi-protocol", "Execute Node addon scalar collection exception and Worker contracts");
     const napi_bindings_step = b.step("test-napi-bindings", "Validate Node module declarations loading and publication protection");
     const simd_semantics_step = b.step("test-simd-semantics", "Execute floating-point SIMD tails scalar fallbacks and WASM targets");
-    const targets_runner = b.addSystemCommand(&.{ "node", "--expose-gc" });
 
-    targets_runner.addFileArg(b.path("scripts/batch_node_runner.mjs"));
-    targets_runner.addArg("--suites");
-    targets_runner.addArg("--stamp");
+    for ([_][]const u8{ "wasm", "napi", "napi_bindings", "simd" }, [_]*std.Build.Step{ wasm_protocol_step, napi_protocol_step, napi_bindings_step, simd_semantics_step }) |name, owner| {
+        const run = b.addSystemCommand(&.{ "node", "--expose-gc" });
+        const bindings = std.mem.eql(u8, name, "napi_bindings");
+        const fixtures = if (bindings) "napi" else name;
 
-    _ = targets_runner.addOutputFileArg(b.fmt("targets_js_wasm_napi_{t}.ok", .{optimize}));
+        consolidate.trackDirectory(b, run, b.fmt("tests/targets/{s}", .{name})) catch @panic("cannot enumerate target inputs");
+        run.addFileInput(b.path("tests/targets/app_entry.ts"));
 
-    // wasm_protocol
-    targets_runner.addArg("--suite");
-    targets_runner.addFileArg(b.path("tests/targets/wasm/run_test.ts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
-    targets_runner.addArg("--arg");
-    targets_runner.addDirectoryArg(b.path("tests/targets/wasm/fixtures"));
-    targets_runner.addArg("--arg");
-    targets_runner.addArg(@tagName(optimize));
+        if (bindings) {
+            consolidate.trackDirectory(b, run, "tests/targets/napi") catch @panic("cannot enumerate N-API inputs");
+        } else if (std.mem.eql(u8, name, "simd")) {
+            run.addFileInput(b.path("tests/targets/napi/load.ts"));
+            run.addFileInput(b.path("tests/targets/wasm/host.ts"));
+        }
 
-    for ([_][]const u8{ "host.ts", "protocol.ts", "scalars.ts", "state.ts", "wasi_host.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/wasm/{s}", .{name})));
+        run.addFileArg(b.path(b.fmt("tests/targets/{s}/run_test.ts", .{name})));
+        run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+        run.addDirectoryArg(b.path(b.fmt("tests/targets/{s}/fixtures", .{fixtures})));
+        if (bindings) run.addFileArg(b.path("tests/targets/napi_bindings/fixtures/consumer.mts"));
+
+        run.addArg(@tagName(optimize));
+        run.expectExitCode(0);
+        owner.dependOn(&run.step);
     }
 
-    // napi_protocol
-    targets_runner.addArg("--suite");
-    targets_runner.addFileArg(b.path("tests/targets/napi/run_test.ts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
-    targets_runner.addArg("--arg");
-    targets_runner.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
-    targets_runner.addArg("--arg");
-    targets_runner.addArg(@tagName(optimize));
-
-    for ([_][]const u8{ "load.ts", "scalars.ts", "bytes.ts", "records.ts", "properties.ts", "collections.ts", "state.ts", "worker.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi/{s}", .{name})));
-    }
-
-    // napi_bindings
-    targets_runner.addArg("--suite");
-    targets_runner.addFileArg(b.path("tests/targets/napi_bindings/run_test.ts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
-    targets_runner.addArg("--arg");
-    targets_runner.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(b.path("tests/targets/napi_bindings/fixtures/consumer.mts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addArg(@tagName(optimize));
-
-    for ([_][]const u8{ "typecheck.ts", "publication.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi_bindings/{s}", .{name})));
-    }
-
-    for ([_][]const u8{ "load.ts", "input.ts", "protocol.ts", "ownership.ts", "state.ts", "lifecycle.ts", "worker.ts", "errors.ts", "run_test.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi/async/{s}", .{name})));
-    }
-
-    targets_runner.addFileInput(b.path("tests/targets/napi_bindings/fixtures/no_input.zx"));
-    targets_runner.addFileInput(b.path("tests/targets/napi_bindings/fixtures/no_output.zx"));
-    // simd_semantics
-    targets_runner.addArg("--suite");
-    targets_runner.addFileArg(b.path("tests/targets/simd/run_test.ts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
-    targets_runner.addArg("--arg");
-    targets_runner.addDirectoryArg(b.path("tests/targets/simd/fixtures"));
-    targets_runner.addArg("--arg");
-    targets_runner.addArg(@tagName(optimize));
-
-    for ([_][]const u8{ "simd/assembly.ts", "simd/check.ts", "simd/expected.ts", "simd/values.ts", "napi/load.ts", "wasm/host.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/{s}", .{name})));
-    }
-
-    wasm_protocol_step.dependOn(&targets_runner.step);
-    napi_protocol_step.dependOn(&targets_runner.step);
-    napi_bindings_step.dependOn(&targets_runner.step);
-    simd_semantics_step.dependOn(&targets_runner.step);
     test_step.dependOn(wasm_protocol_step);
     test_step.dependOn(napi_protocol_step);
     test_step.dependOn(napi_bindings_step);
@@ -176,6 +143,50 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/template_preparation.zig").add(b, parser_programs, compiler, target, optimize));
     test_step.dependOn(@import("build/expression_preparation.zig").add(b, parser_programs, compiler, target, optimize));
     test_step.dependOn(@import("build/import_paths.zig").add(b, cli_dependency, compiler, target, optimize));
+
+    const mp1_paths_step = b.step("test-mp1-paths", "Validate MP-1 scoped package ~scope/pkg, ..N/, ^<dir>/, and @<prefix>/ module paths");
+
+    const mp1_paths_mod = b.createModule(.{
+        .root_source_file = b.path("tests/modules/mp1_module_paths_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const mp1_paths_test = b.addTest(.{
+        .name = "mp1-paths-tests",
+        .root_module = mp1_paths_mod,
+    });
+
+    mp1_paths_step.dependOn(&b.addRunArtifact(mp1_paths_test).step);
+    test_step.dependOn(mp1_paths_step);
+
+    const mp2_prefixes_step = b.step("test-mp2-prefixes", "Validate MP-2a ZX import prefix and RX <Prefix> local path prefixes");
+
+    const mp2_prefixes_mod = b.createModule(.{
+        .root_source_file = b.path("tests/modules/mp2_local_prefixes_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const mp2_prefixes_test = b.addTest(.{
+        .name = "mp2-prefixes-tests",
+        .root_module = mp2_prefixes_mod,
+    });
+
+    mp2_prefixes_step.dependOn(&b.addRunArtifact(mp2_prefixes_test).step);
+    test_step.dependOn(mp2_prefixes_step);
     test_step.dependOn(@import("build/import_order.zig").add(b, cli_dependency, compiler, target, optimize));
     test_step.dependOn(@import("build/runtime.zig").add(b, compiler, cli_dependency, target, optimize, suites.runtime));
     test_step.dependOn(@import("build/object_shorthand.zig").add(b, compiler, target, optimize, suites.runtime));
@@ -200,6 +211,12 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? }},
     });
+
+    arena_mod.addImport("allocation_testing", allocation_testing);
+
+    const memory = arena_mod.import_table.get("zx").?.import_table.get("memory").?;
+
+    test_step.dependOn(@import("build/rt_debug.zig").add(b, cli_dependency, target, memory, allocation_testing));
 
     const string_interner_mod = b.createModule(.{
         .root_source_file = b.path("tests/core/string_interner_test.zig"),
@@ -276,6 +293,17 @@ pub fn build(b: *std.Build) void {
 
     test_step.dependOn(contracts_step);
 
+    const cz1_step = b.step("test-cz1", "Validate CZ-1/CZ-2/CZ-5 compact precedence, hex float, and small error codegen");
+
+    const cz1_mod = b.createModule(.{
+        .root_source_file = b.path("tests/midend/cz1_compact_codegen_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
     const midend_opt_step = b.step("test-midend-opt", "Validate mid-end inlining, SROA, in-place loop state, and block folding optimizations");
 
     const midend_opt_mod = b.createModule(.{
@@ -320,7 +348,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/collections/s4a2b_loop_string_copy_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -339,7 +367,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/builtin_properties_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -361,7 +389,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/fs2b_system_memory_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -383,7 +411,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/m2a_system_memory_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -403,7 +431,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/m2b_parallel_map_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -433,7 +461,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/m4_provider_monomorphization_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -455,7 +483,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/fs2c_cabi_export_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -487,7 +515,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/fs2d_privileged_bindings_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -511,7 +539,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/fs3a_source_capability_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -532,13 +560,14 @@ pub fn build(b: *std.Build) void {
     const dx123_step = b.step("test-dx123", "Run DX-1..3 diagnostic wording, detail, and CLI caret tests");
     const dx123_options = b.addOptions();
 
-    dx123_options.addOption([]const u8, "zxc_path", resolveRel(b.allocator, cwd, "../cli/zig-out/bin/zxc"));
+    dx123_options.addOptionPath("zxc_path", cli_dependency.namedLazyPath("zxc"));
+    dx123_options.addOption([]const u8, "packages_path", resolveRel(b.allocator, cwd, ".."));
 
     const dx123_mod = b.createModule(.{
         .root_source_file = b.path("tests/ergonomics/dx123_diagnostics_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -560,7 +589,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/dx46_capacity_exhaustiveness_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -574,6 +603,21 @@ pub fn build(b: *std.Build) void {
     dx46_step.dependOn(&b.addRunArtifact(dx46_test).step);
     test_step.dependOn(dx46_step);
 
+    const bounds_proof_step = b.step("test-bounds-proof", "Run AR-16/BT-12 bounds proof elimination, soundness, and dual-backend diff tests");
+
+    const bounds_proof_mod = consolidate.addDirectoryTestModule(b, "tests/bounds", &.{ "bounds_elimination", "bounds_soundness" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+    });
+
+    const bounds_diff_run = b.addSystemCommand(&.{"node"});
+
+    bounds_diff_run.addFileArg(b.path("tests/bounds/backend_diff_test.ts"));
+    bounds_diff_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    bounds_diff_run.expectExitCode(0);
+    bounds_proof_step.dependOn(consolidate.addTestRun(b, "bounds-proof", optimize, bounds_proof_mod));
+    bounds_proof_step.dependOn(&bounds_diff_run.step);
+    test_step.dependOn(bounds_proof_step);
+
     const doc_examples_step = b.step("test-doc-examples", "Validate official documentation standalone ZX/RX examples against zxc");
     const doc_examples_run = b.addSystemCommand(&.{"node"});
 
@@ -583,13 +627,85 @@ pub fn build(b: *std.Build) void {
     doc_examples_step.dependOn(&doc_examples_run.step);
     test_step.dependOn(doc_examples_step);
 
+    const kit_pilot_step = b.step("test-kit-pilot", "Validate packages/kit pilot structures against zxc");
+    const kit_pilot_run = b.addSystemCommand(&.{"node"});
+
+    kit_pilot_run.addFileArg(b.path("tests/kit/pilot/pilot_test.ts"));
+    kit_pilot_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_pilot_run.addDirectoryArg(b.path("../.."));
+    kit_pilot_step.dependOn(&kit_pilot_run.step);
+    test_step.dependOn(kit_pilot_step);
+
+    const kit_containers_step = b.step("test-kit-containers", "Validate packages/kit KIT-2 11 container and compact structures against zxc");
+    const kit_containers_run = b.addSystemCommand(&.{"node"});
+
+    kit_containers_run.addFileArg(b.path("tests/kit/containers/containers_test.ts"));
+    kit_containers_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_containers_run.addDirectoryArg(b.path("../.."));
+    kit_containers_step.dependOn(&kit_containers_run.step);
+    test_step.dependOn(kit_containers_step);
+
+    const kit_ordered_step = b.step("test-kit-ordered", "Validate packages/kit KIT-3 6 Domain II ordered, range, and matrix structures against zxc");
+    const kit_ordered_run = b.addSystemCommand(&.{"node"});
+
+    kit_ordered_run.addFileArg(b.path("tests/kit/ordered/ordered_test.ts"));
+    kit_ordered_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_ordered_run.addDirectoryArg(b.path("../.."));
+    kit_ordered_step.dependOn(&kit_ordered_run.step);
+    test_step.dependOn(kit_ordered_step);
+
+    const kit_text_step = b.step("test-kit-text", "Validate packages/kit KIT-4 Domain IV 6 text and search structures against zxc");
+    const kit_text_run = b.addSystemCommand(&.{"node"});
+
+    kit_text_run.addFileArg(b.path("tests/kit/text/text_test.ts"));
+    kit_text_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_text_run.addDirectoryArg(b.path("../.."));
+    kit_text_step.dependOn(&kit_text_run.step);
+    test_step.dependOn(kit_text_step);
+
+    const kit_spatial_step = b.step("test-kit-spatial", "Validate packages/kit KIT-4 Domain V 4 spatial and metric structures against zxc");
+    const kit_spatial_run = b.addSystemCommand(&.{"node"});
+
+    kit_spatial_run.addFileArg(b.path("tests/kit/spatial/spatial_test.ts"));
+    kit_spatial_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_spatial_run.addDirectoryArg(b.path("../.."));
+    kit_spatial_step.dependOn(&kit_spatial_run.step);
+    test_step.dependOn(kit_spatial_step);
+
+    const kit_graph_step = b.step("test-kit-graph", "Validate packages/kit KIT-5 Domain VI graph container and CSR algorithms against zxc");
+    const kit_graph_run = b.addSystemCommand(&.{"node"});
+
+    kit_graph_run.addFileArg(b.path("tests/kit/graph/graph_test.ts"));
+    kit_graph_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_graph_run.addDirectoryArg(b.path("../.."));
+    kit_graph_step.dependOn(&kit_graph_run.step);
+    test_step.dependOn(kit_graph_step);
+
+    const kit_persistent_step = b.step("test-kit-persistent", "Validate packages/kit KIT-5 persistent HAMT, vector trie, stack, and history against zxc");
+    const kit_persistent_run = b.addSystemCommand(&.{"node"});
+
+    kit_persistent_run.addFileArg(b.path("tests/kit/persistent/persistent_test.ts"));
+    kit_persistent_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_persistent_run.addDirectoryArg(b.path("../.."));
+    kit_persistent_step.dependOn(&kit_persistent_run.step);
+    test_step.dependOn(kit_persistent_step);
+
+    const kit_property_step = b.step("test-kit-property", "Validate packages/kit KIT-7 pure ZX Tape differential suite and OOM zero-leak harness");
+    const kit_property_run = b.addSystemCommand(&.{"node"});
+
+    kit_property_run.addFileArg(b.path("tests/kit/property/property_test.ts"));
+    kit_property_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_property_run.addDirectoryArg(b.path("../.."));
+    kit_property_step.dependOn(&kit_property_run.step);
+    test_step.dependOn(kit_property_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{
         .root_source_file = b.path("tests/ergonomics/shortcut_lint_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -612,7 +728,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/integer_widening_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -627,13 +743,33 @@ pub fn build(b: *std.Build) void {
     integer_widening_step.dependOn(&b.addRunArtifact(integer_widening_test).step);
     test_step.dependOn(integer_widening_step);
 
+    const expression_list_step = b.step("test-expression-list", "Validate ZX expression list evaluation, diagnostics and formatting");
+
+    const expression_list_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/expression_list_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const expression_list_test = b.addTest(.{
+        .name = "expression-list-tests",
+        .root_module = expression_list_mod,
+    });
+
+    expression_list_step.dependOn(&b.addRunArtifact(expression_list_test).step);
+    test_step.dependOn(expression_list_step);
+
     const rx_union_switch_step = b.step("test-rx-union-switch", "Validate RX tagged union Switch dispatch, payload narrowing, and variant constructors");
 
     const rx_union_switch_mod = b.createModule(.{
         .root_source_file = b.path("tests/rx/union_switch_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -655,7 +791,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/language/literals_patterns_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -677,7 +813,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/collections/find_append_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -697,7 +833,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/language/private_functions_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -719,7 +855,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/language/walk_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -741,7 +877,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/language/pipeline_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -764,7 +900,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/generators/census_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -787,7 +923,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/generators/cursor/cursor_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -810,7 +946,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/state/root.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -827,13 +963,52 @@ pub fn build(b: *std.Build) void {
     state_step.dependOn(&b.addRunArtifact(state_test).step);
     test_step.dependOn(state_step);
 
+    const lg1_step = b.step("test-lg1", "Validate LG-1 generics, named default exports, and barrel generator re-exports");
+
+    const lg1_mod = b.createModule(.{
+        .root_source_file = b.path("tests/generics/lg1_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const lg1_test = b.addTest(.{
+        .name = "lg1-tests",
+        .root_module = lg1_mod,
+    });
+
+    lg1_step.dependOn(&b.addRunArtifact(lg1_test).step);
+    test_step.dependOn(lg1_step);
+
+    const lg2_step = b.step("test-lg2", "Validate LG-2 generic functions, monomorphization, generators, RX calls, and .zxcir round-trip");
+
+    const lg2_mod = b.createModule(.{
+        .root_source_file = b.path("tests/generics/lg2_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    lg2_step.dependOn(consolidate.addTestRun(b, "lg2-tests", optimize, lg2_mod));
+    test_step.dependOn(lg2_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{
         .root_source_file = b.path("tests/collections/s4b1_map_set_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -845,6 +1020,68 @@ pub fn build(b: *std.Build) void {
     });
 
     map_set_step.dependOn(&b.addRunArtifact(s4b1_map_set_test).step);
+
+    const cm2_views_mod = b.createModule(.{
+        .root_source_file = b.path("tests/collections/columnar_map_views_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const cm2_views_test = b.addTest(.{
+        .name = "columnar-map-views-tests",
+        .root_module = cm2_views_mod,
+    });
+
+    map_set_step.dependOn(&b.addRunArtifact(cm2_views_test).step);
+
+    const bt16_step = b.step("test-bt16", "Validate BT-16 Map O(1) swap-remove, reserveExclusive inline push, and 8-bit MSD radix sort");
+
+    const bt16_mod = b.createModule(.{
+        .root_source_file = b.path("tests/collections/bt16_runtime_opt_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const bt16_test = b.addTest(.{
+        .name = "bt16-tests",
+        .root_module = bt16_mod,
+    });
+
+    bt16_step.dependOn(&b.addRunArtifact(bt16_test).step);
+
+    const ju2_step = b.step("test-ju2", "Validate JU-2 SWAR formatInt, template stack-buffer normalization, and 16B UmbraStr Map/Set/State keys");
+
+    const ju2_mod = b.createModule(.{
+        .root_source_file = b.path("tests/collections/ju2_template_umbra_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const ju2_test = b.addTest(.{
+        .name = "ju2-tests",
+        .root_module = ju2_mod,
+    });
+
+    ju2_step.dependOn(&b.addRunArtifact(ju2_test).step);
+    test_step.dependOn(bt16_step);
+    test_step.dependOn(ju2_step);
+    test_step.dependOn(cz1_step);
     test_step.dependOn(midend_opt_step);
     test_step.dependOn(@import("build/genz_mem_lowering.zig").add(b, compiler, target, optimize));
     test_step.dependOn(loop_string_copy_step);
@@ -1227,7 +1464,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ownership/returns_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "allocation_testing", .module = allocation_testing },
@@ -1243,6 +1480,46 @@ pub fn build(b: *std.Build) void {
 
     ownership_step.dependOn(&b.addRunArtifact(ownership_tests).step);
 
+    const mut_step = b.step("test-mut", "Validate mut syntax, exclusivity, RX boundaries, formatting, generated Zig, and execution");
+
+    const mut_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ownership/mut_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "lint", .module = compiler.module("lint") },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const mut_tests = b.addTest(.{
+        .name = "mut-tests",
+        .root_module = mut_mod,
+    });
+
+    mut_step.dependOn(&b.addRunArtifact(mut_tests).step);
+
+    const mut_lowering_tests = b.addTest(.{
+        .name = "mut-lowering-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/ownership/mut_lowering_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
+            .imports = &.{
+                .{ .name = "compiler", .module = compiler_mod },
+                .{ .name = "rx", .module = compiler.module("rx") },
+                .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+            },
+        }),
+    });
+
+    mut_step.dependOn(&b.addRunArtifact(mut_lowering_tests).step);
+    ownership_step.dependOn(mut_step);
+
     const m5_dx11_step = b.step("test-m5-dx11", "Validate M5 arena/RX loop scratch, DX-11 copy fast paths, and DX-12 zero-alloc rollbacks");
 
     const m5_dx11_specs = [_]struct { name: []const u8, path: []const u8 }{
@@ -1256,7 +1533,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path(spec.path),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler_mod },
                 .{ .name = "rx", .module = compiler.module("rx") },
@@ -1272,7 +1549,64 @@ pub fn build(b: *std.Build) void {
         m5_dx11_step.dependOn(&b.addRunArtifact(tests).step);
     }
 
+    const bt17_step = b.step("test-bt17", "Validate BT-17 graded Arena freelist/LargeNode, reclaiming execute, and deterministic Drop");
+
+    const bt17_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ownership/bt17_memory_model_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const bt17_tests = b.addTest(.{
+        .name = "bt17-tests",
+        .root_module = bt17_mod,
+    });
+
+    bt17_step.dependOn(&b.addRunArtifact(bt17_tests).step);
+    ownership_step.dependOn(bt17_step);
     ownership_step.dependOn(m5_dx11_step);
+
+    const zc_zero_copy_step = b.step("test-zc-zero-copy", "Validate ZC-1..4 and DX-25 zero-copy codegen invariants");
+
+    const zc_zero_copy_specs = [_]struct { name: []const u8, path: []const u8 }{
+        .{ .name = "zc1-projection-tests", .path = "tests/ownership/zc1_projection_test.zig" },
+        .{ .name = "zc2-borrowing-tests", .path = "tests/ownership/zc2_borrowing_test.zig" },
+        .{ .name = "zc3-call-thread-tests", .path = "tests/ownership/zc3_call_thread_test.zig" },
+        .{ .name = "zc3-thread-update-tests", .path = "tests/ownership/zc3_thread_update_test.zig" },
+        .{ .name = "zc4-dx25-tests", .path = "tests/ownership/zc4_dx25_test.zig" },
+        .{ .name = "zc5-dx26-omit-pick-tests", .path = "tests/ownership/zc5_dx26_omit_pick_test.zig" },
+        .{ .name = "zc5-dx26-ref-scope-tests", .path = "tests/ownership/zc5_dx26_ref_scope_test.zig" },
+        .{ .name = "dx40-static-list-tests", .path = "tests/ownership/dx40_static_list_test.zig" },
+    };
+
+    inline for (zc_zero_copy_specs) |spec| {
+        const mod = b.createModule(.{
+            .root_source_file = b.path(spec.path),
+            .target = target,
+            .optimize = optimize,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
+            .imports = &.{
+                .{ .name = "compiler", .module = compiler_mod },
+                .{ .name = "rx", .module = compiler.module("rx") },
+                .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+            },
+        });
+
+        const tests = b.addTest(.{
+            .name = spec.name,
+            .root_module = mod,
+        });
+
+        zc_zero_copy_step.dependOn(&b.addRunArtifact(tests).step);
+    }
+
+    ownership_step.dependOn(zc_zero_copy_step);
     test_step.dependOn(ownership_step);
 
     const verification_step = b.step("test-verification", "Validate formal verification with a real Z3 solver");
@@ -1354,6 +1688,7 @@ pub fn build(b: *std.Build) void {
 
     expression_step.dependOn(consolidate.addTestRun(b, "expression-bindings", optimize, expression_mod));
     contracts_step.dependOn(consolidate.addTestRun(b, "contracts", optimize, contracts_mod));
+    cz1_step.dependOn(consolidate.addTestRun(b, "cz1-tests", optimize, cz1_mod));
 
     midend_opt_step.dependOn(consolidate.addMultiTestRun(b, "midend-opt-tests", optimize, &.{
         .{ .name = "midend-opt", .module = midend_opt_mod },
@@ -1426,21 +1761,9 @@ pub fn build(b: *std.Build) void {
         },
     );
 
-    rx_inference_step.dependOn(&b.addRunArtifact(b.addTest(.{
-        .name = "rx-inference-tests",
-        .root_module = rx_inference_mod,
-    })).step);
-
-    xml_expression_step.dependOn(&b.addRunArtifact(b.addTest(.{
-        .name = "xml-expression-tests",
-        .root_module = xml_expression_mod,
-    })).step);
-
-    text_step.dependOn(&b.addRunArtifact(b.addTest(.{
-        .name = "rx-text-tests",
-        .root_module = rx_text_mod,
-    })).step);
-
+    rx_inference_step.dependOn(consolidate.addTestRun(b, "rx-inference-tests", optimize, rx_inference_mod));
+    xml_expression_step.dependOn(consolidate.addTestRun(b, "xml-expression-tests", optimize, xml_expression_mod));
+    text_step.dependOn(consolidate.addTestRun(b, "rx-text-tests", optimize, rx_text_mod));
     test_step.dependOn(text_step);
     test_step.dependOn(@import("build/rx_attributes.zig").add(b, compiler, cli_dependency, target, optimize));
 
@@ -1479,7 +1802,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("tests/state/ref_host_gen.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler_mod },
                 .{ .name = "rx", .module = compiler.module("rx") },
@@ -1547,6 +1870,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/rx_formatting.zig").add(b, cli_dependency, compiler, target, optimize));
     test_step.dependOn(@import("build/configuration_formatting.zig").add(b, cli_dependency, compiler, target, optimize));
     test_step.dependOn(@import("build/compiled_packages.zig").add(b, cli_dependency, compiler, target, optimize));
+    test_step.dependOn(@import("build/std_bundle.zig").add(b, cli_dependency, compiler, target, optimize));
     test_step.dependOn(@import("build/manifest_resources.zig").add(b, cli_dependency, compiler, pkgs.module("pkgs"), target, optimize));
 
     const archive_step = b.step("test-package-archive", "Validate package archive integrity paths extraction and resources");
@@ -1574,10 +1898,13 @@ pub fn build(b: *std.Build) void {
     install_tests.addArg("--shared-arg");
     install_tests.addFileArg(cli_dependency.namedLazyPath("zxc"));
     install_tests.addFileInput(b.path("tests/package_install/fixture.ts"));
+    install_tests.addFileInput(b.path("tests/package_install/firewall_fixture.ts"));
+    install_tests.addFileInput(b.path("tests/package_install/app_entry.ts"));
+    install_tests.addFileInput(b.path("tests/package_native/archive.ts"));
     install_tests.addFileInput(b.path("tests/package_install/registry.ts"));
     install_tests.addFileInput(b.path("src/shared/tar.ts"));
 
-    for ([_][]const u8{ "runtime", "failure", "boundaries", "integrity" }) |name| {
+    for ([_][]const u8{ "runtime", "failure", "boundaries", "integrity", "capability_firewall" }) |name| {
         install_tests.addArg("--suite");
         install_tests.addFileArg(b.path(b.fmt("tests/package_install/{s}_test.ts", .{name})));
     }
@@ -1681,18 +2008,13 @@ pub fn build(b: *std.Build) void {
     const lock_graph_step = b.step("test-package-lock-graphs", "Validate locked dependency graph cycles depth order and resources");
     const lock_parse_step = b.step("test-package-lock-parsing", "Validate strict lock parsing source ownership and allocation failures");
 
-    const package_lock_mod = consolidate.addDirectoryTestModule(
-        b,
-        "tests/package_lock",
-        &.{ "graphs", "resources", "workspace/target", "parsing/invalid", "parsing/ownership" },
-        target,
-        optimize,
-        &.{
-            .{ .name = "pkgs", .module = pkgs.module("pkgs") },
-            .{ .name = "allocation_testing", .module = allocation_testing },
-        },
-    );
+    const lock_imports = [_]std.Build.Module.Import{
+        .{ .name = "pkgs", .module = pkgs.module("pkgs") },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    };
 
+    const graphs = consolidate.addDirectoryTestModule(b, "tests/package_lock", &.{ "graphs", "resources", "workspace/target" }, target, optimize, &lock_imports);
+    const parsing = consolidate.addDirectoryTestModule(b, "tests/package_lock", &.{ "parsing/invalid", "parsing/ownership" }, target, optimize, &lock_imports);
     const index_resources_step = b.step("test-package-index-resources", "Validate package index allocation failures and owned data");
 
     const index_resources_mod = b.createModule(.{
@@ -1707,11 +2029,8 @@ pub fn build(b: *std.Build) void {
 
     archive_step.dependOn(consolidate.addTestRun(b, "package-archive", optimize, archive_mod));
     store_step.dependOn(consolidate.addTestRun(b, "package-store", optimize, package_store_mod));
-
-    const lock_run = consolidate.addTestRun(b, "package-lock", optimize, package_lock_mod);
-
-    lock_graph_step.dependOn(lock_run);
-    lock_parse_step.dependOn(lock_run);
+    lock_graph_step.dependOn(consolidate.addTestRun(b, "package-lock-graphs", optimize, graphs));
+    lock_parse_step.dependOn(consolidate.addTestRun(b, "package-lock-parsing", optimize, parsing));
     index_resources_step.dependOn(consolidate.addTestRun(b, "package-index-resources", optimize, index_resources_mod));
     test_step.dependOn(lock_graph_step);
     test_step.dependOn(lock_parse_step);
@@ -1720,26 +2039,17 @@ pub fn build(b: *std.Build) void {
     const json_enum_step = b.step("test-json-enum", "Validate generated application enum JSON input and output");
     const json_integer_step = b.step("test-json-integer", "Validate exact integer JSON precision and range in applications");
     const protocol_step = b.step("test-app-protocol", "Validate generated application arguments output and failure protocol");
-    const runtime_json_batch = b.addSystemCommand(&.{"node"});
 
-    runtime_json_batch.addFileArg(b.path("scripts/batch_node_runner.mjs"));
-    runtime_json_batch.addArg("--suites");
-    runtime_json_batch.addArg("--stamp");
+    for ([_][]const u8{ "enum", "integer", "protocol" }, [_]*std.Build.Step{ json_enum_step, json_integer_step, protocol_step }) |name, owner| {
+        const run = b.addSystemCommand(&.{"node"});
 
-    _ = runtime_json_batch.addOutputFileArg("runtime_json.ok");
-
-    runtime_json_batch.addArg("--shared-arg");
-    runtime_json_batch.addFileArg(cli_dependency.namedLazyPath("zxc"));
-
-    for ([_][]const u8{ "enum", "integer", "protocol" }) |name| {
-        runtime_json_batch.addArg("--suite");
-        runtime_json_batch.addFileArg(b.path(b.fmt("tests/runtime/json/{s}_test.ts", .{name})));
-        runtime_json_batch.addFileInput(b.path(b.fmt("tests/runtime/json/{s}_cases.ts", .{name})));
+        run.addFileInput(b.path(b.fmt("tests/runtime/json/{s}_cases.ts", .{name})));
+        run.addFileArg(b.path(b.fmt("tests/runtime/json/{s}_test.ts", .{name})));
+        run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+        run.expectExitCode(0);
+        owner.dependOn(&run.step);
     }
 
-    json_enum_step.dependOn(&runtime_json_batch.step);
-    json_integer_step.dependOn(&runtime_json_batch.step);
-    protocol_step.dependOn(&runtime_json_batch.step);
     test_step.dependOn(json_enum_step);
     test_step.dependOn(json_integer_step);
     test_step.dependOn(protocol_step);
@@ -1852,10 +2162,12 @@ pub fn build(b: *std.Build) void {
     });
 
     const path_resources_step = b.step("test-standard-path", "Validate dual-platform internal std:path algorithms and OOM cleanup");
+    const core_resources_run = consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod);
 
     path_resources_step.dependOn(&b.addRunArtifact(path_resources_tests).step);
     standard_step.dependOn(path_resources_step);
-    standard_step.dependOn(consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod));
+    standard_step.dependOn(core_resources_run);
+    b.step("test-standard-core-resources", "Validate core standard library resource tests").dependOn(core_resources_run);
     standard_step.dependOn(consolidate.addTestRun(b, "encoding-resources", optimize, encoding_resources_mod));
     standard_step.dependOn(consolidate.addTestRun(b, "zlib-resources", optimize, zlib_resources_mod));
 
@@ -1888,11 +2200,19 @@ pub fn build(b: *std.Build) void {
     standard_step.dependOn(@import("build/process_stdio.zig").add(b, compiler, cli_dependency, target, optimize));
     standard_step.dependOn(@import("build/http.zig").add(b, compiler, cli_dependency, target, optimize));
     test_step.dependOn(standard_step);
+    test_step.dependOn(@import("build/test_doubles.zig").add(b, cli_dependency));
+    test_step.dependOn(@import("build/bt8_security.zig").add(b, cli_dependency));
+    test_step.dependOn(@import("build/bt9_test_tier.zig").add(b, cli_dependency));
+
+    const verify_step = @import("build/verify.zig").add(b, cli_dependency);
+
+    test_step.dependOn(verify_step);
     test_step.dependOn(@import("build/module_graphs.zig").add(b, rx, target, optimize, suites.module_graphs));
 
     const catalog_check_scripts = [_][]const u8{
         "src/generate_module_graphs.ts",
         "src/generate_arrow_bodies.ts",
+        "src/generate_arrow_returns.ts",
         "src/generate_regexp_comments.ts",
         "src/generate_primitive_literals.ts",
         "src/generate_string_source.ts",
@@ -1921,6 +2241,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_coalesce_mixing.ts",
         "src/generate_grouping_values.ts",
         "src/generate_template_remaining.ts",
+        "src/generate_concatenation_remaining.ts",
         "src/generate_template_segments.ts",
         "src/generate_template_escapes.ts",
         "src/generate_template_calls.ts",
@@ -1944,6 +2265,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_return_top_level.ts",
         "src/generate_return_statement.ts",
         "src/generate_if_remaining.ts",
+        "src/generate_for_updates.ts",
         "src/generate_if_declarations.ts",
         "src/generate_if_truthiness.ts",
         "src/generate_if_nested.ts",
@@ -1958,6 +2280,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_object_construction.ts",
         "src/generate_array_order.ts",
         "src/generate_array_callbacks.ts",
+        "src/generate_callback_arguments.ts",
         "src/generate_callback_contexts.ts",
         "src/generate_callback_array_observations.ts",
         "src/generate_array_pop.ts",
@@ -2006,6 +2329,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_optional_floating.ts",
         "src/generate_equality_conversion.ts",
         "src/generate_boolean_inequality.ts",
+        "src/generate_boolean_null.ts",
         "src/generate_optional_enum.ts",
         "src/generate_relational_strings.ts",
         "src/generate_relational_source.ts",
@@ -2053,6 +2377,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_division_grouping.ts",
         "src/generate_lexical.ts",
         "src/generate_numeric_boundaries.ts",
+        "src/generate_rounding_steps.ts",
         "src/generate_string_lexical.ts",
         "src/generate_control.ts",
         "src/generate_operator_types.ts",
@@ -2068,116 +2393,29 @@ pub fn build(b: *std.Build) void {
         "src/generate_assignment_boundaries.ts",
         "src/generate_filter_selection.ts",
         "src/generate_map_projection.ts",
+        "src/generate_every_observers.ts",
+        "src/generate_for_each_reviews.ts",
+        "src/generate_list_predicates.ts",
+        "src/generate_predicate_reviews.ts",
+        "src/generate_reduce_fold.ts",
+        "src/generate_reduce_observers.ts",
+        "src/generate_reduce_trace.ts",
+        "src/generate_reduce_without_initial.ts",
+        "src/generate_void_originals.ts",
         "src/audit_matrix.ts",
     };
 
-    const catalog_check_inputs = [_][]const u8{
-        "src/compound_integer/source.ts",
-        "src/compound_integer/cases.ts",
-        "src/compound_integer/evaluate.ts",
-        "src/models/map_projection.ts",
-        "src/map_projection/inputs.ts",
-        "src/map_projection/cases.ts",
-        "src/data/map_projection.jsonl",
-        "src/models/filter_selection.ts",
-        "src/filter_selection/inputs.ts",
-        "src/filter_selection/cases.ts",
-        "src/data/filter_selection.jsonl",
-        "src/data/assignment_boundaries.json",
-        "src/compound_whitespace/source.ts",
-        "src/data/compound_whitespace.json",
-        "src/compound_references/source.ts",
-        "src/data/compound_references.json",
-        "src/state_updates/source.ts",
-        "src/data/state_update_upstream.json",
-        "src/url_search_params/samples.ts",
-        "src/url_search_params/parse_cases.ts",
-        "src/url_search_params/write_suite.ts",
-        "src/url_api/record.ts",
-        "src/url_api/write_suite.ts",
-        "src/url_api/wpt.ts",
-        "src/url_api/file_cases.ts",
-        "upstream/wpt/lock.json",
-        "upstream/wpt/url/resources/urltestdata.json",
-        "tests/standard/url/api/fixtures/file_reference.json",
-        "src/querystring/percent_cases.ts",
-        "src/data/querystring_uri.jsonl",
-        "src/data/switch_statement.jsonl",
-        "src/data/return_top_level.jsonl",
-        "src/data/return_statement.jsonl",
-        "src/data/switch_nested.jsonl",
-        "src/data/switch_environment.jsonl",
-        "src/data/block_syntax.jsonl",
-        "src/data/template_nested.jsonl",
-        "src/data/template_characters.jsonl",
-        "src/data/template_primitives.jsonl",
-        "src/data/template_order.jsonl",
-        "src/data/template_members.jsonl",
-        "src/data/string_source.jsonl",
-        "src/data/string_terminators.jsonl",
-        "src/data/whitespace_rejections.jsonl",
-        "src/data/whitespace_positions.jsonl",
-        "src/data/comment_exposure.jsonl",
-        "src/data/comment_terminators.jsonl",
-        "src/data/comment_characters.jsonl",
-        "src/data/keyword_bindings.jsonl",
-        "src/data/ascii_identifiers.jsonl",
-        "src/data/decimal_literals.jsonl",
-        "src/data/call_remaining.jsonl",
-        "src/data/call_spread_protocols.jsonl",
-        "src/data/call_object_spread.jsonl",
-        "src/data/call_arguments.jsonl",
-        "src/data/optional_chain_remaining.jsonl",
-        "src/data/optional_chain_boundary.jsonl",
-        "src/data/member_base.jsonl",
-        "src/data/arrow_bodies.jsonl",
-        "src/data/call_basics.jsonl",
-        "src/data/property_remaining.jsonl",
-        "src/data/property_lookup.jsonl",
-        "src/data/property_primitives.jsonl",
-        "src/data/coalesce_mixing.jsonl",
-        "src/data/grouping_values.jsonl",
-        "src/data/template_remaining.jsonl",
-        "src/data/template_segments.jsonl",
-        "src/data/template_escapes.jsonl",
-        "src/data/template_calls.jsonl",
-        "src/data/template_newlines.jsonl",
-        "src/data/if_remaining.jsonl",
-        "src/data/if_declarations.jsonl",
-        "src/data/if_truthiness.jsonl",
-        "src/data/if_nested.jsonl",
-        "src/data/if_statement.jsonl",
-        "src/data/object_computed.jsonl",
-        "src/data/object_shorthand.jsonl",
-        "src/data/object_fields.jsonl",
-        "src/data/array_spread_protocols.jsonl",
-        "src/data/array_spread_errors.jsonl",
-        "src/data/array_spread.jsonl",
-        "src/data/object_duplicate.jsonl",
-        "src/data/object_construction.jsonl",
-        "src/data/array_properties.jsonl",
-        "src/data/array_callbacks.jsonl",
-        "src/data/callback_contexts.jsonl",
-        "src/data/callback_array_observations.jsonl",
-        "src/data/const_initializers.jsonl",
-        "src/data/array_pop.jsonl",
-        "src/data/array_literal.jsonl",
-        "src/data/unary_plus_boundary.jsonl",
-        "src/data/relational_whitespace.jsonl",
-        "src/data/less_than_conversion.jsonl",
-        "src/data/relational_conversion.jsonl",
-        "src/data/relational_string_conversion.jsonl",
-        "src/data/relational_assignment.jsonl",
-        "src/data/relational_string_order.jsonl",
-    };
+    const catalog_checks = consolidate.addBatchCheckWithZxc(
+        b,
+        "catalog_checks.ok",
+        &catalog_check_scripts,
+        &.{"suites.json"},
+        cli_dependency.namedLazyPath("zxc"),
+    );
 
-    const catalog_checks = consolidate.addBatchCheck(b, "catalog_checks.ok", &catalog_check_scripts, &catalog_check_inputs);
-
-    for ([_][]const u8{ "addition", "subtraction", "multiplication", "division", "modulus" }) |model| {
-        for ([_][]const u8{ "f32", "f64" }) |scalar| {
-            catalog_checks.addFileInput(b.path(b.fmt("tests/language/expressions/{s}/{s}.jsonl", .{ model, scalar })));
-        }
+    for ([_][]const u8{ "src", "tests", "upstream" }) |dir| {
+        consolidate.trackDirectory(b, catalog_checks, dir) catch @panic("cannot enumerate catalog inputs");
     }
 
-    test_step.dependOn(&catalog_checks.step);
+    b.step("check-catalogs", "Check generated conformance catalogs").dependOn(&catalog_checks.step);
 }

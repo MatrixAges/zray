@@ -1,20 +1,99 @@
-import assemble from "./assemble"
-import demands from "./demands"
-import flows from "./flows"
-import plans from "./plans"
-import settlements from "./settlements"
+import { sha256_digest_width } from "core/const"
 
-import type { Tables } from "./model"
+import { magic } from "../const"
+import { writeBytes, writeU32Le } from "./cursor"
+import { measureRange as measureDemanded, writeRange as writeDemanded } from "./demanded"
+import { measureRange as measureFlowed, writeRange as writeFlowed } from "./flowed"
+import measure from "./measure"
+import { measureRange as measurePlanned, writeRange as writePlanned } from "./planned"
+import { measureRange as measureSettled, writeRange as writeSettled } from "./settled"
 
-export type Input = Tables
+import type { Chunk, Cursor, WriteInput as Input } from "./model"
 
 export type Output = u8[]
 
+export type Bounds = { start: u64, end: u64 }
+
 export default function (in: Input): Output {
-    return assemble([
-        settlements(in.settled),
-        demands(in.demanded),
-        plans(in.planned),
-        flows(in.flowed)
-    ])
+    const settled_bounds = bounds(in.settled.rows.keys, in.chunk)
+    const demanded_bounds = bounds(in.demanded.rows.keys, in.chunk)
+    const planned_bounds = bounds(in.planned.rows.keys, in.chunk)
+    const flowed_bounds = bounds(in.flowed.rows.keys, in.chunk)
+
+    const settled_range = {
+        ...settled_bounds,
+        rows: in.settled.rows,
+        table: in.settled.values
+    }
+
+    const demanded_range = {
+        ...demanded_bounds,
+        rows: in.demanded.rows,
+        table: in.demanded.values
+    }
+
+    const planned_range = {
+        ...planned_bounds,
+        rows: in.planned.rows,
+        table: in.planned.values
+    }
+
+    const flowed_range = {
+        ...flowed_bounds,
+        rows: in.flowed.rows,
+        table: in.flowed.values
+    }
+
+    if (in.chunk.is_not_null) {
+        const section = in.chunk.section
+
+        const size = match section {
+            0 => measureSettled(settled_range).bytes,
+            1 => measureDemanded(demanded_range).bytes,
+            2 => measurePlanned(planned_range).bytes,
+            _ => measureFlowed(flowed_range).bytes
+        }
+
+        if (size.is_zero) {
+            return []
+        }
+
+        const buf: u8[] = Array.filled(size, 0)
+        const cursor: Cursor = { buf, pos: 0 }
+
+        const written = match section {
+            0 => writeSettled({ ...settled_range, cursor }),
+            1 => writeDemanded({ ...demanded_range, cursor }),
+            2 => writePlanned({ ...planned_range, cursor }),
+            _ => writeFlowed({ ...flowed_range, cursor })
+        }
+
+        return written.buf
+    }
+
+    const m = measure(in.omit("chunk"))
+    const buf: u8[] = Array.filled(m.total_bytes, 0)
+    const header = writeBytes({ buf, pos: 0 }, magic.bytes)
+
+    const written = header
+        -> writeU32Le(_, m.settled_count)
+        -> writeSettled({ ...settled_range, cursor: _ })
+        -> writeU32Le(_, m.demanded_count)
+        -> writeDemanded({ ...demanded_range, cursor: _ })
+        -> writeU32Le(_, m.planned_count)
+        -> writePlanned({ ...planned_range, cursor: _ })
+        -> writeU32Le(_, m.flowed_count)
+        -> writeFlowed({ ...flowed_range, cursor: _ })
+
+    return written.buf
+}
+
+function bounds(keys: u8[], chunk: Chunk?): Bounds {
+    const count = keys.length / sha256_digest_width
+
+    if (chunk.is_null) {
+        return { start: 0, end: count }
+    }
+
+    return { start: chunk.start, end: chunk.end < count ? chunk.end : count }
 }

@@ -4,24 +4,14 @@ import mapU32s from "./map_u32s"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    source: Expressions,
-    type_map: u32[],
-    func_map: u32[]
-}
+export type Input = { source: Expressions, type_map: u32[], func_map: u32[] }
 
 export type Output = Expressions
 
 export default function (in: Input): Output {
-    const types = mapU32s({
-        values: in.source.types,
-        map: in.type_map
-    })
+    const types = mapU32s({ values: in.source.types, map: in.type_map })
 
-    const extra = loop({
-        items: in.source.extra.slice(),
-        index: 0
-    }, {
+    const extra = loop({ items: in.source.extra.slice(), index: 0 }, {
         while: state => state.index < in.source.kinds.length,
         next: state => {
             if (in.source.kinds[state.index] == ExpressionKind.Call) {
@@ -36,9 +26,5 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return {
-        ...in.source,
-        types,
-        extra
-    }
+    return { ...in.source, types, extra }
 }

@@ -8,10 +8,11 @@
     <Call
         module="resolve"
         in={{
+            emit: $in.resources.emit,
             progress: {
-                project: $in,
+                project: $in.pick("history", "value"),
                 cursor: {
-                    resources: $in.resources,
+                    resources: $in.resources.omit("emit"),
                     plan: $ctx.plan,
                     row: $ctx.plan.valid ? 0 : $ctx.plan.operations.length,
                     prepared: [],

@@ -49,20 +49,13 @@ export default function (in: Input): Output {
 
     const gap = memory.borrowU8Range(in.source, window.start, window.end - window.start)
 
-    const scanned = scan({
-        gap,
-        start: window.start,
-        separate: in.separate
-    })
+    const scanned = scan({ gap, start: window.start, separate: in.separate })
 
     if (!scanned.has_newline) {
         return null
     }
 
-    const checked = check({
-        gap,
-        scanned
-    })
+    const checked = check({ gap, scanned })
 
     if (!checked.needs_edit) {
         return null
@@ -75,9 +68,5 @@ export default function (in: Input): Output {
         _ => "\n"
     }
 
-    return {
-        start: checked.start,
-        end: checked.end,
-        replacement
-    }
+    return { start: checked.start, end: checked.end, replacement }
 }

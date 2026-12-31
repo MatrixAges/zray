@@ -1,7 +1,8 @@
-import { OpKind } from "../../../../../lint/layout/model"
+import { OpKind } from "lint/layout/model"
+
 import { Kind } from "./syntax_marks"
 
-import type { Op } from "../../../../../lint/layout/model"
+import type { Op } from "lint/layout/model"
 import type { Mark } from "./syntax_marks"
 
 export type Input = Mark[]
@@ -11,10 +12,7 @@ export type Output = Op[]
 export default function (in: Input): Output {
     const operations: Op[] = []
 
-    return loop({
-        row: 0,
-        operations
-    }, {
+    return loop({ row: 0, operations }, {
         while: state => state.row < in.length,
         next: state => {
             const mark = in[state.row]

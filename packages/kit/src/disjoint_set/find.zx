@@ -1,0 +1,15 @@
+import type { DisjointSet } from "./model"
+
+export default function find(mut ds: DisjointSet, x: u32): u32 {
+    return loop({ cur: x }, {
+        while: s => ds.parent[s.cur] != s.cur,
+        next: s => {
+            const p = ds.parent[s.cur]
+            const gp = ds.parent[p]
+
+            ds.parent[s.cur] = gp
+            s.cur = gp
+        },
+        return: s => s.cur
+    })
+}

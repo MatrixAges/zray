@@ -1,5 +1,5 @@
-import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
-import { TypeKind } from "../../../../zx/frontend/parser/types/model"
+import { ExprKind, TypeKind } from "@/syntax"
+
 import collectIds from "./collect_ids"
 import directCall from "./direct_call"
 import methodCall from "./method_call"
@@ -8,15 +8,10 @@ import sameText from "./same_text"
 import walkScope from "./walk_scope"
 
 import type { Span } from "@/source"
-import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
-import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
-import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type { ExprTree, Program } from "@/syntax"
+import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 
-export type Input = {
-    source: u8[],
-    header: Program,
-    parents: u64?[]
-}
+export type Input = { source: u8[], header: Program, parents: u64?[] }
 
 export type Output = ShortcutIssue[]
 
@@ -25,45 +20,43 @@ export default function (in: Input): Output {
 
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        idx: 0,
-        issues: empty_issues
-    }, {
+    return loop({ idx: 0, issues: empty_issues }, {
         while: cur => cur.idx < header.private_functions.length,
         next: cur => {
             const priv = header.private_functions[cur.idx]
             const rt = priv.return_type
 
-            const returns_list =
-                !priv.generator &&
-                rt < header.types.nodes.length &&
-                header.types.nodes[rt].kind == TypeKind.List
+            const returns_list = (
+                - !priv.generator
+                - and rt < header.types.nodes.length
+                - and header.types.nodes[rt].kind == TypeKind.List
+            )
 
-            const valid_producer =
-                returns_list &&
-                producerBuild({ source, header, body_block: priv.body }) &&
-                !containsNameRef({
+            if (returns_list) {
+                const built = producerBuild({ source, header, body_block: priv.body })
+                const self_ref = containsNameRef({
                     source,
                     header,
                     body_block: priv.body,
                     name_span: priv.name
                 })
 
-            const streamed =
-                valid_producer &&
-                allCallsConsumedStreaming({
-                    source,
-                    header,
-                    parents,
-                    name_span: priv.name
-                })
+                if (built && !self_ref) {
+                    const streamed = allCallsConsumedStreaming({
+                        source,
+                        header,
+                        parents,
+                        name_span: priv.name
+                    })
 
-            if (streamed) {
-                cur.issues = cur.issues.push({
-                    span: priv.name,
-                    message:
-                        "[prefer-generator-producer] private function returns push-built list consumed solely in single-pass streaming calls; consider returning Seq<T> with yield"
-                }).value
+                    if (streamed) {
+                        cur.issues = cur.issues.push({
+                            span: priv.name,
+                            message:
+                                "[prefer-generator-producer] private function returns push-built list consumed solely in single-pass streaming calls; consider returning Seq<T> with yield"
+                        }).value
+                    }
+                }
             }
 
             cur.idx += 1
@@ -83,17 +76,14 @@ function containsNameRef(arg: {
     const exprs = header.expressions
     const walked = walkScope({ blocks: header.blocks, exprs, root_block: body_block })
 
-    return loop({
-        i: 0,
-        found: false
-    }, {
+    return loop({ i: 0, found: false }, {
         while: st => !st.found && st.i < walked.exprs.length,
         next: st => {
             const node = exprs.nodes[walked.exprs[st.i]]
 
             if (
-                node.kind == ExprKind.Identifier &&
-                    sameText({ source, a: node.span, b: name_span })
+                - node.kind == ExprKind.Identifier
+                - and sameText({ source, a: node.span, b: name_span })
             ) {
                 st.found = true
             }
@@ -118,10 +108,7 @@ function allCallsConsumedStreaming(arg: {
         return false
     }
 
-    return loop({
-        i: 0,
-        ok: true
-    }, {
+    return loop({ i: 0, ok: true }, {
         while: st => st.ok && st.i < all_refs.length,
         next: st => {
             st.ok = isStreamingCallUse({

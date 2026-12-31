@@ -1,0 +1,125 @@
+import buildDebugFlags from "@/analysis/rt_debug_flags"
+import { comptime, unary } from "@/ast/context"
+import { constant_temp, ExpressionsUnaryOperator as U } from "@/printer/model"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    result
+} from "@ast/statements/builder"
+
+import { addFunction } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = { state: State, debug_mode: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const disabled_expr = unary({
+        state: in.state.context,
+        operator: U.Not,
+        operand: in.debug_mode
+    })
+
+    const disabled = comptime({ state: disabled_expr.state, value: disabled_expr.id })
+
+    const state = { ...in.state, context: disabled.state }
+
+    const prepared = buildDebugFlags(
+        mut state.context,
+        mut state.declarations,
+        {
+            declaration_base: state.source.declaration_base,
+            cache_name: "rt_epoch_debug_cache",
+            include_guard: false
+        }
+    )
+
+    const off = open(state.statements)
+
+    const guarded = branch({
+        scope: { ...off, state: result({ state: off.state, value: prepared.zero }) },
+        condition: disabled.id
+    })
+
+    const loaded = binding({
+        synthetic: constant_temp,
+        state: guarded,
+        name: "cached",
+        type_expr: null,
+        value: prepared.load,
+        mutable: false
+    })
+
+    const hit = open(loaded)
+
+    const checked = branch({
+        scope: { ...hit, state: result({ state: hit.state, value: prepared.decoded }) },
+        condition: prepared.ready
+    })
+
+    const initial = binding({
+        state: checked,
+        name: "mask",
+        type_expr: prepared.u8_prim,
+        value: prepared.zero,
+        mutable: true
+    })
+
+    const env = open(initial)
+
+    const checks = loop({ stmts: env.state, idx: 0 }, {
+        while: cur => cur.idx < prepared.checks.length,
+        next: cur => {
+            const check = prepared.checks[cur.idx]
+            const present = open(cur.stmts)
+            const active = open(present.state)
+
+            const update = assignment({
+                state: active.state,
+                target: prepared.mask,
+                value: check.merged
+            })
+
+            const matched = branch({
+                scope: { ...active, state: update },
+                condition: check.active
+            })
+
+            cur.stmts = branch({
+                scope: { ...present, state: matched },
+                condition: check.env_lookup,
+                capture: "val"
+            })
+
+            cur.idx += 1
+        },
+        return: cur => cur.stmts
+    })
+
+    const parsed = branch({
+        scope: { ...env, state: checks },
+        condition: prepared.env_supported
+    })
+
+    const saved = evaluate({ state: parsed, value: prepared.store, discard: false })
+
+    return addFunction({
+        state: {
+            ...state,
+            statements: result({ state: saved, value: prepared.mask }),
+            roots: state.roots.push(prepared.decl_id).value,
+            valid: state.valid && prepared.valid
+        },
+        name: "rtEpochDebugFlags",
+        names: [],
+        types: [],
+        return_type: prepared.u8_prim,
+        exported: false,
+        root: true
+    })
+}

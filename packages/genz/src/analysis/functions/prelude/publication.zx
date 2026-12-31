@@ -1,8 +1,8 @@
 import { AstPayloadOwnership } from "ast_rows"
 
 import { empty as emptyExpressions, emptyExtensions } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
 import { empty as emptyStatements } from "@/ast/statements"
+import emptyForms from "@ast/expressions/forms/empty"
 
 import type { StatementRows, StatementVariables } from "ast_rows"
 import type { ExpressionPublication } from "@/ast/rows"
@@ -11,14 +11,11 @@ import type { Output as Input } from "./model"
 export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
-export { publish as publishAstRows } from "@/ast/rows"
+export { emitOrigin, emitPublish } from "@lower_state/emit"
 
 export type Output = {
     expression: ExpressionPublication,
-    statement: {
-        rows: StatementRows,
-        variables: StatementVariables
-    }
+    statement: { rows: StatementRows, variables: StatementVariables }
 }
 
 export default function (in: Input): Output {
@@ -37,6 +34,7 @@ export default function (in: Input): Output {
                     "field_target",
                     "field_name",
                     "call_callee",
+                    "call_kind",
                     "call_arguments",
                     "binary_operator",
                     "binary_left",
@@ -76,6 +74,7 @@ export default function (in: Input): Output {
                     "offsets",
                     "expression",
                     "constant_name",
+                    "constant_synthetic",
                     "constant_type_expr",
                     "constant_value",
                     "constant_exported",
@@ -85,6 +84,7 @@ export default function (in: Input): Output {
             },
             variables: statements.pick(
                 "variable_name",
+                "variable_synthetic",
                 "variable_type_expr",
                 "variable_value",
                 "variable_exported"

@@ -27,21 +27,27 @@ export default function (in: Input): Output {
                     table.lhs[current.id] == current.symbol
                 current.done = true
             } else if (
-                kind == ExpressionKind.Field ||
-                    kind == ExpressionKind.TupleField
+                - kind == ExpressionKind.Field
+                - or kind == ExpressionKind.TupleField
             ) {
                 const next_id: u64 = table.lhs[current.id]
                 current.id = next_id
             } else if (kind == ExpressionKind.Length) {
                 const next_id: u64 = table.lhs[current.id]
                 current.id = next_id
-            } else if (kind == ExpressionKind.Index && independent({
-                table,
-                id: table.rhs[current.id],
-                symbol: current.symbol
-            })) {
-                const next_id: u64 = table.lhs[current.id]
-                current.id = next_id
+            } else if (kind == ExpressionKind.Index) {
+                const indep = independent({
+                    table,
+                    id: table.rhs[current.id],
+                    symbol: current.symbol
+                })
+
+                if (indep) {
+                    const next_id: u64 = table.lhs[current.id]
+                    current.id = next_id
+                } else {
+                    current.done = true
+                }
             } else {
                 current.done = true
             }

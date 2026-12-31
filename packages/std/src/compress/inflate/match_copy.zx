@@ -1,0 +1,189 @@
+import simd from "std:simd"
+
+export type Input = { out: u8[], dist: u64, len: u64 }
+
+export type Output = u8[]
+
+export default function copyMatch(in: Input): Output {
+    const { out, dist, len } = in
+
+    const out_start = out.length
+    const target = out_start + len
+
+    if (dist >= 16) {
+        if (len <= 32) {
+            const first = simd.loadVec16(out, out_start - dist)
+            const half = out.appendSliceAssumeCapacity(first)
+            const second = simd.loadVec16(half, half.length - dist)
+            const full = half.appendSliceAssumeCapacity(second)
+
+            return full.assumeCapacitySlice(target)
+        }
+
+        return copyBlocks(out, dist, target)
+    }
+
+    if (dist == 1) {
+        const fill_pos = out_start - 1
+
+        if (fill_pos >= out.length) {
+            throw error.InvalidMatch
+        }
+
+        const fill: Vec<u8, 16> = Vec.splat(out[fill_pos])
+
+        if (len <= 16) {
+            const copied = out.appendSliceAssumeCapacity(fill)
+
+            return copied.assumeCapacitySlice(target)
+        }
+
+        const copied = loop({ out }, {
+            while: m => m.out.length + 16 < target,
+            next: m => {
+                const half = m.out.appendSliceAssumeCapacity(fill)
+
+                m.out = half.appendSliceAssumeCapacity(fill)
+            },
+            return: m => m.out
+        })
+
+        if (copied.length < target) {
+            const full = copied.appendSliceAssumeCapacity(fill)
+
+            return full.assumeCapacitySlice(target)
+        }
+
+        return copied.assumeCapacitySlice(target)
+    }
+
+    if (out_start < 16) {
+        return loop({ out }, {
+            while: m => m.out.length < target,
+            next: m => {
+                const pos = m.out.length - dist
+
+                if (pos >= m.out.length) {
+                    throw error.InvalidMatch
+                }
+
+                const byte = m.out[pos]
+
+                m.out = m.out.appendAssumeCapacity(byte)
+            },
+            return: m => m.out
+        })
+    }
+
+    const tail = simd.loadVec16(out, out_start - 16)
+    const pattern = simd.tableLookup16(tail, shuffleMaskForDist(dist))
+    const first = out.appendSliceAssumeCapacity(pattern)
+
+    if (len <= 16) {
+        return first.assumeCapacitySlice(target)
+    }
+
+    const aligned = dist == 2 || dist == 4 || dist == 8
+
+    if (aligned) {
+        return loop({ out: first }, {
+            while: m => m.out.length < target,
+            next: m => {
+                m.out = m.out.appendSliceAssumeCapacity(pattern)
+            },
+            return: m => m.out.assumeCapacitySlice(target)
+        })
+    }
+
+    const period: u64 = match dist {
+        3 => 15,
+        5 => 15,
+        6 => 12,
+        7 => 14,
+        _ => dist
+    }
+
+    const step = period * 2
+    const prefix = first.assumeCapacitySlice(out_start + period)
+    const second = prefix.appendSliceAssumeCapacity(pattern)
+
+    if (target <= out_start + step) {
+        return second.assumeCapacitySlice(target)
+    }
+
+    const seeded = second.assumeCapacitySlice(out_start + step)
+
+    return copyBlocks(seeded, step, target)
+}
+
+function copyBlocks(out: u8[], dist: u64, target: u64): u8[] {
+    const copied = loop({ out }, {
+        while: m => m.out.length + 16 < target,
+        next: m => {
+            const first = simd.loadVec16(m.out, m.out.length - dist)
+            const half = m.out.appendSliceAssumeCapacity(first)
+            const second = simd.loadVec16(half, half.length - dist)
+
+            m.out = half.appendSliceAssumeCapacity(second)
+        },
+        return: m => m.out
+    })
+
+    if (copied.length < target) {
+        const tail = simd.loadVec16(copied, copied.length - dist)
+        const full = copied.appendSliceAssumeCapacity(tail)
+
+        return full.assumeCapacitySlice(target)
+    }
+
+    return copied.assumeCapacitySlice(target)
+}
+
+function shuffleMaskForDist(dist: u64): Vec<u8, 16> {
+    const mask: Vec<u8, 16> = match dist {
+        2 => [
+            14, 15, 14, 15, 14, 15, 14, 15, 14, 15, 14, 15, 14, 15, 14, 15
+        ],
+        3 => [
+            13, 14, 15, 13, 14, 15, 13, 14, 15, 13, 14, 15, 13, 14, 15, 13
+        ],
+        4 => [
+            12, 13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15
+        ],
+        5 => [
+            11, 12, 13, 14, 15, 11, 12, 13, 14, 15, 11, 12, 13, 14, 15, 11
+        ],
+        6 => [
+            10, 11, 12, 13, 14, 15, 10, 11, 12, 13, 14, 15, 10, 11, 12, 13
+        ],
+        7 => [
+            9, 10, 11, 12, 13, 14, 15, 9, 10, 11, 12, 13, 14, 15, 9, 10
+        ],
+        8 => [
+            8, 9, 10, 11, 12, 13, 14, 15, 8, 9, 10, 11, 12, 13, 14, 15
+        ],
+        9 => [
+            7, 8, 9, 10, 11, 12, 13, 14, 15, 7, 8, 9, 10, 11, 12, 13
+        ],
+        10 => [
+            6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 6, 7, 8, 9, 10, 11
+        ],
+        11 => [
+            5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 5, 6, 7, 8, 9
+        ],
+        12 => [
+            4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 4, 5, 6, 7
+        ],
+        13 => [
+            3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 3, 4, 5
+        ],
+        14 => [
+            2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 2, 3
+        ],
+        _ => [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 1
+        ]
+    }
+
+    return mask
+}

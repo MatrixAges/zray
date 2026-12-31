@@ -1,4 +1,4 @@
-import encode from "./base64_encode"
+import encoding from "std:encoding"
 
 export type Input = u8[]
 
@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const alphabet: u8[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
-    const bytes = encode({ raw: in, alphabet })
+    const bytes = encoding.encodeBase64Raw({ raw: in, alphabet })
 
     return bytes.unsafe_utf8_string
 }

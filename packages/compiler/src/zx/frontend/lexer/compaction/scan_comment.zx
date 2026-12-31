@@ -1,10 +1,7 @@
 import simd from "std:simd"
-import {
-    ascii_asterisk,
-    ascii_carriage_return,
-    ascii_line_feed,
-    ascii_slash
-} from "core/ascii/const"
+import { ascii_carriage_return, ascii_line_feed } from "core/ascii/const"
+
+import scanBlockComment from "./scan_block_comment"
 
 export enum CommentKind {
     Line,
@@ -35,10 +32,7 @@ export type Input = {
     line_break: bool
 }
 
-export type Output = {
-    line: LineResult,
-    block: BlockResult
-}
+export type Output = { line: LineResult, block: BlockResult }
 
 export default function (in: Input): Output {
     if (in.kind == CommentKind.Line) {
@@ -53,6 +47,12 @@ export default function (in: Input): Output {
         }
     }
 
+    const block = scanBlockComment({
+        source: in.source,
+        start: in.start,
+        line_break: in.line_break
+    })
+
     return {
         line: {
             end: 0,
@@ -60,7 +60,12 @@ export default function (in: Input): Output {
             hit_nl: false,
             non_ascii: false
         },
-        block: scanBlockComment(in)
+        block: {
+            found: block.found,
+            end: block.end,
+            line_break: block.line_break,
+            non_ascii: block.non_ascii
+        }
     }
 }
 
@@ -184,167 +189,6 @@ function scanLineComment(args: Input): LineResult {
         hit_nl: tail.done,
         non_ascii: tail.non_ascii
     }
-}
-
-function scanBlockComment(args: Input): BlockResult {
-    const source = args.source
-    const len = source.length
-    const zero: u64 = 0
-    const star_v: Vec<u8, 16> = Vec.splat(ascii_asterisk)
-    const lf_v: Vec<u8, 16> = Vec.splat(ascii_line_feed)
-    const cr_v: Vec<u8, 16> = Vec.splat(ascii_carriage_return)
-
-    const bulk = loop({
-        pos: args.start + 2,
-        done: false,
-        end: zero,
-        line_break: args.line_break,
-        non_ascii: false
-    }, {
-        while: s => !s.done && s.pos <= len && len - s.pos >= 64,
-        next: s => {
-            const c0 = simd.loadVec16(source, s.pos)
-            const c1 = simd.loadVec16(source, s.pos +% 16)
-            const c2 = simd.loadVec16(source, s.pos +% 32)
-            const c3 = simd.loadVec16(source, s.pos +% 48)
-
-            if (((c0 | c1) | (c2 | c3)).reduce_max >= 128) {
-                s.non_ascii = true
-            }
-
-            const stars = simd.boolMaskBulk64(
-                c0.eq(star_v),
-                c1.eq(star_v),
-                c2.eq(star_v),
-                c3.eq(star_v)
-            )
-
-            const nl_mask = match s.line_break {
-                true => zero,
-                _ => simd.movemaskBulk64(
-                    nl16(c0, lf_v, cr_v),
-                    nl16(c1, lf_v, cr_v),
-                    nl16(c2, lf_v, cr_v),
-                    nl16(c3, lf_v, cr_v)
-                )
-            }
-
-            const hit = findBlockClose({
-                source,
-                base: s.pos,
-                stars,
-                nl_mask,
-                line_break: s.line_break
-            })
-
-            s.done = hit.done
-            s.end = hit.end
-            s.line_break = hit.done ? hit.line_break : s.line_break || nl_mask.is_not_zero
-            s.pos += hit.done ? 0 : 64
-        },
-        return: s => s
-    })
-
-    const tail = loop(bulk, {
-        while: s => !s.done && s.pos < len,
-        next: s => {
-            if (len - s.pos >= 16) {
-                const v = simd.loadVec16(source, s.pos)
-
-                if (v.reduce_max >= 128) {
-                    s.non_ascii = true
-                }
-
-                const stars: u64 = simd.boolMask16(v.eq(star_v))
-
-                const nl_mask: u64 = match s.line_break {
-                    true => zero,
-                    _ => simd.movemask16(nl16(v, lf_v, cr_v))
-                }
-
-                const hit = findBlockClose({
-                    source,
-                    base: s.pos,
-                    stars,
-                    nl_mask,
-                    line_break: s.line_break
-                })
-
-                s.done = hit.done
-                s.end = hit.end
-
-                s.line_break = match hit.done {
-                    true => hit.line_break,
-                    _ => s.line_break || nl_mask.is_not_zero
-                }
-
-                s.pos += hit.done ? 0 : 16
-            } else {
-                const cb = source[s.pos]
-
-                s.non_ascii = s.non_ascii || cb >= 128
-
-                const is_close = cb == ascii_asterisk &&
-                    s.pos + 1 < len &&
-                    source[s.pos + 1] == ascii_slash
-
-                if (is_close) {
-                    s.done = true
-                    s.end = s.pos + 2
-                } else {
-                    s.line_break = s.line_break ||
-                        cb == ascii_line_feed ||
-                        cb == ascii_carriage_return
-
-                    s.pos += 1
-                }
-            }
-        },
-        return: s => s
-    })
-
-    return {
-        found: tail.done,
-        end: tail.end,
-        line_break: tail.line_break,
-        non_ascii: tail.non_ascii
-    }
-}
-
-function findBlockClose(args: {
-    source: u8[],
-    base: u64,
-    stars: u64,
-    nl_mask: u64,
-    line_break: bool
-}): { done: bool, end: u64, line_break: bool } {
-    const len = args.source.length
-    const one: u64 = 1
-    const zero: u64 = 0
-
-    return loop({
-        stars: args.stars,
-        done: false,
-        end: zero,
-        line_break: args.line_break
-    }, {
-        while: w => !w.done && w.stars.is_not_zero,
-        next: w => {
-            const bit = w.stars.trailing_zeros
-            const at = args.base + bit
-
-            if (at + 1 < len && args.source[at + 1] == ascii_slash) {
-                w.line_break = w.line_break ||
-                    (bit.is_positive && (args.nl_mask & ((one << bit) - 1)).is_not_zero)
-
-                w.done = true
-                w.end = at + 2
-            } else {
-                w.stars &= w.stars - 1
-            }
-        },
-        return: w => ({ done: w.done, end: w.end, line_break: w.line_break })
-    })
 }
 
 function nl16(v: Vec<u8, 16>, lf: Vec<u8, 16>, cr: Vec<u8, 16>): Vec<u8, 16> {

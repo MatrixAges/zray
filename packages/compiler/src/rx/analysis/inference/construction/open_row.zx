@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     const { view, row, root } = in
     const { columns, parents } = view.graph
 
-    const shape = describe({
-        columns,
-        root
-    })
+    const shape = describe({ columns, root })
 
     const start = view.construction.first[row]
     const end = start + view.construction.count[row]
@@ -28,11 +25,7 @@ export default function (in: Input): Output {
 
     return {
         mode: shape.mode,
-        parts: {
-            explicit: names,
-            explicit_values: values,
-            shapes: columns.kinds
-        },
+        parts: { explicit: names, explicit_values: values, shapes: columns.kinds },
         field_view: replay({
             graph: view.graph,
             result: view.constructions.results[row]

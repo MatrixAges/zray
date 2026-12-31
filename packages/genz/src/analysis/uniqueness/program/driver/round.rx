@@ -9,8 +9,10 @@
     <Call module="../../work/round/prepare" />
 
     <If
-        on={$in.round.kind == Effect.Kind.Settle &&
-            $ctx.prepare.guarantees.is_not_null}
+        on={(
+            - $in.round.kind == Effect.Kind.Settle
+            - and $ctx.prepare.guarantees.is_not_null
+        )}
     >
         <Call
             fn="../cold_revise"

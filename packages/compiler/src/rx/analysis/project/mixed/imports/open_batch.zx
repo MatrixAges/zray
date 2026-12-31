@@ -1,7 +1,7 @@
-import type { FunctionRow } from "@/zx/modules/binding/publication"
-import type { BatchInput, BatchState } from "./model"
+import type { FunctionRow } from "@zx_modules/binding/publication"
+import type { BatchInput, BatchState, GenSkip } from "./model"
 
-export type Input = BatchInput
+export type Input = { batch: BatchInput, gen_skips: GenSkip[] }
 
 export type Output = BatchState
 
@@ -10,7 +10,8 @@ export default function (in: Input): Output {
     const empty_published: FunctionRow[] = []
 
     return {
-        ...in,
+        ...in.batch,
+        gen_skips: in.gen_skips,
         position: 0,
         functions: empty_functions,
         published: empty_published

@@ -1,0 +1,156 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, binding, builtin, subscript } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+import { idents } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type PrefixScanResult = {
+    s_ids: u32[],
+    m_ids: u32[],
+    d_p1: u32,
+    scan: WhileSpec
+}
+
+export default function prefixScan(
+    mut s: RuntimeState,
+    syms: Symbols,
+    spec: { q_id: u32, q2_id: u32, q3_id: u32 }
+): PrefixScanResult {
+    const d_lt_q = binary(
+        s.context,
+        Op.Less,
+        syms.d,
+        spec.q_id
+    )
+
+    const d_pq1 = binary(
+        s.context,
+        Op.Add,
+        syms.d,
+        spec.q_id
+    )
+
+    const d_pq2 = binary(
+        s.context,
+        Op.Add,
+        syms.d,
+        spec.q2_id
+    )
+
+    const d_pq3 = binary(
+        s.context,
+        Op.Add,
+        syms.d,
+        spec.q3_id
+    )
+
+    const d_p1 = binary(
+        s.context,
+        Op.Add,
+        syms.d,
+        syms.one
+    )
+
+    const s_ids = idents(s.context, [
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+    ])
+
+    const m_ids = idents(s.context, [
+        "max0",
+        "max1",
+        "max2",
+        "max3"
+    ])
+
+    const v_ids = idents(s.context, [
+        "v0",
+        "v1",
+        "v2",
+        "v3"
+    ])
+
+    const scan_start = stmtPos(s)
+
+    emitScanLane(s, syms, {
+        d_idx: syms.d,
+        s_id: s_ids[0],
+        m_id: m_ids[0],
+        v_id: v_ids[0],
+        v_name: "v0"
+    })
+
+    emitScanLane(s, syms, {
+        d_idx: d_pq1,
+        s_id: s_ids[1],
+        m_id: m_ids[1],
+        v_id: v_ids[1],
+        v_name: "v1"
+    })
+
+    emitScanLane(s, syms, {
+        d_idx: d_pq2,
+        s_id: s_ids[2],
+        m_id: m_ids[2],
+        v_id: v_ids[2],
+        v_name: "v2"
+    })
+
+    emitScanLane(s, syms, {
+        d_idx: d_pq3,
+        s_id: s_ids[3],
+        m_id: m_ids[3],
+        v_id: v_ids[3],
+        v_name: "v3"
+    })
+
+    assignment(s.context, syms.d, d_p1)
+
+    const scan_count = stmtPos(s) - scan_start
+
+    return {
+        s_ids,
+        m_ids,
+        d_p1,
+        scan: { condition: d_lt_q, body_start: scan_start, body_count: scan_count }
+    }
+}
+
+function emitScanLane(
+    mut s: RuntimeState,
+    syms: Symbols,
+    lane: {
+        d_idx: u32,
+        s_id: u32,
+        m_id: u32,
+        v_id: u32,
+        v_name: string
+    }
+): void {
+    const cnt_k = subscript(s.context, syms.counts, lane.d_idx)
+    const mx = builtin(s.context, Fn.Max, [lane.m_id, lane.v_id])
+
+    const s_add = binary(
+        s.context,
+        Op.Add,
+        lane.s_id,
+        lane.v_id
+    )
+
+    binding(
+        s.context,
+        { name: lane.v_name.bytes, type_expr: syms.u16_prim, value: cnt_k }
+    )
+
+    assignment(s.context, lane.m_id, mx)
+    assignment(s.context, cnt_k, lane.s_id)
+    assignment(s.context, lane.s_id, s_add)
+}

@@ -1,12 +1,13 @@
-import type { Queue, QueuedItem as Output } from "./model"
+import { useState } from "std:state"
 
-export type Input = {
-    queue: Queue,
-    index: u64
-}
+import { queue } from "./state.state"
 
-export default function (in: Input): Output {
-    if (in.index >= in.queue.paths.length) {
+import type { QueueEntry, QueuedItem as Output } from "./model"
+
+export default function nextQueued(): Output {
+    const [snap, set_queue] = useState(queue)
+
+    if (snap.head >= snap.entries.length) {
         return {
             found: false,
             path: "",
@@ -16,11 +17,15 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        found: true,
-        path: in.queue.paths[in.index],
-        source: in.queue.sources[in.index],
-        from_present: in.queue.from_present[in.index],
-        from_path: in.queue.from_paths[in.index]
+    const entry = snap.entries[snap.head]
+    const next_head = snap.head + 1
+    const empty_entries: QueueEntry[] = []
+
+    if (next_head >= snap.entries.length) {
+        set_queue({ entries: empty_entries, head: 0 })
+    } else {
+        set_queue({ entries: snap.entries, head: next_head })
     }
+
+    return { found: true, ...entry }
 }

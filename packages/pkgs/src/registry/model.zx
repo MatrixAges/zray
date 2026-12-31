@@ -8,14 +8,9 @@ export type Catalog = {
     limit: u64
 }
 
-export type ReleaseColumns = {
-    archives: ListColumn,
-    digests: ListColumn
-}
+export type ReleaseColumns = { archives: ListColumn, digests: ListColumn }
 
-export type Validation = Catalog & ReleaseColumns & {
-    format: u32
-}
+export type Validation = Catalog & ReleaseColumns & { format: u32 }
 
 export enum Status {
     Valid,
@@ -38,31 +33,15 @@ export type Selection = {
     found: bool
 }
 
-export type Release = {
-    version: string,
-    archive: string,
-    sha256: string
-}
+export type Release = { version: string, archive: string, sha256: string }
 
-export type SelectedRelease = {
-    status: Status,
-    value?: Release
-}
+export type SelectedRelease = { status: Status, value?: Release }
 
-export type Query = Catalog & ReleaseColumns & {
-    name: string,
-    range: string
-}
+export type Query = Catalog & ReleaseColumns & { name: string, range: string }
 
-export type IndexedPackage = {
-    name: string,
-    versions: Release[]
-}
+export type IndexedPackage = { name: string, versions: Release[] }
 
-export type Document = {
-    format_version: u32,
-    packages: IndexedPackage[]
-}
+export type Document = { format_version: u32, packages: IndexedPackage[] }
 
 export type ValidationRows = {
     format: u32,
@@ -72,11 +51,7 @@ export type ValidationRows = {
     packages?: IndexedPackage[]
 }
 
-export type RowQuery = {
-    rows: ValidationRows,
-    name: string,
-    range: string
-}
+export type RowQuery = { rows: ValidationRows, name: string, range: string }
 
 export type ConstrainedQuery = {
     rows: ValidationRows,

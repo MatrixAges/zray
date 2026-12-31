@@ -21,11 +21,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const initial_arena_allocator = path({
         state: in.tree.ast.context,
-        path: [
-            std_name,
-            heap_name,
-            wasm_allocator
-        ]
+        path: [std_name, heap_name, wasm_allocator]
     })
 
     const initial_arena = invoke({
@@ -72,10 +68,7 @@ export default function (in: Input): Output {
         type_expr: state_type_node.id
     })
 
-    const no = boolean({
-        state: state_declared.tree.ast.context,
-        value: false
-    })
+    const no = boolean({ state: state_declared.tree.ast.context, value: false })
 
     const initialized_declared = variable({
         state: {
@@ -130,9 +123,7 @@ export default function (in: Input): Output {
 
     return {
         ...request_declared,
-        tree.ast: {
-            ...request_declared.tree.ast,
-        },
+        tree.ast: { ...request_declared.tree.ast },
         tree.extra: request_declared.tree.extra
     }
 }

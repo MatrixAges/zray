@@ -1,6 +1,6 @@
 import type { Body } from "core/ir/body"
 import type { Table } from "core/type_table/model"
-import type { Functions } from "../functions/model"
+import type { Functions } from "../functions"
 import type { Refinement } from "../refinement"
 
 export enum NodeKind {
@@ -9,20 +9,11 @@ export enum NodeKind {
     Expression
 }
 
-export type WalkNode = {
-    kind: NodeKind,
-    id: u64
-}
+export type WalkNode = { kind: NodeKind, id: u64 }
 
-export type WalkContext = {
-    depth: u64,
-    flags: u64
-}
+export type WalkContext = { depth: u64, flags: u64 }
 
-export type StepVisit = {
-    node: WalkNode,
-    context: WalkContext
-}
+export type StepVisit = { node: WalkNode, context: WalkContext }
 
 export type Local = {
     step: u64,
@@ -40,20 +31,16 @@ export type Program = {
     table: Table,
     body: Body,
     functions: Functions,
+    fn_inputs: u32[],
+    fn_outputs: u32[],
     output_type: u32,
+    mut_mask: u32,
     transaction: bool
 }
 
-export type Prepared = {
-    returns: bool[],
-    pure: bool[],
-    concurrent: bool[]
-}
+export type Prepared = { returns: bool[], pure: bool[], concurrent: bool[] }
 
-export type Context = {
-    program: Program,
-    prepared: Prepared
-}
+export type Context = { program: Program, prepared: Prepared }
 
 export enum Declaration {
     Ordinary,
@@ -69,10 +56,7 @@ export type Activity = {
     changed_values: bool[]
 }
 
-export type State = {
-    activity: Activity,
-    refinement: Refinement
-}
+export type State = { activity: Activity, refinement: Refinement }
 
 export type StepInput = {
     context: Context,
@@ -82,13 +66,6 @@ export type StepInput = {
     local: Local
 }
 
-export type StepOutput = {
-    state: State,
-    local: Local,
-    next: StepNext
-}
+export type StepOutput = { state: State, local: Local, next: StepNext }
 
-export type Result = {
-    state: State,
-    valid: bool
-}
+export type Result = { state: State, valid: bool }

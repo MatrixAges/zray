@@ -1,0 +1,89 @@
+import { call_list_from_slice, ExpressionsKind as E } from "../model"
+import { elideAs, viewReceiver } from "../simplify"
+import emptyFrame from "./empty_frame"
+
+import type { Ast, Breaks, Scope } from "../model"
+
+export type Input = {
+    ast: Ast[],
+    scopes: Scope[],
+    breaks: Breaks,
+    target: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const tree = in.ast[0].expressions
+    const raw_receiver = viewReceiver(tree, resolve(in, in.target))
+
+    if (raw_receiver.is_null) {
+        return in.target
+    }
+
+    const source = resolve(in, raw_receiver)
+    const offset = tree.offsets[source]
+
+    if (tree.tags[source] != E.Call || tree.call_kind[offset] != call_list_from_slice) {
+        return raw_receiver
+    }
+
+    const args = tree.call_arguments[offset]
+
+    if (args.length != 2) {
+        return in.target
+    }
+
+    const capacity = resolve(in, args[1])
+
+    if (
+        - tree.tags[capacity] != E.Integer
+        - or tree.integer[tree.offsets[capacity]].is_not_zero
+    ) {
+        return in.target
+    }
+
+    const slice = resolve(in, args[0])
+
+    if (tree.tags[slice] == E.AddressOf) {
+        const inner = resolve(in, tree.address_of[tree.offsets[slice]])
+        const row = tree.offsets[inner]
+
+        const empty = match tree.tags[inner] {
+            E.Array => tree.array_values[row].is_empty,
+            E.Object => tree.object_fields_len[row].is_zero,
+            E.Tuple => tree.tuple[row].is_empty,
+            _ => false
+        }
+
+        if (empty) {
+            return in.target
+        }
+    }
+
+    return match tree.tags[slice] {
+        E.String => in.target,
+        E.Array => in.target,
+        E.Tuple => in.target,
+        E.Object => in.target,
+        E.Unit => in.target,
+        _ => args[0]
+    }
+}
+
+function resolve(input: Input, id: u32): u32 {
+    const kind = input.ast[0].expressions.tags[id]
+
+    if (kind == E.Call || kind == E.Integer) {
+        return id
+    }
+
+    const frame = elideAs({
+        ast: input.ast,
+        scopes: input.scopes,
+        breaks: input.breaks,
+        frame: { ...emptyFrame({}), id }
+    })
+
+    return frame.id
+}

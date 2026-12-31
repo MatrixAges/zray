@@ -1,0 +1,38 @@
+import bytes from "std:bytes"
+
+import { emitOrigin } from "@lower_state/emit"
+import { placementStorageFree as storageFree } from "@uniqueness/order"
+
+import type { Arena, Input as Output } from "./model"
+
+export type Input = Arena
+
+export default function (in: Input): Output {
+    const origin = emitOrigin(in.state)
+
+    const has_context = (
+        - in.state.lower.flags.uses_context
+        - or hasContextParameter(in.inner.parameters.name)
+    )
+
+    const reclaim = !has_context && storageFree([in.types, in.output_type])
+
+    return {
+        ...in.inner,
+        bases: { ...origin, capture: null },
+        declaration_base: in.state.log.decl_count,
+        reclaim,
+        shared_types: in.state.lower.flags.shared_types
+    }
+}
+
+function hasContextParameter(names: u8[][]): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < names.length,
+        next: s => {
+            s.found = bytes.equals(names[s.i], "context".bytes)
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}

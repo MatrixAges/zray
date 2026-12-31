@@ -3,11 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Facts } from "./model"
 
-export type Input = {
-    facts: Facts,
-    expressions: Expressions,
-    value: u32
-}
+export type Input = { facts: Facts, expressions: Expressions, value: u32 }
 
 export type Output = u32?
 
@@ -51,12 +47,16 @@ export default function (in: Input): Output {
                     equal: false
                 }, {
                     while: cur =>
-                        cur.active && cur.left_remaining.is_not_zero &&
-                        cur.right_remaining.is_not_zero,
+                        (
+                            - cur.active
+                            - and cur.left_remaining.is_not_zero
+                            - and cur.right_remaining.is_not_zero
+                        ),
                     next: cur => {
-                        const out_of_bounds =
-                            cur.left >= cur.expressions.kinds.length ||
-                            cur.right >= cur.expressions.kinds.length
+                        const out_of_bounds = (
+                            - cur.left >= cur.expressions.kinds.length
+                            - or cur.right >= cur.expressions.kinds.length
+                        )
 
                         if (out_of_bounds) {
                             cur.active = false
@@ -80,9 +80,10 @@ export default function (in: Input): Output {
                                     cur.expressions.lhs[lp] == cur.expressions.lhs[rp]
                                 cur.active = false
                             } else {
-                                const both_field =
-                                    left_kind == ExpressionKind.Field &&
-                                    right_kind == ExpressionKind.Field
+                                const both_field = (
+                                    - left_kind == ExpressionKind.Field
+                                    - and right_kind == ExpressionKind.Field
+                                )
 
                                 const same_field = match {
                                     both_field =>

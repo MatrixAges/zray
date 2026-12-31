@@ -18,24 +18,11 @@ export default function (in: Input): Output {
     const yes = both ? right.safe : smt_true
     const no = both ? smt_true : right.safe
 
-    const guarded = choose({
-        condition: left.value,
-        yes,
-        no
-    })
+    const guarded = choose({ condition: left.value, yes, no })
 
-    const operands = {
-        left: left.value,
-        right: right.value
-    }
+    const operands = { left: left.value, right: right.value }
 
     const value = both ? conjunction(operands) : disjunction(operands)
 
-    return {
-        value,
-        safe: conjunction({
-            left: left.safe,
-            right: guarded
-        })
-    }
+    return { value, safe: conjunction({ left: left.safe, right: guarded }) }
 }

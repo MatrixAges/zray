@@ -1,0 +1,15 @@
+import foldTasksResult from "./tasks_fold"
+import emitNestedRow from "./tasks_par_nested_row"
+import makeRange from "./tasks_range"
+
+export type Input = bool
+
+export type Output = u64
+
+export default function runTasksNested(in: Input): Output {
+    const rows = makeRange(32)
+    const cols = makeRange(128)
+    const result = rows.parallelMap(r => emitNestedRow({ row: r, cols }))
+
+    return foldTasksResult({ result, verify: in })
+}

@@ -1,16 +1,8 @@
 import type { Input as Source, Frame } from "./model"
 
-export type Input = {
-    source: Source,
-    frame: Frame,
-    member: u64
-}
+export type Input = { source: Source, frame: Frame, member: u64 }
 
-export type Output = {
-    first: i64,
-    last: i64,
-    offset: u32
-}
+export type Output = { first: i64, last: i64, offset: u32 }
 
 export default function (in: Input): Output {
     const source = in.source
@@ -22,11 +14,7 @@ export default function (in: Input): Output {
     const member = in.member
 
     if (member >= source.layout.offsets[owner].length) {
-        return {
-            first: 0,
-            last: 0,
-            offset: 0
-        }
+        return { first: 0, last: 0, offset: 0 }
     }
 
     const offset = source.layout.offsets[owner][member]
@@ -46,9 +34,5 @@ export default function (in: Input): Output {
         _ => frame.hi
     }
 
-    return {
-        first,
-        last: clipped > first ? clipped : first,
-        offset
-    }
+    return { first, last: clipped > first ? clipped : first, offset }
 }

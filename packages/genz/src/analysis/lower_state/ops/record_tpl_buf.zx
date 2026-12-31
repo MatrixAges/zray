@@ -1,0 +1,15 @@
+import type { LowerState, TplStackBuf } from "../model"
+
+export type Input = { state: LowerState, buf: TplStackBuf }
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const existing = in.state.placement.used_tpl_bufs
+
+    if (existing.some(item => item.row == in.buf.row)) {
+        return in.state
+    }
+
+    return { ...in.state, placement.used_tpl_bufs: copy(existing).push(in.buf).value }
+}

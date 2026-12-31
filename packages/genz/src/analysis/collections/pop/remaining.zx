@@ -13,11 +13,7 @@ export default function (in: Input): Output {
             end: in.last
         })
 
-        return {
-            ...in,
-            state.context: shortened.state,
-            remaining: shortened.id
-        }
+        return { ...in, state.context: shortened.state, remaining: shortened.id }
     }
 
     const ptr = field({
@@ -27,15 +23,8 @@ export default function (in: Input): Output {
     })
 
     const cap = match {
-        in.source.detached => integer({
-            state: ptr.state,
-            value: 0
-        }),
-        _ => field({
-            state: ptr.state,
-            target: in.source.value,
-            name: cap_field.bytes
-        })
+        in.source.detached => integer({ state: ptr.state, value: 0 }),
+        _ => field({ state: ptr.state, target: in.source.value, name: cap_field.bytes })
     }
 
     const value = head({

@@ -19,8 +19,9 @@ const shapes = [
     },
     {
         name: 'restored_row',
+        setup: 'const zero: i64 = 0\n\n  ',
         output: 'i64[]',
-        expression: 'in.map(row => row.reduce((sum, item) => sum + item, 0)[1] + row[0])[0]'
+        expression: 'in.map(row => row.reduce((sum, item) => sum + item, zero)[1] + row[0])[0]'
     }
 ]
 
@@ -40,7 +41,7 @@ for (const shape of shapes) {
     writeOutput(
         `${path}.zx`,
         zxSource(
-            `export type Input = i64[][]\n\nexport type Output = ${shape.output}\n\nexport default function (in: Input): Output {\n  return ${shape.expression}\n}\n`
+            `export type Input = i64[][]\n\nexport type Output = ${shape.output}\n\nexport default function (in: Input): Output {\n  ${shape.setup ?? ''}return ${shape.expression}\n}\n`
         )
     )
     writeCatalog(`${path}.jsonl`, rows)

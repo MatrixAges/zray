@@ -1,0 +1,79 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, binding, builtin, identifier, result } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function sizeClass(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+
+    const len_id = identifier(s.context, "len")
+    const align_id = identifier(s.context, "align_bytes")
+    const need_id = identifier(s.context, "need")
+
+    const inner_max = builtin(s.context, B.Max, [len_id, align_id])
+    const thirty_two_usize = builtin(s.context, B.As, [sym.usize_prim, sym.thirty_two])
+    const need_expr = builtin(s.context, B.Max, [thirty_two_usize, inner_max])
+
+    const need_minus_one = binary(
+        s.context,
+        O.Subtract,
+        need_id,
+        sym.one
+    )
+
+    const clz_call = builtin(s.context, B.Clz, [need_minus_one])
+    const clz_usize = builtin(s.context, B.As, [sym.usize_prim, clz_call])
+    const size_of_usize = builtin(s.context, B.SizeOf, [sym.usize_prim])
+
+    const bits_usize = binary(
+        s.context,
+        O.Multiply,
+        size_of_usize,
+        sym.eight
+    )
+
+    const bits_as_usize = builtin(s.context, B.As, [sym.usize_prim, bits_usize])
+
+    const sub_clz = binary(
+        s.context,
+        O.Subtract,
+        bits_as_usize,
+        clz_usize
+    )
+
+    const five_usize = builtin(s.context, B.As, [sym.usize_prim, sym.five])
+
+    const cls_expr = binary(
+        s.context,
+        O.Subtract,
+        sub_clz,
+        five_usize
+    )
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "need", type_expr: sym.usize_prim, value: need_expr })
+
+    result(s.context, cls_expr)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "sizeClass",
+        params: [
+            { name: "len", value: sym.usize_prim },
+            { name: "align_bytes", value: sym.usize_prim }
+        ],
+        return_type: sym.usize_prim,
+        body_start,
+        body_count: body_count,
+        inlined: true,
+        exported: false
+    })
+}

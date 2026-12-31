@@ -1,20 +1,12 @@
 import type { Digits as Input } from "./model"
 
-export type Output = {
-    value: u64,
-    width: u64,
-    wide: bool
-}
+export type Output = { value: u64, width: u64, wide: bool }
 
 export default function (in: Input): Output {
     const limit: u64 = in.radix == 2 ? 113 : 34
 
     if (in.whole > limit + 1) {
-        return {
-            value: 0,
-            width: 114,
-            wide: true
-        }
+        return { value: 0, width: 114, wide: true }
     }
 
     const word: u64 = 4294967296
@@ -60,10 +52,7 @@ export default function (in: Input): Output {
         _ => parsed.first
     }
 
-    const width = loop({
-        value: top,
-        count: base
-    }, {
+    const width = loop({ value: top, count: base }, {
         while: state => state.value.is_not_zero,
         next: state => {
             state.value = state.value / 2
@@ -72,9 +61,5 @@ export default function (in: Input): Output {
         return: state => state.count
     })
 
-    return {
-        value: parsed.first + parsed.second * word,
-        width,
-        wide: base >= 64
-    }
+    return { value: parsed.first + parsed.second * word, width, wide: base >= 64 }
 }

@@ -33,12 +33,14 @@ pub const ListenerDispatcher = struct {
 };
 
 allocator: std.mem.Allocator,
+backing: std.mem.Allocator,
 scratch: std.heap.ArenaAllocator,
 import_scratch: std.heap.ArenaAllocator,
 options: frontend.project.Options,
 graph: SourceGraph,
 signatures: frontend.project.signature_project.Data,
 definitions: []const @import("../../store.zig").Definition = &.{},
+provided_refs: []const []const u8 = &.{},
 types: Types,
 type_epoch: usize = 0,
 functions: ir.FunctionStorage = .{},
@@ -47,6 +49,7 @@ native_modules: ir.NativeModuleStorage = .{},
 initializers: std.ArrayList(frontend.project.compiled.StoreInitializer) = .empty,
 local_refs: std.ArrayList(@import("../../app_state.zig").StateRef) = .empty,
 local_states: std.ArrayList(@import("../../store.zig").Object) = .empty,
+provider_bindings: std.ArrayList(frontend.project.test_tier.ProviderBinding) = .empty,
 libraries: frontend.project.compiled.imports.Cache = .empty,
 finished: Finished,
 generator_modules: std.ArrayList(frontend.project.GeneratorModule) = .empty,
@@ -57,19 +60,21 @@ fn_contexts: zx.simd.SimdMap(u32, []const ContextReq, zx.simd.U32Context) = .emp
 fn_context_meta: zx.simd.SimdMap(u32, ContextMeta, zx.simd.U32Context) = .empty,
 provider_identity_fns: zx.simd.SimdMap(u32, u32, zx.simd.U32Context) = .empty,
 context_default_fns: zx.simd.SimdMap([]const u8, u32, zx.bytes.Context) = .empty,
+ref_init_fns: zx.simd.SimdMap([]const u8, u32, zx.bytes.Context) = .empty,
 listener_dispatchers: zx.simd.SimdMap([]const u8, ListenerDispatcher, zx.bytes.Context) = .empty,
 listener_keys: std.ArrayList([]const u8) = .empty,
 listeners_ready: bool = false,
 pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: SourceGraph, signatures: frontend.project.signature_project.Data, signature_indices: []const i64, types: ir.TypeTable, options: frontend.project.Options, definitions: []const @import("../../store.zig").Definition) Error!Self {
     var self = Self{
         .allocator = allocator,
+        .backing = backing,
         .scratch = std.heap.ArenaAllocator.init(backing),
         .import_scratch = .init(backing),
         .options = options,
         .graph = graph,
         .signatures = signatures,
         .definitions = definitions,
-        .types = .{ .allocator = allocator, .items = .{}, .origins = .{ .allocator = allocator } },
+        .types = .{ .allocator = allocator, .index_allocator = backing, .origins = .{ .allocator = allocator } },
         .finished = .{},
         .libraries = .{ .inherited = signatures.libraries },
         .signature_indices = signature_indices,
@@ -108,7 +113,7 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
 
     const functions = signatures.functions;
 
-    try self.functions.reserve(allocator, functions.count());
+    try self.functions.reserve(allocator, functions.count() + graph.sources.rx_end);
 
     inline for (ir.FunctionStorage.hot_fields) |name| {
         @field(self.functions, name).appendSliceAssumeCapacity(@field(functions, name));
@@ -117,6 +122,16 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
     try self.functions.external.appendTable(allocator, functions.external);
 
     return self;
+}
+
+pub fn deinitTransient(self: *Self, backing: std.mem.Allocator) void {
+    self.fn_contexts.deinit(backing);
+    self.fn_context_meta.deinit(backing);
+    self.provider_identity_fns.deinit(backing);
+    self.context_default_fns.deinit(backing);
+    self.ref_init_fns.deinit(backing);
+    self.listener_dispatchers.deinit(backing);
+    self.listener_keys.deinit(backing);
 }
 
 pub fn destination(self: *Self) frontend.project.artifact.program_link.Destination {
@@ -155,9 +170,87 @@ pub fn ensureContextDefaultFn(self: *Self, req: ContextReq) Error!ir.FunctionId 
     }});
 
     try self.functions.append(self.allocator, func);
-    try self.context_default_fns.put(self.allocator, req.identity, @intCast(fn_slot));
+    try self.context_default_fns.put(self.backing, req.identity, @intCast(fn_slot));
 
     return @fromBackingInt(@as(u32, @intCast(fn_slot)));
+}
+
+pub fn ensureRefInitFn(self: *Self, rf: *const @import("../../app_state.zig").StateRef) Error!ir.FunctionId {
+    if (self.ref_init_fns.get(rf.identity)) |cached| return @fromBackingInt(cached);
+
+    const prog = rf.scoped_init_program.?;
+    const vt = rf.value_type.?;
+    const inner_id: u32 = @intCast(self.functions.count());
+    var inner_func = frontend.functionFromProgram(prog);
+    inner_func.file_name = try std.fmt.allocPrint(self.allocator, "__zx_ref_init_body_{d}", .{inner_id});
+    inner_func.output_ownership = if (rf.owned) .owned else .copy;
+
+    if (rf.init_arg_type == null) {
+        const void_type = frontend.types.scalarId(.void);
+
+        inner_func.input_type = void_type;
+
+        if (inner_func.symbols.types.len != 0) {
+            const sym_types = try self.allocator.dupe(u32, inner_func.symbols.types);
+            sym_types[0] = @backingInt(void_type);
+            inner_func.symbols.types = sym_types;
+        }
+
+        if (inner_func.expressions.types.len != 0 and inner_func.expressions.lhs[0] == 0 and inner_func.expressions.types[0] == 0) {
+            const expr_types = try self.allocator.dupe(u32, inner_func.expressions.types);
+            expr_types[0] = @backingInt(void_type);
+            inner_func.expressions.types = expr_types;
+        }
+
+        try self.functions.append(self.allocator, inner_func);
+        try self.ref_init_fns.put(self.backing, rf.identity, inner_id);
+
+        return @fromBackingInt(inner_id);
+    }
+
+    try self.functions.append(self.allocator, inner_func);
+
+    const outer_in = rf.init_arg_type.?;
+    const outer_id: u32 = @intCast(self.functions.count());
+
+    const syms = try ir.SymbolTable.fromValues(self.allocator, &.{.{
+        .name = "in",
+        .type_id = outer_in,
+        .span = .{ .start = 0, .end = 0 },
+        .ownership = .copy,
+    }});
+
+    const exprs = try ir.ExpressionTable.fromValues(self.allocator, &.{
+        .{ .type_id = outer_in, .span = .{ .start = 0, .end = 0 }, .value = .{ .reference = @fromBackingInt(0) } },
+        .{ .type_id = prog.input_type, .span = .{ .start = 0, .end = 0 }, .value = .{ .tuple = &.{@fromBackingInt(0)} } },
+        .{ .type_id = vt, .span = .{ .start = 0, .end = 0 }, .value = .{ .call = .{ .function = @fromBackingInt(inner_id), .argument = @fromBackingInt(1), .stores = &.{} } } },
+    });
+
+    const ctrl = try self.allocator.create(ir.ControlTable);
+
+    ctrl.* = .{
+        .statement_kinds = &.{.Result},
+        .statement_payloads = &.{0},
+        .results = &.{2},
+        .block_first = &.{0},
+        .block_count = &.{1},
+    };
+
+    const outer_func = frontend.functionFromProgram(.{
+        .file_name = try std.fmt.allocPrint(self.allocator, "__zx_ref_init_{d}", .{outer_id}),
+        .types = self.types.items.view(),
+        .symbols = syms,
+        .expressions = exprs,
+        .input_type = outer_in,
+        .output_type = vt,
+        .output_ownership = if (rf.owned) .owned else .copy,
+        .body = .{ .control = ctrl, .root = @fromBackingInt(0) },
+    });
+
+    try self.functions.append(self.allocator, outer_func);
+    try self.ref_init_fns.put(self.backing, rf.identity, outer_id);
+
+    return @fromBackingInt(outer_id);
 }
 
 pub fn flowOptions(
@@ -170,6 +263,7 @@ pub fn flowOptions(
     orig_input_type: ir.TypeId,
     required_contexts: []const ContextReq,
     default_contexts: []const @import("../../module_compile.zig").DefaultContextBinding,
+    pctx_providers: []const @import("../../module_compile.zig").PctxProvider,
     has_context_or_provider: bool,
 ) @import("../../module_compile.zig").Options {
     return .{
@@ -195,6 +289,7 @@ pub fn flowOptions(
         .fn_context_meta = &self.fn_context_meta,
         .required_contexts = required_contexts,
         .default_contexts = default_contexts,
+        .pctx_providers = pctx_providers,
         .has_context_or_provider = has_context_or_provider,
     };
 }
@@ -223,15 +318,11 @@ pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old:
     const orig = self.functions.at(orig_id);
     const extra = try self.allocator.dupe(u32, orig.expressions.extra);
 
-    for (orig.expressions.kinds, orig.expressions.lhs, orig.expressions.rhs) |k, l, r| {
-        const len: usize = switch (k) {
-            .Call => 1,
-            .Parallel => r,
-            else => 0,
-        };
+    for (orig.expressions.kinds, orig.expressions.lhs) |k, l| {
+        if (k != .Call) continue;
 
-        for (0..len) |j| for (remap_old, remap_new) |o, n| if (extra[l + j] == o) {
-            extra[l + j] = n;
+        for (remap_old, remap_new) |o, n| if (extra[l] == o) {
+            extra[l] = n;
 
             break;
         };
@@ -253,11 +344,16 @@ pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old:
         stores.paths = sp;
     }
 
-    const tag: []const u8 = if (store_old.len != 0) "__root" else "__cap";
+    try self.appendClone(orig_id, new_id, "__root", exprs, stores);
+}
+
+pub fn appendClone(self: *Self, orig_id: u32, new_id: u32, tag: []const u8, exprs: ir.ExpressionTable, stores: ir.StoreTable) rx.HostError!void {
+    const orig = self.functions.at(orig_id);
+    const forwards = orig.stores.count() == 0 and stores.count() != 0;
 
     try self.functions.append(self.allocator, .{
         .stores = stores,
-        .store_mode = orig.store_mode,
+        .store_mode = if (forwards) .orchestration else orig.store_mode,
         .output_ownership = orig.output_ownership,
         .contracts = orig.contracts,
         .file_name = try std.fmt.allocPrint(self.allocator, "{s}::{s}_{d}", .{ orig.file_name, tag, new_id }),
@@ -268,8 +364,8 @@ pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old:
         .body = .{ .control = orig.body.control, .root = orig.body.root },
     });
 
-    if (self.fn_contexts.get(orig_id)) |ctxs| try self.fn_contexts.put(self.allocator, new_id, ctxs);
-    if (self.fn_context_meta.get(orig_id)) |meta| try self.fn_context_meta.put(self.allocator, new_id, meta);
+    if (self.fn_contexts.get(orig_id)) |ctxs| try self.fn_contexts.put(self.backing, new_id, ctxs);
+    if (self.fn_context_meta.get(orig_id)) |meta| try self.fn_context_meta.put(self.backing, new_id, meta);
 }
 
 pub fn ensureRootInitializer(self: *Self, base_id: []const u8, scoped_id: []const u8) std.mem.Allocator.Error!void {
@@ -366,7 +462,7 @@ pub fn surfaceLayout(comptime LayoutField: type) LayoutField {
     const exports_val = comptime zx.facade.DerefOne(ExportsField){ .offset = @offsetOf(S, "exports"), .width = @sizeOf(E), .id = @offsetOf(E, "type_id"), .name = @offsetOf(E, "name") };
     const constants_val = comptime zx.facade.DerefOne(ConstantsField){ .offset = @offsetOf(S, "constant_exports"), .width = @sizeOf(C), .type_id = @offsetOf(C, "type_id"), .name = @offsetOf(C, "name"), .value = @offsetOf(C, "value") };
     const initializers_val = comptime zx.facade.DerefOne(InitializersField){ .offset = @offsetOf(S, "store_initializers"), .width = @sizeOf(I) };
-    const members_val = comptime zx.facade.DerefOne(MembersField){ .offset = @offsetOf(S, "members"), .width = @sizeOf(M), .namespace = @offsetOf(M, "namespace"), .name = @offsetOf(M, "name"), .id = @offsetOf(M, "id"), .input_type = @offsetOf(M, "input_type"), .output_type = @offsetOf(M, "output_type"), .intrinsic = @offsetOf(M, "intrinsic") };
+    const members_val = comptime zx.facade.DerefOne(MembersField){ .offset = @offsetOf(S, "members"), .width = @sizeOf(M), .namespace = @offsetOf(M, "namespace"), .name = @offsetOf(M, "name"), .id = @offsetOf(M, "id"), .input_type = @offsetOf(M, "input_type"), .output_type = @offsetOf(M, "output_type"), .mut_mask = @offsetOf(M, "mut_mask"), .intrinsic = @offsetOf(M, "intrinsic") };
 
     const value = comptime Layout{
         .input_type = @offsetOf(S, "input_type"),
@@ -419,6 +515,7 @@ pub fn programView(allocator: std.mem.Allocator, function: ir.Function, id: ir.F
         .input_type = function.input_type,
         .output_type = function.output_type,
         .output_ownership = function.output_ownership,
+        .mut_mask = function.mut_mask,
         .symbols = function.symbols,
         .expressions = function.expressions,
         .body = function.body,
@@ -461,11 +558,19 @@ pub const Finished = struct {
     const Rows = @This();
     const Surface = Source.Surface;
     pub const Destination = struct { value: Source.Output, present: ?*bool = null };
-    const Row = struct { surface: Surface, function: ?u32, generator_module: ?u32, present: bool };
+
+    const Row = struct {
+        surface: Surface,
+        function: ?u32,
+        generator_module: ?u32,
+        generator_exports: []const frontend.project.GeneratorImport,
+        present: bool,
+    };
 
     surfaces: []Surface = &.{},
     functions: []?u32 = &.{},
     generator_modules: []?u32 = &.{},
+    generator_exports: [][]const frontend.project.GeneratorImport = &.{},
     present: []bool = &.{},
     pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Rows {
         var storage: std.MultiArrayList(Row) = .empty;
@@ -477,11 +582,19 @@ pub const Finished = struct {
         const slice = storage.slice();
         const present = slice.items(.present);
         const generator_modules = slice.items(.generator_module);
+        const generator_exports = slice.items(.generator_exports);
 
         @memset(present, false);
         @memset(generator_modules, null);
+        @memset(generator_exports, &.{});
 
-        return .{ .surfaces = slice.items(.surface), .functions = slice.items(.function), .generator_modules = generator_modules, .present = present };
+        return .{
+            .surfaces = slice.items(.surface),
+            .functions = slice.items(.function),
+            .generator_modules = generator_modules,
+            .generator_exports = generator_exports,
+            .present = present,
+        };
     }
 
     pub fn get(self: Rows, index: usize) ?*const Surface {
@@ -498,6 +611,9 @@ pub const Finished = struct {
 
     pub fn generatorModule(self: Rows, index: usize) ?u32 {
         return self.generator_modules[index];
+    }
+    pub fn generatorExports(self: Rows, index: usize) []const frontend.project.GeneratorImport {
+        return self.generator_exports[index];
     }
 
     pub fn destination(self: Rows, index: usize) Destination {

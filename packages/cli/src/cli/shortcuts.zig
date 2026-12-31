@@ -80,6 +80,20 @@ pub fn reportGeneratorTable(allocator: std.mem.Allocator, path: []const u8, sour
     return report(allocator, stderr, path, source, "generator", false, warnings, seen_spans, false);
 }
 
+pub fn reportPitfallFile(allocator: std.mem.Allocator, path: []const u8, text: []const u8, stderr: *std.Io.Writer) ![]zx.Span {
+    if (!std.mem.endsWith(u8, path, ".zx") or std.mem.endsWith(u8, path, ".d.zx")) return &.{};
+
+    const warnings = try lint.source.collectPitfallSourceHints(allocator, path, text);
+
+    return report(allocator, stderr, path, text, "pitfall", false, warnings, &.{}, true);
+}
+
+pub fn reportPitfallTable(allocator: std.mem.Allocator, path: []const u8, source: []const u8, exprs: zx.ir.ExpressionTable, control: zx.ir.ControlTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, types: zx.ir.TypeTable, seen_spans: []const zx.Span, stderr: *std.Io.Writer) !usize {
+    const warnings = try lint.source.collectPitfallSemanticHints(allocator, source, exprs, control, functions, native_modules, types);
+
+    return report(allocator, stderr, path, source, "pitfall", false, warnings, seen_spans, false);
+}
+
 pub fn reportRedundantWiden(allocator: std.mem.Allocator, path: []const u8, source: []const u8, exprs: zx.ir.ExpressionTable, control: zx.ir.ControlTable, symbols: zx.ir.SymbolTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, fail_on_findings: bool, stderr: *std.Io.Writer) !usize {
     const warnings = try lint.source.collectRedundantWidens(allocator, source, exprs, control, symbols, functions, native_modules);
 

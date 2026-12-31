@@ -1,19 +1,15 @@
-import { read } from "@/zx/modules/binding/publication"
+import { read } from "^modules/binding/publication"
 
 import type { BindingFacts, Kinds, Value } from "./model"
 
-export type Input = {
-    facts: BindingFacts,
-    kinds: Kinds,
-    index: u64
-}
+export type Input = { facts: BindingFacts, kinds: Kinds, index: u64 }
 
 export type Output = Value?
 
 export default function (in: Input): Output {
     const { kinds, facts, index } = in
 
-    const { id, intrinsic, input_type, output_type } = read({
+    const { id, intrinsic, input_type, output_type, mut_mask } = read({
         members: facts.members,
         row: index
     })
@@ -23,6 +19,7 @@ export default function (in: Input): Output {
             kind: kinds.intrinsic,
             input_type: facts.void_type,
             output_type: facts.void_type,
+            mut_mask: 0,
             has_store: false
         }
     }
@@ -41,6 +38,7 @@ export default function (in: Input): Output {
         kind: kinds.callable,
         input_type,
         output_type,
+        mut_mask: mut_mask.or_zero,
         has_store: stores.paths.is_not_empty
     }
 }

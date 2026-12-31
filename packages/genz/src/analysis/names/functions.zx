@@ -14,15 +14,9 @@ import nativeFields from "./native_fields"
 
 import type { Input as Source, Capabilities } from "./model"
 
-export type Input = {
-    source: Source,
-    capabilities: Capabilities
-}
+export type Input = { source: Source, capabilities: Capabilities }
 
-export type Output = {
-    valid: bool,
-    names: string[]
-}
+export type Output = { valid: bool, names: string[] }
 
 export default function (in: Input): Output {
     const names: string[] = []
@@ -66,21 +60,12 @@ export default function (in: Input): Output {
 
             current.digests = current.digests.push(key).value
             current.names = current.names.push(
-                strings.join(
-                    "",
-                    [
-                        function_prefix,
-                        fromBytes(key)
-                    ]
-                )
+                strings.join("", [function_prefix, fromBytes(key)])
             ).value
             current.index += 1
         },
         return: state => ({
-            valid: collisionFree({
-                names: state.names,
-                digests: state.digests
-            }),
+            valid: collisionFree({ names: state.names, digests: state.digests }),
             names: state.names
         })
     })

@@ -14,11 +14,7 @@ import stepSwitchNext from "./step_switch_next"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -36,10 +32,7 @@ export default function (in: Input): Output {
     if (f.stage == 8) {
         const got = vm.evals[vm.evals.length - 1]
 
-        const vm1: Vm = {
-            ...vm,
-            evals: vm.evals.pop().value
-        }
+        const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
         const subj_s =
             vm1.state.pool.nodes[got.value].scalar ?? smt_false
@@ -53,10 +46,7 @@ export default function (in: Input): Output {
         })
 
         if (g.state.failed) {
-            return {
-                ...vm1,
-                state: g.state
-            }
+            return { ...vm1, state: g.state }
         }
 
         return {
@@ -79,10 +69,7 @@ export default function (in: Input): Output {
     if (f.stage == 9) {
         const got = vm.evals[vm.evals.length - 1]
 
-        const vm1: Vm = {
-            ...vm,
-            evals: vm.evals.pop().value
-        }
+        const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
         const lbl_s =
             vm1.state.pool.nodes[got.value].scalar ?? smt_false
@@ -99,10 +86,7 @@ export default function (in: Input): Output {
             state: vm1.state,
             expression: conjoin({
                 left: f.text_b,
-                right: conjoin({
-                    left: f.safe_b,
-                    right: eq
-                })
+                right: conjoin({ left: f.safe_b, right: eq })
             }),
             file: f.active.file_name,
             start: 0,
@@ -111,10 +95,7 @@ export default function (in: Input): Output {
 
         const next_unm = defineTerm({
             state: c_path.state,
-            expression: exclude({
-                left: f.safe_b,
-                right: eq
-            }),
+            expression: exclude({ left: f.safe_b, right: eq }),
             file: f.active.file_name,
             start: 0,
             end: 0
@@ -129,11 +110,7 @@ export default function (in: Input): Output {
             ...vm1,
             state: next_unm.state,
             stack: vm1.stack
-                .with(top, {
-                    ...f,
-                    stage: 10,
-                    safe_b: next_unm.name
-                })
+                .with(top, { ...f, stage: 10, safe_b: next_unm.name })
                 .push(blockFrame({
                     active: f.active,
                     env: f.env,
@@ -161,10 +138,7 @@ export default function (in: Input): Output {
 
     const comb = defineTerm({
         state: vm1.state,
-        expression: disjoin({
-            left: f.safe_a,
-            right: b_path
-        }),
+        expression: disjoin({ left: f.safe_a, right: b_path }),
         file: f.active.file_name,
         start: 0,
         end: 0

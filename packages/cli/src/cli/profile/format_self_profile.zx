@@ -1,0 +1,41 @@
+import json from "std:json"
+import strings from "std:string"
+
+import type { ProfilePhase, SelfProfileInput } from "./model"
+
+export type SelfProfileReport = {
+    command: string,
+    entry: string,
+    total_ms: u64,
+    rss_kb: u64,
+    cache_hits: u64,
+    cache_misses: u64,
+    phases: ProfilePhase[]
+}
+
+export type Input = SelfProfileInput
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.json_mode) {
+        const report: SelfProfileReport = {
+            command: in.command,
+            entry: in.entry,
+            total_ms: in.total_ms,
+            rss_kb: in.rss_kb,
+            cache_hits: in.cache_hits,
+            cache_misses: in.cache_misses,
+            phases: in.phases
+        }
+
+        return `${json.encode(report)}\n`
+    }
+
+    const title = `[self-profile] ${in.command} ${in.entry} total=${in.total_ms}ms`
+    const cache = `${in.cache_hits}/${in.cache_hits + in.cache_misses}`
+    const lines = in.phases.map(p => `  ${p.name}: ${p.ms}ms\n`).value
+    const body = strings.join("", lines)
+
+    return `${title} peak_rss=${in.rss_kb}KB cache=${cache}\n${body}`
+}

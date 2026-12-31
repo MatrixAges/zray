@@ -1,0 +1,83 @@
+import type { Ast, Breaks, Range } from "../model"
+
+export type Plan = {
+    ast: Ast[],
+    body: Range,
+    facts: Facts,
+    breaks: Breaks
+}
+
+export type Candidate = { name: string, prefix: u8 }
+
+export type Use = {
+    stmt: u32,
+    count: u32,
+    order: u64,
+    ordered: bool,
+    id: u32,
+    blocked: bool,
+    conditional: bool
+}
+
+export type ShortNames = {
+    short_names: Map<string, u8[]>,
+    short_min_len: u32,
+    short_first_mask: u32
+}
+
+export type Analysis = {
+    mutated: Set<string>,
+    last_mutated: Map<string, u32>,
+    ident_const_ticks: Map<u32, u32>,
+    outside_discard_uses: Map<string, u32>,
+    bindings: Map<string, u32>,
+    jumps: Map<string, u32>,
+    uses: Map<string, Use>,
+    pure: Map<u64, u64>,
+    complete: bool
+}
+
+export type Assignment = { id: u32, root: string, binding?: u32 }
+
+export type Facts = ShortNames & Analysis & { dead: Set<u64>, readonly: Set<string> }
+
+export type Item = {
+    id: u32,
+    owner: u32,
+    value?: u32,
+    field_id?: u32,
+    depth: u8
+}
+
+export type Node = {
+    id: u32,
+    blocked: bool,
+    conditional: bool,
+    barrier: bool
+}
+
+export type Substitutions = Map<u64, u64>
+
+export type ScanRange = Range & { in_defer: bool }
+
+export type Scan = Analysis & {
+    tick: u32,
+    read_only: bool,
+    written: Set<string>,
+    discarded: Set<string>,
+    ranges: ScanRange[],
+    stack: Node[],
+    label_defs: Map<string, u32>,
+    fixed_labels: Set<string>,
+    synthetics: Set<string>,
+    synth_first_mask: u32,
+    candidates: Candidate[]
+}
+
+export type Traversal = {
+    ast: Ast[],
+    node: Node,
+    simple: bool,
+    stack: Node[],
+    breaks: Breaks
+}

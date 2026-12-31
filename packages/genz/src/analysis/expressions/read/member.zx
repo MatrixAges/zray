@@ -1,21 +1,30 @@
 import requireRow from "../require_row"
 import publish from "./publish_member"
 
+import type { EmitState } from "@lower_state/emit"
 import type { Prepared } from "./model"
 
 export type Input = {
+    emit: EmitState,
     source: Prepared,
     value: u32,
     raw: bool
 }
 
-export type Output = u32
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
-    const { source, value, raw } = in
+    const { emit, source, value, raw } = in
 
     return publish({
-        ...source.omit("proven", "result_type", "detail"),
+        emit,
+        ...source.omit(
+            "proven",
+            "result_type",
+            "detail",
+            "umbra_keys_map",
+            "umbra_keys_set"
+        ),
         source: value,
         index: requireRow(source.detail),
         raw

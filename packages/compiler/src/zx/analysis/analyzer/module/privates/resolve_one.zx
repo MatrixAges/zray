@@ -1,0 +1,288 @@
+import integers from "std:integer"
+import { scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { cursorArgs } from "@frontend/parser/types"
+
+import { isHookName } from "../../capability"
+import { checkUnusedParams, validateParams } from "../../expressions/generics"
+import { annotation, construct } from "../../types"
+import checkSignature from "./check_signature"
+import resolveParams from "./resolve_params"
+
+import type { PrivateFunction, Program } from "@frontend/parser/syntax/model"
+import type { Prepared } from "../../model"
+import type { ResolvedSignature } from "./model"
+
+export type Input = {
+    state: Prepared,
+    bytes: u8[],
+    syntax: Program,
+    pf: PrivateFunction,
+    fn_text: string
+}
+
+export type Output = { state: Prepared, signature?: ResolvedSignature }
+
+export default function (in: Input): Output {
+    const { bytes, syntax, pf, fn_text } = in
+
+    if (pf.c_extern && pf.type_param_count.is_not_zero) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "extern \"c\" functions cannot be generic",
+                    start: pf.name.start,
+                    end: pf.name.end
+                }
+            },
+            signature: null
+        }
+    }
+
+    const empty_names: string[] = []
+
+    const validated = match {
+        pf.type_param_count.is_not_zero => validateParams({
+            types: in.state.types,
+            bytes,
+            spans: syntax.type_params,
+            first: pf.type_param_first,
+            count: pf.type_param_count,
+            fallback_span: pf.name
+        }),
+        _ => {
+            names: empty_names,
+            diagnostic: {
+                code: "",
+                message: "",
+                start: 0,
+                end: 0
+            }
+        }
+    }
+
+    if (validated.diagnostic.message.is_not_empty) {
+        return {
+            state: { ...in.state, diagnostic: validated.diagnostic },
+            signature: null
+        }
+    }
+
+    const param_names = validated.names
+    const type_params_opt: string[]? = param_names.is_empty ? null : param_names
+
+    const scoped_state: Prepared = match {
+        param_names.is_not_empty => {
+            ...in.state,
+            types.context.type_params: param_names
+        },
+        _ => in.state
+    }
+
+    const resolved = resolveBody({
+        init_state: scoped_state,
+        bytes,
+        syntax,
+        pf,
+        fn_text,
+        type_params_opt
+    })
+
+    return {
+        state: { ...resolved.state, types.context.type_params: [] },
+        signature: resolved.signature
+    }
+}
+
+function resolveBody(req: {
+    init_state: Prepared,
+    bytes: u8[],
+    syntax: Program,
+    pf: PrivateFunction,
+    fn_text: string,
+    type_params_opt?: string[]
+}): Output {
+    const { init_state, bytes, syntax, pf, fn_text, type_params_opt } = req
+
+    const param_res = resolveParams({
+        state: init_state,
+        bytes,
+        parameters: syntax.private_parameters,
+        first: pf.first_parameter,
+        count: pf.parameter_count,
+        allow_in: false
+    })
+
+    if (param_res.state.diagnostic.message.is_not_empty) {
+        return { state: param_res.state, signature: null }
+    }
+
+    const count = cursorArgs({ source: bytes, tree: syntax.types, id: pf.return_type })
+    const cursor = count.is_not_zero
+    const node = syntax.types.nodes[pf.return_type]
+    const hook = isHookName(fn_text)
+
+    const ret_type_idx: u64 = match {
+        cursor && node.count.is_not_zero => syntax.types.extra_data[node.head],
+        cursor || pf.generator => node.child,
+        _ => pf.return_type
+    }
+
+    const cursor_hook = cursor && hook
+
+    const ret: { state: Prepared, id: u32 } = match {
+        count > 3 => {
+            state: {
+                ...param_res.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "Cursor requires 1 to 3 type arguments",
+                    start: pf.name.start,
+                    end: pf.name.end
+                }
+            },
+            id: 0
+        },
+        cursor_hook => {
+            state: {
+                ...param_res.state,
+                diagnostic: {
+                    code: "contract",
+                    message: "Cursor functions cannot be hooks",
+                    start: pf.name.start,
+                    end: pf.name.end
+                }
+            },
+            id: 0
+        },
+        _ => annotation({
+            state: param_res.state,
+            reference: { enumeration: false, index: ret_type_idx }
+        })
+    }
+
+    const returned = match {
+        count >= 2 && ret.state.diagnostic.message.is_empty => annotation({
+            state: ret.state,
+            reference: {
+                enumeration: false,
+                index: syntax.types.extra_data[node.head + 1]
+            }
+        }),
+        _ => { state: ret.state, id: scalar_void }
+    }
+
+    const reply = match {
+        count == 3 && returned.state.diagnostic.message.is_empty => annotation({
+            state: returned.state,
+            reference: {
+                enumeration: false,
+                index: syntax.types.extra_data[node.head + 2]
+            }
+        }),
+        _ => { state: returned.state, id: scalar_void }
+    }
+
+    if (reply.state.diagnostic.message.is_not_empty) {
+        return { state: reply.state, signature: null }
+    }
+
+    const input_res: { state: Prepared, id: u32 } = match {
+        param_res.type_ids.is_empty => { state: reply.state, id: scalar_void },
+        param_res.type_ids.is_single => {
+            state: reply.state,
+            id: param_res.type_ids[0]
+        },
+        _ => construct({
+            state: reply.state,
+            candidate: {
+                kind: Kind.Tuple,
+                first: 0,
+                second: 0,
+                label: "",
+                children: param_res.type_ids,
+                fields: { names: [], types: [] },
+                names: []
+            },
+            span: pf.name
+        })
+    }
+
+    if (input_res.state.diagnostic.message.is_not_empty) {
+        return { state: input_res.state, signature: null }
+    }
+
+    const tables = {
+        base: input_res.state.types.context.base,
+        delta: input_res.state.types.delta
+    }
+
+    if (type_params_opt.is_not_null) {
+        const unused_diag = checkUnusedParams({
+            tables,
+            ids: [
+                input_res.id,
+                ret.id,
+                returned.id,
+                reply.id
+            ],
+            param_names: type_params_opt,
+            spans: syntax.type_params,
+            first: pf.type_param_first
+        })
+
+        if (unused_diag.message.is_not_empty) {
+            return {
+                state: { ...input_res.state, diagnostic: unused_diag },
+                signature: null
+            }
+        }
+    }
+
+    const rule_diag = checkSignature({
+        tables,
+        pf,
+        cursor,
+        hook,
+        count,
+        ports: {
+            input_id: input_res.id,
+            ret_id: ret.id,
+            returned_id: returned.id,
+            reply_id: reply.id
+        },
+        param_type_ids: param_res.type_ids,
+        params: param_res.params,
+        is_mut: param_res.is_mut,
+        mut_mask: param_res.mut_mask
+    })
+
+    if (rule_diag.message.is_not_empty) {
+        return { state: { ...input_res.state, diagnostic: rule_diag }, signature: null }
+    }
+
+    return {
+        state: input_res.state,
+        signature: {
+            name: fn_text,
+            span: pf.span,
+            name_span: pf.name,
+            params: param_res.params,
+            type_params: type_params_opt,
+            is_mut: param_res.is_mut,
+            mut_mask: param_res.mut_mask,
+            input_type: input_res.id,
+            output_type: ret.id,
+            body: pf.body,
+            generator: !cursor && pf.generator,
+            c_extern: pf.c_extern,
+            cursor,
+            cursor_arity: integers.narrowByte(count),
+            cursor_return_type: returned.id,
+            cursor_next_type: reply.id
+        }
+    }
+}

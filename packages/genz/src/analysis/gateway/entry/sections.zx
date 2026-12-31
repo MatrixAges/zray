@@ -1,16 +1,9 @@
-export type Input = {
-    prelude: u8[][],
-    dispatch: u8[][],
-    services: u8[][][]
-}
+export type Input = { prelude: u8[][], dispatch: u8[][], services: u8[][][] }
 
 export type Output = u8[][][]
 
 export default function (in: Input): Output {
-    const first: u8[][][] = [
-        in.prelude,
-        in.dispatch
-    ]
+    const first: u8[][][] = [in.prelude, in.dispatch]
 
     return first.concat(in.services).value
 }

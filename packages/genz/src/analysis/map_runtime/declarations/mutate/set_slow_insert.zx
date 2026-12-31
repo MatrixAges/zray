@@ -1,0 +1,237 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    branch,
+    expressionStatement,
+    field,
+    integer,
+    result,
+    subscript,
+    tuple,
+    unary,
+    variable
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type Output = { can_excl: u32, start: u32, count: u32 }
+
+export type Input = {
+    env: Env,
+    val_id: u32,
+    h_id: u32,
+    tag_id: u32,
+    new_len_id: u32,
+    target_bcount_id: u32,
+    need_rehash_id: u32,
+    first_tomb_id: u32,
+    empty_bucket_id: u32
+}
+
+export default function setSlowInsert(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
+
+    const tomb_sent = integer(s.context, 4294967295)
+
+    const cap_nz = binary(
+        s.context,
+        O.NotEqual,
+        env.self_cap,
+        symbols.zero
+    )
+
+    const excl_cap = binary(
+        s.context,
+        O.LogicalAnd,
+        env.excl_id,
+        cap_nz
+    )
+
+    const len_le_cap = binary(
+        s.context,
+        O.LessEqual,
+        spec.new_len_id,
+        env.self_cap
+    )
+
+    const can_excl = binary(
+        s.context,
+        O.LogicalAnd,
+        excl_cap,
+        len_le_cap
+    )
+
+    const no_rehash = unary(s.context, U.Not, spec.need_rehash_id)
+
+    const has_tomb = binary(
+        s.context,
+        O.NotEqual,
+        spec.first_tomb_id,
+        tomb_sent
+    )
+
+    const bcount_cur = binary(
+        s.context,
+        O.Add,
+        env.self_mask,
+        symbols.one
+    )
+
+    const same_bc = binary(
+        s.context,
+        O.Equal,
+        spec.target_bcount_id,
+        bcount_cur
+    )
+
+    const set_key_call = callId(
+        s.context,
+        "setKeyAt",
+        [env.self_keys, env.self_len, env.sk_id]
+    )
+
+    const set_val_call = callId(
+        s.context,
+        "setValAt",
+        [env.self_vals, env.self_len, spec.val_id]
+    )
+
+    const set_hash_call = callId(
+        s.context,
+        "setHashAt",
+        [
+            env.self_keys,
+            env.self_cap,
+            env.self_len,
+            spec.h_id
+        ]
+    )
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            env.self_keys,
+            env.self_cap,
+            env.self_len,
+            env.val_cap_id
+        ]
+    )
+
+    const c_tomb = subscript(s.context, env.self_ctrl, spec.first_tomb_id)
+    const s_tomb = subscript(s.context, env.self_slots, spec.first_tomb_id)
+    const c_emp = subscript(s.context, env.self_ctrl, spec.empty_bucket_id)
+    const s_emp = subscript(s.context, env.self_slots, spec.empty_bucket_id)
+
+    const res_len = field(s.context, env.res_id, "len")
+    const res_gl = field(s.context, env.res_id, "growth_left")
+
+    const gl_dec = binary(
+        s.context,
+        O.Subtract,
+        env.self_growth_left,
+        symbols.one
+    )
+
+    const res_ret = tuple(s.context, [env.res_id, symbols.null_val])
+
+    const rehash_call = callId(s.context, "rehashBuckets", [
+        env.self_keys,
+        env.self_cap,
+        spec.new_len_id,
+        env.self_ctrl,
+        env.self_slots,
+        env.self_mask
+    ])
+
+    const max_load_call = callId(s.context, "maxLoad", [spec.target_bcount_id])
+
+    const gl_rehash = binary(
+        s.context,
+        O.Subtract,
+        max_load_call,
+        spec.new_len_id
+    )
+
+    const tomb_yes_start = stmtPos(s)
+
+    assignment(s.context, c_tomb, spec.tag_id)
+    assignment(s.context, s_tomb, env.self_len)
+
+    const tomb_yes_count = stmtPos(s) - tomb_yes_start
+
+    const emp_yes_start = stmtPos(s)
+
+    assignment(s.context, c_emp, spec.tag_id)
+    assignment(s.context, s_emp, env.self_len)
+    assignment(s.context, res_gl, gl_dec)
+
+    const emp_yes_count = stmtPos(s) - emp_yes_start
+
+    const fast_ins_start = stmtPos(s)
+
+    expressionStatement(s.context, set_key_call)
+    expressionStatement(s.context, set_val_call)
+    expressionStatement(s.context, set_hash_call)
+    expressionStatement(s.context, set_cap_call)
+    variable(s.context, { name: "res", value: symbols.self_id })
+    assignment(s.context, res_len, spec.new_len_id)
+
+    branch(s.context, {
+        condition: has_tomb,
+        yes_start: tomb_yes_start,
+        yes_count: tomb_yes_count,
+        no_start: emp_yes_start,
+        no_count: emp_yes_count
+    })
+
+    result(s.context, res_ret)
+
+    const fast_ins_count = stmtPos(s) - fast_ins_start
+
+    const tomb_rh_start = stmtPos(s)
+
+    expressionStatement(s.context, set_key_call)
+    expressionStatement(s.context, set_val_call)
+    expressionStatement(s.context, set_hash_call)
+    expressionStatement(s.context, set_cap_call)
+    expressionStatement(s.context, rehash_call)
+    variable(s.context, { name: "res", value: symbols.self_id })
+    assignment(s.context, res_len, spec.new_len_id)
+    assignment(s.context, res_gl, gl_rehash)
+    result(s.context, res_ret)
+
+    const tomb_rh_count = stmtPos(s) - tomb_rh_start
+
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: no_rehash,
+        yes_start: fast_ins_start,
+        yes_count: fast_ins_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: same_bc,
+        yes_start: tomb_rh_start,
+        yes_count: tomb_rh_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return { can_excl, start, count: stmtPos(s) - start }
+}

@@ -7,22 +7,11 @@ export type Cache = Slot.Omit("key") & {
     digests: ReferenceColumn
 }
 
-export type Sources = {
-    paths: TextColumn,
-    texts: TextColumn
-}
+export type Sources = { paths: TextColumn, texts: TextColumn }
 
-export type Range = {
-    batch: u64,
-    participants: u64,
-    limit: u64
-}
+export type Range = { batch: u64, participants: u64, limit: u64 }
 
-export type Batch = {
-    cache: Cache,
-    sources: Sources,
-    range: Range
-}
+export type Batch = { cache: Cache, sources: Sources, range: Range }
 
 export type Miss = {
     row: u64,
@@ -31,19 +20,8 @@ export type Miss = {
     digest: u8[]
 }
 
-export type Hit = {
-    row: u64,
-    entry: u64
-}
+export type Hit = { row: u64, entry: u64 }
 
-export type Work = {
-    finished: bool,
-    hits: Hit[],
-    misses: Miss[]
-}
+export type Work = { finished: bool, hits: Hit[], misses: Miss[] }
 
-export type Scan = Batch & {
-    row: u64,
-    end: u64,
-    work: Work
-}
+export type Scan = Batch & { row: u64, end: u64, work: Work }

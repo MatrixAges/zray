@@ -7,9 +7,7 @@ export type Input = {}
 export default function (in: Input): Output {
     const empty: u64[] = []
 
-    const dense = loop({
-        words: empty
-    }, {
+    const dense = loop({ words: empty }, {
         while: state => state.words.length < dense_word_count,
         next: state => { state.words = state.words.push(0).value },
         return: state => state.words

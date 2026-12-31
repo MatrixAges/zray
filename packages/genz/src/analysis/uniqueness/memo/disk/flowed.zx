@@ -45,20 +45,13 @@ export default function (in: Input): Output {
         trusted
     })
 
-    const out_held = vector({
-        source,
-        start: read.end,
-        width: word_width
-    })
+    const out_held = vector({ source, start: read.end, width: word_width })
 
     if (out_held.end.is_zero) {
         return null
     }
 
-    const end = boolean({
-        source,
-        start: out_held.end
-    })
+    const end = boolean({ source, start: out_held.end })
 
     if (end.is_zero) {
         return null

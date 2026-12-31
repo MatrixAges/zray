@@ -21,4 +21,5 @@ comptime {
     _ = @import("effect_hooks_test.zig");
     _ = @import("listener_hooks_test.zig");
     _ = @import("request_hooks_test.zig");
+    _ = @import("scoped_ref_lifecycle_test.zig");
 }

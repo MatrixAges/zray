@@ -1,6 +1,5 @@
 import integers from "std:integer"
 
-import { invoke } from "@/analysis/host/tree"
 import {
     object,
     path,
@@ -9,8 +8,9 @@ import {
     undefined as undefinedValue
 } from "@/ast/context"
 import { append as field } from "@/ast/fields"
-import { assignment, binding, branch, open, result } from "@/ast/statements/builder"
 import { ExpressionsPrimitive as P, ExpressionsKind as K } from "@/printer/model"
+import { assignment, binding, branch, open, result } from "@ast/statements/builder"
+import { invoke } from "^host/tree"
 
 import { std_name } from "../../context"
 import { name_name, result_name } from "../../task"
@@ -20,22 +20,12 @@ import readPayload from "./read_union_payload"
 
 import type { State, State as Output } from "./model"
 
-export type Input = {
-    state: State,
-    variant_name: string,
-    child: u32
-}
+export type Input = { state: State, variant_name: string, child: u32 }
 
 export default function (in: Input): Output {
-    const byte = primitive({
-        state: in.state.tree.ast.context,
-        value: P.U8
-    })
+    const byte = primitive({ state: in.state.tree.ast.context, value: P.U8 })
 
-    const name_value = path({
-        state: byte.state,
-        path: [name_name]
-    })
+    const name_value = path({ state: byte.state, path: [name_name] })
 
     const member = text({
         state: name_value.state,
@@ -44,20 +34,9 @@ export default function (in: Input): Output {
     })
 
     const equal = invoke({
-        state: {
-            ...in.state.tree,
-            ast.context: member.state
-        },
-        path: [
-            std_name,
-            mem_name,
-            equal_name
-        ],
-        arguments: [
-            byte.id,
-            name_value.id,
-            member.id
-        ],
+        state: { ...in.state.tree, ast.context: member.state },
+        path: [std_name, mem_name, equal_name],
+        arguments: [byte.id, name_value.id, member.id],
         fallible: false
     })
 
@@ -81,18 +60,11 @@ export default function (in: Input): Output {
 
     const payload = readPayload({
         state: in.state,
-        tree: {
-            ...in.state.tree,
-            ast.context: initial.state,
-            ast.statements: declared
-        },
+        tree: { ...in.state.tree, ast.context: initial.state, ast.statements: declared },
         child: in.child
     })
 
-    const result_var = path({
-        state: payload.tree.ast.context,
-        path: [result_name]
-    })
+    const result_var = path({ state: payload.tree.ast.context, path: [result_name] })
 
     const union_field = field({
         table: payload.tree.ast.fields,
@@ -104,9 +76,10 @@ export default function (in: Input): Output {
     const literal = object({
         state: result_var.state,
         type_expr: null,
-        first:
-            payload.tree.ast.context.source.field_base +
-            integers.narrow(payload.tree.ast.fields.name.length),
+        first: (
+            - payload.tree.ast.context.source.field_base
+            - add integers.narrow(payload.tree.ast.fields.name.length)
+        ),
         count: 1
     })
 
@@ -116,18 +89,9 @@ export default function (in: Input): Output {
         value: literal.id
     })
 
-    const returned = result({
-        state: assigned,
-        value: result_var.id
-    })
+    const returned = result({ state: assigned, value: result_var.id })
 
-    const branched = branch({
-        scope: {
-            ...scope,
-            state: returned
-        },
-        condition: equal.id
-    })
+    const branched = branch({ scope: { ...scope, state: returned }, condition: equal.id })
 
     return {
         ...in.state,

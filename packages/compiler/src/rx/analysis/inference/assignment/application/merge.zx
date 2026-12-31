@@ -1,4 +1,4 @@
-import { max_nesting_depth } from "core/const"
+import { max_recursion_depth } from "core/const"
 
 import representative from "../../forest/borrowed_root"
 import { payload, Action as PayloadAction } from "../../optional"
@@ -13,10 +13,7 @@ export enum Action {
     Depth
 }
 
-export type Output = Cursor & {
-    action: Action,
-    root: u32
-}
+export type Output = Cursor & { action: Action, root: u32 }
 
 export default function (in: Input): Output {
     const { view, classes } = in.request
@@ -54,14 +51,11 @@ export default function (in: Input): Output {
                     parents,
                     known,
                     value: continuing ? state.value : other,
-                    remaining: continuing ? state.remaining : max_nesting_depth
+                    remaining: continuing ? state.remaining : max_recursion_depth
                 })
 
                 if (result.action == PayloadAction.Ready) {
-                    const root = representative({
-                        parents,
-                        value: other
-                    })
+                    const root = representative({ parents, value: other })
 
                     if (result.root == root) {
                         state.other = root

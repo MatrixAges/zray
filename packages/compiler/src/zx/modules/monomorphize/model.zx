@@ -1,0 +1,86 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Table } from "core/type_table/model"
+import type { Types } from "@zx_analysis/analyzer/types/state/model"
+import type { Diagnostic } from "@zx_analysis/semantic/resolving"
+import type { Program } from "@zx_ownership/ir"
+
+export type MonoInput = {
+    types: Table,
+    functions: Complete,
+    root_expressions?: Expressions,
+    entry_fn?: u32,
+    extra_roots: u32[],
+    rx_call_fns: u32[],
+    rx_call_inputs: u32[],
+    rx_call_outputs: u32[]
+}
+
+export type MonoOutput = {
+    changed: bool,
+    types_delta: Table,
+    functions: Complete,
+    root_expressions?: Expressions,
+    entry_fn?: u32,
+    extra_roots: u32[],
+    rx_call_fns: u32[],
+    diagnostic: Diagnostic
+}
+
+export type CallSigInput = {
+    types: Table,
+    template_input: u32,
+    template_output: u32,
+    arg_type?: u32,
+    expected_output?: u32
+}
+
+export type CallSigOutput = {
+    input_type: u32,
+    output_type: u32,
+    types_delta: Table,
+    diagnostic: Diagnostic
+}
+
+export type Request = { mono?: MonoInput, call_sig?: CallSigInput }
+
+export type Response = { mono?: MonoOutput, call_sig?: CallSigOutput }
+
+export type ClassifyResult = {
+    any_generic: bool,
+    is_generic: bool[],
+    param_counts: u64[],
+    param_names: string[][],
+    diagnostic: Diagnostic
+}
+
+export type WorkItem = { fn_id: u32, depth: u64 }
+
+export type WorkState = {
+    types: Types,
+    functions: Complete,
+    root_expressions?: Expressions,
+    rx_call_fns: u32[],
+    rx_call_inputs: u32[],
+    rx_call_outputs: u32[],
+    is_generic: bool[],
+    param_names: string[][],
+    memo_keys: string[],
+    memo_ids: u32[],
+    cloned_ids: u32[],
+    worklist: WorkItem[],
+    cursor: u64,
+    seeded: bool,
+    changed: bool,
+    diagnostic: Diagnostic
+}
+
+export type CheckState = {
+    types: Types,
+    functions: Complete,
+    cloned_ids: u32[],
+    pos: u64,
+    diagnostic: Diagnostic
+}
+
+export type CheckPrepared = { state: CheckState, fn_id: u32, program?: Program }

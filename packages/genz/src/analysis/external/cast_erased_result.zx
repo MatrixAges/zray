@@ -20,17 +20,8 @@ export default function (in: Input): Output {
         arguments: [actual.id]
     })
 
-    const pointer = field({
-        state: info.state,
-        target: info.id,
-        name: "pointer"
-    })
-
-    const child = field({
-        state: pointer.state,
-        target: pointer.id,
-        name: "child"
-    })
+    const pointer = field({ state: info.state, target: info.id, name: "pointer" })
+    const child = field({ state: pointer.state, target: pointer.id, name: "child" })
 
     const erased = primitive({
         state: child.state,

@@ -9,10 +9,7 @@ import type { Rehash as Input, Reserved as Output } from "./model"
 export default function (in: Input): Output {
     const [keys, current, reserved] = in
 
-    return loop({
-        row: 0,
-        buckets: reserved.buckets
-    }, {
+    return loop({ row: 0, buckets: reserved.buckets }, {
         while: state => state.row < current,
         next: state => {
             const key = memory.borrowU8Range(
@@ -20,18 +17,11 @@ export default function (in: Input): Output {
                 state.row * sha256_digest_width,
                 sha256_digest_width
             )
-            const located = position({
-                keys,
-                buckets: state.buckets,
-                key
-            })
+            const located = position({ keys, buckets: state.buckets, key })
 
             state.buckets[located.slot] = integers.narrow(state.row + 1)
             state.row += 1
         },
-        return: state => ({
-            limit: reserved.limit,
-            buckets: state.buckets
-        })
+        return: state => ({ limit: reserved.limit, buckets: state.buckets })
     })
 }

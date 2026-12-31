@@ -1,0 +1,156 @@
+import strings from "std:string"
+
+import {
+    address,
+    assignment,
+    binary,
+    dereference,
+    discard,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    unreachable
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K
+} from "@/printer/model"
+import {
+    addFn,
+    bindVar,
+    callId,
+    errBlock,
+    ifStmt,
+    stmtPos,
+    textLit
+} from "@runtime_ast/mut"
+
+import { codecErrUnion, selection } from "../ast"
+import keyScanBody from "./key_scan_body"
+import keyScanPair from "./key_scan_pair"
+import { typeFnName } from "./names"
+
+import type { ArmSpec, State, Symbols } from "../model"
+import type { KeyEntry } from "./word_match"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const types = s.source.types
+    const idx: u64 = type_id
+    const ty_expr = s.source.abi_types[idx]
+    const first: u64 = types.first[idx]
+    const count: u64 = types.second[idx]
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const p_id = syms.p_id
+    const p_addr = address(s.rt.context, p_id)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const init_keys: KeyEntry[] = []
+
+    const keys = loop({ i: 0, out: init_keys }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            cur.out = cur.out.push({
+                key: types.names[first + cur.i].bytes,
+                slot: cur.i
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur.out
+    })
+
+    const key_scan = keyScanPair(
+        s,
+        syms,
+        { keys, miss_val: count, err_not_str: "IncorrectType" }
+    )
+
+    const inv_start = errBlock(s.rt.context, "InvalidJson")
+    const init_arms: ArmSpec[] = []
+
+    const res_arms = loop({ i: 0, out: init_arms, st: s }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            const name = strings.copy(cur.st.source.types.names[first + cur.i])
+
+            cur.out = cur.out.push({
+                value: integer(mut cur.st.rt.context, cur.i),
+                result: textLit(mut cur.st.rt.context, K.EnumLiteral, name)
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_arms.st
+
+    const arms = res_arms.out.push({ result: unreachable(s.rt.context) }).value
+    const hit_id = identifier(s.rt.context, "j_hit".bytes)
+    const body_start = stmtPos(s.rt.context)
+
+    discard(s.rt.context, syms.depth_id)
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            p_id,
+            bytes_len
+        ),
+        yes_start: key_scan.eof,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            subscript(s.rt.context, syms.bytes_id, p_id),
+            integer(s.rt.context, 34)
+        ),
+        yes_start: key_scan.not_str,
+        yes_count: 1
+    })
+
+    keyScanBody(s, syms, { plan: key_scan, p_addr })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            hit_id,
+            integer(s.rt.context, count)
+        ),
+        yes_start: inv_start,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, selection(s, hit_id, arms))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: typeFnName({ prefix: "dec", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: codecErrUnion(s, ty_expr, true),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

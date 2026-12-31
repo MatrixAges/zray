@@ -13,6 +13,7 @@ export default function (in: Input): Output {
         input_types: [],
         output_types: [],
         ownership: [],
+        mut_masks: [],
         store_modes: [],
         contracts: [],
         externals: [],
@@ -26,12 +27,5 @@ export default function (in: Input): Output {
 
     const source = in ?? empty
 
-    return {
-        state: {
-            source,
-            pos: 0,
-            owned: empty
-        },
-        running: source.files.is_not_empty
-    }
+    return { state: { source, pos: 0, owned: empty }, running: source.files.is_not_empty }
 }

@@ -8,7 +8,11 @@ import {
     conditional,
     unary
 } from "@/ast/context"
-import { ExpressionsBinaryOperator, ExpressionsUnaryOperator } from "@/printer/model"
+import {
+    constant_temp_operand,
+    ExpressionsBinaryOperator,
+    ExpressionsUnaryOperator
+} from "@/printer/model"
 
 import { block_prefix } from "./const"
 
@@ -18,6 +22,7 @@ export default function (in: Input): Output {
     const first = in.context.statements.tags.length
 
     const input = binding({
+        synthetic: constant_temp_operand,
         state: in.context,
         name: in.names.operand,
         value: in.source.value
@@ -55,10 +60,7 @@ export default function (in: Input): Output {
         value: cleanup_value.id
     })
 
-    const ready_value = boolean({
-        state: cleanup,
-        value: true
-    })
+    const ready_value = boolean({ state: cleanup, value: true })
 
     const ready = assignment({
         state: ready_value.state,
@@ -66,16 +68,11 @@ export default function (in: Input): Output {
         value: ready_value.id
     })
 
-    const label = fresh({
-        serial: ready.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: ready.serial, prefix: block_prefix })
 
     const evaluated = block({
-        state: {
-            ...ready,
-            serial: label.serial
-        },
+        synthetic: true,
+        state: { ...ready, serial: label.serial },
         label: label.name,
         first,
         value: in.values.result
@@ -88,9 +85,5 @@ export default function (in: Input): Output {
         no: evaluated.id
     })
 
-    return {
-        ...in,
-        context: expression.state,
-        values.root: expression.id
-    }
+    return { ...in, context: expression.state, values.root: expression.id }
 }

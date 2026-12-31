@@ -1,3 +1,7 @@
+import type { LocalPrefix, PathPrefix } from "compiler_rules/path"
+
+export type { LocalPrefix, PathPrefix } from "compiler_rules/path"
+
 export type Finding = {
     kind: u8,
     line: u64,
@@ -15,15 +19,14 @@ export type PolicyRequest = {
     items: Finding[]
 }
 
-export type PolicyOutput = {
-    output: string,
-    has_errors: bool
-}
+export type PolicyOutput = { output: string, has_errors: bool }
 
 export type Paths = {
     directory: string,
     primary: string,
     secondary?: string,
+    package_root?: string,
+    pkg_prefixes: PathPrefix[],
     is_index: bool,
     in_core: bool,
     in_std: bool,

@@ -18,44 +18,43 @@ export type Output = Usage
 export default function (in: Input): Output {
     const sites = in.query.plan.sites
 
-    return loop({
-        state: Usage.Observed,
-        index: in.first
-    }, {
+    return loop({ state: Usage.Observed, index: in.first }, {
         while: site => site.state != Usage.Shared && site.index < in.end,
         next: site => {
             const left = site.index
             const left_role = sites.role[left]
-            const in_range =
-                in.slot >= sites.lo[left] &&
-                in.slot < sites.hi[left]
+            const in_range = (
+                - in.slot >= sites.lo[left]
+                - and in.slot < sites.hi[left]
+            )
             const candidate = left_role != Role.observe && in_range
 
-            if (
-                candidate &&
-                    consumes({
-                        query: in.query,
-                        site: left,
-                        slot: in.slot,
-                        kind: left_role
-                    })
-            ) {
-                const repeated =
-                    in.query.nodes.repeated[sites.top[left]] != in.home
-
-                if (repeated) {
-                    site.state = Usage.Shared
-                } else if (contested({
+            if (candidate) {
+                const is_consumed = consumes({
                     query: in.query,
-                    first: in.first,
-                    end: in.end,
-                    left,
-                    left_role,
-                    slot: in.slot
-                })) {
-                    site.state = Usage.Shared
-                } else {
-                    site.state = Usage.Linear
+                    site: left,
+                    slot: in.slot,
+                    kind: left_role
+                })
+
+                if (is_consumed) {
+                    const repeated =
+                        in.query.nodes.repeated[sites.top[left]] != in.home
+
+                    if (repeated) {
+                        site.state = Usage.Shared
+                    } else if (contested({
+                        query: in.query,
+                        first: in.first,
+                        end: in.end,
+                        left,
+                        left_role,
+                        slot: in.slot
+                    })) {
+                        site.state = Usage.Shared
+                    } else {
+                        site.state = Usage.Linear
+                    }
                 }
             }
 

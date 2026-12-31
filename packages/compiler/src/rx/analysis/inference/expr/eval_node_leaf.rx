@@ -1,8 +1,8 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="../graph/span_model" as="S" />
-    <Type from="../solve/span_site" as="Site" />
-    <Type from="@/zx/frontend/parser/expressions/state/model" as="Syntax" />
+    <Type from="../graph" as="S" />
+    <Type from="../solve" as="Site" />
+    <Type from="@/zx/frontend/parser/expressions/state" as="Syntax" />
 
     <Args
         in={{
@@ -18,7 +18,7 @@
 
     <If on={$in.tree.nodes[$in.node_idx].kind == Syntax.ExprKind.Field}>
         <Call
-            fn="leaf/field_leaf"
+            fn="leaf.fieldLeaf"
             in={[
                 $in.stack,
                 $in.loop.env,
@@ -30,35 +30,30 @@
             ]}
         />
 
-        <If on={$ctx.field_leaf.reject.is_not_null}>
+        <If on={$ctx.fieldLeaf.reject.is_not_null}>
             <Call
-                fn="stack/fail_state"
-                in={[
-                    $in.loop,
-                    $ctx.field_leaf.reject
-                ]}
+                fn="stack.failState"
+                in={[$in.loop, $ctx.fieldLeaf.reject]}
             />
 
-            <Return value={$ctx.fail_state} />
+            <Return value={$ctx.failState} />
         </If>
 
-        <If on={$ctx.field_leaf.need_known.is_not_null}>
+        <If on={$ctx.fieldLeaf.need_known.is_not_null}>
             <Call
                 module="../graph/known"
                 in={{
                     state: $in.loop.state,
-                    types: [
-                        $ctx.field_leaf.need_known
-                    ],
+                    types: [$ctx.fieldLeaf.need_known],
                     site: {
                         source: Site.SpanSource.Node,
-                        row: 0
+                        row: $in.loop.state.buf.core.parents.length
                     }
                 }}
             />
 
             <Call
-                fn="../graph/sync_spans"
+                fn="../graph.syncSpans"
                 in={{
                     spans: $in.loop.spans,
                     nodes_len: $ctx.known.state.buf.core.parents.length,
@@ -78,7 +73,7 @@
                             "reject"
                         ),
                         state: $ctx.known.state,
-                        spans: $ctx.sync_spans,
+                        spans: $ctx.syncSpans,
                         running: false,
                         reject: {
                             type_construction: false,
@@ -92,35 +87,31 @@
             </If>
 
             <Call
-                fn="stack/finish_direct"
+                fn="stack.finishDirect"
                 in={[
                     {
                         ...$in.loop.omit("state", "spans"),
                         state: $ctx.known.state,
-                        spans: $ctx.sync_spans
+                        spans: $ctx.syncSpans
                     },
-                    $ctx.field_leaf.stack,
+                    $ctx.fieldLeaf.stack,
                     $ctx.known.value
                 ]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
         <Call
-            fn="stack/finish_direct"
-            in={[
-                $in.loop,
-                $ctx.field_leaf.stack,
-                $in.loop.result
-            ]}
+            fn="stack.finishDirect"
+            in={[$in.loop, $ctx.fieldLeaf.stack, $in.loop.result]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <Call
-        fn="leaf/number_or_null_leaf"
+        fn="leaf.numberOrNullLeaf"
         in={[
             $in.stack,
             $in.loop.env,
@@ -132,26 +123,24 @@
         ]}
     />
 
-    <If on={$ctx.number_or_null_leaf.handled}>
-        <If on={$ctx.number_or_null_leaf.need_bool}>
+    <If on={$ctx.numberOrNullLeaf.handled}>
+        <If on={$ctx.numberOrNullLeaf.need_bool}>
             <Call
                 module="../graph/known"
                 in={{
-                    state: $ctx.number_or_null_leaf.state,
-                    types: [
-                        $in.loop.env.scalars.bool_type
-                    ],
+                    state: $ctx.numberOrNullLeaf.state,
+                    types: [$in.loop.env.scalars.bool_type],
                     site: {
                         source: Site.SpanSource.Node,
-                        row: 0
+                        row: $ctx.numberOrNullLeaf.state.buf.core.parents.length
                     }
                 }}
             />
 
             <Call
-                fn="../graph/sync_spans"
+                fn="../graph.syncSpans"
                 in={{
-                    spans: $ctx.number_or_null_leaf.spans,
+                    spans: $ctx.numberOrNullLeaf.spans,
                     nodes_len: $ctx.known.state.buf.core.parents.length,
                     assigns_len: $ctx.known.state.pending.assignments.left.length,
                     lengths_len: $ctx.known.state.pending.lengths.targets.length,
@@ -169,7 +158,7 @@
                             "reject"
                         ),
                         state: $ctx.known.state,
-                        spans: $ctx.sync_spans,
+                        spans: $ctx.syncSpans,
                         running: false,
                         reject: {
                             type_construction: false,
@@ -183,9 +172,9 @@
             </If>
 
             <Call
-                fn="stack/return_eval_frames"
+                fn="stack.returnEvalFrames"
                 in={[
-                    $ctx.number_or_null_leaf.stack,
+                    $ctx.numberOrNullLeaf.stack,
                     $ctx.known.value,
                     $in.tree.nodes[$in.node_idx].first,
                     $ctx.known.value
@@ -193,33 +182,33 @@
             />
 
             <Call
-                fn="stack/finish_direct"
+                fn="stack.finishDirect"
                 in={[
                     {
                         ...$in.loop.omit("state", "spans"),
                         state: $ctx.known.state,
-                        spans: $ctx.sync_spans
+                        spans: $ctx.syncSpans
                     },
-                    $ctx.return_eval_frames,
+                    $ctx.returnEvalFrames,
                     $ctx.known.value
                 ]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
-        <If on={$ctx.number_or_null_leaf.need_restrict.is_not_null}>
-            <Call fn="comp/unary_signed_mask" in={{}} />
+        <If on={$ctx.numberOrNullLeaf.need_restrict.is_not_null}>
+            <Call fn="comp.unarySignedMask" in={{}} />
 
             <Call
                 module="../graph/restrict"
                 in={{
-                    state: $ctx.number_or_null_leaf.state,
-                    node: $ctx.number_or_null_leaf.need_restrict,
-                    requested: $ctx.unary_signed_mask,
+                    state: $ctx.numberOrNullLeaf.state,
+                    node: $ctx.numberOrNullLeaf.need_restrict,
+                    requested: $ctx.unarySignedMask,
                     site: {
                         source: Site.SpanSource.Node,
-                        row: 0
+                        row: $ctx.numberOrNullLeaf.restrict_row
                     }
                 }}
             />
@@ -234,7 +223,7 @@
                             "reject"
                         ),
                         state: $ctx.restrict.state,
-                        spans: $ctx.number_or_null_leaf.spans,
+                        spans: $ctx.numberOrNullLeaf.spans,
                         running: false,
                         reject: {
                             type_construction: false,
@@ -248,41 +237,41 @@
             </If>
 
             <Call
-                fn="stack/finish_direct"
+                fn="stack.finishDirect"
                 in={[
                     {
                         ...$in.loop.omit("state", "spans"),
                         state: $ctx.restrict.state,
-                        spans: $ctx.number_or_null_leaf.spans
+                        spans: $ctx.numberOrNullLeaf.spans
                     },
-                    $ctx.number_or_null_leaf.stack,
+                    $ctx.numberOrNullLeaf.stack,
                     $in.loop.result
                 ]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
-                    state: $ctx.number_or_null_leaf.state,
-                    spans: $ctx.number_or_null_leaf.spans
+                    state: $ctx.numberOrNullLeaf.state,
+                    spans: $ctx.numberOrNullLeaf.spans
                 },
-                $ctx.number_or_null_leaf.stack,
-                $ctx.number_or_null_leaf.result ?? $in.loop.result
+                $ctx.numberOrNullLeaf.stack,
+                $ctx.numberOrNullLeaf.result ?? $in.loop.result
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <Call
-        fn="leaf/leaf_prepare"
+        fn="leaf.leafPrepare"
         in={[
-            $ctx.number_or_null_leaf.stack,
+            $ctx.numberOrNullLeaf.stack,
             $in.loop.env,
             $in.tree,
             $in.loop.state.meta.env.tables.base,
@@ -291,7 +280,7 @@
         ]}
     />
 
-    <If on={$ctx.leaf_prepare.reject.is_not_null}>
+    <If on={$ctx.leafPrepare.reject.is_not_null}>
         <Return
             value={{
                 ...$in.loop.omit(
@@ -300,33 +289,31 @@
                     "running",
                     "reject"
                 ),
-                state: $ctx.number_or_null_leaf.state,
-                spans: $ctx.number_or_null_leaf.spans,
+                state: $ctx.numberOrNullLeaf.state,
+                spans: $ctx.numberOrNullLeaf.spans,
                 running: false,
-                reject: $ctx.leaf_prepare.reject
+                reject: $ctx.leafPrepare.reject
             }}
         />
     </If>
 
-    <If on={$ctx.leaf_prepare.union_ctor.is_not_null}>
+    <If on={$ctx.leafPrepare.union_ctor.is_not_null}>
         <Call
             module="../graph/known"
             in={{
-                state: $ctx.number_or_null_leaf.state,
-                types: [
-                    $ctx.leaf_prepare.union_ctor.payload_type
-                ],
+                state: $ctx.numberOrNullLeaf.state,
+                types: [$ctx.leafPrepare.union_ctor.payload_type],
                 site: {
                     source: Site.SpanSource.Node,
-                    row: 0
+                    row: $ctx.numberOrNullLeaf.state.buf.core.parents.length
                 }
             }}
         />
 
         <Call
-            fn="../graph/sync_spans"
+            fn="../graph.syncSpans"
             in={{
-                spans: $ctx.number_or_null_leaf.spans,
+                spans: $ctx.numberOrNullLeaf.spans,
                 nodes_len: $ctx.known.state.buf.core.parents.length,
                 assigns_len: $ctx.known.state.pending.assignments.left.length,
                 lengths_len: $ctx.known.state.pending.lengths.targets.length,
@@ -344,7 +331,7 @@
                         "reject"
                     ),
                     state: $ctx.known.state,
-                    spans: $ctx.sync_spans,
+                    spans: $ctx.syncSpans,
                     running: false,
                     reject: {
                         type_construction: false,
@@ -358,52 +345,50 @@
         </If>
 
         <Call
-            fn="leaf/push_union_ctor"
+            fn="leaf.pushUnionCtor"
             in={[
-                $ctx.leaf_prepare.stack,
-                $ctx.leaf_prepare.union_ctor.union_type,
+                $ctx.leafPrepare.stack,
+                $ctx.leafPrepare.union_ctor.union_type,
                 $ctx.known.value,
-                $ctx.leaf_prepare.union_ctor.arg_node,
+                $ctx.leafPrepare.union_ctor.arg_node,
                 $in.span
             ]}
         />
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
                     state: $ctx.known.state,
-                    spans: $ctx.sync_spans
+                    spans: $ctx.syncSpans
                 },
-                $ctx.push_union_ctor,
+                $ctx.pushUnionCtor,
                 $in.loop.result
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
-    <If on={$ctx.leaf_prepare.need_list_known.is_not_null}>
+    <If on={$ctx.leafPrepare.need_list_known.is_not_null}>
         <Call
             module="../graph/known"
             in={{
-                state: $ctx.number_or_null_leaf.state,
-                types: [
-                    $ctx.leaf_prepare.need_list_known
-                ],
+                state: $ctx.numberOrNullLeaf.state,
+                types: [$ctx.leafPrepare.need_list_known],
                 site: {
                     source: Site.SpanSource.Node,
-                    row: 0
+                    row: $ctx.numberOrNullLeaf.state.buf.core.parents.length
                 }
             }}
         />
 
         <If on={$ctx.known.reject.is_not_null}>
             <Call
-                fn="../graph/sync_spans"
+                fn="../graph.syncSpans"
                 in={{
-                    spans: $ctx.number_or_null_leaf.spans,
+                    spans: $ctx.numberOrNullLeaf.spans,
                     nodes_len: $ctx.known.state.buf.core.parents.length,
                     assigns_len: $ctx.known.state.pending.assignments.left.length,
                     lengths_len: $ctx.known.state.pending.lengths.targets.length,
@@ -420,7 +405,7 @@
                         "reject"
                     ),
                     state: $ctx.known.state,
-                    spans: $ctx.sync_spans,
+                    spans: $ctx.syncSpans,
                     running: false,
                     reject: {
                         type_construction: false,
@@ -434,7 +419,7 @@
         </If>
 
         <Call
-            fn="../graph/add_cont"
+            fn="../graph.addCont"
             in={{
                 state: $ctx.known.state,
                 payload: $ctx.known.value,
@@ -442,57 +427,55 @@
                 count: 1,
                 site: {
                     source: Site.SpanSource.Node,
-                    row: 0
+                    row: $ctx.known.state.buf.core.parents.length
                 }
             }}
         />
 
         <Call
-            fn="../graph/sync_spans"
+            fn="../graph.syncSpans"
             in={{
-                spans: $ctx.number_or_null_leaf.spans,
-                nodes_len: $ctx.add_cont.state.buf.core.parents.length,
-                assigns_len: $ctx.add_cont.state.pending.assignments.left.length,
-                lengths_len: $ctx.add_cont.state.pending.lengths.targets.length,
+                spans: $ctx.numberOrNullLeaf.spans,
+                nodes_len: $ctx.addCont.state.buf.core.parents.length,
+                assigns_len: $ctx.addCont.state.pending.assignments.left.length,
+                lengths_len: $ctx.addCont.state.pending.lengths.targets.length,
                 span: $in.span
             }}
         />
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
-                    state: $ctx.add_cont.state,
-                    spans: $ctx.sync_spans
+                    state: $ctx.addCont.state,
+                    spans: $ctx.syncSpans
                 },
-                $ctx.leaf_prepare.stack,
-                $ctx.add_cont.id
+                $ctx.leafPrepare.stack,
+                $ctx.addCont.id
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
-    <If on={$ctx.leaf_prepare.need_known.is_not_null}>
+    <If on={$ctx.leafPrepare.need_known.is_not_null}>
         <Call
             module="../graph/known"
             in={{
-                state: $ctx.number_or_null_leaf.state,
-                types: [
-                    $ctx.leaf_prepare.need_known
-                ],
+                state: $ctx.numberOrNullLeaf.state,
+                types: [$ctx.leafPrepare.need_known],
                 site: {
                     source: Site.SpanSource.Node,
-                    row: 0
+                    row: $ctx.numberOrNullLeaf.state.buf.core.parents.length
                 }
             }}
         />
 
         <Call
-            fn="../graph/sync_spans"
+            fn="../graph.syncSpans"
             in={{
-                spans: $ctx.number_or_null_leaf.spans,
+                spans: $ctx.numberOrNullLeaf.spans,
                 nodes_len: $ctx.known.state.buf.core.parents.length,
                 assigns_len: $ctx.known.state.pending.assignments.left.length,
                 lengths_len: $ctx.known.state.pending.lengths.targets.length,
@@ -510,7 +493,7 @@
                         "reject"
                     ),
                     state: $ctx.known.state,
-                    spans: $ctx.sync_spans,
+                    spans: $ctx.syncSpans,
                     running: false,
                     reject: {
                         type_construction: false,
@@ -524,33 +507,33 @@
         </If>
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[
                 {
                     ...$in.loop.omit("state", "spans"),
                     state: $ctx.known.state,
-                    spans: $ctx.sync_spans
+                    spans: $ctx.syncSpans
                 },
-                $ctx.leaf_prepare.stack,
+                $ctx.leafPrepare.stack,
                 $ctx.known.value
             ]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <Call
-        fn="stack/finish_direct"
+        fn="stack.finishDirect"
         in={[
             {
                 ...$in.loop.omit("state", "spans"),
-                state: $ctx.number_or_null_leaf.state,
-                spans: $ctx.number_or_null_leaf.spans
+                state: $ctx.numberOrNullLeaf.state,
+                spans: $ctx.numberOrNullLeaf.spans
             },
-            $ctx.leaf_prepare.stack,
+            $ctx.leafPrepare.stack,
             $in.loop.result
         ]}
     />
 
-    <Return value={$ctx.finish_direct} />
+    <Return value={$ctx.finishDirect} />
 </Module>

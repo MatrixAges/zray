@@ -51,10 +51,7 @@ export default function (in: Input): Output {
         exported: true
     }).value
 
-    const header = integer({
-        state: security.state,
-        value: in.source.max_header_bytes
-    })
+    const header = integer({ state: security.state, value: in.source.max_header_bytes })
 
     const limited = with_security.push({
         name: max_header_bytes_name.bytes,
@@ -63,15 +60,9 @@ export default function (in: Input): Output {
         exported: true
     }).value
 
-    const body = integer({
-        state: header.state,
-        value: in.source.max_body_bytes
-    })
+    const body = integer({ state: header.state, value: in.source.max_body_bytes })
 
-    const size = primitive({
-        state: body.state,
-        value: P.Usize
-    })
+    const size = primitive({ state: body.state, value: P.Usize })
 
     return {
         ...in,

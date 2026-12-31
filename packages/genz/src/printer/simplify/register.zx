@@ -1,0 +1,18 @@
+import encoding from "std:encoding"
+
+export type Input = [Map<string, u32>, u8[]?]
+
+export type Output = Map<string, u32>
+
+export default function (in: Input): Output {
+    const [names, raw] = in
+
+    if (raw.is_null || raw.is_empty) {
+        return names
+    }
+
+    const key = try! encoding.decodeUtf8(raw)
+    const count = names.get(key).or_zero
+
+    return names.set(key, count + 1).value
+}

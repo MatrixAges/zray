@@ -1,0 +1,194 @@
+import bytes from "std:bytes"
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+import fnvMix from "../fnv"
+
+export type Rec = {
+    id: u64,
+    ts: u64,
+    level: string,
+    msg: string,
+    lat: u64
+}
+
+export type Input = { source: string, use_dom: bool }
+
+export type Output = u64
+
+export default function runJsonNdjson(in: Input): Output {
+    const raw = in.source.bytes
+    const n = raw.length
+    const zero_u64: u64 = 0
+
+    return loop({
+        pos: zero_u64,
+        h: 0xcbf29ce484222325,
+        records: zero_u64,
+        sum_id: zero_u64,
+        sum_lat: zero_u64,
+        levels: zero_u64
+    }, {
+        while: s => s.pos < n,
+        next: s => {
+            const line_end = bytes.indexOfScalar(raw, s.pos, '\n') ?? n
+
+            if (line_end > s.pos) {
+                const rec = match in.use_dom {
+                    true => parseLineDom(in.source.slice(s.pos, line_end)),
+                    _ => parseLineStream(raw.slice(s.pos, line_end))
+                }
+
+                const h1 = fnvMix({ h: s.h, v: rec.id })
+                const h2 = foldStr(h1, rec.msg.bytes)
+                const h3 = fnvMix({ h: rec.ts, v: rec.lat })
+
+                s.h = fnvMix({ h: h2, v: h3 })
+                s.records += 1
+                s.sum_id +%= rec.id
+                s.sum_lat +%= rec.lat
+                s.levels +%= rec.level_code
+            }
+
+            s.pos = line_end < n ? line_end + 1 : n
+        },
+        return: s => {
+            const a = fnvMix({ h: s.h, v: s.records })
+            const b = fnvMix({ h: a, v: s.sum_id })
+            const c = fnvMix({ h: b, v: s.sum_lat })
+
+            return fnvMix({ h: c, v: s.levels })
+        }
+    })
+}
+
+function foldStr(h0: u64, bs: u8[]): u64 {
+    return loop({ i: 0, h: h0 }, {
+        while: s => s.i < bs.length,
+        next: s => {
+            const b: u64 = bs[s.i]
+
+            s.h = (s.h ^ b) *% 0x100000001b3
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}
+
+function levelCode(s: string): u64 {
+    if (s == "info") {
+        return 1
+    }
+
+    if (s == "warn") {
+        return 2
+    }
+
+    if (s == "error") {
+        return 3
+    }
+
+    if (s == "debug") {
+        return 4
+    }
+
+    return 5
+}
+
+function parseLineStream(line: u8[]): {
+    id: u64,
+    ts: u64,
+    msg: string,
+    lat: u64,
+    level_code: u64
+} {
+    const maybe: Rec? = json.tryDecode(line)
+
+    if (maybe.is_null) {
+        return {
+            id: 0,
+            ts: 0,
+            msg: "",
+            lat: 0,
+            level_code: 0
+        }
+    }
+
+    return {
+        id: maybe.id,
+        ts: maybe.ts,
+        msg: maybe.msg,
+        lat: maybe.lat,
+        level_code: levelCode(maybe.level)
+    }
+}
+
+function parseLineDom(line: string): {
+    id: u64,
+    ts: u64,
+    msg: string,
+    lat: u64,
+    level_code: u64
+} {
+    const val = json.parse(line)
+    const zero_u64: u64 = 0
+
+    return match val {
+        JsonValue.Object(members) => loop({
+            i: zero_u64,
+            id: zero_u64,
+            ts: zero_u64,
+            msg: "",
+            lat: zero_u64,
+            level_code: zero_u64
+        }, {
+            while: s => s.i < members.length,
+            next: s => {
+                const m = members[s.i]
+
+                if (m.key == "id") {
+                    s.id = match m.value {
+                        JsonValue.Number(x) => x.try_u64.or_zero,
+                        _ => 0
+                    }
+                } else if (m.key == "ts") {
+                    s.ts = match m.value {
+                        JsonValue.Number(x) => x.try_u64.or_zero,
+                        _ => 0
+                    }
+                } else if (m.key == "lat") {
+                    s.lat = match m.value {
+                        JsonValue.Number(x) => x.try_u64.or_zero,
+                        _ => 0
+                    }
+                } else if (m.key == "level") {
+                    s.level_code = match m.value {
+                        JsonValue.String(sv) => levelCode(sv),
+                        _ => 0
+                    }
+                } else if (m.key == "msg") {
+                    s.msg = match m.value {
+                        JsonValue.String(sv) => sv,
+                        _ => ""
+                    }
+                }
+
+                s.i += 1
+            },
+            return: s => ({
+                id: s.id,
+                ts: s.ts,
+                msg: s.msg,
+                lat: s.lat,
+                level_code: s.level_code
+            })
+        }),
+        _ => {
+            id: 0,
+            ts: 0,
+            msg: "",
+            lat: 0,
+            level_code: 0
+        }
+    }
+}

@@ -7,10 +7,7 @@ export default function (in: Input): Output {
     const end = first + in.state.source.plan.count[in.node]
     const empty: u32[] = []
 
-    return loop({
-        index: first,
-        values: empty
-    }, {
+    return loop({ index: first, values: empty }, {
         while: current => current.index < end,
         next: current => {
             const child = in.state.source.plan.children[current.index]

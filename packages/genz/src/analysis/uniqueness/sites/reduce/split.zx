@@ -10,26 +10,16 @@ export type Input = {
     fork_region_count: u32[]
 }
 
-export type Output = {
-    frames: Frame[],
-    arm_pool: u32[]
-}
+export type Output = { frames: Frame[], arm_pool: u32[] }
 
 export default function (in: Input): Output {
     if (in.group.length <= 1) {
-        return {
-            frames: in.group,
-            arm_pool: in.arm_pool
-        }
+        return { frames: in.group, arm_pool: in.arm_pool }
     }
 
     const empty_cuts: u32[] = []
 
-    const cuts = loop({
-        group: in.group,
-        cuts: empty_cuts,
-        index: 0
-    }, {
+    const cuts = loop({ group: in.group, cuts: empty_cuts, index: 0 }, {
         while: state => state.index < state.group.length,
         next: state => {
             const frame = state.group[state.index]
@@ -112,11 +102,7 @@ export default function (in: Input): Output {
                         const f = b.group[b.idx]
 
                         if (f.lo <= b.c_lo && f.hi >= b.c_hi) {
-                            b.out = b.out.push({
-                                ...f,
-                                lo: b.c_lo,
-                                hi: b.c_hi
-                            }).value
+                            b.out = b.out.push({ ...f, lo: b.c_lo, hi: b.c_hi }).value
                         }
 
                         b.idx += 1
@@ -133,11 +119,7 @@ export default function (in: Input): Output {
 
                 state.arm_pool = collapsed.arm_pool
 
-                state.out = loop({
-                    dst: state.out,
-                    src: collapsed.frames,
-                    idx: 0
-                }, {
+                state.out = loop({ dst: state.out, src: collapsed.frames, idx: 0 }, {
                     while: cp => cp.idx < cp.src.length,
                     next: cp => {
                         cp.dst = cp.dst.push(cp.src[cp.idx]).value
@@ -151,17 +133,12 @@ export default function (in: Input): Output {
 
             state.c += 1
         },
-        return: state => ({
-            frames: state.out,
-            arm_pool: state.arm_pool
-        })
+        return: state => ({ frames: state.out, arm_pool: state.arm_pool })
     })
 }
 
 function drainFrames (list: Frame[]): Frame[] {
-    return loop({
-        items: list
-    }, {
+    return loop({ items: list }, {
         while: s => s.items.is_not_empty,
         next: s => {
             s.items = s.items.pop().value
@@ -200,11 +177,7 @@ function insertCut (cuts: u32[], value: u32): u32[] {
     const len = cuts.length
     const grown = cuts.push(value).value
 
-    const shifted = loop({
-        cuts: grown,
-        pos: scan.pos,
-        idx: len
-    }, {
+    const shifted = loop({ cuts: grown, pos: scan.pos, idx: len }, {
         while: s => s.idx > s.pos,
         next: s => {
             s.cuts[s.idx] = s.cuts[s.idx - 1]

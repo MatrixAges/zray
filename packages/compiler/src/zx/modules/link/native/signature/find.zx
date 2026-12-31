@@ -11,17 +11,11 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { signatures, modules } = in
 
-    const target = key({
-        modules,
-        index: in.value.module_id
-    })
+    const target = key({ modules, index: in.value.module_id })
 
     const target_name = name(in.value)
 
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: state => !state.found && state.index < signatures.externals.length,
         next: state => {
             const index = state.index

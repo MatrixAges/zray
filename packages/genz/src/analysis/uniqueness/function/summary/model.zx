@@ -1,11 +1,8 @@
 import type { AtomicRows, ReadColumn } from "memory"
-import type { Carried, Context, Knowledge, Read } from "../levels"
+import type { Alias, Carried, Context, Knowledge, Read } from "../levels"
 import type { Batch, Pending } from "../updates/state/model"
 
-export type Working = {
-    known: Knowledge[],
-    reads: Read[]
-}
+export type Working = { known: Knowledge[], reads: Read[] }
 
 export type ReturnSource = {
     context: Context,
@@ -14,14 +11,12 @@ export type ReturnSource = {
     count: u64
 }
 
-export type ReturnStage = {
-    source: ReturnSource,
-    working: Working
-}
+export type ReturnStage = { source: ReturnSource, working: Working }
 
 export type Returned = {
     known: Knowledge[],
     reads: Read[],
+    aliased: Alias[],
     levels: Knowledge[]
 }
 
@@ -34,15 +29,9 @@ export type ArgumentSource = {
     deferred: bool
 }
 
-export type ArgumentStage = {
-    source: ArgumentSource,
-    working: Working
-}
+export type ArgumentStage = { source: ArgumentSource, working: Working }
 
-export type Contributions = {
-    callees: u32[],
-    guarantees: u8[][]
-}
+export type Contributions = { callees: u32[], guarantees: u8[][] }
 
 export type Contributed = Batch & {
     known: Knowledge[],
@@ -65,5 +54,6 @@ export type Settlement = {
 export type Settled = Batch & {
     reads: Read[],
     passed: Contributions,
+    aliased: Alias[],
     levels: Knowledge[]
 }

@@ -1,0 +1,36 @@
+import { resultOwner } from "@/analysis/allocator"
+import { fresh } from "@/ast"
+import { binding } from "@/ast/body"
+import { checked, identifier, method, operand_prefix } from "@/ast/context"
+import { constant_temp_operand } from "@/printer/model"
+
+import type { Reserve as Input, Reserved as Output } from "../model"
+
+export default function (in: Input): Output {
+    const allocator = identifier({ state: in.context, name: resultOwner(null).bytes })
+
+    const allocated = checked(
+        method({
+            state: allocator.state,
+            target: allocator.id,
+            path: ["alloc"],
+            arguments: [in.element, in.count]
+        })
+    )
+
+    const name = fresh({ serial: allocated.state.serial, prefix: operand_prefix })
+
+    const bound = binding({
+        synthetic: constant_temp_operand,
+        state: {
+            context: { ...allocated.state, serial: name.serial },
+            body: { tags: [], offsets: [] }
+        },
+        name: name.name,
+        value: allocated.id
+    })
+
+    const value = identifier({ state: bound.context, name: name.name })
+
+    return { context: value.state, body: bound.body, root: value.id }
+}

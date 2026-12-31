@@ -4,26 +4,15 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import boundConst from "./bound_const"
 import exprText from "./expr_text"
+import isNarrowCallee from "./narrow_callee"
+import collectStdIntegerNarrowTargets from "./narrow_targets"
 
 import type { Span } from "@/source"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
 import type { Input, PushSite, SelfPushCheck } from "./model"
+import type { NarrowTarget } from "./narrow_targets"
 
-export type NarrowTarget = {
-    name: u8[],
-    is_ns: bool
-}
-
-export type InspectCtx = {
-    push_sites: PushSite[],
-    targets: NarrowTarget[]
-}
-
-export type CalleeCtx = {
-    fn_index: u64,
-    call_span: Span,
-    targets: NarrowTarget[]
-}
+export type InspectCtx = { push_sites: PushSite[], targets: NarrowTarget[] }
 
 export type Output = ShortcutIssue[]
 
@@ -38,27 +27,26 @@ export default function (in: Input): Output {
     const ctx: InspectCtx = { push_sites, targets }
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        index: 0,
-        issues: empty_issues
-    }, {
+    return loop({ index: 0, issues: empty_issues }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
             const candidate = inspectCall(in, state.index, ctx)
 
-            if (
-                candidate.is_not_null &&
-                    !state.issues.some(
-                        item =>
-                            item.span.start == candidate.start &&
-                            item.span.end == candidate.end
+            if (candidate.is_not_null) {
+                const seen = state.issues.some(
+                    item => (
+                        - item.span.start == candidate.start
+                        - and item.span.end == candidate.end
                     )
-            ) {
-                state.issues = state.issues.push({
-                    span: candidate,
-                    message:
-                        "use xs.append(v) instead of integers.narrow(xs.length) paired with push"
-                }).value
+                )
+
+                if (!seen) {
+                    state.issues = state.issues.push({
+                        span: candidate,
+                        message:
+                            "use xs.append(v) instead of integers.narrow(xs.length) paired with push"
+                    }).value
+                }
             }
 
             state.index += 1
@@ -70,28 +58,28 @@ export default function (in: Input): Output {
 function collectPushSites(req: Input): PushSite[] {
     const empty: PushSite[] = []
 
-    return loop({
-        index: 0,
-        sites: empty
-    }, {
+    return loop({ index: 0, sites: empty }, {
         while: state => state.index < req.expr_kinds.length,
         next: state => {
             const row = state.index
 
             if (req.expr_kinds[row] == ExpressionKind.ListOperation) {
                 const first: u64 = req.expr_lhs[row]
-                const ready =
-                    first + 2 < req.expr_extra.length && req.expr_rhs[row] == 1
+                const ready = (
+                    - first + 2 < req.expr_extra.length
+                    - and req.expr_rhs[row] == 1
+                )
 
                 if (ready) {
                     const kind = decodeCollectionKind(req.expr_extra[first])
                     const target: u64 = req.expr_extra[first + 1]
                     const arg0: u64 = req.expr_extra[first + 2]
 
-                    const concat_one =
-                        kind == CollectionKind.Concat &&
-                        arg0 < req.expr_kinds.length &&
-                        req.expr_kinds[arg0] == ExpressionKind.List
+                    const concat_one = (
+                        - kind == CollectionKind.Concat
+                        - and arg0 < req.expr_kinds.length
+                        - and req.expr_kinds[arg0] == ExpressionKind.List
+                    )
 
                     const item_row: u64? = match {
                         kind == CollectionKind.Push => arg0,
@@ -111,10 +99,11 @@ function collectPushSites(req: Input): PushSite[] {
 
                         if (target_expr.text.is_not_empty && item_span.is_not_null) {
                             const exists = state.sites.some(
-                                item =>
-                                    item.item_start == item_span.start &&
-                                    item.item_end == item_span.end &&
-                                    bytes.equals(item.target, target_expr.text)
+                                item => (
+                                    - item.item_start == item_span.start
+                                    - and item.item_end == item_span.end
+                                    - and bytes.equals(item.target, target_expr.text)
+                                )
                             )
 
                             if (!exists) {
@@ -135,11 +124,7 @@ function collectPushSites(req: Input): PushSite[] {
     })
 }
 
-function inspectCall(
-    req: Input,
-    row: u64,
-    ctx: InspectCtx
-): Span? {
+function inspectCall(req: Input, row: u64, ctx: InspectCtx): Span? {
     const push_sites = ctx.push_sites
     const targets = ctx.targets
 
@@ -161,7 +146,7 @@ function inspectCall(
         return null
     }
 
-    if (!isNarrowCallee(req, { fn_index: callee, call_span, targets })) {
+    if (!isNarrowCallee({ req, ctx: { fn_index: callee, call_span, targets } })) {
         return null
     }
 
@@ -173,27 +158,26 @@ function inspectCall(
         return null
     }
 
-    const recv_expr = exprText({ req, row: req.expr_lhs[arg] })
+    const recv_expr = exprText({
+        req,
+        row: req.expr_lhs[arg]
+    })
 
     if (recv_expr.text.is_empty) {
         return null
     }
 
-    const bound = boundConst({
-        source: req.source,
-        call_start: call_span.start
-    })
+    const bound = boundConst({ source: req.source, call_start: call_span.start })
 
-    const has_independent = push_sites.some(
-        site =>
-            bytes.equals(site.target, recv_expr.text) &&
-            !isSelfPush({
-                req,
-                site,
-                call_span,
-                bound
-            })
-    )
+    const has_independent = push_sites.some(site => match {
+        !bytes.equals(site.target, recv_expr.text) => false,
+        _ => !isSelfPush({
+            req,
+            site,
+            call_span,
+            bound
+        })
+    })
 
     return has_independent ? call_span : null
 }
@@ -211,25 +195,20 @@ function isSelfPush(check: SelfPushCheck): bool {
 
     const bound_len = bound.end - bound.start
 
-    return loop({
-        row: 0,
-        matched: false
-    }, {
+    return loop({ row: 0, matched: false }, {
         while: s => !s.matched && s.row < req.expr_kinds.length,
         next: s => {
             if (req.expr_kinds[s.row] == ExpressionKind.Reference) {
                 const rspan = validSpan(req, s.row)
 
                 if (rspan.is_not_null) {
-                    const inside =
-                        rspan.start >= site.item_start &&
-                        rspan.end <= site.item_end
+                    const inside = (
+                        - rspan.start >= site.item_start
+                        - and rspan.end <= site.item_end
+                    )
 
                     if (inside && rspan.end - rspan.start == bound_len) {
-                        const same = loop({
-                            idx: 0,
-                            ok: true
-                        }, {
+                        const same = loop({ idx: 0, ok: true }, {
                             while: c => c.ok && c.idx < bound_len,
                             next: c => {
                                 if (
@@ -272,508 +251,4 @@ function validSpan(req: Input, index: u64): Span? {
     }
 
     return { start, end }
-}
-
-function isNarrowCallee(
-    req: Input,
-    ctx: CalleeCtx
-): bool {
-    const fn_index = ctx.fn_index
-    const call_span = ctx.call_span
-    const targets = ctx.targets
-
-    if (fn_index < req.fn_externals.length) {
-        const ext_id = req.fn_externals[fn_index]
-
-        if (ext_id.is_not_null) {
-            const ext: u64 = ext_id
-            const in_bounds = ext < req.ext_modules.length && ext < req.ext_members.length
-
-            if (!in_bounds) {
-                return false
-            }
-
-            const mod: u64 = req.ext_modules[ext]
-
-            const is_std_integer =
-                mod < req.native_specifiers.length &&
-                req.native_specifiers[mod] == "std:integer"
-
-            if (!is_std_integer) {
-                return false
-            }
-
-            const members = req.ext_members[ext]
-
-            return members.is_not_empty && members[members.length - 1] == "narrow"
-        }
-    }
-
-    if (targets.is_empty) {
-        return false
-    }
-
-    return matchesNarrowTarget(req.source, call_span, targets)
-}
-
-function collectStdIntegerNarrowTargets(source: u8[]): NarrowTarget[] {
-    const empty: NarrowTarget[] = []
-
-    if (!containsStdIntegerSpec(source)) {
-        return empty
-    }
-
-    return loop({
-        pos: 0,
-        at_stmt_start: true,
-        out: empty
-    }, {
-        while: s => s.pos < source.length,
-        next: s => {
-            const ch = source[s.pos]
-
-            if (s.at_stmt_start) {
-                if (ch.is_whitespace) {
-                    s.pos += 1
-                } else if (matchKeyword(source, s.pos, "import")) {
-                    const parsed = parseImportClause(source, s.pos + 6)
-
-                    if (parsed.targets.is_not_empty) {
-                        s.out = appendTargets(s.out, parsed.targets)
-                    }
-
-                    s.pos = parsed.next_pos
-                    s.at_stmt_start = false
-                } else {
-                    const is_comment =
-                        ch == '/' && s.pos + 1 < source.length && source[s.pos + 1] == '/'
-
-                    if (is_comment) {
-                        s.pos = skipLineComment(source, s.pos + 2)
-                    } else {
-                        s.at_stmt_start = false
-                        s.pos += 1
-                    }
-                }
-            } else if (ch == '\n' || ch == ';') {
-                s.at_stmt_start = true
-                s.pos += 1
-            } else {
-                s.pos += 1
-            }
-        },
-        return: s => s.out
-    })
-}
-
-function parseImportClause(
-    source: u8[],
-    start: u64
-): { targets: NarrowTarget[], next_pos: u64 } {
-    const empty: NarrowTarget[] = []
-    const clause_start = skipWs(source, start)
-
-    if (clause_start >= source.length || matchKeyword(source, clause_start, "type")) {
-        return { targets: empty, next_pos: clause_start }
-    }
-
-    const from_pos = findFromKeyword(source, clause_start)
-
-    if (from_pos.is_null) {
-        return { targets: empty, next_pos: clause_start }
-    }
-
-    const spec_start = skipWs(source, from_pos + 4)
-
-    if (!matchesQuotedStdInteger(source, spec_start)) {
-        return { targets: empty, next_pos: from_pos + 4 }
-    }
-
-    const clause_end = trimWsEnd(source, clause_start, from_pos)
-
-    if (clause_start >= clause_end) {
-        return { targets: empty, next_pos: spec_start + 13 }
-    }
-
-    if (source[clause_start] == '{' && source[clause_end - 1] == '}') {
-        const named = parseNamedNarrowImports(source, clause_start + 1, clause_end - 1)
-
-        return { targets: named, next_pos: spec_start + 13 }
-    }
-
-    const ns_span = readIdent(source, clause_start, clause_end)
-
-    if (ns_span.end == clause_end && ns_span.end > ns_span.start) {
-        const target: NarrowTarget = {
-            name: copyRange(source, ns_span.start, ns_span.end),
-            is_ns: true
-        }
-
-        return { targets: [target], next_pos: spec_start + 13 }
-    }
-
-    return { targets: empty, next_pos: spec_start + 13 }
-}
-
-function parseNamedNarrowImports(
-    source: u8[],
-    start: u64,
-    end: u64
-): NarrowTarget[] {
-    const empty: NarrowTarget[] = []
-
-    return loop({
-        pos: start,
-        out: empty
-    }, {
-        while: s => s.pos < end,
-        next: s => {
-            const comma = findComma(source, s.pos, end)
-            const item_start = skipWsRange(source, s.pos, comma)
-            const item_end = trimWsEnd(source, item_start, comma)
-            const first = readIdent(source, item_start, item_end)
-
-            if (
-                first.end > first.start && matchExactRange(
-                    source,
-                    { start: first.start, end: first.end },
-                    "narrow"
-                )
-            ) {
-                const after_first = skipWsRange(source, first.end, item_end)
-
-                if (after_first == item_end) {
-                    s.out = s.out.push({
-                        name: copyRange(source, first.start, first.end),
-                        is_ns: false
-                    }).value
-                } else if (
-                    matchKeywordRange(
-                        source,
-                        { start: after_first, end: item_end },
-                        "as"
-                    )
-                ) {
-                    const alias_start = skipWsRange(source, after_first + 2, item_end)
-                    const alias = readIdent(source, alias_start, item_end)
-
-                    if (alias.end == item_end && alias.end > alias.start) {
-                        s.out = s.out.push({
-                            name: copyRange(source, alias.start, alias.end),
-                            is_ns: false
-                        }).value
-                    }
-                }
-            }
-
-            s.pos = comma < end ? comma + 1 : end
-        },
-        return: s => s.out
-    })
-}
-
-function matchesNarrowTarget(
-    source: u8[],
-    call_span: Span,
-    targets: NarrowTarget[]
-): bool {
-    const start = skipWsRange(source, call_span.start, call_span.end)
-    const id1 = readIdent(source, start, call_span.end)
-
-    if (id1.start == id1.end) {
-        return false
-    }
-
-    const after1 = skipWsRange(source, id1.end, call_span.end)
-
-    if (after1 >= call_span.end) {
-        return false
-    }
-
-    if (source[after1] == '.') {
-        const mem_start = skipWsRange(source, after1 + 1, call_span.end)
-        const id2 = readIdent(source, mem_start, call_span.end)
-
-        if (!matchExactRange(
-            source,
-            { start: id2.start, end: id2.end },
-            "narrow"
-        )) {
-            return false
-        }
-
-        const after2 = skipWsRange(source, id2.end, call_span.end)
-
-        if (after2 >= call_span.end || source[after2] != '(') {
-            return false
-        }
-
-        return targets.some(
-            t => t.is_ns && matchBytesRange(
-                source,
-                { start: id1.start, end: id1.end },
-                t.name
-            )
-        )
-    }
-
-    if (source[after1] == '(') {
-        return targets.some(
-            t => !t.is_ns && matchBytesRange(
-                source,
-                { start: id1.start, end: id1.end },
-                t.name
-            )
-        )
-    }
-
-    return false
-}
-
-function containsStdIntegerSpec(source: u8[]): bool {
-    const needle = "std:integer".bytes
-
-    if (source.length < needle.length + 2) {
-        return false
-    }
-
-    const limit = source.length - needle.length
-
-    return loop({
-        pos: 0,
-        found: false
-    }, {
-        while: s => !s.found && s.pos <= limit,
-        next: s => {
-            if (
-                matchBytesRange(
-                    source,
-                    { start: s.pos, end: s.pos + needle.length },
-                    needle
-                )
-            ) {
-                s.found = true
-            }
-
-            s.pos += 1
-        },
-        return: s => s.found
-    })
-}
-
-function findFromKeyword(source: u8[], start: u64): u64? {
-    const len = source.length
-    const no_pos: u64? = null
-
-    return loop({
-        pos: start,
-        in_brace: false,
-        result: no_pos
-    }, {
-        while: s => s.result.is_null && s.pos < len,
-        next: s => {
-            const ch = source[s.pos]
-
-            if (ch == '{') {
-                s.in_brace = true
-                s.pos += 1
-            } else if (ch == '}') {
-                s.in_brace = false
-                s.pos += 1
-            } else {
-                const is_end = !s.in_brace && (ch == ';' || ch == '\n')
-
-                if (is_end) {
-                    s.pos = len
-                } else if (!s.in_brace && matchKeyword(source, s.pos, "from")) {
-                    const prev_ok = s.pos == start || !isIdentChar(source[s.pos - 1])
-
-                    if (prev_ok) {
-                        s.result = s.pos
-                    } else {
-                        s.pos += 1
-                    }
-                } else {
-                    s.pos += 1
-                }
-            }
-        },
-        return: s => s.result
-    })
-}
-
-function matchesQuotedStdInteger(source: u8[], pos: u64): bool {
-    const spec = "std:integer".bytes
-
-    if (pos + spec.length + 2 > source.length) {
-        return false
-    }
-
-    const quote = source[pos]
-    const single_quote: u8 = 39
-
-    if (quote != '"' && quote != single_quote) {
-        return false
-    }
-
-    const end_quote = source[pos + spec.length + 1]
-
-    if (end_quote != quote) {
-        return false
-    }
-
-    return matchBytesRange(
-        source,
-        { start: pos + 1, end: pos + 1 + spec.length },
-        spec
-    )
-}
-
-function skipWs(source: u8[], start: u64): u64 {
-    return skipWsRange(source, start, source.length)
-}
-
-function skipWsRange(source: u8[], start: u64, end: u64): u64 {
-    return loop(start, {
-        while: pos => pos < end && source[pos].is_whitespace,
-        next: pos => { pos += 1 }
-    })
-}
-
-function trimWsEnd(source: u8[], start: u64, end: u64): u64 {
-    return loop(end, {
-        while: pos => pos > start && source[pos - 1].is_whitespace,
-        next: pos => { pos -= 1 }
-    })
-}
-
-function skipLineComment(source: u8[], start: u64): u64 {
-    return loop(start, {
-        while: pos => pos < source.length && source[pos] != '\n',
-        next: pos => { pos += 1 }
-    })
-}
-
-function findComma(source: u8[], start: u64, end: u64): u64 {
-    return loop(start, {
-        while: pos => pos < end && source[pos] != ',',
-        next: pos => { pos += 1 }
-    })
-}
-
-function readIdent(source: u8[], start: u64, end: u64): Span {
-    if (start >= end || !isIdentStart(source[start])) {
-        return { start, end: start }
-    }
-
-    const stop = loop(start + 1, {
-        while: pos => pos < end && isIdentChar(source[pos]),
-        next: pos => { pos += 1 }
-    })
-
-    return { start, end: stop }
-}
-
-function matchKeyword(source: u8[], pos: u64, kw: string): bool {
-    return matchKeywordRange(source, { start: pos, end: source.length }, kw)
-}
-
-function matchKeywordRange(
-    source: u8[],
-    span: Span,
-    kw: string
-): bool {
-    const raw = kw.bytes
-
-    if (span.start + raw.length > span.end) {
-        return false
-    }
-
-    if (
-        !matchBytesRange(
-            source,
-            { start: span.start, end: span.start + raw.length },
-            raw
-        )
-    ) {
-        return false
-    }
-
-    const next = span.start + raw.length
-
-    return next >= span.end || !isIdentChar(source[next])
-}
-
-function matchExactRange(
-    source: u8[],
-    span: Span,
-    text: string
-): bool {
-    return matchBytesRange(source, span, text.bytes)
-}
-
-function matchBytesRange(
-    source: u8[],
-    span: Span,
-    expected: u8[]
-): bool {
-    if (span.end < span.start || span.end - span.start != expected.length) {
-        return false
-    }
-
-    return loop({
-        i: 0,
-        ok: true
-    }, {
-        while: s => s.ok && s.i < expected.length,
-        next: s => {
-            if (source[span.start + s.i] != expected[s.i]) {
-                s.ok = false
-            }
-
-            s.i += 1
-        },
-        return: s => s.ok
-    })
-}
-
-function copyRange(source: u8[], start: u64, end: u64): u8[] {
-    const empty: u8[] = []
-
-    return loop({
-        pos: start,
-        out: empty
-    }, {
-        while: s => s.pos < end,
-        next: s => {
-            s.out = s.out.push(source[s.pos]).value
-            s.pos += 1
-        },
-        return: s => s.out
-    })
-}
-
-function appendTargets(dst: NarrowTarget[], src: NarrowTarget[]): NarrowTarget[] {
-    return loop({
-        i: 0,
-        out: dst
-    }, {
-        while: s => s.i < src.length,
-        next: s => {
-            s.out = s.out.push(src[s.i]).value
-            s.i += 1
-        },
-        return: s => s.out
-    })
-}
-
-function isIdentStart(b: u8): bool {
-    const low = b >= 'a' && b <= 'z'
-    const up = b >= 'A' && b <= 'Z'
-
-    return low || up || b == '_'
-}
-
-function isIdentChar(b: u8): bool {
-    return isIdentStart(b) || (b >= '0' && b <= '9')
 }

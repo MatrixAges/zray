@@ -1,7 +1,9 @@
 import { borrowU32Range } from "memory"
 
-import type { Input as Output } from "../../parallel/emit/execute/model"
+import type { Input as ParallelInput } from "../../parallel/emit/execute/model"
 import type { Input } from "./model"
+
+export type Output = ParallelInput.Omit("emit")
 
 export default function (in: Input): Output {
     const { control, expressions } = in.context
@@ -32,11 +34,7 @@ export default function (in: Input): Output {
                 state.functions.push(expressions.extra[base]).value
             state.mappings =
                 state.mappings.push(
-                    borrowU32Range(
-                        expressions.extra,
-                        base + 2,
-                        store_len
-                    )
+                    borrowU32Range(expressions.extra, base + 2, store_len)
                 ).value
             state.symbols =
                 state.symbols.push(control.parallel_symbols[state.index]).value
@@ -48,8 +46,6 @@ export default function (in: Input): Output {
     return {
         ...calls,
         ...in.context.pick(
-            "frame",
-            "writer",
             "types",
             "function_inputs",
             "function_outputs",

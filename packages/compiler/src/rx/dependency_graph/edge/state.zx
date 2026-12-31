@@ -1,9 +1,6 @@
 import type { Batch, Sources } from "./scan"
 
-export type State = Sources & Batch & {
-    owner: u64,
-    offsets: u64[]
-}
+export type State = Sources & Batch & { owner: u64, offsets: u64[] }
 
 export type Input = [State, Batch]
 
@@ -20,6 +17,7 @@ export default function (in: Input): Output {
         offsets: state.offsets.push(targets.length).value,
         targets,
         issues: state.issues.concat(edges.issues).value,
+        issue_messages: state.issue_messages.concat(edges.issue_messages).value,
         references: state.references.concat(edges.references).value
     }
 }

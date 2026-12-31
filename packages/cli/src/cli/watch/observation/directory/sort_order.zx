@@ -7,10 +7,7 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const empty: u64[] = []
 
-    const initial = loop({
-        index: 0,
-        order: empty
-    }, {
+    const initial = loop({ index: 0, order: empty }, {
         while: row => row.index < in.length,
         next: row => {
             row.order = row.order.push(row.index).value
@@ -19,20 +16,14 @@ export default function (in: Input): Output {
         return: row => row.order
     })
 
-    return loop({
-        width: 1,
-        order: initial
-    }, {
+    return loop({ width: 1, order: initial }, {
         while: pass => pass.width < in.length,
         next: pass => {
             const empty_pass: u64[] = []
             const width = pass.width
             const current = pass.order
 
-            const next_order = loop({
-                start: 0,
-                out: empty_pass
-            }, {
+            const next_order = loop({ start: 0, out: empty_pass }, {
                 while: span => span.start < in.length,
                 next: span => {
                     const mid_raw = span.start + width

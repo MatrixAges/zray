@@ -1,33 +1,29 @@
-import integers from "std:integer"
-
-import { astExpressionCount } from "../../ast/rows"
-import { arms as countArms } from "../../ast/rows/count"
-
-import type { AstWriter } from "ast_rows"
 import type { Emit, Plan } from "./model"
 
-export type Input = [
-    Plan,
-    AstWriter,
-    u32[],
-    u32
-]
+export type Input = {
+    plan: Plan,
+    expr_count: u32,
+    arm_count: u32,
+    values: u32[],
+    fallback: u32
+}
 
 export type Output = Emit
 
 export default function (in: Input): Output {
-    const [
+    const {
         plan,
-        writer,
+        expr_count,
+        arm_count,
         values,
         fallback
-    ] = in
+    } = in
 
     return {
         ...plan.pick("selected", "count"),
         values,
         fallback,
-        base: astExpressionCount(writer),
-        arm_base: integers.narrow(countArms(writer))
+        base: expr_count,
+        arm_base: arm_count
     }
 }

@@ -8,10 +8,7 @@ export default function countUtf8(in: Input): Output {
     const one: Vec<u8, 16> = Vec.splat(1)
     const zero: Vec<u8, 16> = Vec.splat(0)
 
-    const blocks = loop({
-        pos: 0,
-        count: in.length
-    }, {
+    const blocks = loop({ pos: 0, count: in.length }, {
         while: s => in.length - s.pos >= 15360,
         next: s => {
             const batch = loop({
@@ -38,10 +35,12 @@ export default function countUtf8(in: Input): Output {
                 }
             })
 
-            const sum = simd.widenU8ToU16Vec16(batch.acc0) +
-                simd.widenU8ToU16Vec16(batch.acc1) +
-                simd.widenU8ToU16Vec16(batch.acc2) +
-                simd.widenU8ToU16Vec16(batch.acc3)
+            const sum = (
+                - simd.widenU8ToU16Vec16(batch.acc0)
+                - add simd.widenU8ToU16Vec16(batch.acc1)
+                - add simd.widenU8ToU16Vec16(batch.acc2)
+                - add simd.widenU8ToU16Vec16(batch.acc3)
+            )
 
             s.count -= sum.reduce_add
             s.pos = batch.pos
@@ -70,17 +69,16 @@ export default function countUtf8(in: Input): Output {
         }
     })
 
-    const rem64_sum = simd.widenU8ToU16Vec16(rem64.acc0) +
-        simd.widenU8ToU16Vec16(rem64.acc1) +
-        simd.widenU8ToU16Vec16(rem64.acc2) +
-        simd.widenU8ToU16Vec16(rem64.acc3)
+    const rem64_sum = (
+        - simd.widenU8ToU16Vec16(rem64.acc0)
+        - add simd.widenU8ToU16Vec16(rem64.acc1)
+        - add simd.widenU8ToU16Vec16(rem64.acc2)
+        - add simd.widenU8ToU16Vec16(rem64.acc3)
+    )
 
     const after_rem64_count = blocks.count - rem64_sum.reduce_add
 
-    const rem16 = loop({
-        pos: rem64.pos,
-        acc: zero
-    }, {
+    const rem16 = loop({ pos: rem64.pos, acc: zero }, {
         while: t => in.length - t.pos >= 16,
         next: t => {
             const v = simd.loadVec16(in, t.pos)
@@ -93,10 +91,7 @@ export default function countUtf8(in: Input): Output {
     const after_rem16_count =
         after_rem64_count - simd.widenU8ToU16Vec16(rem16.acc).reduce_add
 
-    return loop({
-        pos: rem16.pos,
-        count: after_rem16_count
-    }, {
+    return loop({ pos: rem16.pos, count: after_rem16_count }, {
         while: s => s.pos < in.length,
         next: s => {
             const byte = in[s.pos]

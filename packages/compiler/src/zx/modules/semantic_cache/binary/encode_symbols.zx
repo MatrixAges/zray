@@ -6,10 +6,7 @@ import writeStrings from "./write_strings"
 import type { Symbols } from "core/symbol_table/model"
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    symbols: Symbols
-}
+export type Input = { into: Chunk, symbols: Symbols }
 
 export type Output = Chunk
 
@@ -28,30 +25,13 @@ export default function (in: Input): Output {
         }
     ).value
 
-    const c1 = writeStrings({
-        into: in.into,
-        values: symbols.names
-    })
+    const c1 = writeStrings({ into: in.into, values: symbols.names })
 
     const cols = c1.cols
         .push(bytes.encodeU32sLe(symbols.types)).value
-        .push(
-            bytes.encodeU64sLe(
-                symbols.span_start
-            )
-        ).value
-        .push(
-            bytes.encodeU64sLe(
-                symbols.span_end
-            )
-        ).value
-        .push(
-            own
-        ).value
+        .push(bytes.encodeU64sLe(symbols.span_start)).value
+        .push(bytes.encodeU64sLe(symbols.span_end)).value
+        .push(own).value
 
-    return {
-        meta: c1.meta,
-        strings: c1.strings,
-        cols
-    }
+    return { meta: c1.meta, strings: c1.strings, cols }
 }

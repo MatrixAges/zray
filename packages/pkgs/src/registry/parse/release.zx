@@ -41,10 +41,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.status == Status.Valid && !s.done,
         next: s => {
-            const key = nextKey([
-                source,
-                s.pos
-            ])
+            const key = nextKey([source, s.pos])
 
             if (key.status != Status.Valid) {
                 s.status = key.status
@@ -110,11 +107,7 @@ export default function (in: Input): Output {
                 Status.Valid => {
                     status: Status.Valid,
                     pos: s.pos,
-                    value: {
-                        version: s.version,
-                        archive: s.archive,
-                        sha256: s.sha256
-                    }
+                    value: { version: s.version, archive: s.archive, sha256: s.sha256 }
                 },
                 _ => empty(status, s.pos)
             }
@@ -122,33 +115,18 @@ export default function (in: Input): Output {
     })
 }
 
-function readField(source: string, pos: u64, seen: bool): {
-    status: Status,
+function readField(
+    source: string,
     pos: u64,
-    value: string
-} {
+    seen: bool
+): { status: Status, pos: u64, value: string } {
     if (seen) {
-        return {
-            status: Status.DuplicateField,
-            pos,
-            value: ""
-        }
+        return { status: Status.DuplicateField, pos, value: "" }
     }
 
-    return readString([
-        source,
-        pos
-    ])
+    return readString([source, pos])
 }
 
 function empty(status: Status, pos: u64): Output {
-    return {
-        status,
-        pos,
-        value: {
-            version: "",
-            archive: "",
-            sha256: ""
-        }
-    }
+    return { status, pos, value: { version: "", archive: "", sha256: "" } }
 }

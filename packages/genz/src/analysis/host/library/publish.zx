@@ -8,16 +8,9 @@ export default function (in: Input): Output {
 
     return {
         expressions: expressions(in.ast.context),
-        statements: {
-            ...emptyStatements({}),
-            ...body.statements,
-            ...body.variables
-        },
+        statements: { ...emptyStatements({}), ...body.statements, ...body.variables },
         fields: in.ast.fields,
-        declarations: {
-            ...emptyDeclarations({}),
-            ...in.declarations
-        },
+        declarations: { ...emptyDeclarations({}), ...in.declarations },
         valid: in.valid && in.ast.context.valid && body.valid,
         status: in.status
     }

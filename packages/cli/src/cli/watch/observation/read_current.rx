@@ -5,21 +5,14 @@
 
     <Call
         module="read"
-        in={{
-            path: $in.slot.path,
-            directory_entries: $in.directory_entries
-        }}
+        in={{ path: $in.slot.path, directory_entries: $in.directory_entries }}
     />
 
     <If on={$in.slot.prior.is_not_null}>
         <If on={$ctx.read.fact.kind != Snapshot.FactKind.Failed}>
             <Call
                 module="compare_prior"
-                in={{
-                    ...$in,
-                    current: $ctx.read.fact,
-                    prior: $in.slot.prior
-                }}
+                in={{ ...$in, current: $ctx.read.fact, prior: $in.slot.prior }}
             />
 
             <Return value={$ctx.compare_prior} />

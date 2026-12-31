@@ -53,10 +53,7 @@ export default function (in: Input): Output {
 
     const nominal_count = match {
         count < 16 || origins < 64 || count * 16 < origins => 0,
-        _ => loop({
-            index: first,
-            count: 0
-        }, {
+        _ => loop({ index: first, count: 0 }, {
             while: state => state.index < request.source.kinds.length,
             next: state => {
                 const tag = kind(request.source.kinds[state.index])
@@ -76,21 +73,11 @@ export default function (in: Input): Output {
 
     const nominal: TypeHashIndex? = match {
         nominal_count >= 16 && nominal_count * 16 >= origins => nominalIndex([
-            {
-                base: request.base,
-                delta: state.delta
-            },
-            {
-                base: request.base_origins,
-                delta: state.origins
-            }
+            { base: request.base, delta: state.delta },
+            { base: request.base_origins, delta: state.origins }
         ]),
         _ => null
     }
 
-    return {
-        base,
-        delta,
-        nominal
-    }
+    return { base, delta, nominal }
 }

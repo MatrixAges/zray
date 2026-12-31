@@ -1,9 +1,13 @@
 import layoutPlan from "../../aggregate/layout/plan"
 
 import type {
-    FieldsSource as Output,
-    Input
+    FieldsSource,
+    Input as ObjectInput
 } from "../../expressions/aggregate/execute/object"
+
+export type Input = ObjectInput.Omit("emit")
+
+export type Output = FieldsSource
 
 export default function (in: Input): Output {
     const layout = layoutPlan({
@@ -19,8 +23,6 @@ export default function (in: Input): Output {
 
     return {
         ...in.pick(
-            "frame",
-            "writer",
             "expression_types",
             "fields",
             "field_indices",

@@ -1,5 +1,5 @@
-import errorReturnFrames from "../error_return_frames"
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import { expr_block_label, typed_ctx } from "../simplify"
 
 import type { Step, Frame } from "../model"
 
@@ -20,42 +20,27 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        flags: 0,
+        prec: 0
     }
 
     if (kind == ExpressionsKind.ReturnValue) {
         const value = tree.return_value[row]
 
-        if (value.is_not_null && tree.tags[value] == ExpressionsKind.ErrorValue) {
-            const tag_base: u64 = in.frame.id
+        const tag: u64 = in.frame.id
 
-            return errorReturnFrames({
-                frame,
-                expr_id: value,
-                tag_num: tag_base * 2 + 1,
-                terminated: false
-            })
+        if (value.is_null) {
+            return [{ ...frame, token: Token.Return }]
         }
 
-        const prefix: Frame[] = [{
+        return [{
             ...frame,
-            token: Token.Return
+            action: Action.ReturnOperand,
+            flags: in.typed_return.to_u8,
+            number: tag * 2 + 1,
+            id: value
         }]
-
-        return match {
-            value.is_null => prefix,
-            _ => prefix.concat([
-                {
-                    ...frame,
-                    token: Token.Space
-                },
-                {
-                    ...frame,
-                    action: Action.Expression,
-                    id: value
-                }
-            ]).value
-        }
     }
 
     if (kind == ExpressionsKind.Block) {
@@ -70,35 +55,23 @@ export default function (in: Input): Output {
             return [body]
         }
 
-        return [
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.BlockLabel
-            },
-            {
-                ...frame,
-                token: Token.Colon
-            },
-            body
-        ]
+        return [{
+            ...body,
+            index: in.frame.id,
+            flags: expr_block_label | (in.frame.flags & typed_ctx),
+            prec: in.frame.prec
+        }]
     }
 
     if (kind == ExpressionsKind.Selection) {
         const opening: Frame[] = [
-            {
-                ...frame,
-                token: Token.SwitchOpen
-            },
+            { ...frame, token: Token.SwitchOpen },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.selection_subject[row]
             },
-            {
-                ...frame,
-                token: Token.SelectionBody
-            }
+            { ...frame, token: Token.SelectionBody }
         ]
 
         const zero: u32 = 0
@@ -115,50 +88,32 @@ export default function (in: Input): Output {
                 current.frames = current.frames.push({
                     ...current.frame,
                     action: Action.Arm,
+                    flags: in.frame.flags & typed_ctx,
                     id: current.first + current.index
                 }).value
                 current.index += 1
             }
         })
 
-        return arms.frames.push({
-            ...frame,
-            token: Token.BraceClose
-        }).value
+        return arms.frames.push({ ...frame, token: Token.BraceClose }).value
     }
 
     const opening: Frame[] = [
-        {
-            ...frame,
-            token: Token.ConditionalOpen
-        },
+        { ...frame, token: Token.ConditionalOpen },
         {
             ...frame,
             action: Action.Expression,
             id: tree.conditional_condition[row]
         },
-        {
-            ...frame,
-            token: Token.CloseSpace
-        }
+        { ...frame, token: Token.CloseSpace }
     ]
 
     const captured = match {
         tree.conditional_capture[row].is_null => opening,
         _ => opening.concat([
-            {
-                ...frame,
-                token: Token.CaptureOpen
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.ConditionalCapture
-            },
-            {
-                ...frame,
-                token: Token.CaptureClose
-            }
+            { ...frame, token: Token.CaptureOpen },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.ConditionalCapture },
+            { ...frame, token: Token.CaptureClose }
         ]).value
     }
 
@@ -166,42 +121,29 @@ export default function (in: Input): Output {
         {
             ...frame,
             action: Action.Expression,
+            flags: in.frame.flags,
             id: tree.conditional_yes[row]
         },
-        {
-            ...frame,
-            token: Token.ElseSeparator
-        }
+        { ...frame, token: Token.ElseSeparator }
     ]).value
 
     const failed = match {
         tree.conditional_error_capture[row].is_null => yes,
         _ => yes.concat([
-            {
-                ...frame,
-                token: Token.CaptureOpen
-            },
+            { ...frame, token: Token.CaptureOpen },
             {
                 ...frame,
                 action: Action.Identifier,
                 bytes: ByteSource.ConditionalErrorCapture
             },
-            {
-                ...frame,
-                token: Token.CaptureClose
-            }
+            { ...frame, token: Token.CaptureClose }
         ]).value
     }
 
-    return failed.concat([
-        {
-            ...frame,
-            action: Action.Expression,
-            id: tree.conditional_no[row]
-        },
-        {
-            ...frame,
-            token: Token.Close
-        }
-    ]).value
+    return failed.push({
+        ...frame,
+        action: Action.Expression,
+        flags: in.frame.flags,
+        id: tree.conditional_no[row]
+    }).value
 }

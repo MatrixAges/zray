@@ -22,23 +22,14 @@ import type { Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const allocator = standardField({
         state: initialize(in.bases),
-        path: [
-            memory_name,
-            allocator_type_name
-        ]
+        path: [memory_name, allocator_type_name]
     })
 
     const allocator_id = allocator.id
 
-    const field_names: u8[][] = [
-        allocator_name.bytes,
-        input_name.bytes
-    ]
+    const field_names: u8[][] = [allocator_name.bytes, input_name.bytes]
 
-    const field_values: u32[] = [
-        allocator_id,
-        in.input_type
-    ]
+    const field_values: u32[] = [allocator_id, in.input_type]
 
     const has_ctx = in.context_name.is_not_null
 
@@ -47,10 +38,7 @@ export default function (in: Input): Output {
             state: allocator.state,
             name: in.context_name
         }),
-        _ => ({
-            state: allocator.state,
-            id: 0
-        })
+        _ => ({ state: allocator.state, id: 0 })
     }
 
     const ctx_type: Node = match {
@@ -75,10 +63,7 @@ export default function (in: Input): Output {
     }
 
     const io_type: Node = match {
-        in.uses_io => standardField({
-            state: ctx_type.state,
-            path: [io_type_name]
-        }),
+        in.uses_io => standardField({ state: ctx_type.state, path: [io_type_name] }),
         _ => ctx_type
     }
 

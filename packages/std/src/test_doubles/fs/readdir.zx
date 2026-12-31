@@ -1,0 +1,17 @@
+import { useState } from "std:state"
+
+import children from "./children"
+import state from "./fs.state"
+import resolve from "./resolve"
+
+export type Input = string
+
+export type Output = string[]
+
+export default function readdir(in: Input): Output {
+    const [fs, _] = useState(state)
+
+    const path = resolve(fs, in, true)
+
+    return children(fs, path)
+}

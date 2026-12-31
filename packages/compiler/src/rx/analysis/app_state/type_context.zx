@@ -1,17 +1,11 @@
 import type { Origin } from "core/type_table/nominal"
-import type { Context } from "@/zx/analysis/semantic/resolving"
-import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { Output as Parsed } from "@frontend/parser/app_state/model"
+import type { Context } from "@zx_analysis/semantic/resolving"
 import type { Input as AppStateInput } from "./model"
 
-export type Input = {
-    request: AppStateInput,
-    parsed: Parsed
-}
+export type Input = { request: AppStateInput, parsed: Parsed }
 
-export type Output = {
-    context: Context,
-    origin: Origin
-}
+export type Output = { context: Context, origin: Origin }
 
 export default function (in: Input): Output {
     const { request, parsed } = in
@@ -24,22 +18,17 @@ export default function (in: Input): Output {
                     types: parsed.types,
                     declarations: parsed.declarations,
                     members: parsed.members,
-                    member_types: parsed.member_types
+                    member_types: parsed.member_types,
+                    type_params: []
                 }
             },
             base: request.base,
-            resolved: {
-                names: [],
-                ids: []
-            },
+            resolved: { names: [], ids: [] },
             aliases: request.aliases,
             visiting: [],
+            type_params: [],
             native_interface: false
         },
-        origin: {
-            kind: 0,
-            owner: request.owner,
-            member: ""
-        }
+        origin: { kind: 0, owner: request.owner, member: "" }
     }
 }

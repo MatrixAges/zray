@@ -10,18 +10,13 @@ export type Input = Operation.Pick(
     "retract"
 )
 
-export type Output = Input.Omit("target", "store_backed") & {
-    detached: bool
-}
+export type Output = Input.Omit("target", "store_backed") & { detached: bool }
 
 export default function (in: Input): Output {
     const target: u64 = in.target
 
     if (in.store_backed.is_empty || !in.store_backed[target]) {
-        return {
-            ...in.omit("target", "store_backed"),
-            detached: false
-        }
+        return { ...in.omit("target", "store_backed"), detached: false }
     }
 
     return {

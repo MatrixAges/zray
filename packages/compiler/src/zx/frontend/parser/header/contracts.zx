@@ -20,10 +20,7 @@ export default function (in: Input): Output {
                 expression: in.expression,
                 body: in.body,
                 contracts: in.contracts,
-                control: {
-                    ...in.control,
-                    phase: HeaderPhase.Done
-                }
+                control: { ...in.control, phase: HeaderPhase.Done }
             }
         }
 
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return consume({
-            state: state,
-            phase: HeaderPhase.ContractOpen
-        })
+        return consume({ state: state, phase: HeaderPhase.ContractOpen })
     }
 
     if (!in.control.ensures && in.control.has_ensures) {
@@ -90,9 +84,6 @@ export default function (in: Input): Output {
         expression,
         body: state.body,
         contracts: state.contracts,
-        control: {
-            ...state.control,
-            has_ensures: has_ensures
-        }
+        control: { ...state.control, has_ensures: has_ensures }
     }
 }

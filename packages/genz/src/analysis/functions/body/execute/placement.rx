@@ -1,31 +1,25 @@
 <Module>
-    <Type from="@/analysis/uniqueness/order/placement_model" as="Placement" />
+    <Type from="@/analysis/uniqueness/order" as="Placement" />
 
     <Args in={Placement.Request} out={Placement.Output} />
 
     <If on={!$in.tasks}>
         <Call
-            fn="@/analysis/uniqueness/order/placement_prefilter"
+            fn="@/analysis/uniqueness/order.placementPrefilter"
             in={$in}
         />
 
-        <If on={$ctx.placement_prefilter}>
-            <Call fn="@/analysis/uniqueness/order/placement_range" in={$in} />
+        <If on={$ctx.placementPrefilter}>
+            <Call fn="@/analysis/uniqueness/order.placementRange" in={$in} />
 
             <Call
                 module="@/analysis/uniqueness/order/build"
-                in={{
-                    source: $ctx.placement_range,
-                    capture_setters: true
-                }}
+                in={{ source: $ctx.placementRange, capture_setters: true }}
             />
 
             <Call
                 fn="ordered_placement"
-                in={[
-                    $in,
-                    $ctx.build
-                ]}
+                in={[$in, $ctx.build]}
             />
 
             <Return value={$ctx.ordered_placement} />
@@ -37,7 +31,8 @@
             sites: [],
             iterations: [],
             store_backed: [],
-            ephemeral_getters: []
+            ephemeral_getters: [],
+            stack_templates: []
         }}
     />
 </Module>

@@ -11,10 +11,7 @@ export default function (in: Input): Output {
         return empty
     }
 
-    return loop({
-        idx: 0,
-        out: empty
-    }, {
+    return loop({ idx: 0, out: empty }, {
         while: s => s.idx < in.length,
         next: s => {
             const is_atomic = bytes.startsWithText(in[s.idx], 0, "$lref.")

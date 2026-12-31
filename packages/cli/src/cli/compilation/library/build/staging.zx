@@ -2,11 +2,7 @@ import encoding from "std:encoding"
 
 import { resolvePlatform as resolve } from "@/standard/path"
 
-export type Input = {
-    cwd: string,
-    random: u8[],
-    windows: bool
-}
+export type Input = { cwd: string, random: u8[], windows: bool }
 
 export type Output = string
 
@@ -19,8 +15,5 @@ export default function (in: Input): Output {
         encoding.encodeHex(in.random)
     ]
 
-    return resolve([
-        paths,
-        in.windows
-    ])
+    return resolve([paths, in.windows])
 }

@@ -7,11 +7,7 @@ export type Input = State
 
 export default function (in: Input): Output {
     if (in.failure.is_not_null) {
-        return {
-            source: in.input.source,
-            origins: [],
-            failure: in.failure
-        }
+        return { source: in.input.source, origins: [], failure: in.failure }
     }
 
     const source = in.input.source
@@ -19,8 +15,5 @@ export default function (in: Input): Output {
     const tail =
         memory.borrowU8Range(source, in.original_end, source.length - in.original_end)
 
-    return {
-        source: bytes.join([], in.segments.push(tail).value),
-        origins: in.origins
-    }
+    return { source: bytes.join([], in.segments.push(tail).value), origins: in.origins }
 }

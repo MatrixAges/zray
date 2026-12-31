@@ -6,7 +6,9 @@
     <Call
         fn="walk"
         in={{
-            ...$in,
+            offsets: $in.offsets,
+            targets: $in.targets,
+            issues: $in.issues,
             ends: null,
             root: null,
             roots: null,
@@ -15,7 +17,14 @@
     />
 
     <If on={$ctx.walk.issue != Graph.Issue.None}>
-        <Call fn="diagnostic" in={$ctx.walk.issue} />
+        <Call
+            fn="diagnostic"
+            in={{
+                issue: $ctx.walk.issue,
+                edge: $ctx.walk.edge,
+                issue_messages: $in.issue_messages
+            }}
+        />
 
         <Return
             value={{

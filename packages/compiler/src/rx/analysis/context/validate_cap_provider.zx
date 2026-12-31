@@ -1,6 +1,11 @@
-import pascalToSnake from "@/zx/analysis/analyzer/module/effects/pascal_to_snake"
+import bytes from "std:bytes"
+import encoding from "std:encoding"
 
+import { pascalToSnake } from "@zx_analysis/analyzer/module/effects"
+
+import capabilityDescriptors from "./capability_descriptors"
 import collectMethods from "./collect_cap_methods"
+import buildPairs from "./validate_cap_args"
 
 import type {
     CapProviderDecl,
@@ -8,11 +13,14 @@ import type {
     ProviderMember
 } from "./cap_rewrite_model"
 import type { MatchSpec } from "./collect_cap_methods"
+import type { Output as ValidateOut } from "./validate_cap_args"
 
 export type Input = {
     decl: CapProviderDecl,
     known_capabilities: string[],
     extra_known_capabilities?: string[],
+    known_capability_methods: string[],
+    extra_known_capability_methods?: string[],
     fn_inputs: u32[],
     fn_outputs: u32[],
     fn_files: string[],
@@ -22,20 +30,41 @@ export type Input = {
     fn_callee_ids: u32[]
 }
 
-export type Output = {
-    ok: bool,
-    capability_norm: string,
-    error_code: string,
-    error_message: string,
-    pairs: FnRemap[]
-}
+export type Output = ValidateOut
 
 export default function (in: Input): Output {
-    const empty_pairs: FnRemap[] = []
-    const norm_cap = pascalToSnake(in.decl.capability)
+    const cap_str = in.decl.capability
+    const dot = bytes.indexOfScalar(cap_str.bytes, 0, '.')
+
+    if (dot.is_not_null) {
+        const bad_edge = dot.is_zero || dot + 1 >= cap_str.length
+
+        const extra_dot = (
+            - !bad_edge
+            - and bytes.indexOfScalar(cap_str.bytes, dot + 1, '.').is_not_null
+        )
+
+        if (bad_edge || extra_dot) {
+            return fail(
+                pascalToSnake(cap_str),
+                "capability",
+                `invalid capability target '${cap_str}' for Provider`
+            )
+        }
+    }
+
+    const cap_raw = dot.is_not_null ? encoding.sliceBytes(cap_str, 0, dot) : cap_str
+
+    const method_filter: string? =
+        dot.is_not_null ? encoding.sliceBytes(cap_str, dot + 1, cap_str.length) : null
+
+    const capability = capabilityDescriptors(cap_raw)
+    const raw = capability.raw
+    const norm_cap = capability.providerCanonical
+    const fw = capability.firewallCapability
 
     const matched = collectMethods({
-        raw_cap: in.decl.capability,
+        raw_cap: raw,
         norm_cap,
         fn_inputs: in.fn_inputs,
         fn_outputs: in.fn_outputs,
@@ -44,151 +73,236 @@ export default function (in: Input): Output {
         ext_exports: in.ext_exports
     })
 
-    if (matched.is_empty) {
-        const extra = in.extra_known_capabilities
+    const known_cap = isKnownCap({
+        raw,
+        norm_cap,
+        fw,
+        known_capabilities: in.known_capabilities,
+        extra_known_capabilities: in.extra_known_capabilities
+    })
 
-        const known_base = isKnownCapability(
-            in.known_capabilities,
-            in.decl.capability,
-            norm_cap
+    const cap_known = matched.is_not_empty || known_cap
+
+    if (!cap_known) {
+        return fail(
+            norm_cap,
+            "capability",
+            `unknown capability '${cap_raw}' for Provider`
         )
-
-        const known_extra = extra.is_not_null && isKnownCapability(
-            extra,
-            in.decl.capability,
-            norm_cap
-        )
-
-        if (!known_base && !known_extra) {
-            return fail(
-                norm_cap,
-                "capability",
-                `unknown capability '${in.decl.capability}' for Provider`
-            )
-        }
-
-        return {
-            ok: true,
-            capability_norm: norm_cap,
-            error_code: "",
-            error_message: "",
-            pairs: empty_pairs
-        }
     }
 
-    return buildPairs(in, norm_cap, matched)
+    if (method_filter.is_null) {
+        return buildPairs({
+            decl: in.decl,
+            fn_callee_ids: in.fn_callee_ids,
+            call_fn_ids: in.call_fn_ids,
+            norm_cap,
+            matched
+        })
+    }
+
+    return buildMethodPair({
+        req: in,
+        cap_raw,
+        raw,
+        norm_cap,
+        fw,
+        method_filter,
+        matched
+    })
 }
 
 function fail(norm_cap: string, code: string, message: string): Output {
     const empty_pairs: FnRemap[] = []
+    const no_ctx: u32? = null
 
     return {
         ok: false,
         capability_norm: norm_cap,
         error_code: code,
         error_message: message,
-        pairs: empty_pairs
+        pairs: empty_pairs,
+        expected_context_type: no_ctx
     }
 }
 
-function isKnownCapability(
-    known: string[],
-    raw_cap: string,
-    norm_cap: string
-): bool {
-    return known.some(item =>
-        item == raw_cap || pascalToSnake(item) == norm_cap
+function buildMethodPair(args: {
+    req: Input,
+    cap_raw: string,
+    raw: string,
+    norm_cap: string,
+    fw: string?,
+    method_filter: string,
+    matched: MatchSpec[]
+}): Output {
+    const { req, cap_raw, raw, norm_cap, fw, method_filter, matched } = args
+
+    const empty_pairs: FnRemap[] = []
+    const spec = matched.find(s => s.method == method_filter)
+
+    const known_method = isKnownMethod({
+        raw,
+        norm_cap,
+        fw,
+        method: method_filter,
+        known_methods: req.known_capability_methods,
+        extra_known_methods: req.extra_known_capability_methods
+    })
+
+    const method_known = spec.is_not_null || known_method
+
+    if (!method_known) {
+        return fail(
+            norm_cap,
+            "capability",
+            `unknown method '${method_filter}' for capability '${cap_raw}'`
+        )
+    }
+
+    const named_member = req.decl.members.find(m => m.name == method_filter)
+
+    const member: ProviderMember? =
+        named_member.is_not_null ? named_member : req.decl.default_member
+
+    if (member.is_null || member.fn_id.is_null) {
+        return fail(
+            norm_cap,
+            "capability",
+            `Provider module for '${req.decl.capability}' is missing method '${method_filter}'`
+        )
+    }
+
+    if (member.context_type.is_not_null && !req.decl.has_args) {
+        return fail(
+            norm_cap,
+            "missing_attribute",
+            `Provider for '${req.decl.capability}' requires 'args' matching Context`
+        )
+    }
+
+    if (member.context_type.is_null && req.decl.has_args) {
+        return fail(
+            norm_cap,
+            "contract",
+            `Provider target '${req.decl.capability}' does not declare a Context parameter; remove 'args'`
+        )
+    }
+
+    if (spec.is_null) {
+        return {
+            ok: true,
+            capability_norm: norm_cap,
+            error_code: "",
+            error_message: "",
+            pairs: empty_pairs,
+            expected_context_type: member.context_type
+        }
+    }
+
+    const type_mismatch = (
+        - member.input_type != spec.input_type
+        - or member.output_type != spec.output_type
+    )
+
+    if (type_mismatch) {
+        return fail(
+            norm_cap,
+            "type_mismatch",
+            `Provider capability method '${method_filter}' has incompatible type signature`
+        )
+    }
+
+    return {
+        ok: true,
+        capability_norm: norm_cap,
+        error_code: "",
+        error_message: "",
+        pairs: [{ old_fn_id: spec.fn_id, new_fn_id: member.fn_id }],
+        expected_context_type: member.context_type
+    }
+}
+
+function isKnownCap(args: {
+    raw: string,
+    norm_cap: string,
+    fw: string?,
+    known_capabilities: string[],
+    extra_known_capabilities?: string[]
+}): bool {
+    const { raw, norm_cap, fw, known_capabilities, extra_known_capabilities } = args
+
+    if (hasAny(
+        known_capabilities,
+        norm_cap,
+        raw,
+        fw
+    )) {
+        return true
+    }
+
+    if (extra_known_capabilities.is_null) {
+        return false
+    }
+
+    return extra_known_capabilities.some(item => {
+        const name = pascalToSnake(item)
+
+        return match {
+            name == norm_cap || name == raw => true,
+            fw.is_not_null => name == fw,
+            _ => false
+        }
+    })
+}
+
+function isKnownMethod(args: {
+    raw: string,
+    norm_cap: string,
+    fw: string?,
+    method: string,
+    known_methods: string[],
+    extra_known_methods?: string[]
+}): bool {
+    const { raw, norm_cap, fw, method, known_methods, extra_known_methods } = args
+
+    const k_raw = `${raw}.${method}`
+    const k_norm = `${norm_cap}.${method}`
+
+    const k_fw: string? = match {
+        fw.is_not_null => `${fw}.${method}`,
+        _ => null
+    }
+
+    if (hasAny(
+        known_methods,
+        k_raw,
+        k_norm,
+        k_fw
+    )) {
+        return true
+    }
+
+    if (extra_known_methods.is_null) {
+        return false
+    }
+
+    return hasAny(
+        extra_known_methods,
+        k_raw,
+        k_norm,
+        k_fw
     )
 }
 
-function findMember(
-    members: ProviderMember[],
-    method: string
-): ProviderMember? {
-    const none_mem: ProviderMember? = null
-
-    return loop({
-        pos: 0,
-        found: none_mem
-    }, {
-        while: c => c.pos < members.length && c.found.is_null,
-        next: c => {
-            if (members[c.pos].name == method) {
-                c.found = members[c.pos]
-            }
-
-            c.pos += 1
-        },
-        return: c => c.found
-    })
-}
-
-function buildPairs(
-    req: Input,
-    norm_cap: string,
-    matched: MatchSpec[]
-): Output {
-    const empty_pairs: FnRemap[] = []
-    const decl = req.decl
-
-    const res = loop({
-        pos: 0,
-        ok: true,
-        error_code: "",
-        error_message: "",
-        pairs: empty_pairs
-    }, {
-        while: c => c.ok && c.pos < matched.length,
-        next: c => {
-            const spec = matched[c.pos]
-            const member = findMember(decl.members, spec.method)
-
-            const fail_pair: { code: string, msg: string }? = match {
-                member.is_null || member.fn_id.is_null => match {
-                    req.fn_callee_ids.includes(spec.fn_id) ||
-                        req.call_fn_ids.includes(spec.fn_id) =>
-                        {
-                            code: "capability",
-                            msg:
-                                `Provider module for '${decl.capability}' is missing method '${spec.method}'`
-                        },
-                    _ => null
-                },
-                member.has_stores => {
-                    code: "capability",
-                    msg:
-                        `Provider capability method '${spec.method}' cannot directly use useState`
-                },
-                member.input_type != spec.input_type ||
-                    member.output_type != spec.output_type =>
-                    {
-                        code: "type_mismatch",
-                        msg:
-                            `Provider capability method '${spec.method}' has incompatible type signature`
-                    },
-                _ => null
-            }
-
-            if (fail_pair.is_not_null) {
-                c.ok = false
-                c.error_code = fail_pair.code
-                c.error_message = fail_pair.msg
-            } else if (member.is_not_null && member.fn_id.is_not_null) {
-                c.pairs = c.pairs.push({
-                    old_fn_id: spec.fn_id,
-                    new_fn_id: member.fn_id
-                }).value
-            }
-
-            c.pos += 1
-        }
-    })
-
-    return {
-        ok: res.ok,
-        capability_norm: norm_cap,
-        error_code: res.error_code,
-        error_message: res.error_message,
-        pairs: res.pairs
+function hasAny(
+    list: string[],
+    a: string,
+    b: string,
+    c: string?
+): bool {
+    if (list.includes(a) || list.includes(b)) {
+        return true
     }
+
+    return c.is_not_null && list.includes(c)
 }

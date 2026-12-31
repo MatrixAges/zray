@@ -1,5 +1,4 @@
 import type { StoreMode } from "core/function_table/complete"
-import type { Receipt, Request as Work } from "@/analysis/expressions/evaluate"
 import type { Plan as FmvPlan } from "@/analysis/fmv/model"
 import type { Effects } from "@/analysis/statements/emit/set_effects"
 import type {
@@ -7,8 +6,10 @@ import type {
     Outcome as StatementOutcome
 } from "@/analysis/statements/traversal/execute"
 import type { CommitApply } from "@/analysis/store/transaction"
-import type { Output as Placement } from "@/analysis/uniqueness/order"
 import type { Storage as LocalsStorage } from "@/analysis/value/locals"
+import type { Receipt, Request as Work } from "@expr_analysis/evaluate"
+import type { EmitState } from "@lower_state/emit"
+import type { Output as Placement } from "@uniqueness/order"
 import type { Published, Request as Prelude } from "../../prelude/model"
 import type { Output as ValueMode } from "../../value_mode/model"
 import type { Input as Body, Output } from "./model"
@@ -29,7 +30,7 @@ export type TransactionPlan = {
     tx_op: u8,
     dispatch_cid?: u32,
     dispatch_variant: u8,
-    dispatch_module?: u8[],
+    dispatch_module?: string,
     dispatch_fn: u8[],
     dispatch_has_payload: bool,
     eff_has_stores: bool,
@@ -41,7 +42,8 @@ export type TransactionPlan = {
 }
 
 export type PreludeState = Prelude.Omit(
-    "writer",
+    "unused_params",
+    "emit",
     "exported",
     "needs_io",
     "needs_process",
@@ -70,16 +72,9 @@ export type Preparation = {
     store_mode: StoreMode
 }
 
-export type StatementsSync = {
-    names: u8[][],
-    used: bool[],
-    symbols: LocalsStorage
-}
+export type StatementsSync = { names: u8[][], used: bool[], symbols: LocalsStorage }
 
-export type StatementWork = {
-    work: Work,
-    symbols: LocalsStorage
-}
+export type StatementWork = { work: Work, symbols: LocalsStorage }
 
 export type State = {
     stage: Stage,
@@ -103,21 +98,17 @@ export type State = {
 export type Reply = {
     predicate?: u32,
     statements: u64,
-    stmt_sync?: StatementsSync,
+    has_stmt_sync: bool,
     stmt_receipt?: Receipt,
     prelude?: PreludeState,
     references: u64[]
 }
 
-export type Input = {
-    source: Body,
-    state?: State,
-    reply: Reply
-}
+export type Input = { source: Body, state?: State, reply: Reply }
 
-export type Resume = Input.Omit("state") & {
-    state: State
-}
+export type Resume = Input.Omit("state") & { state: State }
+
+export type SyncedResume = Resume & { sync: StatementsSync }
 
 export type Lower = {
     source: Body,
@@ -128,11 +119,12 @@ export type Lower = {
     tx_plan?: TransactionPlan
 }
 
-export type LowerWithPlan = Lower.Omit("tx_plan") & {
-    tx_plan: TransactionPlan
-}
+export type LowerWithPlan = Lower.Omit("tx_plan") & { tx_plan: TransactionPlan }
+
+export type Predicate = { row: u64, expression: u32 }
 
 export type Outcome = {
+    emit: EmitState,
     state?: State,
     result?: Output,
     effects?: Effects,
@@ -142,10 +134,5 @@ export type Outcome = {
     stmt_binding?: SelectionBinding,
     open_predicate?: Predicate,
     read_prelude?: bool,
-    publish?: Published
-}
-
-export type Predicate = {
-    row: u64,
-    expression: u32
+    publish?: Published.Omit("emit")
 }

@@ -1,0 +1,252 @@
+import { ExprKind, Operator, StatementKind } from "@/syntax"
+
+import { sameText, walkScope } from "../../generator/source"
+
+import type { PrivateFunction } from "@/syntax"
+import type { Output, ShortcutIssue } from "@syntax/style/shortcut/model"
+import type { Context as Input } from "./model"
+
+export default function (in: Input): Output {
+    const fns = in.header.private_functions
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < fns.length,
+        next: s => {
+            const fn = fns[s.i]
+
+            if (canConvert(in, fn)) {
+                const spread_params = findSpreadParams(in, fn)
+
+                if (spread_params.is_not_empty) {
+                    if (hasRoundtripCall(in, fn, spread_params)) {
+                        const issue: ShortcutIssue = {
+                            span: fn.span,
+                            message:
+                                "prefer-mut-struct-roundtrip: private helper round-trips struct '{ ...param, ... }' across calls; pass a 'mut' parameter to update in place"
+                        }
+
+                        s.issues = s.issues.push(issue).value
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function canConvert(ctx: Input, fn: PrivateFunction): bool {
+    const ineligible = (
+        - fn.c_extern
+        - or fn.generator
+        - or fn.parameter_count.is_zero
+    )
+
+    if (ineligible) {
+        return false
+    }
+
+    const params = ctx.header.private_parameters
+
+    return !loop({ i: 0, has_mut: false }, {
+        while: s => s.i < fn.parameter_count && !s.has_mut,
+        next: s => {
+            s.has_mut = params[fn.first_parameter + s.i].is_mut
+            s.i += 1
+        },
+        return: s => s.has_mut
+    })
+}
+
+function findSpreadParams(ctx: Input, fn: PrivateFunction): u64[] {
+    const blocks = ctx.header.blocks
+    const exprs = ctx.header.expressions
+    const nodes = exprs.nodes
+    const scope = walkScope({ blocks, exprs, root_block: fn.body })
+    const empty_u64: u64[] = []
+
+    return loop({ i: 0, found: empty_u64 }, {
+        while: s => s.i < scope.stmts.length,
+        next: s => {
+            const stmt = blocks.statements[scope.stmts[s.i]]
+
+            if (stmt.kind == StatementKind.Result && stmt.first.is_positive) {
+                s.found = loop({ work: [stmt.first - 1], out: s.found }, {
+                    while: w => w.work.is_not_empty,
+                    next: w => {
+                        const [rest, row] = w.work.pop()
+
+                        w.work = rest
+
+                        if (row.is_not_null && row < nodes.length) {
+                            const node = nodes[row]
+
+                            if (node.kind == ExprKind.Object) {
+                                const hit = collectObjectSpreadParams(ctx, fn, row)
+
+                                w.out = loop({ h: 0, merged: w.out }, {
+                                    while: u => u.h < hit.length,
+                                    next: u => {
+                                        const val = hit[u.h]
+
+                                        if (!u.merged.includes(val)) {
+                                            u.merged = u.merged.push(val).value
+                                        }
+
+                                        u.h += 1
+                                    },
+                                    return: u => u.merged
+                                })
+                            } else if (node.kind == ExprKind.Conditional) {
+                                w.work =
+                                    w.work.push(node.second).value.push(node.third).value
+                            } else if (node.kind == ExprKind.Match) {
+                                if (node.flag) {
+                                    w.work = w.work.push(node.second).value
+                                }
+
+                                if (node.head + node.count <= exprs.extra_data.length) {
+                                    w.work = loop({ k: 0, next_work: w.work }, {
+                                        while: t => t.k < node.count,
+                                        next: t => {
+                                            const arm_id: u64 =
+                                                exprs.extra_data[node.head + t.k]
+
+                                            if (arm_id < exprs.arms.length) {
+                                                t.next_work =
+                                                    t.next_work.push(
+                                                        exprs.arms[arm_id].result
+                                                    ).value
+                                            }
+
+                                            t.k += 1
+                                        },
+                                        return: t => t.next_work
+                                    })
+                                }
+                            }
+                        }
+                    },
+                    return: w => w.out
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function collectObjectSpreadParams(ctx: Input, fn: PrivateFunction, obj_row: u64): u64[] {
+    const exprs = ctx.header.expressions
+    const obj = exprs.nodes[obj_row]
+    const empty_u64: u64[] = []
+
+    if (obj.head + obj.count > exprs.extra_data.length) {
+        return empty_u64
+    }
+
+    const params = ctx.header.private_parameters
+
+    return loop({ k: 0, result: empty_u64 }, {
+        while: s => s.k < obj.count,
+        next: s => {
+            const fid: u64 = exprs.extra_data[obj.head + s.k]
+
+            if (fid < exprs.fields.length) {
+                const field = exprs.fields[fid]
+
+                if (field.spread && field.value < exprs.nodes.length) {
+                    const base = exprs.nodes[field.value]
+
+                    if (base.kind == ExprKind.Identifier) {
+                        const empty_idx: u64? = null
+
+                        const matched = loop({ p: 0, idx: empty_idx }, {
+                            while: t => t.p < fn.parameter_count && t.idx.is_null,
+                            next: t => {
+                                const param = params[fn.first_parameter + t.p]
+
+                                if (
+                                    sameText({
+                                        source: ctx.source,
+                                        a: base.span,
+                                        b: param.name
+                                    })
+                                ) {
+                                    t.idx = t.p
+                                }
+
+                                t.p += 1
+                            },
+                            return: t => t.idx
+                        })
+
+                        if (matched.is_not_null && !s.result.includes(matched)) {
+                            s.result = s.result.push(matched).value
+                        }
+                    }
+                }
+            }
+
+            s.k += 1
+        },
+        return: s => s.result
+    })
+}
+
+function hasRoundtripCall(ctx: Input, fn: PrivateFunction, spread_params: u64[]): bool {
+    const stmts = ctx.header.blocks.statements
+    const exprs = ctx.header.expressions
+    const nodes = exprs.nodes
+
+    return loop({ i: 0, matched: false }, {
+        while: s => s.i < stmts.length && !s.matched,
+        next: s => {
+            const stmt = stmts[s.i]
+
+            if (stmt.kind == StatementKind.StateUpdate) {
+                if (stmt.operator == Operator.None) {
+                    const lhs = nodes[stmt.first]
+                    const rhs = nodes[stmt.second]
+
+                    if (rhs.kind == ExprKind.Call) {
+                        const callee = nodes[rhs.first]
+
+                        if (callee.kind == ExprKind.Identifier) {
+                            if (
+                                sameText({
+                                    source: ctx.source,
+                                    a: callee.span,
+                                    b: fn.name
+                                })
+                            ) {
+                                if (rhs.head + rhs.count <= exprs.extra_data.length) {
+                                    s.matched = spread_params.some(p => {
+                                        if (p >= rhs.count) {
+                                            return false
+                                        } else {
+                                            const arg_pos = rhs.head + p
+                                            const arg_row = exprs.extra_data[arg_pos]
+
+                                            return sameText({
+                                                source: ctx.source,
+                                                a: lhs.span,
+                                                b: nodes[arg_row].span
+                                            })
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.matched
+    })
+}

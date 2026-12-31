@@ -1,0 +1,353 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    iter_idx: u64,
+    built: bool[],
+    type_kinds: u8[],
+    grown: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const expressions = in.expressions
+    const base: u64 = expressions.lhs[in.iter_idx]
+    const raw_init: u64 = expressions.extra[base]
+    const iter_param: u32 = expressions.extra[base + 2]
+    const raw_body: u64 = expressions.extra[base + 5]
+    const init_row = resolveInitExpr(expressions, in.iter_idx, raw_init)
+
+    if (init_row >= expressions.kinds.length) {
+        return in.grown
+    }
+
+    const init_kind = expressions.kinds[init_row]
+    const is_field = init_kind == ExpressionKind.Field
+    const is_obj = init_kind == ExpressionKind.Object
+    const is_tuple = init_kind == ExpressionKind.Tuple
+    const supported = is_field || is_obj || is_tuple
+
+    if (!supported) {
+        return in.grown
+    }
+
+    const one: u64 = 1
+
+    const count: u64 = match {
+        is_field => one,
+        _ => expressions.rhs[init_row]
+    }
+
+    if (count.is_zero) {
+        return in.grown
+    }
+
+    const first: u64 = expressions.lhs[init_row]
+
+    return loop({ grown: in.grown, j: 0 }, {
+        while: s => s.j < count,
+        next: s => {
+            if (is_obj) {
+                const field_idx: u32 = expressions.extra[first + 1 + s.j]
+                const elem: u64 = expressions.extra[first + 1 + count + s.j]
+                const owner = fieldOwnerType(
+                    expressions,
+                    elem,
+                    in.built,
+                    in.type_kinds
+                )
+                const markable = (
+                    - owner.is_not_null
+                    - and owner < s.grown.length
+                    - and !s.grown[owner]
+                )
+
+                if (markable) {
+                    const unchanged = fieldUnchangedInBody(
+                        expressions,
+                        raw_body,
+                        iter_param,
+                        field_idx
+                    )
+
+                    if (!unchanged) {
+                        s.grown[owner] = true
+                    }
+                }
+            } else {
+                const elem: u64 = match {
+                    is_tuple => expressions.extra[first + s.j],
+                    _ => init_row
+                }
+                const owner = fieldOwnerType(
+                    expressions,
+                    elem,
+                    in.built,
+                    in.type_kinds
+                )
+
+                if (owner.is_not_null && owner < s.grown.length) {
+                    s.grown[owner] = true
+                }
+            }
+
+            s.j += 1
+        },
+        return: s => s.grown
+    })
+}
+
+function resolveInitExpr(expressions: Expressions, iter_idx: u64, raw_init: u64): u64 {
+    return loop({ cur: raw_init, hops: 0, done: false }, {
+        while: s => !s.done && s.hops < 4,
+        next: s => {
+            if (s.cur >= expressions.kinds.length) {
+                s.done = true
+            } else {
+                const k = expressions.kinds[s.cur]
+
+                if (k == ExpressionKind.Scope) {
+                    const sfirst: u64 = expressions.lhs[s.cur]
+
+                    s.cur = expressions.extra[sfirst]
+                    s.hops += 1
+                } else if (k == ExpressionKind.Reference) {
+                    const sym: u32 = expressions.lhs[s.cur]
+                    const resolved = resolveScopeBinding(expressions, iter_idx + 1, sym)
+
+                    if (resolved.is_not_null) {
+                        s.cur = resolved
+                        s.hops += 1
+                    } else {
+                        s.done = true
+                    }
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+function resolveScopeBinding(expressions: Expressions, start: u64, sym: u32): u64? {
+    const none: u64? = null
+
+    return loop({ sc: start, found: none }, {
+        while: s => s.found.is_null && s.sc < expressions.kinds.length,
+        next: s => {
+            if (expressions.kinds[s.sc] == ExpressionKind.Scope) {
+                const sfirst: u64 = expressions.lhs[s.sc]
+                const scount: u64 = expressions.rhs[s.sc]
+
+                s.found = loop({ b: 0, hit: none }, {
+                    while: inner => inner.hit.is_null && inner.b < scount,
+                    next: inner => {
+                        const bound = decodeOptional(
+                            expressions.extra[sfirst + 1 + inner.b]
+                        )
+
+                        if (bound.is_not_null && bound == sym) {
+                            inner.hit = expressions.extra[
+                                sfirst + 1 + scount + inner.b
+                            ]
+                        }
+
+                        inner.b += 1
+                    },
+                    return: inner => inner.hit
+                })
+            }
+
+            s.sc += 1
+        },
+        return: s => s.found
+    })
+}
+
+function fieldOwnerType(
+    expressions: Expressions,
+    fval: u64,
+    built: bool[],
+    type_kinds: u8[]
+): u64? {
+    if (fval >= expressions.kinds.length) {
+        return null
+    }
+
+    if (expressions.kinds[fval] != ExpressionKind.Field) {
+        return null
+    }
+
+    const field_ty: u64 = expressions.types[fval]
+
+    if (field_ty >= type_kinds.length || type_kinds[field_ty] != kind_list) {
+        return null
+    }
+
+    const src: u64 = expressions.lhs[fval]
+
+    if (src >= expressions.types.length) {
+        return null
+    }
+
+    const src_ty: u64 = expressions.types[src]
+
+    if (src_ty < built.length && built[src_ty]) {
+        return src_ty
+    }
+
+    return null
+}
+
+function unwrapScope(expressions: Expressions, node: u64): u64 {
+    return loop({ cur: node, hops: 0, done: false }, {
+        while: s => !s.done && s.hops < 8,
+        next: s => {
+            const is_scope = (
+                - s.cur < expressions.kinds.length
+                - and expressions.kinds[s.cur] == ExpressionKind.Scope
+            )
+
+            if (is_scope) {
+                const sfirst: u64 = expressions.lhs[s.cur]
+
+                s.cur = expressions.extra[sfirst]
+                s.hops += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+function isIdentityField(
+    expressions: Expressions,
+    val: u64,
+    iter_param: u32,
+    field_idx: u32
+): bool {
+    if (val >= expressions.kinds.length) {
+        return false
+    }
+
+    const same_field = (
+        - expressions.kinds[val] == ExpressionKind.Field
+        - and expressions.rhs[val] == field_idx
+    )
+
+    if (!same_field) {
+        return false
+    }
+
+    const src: u64 = expressions.lhs[val]
+
+    if (src >= expressions.kinds.length) {
+        return false
+    }
+
+    return (
+        - expressions.kinds[src] == ExpressionKind.Reference
+        - and expressions.lhs[src] == iter_param
+    )
+}
+
+function branchUnchanged(
+    expressions: Expressions,
+    raw_node: u64,
+    iter_param: u32,
+    field_idx: u32
+): bool {
+    const node = unwrapScope(expressions, raw_node)
+
+    if (node >= expressions.kinds.length) {
+        return false
+    }
+
+    const nk = expressions.kinds[node]
+
+    if (nk == ExpressionKind.Reference) {
+        return expressions.lhs[node] == iter_param
+    }
+
+    if (nk != ExpressionKind.Object) {
+        return false
+    }
+
+    const bf: u64 = expressions.lhs[node]
+    const bc: u64 = expressions.rhs[node]
+    const fidx_u64: u64 = field_idx
+
+    if (fidx_u64 < bc && expressions.extra[bf + 1 + fidx_u64] == field_idx) {
+        return isIdentityField(
+            expressions,
+            expressions.extra[bf + 1 + bc + fidx_u64],
+            iter_param,
+            field_idx
+        )
+    }
+
+    return loop({ k: 0, found: false, unchanged: false }, {
+        while: s => !s.found && s.k < bc,
+        next: s => {
+            if (expressions.extra[bf + 1 + s.k] == field_idx) {
+                s.found = true
+                s.unchanged = isIdentityField(
+                    expressions,
+                    expressions.extra[bf + 1 + bc + s.k],
+                    iter_param,
+                    field_idx
+                )
+            }
+
+            s.k += 1
+        },
+        return: s => s.unchanged
+    })
+}
+
+function fieldUnchangedInBody(
+    expressions: Expressions,
+    raw_body: u64,
+    iter_param: u32,
+    field_idx: u32
+): bool {
+    const body = unwrapScope(expressions, raw_body)
+
+    if (body >= expressions.kinds.length) {
+        return false
+    }
+
+    if (expressions.kinds[body] == ExpressionKind.Conditional) {
+        const cf: u64 = expressions.lhs[body]
+
+        const then_ok = branchUnchanged(
+            expressions,
+            expressions.extra[cf],
+            iter_param,
+            field_idx
+        )
+
+        const else_ok = branchUnchanged(
+            expressions,
+            expressions.extra[cf + 1],
+            iter_param,
+            field_idx
+        )
+
+        return then_ok && else_ok
+    }
+
+    return branchUnchanged(
+        expressions,
+        body,
+        iter_param,
+        field_idx
+    )
+}

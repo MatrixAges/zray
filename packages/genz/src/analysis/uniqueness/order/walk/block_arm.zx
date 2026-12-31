@@ -37,12 +37,7 @@ export default function (in: Input): Output {
                 depth: 0,
                 returns: false
             },
-            batch: batch({
-                first: arm({
-                    control,
-                    event
-                })
-            })
+            batch: batch({ first: arm({ control, event }) })
         }
     }
 
@@ -56,14 +51,8 @@ export default function (in: Input): Output {
             returns: block && returns[target]
         },
         batch: batch({
-            first: push({
-                action: Action.RestoreRegion,
-                first: parent
-            }),
-            second: arm({
-                control,
-                event
-            })
+            first: push({ action: Action.RestoreRegion, first: parent }),
+            second: arm({ control, event })
         })
     }
 }

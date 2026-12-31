@@ -30,11 +30,7 @@ export default function (in: Input): Output {
         arguments: [to_af.id]
     })
 
-    const fn_info = field({
-        state: ti_af.state,
-        target: ti_af.id,
-        name: "fn"
-    })
+    const fn_info = field({ state: ti_af.state, target: ti_af.id, name: "fn" })
 
     const pt_arr = field({
         state: fn_info.state,
@@ -42,38 +38,17 @@ export default function (in: Input): Output {
         name: "param_types"
     })
 
-    const sub0 = subscript({
-        state: pt_arr.state,
-        target: pt_arr.id,
-        index: in.zero
-    })
+    const sub0 = subscript({ state: pt_arr.state, target: pt_arr.id, index: in.zero })
 
-    const p0 = optionalUnwrap({
-        state: sub0.state,
-        value: sub0.id
-    })
+    const p0 = optionalUnwrap({ state: sub0.state, value: sub0.id })
 
-    const sub1 = subscript({
-        state: p0.state,
-        target: pt_arr.id,
-        index: in.one
-    })
+    const sub1 = subscript({ state: p0.state, target: pt_arr.id, index: in.one })
 
-    const p1 = optionalUnwrap({
-        state: sub1.state,
-        value: sub1.id
-    })
+    const p1 = optionalUnwrap({ state: sub1.state, value: sub1.id })
 
-    const rt_raw = field({
-        state: p1.state,
-        target: fn_info.id,
-        name: "return_type"
-    })
+    const rt_raw = field({ state: p1.state, target: fn_info.id, name: "return_type" })
 
-    const rt = optionalUnwrap({
-        state: rt_raw.state,
-        value: rt_raw.id
-    })
+    const rt = optionalUnwrap({ state: rt_raw.state, value: rt_raw.id })
 
     return {
         context: rt.state,

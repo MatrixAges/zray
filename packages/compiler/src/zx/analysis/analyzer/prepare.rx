@@ -33,11 +33,7 @@
         <If on={$ctx.signature.diagnostic.message.is_empty}>
             <Call
                 module="stores"
-                in={{
-                    context: $in.context,
-                    signature: $ctx.signature,
-                    has_store: $in.syntax.has_store
-                }}
+                in={{ context: $in.context, signature: $ctx.signature }}
             />
 
             <If on={$ctx.stores.diagnostic.message.is_empty}>
@@ -54,7 +50,10 @@
                 <Return
                     value={{
                         types: $ctx.signature.types,
-                        local: $ctx.initialize.local,
+                        local: {
+                            ...$ctx.initialize.local,
+                            default_type_params: $ctx.signature.type_params
+                        },
                         input_type: $ctx.signature.input_type,
                         diagnostic: $ctx.initialize.diagnostic
                     }}

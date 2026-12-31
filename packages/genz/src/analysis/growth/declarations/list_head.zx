@@ -1,0 +1,23 @@
+import integers from "std:integer"
+
+import { object } from "@/ast/emit"
+
+import { ptr_field, len_field, cap_field, list_field_count } from "../../types/state"
+import appendField from "./append_field"
+
+import type { GrowthState } from "./model"
+
+export default function listHead(
+    mut s: GrowthState,
+    ptr: u32,
+    len: u32,
+    cap: u32
+): u32 {
+    const first = s.source.bases.field_base + integers.narrow(s.fields.name.length)
+
+    appendField(s, { name: ptr_field, value: ptr })
+    appendField(s, { name: len_field, value: len })
+    appendField(s, { name: cap_field, value: cap })
+
+    return object(s.context, { first, count: list_field_count })
+}

@@ -1,0 +1,205 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import { insert } from "core/bytes/index"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import construct from "./construct"
+import current from "./current"
+import fail from "./fail"
+import {
+    count,
+    declaration,
+    indexedFind as indexed,
+    nameIndex as declarations
+} from "./source"
+
+import type { Tables } from "core/type_table/model"
+import type { State } from "./model"
+import type { Name } from "./source"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const head = current(in.frames)
+    const body_id = in.result
+    const param_count = head.count
+    const param_names = in.scratch.names.slice(head.fields, head.fields + param_count)
+
+    const prev_params = in.scratch.names.slice(
+        head.align_start,
+        head.align_start + head.index
+    )
+
+    const clean_names = in.scratch.names.slice(0, head.align_start)
+    const tables: Tables = { base: in.context.base, delta: in.delta }
+    const used = collectUsedParams(tables, body_id, param_count)
+    const missing = used.indexOf(false)
+
+    const restored = {
+        ...in,
+        context.type_params: prev_params,
+        scratch.names: clean_names
+    }
+
+    if (missing.is_not_null) {
+        const param_name = param_names[missing]
+        const err_span = findParamSpan(restored, head.name, missing)
+
+        return fail({
+            state: restored,
+            code: "contract",
+            message:
+                `unused-type-param: type parameter '${param_name}' is declared but never used`,
+            name: err_span
+        })
+    }
+
+    const built = construct({
+        state: restored,
+        candidate: {
+            kind: Kind.TypeTemplate,
+            first: body_id,
+            second: integers.narrow(param_count),
+            label: head.declaration.text,
+            children: [],
+            fields: { names: [], types: [] },
+            names: []
+        }
+    })
+
+    if (built.diagnostic.message.is_not_empty) {
+        return built
+    }
+
+    return {
+        ...built,
+        cache_index: insert({
+            index: built.cache_index,
+            key: head.name.text.bytes,
+            value: built.result
+        }),
+        cache: {
+            names: built.cache.names.push(head.name.text).value,
+            ids: built.cache.ids.push(built.result).value
+        },
+        active: built.active.pop().value,
+        frames: built.frames.pop().value
+    }
+}
+
+function collectUsedParams(tables: Tables, root: u32, param_count: u64): bool[] {
+    const used: bool[] = Array.filled(param_count, false)
+    const total = tables.base.kinds.length + tables.delta.kinds.length
+    const visited: bool[] = Array.filled(total, false)
+    const stack: u32[] = [root]
+
+    return loop({ used, visited, stack }, {
+        while: st => st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, cur] = st.stack.pop()
+            st.stack = next_stack
+
+            if (cur.is_not_null) {
+                const idx: u64 = cur
+
+                if (idx < total && !st.visited[idx]) {
+                    st.visited[idx] = true
+                    const info = row({ tables, id: cur })
+                    const tbl = info.delta ? tables.delta : tables.base
+                    const first: u64 = info.first
+                    const second: u64 = info.second
+
+                    const unary = match info.kind {
+                        Kind.Optional => true,
+                        Kind.List => true,
+                        Kind.Set => true,
+                        Kind.Vector => true,
+                        Kind.Atomic => true,
+                        Kind.AlignedSlice => true,
+                        Kind.FixedArray => true,
+                        _ => false
+                    }
+
+                    if (info.kind == Kind.TypeParam) {
+                        if (first < param_count) {
+                            st.used[first] = true
+                        }
+                    } else if (unary) {
+                        st.stack = st.stack.push(info.first).value
+                    } else if (info.kind == Kind.Map || info.kind == Kind.Task) {
+                        st.stack = st.stack
+                            .push(info.first).value
+                            .push(info.second).value
+                    } else if (info.kind == Kind.Tuple) {
+                        st.stack = pushRange(
+                            st.stack,
+                            tbl.children,
+                            first,
+                            second,
+                            false
+                        )
+                    } else if (info.kind == Kind.Object) {
+                        st.stack = pushRange(
+                            st.stack,
+                            tbl.field_types,
+                            first,
+                            second,
+                            false
+                        )
+                    } else if (info.kind == Kind.TaggedUnion) {
+                        st.stack = pushRange(
+                            st.stack,
+                            tbl.field_types,
+                            first,
+                            second,
+                            true
+                        )
+                    }
+                }
+            }
+        },
+        return: st => st.used
+    })
+}
+
+function pushRange(
+    stack: u32[],
+    items: u32[],
+    first: u64,
+    len: u64,
+    skip_zero: bool
+): u32[] {
+    return loop({ out: stack, pos: 0 }, {
+        while: st => st.pos < len,
+        next: st => {
+            const child = items[first + st.pos]
+
+            if (!skip_zero || child.is_not_zero) {
+                st.out = st.out.push(child).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function findParamSpan(state: State, fallback: Name, ordinal: u64): Name {
+    const index = state.declaration_index ?? declarations(state.context.source)
+    const found = indexed([index, fallback.text, count(state.context.source)])
+
+    if (!found.found) {
+        return fallback
+    }
+
+    const entry = declaration({ source: state.context.source, index: found.index })
+
+    if (ordinal >= entry.type_params.length) {
+        return fallback
+    }
+
+    return entry.type_params[ordinal]
+}

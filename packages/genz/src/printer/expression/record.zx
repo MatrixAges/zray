@@ -1,4 +1,5 @@
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import { omit_object_type, typed_ctx } from "../simplify"
 
 import type { Step, Frame } from "../model"
 
@@ -22,45 +23,44 @@ export default function (in: Input): Output {
         id: 0,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        flags: 0,
+        prec: 0
     }
 
     const type_expr = object ? tree.object_type_expr[row] : null
 
+    const omit = (in.frame.flags & omit_object_type).is_not_zero
+    const typed = type_expr.is_not_null || (in.frame.flags & typed_ctx).is_not_zero
+
     const object_type: Frame = match {
-        type_expr.is_null => {
-            ...frame,
-            token: Token.Dot
-        },
+        type_expr.is_null => { ...frame, token: Token.Dot },
+        omit => { ...frame, token: Token.Dot },
         _ => {
             ...frame,
             action: Action.Expression,
-            id: type_expr
+            id: type_expr,
+            prec: 80
         }
     }
 
-    const opening: Frame[] = match {
-        object => [
-            object_type,
-            {
-                ...frame,
-                token: Token.BraceOpen
+    const prefix: Frame[] = match {
+        object => [object_type, { ...frame, token: Token.BraceOpen }],
+        _ => [{
+            ...frame,
+            token: match kind {
+                ExpressionsKind.UnionType => Token.UnionOpen,
+                ExpressionsKind.ExternStructType => Token.ExternStructOpen,
+                _ => Token.StructOpen
             }
-        ],
-        _ => [
-            {
-                ...frame,
-                token: match kind {
-                    ExpressionsKind.UnionType => Token.UnionOpen,
-                    ExpressionsKind.ExternStructType => Token.ExternStructOpen,
-                    _ => Token.StructOpen
-                }
-            },
-            {
-                ...frame,
-                action: Action.Enter
-            }
-        ]
+        }]
+    }
+
+    const indented = !in.compact && !object
+
+    const opening = match {
+        indented => prefix.push({ ...frame, action: Action.Enter }).value,
+        _ => prefix
     }
 
     const field_first = match kind {
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.count,
         next: current => {
-            if (!current.object) {
+            if (indented) {
                 current.frames = current.frames.push({
                     ...current.frame,
                     action: Action.Indent
@@ -102,6 +102,7 @@ export default function (in: Input): Output {
 
             current.frames = current.frames.push({
                 ...current.frame,
+                flags: typed.to_u8,
                 action: current.object ? Action.ObjectField : Action.Field,
                 id: current.first + current.index
             }).value
@@ -133,10 +134,13 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.count,
         next: current => {
-            current.frames = current.frames.push({
-                ...current.frame,
-                action: Action.Indent
-            }).value
+            if (indented) {
+                current.frames = current.frames.push({
+                    ...current.frame,
+                    action: Action.Indent
+                }).value
+            }
+
             current.frames = current.frames.push({
                 ...current.frame,
                 action: Action.Declaration,
@@ -147,23 +151,15 @@ export default function (in: Input): Output {
     })
 
     return match {
-        object => declarations.frames.push({
+        object => declarations.frames.push({ ...frame, token: Token.ObjectClose }).value,
+        in.compact => declarations.frames.push({
             ...frame,
-            token: Token.ObjectClose
+            token: Token.BraceClose
         }).value,
         _ => declarations.frames.concat([
-            {
-                ...frame,
-                action: Action.Leave
-            },
-            {
-                ...frame,
-                action: Action.Indent
-            },
-            {
-                ...frame,
-                token: Token.BraceClose
-            }
+            { ...frame, action: Action.Leave },
+            { ...frame, action: Action.Indent },
+            { ...frame, token: Token.BraceClose }
         ]).value
     }
 }

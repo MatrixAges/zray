@@ -3,20 +3,38 @@
     <Type from="../context" as="Context" />
 
     <Args
-        in={{
-            analysis: Model.Analysis,
-            module: Context.ModuleInput
-        }}
+        in={{ analysis: Model.Analysis, module: Context.ModuleInput }}
         out={Model.Analysis}
     />
 
     <If
         on={
-        $in.analysis.state.diagnostic.message.is_empty &&
-            !$in.analysis.is_generator_module &&
-            $in.module.syntax.generator_return_type.is_null
+        (
+            - $in.analysis.state.diagnostic.message.is_empty
+            - and !$in.analysis.is_generator_module
+            - and $in.module.syntax.generator_return_type.is_null
+        )
     }
     >
+        <Call
+            fn="../../mut_check.checkMut"
+            in={{
+                state: $in.analysis.state,
+                root: $in.analysis.root,
+                root_expr: null,
+                source_bytes: $in.module.bytes
+            }}
+        />
+
+        <If on={$ctx.checkMut.message.is_not_empty}>
+            <Return
+                value={{
+                    ...$in.analysis,
+                    state: { ...$in.analysis.state, diagnostic: $ctx.checkMut }
+                }}
+            />
+        </If>
+
         <Call
             module="../ownership"
             in={{

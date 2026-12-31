@@ -5,33 +5,30 @@
 
     <Call
         module="../../resources/prepare/borrow"
-        in={$in.pick("frame", "source")}
+        in={$in.pick("emit", "source")}
     />
 
-    <If on={$ctx.borrow.is_not_null}>
-        <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <If on={$ctx.borrow.value.is_not_null}>
+        <Call fn="@lower_state/emit.emitOrigin" in={$ctx.borrow.emit} />
 
         <Call
             fn="build_input"
-            in={[
-                $ctx.borrow,
-                $in.value,
-                $ctx.origin
-            ]}
+            in={[$ctx.borrow.value, $in.value, $ctx.emitOrigin]}
         />
 
         <Call module="build" />
 
         <Call
             fn="publish_ast"
-            in={{
-                ...$in.pick("frame", "writer"),
-                output: $ctx.build
-            }}
+            in={{ emit: $ctx.borrow.emit, output: $ctx.build }}
         />
 
-        <Return value={$ctx.publish_ast} />
+        <Return
+            value={{ emit: $ctx.publish_ast.emit, value: $ctx.publish_ast.value }}
+        />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{ emit: $ctx.borrow.emit, value: null }}
+    />
 </Module>

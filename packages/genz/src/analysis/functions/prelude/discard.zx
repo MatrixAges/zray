@@ -2,10 +2,7 @@ import { discard } from "@/ast/context"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    name: u8[]
-}
+export type Input = { state: State, name: u8[] }
 
 export type Output = State
 
@@ -16,9 +13,5 @@ export default function (in: Input): Output {
         name: in.name
     })
 
-    return {
-        ...in.state,
-        context: result.state,
-        discard: result.values
-    }
+    return { ...in.state, context: result.state, discard: result.values }
 }

@@ -1,0 +1,293 @@
+import strings from "std:string"
+import { scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { isHookModule } from "../capability"
+import { checkUnusedParams, validateParams } from "../expressions/generics"
+import emptyLocal from "../local/initial"
+import { resolveParams } from "../module/privates"
+import { annotation, construct } from "../types"
+import checkCapability from "./check_capability"
+
+import type { Stores } from "core/store_table/model"
+import type { Program } from "@frontend/parser/syntax/model"
+import type { Prepared } from "../model"
+import type { Types } from "../types/state/model"
+import type { Input as Initial } from "./initial"
+import type { Signature } from "./model"
+
+export type Input = Initial
+
+export type Output = Signature
+
+export default function (in: Input): Output {
+    const body = in.syntax.body.or_zero
+    const span = in.syntax.blocks.blocks[body].span
+    const fn_span = in.syntax.function_name ?? span
+
+    const empty_names: string[] = []
+
+    const validated_params = match {
+        in.syntax.default_type_param_count.is_not_zero => validateParams({
+            types: in.types,
+            bytes: in.bytes,
+            spans: in.syntax.type_params,
+            first: in.syntax.default_type_param_first,
+            count: in.syntax.default_type_param_count,
+            fallback_span: fn_span
+        }),
+        _ => {
+            names: empty_names,
+            diagnostic: {
+                code: "",
+                message: "",
+                start: 0,
+                end: 0
+            }
+        }
+    }
+
+    if (validated_params.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(in.types),
+            span,
+            input_type: 0,
+            output_type: 0,
+            context_type: null,
+            mut_mask: 0,
+            params: [],
+            type_params: null,
+            diagnostic: validated_params.diagnostic
+        }
+    }
+
+    const param_names = validated_params.names
+    const type_params_opt: string[]? = param_names.is_empty ? null : param_names
+
+    const scoped_types: Types = match {
+        param_names.is_not_empty => { ...in.types, context.type_params: param_names },
+        _ => in.types
+    }
+
+    const empty_diag = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const empty_stores: Stores = {
+        paths: [],
+        types: [],
+        handles: [],
+        readable: [],
+        writable: []
+    }
+
+    const base_local = emptyLocal({
+        signature: { output_type: 0, context_type: null, mut_mask: 0 },
+        stores: empty_stores,
+        allow_store: false
+    })
+
+    const base_state: Prepared = {
+        types: scoped_types,
+        local: base_local,
+        input_type: 0,
+        diagnostic: empty_diag
+    }
+
+    const count = in.syntax.default_parameters.length
+
+    const param_res = resolveParams({
+        state: base_state,
+        bytes: in.bytes,
+        parameters: in.syntax.default_parameters,
+        first: 0,
+        count,
+        allow_in: count == 1
+    })
+
+    if (param_res.state.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(param_res.state.types),
+            span,
+            input_type: 0,
+            output_type: 0,
+            context_type: null,
+            mut_mask: 0,
+            params: [],
+            type_params: null,
+            diagnostic: param_res.state.diagnostic
+        }
+    }
+
+    const is_gen = in.syntax.generator || in.syntax.generator_return_type.is_not_null
+
+    if (is_gen && param_res.mut_mask.is_not_zero) {
+        const bad_idx = param_res.is_mut.findIndex(v => v).or_zero
+        const bad_param = param_res.params[bad_idx]
+
+        return {
+            types: clearTypeParams(param_res.state.types),
+            span,
+            input_type: 0,
+            output_type: 0,
+            context_type: null,
+            mut_mask: 0,
+            params: [],
+            type_params: null,
+            diagnostic: {
+                code: "ownership",
+                message: strings.join(
+                    "",
+                    [
+                        "'mut' projection '",
+                        bad_param.name,
+                        "' cannot live across a 'yield' suspension or closure capture"
+                    ]
+                ),
+                start: bad_param.span.start,
+                end: bad_param.span.end
+            }
+        }
+    }
+
+    const input_res: { state: Prepared, id: u32 } = match {
+        param_res.type_ids.is_empty => { state: param_res.state, id: scalar_void },
+        param_res.type_ids.is_single => {
+            state: param_res.state,
+            id: param_res.type_ids[0]
+        },
+        _ => construct({
+            state: param_res.state,
+            candidate: {
+                kind: Kind.Tuple,
+                first: 0,
+                second: 0,
+                label: "",
+                children: param_res.type_ids,
+                fields: { names: [], types: [] },
+                names: []
+            },
+            span: fn_span
+        })
+    }
+
+    if (input_res.state.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(input_res.state.types),
+            span,
+            input_type: 0,
+            output_type: 0,
+            context_type: null,
+            mut_mask: 0,
+            params: [],
+            type_params: null,
+            diagnostic: input_res.state.diagnostic
+        }
+    }
+
+    const output_res = resolveOutput(in.syntax, input_res.state, is_gen)
+
+    if (output_res.state.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(output_res.state.types),
+            span,
+            input_type: input_res.id,
+            output_type: 0,
+            context_type: null,
+            mut_mask: param_res.mut_mask,
+            params: param_res.params,
+            type_params: null,
+            diagnostic: output_res.state.diagnostic
+        }
+    }
+
+    const unused_diag = checkUnusedParams({
+        tables: {
+            base: output_res.state.types.context.base,
+            delta: output_res.state.types.delta
+        },
+        ids: [input_res.id, output_res.id],
+        param_names,
+        spans: in.syntax.type_params,
+        first: in.syntax.default_type_param_first
+    })
+
+    if (unused_diag.message.is_not_empty) {
+        return {
+            types: clearTypeParams(output_res.state.types),
+            span,
+            input_type: input_res.id,
+            output_type: output_res.id,
+            context_type: null,
+            mut_mask: param_res.mut_mask,
+            params: param_res.params,
+            type_params: null,
+            diagnostic: unused_diag
+        }
+    }
+
+    const hook = isHookModule({
+        file_name: in.file_name,
+        bytes: in.bytes,
+        function_name: in.syntax.function_name
+    })
+
+    const clean_types = clearTypeParams(output_res.state.types)
+
+    const cap_diag = checkCapability({
+        types: clean_types,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        span,
+        allow_capability_output: hook
+    })
+
+    return {
+        types: clean_types,
+        span,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        context_type: null,
+        mut_mask: param_res.mut_mask,
+        params: param_res.params,
+        type_params: type_params_opt,
+        diagnostic: cap_diag
+    }
+}
+
+function clearTypeParams(types: Types): Types {
+    return { ...types, context.type_params: [] }
+}
+
+function resolveOutput(
+    syntax: Program,
+    state: Prepared,
+    is_gen: bool
+): { state: Prepared, id: u32 } {
+    const gen_ret = syntax.generator_return_type
+
+    if (is_gen && gen_ret.is_not_null) {
+        const ret_node = syntax.types.nodes[gen_ret]
+
+        const child: u64 = match {
+            syntax.generator || ret_node.count.is_zero => ret_node.child,
+            _ => syntax.types.extra_data[ret_node.head]
+        }
+
+        return annotation({ state, reference: { enumeration: false, index: child } })
+    }
+
+    const ret_idx = syntax.default_return_type
+
+    if (ret_idx.is_not_zero) {
+        return annotation({
+            state,
+            reference: { enumeration: false, index: ret_idx - 1 }
+        })
+    }
+
+    return { state, id: scalar_void }
+}

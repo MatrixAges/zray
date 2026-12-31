@@ -5,29 +5,20 @@ import append from "./append_path"
 import type { DirectoryEntry } from "std:fs"
 import type { DirectoryScan as Output } from "./model"
 
-export type Input = {
-    scan: Output,
-    entries: DirectoryEntry[]
-}
+export type Input = { scan: Output, entries: DirectoryEntry[] }
 
 export default function (in: Input): Output {
     const { scan, entries } = in
 
     const parent = scan.directories[scan.row]
 
-    return loop({
-        ...scan,
-        entry: 0
-    }, {
+    return loop({ ...scan, entry: 0 }, {
         while: state => state.entry < entries.length,
         next: state => {
             const entry = entries[state.entry]
 
             if (entry.kind == Kind.Directory || entry.kind == Kind.File) {
-                const child = append({
-                    parent,
-                    child: entry.name
-                })
+                const child = append({ parent, child: entry.name })
 
                 if (entry.kind == Kind.Directory) {
                     state.directories = state.directories.push(child).value

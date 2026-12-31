@@ -2,10 +2,7 @@ import { classify, pathOrder } from "../order"
 
 import type { Unit } from "../../source"
 
-export type Input = {
-    left: Unit,
-    right: Unit
-}
+export type Input = { left: Unit, right: Unit }
 
 export type Output = bool
 
@@ -13,11 +10,15 @@ export default function (in: Input): Output {
     const query = {
         left: {
             path: in.left.item.path,
+            name: in.left.item.name,
+            prefix: in.left.item.prefix,
             type_only: in.left.item.type_only,
             start: in.left.item.start
         },
         right: {
             path: in.right.item.path,
+            name: in.right.item.name,
+            prefix: in.right.item.prefix,
             type_only: in.right.item.type_only,
             start: in.right.item.start
         }

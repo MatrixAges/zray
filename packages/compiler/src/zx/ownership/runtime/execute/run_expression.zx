@@ -56,21 +56,22 @@ export default function (in: Input): Output {
                 })
 
                 current.expression = frame.subject
-                current.memory = {
-                    ...current.memory,
-                    trail: located.trail
-                }
+                current.memory = { ...current.memory, trail: located.trail }
 
                 if (located.found) {
+                    const is_memo = current.memory.memo[frame.subject].is_not_zero
+                    const is_ref = kind == ExpressionKind.Reference
                     const moving = match {
-                        current.memory.memo[frame.subject].is_not_zero ||
-                            kind == ExpressionKind.Reference => frame.moving,
+                        (
+                            - is_memo
+                            - or is_ref
+                        ) => frame.moving,
                         _ => container && frame.moving
                     }
 
                     const decision = access({
                         types: current.program.types,
-                        symbols: current.program.symbols,
+                        place_types: current.layout.tree.types,
                         position: located.position,
                         current: current.memory.states[located.position],
                         moving: moving
@@ -85,27 +86,22 @@ export default function (in: Input): Output {
                     })
 
                     current.failed = decision.failed
-                    current.memory = {
-                        ...current.memory,
-                        forest: observed.forest
-                    }
+                    current.memory = { ...current.memory, forest: observed.forest }
                     current.value = observed.fact
 
                     if (decision.assign) {
+                        const moved_assign = decision.assigned == State.Moved
+
                         current.memory = place({
                             types: current.program.types,
                             layout: current.layout.tree,
                             memory: current.memory,
                             id: located.position,
                             operation: Operation.Assign,
-                            fact:
-                                match {
-                                    decision.assigned ==
-                                        State.Moved => uniform(
-                                            State.Moved
-                                        ),
-                                    _ => observed.fact
-                                }
+                            fact: match {
+                                moved_assign => uniform(State.Moved),
+                                _ => observed.fact
+                            }
                         })
                     }
 

@@ -28,15 +28,9 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < in.units.count,
         next: s => {
-            const id: u64 = readU32({
-                ...in.units.ids,
-                row: s.row
-            })
+            const id: u64 = readU32({ ...in.units.ids, row: s.row })
             const is_val = in.values[id]
-            const regular = readBool({
-                column: in.units.regular,
-                row: s.row
-            })
+            const regular = readBool({ column: in.units.regular, row: s.row })
             const name = in.names[id]
             const has_call = regular || !is_val
             const existing = s.name_to_group.get(name)
@@ -74,16 +68,10 @@ export default function (in: Input): Output {
         )
     })
 
-    const unit_regular = loop({
-        row: 0,
-        flags: grouped.initial_regular
-    }, {
+    const unit_regular = loop({ row: 0, flags: grouped.initial_regular }, {
         while: s => s.row < in.units.count,
         next: s => {
-            const id: u64 = readU32({
-                ...in.units.ids,
-                row: s.row
-            })
+            const id: u64 = readU32({ ...in.units.ids, row: s.row })
             const group = grouped.unit_group[s.row]
 
             if (grouped.group_force_regular[group] && in.values[id]) {

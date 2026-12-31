@@ -2,11 +2,7 @@ import { apart } from "../order"
 
 import type { Query } from "./model"
 
-export type Input = {
-    query: Query,
-    left: u64,
-    right: u64
-}
+export type Input = { query: Query, left: u64, right: u64 }
 
 export type Output = bool
 
@@ -45,19 +41,13 @@ export default function (in: Input): Output {
 
     const zero: u32 = 0
 
-    return loop({
-        index: zero,
-        found: false
-    }, {
+    return loop({ index: zero, found: false }, {
         while: current => !current.found && current.index < left_count,
         next: current => {
             const left_arm =
                 sites.arm_regions[current.index + left_first]
 
-            current.found = loop({
-                index: zero,
-                found: false
-            }, {
+            current.found = loop({ index: zero, found: false }, {
                 while: other => !other.found && other.index < right_count,
                 next: other => {
                     const right_arm =

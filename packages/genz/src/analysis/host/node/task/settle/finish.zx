@@ -1,6 +1,6 @@
-import { errorUnion, method } from "@/analysis/host/tree"
 import { path, primitive } from "@/ast/context"
 import { ExpressionsPrimitive as P } from "@/printer/model"
+import { errorUnion, method } from "^host/tree"
 
 import {
     self_name,
@@ -11,32 +11,17 @@ import {
 } from "../../context"
 import { settle_name } from "../const"
 
-import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
+import type { ModelState as Input, ModelState as Output } from "^host/tree"
 
 export default function (in: Input): Output {
     const self = parameter(in.ast)
 
-    const env = path({
-        state: self.state.context,
-        path: [
-            api_name,
-            env_type
-        ]
-    })
+    const env = path({ state: self.state.context, path: [api_name, env_type] })
 
-    const payload = primitive({
-        state: env.state,
-        value: P.Void
-    })
+    const payload = primitive({ state: env.state, value: P.Void })
 
     const returned = errorUnion({
-        state: {
-            ...in,
-            ast: {
-                ...self.state,
-                context: payload.state
-            }
-        },
+        state: { ...in, ast: { ...self.state, context: payload.state } },
         payload: payload.id,
         inferred: true
     })
@@ -45,14 +30,8 @@ export default function (in: Input): Output {
         state: returned.state,
         name: settle_name,
         parameters: [
-            {
-                name: self_name,
-                value: self.id
-            },
-            {
-                name: env_name,
-                value: env.id
-            }
+            { name: self_name, value: self.id },
+            { name: env_name, value: env.id }
         ],
         return_type: returned.id,
         exported: false

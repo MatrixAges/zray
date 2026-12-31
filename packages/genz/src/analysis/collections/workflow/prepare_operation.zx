@@ -16,10 +16,7 @@ export type Rows = Expressions.Pick(
     "rhs"
 )
 
-export type LoopFields = {
-    type_id: u32,
-    seed: u32
-}
+export type LoopFields = { type_id: u32, seed: u32 }
 
 export type LoopCapacityScope = {
     type_id: u32,
@@ -70,22 +67,18 @@ export default function (in: Input): Output {
     const source_index: u64 = source_type
     const chosen = elements.active && elements.selected[source_index]
 
-    const flags = sourceFlags({
-        id: in.id,
-        flags: in.flags
-    })
+    const flags = sourceFlags({ id: in.id, flags: in.flags })
 
-    const needs_capacity =
-        kind == CollectionKind.Push || kind == CollectionKind.Append ||
-        kind == CollectionKind.Concat
+    const needs_capacity = (
+        - kind == CollectionKind.Push
+        - or kind == CollectionKind.Append
+        - or kind == CollectionKind.Concat
+    )
 
     const cap_scope = in.loop_capacities
 
     const matched: LoopCapacity? = match {
-        cap_scope.is_not_null && needs_capacity => findCapacity(
-            cap_scope.entries,
-            in.id
-        ),
+        cap_scope.is_not_null && needs_capacity => findCapacity(cap_scope.entries, in.id),
         _ => null
     }
 
@@ -101,6 +94,15 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const rep = match {
+        !chosen => false,
+        _ => represented({
+            active: true,
+            chosen,
+            kind: elements.types.kinds[source_index]
+        })
+    }
+
     return {
         ...in.omit(
             "rows",
@@ -110,11 +112,7 @@ export default function (in: Input): Output {
             "proven_bounds"
         ),
         proven,
-        represented: chosen && represented({
-            active: true,
-            chosen,
-            kind: elements.types.kinds[source_index]
-        }),
+        represented: rep,
         kind,
         target,
         source_type,
@@ -125,15 +123,9 @@ export default function (in: Input): Output {
                 "types",
                 "queries",
                 "selected",
-                "element_storage"
+                "element_storage",
+                "state_elements"
             ),
-            resources: {
-                frame: conversion.frame,
-                writer: conversion.writer,
-                types: conversion.tables,
-                table: conversion.types,
-                referenced: conversion.referenced
-            },
             unboxed: conversion.unboxed,
             shared: conversion.shared
         },
@@ -145,21 +137,17 @@ export default function (in: Input): Output {
         ...flags,
         capacity,
         state_active: elements.active,
-        result_selected: elements.active &&
-            elements.selected[result_type]
+        result_selected: (
+            - elements.active
+            - and elements.selected[result_type]
+        )
     }
 }
 
-function findCapacity(
-    entries: LoopCapacity[],
-    operation: u32
-): LoopCapacity? {
+function findCapacity(entries: LoopCapacity[], operation: u32): LoopCapacity? {
     const found: LoopCapacity? = null
 
-    return loop({
-        index: 0,
-        found
-    }, {
+    return loop({ index: 0, found }, {
         while: cur => cur.found.is_null && cur.index < entries.length,
         next: cur => {
             if (entries[cur.index].operation == operation) {

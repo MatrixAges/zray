@@ -9,23 +9,37 @@
 
     <If on={$ctx.settle_response.show_stats}>
         <If
-            on={$ctx.settle_response.effect.is_not_null &&
-                $ctx.settle_response.response.is_not_null &&
-                $ctx.settle_response.response.access.is_not_null}
+            on={(
+                - $ctx.settle_response.effect.is_not_null
+                - and $ctx.settle_response.response.is_not_null
+                - and $ctx.settle_response.response.access.is_not_null
+            )}
         >
-            <Call
-                fn="record_access"
-                in={{
-                    counts: $state.effects,
-                    event: {
-                        access: $ctx.settle_response.response.access,
-                        native:
-                            $ctx.settle_response.effect.operation ==
-                            Cache.Operation.Native ||
-                            ($ctx.settle_response.effect.is_native.or_false)
-                    }
-                }}
-            />
+            <If on={$ctx.settle_response.effect.operation == Cache.Operation.Native}>
+                <Call
+                    fn="record_access"
+                    in={{
+                        counts: $state.effects,
+                        event: {
+                            access: $ctx.settle_response.response.access,
+                            native: true
+                        }
+                    }}
+                />
+
+                <Else>
+                    <Call
+                        fn="record_access"
+                        in={{
+                            counts: $state.effects,
+                            event: {
+                                access: $ctx.settle_response.response.access,
+                                native: $ctx.settle_response.effect.is_native.or_false
+                            }
+                        }}
+                    />
+                </Else>
+            </If>
         </If>
     </If>
 
@@ -33,25 +47,21 @@
 
     <Call
         fn="turn_error"
-        in={{
-            response: $ctx.settle_response.response,
-            read: $ctx.plan.read
-        }}
+        in={{ response: $ctx.settle_response.response, read: $ctx.plan.read }}
     />
 
     <If
-        on={$ctx.plan.effect.operation == Cache.Operation.Done &&
-            $ctx.settle_response.show_stats &&
-            $ctx.settle_response.read_count.is_null}
+        on={(
+            - $ctx.plan.effect.operation == Cache.Operation.Done
+            - and $ctx.settle_response.show_stats
+            - and $ctx.settle_response.read_count.is_null
+        )}
     >
         <Call fn="counter_view" in={$state.effects} />
 
         <Call
             fn="disk_statistics"
-            in={{
-                analysis: $ctx.settle_response.analysis,
-                disk: $ctx.counter_view
-            }}
+            in={{ analysis: $ctx.settle_response.analysis, disk: $ctx.counter_view }}
         />
 
         <Return

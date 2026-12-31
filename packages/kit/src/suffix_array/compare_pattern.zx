@@ -1,0 +1,37 @@
+import { none_doc } from "./model"
+
+import type { SuffixArray } from "./model"
+
+export default function comparePattern(sa: SuffixArray, offset: u32, pattern: u8[]): i32 {
+    const start: u64 = offset
+    const text_len = sa.text.length
+    const pat_len = pattern.length
+
+    const init_res: i32 = 0
+
+    return loop({ k: 0, res: init_res, done: false }, {
+        while: s => !s.done && s.k < pat_len,
+        next: s => {
+            const tp = start + s.k
+
+            if (tp >= text_len || sa.doc_id[tp] == none_doc) {
+                s.res = -1
+                s.done = true
+            } else {
+                const tb = sa.text[tp]
+                const pb = pattern[s.k]
+
+                if (tb < pb) {
+                    s.res = -1
+                    s.done = true
+                } else if (tb > pb) {
+                    s.res = 1
+                    s.done = true
+                } else {
+                    s.k += 1
+                }
+            }
+        },
+        return: s => s.res
+    })
+}

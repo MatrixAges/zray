@@ -8,17 +8,11 @@
         <If on={$in.formatted.issue.is_not_null}>
             <Call
                 fn="../lint/source/issue_text"
-                in={{
-                    path: $in.input,
-                    issue: $in.formatted.issue
-                }}
+                in={{ path: $in.input, issue: $in.formatted.issue }}
             />
 
             <Return
-                value={{
-                    status: IO.Status.Failed,
-                    diagnostic: $ctx.issue_text
-                }}
+                value={{ status: IO.Status.Failed, diagnostic: $ctx.issue_text }}
             />
         </If>
 
@@ -41,19 +35,13 @@
 
     <Call
         fn="../lint/ops.readInput"
-        in={[
-            $in.input,
-            16 * 1024 * 1024
-        ]}
+        in={[$in.input, 16 * 1024 * 1024]}
     />
 
     <If on={$ctx.readInput.bytes.is_null}>
         <Call
             fn="stage_diagnostic"
-            in={{
-                path: $in.input,
-                message: $ctx.readInput.error_name
-            }}
+            in={{ path: $in.input, message: $ctx.readInput.error_name }}
         />
 
         <Return
@@ -66,9 +54,6 @@
     </If>
 
     <Return
-        value={{
-            status: IO.Status.FormatSource,
-            source: $ctx.readInput.bytes
-        }}
+        value={{ status: IO.Status.FormatSource, source: $ctx.readInput.bytes }}
     />
 </Module>

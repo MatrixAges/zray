@@ -3,20 +3,14 @@
     <Type from="../../frontend/parser/syntax/model" as="SyntaxModel" />
 
     <Args
-        in={{
-            input: Model.ExternalInput,
-            syntax: SyntaxModel.Program
-        }}
+        in={{ input: Model.ExternalInput, syntax: SyntaxModel.Program }}
         out={Model.Analysis}
     />
 
     <Task name="declarations" out={$ctx.initialized}>
         <Call
-            fn="signature/declaration_input"
-            in={[
-                $in.input,
-                $in.syntax
-            ]}
+            fn="signature.declarationInput"
+            in={[$in.input, $in.syntax]}
         />
 
         <Call fn="../../analysis/analyzer/declarations/request" />
@@ -24,7 +18,7 @@
         <Call module="../../analysis/semantic/resolve" />
 
         <Call
-            fn="signature/initialized"
+            fn="signature.initialized"
             in={{
                 context: $ctx.request.request.context,
                 nominal_base: $in.input.nominal_base,
@@ -36,7 +30,7 @@
     <If on={$ctx.task.declarations.diagnostic.message.is_empty}>
         <Task name="input" out={$ctx.port}>
             <Call
-                fn="../../analysis/analyzer/signature/request"
+                fn="../../analysis/analyzer.signatureRequest"
                 in={{
                     types: $ctx.task.declarations.types,
                     span: $in.input.span,
@@ -47,7 +41,7 @@
             <Call module="../../analysis/semantic/resolve" />
 
             <Call
-                fn="signature/port"
+                fn="signature.port"
                 in={{
                     analysis: $ctx.task.declarations,
                     result: $ctx.resolve,
@@ -58,7 +52,7 @@
 
         <If on={$ctx.task.input.diagnostic.message.is_empty}>
             <Call
-                fn="../../analysis/analyzer/signature/request"
+                fn="../../analysis/analyzer.signatureRequest"
                 in={{
                     types: $ctx.task.input.types,
                     span: $in.input.span,
@@ -69,7 +63,7 @@
             <Call module="../../analysis/semantic/resolve" />
 
             <Call
-                fn="signature/port"
+                fn="signature.port"
                 in={{
                     analysis: $ctx.task.input,
                     result: $ctx.resolve,

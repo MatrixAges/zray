@@ -1,0 +1,76 @@
+import accessInfo from "./access_info"
+import { FactKind} from "./model"
+import sameKey from "./same_key"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Alias, Fact } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    id: u64,
+    types?: Types
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const access = accessInfo({
+        expressions: in.expressions,
+        aliases: in.aliases,
+        id: in.id,
+        types: in.types
+    })
+
+    const out: Fact[] = []
+    const ok = access.valid && !access.slice && !access.vector
+
+    if (!ok || !access.target_key.valid) {
+        return out
+    }
+
+    const needed = access.amount + access.width
+    const add_idx = !access.previous && access.idx_key.valid && needed.is_positive
+
+    const with_idx = match {
+        add_idx => out.push({
+            kind: FactKind.UpperBound,
+            idx: access.idx_key,
+            rhs: {
+                valid: false,
+                symbol: 0,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            },
+            arr: access.target_key,
+            len: needed
+        }).value,
+        _ => out
+    }
+
+    const diff_idx = (
+        - !access.idx_key.valid
+        - or access.previous
+        - or !sameKey({ a: access.index_key, b: access.idx_key })
+    )
+
+    if (access.index_key.valid && diff_idx) {
+        return with_idx.push({
+            kind: FactKind.UpperBound,
+            idx: access.index_key,
+            rhs: {
+                valid: false,
+                symbol: 0,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            },
+            arr: access.target_key,
+            len: 1
+        }).value
+    }
+
+    return with_idx
+}

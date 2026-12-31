@@ -18,6 +18,8 @@ import {
     kind_tagged_union,
     kind_task,
     kind_tuple,
+    kind_type_param,
+    kind_type_template,
     kind_vector,
     scalar_bool,
     scalar_f64,
@@ -29,11 +31,7 @@ import validAlignLabel from "./valid_align_label"
 
 import type { Table } from "./model"
 
-export type Input = {
-    table: Table,
-    count: u64,
-    validate: bool
-}
+export type Input = { table: Table, count: u64, validate: bool }
 
 export type Output = {
     children: u64,
@@ -47,13 +45,19 @@ export default function (in: Input): Output {
 
     const max_count: u64 = max_u32
 
-    const aligned_rows = table.first.length == count &&
-        table.second.length == count && table.labels.length == count
+    const aligned_rows = (
+        - table.first.length == count
+        - and table.second.length == count
+        - and table.labels.length == count
+    )
 
     const aligned_fields = table.field_names.length == table.field_types.length
 
-    const payload_fits = table.children.length <= max_count &&
-        table.field_types.length <= max_count && table.names.length <= max_count
+    const payload_fits = (
+        - table.children.length <= max_count
+        - and table.field_types.length <= max_count
+        - and table.names.length <= max_count
+    )
 
     const fits = count <= max_count && payload_fits
     const valid = aligned_rows && aligned_fields && fits
@@ -76,63 +80,124 @@ export default function (in: Input): Output {
             if (in.validate) {
                 const label = in.table.labels[index]
 
-                const nominal = code == kind_enumeration ||
-                    code == kind_native_reference ||
-                    code == kind_tagged_union
+                const nominal = (
+                    - code == kind_enumeration
+                    - or code == kind_native_reference
+                    - or code == kind_tagged_union
+                )
 
-                const object_label = code == kind_object &&
-                    !label.is_empty &&
-                    validAlignLabel({
-                        label: label.bytes,
-                        field_count: length
-                    })
+                const object_label = (
+                    - code == kind_object
+                    - and !label.is_empty
+                    - and validAlignLabel({ label: label.bytes, field_count: length })
+                )
 
-                state.valid = nominal || label.is_empty || object_label
+                const generic_kind = (
+                    - code == kind_type_param
+                    - or code == kind_type_template
+                )
 
-                state.valid = state.valid && match code {
-                    kind_object =>
-                        first == state.fields && end <= in.table.field_types.length,
-                    kind_tagged_union =>
-                        first == state.fields && end <= in.table.field_types.length,
-                    kind_tuple =>
-                        first == state.children && end <= in.table.children.length,
-                    kind_enumeration =>
-                        first == state.names && end <= in.table.names.length,
-                    kind_error_set =>
-                        first == state.names && end <= in.table.names.length,
-                    kind_scalar =>
-                        first <= scalar_string && length.is_zero,
-                    kind_native_reference => first <= 1 && length.is_zero,
-                    kind_optional => length.is_zero,
-                    kind_list => length.is_zero,
-                    kind_set => length.is_zero,
-                    kind_vector =>
-                        first >= scalar_bool && first <= scalar_f64 &&
-                        match length {
-                            2 => true,
-                            4 => true,
-                            8 => true,
-                            16 => true,
-                            32 => true,
-                            64 => true,
-                            _ => false
-                        },
-                    kind_atomic =>
-                        first >= scalar_bool && first <= scalar_i64 &&
-                        length.is_zero,
-                    kind_aligned_slice => match {
-                        first >= in.count => false,
-                        first == scalar_void => false,
-                        length < 1 => false,
-                        length > 536870912 => false,
-                        _ => integers.andBits(length, length - 1).is_zero
-                    },
-                    kind_page_region => first.is_zero && length.is_zero,
-                    kind_fixed_array =>
-                        first < in.count && length >= 1 && length <= 1048576,
-                    kind_task => true,
-                    kind_map => true,
+                const plain_label = nominal || label.is_empty || object_label
+
+                state.valid = match {
+                    generic_kind => label.is_not_empty,
+                    _ => plain_label
+                }
+
+                const vector_scalar = first >= scalar_bool && first <= scalar_f64
+                const vector_lanes = match length {
+                    2 => true,
+                    4 => true,
+                    8 => true,
+                    16 => true,
+                    32 => true,
+                    64 => true,
                     _ => false
+                }
+
+                if (state.valid) {
+                    const owned_ref = (length & 1).is_not_zero
+
+                    const owned_ref_valid = (
+                        - length <= 7
+                        - and first == state.names
+                        - and first + 1 <= in.table.names.length
+                    )
+
+                    const borrowed_ref_valid = (
+                        - (first.is_zero && (length.is_zero || length == 2))
+                        - or (first == 1 && length.is_zero)
+                    )
+
+                    const ref_valid = owned_ref ? owned_ref_valid : borrowed_ref_valid
+
+                    state.valid = match code {
+                        kind_object =>
+                            (
+                                - first == state.fields
+                                - and end <= in.table.field_types.length
+                            ),
+                        kind_tagged_union =>
+                            (
+                                - first == state.fields
+                                - and end <= in.table.field_types.length
+                            ),
+                        kind_tuple =>
+                            (
+                                - first == state.children
+                                - and end <= in.table.children.length
+                            ),
+                        kind_enumeration =>
+                            (
+                                - first == state.names
+                                - and end <= in.table.names.length
+                            ),
+                        kind_error_set =>
+                            (
+                                - first == state.names
+                                - and end <= in.table.names.length
+                            ),
+                        kind_scalar =>
+                            (
+                                - first <= scalar_string
+                                - and length.is_zero
+                            ),
+                        kind_native_reference => ref_valid,
+                        kind_optional => length.is_zero,
+                        kind_list => length.is_zero,
+                        kind_set => length.is_zero,
+                        kind_vector => vector_scalar && vector_lanes,
+                        kind_atomic =>
+                            (
+                                - first >= scalar_bool
+                                - and first <= scalar_i64
+                                - and length.is_zero
+                            ),
+                        kind_aligned_slice => match {
+                            first >= in.count => false,
+                            first == scalar_void => false,
+                            length < 1 => false,
+                            length > 536870912 => false,
+                            _ => integers.andBits(length, length - 1).is_zero
+                        },
+                        kind_page_region => first.is_zero && length.is_zero,
+                        kind_fixed_array =>
+                            (
+                                - first < in.count
+                                - and length >= 1
+                                - and length <= 1048576
+                            ),
+                        kind_type_param => first < 4 && length.is_zero,
+                        kind_type_template =>
+                            (
+                                - first < in.count
+                                - and length >= 1
+                                - and length <= 4
+                            ),
+                        kind_task => true,
+                        kind_map => true,
+                        _ => false
+                    }
                 }
             }
 
@@ -148,6 +213,12 @@ export default function (in: Input): Output {
                         state.names = end > state.names ? end : state.names
                     case kind_enumeration:
                         state.names = end > state.names ? end : state.names
+                    case kind_native_reference:
+                        if ((length & 1).is_not_zero) {
+                            const ref_end = first + 1
+
+                            state.names = ref_end > state.names ? ref_end : state.names
+                        }
                 }
             }
 

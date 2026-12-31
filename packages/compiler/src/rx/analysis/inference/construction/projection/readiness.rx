@@ -8,19 +8,13 @@
     <Switch on={$in.cursor.action}>
         <Case value={Spread.Action.Closed}>
             <Return
-                value={{
-                    done: true,
-                    ready: true
-                }}
+                value={{ done: true, ready: true }}
             />
         </Case>
 
         <Case value={Spread.Action.Open}>
             <Return
-                value={{
-                    done: true,
-                    ready: false
-                }}
+                value={{ done: true, ready: false }}
             />
         </Case>
 
@@ -28,11 +22,7 @@
             <Call fn="../diagnostic" in={Diagnostic.Issue.UnknownSpread} />
 
             <Return
-                value={{
-                    done: true,
-                    ready: false,
-                    reject_message: $ctx.diagnostic
-                }}
+                value={{ done: true, ready: false, reject_message: $ctx.diagnostic }}
             />
         </Case>
 
@@ -40,11 +30,7 @@
             <Call fn="../diagnostic" in={Diagnostic.Issue.InvalidSpread} />
 
             <Return
-                value={{
-                    done: true,
-                    ready: false,
-                    reject_message: $ctx.diagnostic
-                }}
+                value={{ done: true, ready: false, reject_message: $ctx.diagnostic }}
             />
         </Case>
 
@@ -52,76 +38,55 @@
             <Call fn="../diagnostic" in={Diagnostic.Issue.InvalidDeclared} />
 
             <Return
-                value={{
-                    done: true,
-                    ready: false,
-                    reject_message: $ctx.diagnostic
-                }}
+                value={{ done: true, ready: false, reject_message: $ctx.diagnostic }}
             />
         </Case>
     </Switch>
 
     <If on={$in.reply_ready.is_not_null}>
         <If
-            on={$in.cursor.action == Spread.Action.ProveRequired &&
-                !$in.reply_ready}
+            on={(
+                - $in.cursor.action == Spread.Action.ProveRequired
+                - and !$in.reply_ready
+            )}
         >
             <Call fn="../diagnostic" in={Diagnostic.Issue.UnknownSpread} />
 
             <Return
-                value={{
-                    done: true,
-                    ready: false,
-                    reject_message: $ctx.diagnostic
-                }}
+                value={{ done: true, ready: false, reject_message: $ctx.diagnostic }}
             />
         </If>
 
         <Return
-            value={{
-                done: true,
-                ready: $in.reply_ready
-            }}
+            value={{ done: true, ready: $in.reply_ready }}
         />
     </If>
 
     <Call
         module="../../object_closure/spread"
-        in={{
-            context: $in.cursor.request.readiness,
-            root: $in.cursor.root
-        }}
+        in={{ context: $in.cursor.request.readiness, root: $in.cursor.root }}
     />
 
     <If on={!$ctx.spread.done}>
         <Return
-            value={{
-                done: false,
-                ready: false,
-                update: $ctx.spread.update
-            }}
+            value={{ done: false, ready: false, update: $ctx.spread.update }}
         />
     </If>
 
     <If
-        on={$in.cursor.action == Spread.Action.ProveRequired &&
-            !$ctx.spread.ready}
+        on={(
+            - $in.cursor.action == Spread.Action.ProveRequired
+            - and !$ctx.spread.ready
+        )}
     >
         <Call fn="../diagnostic" in={Diagnostic.Issue.UnknownSpread} />
 
         <Return
-            value={{
-                done: true,
-                ready: false,
-                reject_message: $ctx.diagnostic
-            }}
+            value={{ done: true, ready: false, reject_message: $ctx.diagnostic }}
         />
     </If>
 
     <Return
-        value={{
-            done: true,
-            ready: $ctx.spread.ready
-        }}
+        value={{ done: true, ready: $ctx.spread.ready }}
     />
 </Module>

@@ -2,11 +2,7 @@ import bytes from "std:bytes"
 
 import type { ChaChaState } from "../model"
 
-export type Input = {
-    key: u8[],
-    nonce: u8[],
-    counter: u32
-}
+export type Input = { key: u8[], nonce: u8[], counter: u32 }
 
 export type Output = ChaChaState
 
@@ -33,10 +29,7 @@ export default function chacha20Block(in: Input): Output {
         w15: bytes.readU32LeOrZero(nonce, 8)
     }
 
-    const work = loop({
-        round: 0,
-        st: init
-    }, {
+    const work = loop({ round: 0, st: init }, {
         while: s => s.round < 10,
         next: s => {
             s.st = doubleRound(s.st)

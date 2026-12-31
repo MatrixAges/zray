@@ -15,11 +15,7 @@ export default function (in: Input): Output {
     const name_count = in.names.length
     const kind_count = in.expressions.kinds.length
 
-    const initial_names = loop({
-        index: 0,
-        projected: empty_bools,
-        bindings: empty_u32s
-    }, {
+    const initial_names = loop({ index: 0, projected: empty_bools, bindings: empty_u32s }, {
         while: state => state.index < name_count,
         next: state => {
             state.projected = state.projected.push(true).value
@@ -29,10 +25,7 @@ export default function (in: Input): Output {
         return: state => state.pick("projected", "bindings")
     })
 
-    const observed = loop({
-        index: 0,
-        values: empty_bools
-    }, {
+    const observed = loop({ index: 0, values: empty_bools }, {
         while: state => state.index < kind_count,
         next: state => {
             state.values = state.values.push(false).value
@@ -70,10 +63,7 @@ export default function (in: Input): Output {
                     )
 
                 if (subject.is_not_null) {
-                    current.state = observe({
-                        state: current.state,
-                        id: subject
-                    })
+                    current.state = observe({ state: current.state, id: subject })
                 }
 
                 const lhs_base: u64 = readonly_expressions.lhs[current.index]
@@ -124,15 +114,8 @@ export default function (in: Input): Output {
                         const value = readonly_expressions.extra[row.position + count]
 
                         row.state = match {
-                            symbol.is_null => observe({
-                                state: row.state,
-                                id: value
-                            }),
-                            _ => bind({
-                                state: row.state,
-                                symbol,
-                                value
-                            })
+                            symbol.is_null => observe({ state: row.state, id: value }),
+                            _ => bind({ state: row.state, symbol, value })
                         }
                         row.position += 1
                     },
@@ -166,10 +149,7 @@ export default function (in: Input): Output {
                             if (value.is_null) {
                                 row.done = true
                             } else {
-                                row.state = observe({
-                                    state: row.state,
-                                    id: value
-                                })
+                                row.state = observe({ state: row.state, id: value })
                                 row.index += 1
                             }
                         },

@@ -22,17 +22,9 @@ export enum Tag {
     Invalid
 }
 
-export type Input = ProtocolConfig & {
-    bytes: string,
-    translation: bool,
-    exited: bool
-}
+export type Input = ProtocolConfig & { bytes: string, translation: bool, exited: bool }
 
-export type Layout = {
-    body: u8[],
-    count: u64,
-    length: u64
-}
+export type Layout = { body: u8[], count: u64, length: u64 }
 
 export type Selection = {
     inputs?: Layout,
@@ -49,10 +41,7 @@ export type Frame = Input.Pick("version", "config_size", "digest_size") & {
     selection: Selection
 }
 
-export type FrameResult = {
-    status: Status,
-    selection: Selection
-}
+export type FrameResult = { status: Status, selection: Selection }
 
 export type Reader = Input & FrameResult & {
     offset: u64,

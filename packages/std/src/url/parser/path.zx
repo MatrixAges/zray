@@ -25,10 +25,13 @@ export default function (in: Input): Output {
                 const first = file && size.is_zero
 
                 if (dots.is_positive) {
-                    const root = file && size == 1 && isWindowsDrive({
-                        input: s.parts[0],
-                        normalized: true
-                    })
+                    const root = match {
+                        file && size == 1 => isWindowsDrive({
+                            input: s.parts[0],
+                            normalized: true
+                        }),
+                        _ => false
+                    }
 
                     const shorten = dots == 2 && size.is_positive && !root
                     if (shorten) {
@@ -38,11 +41,7 @@ export default function (in: Input): Output {
                     if (end) {
                         s.parts = s.parts.push("").value
                     }
-                } else if (
-                    first && isWindowsDrive(
-                        {input: part, normalized: false}
-                    )
-                ) {
+                } else if (first && isWindowsDrive({ input: part, normalized: false })) {
                     const [_, letter] = try encoding.sliceBytes(part, 0, 1)
                     s.parts = s.parts.push(`${letter.or_empty}:`).value
                 } else {

@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Utility" />
     <Type from="../model" as="Expressions" />
-    <Type from="@/zx/modules/intrinsic/model" as="Intrinsic" />
+    <Type from="@zx_modules/intrinsic" as="Intrinsic" />
 
     <Args in={Utility.Input} out={Expressions.Result} />
 
@@ -15,8 +15,10 @@
     </If>
 
     <If
-        on={$in.operation == Intrinsic.Operation.IsNil ||
-            $in.operation == Intrinsic.Operation.IsNotNil}
+        on={(
+            - $in.operation == Intrinsic.Operation.IsNil
+            - or $in.operation == Intrinsic.Operation.IsNotNil
+        )}
     >
         <Call fn="predicate" in={$in} />
 
@@ -24,8 +26,10 @@
     </If>
 
     <If
-        on={$in.operation == Intrinsic.Operation.Clamp ||
-            $in.operation == Intrinsic.Operation.InRange}
+        on={(
+            - $in.operation == Intrinsic.Operation.Clamp
+            - or $in.operation == Intrinsic.Operation.InRange
+        )}
     >
         <Call fn="numeric" in={$in} />
 
@@ -48,9 +52,6 @@
     </If>
 
     <Return
-        value={{
-            state: $ctx.list_target.state,
-            value: 0
-        }}
+        value={{ state: $ctx.list_target.state, value: 0 }}
     />
 </Module>

@@ -18,20 +18,23 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < in.count,
         next: state => {
             const row: u64 = in.scratch[in.head + state.index]
             const arm = in.arms[row]
             const condition = in.nodes[arm.condition]
             const bare = condition.kind == ExprKind.Identifier
-            const call_variant =
-                condition.kind == ExprKind.Call &&
-                (in.nodes[condition.first].kind == ExprKind.Field ||
-                    in.nodes[condition.first].kind == ExprKind.Identifier)
+            const is_call = condition.kind == ExprKind.Call
+
+            const call_variant = match is_call {
+                true => match in.nodes[condition.first].kind {
+                    ExprKind.Field => true,
+                    ExprKind.Identifier => true,
+                    _ => false
+                },
+                _ => false
+            }
 
             state.valid = condition.kind == ExprKind.Field || bare || call_variant
             state.index += 1

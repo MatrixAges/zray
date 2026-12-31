@@ -1,0 +1,13 @@
+import skipWsPos from "./skip_ws_pos"
+
+import type { StreamCursor } from "./model"
+
+export default function streamSkipWs(raw: u8[], mut cur: StreamCursor): bool {
+    if (cur.pos < raw.length && raw[cur.pos] > ' ') {
+        return true
+    }
+
+    cur.pos = skipWsPos(raw, cur.pos)
+
+    return cur.pos < raw.length
+}

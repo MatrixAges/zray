@@ -24,17 +24,10 @@ export default function (in: Input): Output {
     const locals: string[] = []
     const originals: string[] = []
 
-    const owned = loop({
-        locals,
-        originals,
-        index: 0
-    }, {
+    const owned = loop({ locals, originals, index: 0 }, {
         while: state => state.index < names.count,
         next: state => {
-            const name = explicitName([
-                names,
-                state.index
-            ])
+            const name = explicitName([names, state.index])
 
             const local = strings.copy(name.local)
             state.locals = state.locals.push(local).value

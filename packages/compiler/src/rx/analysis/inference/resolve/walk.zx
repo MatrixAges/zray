@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { max_nesting_depth } from "core/const"
+import { max_recursion_depth } from "core/const"
 
 import representative from "../forest/borrowed_root"
 import { defaultValue as numericDefault } from "../scalar"
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
 
                 state.node = found
 
-                if (state.depth >= max_nesting_depth) {
+                if (state.depth >= max_recursion_depth) {
                     state.route = Route.Depth
                 } else {
                     const kind = graph.kinds[index]

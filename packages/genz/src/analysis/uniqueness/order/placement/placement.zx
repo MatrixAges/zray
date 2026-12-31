@@ -1,13 +1,24 @@
+import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import backing from "../backing"
+import { Role } from "../model"
+import callEligible from "../placement_call"
 import candidate from "../placement_candidate"
 import retained from "../placement_retained"
 import nestedScopes from "../placement_scopes"
+import storageFree from "../placement_storage_free"
 import threadLoops from "../placement_thread_loops"
 import getters from "../store_getters"
+import crossArena from "./cross_arena"
+import hasStackArrayAlloc from "./has_stack_array_alloc"
+import stackArrays from "./stack_arrays"
+import stackTemplates from "./stack_templates"
 
-import type { Input, Output } from "../placement_model"
+import type { Input, Output, Source } from "../placement_model"
+import type { Plan } from "../plan"
 
 export type { Input, Output } from "../placement_model"
 
@@ -15,18 +26,75 @@ export default function (in: Input): Output {
     const { source, order } = in
 
     const expressions = source.expressions
-    const repeated = order.nodes.repeated
-    const escapes = retained(in)
+    const has_top_scope = hasTopScope({ source, time: order.nodes.time })
 
-    const available = expressions.kinds.map((kind, row) => candidate({
-        kind,
-        row,
-        source,
-        order,
-        escapes: escapes[row],
-        store_count: in.store_count,
+    const no_scratch_scope = (
+        - in.store_count.is_zero
+        - and !in.thread
+        - and !has_top_scope
+        - and order.graph.repeated.owner.is_empty
+        - and !expressions.kinds.includes(ExpressionKind.Template)
+        - and !hasStackArrayAlloc(expressions, source.types)
+    )
+
+    if (no_scratch_scope) {
+        return {
+            sites: [],
+            iterations: [],
+            store_backed: backing(in),
+            ephemeral_getters: [],
+            stack_templates: []
+        }
+    }
+
+    const ret = retained(in)
+
+    const arr_live: u32[] = match {
+        !in.thread && hasStackArrayAlloc(expressions, source.types) => copy(ret.live),
+        _ => []
+    }
+
+    const adjusted = crossArena({ placement: in, live: ret.live, uses: ret.uses })
+    const live = adjusted.live
+    const block_scratch = adjusted.block_scratch
+
+    const tpl_plan = stackTemplates({
+        placement: in,
+        live,
+        block_scratch,
         thread: in.thread
-    })).value
+    })
+
+    const arr_plan = stackArrays({
+        placement: in,
+        live: arr_live.is_empty ? live : arr_live,
+        block_scratch,
+        thread: in.thread,
+        existing: tpl_plan.stack_templates
+    })
+
+    const no_target: u32? = null
+
+    const targets = expressions.kinds.map((kind, row) => {
+        const skip_tpl = row < tpl_plan.skip_scratch.length && tpl_plan.skip_scratch[row]
+        const skip_arr = row < arr_plan.skip_scratch.length && arr_plan.skip_scratch[row]
+        const skip_block = row < block_scratch.length && block_scratch[row]
+        const skip = skip_block || skip_tpl || skip_arr
+
+        return match {
+            skip => no_target,
+            _ => candidate({
+                kind,
+                row,
+                source,
+                order,
+                live_region: live[row],
+                store_count: in.store_count,
+                thread: in.thread,
+                has_top_scope
+            })
+        }
+    }).value
 
     const empty_threads: bool[] = []
 
@@ -35,18 +103,37 @@ export default function (in: Input): Output {
         _ => threadLoops(in)
     }
 
-    const parents = order.graph.repeated.parent
+    const { parent: parents, owner: owners } = order.graph.repeated
+    const { kinds, extra, lhs } = expressions
 
-    const base_nested = nestedScopes({
-        available,
-        repeated,
-        parents
-    })
+    const pm_regions: bool[] = owners.map(owner => match kinds[owner] {
+        ExpressionKind.Transform =>
+            decodeTransformKind(extra[lhs[owner]]) == TransformKind.ParallelMap,
+        _ => false
+    }).value
 
-    const nested = loop({
-        nested: base_nested,
-        rep: 0
-    }, {
+    const iter_targets = match {
+        !pm_regions.some(flag => flag) => targets,
+        _ => loop({ items: Array.filled(targets.length, no_target), row: 0 }, {
+            while: s => s.row < targets.length,
+            next: s => {
+                const t = targets[s.row]
+
+                if (t.is_not_null) {
+                    if (t == max_u32 || !pm_regions[t]) {
+                        s.items[s.row] = t
+                    }
+                }
+
+                s.row += 1
+            },
+            return: s => s.items
+        })
+    }
+
+    const base_nested = nestedScopes({ targets: iter_targets, parents })
+
+    const nested = loop({ nested: base_nested, rep: 0 }, {
         while: state => state.rep < thread_reps.length,
         next: state => {
             if (thread_reps[state.rep]) {
@@ -71,33 +158,43 @@ export default function (in: Input): Output {
     })
 
     const none: bool? = null
-    const sites = available.map(enabled => none).value
+    const sites = Array.filled(targets.length, none)
     const iterations: u32[] = []
 
-    const selected = loop({
-        sites,
-        iterations,
-        row: 0
-    }, {
-        while: current => current.row < available.length,
+    const ephemeral = ephemeralCalls({
+        source,
+        order,
+        targets,
+        store_count: in.store_count,
+        thread: in.thread
+    })
+
+    const selected = loop({ sites, iterations, row: 0 }, {
+        while: current => current.row < targets.length,
         next: current => {
-            const repetition = repeated[current.row]
-            const in_loop = repetition != max_u32
+            const target = targets[current.row]
 
-            const suspended = in_loop && nested[repetition]
-            if (available[current.row] && !suspended) {
-                current.sites[current.row] = in_loop
+            if (target.is_not_null) {
+                const in_loop = target != max_u32
+                const in_pm = in_loop && pm_regions[target]
 
-                if (in_loop) {
-                    const row: u64 = repetition
-                    const owner = order.graph.repeated.owner[row]
+                if (in_pm) {
+                    current.sites[current.row] = false
+                } else if (!in_loop || !nested[target]) {
+                    const is_ephemeral = (
+                        - current.row < ephemeral.length
+                        - and ephemeral[current.row]
+                    )
 
-                    if (
-                        !current.iterations.some(
-                            iteration => iteration == owner
-                        )
-                    ) {
-                        current.iterations = current.iterations.push(owner).value
+                    current.sites[current.row] = in_loop || is_ephemeral
+
+                    if (in_loop) {
+                        const region: u64 = target
+                        const owner = owners[region]
+
+                        if (!current.iterations.some(iteration => iteration == owner)) {
+                            current.iterations = current.iterations.push(owner).value
+                        }
                     }
                 }
             }
@@ -106,20 +203,13 @@ export default function (in: Input): Output {
         }
     })
 
-    const all_iterations = loop({
-        iterations: selected.iterations,
-        rep: 0
-    }, {
+    const all_iterations = loop({ iterations: selected.iterations, rep: 0 }, {
         while: current => current.rep < thread_reps.length,
         next: current => {
             if (thread_reps[current.rep] && !nested[current.rep]) {
-                const owner = order.graph.repeated.owner[current.rep]
+                const owner = owners[current.rep]
 
-                if (
-                    !current.iterations.some(
-                        iteration => iteration == owner
-                    )
-                ) {
+                if (!current.iterations.some(iteration => iteration == owner)) {
                     current.iterations = current.iterations.push(owner).value
                 }
             }
@@ -136,7 +226,8 @@ export default function (in: Input): Output {
             sites: selected.sites,
             iterations: all_iterations,
             store_backed,
-            ephemeral_getters: []
+            ephemeral_getters: [],
+            stack_templates: arr_plan.stack_arrays
         }
     }
 
@@ -144,6 +235,126 @@ export default function (in: Input): Output {
         sites: selected.sites,
         iterations: all_iterations,
         store_backed,
-        ephemeral_getters: getters(in)
+        ephemeral_getters: getters(in),
+        stack_templates: arr_plan.stack_arrays
     }
+}
+
+function hasTopScope(arg: { source: Source, time: u32[] }): bool {
+    const { source, time } = arg
+    const { kinds, lhs, extra } = source.expressions
+
+    return loop({ row: 0, found: false }, {
+        while: s => !s.found && s.row < kinds.length,
+        next: s => {
+            if (time[s.row] != max_u32) {
+                const kind = kinds[s.row]
+
+                if (kind == ExpressionKind.Iteration) {
+                    s.found = true
+                } else if (kind == ExpressionKind.Call) {
+                    const callee: u64 = extra[lhs[s.row]]
+
+                    const ext_or_impure = (
+                        - source.externals[callee].is_not_null
+                        - or (!source.pure[callee] && !source.local[callee])
+                    )
+
+                    if (
+                        - ext_or_impure
+                        - and callEligible([source, integers.narrow(callee)])
+                    ) {
+                        s.found = true
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+}
+
+function ephemeralCalls(arg: {
+    source: Source,
+    order: Plan,
+    targets: u32?[],
+    store_count: u64,
+    thread: bool
+}): bool[] {
+    const n = arg.targets.length
+
+    if (arg.store_count.is_not_zero || arg.thread) {
+        return []
+    }
+
+    const { edges } = arg.order.graph
+    const { kinds, types } = arg.source.expressions
+
+    const has_top_call = loop({ row: 0, found: false }, {
+        while: s => !s.found && s.row < n,
+        next: s => {
+            const t = arg.targets[s.row]
+
+            if (t.is_not_null && t == max_u32) {
+                if (kinds[s.row] == ExpressionKind.Call) {
+                    s.found = true
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+
+    if (!has_top_call) {
+        return []
+    }
+
+    const scan = loop({
+        has_top_bind: Array.filled(n, false),
+        has_other_edge: Array.filled(n, false),
+        edge: 0
+    }, {
+        while: s => s.edge < edges.child.length,
+        next: s => {
+            const child: u64 = edges.child[s.edge]
+
+            if (child < n) {
+                const is_top_bind = (
+                    - edges.parent[s.edge] == max_u32
+                    - and edges.role[s.edge] == Role.bind
+                )
+
+                if (is_top_bind) {
+                    if (s.has_top_bind[child]) {
+                        s.has_other_edge[child] = true
+                    } else {
+                        s.has_top_bind[child] = true
+                    }
+                } else {
+                    s.has_other_edge[child] = true
+                }
+            }
+
+            s.edge += 1
+        }
+    })
+
+    return arg.targets.map((target, row) => {
+        const top_level = target.is_not_null && target == max_u32
+        const single_bind = scan.has_top_bind[row] && !scan.has_other_edge[row]
+        const is_call = kinds[row] == ExpressionKind.Call
+        const is_free = storageFree([
+            arg.source.types,
+            types[row]
+        ])
+
+        return (
+            - top_level
+            - and single_bind
+            - and is_call
+            - and is_free
+        )
+    }).value
 }

@@ -2,19 +2,12 @@ import sortEdits from "./sort_edits"
 
 import type { Edit } from "./model"
 
-export type Input = {
-    ordered: Edit[],
-    header: Edit[],
-    body: Edit[]
-}
+export type Input = { ordered: Edit[], header: Edit[], body: Edit[] }
 
 export type Output = Edit[]
 
 export default function (in: Input): Output {
-    const combined = loop({
-        index: 0,
-        out: copy(in.ordered)
-    }, {
+    const combined = loop({ index: 0, out: copy(in.ordered) }, {
         while: state => state.index < in.header.length,
         next: state => {
             const edit = in.header[state.index]
@@ -32,10 +25,7 @@ export default function (in: Input): Output {
         return: state => state.out
     })
 
-    const all = loop({
-        index: 0,
-        out: combined
-    }, {
+    const all = loop({ index: 0, out: combined }, {
         while: state => state.index < in.body.length,
         next: state => {
             const edit = in.body[state.index]

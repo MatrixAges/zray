@@ -9,7 +9,7 @@ import {
     ascii_upper_last
 } from "core/const"
 
-import { isKeyword as keyword, matchKeywordSpan } from "@/zx/frontend/lexer"
+import { isKeyword as keyword, matchKeywordSpan } from "@frontend/lexer"
 
 export type Input = u8[]
 
@@ -31,12 +31,17 @@ export default function (in: Input): Output {
             const at_start = current.index == current.seg_start
 
             if (byte == ascii_dot) {
-                current.valid = !at_start && !keyword(
+                const is_kw = keyword(
                     matchKeywordSpan({
                         source: current.bytes,
                         start: current.seg_start,
                         end: current.index
                     })
+                )
+
+                current.valid = (
+                    - !at_start
+                    - and !is_kw
                 )
                 current.seg_start = current.index + 1
             } else {
@@ -56,11 +61,17 @@ export default function (in: Input): Output {
 
     const has_segment = result.index > result.seg_start
 
-    return result.valid && has_segment && !keyword(
+    const is_kw = keyword(
         matchKeywordSpan({
             source: result.bytes,
             start: result.seg_start,
             end: result.index
         })
+    )
+
+    return (
+        - result.valid
+        - and has_segment
+        - and !is_kw
     )
 }

@@ -1,0 +1,241 @@
+import { binary, field, subscript, tuple } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId, methodCall } from "@runtime_ast/mut"
+
+import { ctzU32, probeBit } from "../ast"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type Output = {
+    fast_cond: u32,
+    ms_nz: u32,
+    b_ms: u32,
+    ms_next: u32,
+    slot_at: u32,
+    entry_val: u32,
+    eql_call: u32,
+    update_call: u32,
+    hit_ret: u32,
+    em_nz: u32,
+    has_room: u32,
+    b_em: u32,
+    set_key_call: u32,
+    set_val_call: u32,
+    set_hash_call: u32,
+    set_cap_call: u32,
+    self_c_dst: u32,
+    self_s_dst: u32,
+    res_len: u32,
+    res_gl: u32,
+    len_inc: u32,
+    gl_dec: u32,
+    ins_ret: u32
+}
+
+export type Input = {
+    env: Env,
+    val_id: u32,
+    h_id: u32,
+    g_id: u32,
+    ms_id: u32,
+    em_id: u32,
+    b_id: u32,
+    slot_id: u32,
+    prev_id: u32
+}
+
+export default function setFastExprs(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
+
+    const cap_nz = binary(
+        s.context,
+        O.NotEqual,
+        env.self_cap,
+        symbols.zero
+    )
+
+    const mask_nz = binary(
+        s.context,
+        O.NotEqual,
+        env.self_mask,
+        symbols.zero
+    )
+
+    const excl_cap = binary(
+        s.context,
+        O.LogicalAnd,
+        env.excl_id,
+        cap_nz
+    )
+
+    const fast_cond = binary(
+        s.context,
+        O.LogicalAnd,
+        excl_cap,
+        mask_nz
+    )
+
+    const pbit = probeBit(s.context, symbols, { g: spec.g_id, ms: spec.ms_id })
+    const ctz_em = ctzU32(s.context, symbols, spec.em_id)
+
+    const ms_nz = binary(
+        s.context,
+        O.NotEqual,
+        spec.ms_id,
+        symbols.zero
+    )
+
+    const slot_at = subscript(s.context, env.self_slots, spec.b_id)
+
+    const entry_key = methodCall(
+        s.context,
+        symbols.self_id,
+        "keyAt",
+        [spec.slot_id]
+    )
+
+    const entry_val = methodCall(
+        s.context,
+        symbols.self_id,
+        "valAt",
+        [spec.slot_id]
+    )
+
+    const eql_call = callId(s.context, "eqlStoredKey", [entry_key, env.sk_id])
+
+    const update_call = callId(s.context, "updateSlotVal", [
+        symbols.allocator,
+        env.self_keys,
+        env.self_vals,
+        env.self_cap,
+        spec.slot_id,
+        spec.val_id,
+        env.val_cap_id,
+        env.excl_id,
+        env.drop_prev_id
+    ])
+
+    const hit_ret = tuple(s.context, [symbols.self_id, spec.prev_id])
+
+    const em_nz = binary(
+        s.context,
+        O.NotEqual,
+        spec.em_id,
+        symbols.zero
+    )
+
+    const len_lt_cap = binary(
+        s.context,
+        O.Less,
+        env.self_len,
+        env.self_cap
+    )
+
+    const gl_pos = binary(
+        s.context,
+        O.Greater,
+        env.self_growth_left,
+        symbols.zero
+    )
+
+    const has_room = binary(
+        s.context,
+        O.LogicalAnd,
+        len_lt_cap,
+        gl_pos
+    )
+
+    const b_em = binary(
+        s.context,
+        O.Add,
+        spec.g_id,
+        ctz_em
+    )
+
+    const set_key_call = callId(
+        s.context,
+        "setKeyAt",
+        [env.self_keys, env.self_len, env.sk_id]
+    )
+
+    const set_val_call = callId(
+        s.context,
+        "setValAt",
+        [env.self_vals, env.self_len, spec.val_id]
+    )
+
+    const set_hash_call = callId(
+        s.context,
+        "setHashAt",
+        [
+            env.self_keys,
+            env.self_cap,
+            env.self_len,
+            spec.h_id
+        ]
+    )
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            env.self_keys,
+            env.self_cap,
+            env.self_len,
+            env.val_cap_id
+        ]
+    )
+
+    const self_c_dst = subscript(s.context, env.self_ctrl, spec.b_id)
+    const self_s_dst = subscript(s.context, env.self_slots, spec.b_id)
+    const res_len = field(s.context, env.res_id, "len")
+    const res_gl = field(s.context, env.res_id, "growth_left")
+
+    const len_inc = binary(
+        s.context,
+        O.Add,
+        env.self_len,
+        symbols.one
+    )
+
+    const gl_dec = binary(
+        s.context,
+        O.Subtract,
+        env.self_growth_left,
+        symbols.one
+    )
+
+    const ins_ret = tuple(s.context, [env.res_id, symbols.null_val])
+
+    return {
+        fast_cond,
+        ms_nz,
+        b_ms: pbit.b_expr,
+        ms_next: pbit.ms_next,
+        slot_at,
+        entry_val,
+        eql_call,
+        update_call,
+        hit_ret,
+        em_nz,
+        has_room,
+        b_em,
+        set_key_call,
+        set_val_call,
+        set_hash_call,
+        set_cap_call,
+        self_c_dst,
+        self_s_dst,
+        res_len,
+        res_gl,
+        len_inc,
+        gl_dec,
+        ins_ret
+    }
+}

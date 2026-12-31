@@ -1,16 +1,18 @@
-import appendProjection from "core/expression_table/append/projection"
-import appendScope from "core/expression_table/append/scope"
-import appendUnionMatch from "core/expression_table/append/union_match"
+import prefix expr_append from "core/expression_table/append"
+
 import { Ownership } from "core/symbol_table/model"
 
-import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
+import appendProjection from "@expr_append/projection"
+import appendScope from "@expr_append/scope"
+import appendUnionMatch from "@expr_append/union_match"
+import { reference, symbol } from "^analyzer/collections/building"
 
 import lowerDone from "./lower_done"
 import lowerFrame from "./lower_frame"
 import lowerVisit from "./lower_visit"
 
-import type { Captures } from "@/zx/analysis/analyzer/collections/model"
-import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Captures } from "^analyzer/collections/model"
+import type { Prepared } from "^analyzer/model"
 import type { WalkFrame } from "./state/model"
 
 export type Input = {
@@ -26,10 +28,7 @@ export type Input = {
     captures: Captures
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     const { frame, captures } = in
@@ -120,10 +119,7 @@ export default function (in: Input): Output {
     })
 
     const sym_visit = symbol({
-        state: {
-            ...ref_step.state,
-            local.expressions: next_state_f.table
-        },
+        state: { ...ref_step.state, local.expressions: next_state_f.table },
         name: "$walk_visit",
         type_id: types.visit_payload,
         ownership: Ownership.Copy,
@@ -177,18 +173,9 @@ export default function (in: Input): Output {
         },
         subject: r_action.value,
         fallback: null,
-        variants: [
-            0,
-            1
-        ],
-        symbols: [
-            sym_visit.symbol,
-            sym_done.symbol
-        ],
-        results: [
-            visit_built.value,
-            done_built.value
-        ]
+        variants: [0, 1],
+        symbols: [sym_visit.symbol, sym_done.symbol],
+        results: [visit_built.value, done_built.value]
     })
 
     const then_scope = appendScope({
@@ -201,40 +188,23 @@ export default function (in: Input): Output {
         result: u_match.id,
         symbols: setup.symbols
             .push(sym_step_out.symbol).value
-            .push(
-                sym_next_local.symbol
-            ).value
-            .push(
-                sym_action.symbol
-            ).value
-            .push(
-                sym_next_state.symbol
-            ).value,
+            .push(sym_next_local.symbol).value
+            .push(sym_action.symbol).value
+            .push(sym_next_state.symbol).value,
         values: setup.values
             .push(in.step_body_expr).value
-            .push(
-                next_local_f.id
-            ).value
-            .push(
-                next_action_f.id
-            ).value
-            .push(
-                next_state_f.id
-            ).value,
+            .push(next_local_f.id).value
+            .push(next_action_f.id).value
+            .push(next_state_f.id).value,
         borrows: setup.borrows
             .push(false).value
             .push(false).value
             .push(false).value
-            .push(
-                false
-            ).value
+            .push(false).value
     })
 
     return {
-        state: {
-            ...r_action.state,
-            local.expressions: then_scope.table
-        },
+        state: { ...r_action.state, local.expressions: then_scope.table },
         value: then_scope.id
     }
 }

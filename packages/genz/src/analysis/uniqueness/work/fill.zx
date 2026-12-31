@@ -9,11 +9,7 @@ export default function (in: Input): Output {
 
     const queued = bytes.repeat(capacity, clear_flag)
 
-    return loop({
-        body: 0,
-        count: 0,
-        queued
-    }, {
+    return loop({ body: 0, count: 0, queued }, {
         while: row => row.body < capacity,
         next: row => {
             if (active[row.body]) {

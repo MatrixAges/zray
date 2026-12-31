@@ -9,19 +9,13 @@ export default function (in: Input): Output {
     const name = options.name
 
     if (!options.valid || name.is_null) {
-        return {
-            private: false
-        }
+        return { private: false }
     }
 
     const version = options.version
 
     return {
         private: options.private,
-        identity: {
-            name,
-            version: version ?? "0.1.0",
-            entry: options.entry
-        }
+        identity: { name, version: version ?? "0.1.0", entry: options.entry }
     }
 }

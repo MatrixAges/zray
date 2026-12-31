@@ -1,0 +1,163 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    branch,
+    conditional,
+    identifier,
+    integer,
+    result,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { addFn, callId } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function capacity(mut s: RuntimeState, symbols: Symbols): void {
+    addMaxLoad(s, symbols)
+    addCapacityFor(s, symbols)
+}
+
+function addMaxLoad(mut s: RuntimeState, symbols: Symbols): void {
+    const bc_id = identifier(s.context, "bcount")
+    const c_thresh = integer(s.context, 131072)
+
+    const ge_thresh = binary(
+        s.context,
+        O.GreaterEqual,
+        bc_id,
+        c_thresh
+    )
+
+    const shr3 = binary(
+        s.context,
+        O.ShiftRight,
+        bc_id,
+        symbols.three
+    )
+
+    const shr2 = binary(
+        s.context,
+        O.ShiftRight,
+        bc_id,
+        symbols.two
+    )
+
+    const sub3 = binary(
+        s.context,
+        O.Subtract,
+        bc_id,
+        shr3
+    )
+
+    const sub2 = binary(
+        s.context,
+        O.Subtract,
+        bc_id,
+        shr2
+    )
+
+    const cond_val = conditional(s.context, { condition: ge_thresh, yes: sub3, no: sub2 })
+
+    const start = stmtPos(s)
+
+    result(s.context, cond_val)
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "maxLoad",
+        params: [{ name: "bcount", value: symbols.u32_prim }],
+        return_type: symbols.u32_prim,
+        body_start: start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}
+
+function addCapacityFor(mut s: RuntimeState, symbols: Symbols): void {
+    const needed_id = identifier(s.context, "needed")
+    const c_id = identifier(s.context, "c")
+    const n16 = integer(s.context, 16)
+    const n32 = integer(s.context, 32)
+    const n4 = integer(s.context, 4)
+    const n65536 = integer(s.context, 65536)
+    const max_load = callId(s.context, "maxLoad", [c_id])
+
+    const need_grow = binary(
+        s.context,
+        O.Less,
+        max_load,
+        needed_id
+    )
+
+    const c_lt = binary(
+        s.context,
+        O.Less,
+        c_id,
+        n65536
+    )
+
+    const c_x4 = binary(
+        s.context,
+        O.Multiply,
+        c_id,
+        n4
+    )
+
+    const c_x2 = binary(
+        s.context,
+        O.Multiply,
+        c_id,
+        symbols.two
+    )
+
+    const next_c = conditional(s.context, { condition: c_lt, yes: c_x4, no: c_x2 })
+
+    const inner_start = stmtPos(s)
+
+    assignment(s.context, c_id, next_c)
+
+    const inner_count = stmtPos(s) - inner_start
+
+    const branch_start = stmtPos(s)
+
+    assignment(s.context, c_id, n32)
+
+    whileLoop(
+        s.context,
+        { condition: need_grow, body_start: inner_start, body_count: inner_count }
+    )
+
+    const branch_count = stmtPos(s) - branch_start
+
+    const body_start = stmtPos(s)
+
+    variable(s.context, { name: "c", type_expr: symbols.u32_prim, value: n16 })
+
+    branch(s.context, {
+        condition: need_grow,
+        yes_start: branch_start,
+        yes_count: branch_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, c_id)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "capacityFor",
+        params: [{ name: "needed", value: symbols.u32_prim }],
+        return_type: symbols.u32_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

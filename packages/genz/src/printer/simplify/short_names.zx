@@ -1,0 +1,82 @@
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import { integer } from "../text"
+import firstBit from "./first_bit"
+
+import type { Candidate, ShortNames as Output } from "./model"
+
+export type Input = {
+    candidates: Candidate[],
+    bindings: Map<string, u32>,
+    jumps: Map<string, u32>,
+    label_defs: Map<string, u32>,
+    fixed_labels: Set<string>,
+    complete: bool
+}
+
+export default function (in: Input): Output {
+    const short_names: Map<string, u8[]> = Map.empty()
+    const short_min_len: u32 = u32.max
+    const short_first_mask: u32 = 0
+
+    if (!in.complete || in.candidates.is_empty) {
+        return { short_names, short_min_len, short_first_mask }
+    }
+
+    const serials: FixedArray<u64, 26> = FixedArray.filled(0)
+
+    return loop({
+        short_names,
+        short_min_len,
+        short_first_mask,
+        i: 0,
+        serials
+    }, {
+        while: s => s.i < in.candidates.length,
+        next: s => {
+            const { name, prefix } = in.candidates[s.i]
+
+            if (unique(in, name, prefix)) {
+                const slot = prefix - 'a'
+                const serial = s.serials[slot]
+                const raw = integer({ output: [prefix], value: serial })
+                const key = try! encoding.decodeUtf8(raw)
+
+                s.serials[slot] = serial + 1
+
+                const reserved = in.bindings.has(key) || in.jumps.has(key)
+
+                if (!reserved && !in.label_defs.has(key)) {
+                    s.short_names = s.short_names.set(name, raw).value
+                    s.short_first_mask = s.short_first_mask | firstBit(name.bytes[0])
+
+                    if (name.length < s.short_min_len) {
+                        s.short_min_len = integers.narrow(name.length)
+                    }
+
+                    s.i += 1
+                }
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.omit("i", "serials")
+    })
+}
+
+function unique(input: Input, name: string, prefix: u8): bool {
+    if (prefix == 'l') {
+        return (
+            - input.label_defs.get(name).or_zero == 1
+            - and !input.bindings.has(name)
+            - and !input.fixed_labels.has(name)
+        )
+    }
+
+    return (
+        - input.bindings.get(name).or_zero == 1
+        - and !input.label_defs.has(name)
+        - and !input.jumps.has(name)
+    )
+}

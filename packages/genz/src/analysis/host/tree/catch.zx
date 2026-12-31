@@ -1,5 +1,5 @@
 import { catchScope as construct } from "@/ast/expressions"
-import { close } from "@/ast/statements/builder"
+import { close } from "@ast/statements/builder"
 
 import type { StatementsKind } from "@/printer/model"
 import type { State, Node as Output } from "./model"
@@ -50,10 +50,7 @@ export default function (in: Input): Output {
                 root_offsets: in.parent_offsets
             },
             ast.valid: in.state.ast.valid && result.valid,
-            extra: {
-                ...in.state.extra,
-                ...result.table.omit("tags", "offsets")
-            }
+            extra: { ...in.state.extra, ...result.table.omit("tags", "offsets") }
         }
     }
 }

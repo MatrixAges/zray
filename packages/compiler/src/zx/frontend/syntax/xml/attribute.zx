@@ -1,6 +1,6 @@
 import encoding from "std:encoding"
 
-import type { Attribute, Node } from "@/rx/syntax/document"
+import type { Attribute, Node } from "@rx_syntax/document"
 
 export type Input = {
     source: string,
@@ -14,13 +14,10 @@ export type Output = string?
 export default function (in: Input): Output {
     const hits: string? = null
 
-    return loop({
-        row: in.node.attribute_start,
-        done: false,
-        raw: hits
-    }, {
-        while: state => !state.done &&
-            state.row < in.node.attribute_start + in.node.attribute_count,
+    const end_row = in.node.attribute_start + in.node.attribute_count
+
+    return loop({ row: in.node.attribute_start, done: false, raw: hits }, {
+        while: state => !state.done && state.row < end_row,
         next: state => {
             const attr = in.rows[state.row]
             const name = encoding.sliceBytes(in.source, attr.name.start, attr.name.end)

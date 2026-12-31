@@ -66,9 +66,10 @@ export default function (in: Input): Output {
     const nil = nullValue(one.state)
     const empty = emptyObject(nil.state)
 
-    const s_ret = fallibleType(
-        { state: { ...in, context: empty.state }, payload: in.unit }
-    )
+    const s_ret = fallibleType({
+        state: { ...in, context: empty.state },
+        payload: in.unit
+    })
 
     const st0 = s_ret.state
     const r_id = identifier({ state: st0.context, name: "r" })
@@ -90,18 +91,21 @@ export default function (in: Input): Output {
     const map_addr = address({ state: old_ep_id.state, value: map_id.id })
     const stats_addr = address({ state: map_addr.state, value: stats_id.id })
 
-    const mono = text(
-        { state: stats_addr.state, kind: K.EnumLiteral, value: "monotonic" }
-    )
+    const mono = text({
+        state: stats_addr.state,
+        kind: K.EnumLiteral,
+        value: "monotonic"
+    })
 
     const rel = text({ state: mono.state, kind: K.EnumLiteral, value: "release" })
     const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
     const map_t = identifier({ state: acq_rel.state, name: ptr_forward_map_name.bytes })
     const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
 
-    const root_t = identifier(
-        { state: stats_t.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: stats_t.state,
+        name: published_root_type_name.bytes
+    })
 
     const promote_fn = identifier({ state: root_t.state, name: "promote" })
 

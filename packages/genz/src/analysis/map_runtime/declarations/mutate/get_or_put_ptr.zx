@@ -1,0 +1,160 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, branch, field, pointer, result, tryValue } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+import { addFn, errorUnion, methodCall, wrapper } from "@runtime_ast/mut"
+
+import getOrPutExprs from "./get_or_put_exprs"
+import getOrPutFast from "./get_or_put_fast"
+import getOrPutSlow from "./get_or_put_slow"
+
+import type { FieldSpec, State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+import type { Exprs } from "./get_or_put_exprs"
+
+export default function getOrPutPtr(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): void {
+    const self_ptr = pointer(s.context, symbols.this_type)
+    const value_ptr = pointer(s.context, symbols.v)
+    const optional = wrapper(s, K.OptionalType, value_ptr)
+
+    const entry_result = errorUnion(
+        s,
+        { payload: symbols.slice_entry_ty, inferred: true }
+    )
+
+    const value_result = errorUnion(s, { payload: value_ptr, inferred: true })
+    const e = getOrPutExprs(s, symbols, env)
+
+    const params: FieldSpec[] = [
+        { name: "self", value: self_ptr },
+        { name: "allocator", value: e.env.alloc_type },
+        { name: "key", value: symbols.k },
+        { name: "default_val", value: symbols.v }
+    ]
+
+    getPtr(
+        s,
+        symbols,
+        e,
+        self_ptr,
+        optional
+    )
+
+    const slow = getOrPutSlow(s, symbols, e)
+
+    addFn(s, {
+        name: "getOrPutDefaultSlow",
+        params,
+        return_type: entry_result,
+        body_start: slow.start,
+        body_count: slow.count,
+        exported: false
+    })
+
+    const fast = getOrPutFast(s, symbols, e)
+
+    addFn(s, {
+        name: "getOrPutDefaultEntry",
+        params,
+        return_type: entry_result,
+        body_start: fast.start,
+        body_count: fast.count,
+        inlined: true,
+        exported: true
+    })
+
+    const entry = methodCall(
+        s.context,
+        symbols.self_id,
+        "getOrPutDefaultEntry",
+        [symbols.allocator, e.env.key_id, e.default_val]
+    )
+
+    const checked = tryValue(s.context, entry)
+    const val = field(s.context, checked, "val")
+
+    const body_start = stmtPos(s)
+
+    result(s.context, val)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "getOrPutDefaultPtr",
+        params,
+        return_type: value_result,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function getPtr(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    e: Exprs,
+    self_ptr: u32,
+    optional: u32
+): void {
+    const { env } = e
+
+    const empty = binary(
+        s.context,
+        O.Equal,
+        env.self_len,
+        symbols.zero
+    )
+
+    const find = methodCall(
+        s.context,
+        symbols.self_id,
+        "findEntry",
+        [env.key_id]
+    )
+
+    const miss_start = stmtPos(s)
+
+    result(s.context, symbols.null_val)
+
+    const hit_start = stmtPos(s)
+
+    result(s.context, e.val_ptr_call)
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: empty,
+        yes_start: miss_start,
+        yes_count: hit_start - miss_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: find,
+        capture: "slot",
+        yes_start: hit_start,
+        yes_count: body_start - hit_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, symbols.null_val)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "getPtr",
+        params: [ { name: "self", value: self_ptr }, { name: "key", value: symbols.k } ],
+        return_type: optional,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

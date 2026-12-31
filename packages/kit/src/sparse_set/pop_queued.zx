@@ -1,0 +1,13 @@
+import type { SparseSet } from "./model"
+
+export default function popQueued(mut ss: SparseSet): u32? {
+    if (ss.cursor >= ss.count) {
+        return null
+    }
+
+    const val = ss.dense[ss.cursor]
+
+    ss.cursor += 1
+
+    return val
+}

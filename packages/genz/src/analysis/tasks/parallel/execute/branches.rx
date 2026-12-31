@@ -5,15 +5,12 @@
 
     <Call
         fn="start_branches"
-        in={$in.pick("frame", "writer", "tasks")}
+        in={$in.pick("tasks")}
     />
 
     <Call
         module="branch"
-        in={{
-            source: $in,
-            cursor: $ctx.start_branches
-        }}
+        in={{ emit: $in.emit, source: $in.omit("emit"), cursor: $ctx.start_branches }}
     />
 
     <Return value={$ctx.branch} />

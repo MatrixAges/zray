@@ -9,21 +9,11 @@ import type { Emit as Input, Output } from "./model"
 export default function (in: Input): Output {
     const [needed, bases] = in
 
-    const context = identifier({
-        state: initialize(bases),
-        name: context_name.bytes
-    })
+    const context = identifier({ state: initialize(bases), name: context_name.bytes })
 
-    const slots = array({
-        state: context.state,
-        slots: needed
-    })
+    const slots = array({ state: context.state, slots: needed })
 
-    const result = invoke({
-        state: slots.state,
-        parent: context.id,
-        slots: slots.id
-    })
+    const result = invoke({ state: slots.state, parent: context.id, slots: slots.id })
 
     return {
         expressions: result.state.expressions,

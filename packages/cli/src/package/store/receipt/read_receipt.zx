@@ -8,10 +8,7 @@ import type { Input as Receipt } from "./model"
 
 export type Input = Receipt
 
-export type Output = {
-    missing: bool,
-    text?: string
-}
+export type Output = { missing: bool, text?: string }
 
 export default function (in: Input): Output {
     const no_text: string? = null
@@ -21,18 +18,12 @@ export default function (in: Input): Output {
 
         if (root_err.is_not_null) {
             if (root_err == error.FileNotFound) {
-                return {
-                    missing: true,
-                    text: no_text
-                }
+                return { missing: true, text: no_text }
             }
 
             const rethrow = fs.lstat(in.root)
 
-            return {
-                missing: false,
-                text: no_text
-            }
+            return { missing: false, text: no_text }
         }
     }
 
@@ -40,28 +31,16 @@ export default function (in: Input): Output {
     const file_info = fs.lstat(receipt_path)
 
     if (file_info.kind != Kind.File) {
-        return {
-            missing: false,
-            text: no_text
-        }
+        return { missing: false, text: no_text }
     }
 
-    const raw = fs.readFile({
-        path: receipt_path,
-        max_bytes: maximum_unpacked
-    })
+    const raw = fs.readFile({ path: receipt_path, max_bytes: maximum_unpacked })
 
     const [dec_err, text] = try encoding.decodeUtf8(raw)
 
     if (dec_err.is_not_null) {
-        return {
-            missing: false,
-            text: no_text
-        }
+        return { missing: false, text: no_text }
     }
 
-    return {
-        missing: false,
-        text
-    }
+    return { missing: false, text }
 }

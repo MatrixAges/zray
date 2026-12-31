@@ -1,0 +1,9 @@
+# Wave 590: 完成 `BT-10`（字段级读写摘要、Polonius 早退释放、跨辅助线性透传与 `zoekt_q8` 达标）
+
+**结论**：完成 [todos_self_hosted.md](../../todos_self_hosted.md) `BT-10`（`--wave-gate`，免重编 `stage0`）：`genz` 实现 64 位字段级读写掩码、唯一动态扩容与私有函数线性独占透传、Polonius 对称早退借用释放以及递归聚合切片有界定点布局，并配合 `std:bytes` `findPair` 四路 64B SIMD 展开免检，使 `zoekt_q8` 从 `2,459.17 us`（`6.30x`）压降至 **`254.96 us`（`0.65x` Blood `391.61 us`）**。
+
+- **指标**：`20 files changed, +1272/-148`（含新 `field_masks.zx` + 4 项所有权回归测试 + 64B SIMD `findPair`；`EFF_RX_ZX` 正向增量）；`smoke_stage1.py` `wall=11.77s max_rss=427MB bin=14.60MB STAGE1_SMOKE=PASS`；`BT-10` `parity_ok=True`（12/12）、`zoekt_q8=254.96us` vs `391.61us`（`0.65x`）、`zoekt_build RSS=217.41 MiB`、`zoekt_fast med=4.22us`（Blood `8.81us`）。
+- **字段掩码与跨辅助线性透传**：新增 `uniqueness/function/summary/field_masks.zx`（64 位对象字段读/写位图）并接入 `loop_copy/inspect_call.zx` 消解跨字段误报；`update_flags.zx` + `classify_expr.zx` 为唯一非预容量 `Push`/`Append`/`Concat` 赋 `in_place_flag`；`zoekt_search.zx:scanExact` 与 `zoekt_unicode.zx:scanUnicodeDoc` 移除 `copy(...)`，生成 Zig 零 `zx.copy`。
+- **Polonius 早退释放借用**：`resolve_roles.zx`、`call_slot_contests.zx`、`call_slot_held.zx` 与 `contested.zx` 补全 `borrow_only` 视图的对称 Polonius 排他检查与 `Role.argument` 回退逻辑，允许互斥早退分支持有借用后在主路径继续原地变更。
+- **递归切片布局与 SIMD**：`slots/{facts,layout}.zx` 与 `return_only_types.zx` 新增无前向引用快速路径及有界定点收敛（修复 `visits.zig:466` 在 `JsonMember[]` 私有参数上的 `IndexOutOfBounds`）；`std:bytes/index_of_slice.zx` `findPair` 增加长度前置定界与 4×16B 循环，消除检查型加载。
+- **仓库规则与全套回归**：`audit_wave.py` 收紧 `same_dir_consolidation` 阈值至 `args.cap + deleted_lines`（`test_repo_rules.py` 23/23、`test:rules` 56/56）；`packages/{compiler,cli}`、`test-ownership-contracts` (165/165)、`test-bytes-index` (61/61)、`test-m4`、`test-function-updates`、`test-standard-resources`、`format:check` 与 `zxc lint` 全绿；计划 [plan-590.md](../plans/plan-590.md)，pinned `stage0` 见 [HANDOFF.md](../HANDOFF.md)。

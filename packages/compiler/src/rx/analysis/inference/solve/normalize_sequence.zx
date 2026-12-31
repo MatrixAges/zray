@@ -2,7 +2,7 @@ import { Action } from "./model"
 import spanSite from "./span_site"
 
 import type { StepOutcome as SequenceOutcome } from "../sequences"
-import type { WatchUpdate } from "../watchlist/model"
+import type { WatchUpdate } from "../watchlist"
 import type { Cursor, StepOutcome as Output } from "./model"
 
 export type Input = [Cursor, SequenceOutcome, WatchUpdate?]
@@ -22,10 +22,7 @@ export default function (in: Input): Output {
                 type_construction: false,
                 code: diag.unsupported ? "unsupported" : "type_mismatch",
                 message: diag.message,
-                site: spanSite([
-                    diag.spans,
-                    diag.row
-                ])
+                site: spanSite([diag.spans, diag.row])
             }
         }
     }

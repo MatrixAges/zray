@@ -1,37 +1,28 @@
 <Module>
     <Type from="model" as="Source" />
-    <Type from="@/zx/analysis/semantic/merging/model" as="Types" />
-    <Type from="../../native/model" as="Native" />
+    <Type from="@zx_analysis/semantic/merging" as="Types" />
+    <Type from="../../native" as="Native" />
 
     <Args in={Source.Check} out={Source.Output} />
 
-    <Call module="@/zx/analysis/semantic/merging/register" in={$in.types} />
+    <Call module="@zx_analysis/semantic/merging/register" in={$in.types} />
 
     <Switch on={$ctx.register.status}>
         <Case value={Types.Status.MissingOrigin}>
             <Return
-                value={{
-                    status: Source.Status.MissingOrigin,
-                    native_ids: []
-                }}
+                value={{ status: Source.Status.MissingOrigin, native_ids: [] }}
             />
         </Case>
 
         <Case value={Types.Status.Conflict}>
             <Return
-                value={{
-                    status: Source.Status.ConflictingType,
-                    native_ids: []
-                }}
+                value={{ status: Source.Status.ConflictingType, native_ids: [] }}
             />
         </Case>
 
         <Case value={Types.Status.Invalid}>
             <Return
-                value={{
-                    status: Source.Status.Invalid,
-                    native_ids: []
-                }}
+                value={{ status: Source.Status.Invalid, native_ids: [] }}
             />
         </Case>
     </Switch>
@@ -40,10 +31,7 @@
 
     <If on={!$ctx.valid}>
         <Return
-            value={{
-                status: Source.Status.Exhausted,
-                native_ids: []
-            }}
+            value={{ status: Source.Status.Exhausted, native_ids: [] }}
         />
     </If>
 
@@ -76,19 +64,13 @@
 
                 <Case value={Native.Status.Full}>
                     <Return
-                        value={{
-                            status: Source.Status.Exhausted,
-                            native_ids: []
-                        }}
+                        value={{ status: Source.Status.Exhausted, native_ids: [] }}
                     />
                 </Case>
 
                 <Default>
                     <Return
-                        value={{
-                            status: Source.Status.Invalid,
-                            native_ids: []
-                        }}
+                        value={{ status: Source.Status.Invalid, native_ids: [] }}
                     />
                 </Default>
             </Switch>

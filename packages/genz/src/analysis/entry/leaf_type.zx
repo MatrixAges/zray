@@ -1,0 +1,28 @@
+import { kind_list, kind_optional, kind_vector } from "core/type_table/const"
+import scalar from "core/type_table/scalar"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = { types: Table, type_id: u32, allow_list?: bool }
+
+export type Output = { supported: bool, vector: bool, list: bool }
+
+export default function (in: Input): Output {
+    const { kinds, first } = in.types
+
+    const type_id = loop({ id: in.type_id }, {
+        while: s => kinds[s.id] == kind_optional,
+        next: s => { s.id = first[s.id] },
+        return: s => s.id
+    })
+
+    const vector = kinds[type_id] == kind_vector
+    const list = kinds[type_id] == kind_list
+    const list_allowed = in.allow_list.or_false && list
+
+    return {
+        supported: vector || list_allowed || scalar({ kinds, first, type_id }),
+        vector,
+        list
+    }
+}

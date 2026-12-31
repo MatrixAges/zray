@@ -1,26 +1,23 @@
-import { gather } from "@/zx/analysis/analyzer/captures"
-import { callback, leave } from "@/zx/analysis/analyzer/iteration"
+import { gather } from "^analyzer/captures"
+import { callback, leave } from "^analyzer/iteration"
+import { CaptureMode } from "^analyzer/run_captures"
 
 import { Phase, Action } from "../model"
 import genCond from "./gen_cond"
 import genFinishIter from "./gen_finish_iter"
+import replay from "./replay"
 import start from "./start"
 
 import type { GeneratorFrame } from "../generator/state/model"
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
 export default function (in: Input): Output {
     if (in.action == Action.IterationInitial) {
-        return start({
-            work: in.work
-        })
+        return start({ work: in.work })
     }
 
     const work = in.work
@@ -28,28 +25,18 @@ export default function (in: Input): Output {
     const frame = work.frames.iterations[position]
 
     const captures = match {
-        frame.context.capture_frame.is_null => {
-            sources: [],
-            targets: [],
-            values: []
-        },
+        frame.context.capture_frame.is_null => { sources: [], targets: [], values: [] },
         _ => gather({
             captures: work.state.local.captures,
             frame: frame.context.capture_frame
         })
     }
 
-    const body = {
-        local: work.state.local,
-        value: work.value
-    }
+    const body = { local: work.state.local, value: work.value }
 
     const state = {
         ...work.state,
-        local: leave({
-            local: body.local,
-            context: frame.context
-        })
+        local: leave({ local: body.local, context: frame.context })
     }
 
     if (in.action == Action.IterationCondition) {
@@ -78,7 +65,8 @@ export default function (in: Input): Output {
             source: work.source,
             node: frame.step_node,
             type_id: step_input_type,
-            updating: true
+            updating: true,
+            mode: frame.gen_wrapped ? CaptureMode.Closure : CaptureMode.LoopStep
         })
 
         const generators = pushLoopCapture({
@@ -112,10 +100,18 @@ export default function (in: Input): Output {
     const generators_after = popLoopCapture({
         generators: work.frames.generators,
         should_pop:
-            in.action == Action.IterationStep &&
-            frame.gen_wrapped &&
-            frame.context.capture_frame.is_not_null
+            (
+                - in.action == Action.IterationStep
+                - and frame.gen_wrapped
+                - and frame.context.capture_frame.is_not_null
+            )
     })
+
+    const pending_step = in.action == Action.IterationStep && frame.pending.is_not_empty
+
+    if (pending_step && frame.pending.every(item => item.resolved.is_not_null)) {
+        return replay({ ...work, frames.generators: generators_after })
+    }
 
     if (in.action == Action.IterationStep && frame.result_node.is_not_null) {
         const ret_input_type = match frame.gen_wrapped {
@@ -128,7 +124,8 @@ export default function (in: Input): Output {
             source: work.source,
             node: frame.result_node,
             type_id: ret_input_type,
-            updating: false
+            updating: false,
+            mode: frame.gen_wrapped ? CaptureMode.Closure : CaptureMode.LoopReadonly
         })
 
         return {
@@ -149,6 +146,10 @@ export default function (in: Input): Output {
         }
     }
 
+    if (frame.pending.is_not_empty) {
+        return replay({ ...work, frames.generators: generators_after })
+    }
+
     return genFinishIter({
         work,
         state,
@@ -160,11 +161,13 @@ export default function (in: Input): Output {
     })
 }
 
-function pushLoopCapture(arg: {
-    generators: GeneratorFrame[],
-    gen_wrapped: bool,
-    capture_frame?: u32
-}): GeneratorFrame[] {
+function pushLoopCapture(
+    arg: {
+        generators: GeneratorFrame[],
+        gen_wrapped: bool,
+        capture_frame?: u32
+    }
+): GeneratorFrame[] {
     const skip = !arg.gen_wrapped || arg.generators.is_empty
 
     if (skip || arg.capture_frame.is_null) {
@@ -174,16 +177,15 @@ function pushLoopCapture(arg: {
     const pos = arg.generators.length - 1
     const g = arg.generators[pos]
 
-    return arg.generators.with(pos, {
-        ...g,
-        loop_frames: g.loop_frames.push(arg.capture_frame).value
-    })
+    return arg.generators.with(
+        pos,
+        { ...g, loop_frames: g.loop_frames.push(arg.capture_frame).value }
+    )
 }
 
-function popLoopCapture(arg: {
-    generators: GeneratorFrame[],
-    should_pop: bool
-}): GeneratorFrame[] {
+function popLoopCapture(
+    arg: { generators: GeneratorFrame[], should_pop: bool }
+): GeneratorFrame[] {
     if (!arg.should_pop || arg.generators.is_empty) {
         return arg.generators
     }
@@ -195,8 +197,5 @@ function popLoopCapture(arg: {
         return arg.generators
     }
 
-    return arg.generators.with(pos, {
-        ...g,
-        loop_frames: g.loop_frames.pop().value
-    })
+    return arg.generators.with(pos, { ...g, loop_frames: g.loop_frames.pop().value })
 }

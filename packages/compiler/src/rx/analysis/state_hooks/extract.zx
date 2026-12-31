@@ -1,10 +1,11 @@
-import { StatementKind } from "@/zx/frontend/parser/body"
+import { StatementKind } from "@frontend/parser/body"
 
+import contextBindings from "./context_bindings"
 import stepConstant from "./extract_constant"
 import stepDestructure from "./extract_destructure"
 import stepEffect from "./extract_effect"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { ContextHook } from "./context_model"
 import type { EffectHook } from "./effect_model"
 import type { LocalStateHook } from "./local_state_model"
@@ -23,10 +24,7 @@ import type {
 } from "./model"
 import type { LocalRefHook, RefHook } from "./ref_model"
 
-export type Input = {
-    hooks: HooksInput,
-    program: Program
-}
+export type Input = { hooks: HooksInput, program: Program }
 
 export type Output = Extracted
 
@@ -74,6 +72,8 @@ export default function (in: Input): Output {
 
     const blk = program.blocks.blocks[program.body]
 
+    const ctx_shadows = contextBindings({ source: hooks.source, program })
+
     const init_cur: ExtractCursor = {
         pos: 0,
         used: empty_used,
@@ -91,14 +91,11 @@ export default function (in: Input): Output {
         dispatch_vars: empty_dvars,
         emit_vars: empty_evars,
         omitted_stmts: empty_omitted,
-        shadows: empty_shadows,
+        shadows: ctx_shadows,
         diagnostic: no_diag
     }
 
-    return loop({
-        idx: 0,
-        cur: init_cur
-    }, {
+    return loop({ idx: 0, cur: init_cur }, {
         while: st => st.idx < blk.count && st.cur.diagnostic.is_null,
         next: st => {
             const stmt_idx: u64 = program.blocks.extra_data[blk.head + st.idx]

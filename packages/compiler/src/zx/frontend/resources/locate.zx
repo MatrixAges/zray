@@ -4,10 +4,7 @@ import templateMessage from "./expansion/template_message"
 
 import type { ReadColumn, TextColumn } from "memory"
 
-export type Report = {
-    end: u64,
-    message: string
-}
+export type Report = { end: u64, message: string }
 
 export type Input = {
     path: string,
@@ -32,15 +29,9 @@ export type Location = {
     offset: u64
 }
 
-export type Diagnostic = {
-    start: u64,
-    end: u64,
-    message?: string
-}
+export type Diagnostic = { start: u64, end: u64, message?: string }
 
-export type Output = Location & {
-    diagnostic?: Diagnostic
-}
+export type Output = Location & { diagnostic?: Diagnostic }
 
 export default function (in: Input): Output {
     const { offset, count, starts, ends, reference_ends } = in
@@ -87,10 +78,7 @@ export default function (in: Input): Output {
     if (origin.is_null) {
         const diagnostic: Diagnostic? = match {
             report.is_null => null,
-            _ => {
-                start: mapped,
-                end: mapped + report.end - offset
-            }
+            _ => { start: mapped, end: mapped + report.end - offset }
         }
 
         return {
@@ -115,9 +103,7 @@ export default function (in: Input): Output {
     }
 
     if (report.is_null) {
-        return {
-            ...location
-        }
+        return { ...location }
     }
 
     const message = templateMessage({
@@ -127,12 +113,5 @@ export default function (in: Input): Output {
         message: report.message
     })
 
-    return {
-        ...location,
-        diagnostic: {
-            start,
-            end,
-            message
-        }
-    }
+    return { ...location, diagnostic: { start, end, message } }
 }

@@ -4,10 +4,7 @@ import formatUsage from "./usage"
 
 import type { CliSpec, ParseError } from "../model"
 
-export type Input = {
-    error: ParseError,
-    spec?: CliSpec
-}
+export type Input = { error: ParseError, spec?: CliSpec }
 
 export type Output = string
 
@@ -20,12 +17,5 @@ export default function (in: Input): Output {
         return headline
     }
 
-    return strings.concatAll([
-        headline,
-        "\n",
-        formatUsage({
-            spec,
-            command_id: cmd_id
-        })
-    ])
+    return strings.concatAll([headline, "\n", formatUsage({ spec, command_id: cmd_id })])
 }

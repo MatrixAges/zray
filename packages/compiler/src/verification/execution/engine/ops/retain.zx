@@ -15,10 +15,7 @@ export type Input = {
     end: u64
 }
 
-export type Output = {
-    state: State,
-    eval: Eval
-}
+export type Output = { state: State, eval: Eval }
 
 export default function (in: Input): Output {
     const trow: u64 = in.type_id
@@ -37,13 +34,7 @@ export default function (in: Input): Output {
     })
 
     if (td.state.failed) {
-        return {
-            state: td.state,
-            eval: {
-                value: 0,
-                safe: in.safe
-            }
-        }
+        return { state: td.state, eval: { value: 0, safe: in.safe } }
     }
 
     const sd = defineTerm({
@@ -54,19 +45,10 @@ export default function (in: Input): Output {
         end: 0
     })
 
-    const pushed = pushScalar({
-        pool: sd.state.pool,
-        text: td.name
-    })
+    const pushed = pushScalar({ pool: sd.state.pool, text: td.name })
 
     return {
-        state: {
-            ...sd.state,
-            pool: pushed.pool
-        },
-        eval: {
-            value: pushed.id,
-            safe: sd.name
-        }
+        state: { ...sd.state, pool: pushed.pool },
+        eval: { value: pushed.id, safe: sd.name }
     }
 }

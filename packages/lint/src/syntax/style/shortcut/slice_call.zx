@@ -1,7 +1,7 @@
 import bytes from "std:bytes"
 
-import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
-import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind, Operator } from "@/syntax/model"
+
 import { msg_init, msg_tail } from "./const"
 import sliceSpan from "./slice_span"
 
@@ -21,8 +21,11 @@ export default function (in: Input): Output {
     const nodes = in.body.expressions.nodes
     const yes = nodes[in.yes_row]
 
-    const slice_call =
-        yes.kind == ExprKind.Call && yes.type_argument.is_zero && yes.count == 2
+    const slice_call = (
+        - yes.kind == ExprKind.Call
+        - and yes.type_argument.is_zero
+        - and yes.count == 2
+    )
 
     if (!slice_call) {
         return null
@@ -42,9 +45,10 @@ export default function (in: Input): Output {
 
     const recv_bytes = sliceSpan({ source: in.source, span: in.recv })
 
-    const target_bytes = sliceSpan(
-        { source: in.source, span: nodes[callee.first].span }
-    )
+    const target_bytes = sliceSpan({
+        source: in.source,
+        span: nodes[callee.first].span
+    })
 
     if (!bytes.equals(target_bytes, recv_bytes)) {
         return null
@@ -68,8 +72,11 @@ export default function (in: Input): Output {
 function isLit(req: Input, row: u64, expected: u8[]): bool {
     const node = req.body.expressions.nodes[row]
 
-    return node.kind == ExprKind.Number &&
-        bytes.equals(sliceSpan({ source: req.source, span: node.span }), expected)
+    if (node.kind != ExprKind.Number) {
+        return false
+    }
+
+    return bytes.equals(sliceSpan({ source: req.source, span: node.span }), expected)
 }
 
 function isLenOf(req: Input, row: u64, recv: u8[]): bool {
@@ -80,22 +87,15 @@ function isLenOf(req: Input, row: u64, recv: u8[]): bool {
         return false
     }
 
-    if (
-        !bytes.equals(
-            sliceSpan({ source: req.source, span: node.name }),
-            "length"
-        )
-    ) {
+    if (!bytes.equals(sliceSpan({ source: req.source, span: node.name }), "length")) {
         return false
     }
 
     return bytes.equals(
-        sliceSpan(
-            {
-                source: req.source,
-                span: nodes[node.first].span
-            }
-        ),
+        sliceSpan({
+            source: req.source,
+            span: nodes[node.first].span
+        }),
         recv
     )
 }
@@ -107,9 +107,5 @@ function isLenSubOne(req: Input, row: u64, recv: u8[]): bool {
         return false
     }
 
-    return isLit(req, node.second, "1") && isLenOf(
-        req,
-        node.first,
-        recv
-    )
+    return isLit(req, node.second, "1") && isLenOf(req, node.first, recv)
 }

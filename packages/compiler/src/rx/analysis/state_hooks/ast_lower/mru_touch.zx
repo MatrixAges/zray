@@ -1,5 +1,7 @@
-import { Operator } from "@/zx/frontend/parser/expressions/prepare"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import prefix parser_expr from "@frontend/parser/expressions"
+
+import { Operator } from "@parser_expr/prepare"
+import { ExprKind } from "@parser_expr/state"
 
 import exprCall from "./expr_call"
 import exprRef from "./expr_ref"
@@ -8,9 +10,9 @@ import { CallMode, EmitStmt } from "./model"
 import stmtCond from "./stmt_cond"
 import stmtEmit from "./stmt_emit"
 
-import type { Span } from "@/zx/frontend/lexer"
-import type { Case } from "@/zx/frontend/parser/body"
-import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { Span } from "@frontend/lexer"
+import type { Case } from "@frontend/parser/body"
+import type { ExprNode } from "@parser_expr/state"
 import type { AstBuf } from "./model"
 
 export type Input = {
@@ -23,10 +25,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
@@ -75,11 +74,10 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const neq_key = lastKeyMismatch(b_set.buf, {
-        snap_name: in.snap_name,
-        key_name: in.key_name,
-        span: in.span
-    })
+    const neq_key = lastKeyMismatch(
+        b_set.buf,
+        { snap_name: in.snap_name, key_name: in.key_name, span: in.span }
+    )
 
     const br_neq = stmtCond({
         buf: neq_key.buf,
@@ -157,11 +155,7 @@ export default function (in: Input): Output {
 
 function lastKeyMismatch(
     buf: AstBuf,
-    req: {
-        snap_name: string,
-        key_name: string,
-        span: Span
-    }
+    req: { snap_name: string, key_name: string, span: Span }
 ): Output {
     const empty_s: string[] = []
 
@@ -190,11 +184,10 @@ function lastKeyMismatch(
         span: req.span
     })
 
-    const item = pushNode(last_i.buf, {
-        ...baseExpr(ExprKind.Index, req.span),
-        first: ord.id,
-        second: last_i.id
-    })
+    const item = pushNode(
+        last_i.buf,
+        { ...baseExpr(ExprKind.Index, req.span), first: ord.id, second: last_i.id }
+    )
 
     const k_ref = exprRef({
         buf: item.buf,
@@ -215,9 +208,12 @@ function lastKeyMismatch(
 function baseExpr(kind: ExprKind, span: Span): ExprNode {
     return {
         condition_list: false,
+        expression_list: false,
         condition_terms: 0,
+        parenthesized: false,
         kind,
         span,
+        outer_span: { start: 0, end: 0 },
         depth: 0,
         name: { start: 0, end: 0 },
         flag: false,
@@ -235,10 +231,7 @@ function pushNode(buf: AstBuf, node: ExprNode): Output {
     const id = buf.expressions.nodes.length
 
     return {
-        buf: {
-            ...buf,
-            expressions.nodes: copy(buf.expressions.nodes).push(node).value
-        },
+        buf: { ...buf, expressions.nodes: copy(buf.expressions.nodes).push(node).value },
         id
     }
 }
@@ -246,13 +239,7 @@ function pushNode(buf: AstBuf, node: ExprNode): Output {
 function numLit(buf: AstBuf, text: string, span: Span): Output {
     const r = intern({ pool: buf.pool, text })
 
-    return pushNode(
-        {
-            ...buf,
-            pool: r.pool
-        },
-        baseExpr(ExprKind.Number, r.span)
-    )
+    return pushNode({ ...buf, pool: r.pool }, baseExpr(ExprKind.Number, r.span))
 }
 
 function binNode(

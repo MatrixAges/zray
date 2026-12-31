@@ -91,62 +91,64 @@ export default function (in: Input): Output {
     const p = buildIds(in)
     const st = p.state
 
-    const root_size = builtin(
-        { state: st.context, name: Builtin.SizeOf, arguments: [p.root_t] }
-    )
+    const root_size = builtin({
+        state: st.context,
+        name: Builtin.SizeOf,
+        arguments: [p.root_t]
+    })
 
-    const cells = field(
-        {
-            state: root_size.state,
-            target: st.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: root_size.state,
+        target: st.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_at = subscript({ state: cells.state, target: cells.id, index: p.r_id })
     const cell_addr = address({ state: cell_at.state, value: cell_at.id })
 
-    const cell_init = field(
-        {
-            state: cell_addr.state,
-            target: p.cell_id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const cell_init = field({
+        state: cell_addr.state,
+        target: p.cell_id,
+        name: regions_initialized_name.bytes
+    })
 
-    const cell_not_init = unary(
-        { state: cell_init.state, operator: UOp.Not, operand: cell_init.id }
-    )
+    const cell_not_init = unary({
+        state: cell_init.state,
+        operator: UOp.Not,
+        operand: cell_init.id
+    })
 
-    const sa_arr = field(
-        {
-            state: cell_not_init.state,
-            target: st.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: cell_not_init.state,
+        target: st.self,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at = subscript(
-        { state: sa_arr.state, target: sa_arr.id, index: p.slot_idx_id }
-    )
+    const sa_at = subscript({
+        state: sa_arr.state,
+        target: sa_arr.id,
+        index: p.slot_idx_id
+    })
 
     const sa_addr = address({ state: sa_at.state, value: sa_at.id })
 
-    const sa_init = field(
-        {
-            state: sa_addr.state,
-            target: p.sa_id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const sa_init = field({
+        state: sa_addr.state,
+        target: p.sa_id,
+        name: regions_initialized_name.bytes
+    })
 
-    const sa_not_init = unary(
-        { state: sa_init.state, operator: UOp.Not, operand: sa_init.id }
-    )
+    const sa_not_init = unary({
+        state: sa_init.state,
+        operator: UOp.Not,
+        operand: sa_init.id
+    })
 
-    const sa_act = field(
-        { state: sa_not_init.state, target: p.sa_id, name: active_name.bytes }
-    )
+    const sa_act = field({
+        state: sa_not_init.state,
+        target: p.sa_id,
+        name: active_name.bytes
+    })
 
     const sby_expr = binary({
         state: sa_act.state,
@@ -162,17 +164,17 @@ export default function (in: Input): Output {
         arguments: [p.slot_idx_id, p.sby_id]
     })
 
-    const self_arena = field(
-        { state: rst_slice.state, target: st.self, name: arena_name.bytes }
-    )
+    const self_arena = field({
+        state: rst_slice.state,
+        target: st.self,
+        name: arena_name.bytes
+    })
 
-    const backing_expr = field(
-        {
-            state: self_arena.state,
-            target: self_arena.id,
-            name: child_allocator_name.bytes
-        }
-    )
+    const backing_expr = field({
+        state: self_arena.state,
+        target: self_arena.id,
+        name: child_allocator_name.bytes
+    })
 
     const map_deinit = invoke({
         state: backing_expr.state,
@@ -181,66 +183,70 @@ export default function (in: Input): Output {
         arguments: [p.backing_id]
     })
 
-    const sa_regs = field(
-        { state: map_deinit.state, target: p.sa_id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: map_deinit.state,
+        target: p.sa_id,
+        name: regions_name.bytes
+    })
 
-    const sa_reg_old = subscript(
-        { state: sa_regs.state, target: sa_regs.id, index: p.old_idx_id }
-    )
+    const sa_reg_old = subscript({
+        state: sa_regs.state,
+        target: sa_regs.id,
+        index: p.old_idx_id
+    })
 
-    const sa_reg_sby = subscript(
-        { state: sa_reg_old.state, target: sa_regs.id, index: p.sby_id }
-    )
+    const sa_reg_sby = subscript({
+        state: sa_reg_old.state,
+        target: sa_regs.id,
+        index: p.sby_id
+    })
 
-    const dst_expr = invoke(
-        {
-            state: sa_reg_sby.state,
-            target: sa_reg_sby.id,
-            path: ["allocator"],
-            arguments: []
-        }
-    )
+    const dst_expr = invoke({
+        state: sa_reg_sby.state,
+        target: sa_reg_sby.id,
+        path: ["allocator"],
+        arguments: []
+    })
 
     const src_expr = address({ state: dst_expr.state, value: sa_reg_old.id })
 
-    const cell_regs = field(
-        { state: src_expr.state, target: p.cell_id, name: regions_name.bytes }
-    )
+    const cell_regs = field({
+        state: src_expr.state,
+        target: p.cell_id,
+        name: regions_name.bytes
+    })
 
-    const cell_act = field(
-        { state: cell_regs.state, target: p.cell_id, name: active_name.bytes }
-    )
+    const cell_act = field({
+        state: cell_regs.state,
+        target: p.cell_id,
+        name: active_name.bytes
+    })
 
-    const cell_reg_act = subscript(
-        { state: cell_act.state, target: cell_regs.id, index: cell_act.id }
-    )
+    const cell_reg_act = subscript({
+        state: cell_act.state,
+        target: cell_regs.id,
+        index: cell_act.id
+    })
 
-    const root_dst = invoke(
-        {
-            state: cell_reg_act.state,
-            target: cell_reg_act.id,
-            path: ["allocator"],
-            arguments: []
-        }
-    )
+    const root_dst = invoke({
+        state: cell_reg_act.state,
+        target: cell_reg_act.id,
+        path: ["allocator"],
+        arguments: []
+    })
 
-    const root_f = field(
-        {
-            state: root_dst.state,
-            target: p.cell_id,
-            name: published_root_field_name.bytes
-        }
-    )
+    const root_f = field({
+        state: root_dst.state,
+        target: p.cell_id,
+        name: published_root_field_name.bytes
+    })
 
-    const cur_ld = invoke(
-        {
-            state: root_f.state,
-            target: root_f.id,
-            path: ["load"],
-            arguments: [p.mono]
-        }
-    )
+    const cur_ld = invoke({
+        state: root_f.state,
+        target: root_f.id,
+        path: ["load"],
+        arguments: [p.mono]
+    })
 
     const next_create = checked(invoke({
         state: cur_ld.state,
@@ -259,9 +265,10 @@ export default function (in: Input): Output {
         arguments: [p.r_id, root_size.id]
     })
 
-    const seal_fn = identifier(
-        { state: ed_root.state, name: seal_published_root_name.bytes }
-    )
+    const seal_fn = identifier({
+        state: ed_root.state,
+        name: seal_published_root_name.bytes
+    })
 
     const seal_c = call({
         state: seal_fn.state,

@@ -1,0 +1,144 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    expressionStatement,
+    field,
+    identifier,
+    result,
+    subscript,
+    tuple
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId, methodCall } from "@runtime_ast/mut"
+
+import cowClone from "./cow_clone"
+import mapObject from "./map_object"
+import setHitInplace from "./set_hit_inplace"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type Output = {
+    eql_call: u32,
+    self_slot: u32,
+    hit_start: u32,
+    hit_count: u32
+}
+
+export type Input = { env: Env, val_id: u32, b_id: u32 }
+
+export default function setSlowHit(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
+
+    const inplace = setHitInplace(s, symbols, { env, val_id: spec.val_id })
+    const cow_bc_id = identifier(s.context, "cow_bc")
+    const cow_cols_id = identifier(s.context, "cow_cols")
+    const cow_ctrl_id = identifier(s.context, "cow_ctrl")
+    const cow_slots_id = identifier(s.context, "cow_slots")
+    const cow_cols_keys = field(s.context, cow_cols_id, "keys")
+    const cow_cols_vals = field(s.context, cow_cols_id, "vals")
+
+    const cow_bc_expr = binary(
+        s.context,
+        O.Add,
+        env.self_mask,
+        symbols.one
+    )
+
+    const update_call = callId(s.context, "updateSlotVal", [
+        symbols.allocator,
+        cow_cols_keys,
+        cow_cols_vals,
+        env.self_len,
+        inplace.slot_idx_id,
+        spec.val_id,
+        env.val_cap_id,
+        symbols.no,
+        symbols.no
+    ])
+
+    const cow_ret_obj = mapObject(s, {
+        keys_ptr: cow_cols_keys,
+        vals_ptr: cow_cols_vals,
+        len: env.self_len,
+        cap: env.self_len,
+        ctrl_ptr: cow_ctrl_id,
+        slots_ptr: cow_slots_id,
+        bucket_mask: env.self_mask,
+        growth_left: env.self_growth_left
+    })
+
+    const cow_ret = tuple(s.context, [cow_ret_obj, inplace.prev_id])
+    const self_slot = subscript(s.context, env.self_slots, spec.b_id)
+
+    const self_entry_key = methodCall(
+        s.context,
+        symbols.self_id,
+        "keyAt",
+        [inplace.slot_idx_id]
+    )
+
+    const self_entry_val = methodCall(
+        s.context,
+        symbols.self_id,
+        "valAt",
+        [inplace.slot_idx_id]
+    )
+
+    const eql_call = callId(s.context, "eqlStoredKey", [self_entry_key, env.sk_id])
+
+    const hit_start = stmtPos(s)
+
+    binding(s.context, { name: "prev", type_expr: env.opt_v, value: self_entry_val })
+
+    branch(s.context, {
+        condition: inplace.cond_id,
+        yes_start: inplace.start,
+        yes_count: inplace.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "cow_bc", value: cow_bc_expr })
+
+    cowClone(s, symbols, {
+        names: {
+            cols: "cow_cols",
+            raw: "cow_raw",
+            ctrl: "cow_ctrl",
+            slots: "cow_slots"
+        },
+        ids: {
+            cols_keys: cow_cols_keys,
+            cols_vals: cow_cols_vals,
+            ctrl: cow_ctrl_id,
+            slots: cow_slots_id
+        },
+        bucket_count: cow_bc_id,
+        self_fields: {
+            keys: env.self_keys,
+            vals: env.self_vals,
+            cap: env.self_cap,
+            ctrl: env.self_ctrl,
+            slots: env.self_slots,
+            len: env.self_len
+        }
+    })
+
+    expressionStatement(s.context, update_call)
+    result(s.context, cow_ret)
+
+    return {
+        eql_call,
+        self_slot,
+        hit_start,
+        hit_count: stmtPos(s) - hit_start
+    }
+}

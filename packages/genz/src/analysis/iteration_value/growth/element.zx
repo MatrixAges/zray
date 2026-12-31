@@ -1,4 +1,4 @@
-import { StoredType } from "lowering_host"
+import { Representation } from "@ast/builder/types"
 
 import { storage } from "../../state/elements"
 import storedType from "../../state/resources/stored_type"
@@ -9,22 +9,24 @@ export type Input = Source.Pick(
     "types",
     "selected",
     "element_storage",
+    "state_elements",
     "type_id",
     "state_active"
 )
 
-export type Output = {
-    type_id: u32,
-    representation: StoredType,
-    project: bool
-}
+export type Output = { type_id: u32, representation: Representation, project: bool }
 
 export default function (in: Input): Output {
     const row: u64 = in.type_id
 
     if (in.state_active) {
         const element = storage({
-            ...in.pick("types", "selected", "element_storage"),
+            ...in.pick(
+                "types",
+                "selected",
+                "element_storage",
+                "state_elements"
+            ),
             list: in.type_id,
             active: true
         })
@@ -38,7 +40,7 @@ export default function (in: Input): Output {
 
     return {
         type_id: in.types.first[row],
-        representation: StoredType.Type,
+        representation: Representation.Type,
         project: false
     }
 }

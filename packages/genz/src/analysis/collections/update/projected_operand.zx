@@ -21,10 +21,7 @@ export default function (in: Input): Output {
     const index = table.rhs[payload]
     const row: u64 = target
 
-    if (lookup({
-        ...source.cache.omit("values"),
-        key: target
-    }).is_not_null) {
+    if (lookup({ ...source.cache.omit("values"), key: target }).is_not_null) {
         return null
     }
 
@@ -45,10 +42,7 @@ export default function (in: Input): Output {
     const end = first + count
     const result: u32? = null
 
-    return loop({
-        row: first,
-        result
-    }, {
+    return loop({ row: first, result }, {
         while: state => state.result.is_null && state.row < end,
         next: state => {
             if (table.extra[state.row] == index) {

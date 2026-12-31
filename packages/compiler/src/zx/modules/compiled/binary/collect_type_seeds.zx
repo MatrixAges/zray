@@ -1,0 +1,111 @@
+import type { Modules } from "core/native_module_table/model"
+import type { Owned as FunctionOwned } from "../../artifact/materializing"
+import type { DecodedExport } from "./model"
+
+export type Input = {
+    exports: DecodedExport[],
+    functions: FunctionOwned[],
+    natives: Modules
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const from_exports = loop({ i: 0, out: empty_u32 }, {
+        while: state => state.i < in.exports.length,
+        next: state => {
+            const exp = in.exports[state.i]
+
+            const s1 = loop({ j: 0, out: state.out }, {
+                while: s => s.j < exp.types.length,
+                next: s => {
+                    s.out = s.out.push(exp.types[s.j].type_id).value
+                    s.j += 1
+                },
+                return: s => s.out
+            })
+
+            const s2 = loop({ j: 0, out: s1 }, {
+                while: s => s.j < exp.constants.length,
+                next: s => {
+                    s.out = s.out.push(exp.constants[s.j].value.type_id).value
+                    s.j += 1
+                },
+                return: s => s.out
+            })
+
+            state.out = loop({ j: 0, out: s2 }, {
+                while: s => s.j < exp.members.length,
+                next: s => {
+                    const m = exp.members[s.j]
+
+                    if (m.input_type.is_not_null) {
+                        s.out = s.out.push(m.input_type).value
+                    }
+
+                    if (m.output_type.is_not_null) {
+                        s.out = s.out.push(m.output_type).value
+                    }
+
+                    s.j += 1
+                },
+                return: s => s.out
+            })
+
+            state.i += 1
+        },
+        return: state => state.out
+    })
+
+    const from_fns = loop({ i: 0, out: from_exports }, {
+        while: state => state.i < in.functions.length,
+        next: state => {
+            const f = in.functions[state.i]
+
+            const s1 = state.out
+                .push(f.ports.input).value
+                .push(f.ports.output).value
+                .concat(f.symbols.types).value
+                .concat(f.expressions.types).value
+
+            const s2 = loop({ c: 0, out: s1 }, {
+                while: cs => cs.c < f.contracts.symbols.length,
+                next: cs => {
+                    cs.out = cs.out.concat(f.contracts.symbols[cs.c].types).value
+                    cs.c += 1
+                },
+                return: cs => cs.out
+            })
+
+            const s3 = loop({ c: 0, out: s2 }, {
+                while: cs => cs.c < f.contracts.expressions.length,
+                next: cs => {
+                    cs.out = cs.out.concat(f.contracts.expressions[cs.c].types).value
+                    cs.c += 1
+                },
+                return: cs => cs.out
+            })
+
+            const st = f.store_table
+
+            state.out = match {
+                st.is_not_null => s3.concat(st.types).value,
+                _ => s3
+            }
+
+            state.i += 1
+        },
+        return: state => state.out
+    })
+
+    return loop({ i: 0, out: from_fns }, {
+        while: state => state.i < in.natives.type_ids.length,
+        next: state => {
+            state.out = state.out.concat(in.natives.type_ids[state.i]).value
+            state.i += 1
+        },
+        return: state => state.out
+    })
+}

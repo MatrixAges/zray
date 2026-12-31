@@ -1,16 +1,12 @@
-import { Route, select } from "@/zx/modules/project/target"
-import classify from "@/zx/modules/project/target/classify/classify"
+import { Route, select } from "@zx_modules/project/target"
+import classify from "@zx_modules/project/target/classify/classify"
 
 import { importValue as publishImport, Kind as DeliveryKind, send } from "../references"
 import resolveFile from "./file"
 
 import type { Scan, ReferenceDelivery, Site } from "../references"
 
-export type Input = {
-    scan: Scan,
-    reference: string,
-    site: Site
-}
+export type Input = { scan: Scan, reference: string, site: Site }
 
 export type Output = ReferenceDelivery
 
@@ -18,17 +14,10 @@ export default function (in: Input): Output {
     const { scan, reference, site } = in
 
     if (scan.discover) {
-        return send({
-            kind: DeliveryKind.Import,
-            site,
-            value: reference
-        })
+        return send({ kind: DeliveryKind.Import, site, value: reference })
     }
 
-    const route = classify({
-        path: reference,
-        intrinsic: scan.intrinsic.or_empty
-    })
+    const route = classify({ path: reference, intrinsic: scan.intrinsic.or_empty })
 
     const { owner, registration } = scan
 
@@ -43,7 +32,8 @@ export default function (in: Input): Output {
             owner,
             reference,
             site,
-            registration
+            registration,
+            path_prefixes: scan.path_prefixes
         })
     }
 
@@ -55,10 +45,7 @@ export default function (in: Input): Output {
             name: reference,
             check_duplicates: true
         }),
-        _ => ({
-            first: null,
-            duplicate: false
-        })
+        _ => ({ first: null, duplicate: false })
     }
 
     const effective_route = match {

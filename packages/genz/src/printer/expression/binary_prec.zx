@@ -1,0 +1,33 @@
+import { ExpressionsBinaryOperator } from "../model"
+
+export type Input = ExpressionsBinaryOperator
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    return match in {
+        ExpressionsBinaryOperator.Multiply => 70,
+        ExpressionsBinaryOperator.Divide => 70,
+        ExpressionsBinaryOperator.WrapMul => 70,
+        ExpressionsBinaryOperator.Add => 60,
+        ExpressionsBinaryOperator.Subtract => 60,
+        ExpressionsBinaryOperator.SaturatingAdd => 60,
+        ExpressionsBinaryOperator.SaturatingSubtract => 60,
+        ExpressionsBinaryOperator.WrapAdd => 60,
+        ExpressionsBinaryOperator.WrapSub => 60,
+        ExpressionsBinaryOperator.ShiftLeft => 50,
+        ExpressionsBinaryOperator.ShiftRight => 50,
+        ExpressionsBinaryOperator.BitAnd => 40,
+        ExpressionsBinaryOperator.BitOr => 40,
+        ExpressionsBinaryOperator.BitXor => 40,
+        ExpressionsBinaryOperator.Coalesce => 40,
+        ExpressionsBinaryOperator.Equal => 30,
+        ExpressionsBinaryOperator.NotEqual => 30,
+        ExpressionsBinaryOperator.Less => 30,
+        ExpressionsBinaryOperator.LessEqual => 30,
+        ExpressionsBinaryOperator.Greater => 30,
+        ExpressionsBinaryOperator.GreaterEqual => 30,
+        ExpressionsBinaryOperator.LogicalAnd => 20,
+        _ => 10
+    }
+}

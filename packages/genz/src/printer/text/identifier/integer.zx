@@ -14,7 +14,11 @@ export default function isIntegerPrimitive(in: Input): Output {
 
     const integer_prefix = prefix == ascii_lower_i || prefix == ascii_lower_u
 
-    return integer_prefix && in.every(
+    if (!integer_prefix) {
+        return false
+    }
+
+    return in.every(
         (byte, index) => {
             const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
 

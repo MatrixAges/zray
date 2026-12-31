@@ -2,10 +2,7 @@ import cost from "./cost"
 
 import type { Inline } from "./model"
 
-export type Input = {
-    state: Inline,
-    id: u32
-}
+export type Input = { state: Inline, id: u32 }
 
 export type Output = Inline
 
@@ -17,8 +14,5 @@ export default function (in: Input): Output {
         id: in.id
     })
 
-    return {
-        ...in.state,
-        costs: in.state.costs.push(value).value
-    }
+    return { ...in.state, costs: in.state.costs.push(value).value }
 }

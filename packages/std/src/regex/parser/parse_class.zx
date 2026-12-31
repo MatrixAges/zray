@@ -6,17 +6,9 @@ import { esc_class } from "./parser_const"
 import type { CharClass } from "../model"
 import type { ClassItem } from "./parser_model"
 
-export type Input = {
-    pattern: u8[],
-    pos: u64,
-    case_insensitive: bool
-}
+export type Input = { pattern: u8[], pos: u64, case_insensitive: bool }
 
-export type Output = {
-    cls: CharClass,
-    pos: u64,
-    err: u8
-}
+export type Output = { cls: CharClass, pos: u64, err: u8 }
 
 export default function parseClass(in: Input): Output {
     const empty_cc: CharClass = {
@@ -65,8 +57,10 @@ export default function parseClass(in: Input): Output {
                     })
                 } else {
                     s.pos = item.pos
-                    const has_dash =
-                        s.pos + 1 < in.pattern.length && in.pattern[s.pos] == '-'
+                    const has_dash = (
+                        - s.pos + 1 < in.pattern.length
+                        - and in.pattern[s.pos] == '-'
+                    )
 
                     if (has_dash && in.pattern[s.pos + 1] != ']') {
                         const end_item = parseClassItem(in.pattern, s.pos + 1, empty_cc)

@@ -9,23 +9,14 @@ export default function (in: Input): Output {
     const none_bool: bool? = null
 
     if (in.data.is_null) {
-        return {
-            decided: none_bool,
-            stop_walk: true
-        }
+        return { decided: none_bool, stop_walk: true }
     }
 
     const lint_config = in.data.lint
 
     if (lint_config.is_not_null && lint_config.no_comments.is_not_null) {
-        return {
-            decided: lint_config.no_comments,
-            stop_walk: true
-        }
+        return { decided: lint_config.no_comments, stop_walk: true }
     }
 
-    return {
-        decided: none_bool,
-        stop_walk: in.data.workspace.is_not_null
-    }
+    return { decided: none_bool, stop_walk: in.data.workspace.is_not_null }
 }

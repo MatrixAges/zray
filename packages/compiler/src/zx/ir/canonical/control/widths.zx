@@ -22,15 +22,15 @@ export default function (in: Input): Output {
     }
 
     if (
-        in.destructure_values.length != in.destructure_first.length ||
-            in.destructure_values.length != in.destructure_count.length
+        - in.destructure_values.length != in.destructure_first.length
+        - or in.destructure_values.length != in.destructure_count.length
     ) {
         return false
     }
 
     if (
-        in.branch_conditions.length != in.branch_yes.length ||
-            in.branch_conditions.length != in.branch_no.length
+        - in.branch_conditions.length != in.branch_yes.length
+        - or in.branch_conditions.length != in.branch_no.length
     ) {
         return false
     }
@@ -54,6 +54,10 @@ export default function (in: Input): Output {
     }
 
     if (in.setter_slots.length != in.setter_values.length) {
+        return false
+    }
+
+    if (in.mut_bind_values.length != in.mut_bind_symbols.length) {
         return false
     }
 

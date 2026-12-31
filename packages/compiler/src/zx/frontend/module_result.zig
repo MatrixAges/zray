@@ -10,8 +10,8 @@ const Inspection = struct {
     body_start: ?u64,
     exported: ?bool,
     function_start: ?u64,
-    has_store: ?bool,
     kind: ?u8,
+    prefix_count: ?u64,
     private_function_count: ?u64,
     span: ?zx.Span,
     text: ?[]const u8,
@@ -35,8 +35,8 @@ fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInp
         .body_start = result.body_start,
         .exported = result.exported,
         .function_start = result.function_start,
-        .has_store = result.has_store,
         .kind = result.kind,
+        .prefix_count = result.prefix_count,
         .private_function_count = result.private_function_count,
         .span = if (result.span) |span| Header.span(span) else null,
         .text = result.text,
@@ -76,6 +76,20 @@ pub fn HeaderView(comptime Storage: type) type {
         pub fn importSourceAt(self: Self, index: usize, name: usize) zx.ast.Name {
             return self.inspectName(.SourceBinding, index, name).?;
         }
+        pub fn prefixCount(self: Self) usize {
+            return self.storage.prefixes.len;
+        }
+        pub fn prefixAt(self: Self, index: usize) zx.ast.Prefix {
+            const name_res = inspect(self.source, self.storage, .PrefixName, index, 0);
+            const path_res = inspect(self.source, self.storage, .PrefixPath, index, 0);
+
+            return .{
+                .name = .{ .text = name_res.text.?, .span = name_res.span.? },
+                .path = path_res.text.?,
+                .span = path_res.span.?,
+            };
+        }
+
         pub fn functionName(self: Self) ?zx.ast.Name {
             return self.inspectName(.FunctionName, 0, 0);
         }
@@ -121,7 +135,8 @@ pub const Result = union(enum) {
     pub fn releaseSyntax(self: *Self) void {
         if (self.* == .indexed) {
             self.indexed.syntax_arena.deinit();
-            self.indexed.syntax_arena = zx.Arena.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
+
+            self.indexed.syntax_arena = zx.Arena.init(std.heap.page_allocator);
         }
     }
 
@@ -168,8 +183,57 @@ pub const Result = union(enum) {
     pub fn checkStyle(self: *const Self, allocator: std.mem.Allocator) zx.HostError!?zx.Diagnostic {
         return self.checkFiltered(allocator, true);
     }
+    pub fn checkAll(self: *const Self, allocator: std.mem.Allocator) zx.HostError![]zx.Diagnostic {
+        if (self.diagnostic()) |issue| {
+            const res = try allocator.alloc(zx.Diagnostic, 1);
+
+            errdefer allocator.free(res);
+
+            res[0] = try issue.clone(allocator);
+
+            return res;
+        }
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        const doc = try self.document(arena.allocator(), true);
+
+        if (doc.findings) |items| {
+            if (items.len != 0) {
+                const res = try allocator.alloc(zx.Diagnostic, items.len);
+                var cloned: usize = 0;
+
+                errdefer {
+                    for (res[0..cloned]) |diag| diag.deinit();
+
+                    allocator.free(res);
+                }
+
+                for (items, 0..) |item, i| {
+                    res[i] = try parser.Diagnostics.borrow(item).clone(allocator);
+                    cloned += 1;
+                }
+
+                return res;
+            }
+        }
+
+        if (doc.finding) |finding| {
+            const res = try allocator.alloc(zx.Diagnostic, 1);
+
+            errdefer allocator.free(res);
+
+            res[0] = try parser.Diagnostics.borrow(finding).clone(allocator);
+
+            return res;
+        }
+
+        return &.{};
+    }
     fn checkFiltered(self: *const Self, allocator: std.mem.Allocator, ignore_spacing: bool) zx.HostError!?zx.Diagnostic {
-        if (self.diagnostic()) |issue| return issue;
+        if (self.diagnostic()) |issue| return try issue.clone(allocator);
 
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -179,7 +243,7 @@ pub const Result = union(enum) {
 
         if (ignore_spacing and std.mem.eql(u8, finding.code, "spacing")) return null;
 
-        return parser.Diagnostics.borrow(finding);
+        return try parser.Diagnostics.borrow(finding).clone(allocator);
     }
     pub fn format(self: *const Self, allocator: std.mem.Allocator) zx.HostError![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -256,8 +320,17 @@ pub const IndexedSyntax = struct {
             }
             pub fn expression(self: *const Self, index: u64) Model.Expression {
                 const id: usize = @intCast(index);
+                const node = &self.storage.expressions.nodes[id];
 
-                return .{ .context = self, .index = id, .span = Header.span(self.storage.expressions.nodes[id].span), .condition_list = self.storage.expressions.nodes[id].condition_list, .condition_terms = @intCast(self.storage.expressions.nodes[id].condition_terms) };
+                return .{
+                    .context = self,
+                    .index = id,
+                    .span = Header.span(node.span),
+                    .condition_list = node.condition_list,
+                    .expression_list = node.expression_list,
+                    .condition_terms = @intCast(node.condition_terms),
+                    .parenthesized = node.parenthesized,
+                };
             }
             pub fn typeValue(self: *const Self, index: u64) Model.Type {
                 return .{ .view = &self.types, .ref = .{ .node = @intCast(index) } };
@@ -282,7 +355,9 @@ pub const IndexedSyntax = struct {
                 index: usize,
                 span: zx.Span,
                 condition_list: bool,
+                expression_list: bool,
                 condition_terms: u16,
+                parenthesized: bool,
                 pub const Value = union(enum) {
                     number: []const u8,
                     string: []const u8,
@@ -297,6 +372,7 @@ pub const IndexedSyntax = struct {
                     yield_value: Expression,
                     yield_all: Expression,
                     throw_value: Expression,
+                    mut_arg: Expression,
                     identifier: zx.ast.Name,
                     field: struct { target: Expression, name: zx.ast.Name },
                     index: struct { target: Expression, index: Expression },

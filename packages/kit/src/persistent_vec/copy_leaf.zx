@@ -1,0 +1,22 @@
+import allocLeaf from "./alloc_leaf"
+
+import type { VecTriePool } from "./model"
+
+export default function copyLeaf<T>(mut pool: VecTriePool<T>, old_id: u32, tx: u32): u32 {
+    const new_id = allocLeaf(pool, tx)
+    const old_id64: u64 = old_id
+    const new_id64: u64 = new_id
+    const old_off = old_id64 << 5
+    const new_off = new_id64 << 5
+    const zero_u64: u64 = 0
+
+    loop({ j: zero_u64 }, {
+        while: st => st.j < 32,
+        next: st => {
+            pool.leaf_vals[new_off + st.j] = pool.leaf_vals[old_off + st.j]
+            st.j += 1
+        }
+    })
+
+    return new_id
+}

@@ -7,10 +7,7 @@ import statusText from "./status"
 import type { Result } from "std:child_process"
 import type { Report as Output } from "./model"
 
-export type Input = {
-    result: Result,
-    preconditions: bool
-}
+export type Input = { result: Result, preconditions: bool }
 
 export default function (in: Input): Output {
     const { result, preconditions } = in
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
     )
 
     if (failed) {
-        return {
-            verdict: Verdict.SolverFailed,
-            status: "",
-            model: []
-        }
+        return { verdict: Verdict.SolverFailed, status: "", model: [] }
     }
 
     const status = statusText(result.stdout)
@@ -42,9 +35,5 @@ export default function (in: Input): Output {
         _ => Verdict.Unknown
     }
 
-    return {
-        verdict,
-        status,
-        model: []
-    }
+    return { verdict, status, model: [] }
 }

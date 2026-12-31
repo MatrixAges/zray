@@ -8,15 +8,14 @@ import type {
     TargetSliceInfo
 } from "./model"
 
-export type PayloadResult = {
-    error_message: string,
-    payload?: u32
-}
+export type PayloadResult = { error_message: string, payload?: u32 }
 
 export default function (in: Input): Output {
     const explicit_pt: u32? = match {
-        in.explicit_payload.is_not_null && in.explicit_payload != in.void_type =>
-            in.explicit_payload,
+        (
+            - in.explicit_payload.is_not_null
+            - and in.explicit_payload != in.void_type
+        ) => in.explicit_payload,
         _ => null
     }
 
@@ -25,10 +24,7 @@ export default function (in: Input): Output {
             ok: true,
             error_code: "",
             error_message: "",
-            trigger_key: strings.concatAll([
-                "event::",
-                in.target_root
-            ]),
+            trigger_key: strings.concatAll(["event::", in.target_root]),
             event_name: in.target_root,
             payload_type: explicit_pt
         },
@@ -94,8 +90,10 @@ function resolveAction(req: Input, explicit_pt: u32?): Output {
 
     const action = req.actions.find(
         a =>
-            a.name == export_name ||
-            (!req.has_import_source && a.name == req.target_root)
+            (
+                - a.name == export_name
+                - or (!req.has_import_source && a.name == req.target_root)
+            )
     )
 
     if (action.is_null) {
@@ -111,10 +109,10 @@ function resolveAction(req: Input, explicit_pt: u32?): Output {
         return fail("contract", unified.error_message)
     }
 
-    return resolvedAction(unified.payload, strings.concatAll([
-        "event::",
-        action.action_type
-    ]))
+    return resolvedAction(
+        unified.payload,
+        strings.concatAll(["event::", action.action_type])
+    )
 }
 
 function unifyPayload(

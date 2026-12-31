@@ -1,17 +1,17 @@
 import { Mode } from "@/analysis/iteration/layout/model"
 
-import type { Source as RenewalSource } from "@/analysis/iteration/deferred/model"
+import type { Source as RenewalSource } from "@/analysis/iteration/deferred"
 import type { PlanInput } from "@/analysis/iteration/workflow/execute"
 import type { Evaluation } from "../model"
 import type { ModeInput } from "./model"
 
 export type Input = {
-    eval: Evaluation.Omit("loop_mode", "resume"),
+    eval: Evaluation.Omit("emit", "loop_mode", "resume"),
     mode: ModeInput,
     dereferenced?: u32
 }
 
-export type Output = PlanInput
+export type Output = PlanInput.Omit("emit")
 
 export default function (in: Input): Output {
     const { eval, mode } = in
@@ -35,10 +35,7 @@ export default function (in: Input): Output {
                 types: eval.types,
                 selected: eval.projection.selected,
                 referenced: eval.object.borrowed,
-                roots: [
-                    condition,
-                    body
-                ],
+                roots: [condition, body],
                 state_type: type_id
             },
             records: eval.renewals
@@ -47,14 +44,10 @@ export default function (in: Input): Output {
     }
 
     return {
-        frame: eval.frame,
-        writer: eval.writer,
-        conversion: {
-            state: eval.conversion,
-            layouts: mode.layouts
-        },
+        conversion: { state: eval.conversion, layouts: mode.layouts },
         consumer: mode.consumer,
         ownership_facts: {
+            loop_id: eval.id,
             types: eval.types,
             selected: eval.projection.selected,
             counts: mode.slot_counts,
@@ -63,6 +56,7 @@ export default function (in: Input): Output {
         },
         result_queries: eval.store.queries,
         result_element_storage: eval.projection.element_storage,
+        result_state_elements: eval.projection.state_elements,
         state_active: eval.store.active,
         scratch: mode.scratch,
         dereferenced: in.dereferenced,

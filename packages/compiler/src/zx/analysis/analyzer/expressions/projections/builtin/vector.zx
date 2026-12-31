@@ -59,8 +59,10 @@ export default function (in: Input): Output {
 
     const element = in.type_row.first
 
-    const bits =
-        operator == UnaryOperator.VecReduceOr || operator == UnaryOperator.VecReduceAnd
+    const bits = (
+        - operator == UnaryOperator.VecReduceOr
+        - or operator == UnaryOperator.VecReduceAnd
+    )
 
     const valid = match {
         bits => element >= scalar_bool && element <= scalar_i64,
@@ -79,11 +81,7 @@ export default function (in: Input): Output {
 
     const result = append({
         table: in.state.local.expressions,
-        metadata: {
-            type_id: element,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: element, span_start: in.span.start, span_end: in.span.end },
         operator,
         operand: in.target
     })

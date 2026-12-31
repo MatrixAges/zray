@@ -1,0 +1,200 @@
+import integers from "std:integer"
+import { collectionKind } from "core/expression_table/decode"
+import { CollectionKind } from "core/expression_table/kinds"
+
+import { irLookup, LookupQuery } from "./lookup"
+import peelChain from "./peel_chain"
+import { ChainQuery } from "./peel_chain"
+import unwrapScopes from "./unwrap_scopes"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export enum PeelQuery {
+    ScopeResult({ table: Expressions, raw_id: u32 }),
+    CaptureRef({ table: Expressions, ctrl?: Control, raw_id: u32 }),
+    FieldChain({ table: Expressions, ctrl?: Control, raw_id: u32 }),
+    MatchPrefix({
+        table: Expressions,
+        ctrl?: Control,
+        raw_id: u32,
+        target: [u32, u32[], bool]
+    }),
+    LookupBinding({ table: Expressions, ctrl?: Control, sym: u32 }),
+    PreservingListOp({ raw: u32 }),
+    ObjField({ table: Expressions, row: u32, field: u32 }),
+    SingleSpread({ table: Expressions, row: u32 }),
+    PeelToIndex({ table: Expressions, raw_id: u32 })
+}
+
+export type Input = PeelQuery
+
+export type Output = {
+    node: u32,
+    rev_fields: u32[],
+    flag: bool,
+    opt_u32?: u32,
+    found_expr?: u32,
+    destructure_pos?: u32
+}
+
+export default function irPeel(in: Input): Output {
+    const empty_fields: u32[] = []
+
+    const base: Output = {
+        node: 0,
+        rev_fields: empty_fields,
+        flag: false,
+        opt_u32: null,
+        found_expr: null,
+        destructure_pos: null
+    }
+
+    return match in {
+        PeelQuery.ScopeResult(q) => {
+            ...base,
+            node: unwrapScopes({ table: q.table, start: q.raw_id, limit: 8 })
+        },
+        PeelQuery.CaptureRef(q) =>
+            { ...base, node: peelChain(ChainQuery.CaptureRef(q)).node },
+        PeelQuery.FieldChain(q) => {
+            ...base,
+            ...peelChain(ChainQuery.FieldChain(q)).pick("node", "rev_fields")
+        },
+        PeelQuery.MatchPrefix(q) =>
+            { ...base, opt_u32: peelChain(ChainQuery.MatchPrefix(q)).opt_u32 },
+        PeelQuery.LookupBinding(q) => lookupBinding(q, base),
+        PeelQuery.PreservingListOp(q) => {
+            ...base,
+            flag: match collectionKind(q.raw) {
+                CollectionKind.Push => true,
+                CollectionKind.Pop => true,
+                CollectionKind.Append => true,
+                CollectionKind.Concat => true,
+                CollectionKind.Reverse => true,
+                CollectionKind.Sort => true,
+                CollectionKind.AppendAssumeCapacity => true,
+                CollectionKind.AppendSliceAssumeCapacity => true,
+                _ => false
+            }
+        },
+        PeelQuery.ObjField(q) =>
+            { ...base, opt_u32: objectLookup(q.table, q.row, q.field) },
+        PeelQuery.SingleSpread(q) =>
+            { ...base, opt_u32: objectLookup(q.table, q.row, null) },
+        PeelQuery.PeelToIndex(q) =>
+            { ...base, opt_u32: peelChain(ChainQuery.PeelToIndex(q)).opt_u32 }
+    }
+}
+
+function lookupBinding(
+    q: { table: Expressions, ctrl?: Control, sym: u32 },
+    base: Output
+): Output {
+    const { table, ctrl, sym } = q
+
+    const none: u32? = null
+
+    const scope_rhs = irLookup(LookupQuery.ScopeBindingRhs({
+        table,
+        control: ctrl,
+        sym,
+        cross_iteration: true,
+        include_mut_bind: true
+    })).expr
+
+    if (scope_rhs.is_not_null) {
+        return {
+            ...base,
+            found_expr: scope_rhs,
+            flag: false,
+            destructure_pos: null
+        }
+    }
+
+    if (ctrl.is_null) {
+        return base
+    }
+
+    const zero_pair: [u64, u64] = [0, 0]
+
+    const hit = loop({
+        at: zero_pair,
+        hits: 0,
+        expr: none,
+        dpos: none
+    }, {
+        while: s => s.hits < 2 && s.at.value < ctrl.destructure_values.length,
+        next: s => {
+            const [stmt, pos] = s.at
+            const df: u64 = ctrl.destructure_first[stmt]
+            const dc: u64 = ctrl.destructure_count[stmt]
+
+            if (pos >= dc || df + dc > ctrl.destructure_symbols.length) {
+                s.at = [stmt + 1, 0]
+            } else {
+                const ds = ctrl.destructure_symbols[df + pos]
+
+                if (ds.is_not_null && ds == sym) {
+                    s.hits += 1
+                    s.expr = ctrl.destructure_values[stmt]
+                    s.dpos = integers.narrow(pos)
+                }
+
+                s.at = [stmt, pos + 1]
+            }
+        },
+        return: s => s.pick("hits", "expr", "dpos")
+    })
+
+    const hit_expr = hit.expr
+    const hit_pos = hit.dpos
+    const missing = hit_expr.is_null || hit_pos.is_null
+
+    if (hit.hits != 1 || missing) {
+        return base
+    }
+
+    return {
+        ...base,
+        found_expr: hit_expr,
+        flag: hit_pos.is_zero,
+        destructure_pos: hit_pos
+    }
+}
+
+function objectLookup(t: Expressions, row: u32, fp: u32?): u32? {
+    const off: u64 = t.lhs[row]
+    const cnt: u64 = t.rhs[row]
+    const none: u32? = null
+
+    if (fp.is_null) {
+        const idx = off + 1 + 2 * cnt
+
+        if (idx >= t.extra.length || t.extra[off] != 1) {
+            return none
+        }
+
+        const sid = t.extra[idx]
+        const ok_sid = sid < t.kinds.length && t.types[sid] == t.types[row]
+
+        return ok_sid ? sid : none
+    }
+
+    if (off + 1 + 2 * cnt > t.extra.length) {
+        return none
+    }
+
+    return loop({ j: 0, n: 0, hit: none }, {
+        while: s => s.n < 2 && s.j < cnt,
+        next: s => {
+            if (t.extra[off + 1 + s.j] == fp) {
+                s.n += 1
+                s.hit = t.extra[off + 1 + cnt + s.j]
+            }
+
+            s.j += 1
+        },
+        return: s => s.n == 1 ? s.hit : none
+    })
+}

@@ -1,6 +1,15 @@
-import { Action, ByteSource, Token } from "../model"
+import bytes from "std:bytes"
 
-import type { Step, Frame } from "../model"
+import {
+    ExpressionsPrimitive,
+    ExpressionsBuiltinName,
+    Action,
+    ByteSource,
+    ExpressionsKind,
+    Token
+} from "../model"
+
+import type { Expressions, Step, Frame } from "../model"
 
 export type Input = Step
 
@@ -18,14 +27,13 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        flags: 0,
+        prec: 0
     }
 
     const visible: Frame[] = match {
-        tree.function_exported[row] => [{
-            ...frame,
-            token: Token.PubPrefix
-        }],
+        tree.function_exported[row] => [{ ...frame, token: Token.PubPrefix }],
         _ => []
     }
 
@@ -37,9 +45,10 @@ export default function (in: Input): Output {
         _ => visible
     }
 
-    const unprefixed =
-        !tree.function_abi_export[row] &&
-        tree.function_calling_convention[row].is_null
+    const unprefixed = (
+        - !tree.function_abi_export[row]
+        - and tree.function_calling_convention[row].is_null
+    )
 
     const noinline_helper = unprefixed && tree.function_no_inline[row]
 
@@ -48,27 +57,14 @@ export default function (in: Input): Output {
             ...frame,
             token: Token.InlinePrefix
         }).value,
-        noinline_helper => exported.push({
-            ...frame,
-            token: Token.NoinlinePrefix
-        }).value,
+        noinline_helper => exported.push({ ...frame, token: Token.NoinlinePrefix }).value,
         _ => exported
     }
 
     const opening = inlined.concat([
-        {
-            ...frame,
-            token: Token.FnPrefix
-        },
-        {
-            ...frame,
-            action: Action.Identifier,
-            bytes: ByteSource.FunctionName
-        },
-        {
-            ...frame,
-            token: Token.Open
-        }
+        { ...frame, token: Token.FnPrefix },
+        { ...frame, action: Action.Identifier, bytes: ByteSource.FunctionName },
+        { ...frame, token: Token.Open }
     ]).value
 
     const zero: u32 = 0
@@ -98,41 +94,31 @@ export default function (in: Input): Output {
         }
     })
 
-    const signature = parameters.frames.push({
-        ...frame,
-        token: Token.CloseSpace
-    }).value
+    const signature = parameters.frames.push({ ...frame, token: Token.CloseSpace }).value
 
     const convention = tree.function_calling_convention[row]
 
     const calling = match {
         convention.is_null => signature,
         _ => signature.concat([
-            {
-                ...frame,
-                token: Token.CallConvention
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: convention
-            },
-            {
-                ...frame,
-                token: Token.CloseSpace
-            }
+            { ...frame, token: Token.CallConvention },
+            { ...frame, action: Action.Expression, id: convention },
+            { ...frame, token: Token.CloseSpace }
         ]).value
     }
 
+    const return_type = tree.function_return_type[row]
+    const typed = isTyped(in.ast[0].expressions, return_type)
+    const small = isSmallErrorReturn(in.ast[0].expressions, return_type)
+
     return calling.concat([
+        { ...frame, action: Action.Expression, id: return_type },
+        { ...frame, token: Token.Space },
         {
             ...frame,
-            action: Action.Expression,
-            id: tree.function_return_type[row]
-        },
-        {
-            ...frame,
-            token: Token.Space
+            action: Action.EnterFn,
+            number: small.to_u64,
+            flags: typed.to_u8
         },
         {
             ...frame,
@@ -140,9 +126,55 @@ export default function (in: Input): Output {
             id: tree.function_body_start[row],
             count: tree.function_body_len[row]
         },
-        {
-            ...frame,
-            token: Token.Newline
-        }
+        { ...frame, action: Action.LeaveFn },
+        { ...frame, token: Token.Newline }
     ]).value
+}
+
+function isTyped(tree: Expressions, id: u32): bool {
+    const row = tree.offsets[id]
+
+    return match tree.tags[id] {
+        ExpressionsKind.Identifier =>
+            !bytes.equals(tree.identifier[row], "anytype".bytes),
+        ExpressionsKind.Primitive => tree.primitive[row] != ExpressionsPrimitive.Anytype,
+        ExpressionsKind.Builtin =>
+            tree.builtin_name[row] != ExpressionsBuiltinName.TypeOf,
+        _ => true
+    }
+}
+
+function isSmallErrorReturn(expressions: Expressions, type_id: u32): bool {
+    const { tags, offsets } = expressions
+
+    if (type_id >= tags.length || tags[type_id] != ExpressionsKind.ErrorUnion) {
+        return false
+    }
+
+    const inner = expressions.error_union_payload[offsets[type_id]]
+
+    const payload = match {
+        (
+            - inner < tags.length
+            - and tags[inner] == ExpressionsKind.OptionalType
+        ) => expressions.optional_type[offsets[inner]],
+        _ => inner
+    }
+
+    if (payload >= tags.length) {
+        return false
+    }
+
+    return match tags[payload] {
+        ExpressionsKind.Primitive => true,
+        ExpressionsKind.Pointer => true,
+        ExpressionsKind.ConstPointer => true,
+        ExpressionsKind.ManyPointer => true,
+        ExpressionsKind.ConstSlice => true,
+        ExpressionsKind.MutableSlice => true,
+        ExpressionsKind.AlignedConstSlice => true,
+        ExpressionsKind.ErrorSet => true,
+        ExpressionsKind.EnumType => true,
+        _ => false
+    }
 }

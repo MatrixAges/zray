@@ -11,11 +11,7 @@ export default function (in: Input): Output {
 
     const empty_bools: bool[] = []
 
-    const next = loop({
-        index: 0,
-        is_asset: empty_bools,
-        parsed: empty_bools
-    }, {
+    const next = loop({ index: 0, is_asset: empty_bools, parsed: empty_bools }, {
         while: row => row.index < in.seen.parsed.length,
         next: row => {
             const target = row.index == in.index
@@ -28,9 +24,5 @@ export default function (in: Input): Output {
         }
     })
 
-    set_seen({
-        ...in.seen,
-        is_asset: next.is_asset,
-        parsed: next.parsed
-    })
+    set_seen({ ...in.seen, is_asset: next.is_asset, parsed: next.parsed })
 }

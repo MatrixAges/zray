@@ -4,19 +4,14 @@
     <Type from="model" as="Materialization" />
 
     <Args
-        in={Assignments.Execution & {
-            state?: Materialization.State
-        }}
+        in={Assignments.Execution & { state?: Materialization.State }}
         out={Materialization.StepOutcome}
     />
 
     <If on={$in.state.is_not_null}>
         <Call
             module="advance"
-            in={{
-                ...$in,
-                state: $in.state
-            }}
+            in={{ ...$in, state: $in.state }}
         />
 
         <Return value={$ctx.advance} />
@@ -47,10 +42,7 @@
         />
 
         <Return
-            value={{
-                done: true,
-                diagnostic: $ctx.reject
-            }}
+            value={{ done: true, diagnostic: $ctx.reject }}
         />
     </If>
 
@@ -68,11 +60,7 @@
         module="advance"
         in={{
             ...$in,
-            state: {
-                depths: $ctx.solve.depths,
-                deferred: $ctx.deferred,
-                next: 0
-            }
+            state: { depths: $ctx.solve.depths, deferred: $ctx.deferred, next: 0 }
         }}
     />
 

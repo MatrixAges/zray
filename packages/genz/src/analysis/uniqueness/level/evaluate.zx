@@ -13,23 +13,12 @@ export default function (in: Input): Output {
         Operation.Join => join(in.pick("left", "right")),
         Operation.Meet => meet(in.pick("left", "right")),
         Operation.Materialized => match {
-            in.right.unique => {
-                headered: true,
-                unique: in.linear,
-                deferred: false
-            },
-            _ => {
-                ...in.left,
-                deferred: true
-            }
+            in.right.unique => { headered: true, unique: in.linear, deferred: false },
+            _ => { ...in.left, deferred: true }
         },
         _ => match {
             in.left.unique => in.left,
-            _ => {
-                headered: in.left.headered,
-                unique: true,
-                deferred: false
-            }
+            _ => { headered: in.left.headered, unique: true, deferred: false }
         }
     }
 }

@@ -1,17 +1,13 @@
 import integers from "std:integer"
 
-import { astCounts } from "@/ast/builder/state"
 import { emptyDeclarations, emptyExpressions } from "@/ast/snapshot"
+import { astCounts } from "@ast/builder/state"
 
 import type { Input as Output } from "@/analysis/imports/model"
-import type { Output as Standard } from "@/analysis/module/model"
-import type { AstState } from "@/ast/builder/state"
+import type { AstState } from "@ast/builder/state"
+import type { Output as Standard } from "^module/model"
 
-export type Input = {
-    ast: AstState,
-    standard: Standard,
-    modules: string[]
-}
+export type Input = { ast: AstState, standard: Standard, modules: string[] }
 
 export default function (in: Input): Output {
     const declarations = in.standard.declarations
@@ -25,14 +21,7 @@ export default function (in: Input): Output {
         count,
         publication_base: counts.declarations,
         expression_base: counts.expressions,
-        declarations: {
-            ...emptyDeclarations({}),
-            ...declarations
-        },
-        expressions: {
-            ...emptyExpressions({}),
-            ...expressions,
-            ...in.standard.forms
-        }
+        declarations: { ...emptyDeclarations({}), ...declarations },
+        expressions: { ...emptyExpressions({}), ...expressions, ...in.standard.forms }
     }
 }

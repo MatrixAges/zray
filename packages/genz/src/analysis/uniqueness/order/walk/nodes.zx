@@ -2,10 +2,7 @@ import { max_u32 } from "core/const"
 
 import type { Nodes } from "../model"
 
-export type Input = {
-    seen: bool[],
-    detailed: bool
-}
+export type Input = { seen: bool[], detailed: bool }
 
 export type Output = Nodes
 
@@ -24,9 +21,9 @@ export default function (in: Input): Output {
     const zero: u32 = 0
 
     return {
-        time: seen.map(flag => max_u32).value,
-        finish: seen.map(flag => max_u32).value,
-        region: seen.map(flag => zero).value,
-        repeated: seen.map(flag => max_u32).value
+        time: Array.filled(seen.length, max_u32),
+        finish: Array.filled(seen.length, max_u32),
+        region: Array.filled(seen.length, zero),
+        repeated: Array.filled(seen.length, max_u32)
     }
 }

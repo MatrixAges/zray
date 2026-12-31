@@ -1,0 +1,38 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, id: u32 }
+
+export type Output = { symbol: u32, field?: u32 }?
+
+export default function (in: Input): Output {
+    const { expressions, id } = in
+
+    const field: u32? = null
+
+    const root = loop({ id, field, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const kind = expressions.kinds[s.id]
+
+            if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+                s.field = expressions.rhs[s.id]
+                s.id = expressions.lhs[s.id]
+            } else if (kind == ExpressionKind.MutRef) {
+                s.id = expressions.lhs[s.id]
+            } else {
+                s.done = true
+            }
+        }
+    })
+
+    if (expressions.kinds[root.id] != ExpressionKind.Reference) {
+        return null
+    }
+
+    return {
+        symbol: expressions.lhs[root.id],
+        field: root.field
+    }
+}

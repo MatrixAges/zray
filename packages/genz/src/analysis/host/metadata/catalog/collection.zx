@@ -7,31 +7,14 @@ import type { State as Output } from "../model"
 import type { State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const source_type = identifier({
-        state: in.ast.context,
-        name: source_name.bytes
-    })
+    const source_type = identifier({ state: in.ast.context, name: source_name.bytes })
 
-    const list_type = slice({
-        state: source_type.state,
-        value: source_type.id
-    })
-
-    const values = tuple({
-        state: list_type.state,
-        values: in.values
-    })
-
-    const value = address({
-        state: values.state,
-        value: values.id
-    })
+    const list_type = slice({ state: source_type.state, value: source_type.id })
+    const values = tuple({ state: list_type.state, values: in.values })
+    const value = address({ state: values.state, value: values.id })
 
     return constant({
-        state: {
-            ...in.ast,
-            context: value.state
-        },
+        state: { ...in.ast, context: value.state },
         name: modules_name,
         type_expr: list_type.id,
         value: value.id

@@ -7,63 +7,28 @@ import reference from "./reference"
 
 import type { Ast, Node as Output } from "./model"
 
-export type Input = {
-    ast: Ast,
-    path: string,
-    libc?: bool
-}
+export type Input = { ast: Ast, path: string, libc?: bool }
 
 export default function (in: Input): Output {
-    const source = buildPath({
-        ast: in.ast,
-        value: in.path
-    })
+    const source = buildPath({ ast: in.ast, value: in.path })
 
-    const target = reference({
-        ast: source.ast,
-        name: target_name
-    })
-
-    const optimize = reference({
-        ast: target.ast,
-        name: optimize_name
-    })
+    const target = reference({ ast: source.ast, name: target_name })
+    const optimize = reference({ ast: target.ast, name: optimize_name })
 
     const fields = [
-        {
-            name: root_source_file,
-            value: source.id
-        },
-        {
-            name: target_name,
-            value: target.id
-        },
-        {
-            name: optimize_name,
-            value: optimize.id
-        }
+        { name: root_source_file, value: source.id },
+        { name: target_name, value: target.id },
+        { name: optimize_name, value: optimize.id }
     ]
 
     if (in.libc.is_null) {
-        return object({
-            ast: optimize.ast,
-            fields
-        })
+        return object({ ast: optimize.ast, fields })
     }
 
-    const enabled = boolean({
-        state: optimize.ast.context,
-        value: in.libc
-    })
+    const enabled = boolean({ state: optimize.ast.context, value: in.libc })
 
     return object({
-        ast: {
-            ...optimize.ast,
-            context: enabled.state
-        },
-        fields: fields.push({
-            name: link_libc,
-            value: enabled.id
-        }).value
+        ast: { ...optimize.ast, context: enabled.state },
+        fields: fields.push({ name: link_libc, value: enabled.id }).value
     })
 }

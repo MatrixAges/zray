@@ -29,19 +29,12 @@ export default function (in: Input): Output {
         _ => view.sources.length
     }
 
-    const result = loop({
-        next: in.next,
-        value,
-        action: Action.Wait
-    }, {
+    const result = loop({ next: in.next, value, action: Action.Wait }, {
         while: state => state.action == Action.Wait && state.next < end,
         next: state => {
             const index = state.next
             const source = view.sources[index]
-            const node = representative({
-                parents: view.parents,
-                value: source
-            })
+            const node = representative({ parents: view.parents, value: source })
             const kind = view.graph.kinds[node]
 
             if (kind == Kind.Unknown) {

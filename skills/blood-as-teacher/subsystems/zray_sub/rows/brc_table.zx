@@ -1,0 +1,244 @@
+import bytes from "std:bytes"
+import simd from "std:simd"
+
+import recordAgg from "./brc_model"
+import {
+    fast_bits,
+    fast_hash_mult,
+    fast_mask,
+    inc_sc,
+    mask_lut
+} from "./brc_model"
+import scanKStream from "./brc_scan"
+
+import type {
+    AggDelta,
+    Cursors,
+    FastSlot,
+    ScanCache,
+    StreamBounds,
+    WorkerTable
+} from "./brc_model"
+
+export default function scanChunk(
+    mut cache: ScanCache,
+    data: u8[],
+    b: StreamBounds
+): void {
+    if (b.start == b.e7) {
+        drainChecked(
+            mut cache.wt,
+            data,
+            b.start,
+            b.end
+        )
+
+        return
+    }
+
+    const positions: Cursors = {
+        p0: b.start,
+        p1: b.e0,
+        p2: b.e1,
+        p3: b.e2,
+        p4: b.e3,
+        p5: b.e4,
+        p6: b.e5,
+        p7: b.e6
+    }
+
+    const result = loop({ cache, positions, active: true }, {
+        while: s => s.active,
+        next: s => {
+            const run = scanKStream(
+                mut s.cache,
+                data,
+                b,
+                s.positions
+            )
+            const p = run.positions
+
+            if (run.miss) {
+                s.positions.p0 = stepMissOne(mut s.cache, data, p.p0)
+                s.positions.p1 = stepMissOne(mut s.cache, data, p.p1)
+                s.positions.p2 = stepMissOne(mut s.cache, data, p.p2)
+                s.positions.p3 = stepMissOne(mut s.cache, data, p.p3)
+                s.positions.p4 = stepMissOne(mut s.cache, data, p.p4)
+                s.positions.p5 = stepMissOne(mut s.cache, data, p.p5)
+                s.positions.p6 = stepMissOne(mut s.cache, data, p.p6)
+                s.positions.p7 = stepMissOne(mut s.cache, data, p.p7)
+            } else {
+                s.positions = p
+                s.active = false
+            }
+        }
+    })
+
+    cache = result.cache
+
+    const res = result.positions
+
+    const tails: FixedArray<{ start: u64, end: u64 }, 8> = [
+        { start: res.p0, end: b.e0 },
+        { start: res.p1, end: b.e1 },
+        { start: res.p2, end: b.e2 },
+        { start: res.p3, end: b.e3 },
+        { start: res.p4, end: b.e4 },
+        { start: res.p5, end: b.e5 },
+        { start: res.p6, end: b.e6 },
+        { start: res.p7, end: b.end }
+    ]
+
+    cache.wt = loop({ wt: cache.wt, i: 0 }, {
+        while: s => s.i < tails.length,
+        next: s => {
+            const span = tails[s.i]
+
+            drainChecked(
+                mut s.wt,
+                data,
+                span.start,
+                span.end
+            )
+            s.i += 1
+        },
+        return: s => s.wt
+    })
+}
+
+function fastIndex(data: u8[], pos: u64, len: u64): u64 {
+    const mo = 32 - len
+    const wl = simd.loadU32Le(data, pos) & simd.loadU32Le(mask_lut, mo)
+    const wh = simd.loadU32Le(data, pos + 4) & simd.loadU32Le(mask_lut, mo + 4)
+    const hash = (wl ^ wh ^ len.trunc_u32) *% fast_hash_mult
+    const idx: u64 = hash >> (32 - fast_bits)
+
+    return idx & fast_mask
+}
+
+function updateFastHit(mut slot: FastSlot, temp: u32): void {
+    const t64: u64 = temp
+    const value = temp.trunc_u16
+
+    slot.sum_count +%= inc_sc + t64
+    slot.min_u = value < slot.min_u ? value : slot.min_u
+    slot.max_u = value > slot.max_u ? value : slot.max_u
+}
+
+function parseTempChecked(data: u8[], from: u64, end: u64): i32 {
+    if (from >= end) {
+        throw error.InvalidRow
+    }
+
+    const neg = data[from] == '-'
+    const p = from + neg.to_u64
+    const len = end - p
+
+    if (len != 3 && len != 4) {
+        throw error.InvalidRow
+    }
+
+    if (!data[p].is_digit || !data[end - 3].is_digit) {
+        throw error.InvalidRow
+    }
+
+    if (data[end - 2] != '.' || !data[end - 1].is_digit) {
+        throw error.InvalidRow
+    }
+
+    const tens: i32 = len == 4 ? data[p] - '0' : 0
+    const units: i32 = data[end - 3] - '0'
+    const frac: i32 = data[end - 1] - '0'
+    const value = tens * 100 + units * 10 + frac
+
+    return neg ? -value : value
+}
+
+function readRow(data: u8[], pos: u64): { delta: AggDelta, next_pos: u64 } {
+    const nl = bytes.indexOfScalar([data, pos, '\n'])
+    const end = nl ?? data.length
+    const semi = bytes.indexOfScalar([data.slice(0, end), pos, ';'])
+
+    if (semi.is_null) {
+        throw error.InvalidRow
+    }
+
+    const len = semi - pos
+
+    if (len.is_zero || len > 1048576) {
+        throw error.InvalidRow
+    }
+
+    const temp = parseTempChecked(data, semi + 1, end)
+    const next_pos = end + nl.is_not_null.to_u64
+
+    const delta: AggDelta = {
+        key_off: pos,
+        key_len: len,
+        sum: temp,
+        count: 1,
+        min: temp,
+        max: temp
+    }
+
+    return { delta, next_pos }
+}
+
+function stepMissOne(mut cache: ScanCache, data: u8[], pos: u64): u64 {
+    const row = readRow(data, pos)
+    const len = row.delta.key_len
+
+    if (len <= 31) {
+        const idx = fastIndex(data, pos, len)
+        const key = simd.loadVec32(data, pos) & simd.loadVec32(mask_lut, 32 - len)
+        const temp = (row.delta.min + 1000).try_u32.or_zero
+
+        if (cache.fslots[idx].used_flag.is_zero) {
+            const t64: u64 = temp
+
+            cache.fslots[idx] = {
+                key,
+                sum_count: inc_sc + t64,
+                min_u: temp.trunc_u16,
+                max_u: temp.trunc_u16,
+                used_flag: 1,
+                key_off: pos,
+                key_len: len
+            }
+
+            cache.fused = cache.fused.push(idx.trunc_u32).value
+
+            return row.next_pos
+        }
+
+        if (cache.fslots[idx].key.eq(key).reduce_and) {
+            updateFastHit(mut cache.fslots[idx], temp)
+
+            return row.next_pos
+        }
+    }
+
+    recordAgg(mut cache.wt, data, row.delta)
+
+    return row.next_pos
+}
+
+function drainChecked(
+    mut wt: WorkerTable,
+    data: u8[],
+    start: u64,
+    end: u64
+): void {
+    const chunk = data.slice(0, end)
+
+    wt = loop({ wt, pos: start }, {
+        while: s => s.pos < end,
+        next: s => {
+            const row = readRow(chunk, s.pos)
+
+            recordAgg(mut s.wt, data, row.delta)
+            s.pos = row.next_pos
+        },
+        return: s => s.wt
+    })
+}

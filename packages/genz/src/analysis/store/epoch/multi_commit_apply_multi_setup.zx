@@ -78,13 +78,11 @@ export default function (in: Input): Output {
         arguments: [p.salloc_id]
     })
 
-    const txn_t = builtin(
-        {
-            state: map_deinit.state,
-            name: Builtin.TypeOf,
-            arguments: [txn_id.id]
-        }
-    )
+    const txn_t = builtin({
+        state: map_deinit.state,
+        name: Builtin.TypeOf,
+        arguments: [txn_id.id]
+    })
 
     const prom_fn = identifier({ state: txn_t.state, name: "promote" })
     const pmap_addr = address({ state: prom_fn.state, value: p.pmap_id })
@@ -121,9 +119,10 @@ export default function (in: Input): Output {
     const stg_addr = address({ state: dirty_lit.state, value: p.stg_id })
     const dirty_addr = address({ state: stg_addr.state, value: p.dirty_id })
 
-    const ams_fn = identifier(
-        { state: dirty_addr.state, name: apply_mapped_step_name.bytes }
-    )
+    const ams_fn = identifier({
+        state: dirty_addr.state,
+        name: apply_mapped_step_name.bytes
+    })
 
     const ams_c = checked(call({
         state: ams_fn.state,

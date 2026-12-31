@@ -10,12 +10,21 @@ export type Output = ImportStage
 
 export default function (in: Input): Output {
     return loop(initial(in), {
-        while: value =>
-            value.prepared.lexical.lexed.diagnostic.message.is_empty &&
-            value.imports.control.phase != Phase.Done &&
-            value.imports.control.index < value.prepared.lexical.lexed.tokens.length,
+        while: value => shouldContinue(value),
         next: value => {
             value = advance(value)
         }
     })
+}
+
+function shouldContinue(value: ImportStage): bool {
+    if (value.prepared.lexical.lexed.diagnostic.message.is_not_empty) {
+        return false
+    }
+
+    if (value.imports.control.phase == Phase.Done) {
+        return false
+    }
+
+    return value.imports.control.index < value.prepared.lexical.lexed.tokens.length
 }

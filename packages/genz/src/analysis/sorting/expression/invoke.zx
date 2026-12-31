@@ -5,10 +5,7 @@ import { sort_name } from "../functions/const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const worker = identifier({
-        state: in.context,
-        name: in.source.name
-    })
+    const worker = identifier({ state: in.context, name: in.source.name })
 
     const method = field({
         state: worker.state,
@@ -18,24 +15,13 @@ export default function (in: Input): Output {
 
     const slot = method.state.expressions.identifier.length
 
-    const context = identifier({
-        state: method.state,
-        name: in.name
-    })
-
-    const pointer = address({
-        state: context.state,
-        value: context.id
-    })
+    const context = identifier({ state: method.state, name: in.name })
+    const pointer = address({ state: context.state, value: context.id })
 
     const value = call({
         state: pointer.state,
         callee: method.id,
-        arguments: [
-            pointer.id,
-            in.source.source,
-            in.source.reuse
-        ],
+        arguments: [pointer.id, in.source.source, in.source.reuse],
         fallible: true
     })
 

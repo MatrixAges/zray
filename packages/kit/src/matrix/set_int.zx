@@ -1,0 +1,16 @@
+import type { IntMatrix } from "./model"
+
+export default function setInt(
+    mut m: IntMatrix,
+    row: u64,
+    col: u64,
+    value: i64
+): bool {
+    if (row >= m.rows || col >= m.cols) {
+        return false
+    }
+
+    m.data[row * m.cols + col] = value
+
+    return true
+}

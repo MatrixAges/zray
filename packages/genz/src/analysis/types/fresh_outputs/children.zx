@@ -17,10 +17,7 @@ export type Input = {
     count: u64
 }
 
-export type Output = {
-    pending: u32[],
-    count: u64
-}
+export type Output = { pending: u32[], count: u64 }
 
 export default function (in: Input): Output {
     const index: u64 = in.id
@@ -63,8 +60,7 @@ export default function (in: Input): Output {
                     .field_types[current.first + current.position],
                 _ =>
                     current.types
-                    .children[current.first +
-                        current.position],
+                    .children[current.first + current.position],
             }
 
             if (current.count == current.pending.length) {
@@ -78,8 +74,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        pending: result.pending,
-        count: result.count
-    }
+    return { pending: result.pending, count: result.count }
 }

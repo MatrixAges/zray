@@ -1,9 +1,6 @@
 import type { LoadedInterface, PublishedDeclaration, Resolved } from "native_scope_host"
 
-export type Input = {
-    rows: LoadedInterface[],
-    resolved: Resolved[]
-}
+export type Input = { rows: LoadedInterface[], resolved: Resolved[] }
 
 export type Output = PublishedDeclaration[]
 
@@ -12,10 +9,7 @@ export default function (in: Input): Output {
 
     const empty: PublishedDeclaration[] = []
 
-    return loop({
-        row: 0,
-        items: empty
-    }, {
+    return loop({ row: 0, items: empty }, {
         while: state => state.row < rows.length,
         next: state => {
             const { row } = state

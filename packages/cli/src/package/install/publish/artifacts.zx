@@ -9,33 +9,18 @@ export type Input = {
     digest: string
 }
 
-export type Artifact = {
-    path: string,
-    data: u8[]
-}
+export type Artifact = { path: string, data: u8[] }
 
-export type Output = {
-    mapping: Artifact,
-    lock: Artifact
-}
+export type Output = { mapping: Artifact, lock: Artifact }
 
 export default function (in: Input): Output {
     const { root } = in
 
     return {
         mapping: {
-            path: mappingPath({
-                root,
-                digest: in.digest
-            }),
+            path: mappingPath({ root, digest: in.digest }),
             data: in.mapping.bytes
         },
-        lock: {
-            path: resolvePathParts([
-                root,
-                "pkg.lock.json"
-            ]),
-            data: in.lock.bytes
-        }
+        lock: { path: resolvePathParts([root, "pkg.lock.json"]), data: in.lock.bytes }
     }
 }

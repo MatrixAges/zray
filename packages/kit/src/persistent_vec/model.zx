@@ -1,0 +1,34 @@
+export const none_node: u32 = u32.max
+
+export type VecSnap = {
+    root: u32,
+    tail: u32,
+    len: u32,
+    shift: u32,
+    tx: u32
+}
+
+export type VecBatch = {
+    root: u32,
+    tail: u32,
+    len: u32,
+    shift: u32,
+    tx: u32
+}
+
+export type VecPopResult<T> = { snap: VecSnap, value: T? }
+
+export type VecTriePool<T> = {
+    branch_children: u32[],
+    branch_rc: u32[],
+    branch_tx: u32[],
+    free_branches: u32[],
+    live_branches: u64,
+    leaf_vals: T?[],
+    leaf_rc: u32[],
+    leaf_tx: u32[],
+    free_leaves: u32[],
+    live_leaves: u64,
+    next_tx: u32,
+    empty_snap: VecSnap
+}

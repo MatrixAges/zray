@@ -1,0 +1,159 @@
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
+
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
+import scanCowBody from "./hoistable_cow_scan"
+import mutMemo from "./mut_memo"
+import { MemoQuery } from "./mut_memo"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { CowTarget } from "./hoistable_cow_call"
+import type { BodyEnv, WorkState } from "./hoistable_cow_scan"
+import type { BodyMemo } from "./mut_memo"
+
+export type { BodyEnv, WorkState } from "./hoistable_cow_scan"
+
+export type Input = {
+    table: Expressions,
+    sym: u32,
+    field_path: u32[],
+    control?: Control,
+    functions?: Functions,
+    owner?: u32,
+    allow_single_write?: bool,
+    allow_zero_writes?: bool,
+    ignore_capture?: bool
+}
+
+export type Output = bool
+
+export default function hoistableCow(mut memo: BodyMemo, req: Input): Output {
+    const { owner, sym, field_path: path } = req
+
+    if (path.length > 3) {
+        return false
+    }
+
+    const f0: u8 = req.allow_single_write.or_false ? 1 : 0
+    const f1: u8 = req.allow_zero_writes.or_false ? 2 : 0
+    const f2: u8 = req.ignore_capture.or_false ? 4 : 0
+    const flags: u8 = f0 | f1 | f2
+
+    const key = {
+        owner,
+        sym,
+        path,
+        flags
+    }
+
+    const cached = mutMemo(mut memo, MemoQuery.LookupOutcome(key)).hit
+
+    if (cached.is_not_null) {
+        return cached
+    }
+
+    const zero: u32 = 0
+    const init_q: CowTarget[] = [{ fn_id: null, sym, path: copy(path) }]
+    const init_d: u32[] = [0]
+    const init_m: u8[] = [1]
+    const init_v: CowTarget[] = []
+    const init_il: u32 = 16
+
+    const res = loop({
+        queue: init_q,
+        depths: init_d,
+        modes: init_m,
+        visited: init_v,
+        iter_left: init_il,
+        ok: true,
+        writes: 0,
+        first: zero,
+        memo
+    }, {
+        while: s => s.ok && s.queue.is_not_empty,
+        next: s => {
+            const [rest_q, top] = s.queue.pop()
+            const [rest_d, depth] = s.depths.pop()
+            const [rest_m, mode] = s.modes.pop()
+            const missing_top = top.is_null || depth.is_null
+
+            s.queue = rest_q
+            s.depths = rest_d
+            s.modes = rest_m
+
+            if (missing_top || mode.is_null) {
+                s.ok = false
+            } else if (mode != 1 && hasVisited(s.visited, top)) {
+                s.ok = true
+            } else if (mode != 1 && s.visited.length >= 48) {
+                s.ok = false
+            } else {
+                const { fn_id, sym: ts, path: tp } = top
+                const is_root = mode == 1
+
+                if (!is_root) {
+                    s.visited = s.visited.push({ fn_id, sym: ts, path: copy(tp) }).value
+                }
+
+                const is_fn = fn_id.is_not_null && req.functions.is_not_null
+                const table = is_fn ? req.functions.expressions[fn_id] : req.table
+                const ctrl: Control? = is_fn ? req.functions.control[fn_id] : req.control
+                const cur_owner: u32? = is_fn ? fn_id : req.owner
+                const b0: u8 = (mode == 2 || req.ignore_capture.or_false) ? 1 : 0
+                const env: BodyEnv = [[table, ctrl], [req.functions, b0 | f1, cur_owner]]
+                const cur_w: WorkState = s.pick(
+                    "queue",
+                    "depths",
+                    "modes",
+                    "iter_left"
+                )
+                const [ok, meta, next_w] = scanCowBody(
+                    mut s.memo,
+                    [env, [ts, tp, depth]],
+                    cur_w
+                )
+
+                s.ok = ok
+                s.queue = next_w.queue
+                s.depths = next_w.depths
+                s.modes = next_w.modes
+                s.iter_left = next_w.iter_left
+
+                if (is_root) {
+                    s.writes = meta.value
+                    s.first = meta.part
+                }
+            }
+        },
+        return: s => s
+    })
+
+    memo = res.memo
+
+    const has_iter = req.table.kinds.includes(Kind.Iteration)
+
+    const final_ok: bool = match {
+        !res.ok => false,
+        req.allow_zero_writes.or_false => true,
+        res.writes.is_zero => false,
+        req.allow_single_write.or_false || res.writes >= 2 => true,
+        !has_iter => false,
+        _ => irLookup(
+            LookupQuery.InsideIterBody({ table: req.table, target: res.first })
+        ).ok
+    }
+
+    return mutMemo(mut memo, MemoQuery.StoreOutcome({ ...key, ok: final_ok })).same
+}
+
+function hasVisited(visited: CowTarget[], item: CowTarget): bool {
+    return visited.some(v => {
+        const eq = cowCall(CowQuery.SamePath({ a: v.path, b: item.path })).same
+
+        return v.fn_id == item.fn_id && v.sym == item.sym && eq
+    })
+}

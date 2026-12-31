@@ -48,14 +48,12 @@
 
         <Case value={Facade.Request.ProjectSignaturesBatch}>
             <Call
-                fn="../project/execution/signatures/modules"
+                fn="../project/execution/signatures.modules"
                 in={$in.ProjectSignaturesBatch}
             />
 
             <Return
-                value={Facade.Response.ProjectSignaturesBatch(
-                    $ctx.modules
-                )}
+                value={Facade.Response.ProjectSignaturesBatch($ctx.modules)}
             />
         </Case>
 
@@ -88,9 +86,18 @@
             />
 
             <Return
-                value={Facade.Response.ProjectPublishEntryCache(
-                    $ctx.install
-                )}
+                value={Facade.Response.ProjectPublishEntryCache($ctx.install)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.ProjectMonomorphize}>
+            <Call
+                module="../monomorphize/run.rx"
+                in={$in.ProjectMonomorphize}
+            />
+
+            <Return
+                value={Facade.Response.ProjectMonomorphize($ctx.run)}
             />
         </Case>
 
@@ -123,9 +130,7 @@
             />
 
             <Return
-                value={Facade.Response.SourceSurface({
-                    value: $ctx.publish
-                })}
+                value={Facade.Response.SourceSurface({ value: $ctx.publish })}
             />
         </Case>
 

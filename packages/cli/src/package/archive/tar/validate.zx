@@ -40,14 +40,15 @@ export default function (in: Input): Output {
                 s.status = Status.TruncatedPackageTar
             } else {
                 const payload = offset + block_size
-                const empty =
-                    source[offset] == ascii_null &&
-                    bytes.allEqual(
+                const empty = match {
+                    source[offset] != ascii_null => false,
+                    _ => bytes.allEqual(
                         source,
                         offset,
                         payload,
                         ascii_null
                     )
+                }
 
                 if (empty) {
                     const short = remaining < end_marker_size
@@ -70,10 +71,7 @@ export default function (in: Input): Output {
                 } else if (s.entries == maximum_entries) {
                     s.status = Status.TooManyPackageEntries
                 } else {
-                    const decoded = size({
-                        source,
-                        start: offset + size_offset
-                    })
+                    const decoded = size({ source, start: offset + size_offset })
                     const length = decoded.or_zero
                     const padding = (block_size - length % block_size) % block_size
                     const available = source.length - payload

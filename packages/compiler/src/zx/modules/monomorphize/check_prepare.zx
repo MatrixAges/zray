@@ -1,0 +1,46 @@
+import validateCopy from "./validate_copy"
+
+import type { Tables } from "core/type_table/model"
+import type { Program } from "@zx_ownership/ir"
+import type { CheckPrepared, CheckState } from "./model"
+
+export type Input = CheckState
+
+export type Output = CheckPrepared
+
+export default function (in: Input): Output {
+    const next_pos = in.pos - 1
+    const fn_id = in.cloned_ids[next_pos]
+    const fid: u64 = fn_id
+    const tables: Tables = { base: in.types.context.base, delta: in.types.delta }
+    const exprs = in.functions.expressions[fid]
+    const copy_diag = validateCopy({ tables, expressions: exprs })
+
+    if (copy_diag.message.is_not_empty) {
+        return {
+            state: { ...in, pos: next_pos, diagnostic: copy_diag },
+            fn_id,
+            program: null
+        }
+    }
+
+    const program: Program = {
+        types: tables,
+        symbols: in.functions.symbols[fid],
+        expressions: exprs,
+        control: in.functions.control[fid],
+        body: in.functions.roots[fid],
+        functions: {
+            base: {
+                ownership: in.functions.ownership,
+                stores: in.functions.stores,
+                externals: in.functions.externals,
+                external: in.functions.external
+            },
+            suffix: null
+        },
+        type_only: false
+    }
+
+    return { state: { ...in, pos: next_pos }, fn_id, program }
+}

@@ -1,0 +1,18 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function vecIndexWrite(in: Input): Output {
+    const v: u64[] = Array.filled(4096, 0)
+
+    return loop({ i: 0, v }, {
+        while: s => s.i < in,
+        next: s => {
+            const idx = (s.i *% 7) & 4095
+
+            s.v[idx] = s.i
+            s.i += 1
+        },
+        return: s => s.v[0] ^ s.v[4095]
+    })
+}

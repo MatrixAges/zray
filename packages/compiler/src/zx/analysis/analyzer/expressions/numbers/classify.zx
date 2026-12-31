@@ -3,16 +3,16 @@ import { ascii_digit_first } from "core/const"
 
 export type Input = u8[]
 
-export type Output = {
-    floating: bool,
-    separators: bool
-}
+export type Output = { floating: bool, separators: bool }
 
 export default function (in: Input): Output {
     const marker: u8 = in.length >= 2 && in[0] == ascii_digit_first ? in[1] | 32 : 0
 
-    const is_prefixed =
-        marker == ascii_lower_x || marker == ascii_lower_b || marker == ascii_lower_o
+    const is_prefixed = (
+        - marker == ascii_lower_x
+        - or marker == ascii_lower_b
+        - or marker == ascii_lower_o
+    )
 
     const result = loop({
         source: in,
@@ -26,13 +26,12 @@ export default function (in: Input): Output {
             const byte = current.source[current.index]
 
             if (!current.prefixed) {
-                current.floating =
-                    (
-                        - current.floating
-                        - or byte == '.'
-                        - or byte == 'e'
-                        - or byte == 'E'
-                    )
+                current.floating = (
+                    - current.floating
+                    - or byte == '.'
+                    - or byte == 'e'
+                    - or byte == 'E'
+                )
             }
 
             current.separators = current.separators || byte == '_'
@@ -40,8 +39,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        floating: result.floating,
-        separators: result.separators
-    }
+    return { floating: result.floating, separators: result.separators }
 }

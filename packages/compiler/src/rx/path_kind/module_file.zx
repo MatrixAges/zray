@@ -2,10 +2,7 @@ import {app_file, gateway_suffix, rx_suffix, store_suffix} from "../../const"
 import ends from "./ends"
 import equal from "./equal"
 
-export type Input = {
-    source: u8[],
-    start: u64
-}
+export type Input = { source: u8[], start: u64 }
 
 export type Output = bool
 
@@ -16,36 +13,23 @@ export default function (in: Input): Output {
         return false
     }
 
-    const rx_file = ends({
-        source: in.source,
-        pattern: rx_suffix
-    })
+    const rx_file = ends({ source: in.source, pattern: rx_suffix })
 
     if (!rx_file) {
         return false
     }
 
-    const entry = equal({
-        source: in.source,
-        start: in.start,
-        pattern: app_file
-    })
+    const entry = equal({ source: in.source, start: in.start, pattern: app_file })
 
     if (entry) {
         return false
     }
 
-    const gateway = ends({
-        source: in.source,
-        pattern: gateway_suffix
-    })
+    const gateway = ends({ source: in.source, pattern: gateway_suffix })
 
     if (gateway) {
         return false
     }
 
-    return !ends({
-        source: in.source,
-        pattern: store_suffix
-    })
+    return !ends({ source: in.source, pattern: store_suffix })
 }

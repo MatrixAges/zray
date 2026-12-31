@@ -1,0 +1,247 @@
+import { connected, create as dsCreate, unite } from "kit/disjoint_set"
+import {
+    bfs,
+    bidirBfs,
+    csrFromEdges,
+    dfs,
+    dijkstra,
+    isBipartite,
+    kCore,
+    louvain,
+    none_id,
+    pageRank,
+    tarjanScc,
+    topoSort,
+    weakComponents
+} from "kit/graph"
+
+import { drawU8 } from "../src/verify"
+
+import type { CsrGraph } from "kit/graph"
+import type { Tape } from "../src/verify"
+
+export type GraphSpec = {
+    t: Tape,
+    froms: u32[],
+    tos: u32[],
+    weights: f64[],
+    n: u32
+}
+
+export default function checkGraphAlgos(csr: CsrGraph, fw: f64[], spec: GraphSpec): bool {
+    const unit_ok = checkUnitBfs(spec)
+    const scc_ok = checkSccAndWeak(csr, fw, spec)
+    const dag_ok = checkDag(spec.t, spec.n)
+    const undir_ok = checkUndirectedAlgos(spec)
+
+    return (
+        - unit_ok
+        - and scc_ok
+        - and dag_ok
+        - and undir_ok
+    )
+}
+
+function checkUnitBfs(spec: GraphSpec): bool {
+    const unit_w: f64[] = Array.filled(spec.froms.length, 1.0)
+
+    const ucsr = csrFromEdges(
+        spec.n,
+        true,
+        spec.froms,
+        spec.tos,
+        unit_w
+    )
+
+    const b = bfs(ucsr, 0)
+    const d = dfs(ucsr, 0)
+    const dij = dijkstra(ucsr, 0)
+
+    const reach_ok = loop({ i: 0, ok: b.length == d.length }, {
+        while: s => s.i < b.length && s.ok,
+        next: s => {
+            s.ok = d.includes(b[s.i]) && dij.dist[b[s.i]] < 1e299
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    const goal: u32 = spec.n - 1
+    const bi = bidirBfs(ucsr, 0, goal)
+
+    const dist_ok = match dij.dist[goal] >= 1e299 {
+        true => !bi.found,
+        _ => bi.found && (bi.cost - dij.dist[goal]).abs < 1e-9
+    }
+
+    return reach_ok && dist_ok
+}
+
+function checkSccAndWeak(csr: CsrGraph, fw: f64[], spec: GraphSpec): bool {
+    const n: u64 = csr.node_count
+    const scc = tarjanScc(csr)
+
+    const scc_ok = loop({ u: 0, ok: true }, {
+        while: s => s.u < n && s.ok,
+        next: s => {
+            s.ok = loop({ v: 0, ok: s.ok }, {
+                while: x => x.v < n && x.ok,
+                next: x => {
+                    const mutual = fw[s.u * n + x.v] < 1e299 && fw[x.v * n + s.u] < 1e299
+
+                    x.ok = (scc.comp_of[s.u] == scc.comp_of[x.v]) == mutual
+                    x.v += 1
+                },
+                return: x => x.ok
+            })
+            s.u += 1
+        },
+        return: s => s.ok
+    })
+
+    const wc = weakComponents(csr)
+    const ds0 = dsCreate(csr.node_count)
+
+    const ds = loop({ e: 0, d: ds0 }, {
+        while: s => s.e < spec.froms.length,
+        next: s => {
+            const merged = unite(mut s.d, spec.froms[s.e], spec.tos[s.e])
+
+            if (merged || !merged) {
+                s.e += 1
+            }
+        },
+        return: s => s.d
+    })
+
+    return loop({ u: 0, d: ds, ok: scc_ok }, {
+        while: s => s.u < n && s.ok,
+        next: s => {
+            const c = connected(mut s.d, 0, s.u.trunc_u32)
+
+            s.ok = (wc.comp_of[0] == wc.comp_of[s.u]) == c
+            s.u += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkDag(tape: Tape, n: u32): bool {
+    const froms0: u32[] = []
+    const tos0: u32[] = []
+    const weights0: f64[] = []
+
+    const built = loop({
+        t: tape,
+        froms: froms0,
+        tos: tos0,
+        weights: weights0,
+        i: 0
+    }, {
+        while: s => s.i < n,
+        next: s => {
+            const d = drawU8(s.t)
+
+            s.t = d.next
+
+            if (s.i + 1 < n) {
+                const v = (s.i + 1 + (d.value % (n - s.i - 1))).trunc_u32
+
+                s.froms = s.froms.push(s.i.trunc_u32).value
+                s.tos = s.tos.push(v).value
+                s.weights = s.weights.push(1.0).value
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const dag = csrFromEdges(
+        n,
+        true,
+        built.froms,
+        built.tos,
+        built.weights
+    )
+
+    const topo = topoSort(dag)
+
+    if (!topo.is_dag || topo.order.length != n) {
+        return false
+    }
+
+    const pos0: u32[] = Array.filled(n, none_id)
+
+    const pos = loop({ i: 0, pos: pos0 }, {
+        while: s => s.i < n,
+        next: s => {
+            s.pos[topo.order[s.i]] = s.i.trunc_u32
+            s.i += 1
+        },
+        return: s => s.pos
+    })
+
+    return loop({ e: 0, ok: true }, {
+        while: s => s.e < built.froms.length && s.ok,
+        next: s => {
+            s.ok = pos[built.froms[s.e]] < pos[built.tos[s.e]]
+            s.e += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkUndirectedAlgos(spec: GraphSpec): bool {
+    const ucsr = csrFromEdges(
+        spec.n,
+        false,
+        spec.froms,
+        spec.tos,
+        spec.weights
+    )
+
+    const bip = isBipartite(ucsr)
+    const core = kCore(ucsr)
+    const pr = pageRank(ucsr, 0.85, 25)
+    const lv = louvain(ucsr, 4)
+
+    const pr_sum = loop({ i: 0, acc: 0.0 }, {
+        while: s => s.i < pr.length,
+        next: s => {
+            s.acc += pr[s.i]
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    const bip_ok = match bip.is_bipartite {
+        false => true,
+        _ => loop({ u: 0, ok: true }, {
+            while: s => s.u < spec.n && s.ok,
+            next: s => {
+                s.ok = loop({
+                    e: ucsr.offsets[s.u],
+                    ok: s.ok
+                }, {
+                    while: x => x.e < ucsr.offsets[s.u + 1] && x.ok,
+                    next: x => {
+                        x.ok = bip.color[s.u] != bip.color[ucsr.targets[x.e]]
+                        x.e += 1
+                    },
+                    return: x => x.ok
+                })
+                s.u += 1
+            },
+            return: s => s.ok
+        })
+    }
+
+    return (
+        - bip_ok
+        - and core.length == spec.n
+        - and (pr_sum - 1.0).abs < 1e-4
+        - and lv.comm_of.length == spec.n
+        - and lv.modularity.is_finite
+    )
+}

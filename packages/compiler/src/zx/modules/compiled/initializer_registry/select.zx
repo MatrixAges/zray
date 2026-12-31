@@ -1,8 +1,8 @@
 import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 
-import decide from "@/zx/ir/compare/initializer/linked_action"
-import { Output as Decision } from "@/zx/ir/compare/initializer/linked_action"
+import decide from "@zx_ir/compare/initializer/linked_action"
+import { Output as Decision } from "@zx_ir/compare/initializer/linked_action"
 
 import { Action } from "./model"
 import probe from "./probe"
@@ -40,11 +40,7 @@ export default function (in: Input): Output {
 
     const function_id = integers.narrow(mapped)
 
-    const found = probe({
-        registry,
-        pending,
-        text: in.identity
-    })
+    const found = probe({ registry, pending, text: in.identity })
 
     if (found.entry.is_zero) {
         return {
@@ -59,19 +55,13 @@ export default function (in: Input): Output {
 
     const previous_function = match {
         previous < registry.count =>
-            readU32({
-                ...published.function,
-                row: previous
-            }),
+            readU32({ ...published.function, row: previous }),
         _ => pending.rows[previous - registry.count].function
     }
 
     const previous_version = match {
         previous < registry.count =>
-            readU32({
-                ...published.schema_version,
-                row: previous
-            }),
+            readU32({ ...published.schema_version, row: previous }),
         _ => pending.rows[previous - registry.count].version
     }
 

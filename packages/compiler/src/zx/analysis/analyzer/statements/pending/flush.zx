@@ -46,16 +46,10 @@ export default function (in: Input): Output {
         returns: in.returns
     })
 
-    const completed = block({
-        table: result.target,
-        first
-    })
+    const completed = block({ table: result.target, first })
 
     return {
-        pending: restore({
-            table: in.pending,
-            mark: in.mark
-        }),
+        pending: restore({ table: in.pending, mark: in.mark }),
         control: completed.table,
         id: completed.id,
         returns: in.returns.push(returned).value

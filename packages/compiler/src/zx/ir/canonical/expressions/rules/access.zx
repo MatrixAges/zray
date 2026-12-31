@@ -17,12 +17,14 @@ export default function (in: Input): Output {
     const table = context.table
 
     if (in.kind == ExpressionKind.Some) {
-        return in.target == Kind.Optional && typed({
+        const is_typed = typed({
             expressions,
             index: context.index,
             id: expressions.lhs[in.payload],
             type_id: table.first[in.type_id]
         })
+
+        return in.target == Kind.Optional && is_typed
     }
 
     const child = match in.kind {
@@ -43,8 +45,10 @@ export default function (in: Input): Output {
     const child_kind = kind(table.kinds[child_type_index])
 
     if (in.kind == ExpressionKind.OptionalValue) {
-        return child_kind == Kind.Optional &&
-            table.first[child_type_index] == in.type_id
+        return (
+            - child_kind == Kind.Optional
+            - and table.first[child_type_index] == in.type_id
+        )
     }
 
     if (in.kind == ExpressionKind.Length) {
@@ -71,18 +75,19 @@ export default function (in: Input): Output {
             _ => false
         }
 
-        return typed({
+        const rhs_ok = typed({
             expressions,
             index: context.index,
             id: expressions.rhs[in.payload],
             type_id: scalar_u64
-        }) &&
-            (
-                match {
-                    child_type == scalar_string => in.type_id == scalar_u8,
-                    _ => indexable_kind && table.first[child_type_index] == in.type_id
-                }
-            )
+        })
+
+        const elem_ok = match {
+            child_type == scalar_string => in.type_id == scalar_u8,
+            _ => indexable_kind && table.first[child_type_index] == in.type_id
+        }
+
+        return rhs_ok && elem_ok
     }
 
     const field: u64 = expressions.rhs[in.payload]
@@ -92,13 +97,16 @@ export default function (in: Input): Output {
         return false
     }
 
-    const obj_field =
-        child_kind == Kind.Object && table.field_types[first + field] == in.type_id
+    const obj_field = (
+        - child_kind == Kind.Object
+        - and table.field_types[first + field] == in.type_id
+    )
 
-    const union_payload =
-        child_kind == Kind.TaggedUnion &&
-        in.type_id.is_not_zero &&
-        table.field_types[first + field] == in.type_id
+    const union_payload = (
+        - child_kind == Kind.TaggedUnion
+        - and in.type_id.is_not_zero
+        - and table.field_types[first + field] == in.type_id
+    )
 
     return match {
         in.kind == ExpressionKind.Field => obj_field || union_payload,

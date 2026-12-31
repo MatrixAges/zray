@@ -1,0 +1,166 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import isNonOptBoolType from "./is_non_opt_bool_type"
+
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type FieldSlot = {
+    slot: u64,
+    name: string,
+    type_id: u32,
+    var_name: string,
+    is_bool: bool,
+    bool_bit: u64,
+    is_optional: bool
+}
+
+export type TypeGroup = {
+    group_id: u64,
+    type_id: u32,
+    is_bool: bool,
+    slots: u64[]
+}
+
+export type Layer2Plan = { start: u32, count: u32 }
+
+export type StructPlan = {
+    type_id: u32,
+    type_expr: u32,
+    fields: FieldSlot[],
+    groups: TypeGroup[],
+    slot_to_group: u64[],
+    pack_bools: bool,
+    bool_count: u64,
+    req_mask: u64,
+    req_words: u64[]
+}
+
+export type Input = { types: TypeTable, abi_types: u32[], type_id: u32 }
+
+export type Output = StructPlan
+
+export default function (in: Input): Output {
+    const idx: u64 = in.type_id
+    const first: u64 = in.types.first[idx]
+    const count: u64 = in.types.second[idx]
+    const pack_bools = count <= 64
+
+    const init_fields: FieldSlot[] = []
+
+    const built = loop({
+        i: 0,
+        bool_count: 0,
+        req_mask: 0,
+        fields: init_fields
+    }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            const f_idx = first + cur.i
+            const fname = in.types.field_names[f_idx]
+            const ftype = in.types.field_types[f_idx]
+            const is_opt = kind(in.types.kinds[ftype]) == Kind.Optional
+            const is_bool = pack_bools && isNonOptBoolType({ types: in.types, id: ftype })
+            const bool_bit = is_bool ? cur.bool_count : 0
+
+            if (is_bool) {
+                cur.bool_count += 1
+            }
+
+            if (pack_bools && !is_opt) {
+                cur.req_mask = cur.req_mask | integers.shiftLeft(1, cur.i)
+            }
+
+            cur.fields = cur.fields.push({
+                slot: cur.i,
+                name: fname,
+                type_id: ftype,
+                var_name: `j_f${cur.i}`,
+                is_bool,
+                bool_bit,
+                is_optional: is_opt
+            }).value
+
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    const word_count = count.is_zero ? 0 : (count + 63) / 64
+
+    const req_words = loop({ w: 0, out: Array.filled(word_count, 0) }, {
+        while: cur => cur.w < word_count,
+        next: cur => {
+            const base = cur.w * 64
+            const limit = base + 64 < count ? base + 64 : count
+
+            const mask = loop({ s: base, acc: 0 }, {
+                while: st => st.s < limit,
+                next: st => {
+                    if (!built.fields[st.s].is_optional) {
+                        st.acc = st.acc | integers.shiftLeft(1, st.s - base)
+                    }
+
+                    st.s += 1
+                },
+                return: st => st.acc
+            })
+
+            cur.out[cur.w] = mask
+            cur.w += 1
+        },
+        return: cur => cur.out
+    })
+
+    const grouped = buildTypeGroups(built.fields)
+
+    return {
+        type_id: in.type_id,
+        type_expr: in.abi_types[idx],
+        fields: built.fields,
+        groups: grouped.groups,
+        slot_to_group: grouped.slot_to_group,
+        pack_bools,
+        bool_count: built.bool_count,
+        req_mask: built.req_mask,
+        req_words
+    }
+}
+
+function buildTypeGroups(
+    fields: FieldSlot[]
+): { groups: TypeGroup[], slot_to_group: u64[] } {
+    const slot_to_group: u64[] = Array.filled(fields.length, 0)
+    const init_groups: TypeGroup[] = []
+
+    return loop({ i: 0, groups: init_groups, slot_to_group }, {
+        while: cur => cur.i < fields.length,
+        next: cur => {
+            const fld = fields[cur.i]
+
+            const found = cur.groups.findIndex(
+                g => g.type_id == fld.type_id && g.is_bool == fld.is_bool
+            )
+
+            if (found.is_null) {
+                const gid = cur.groups.length
+
+                cur.groups = cur.groups.push({
+                    group_id: gid,
+                    type_id: fld.type_id,
+                    is_bool: fld.is_bool,
+                    slots: [fld.slot]
+                }).value
+                cur.slot_to_group[cur.i] = gid
+            } else {
+                cur.groups[found].slots =
+                    cur.groups[found].slots.push(fld.slot).value
+                cur.slot_to_group[cur.i] = found
+            }
+
+            cur.i += 1
+        },
+        return: cur => ({ groups: cur.groups, slot_to_group: cur.slot_to_group })
+    })
+}

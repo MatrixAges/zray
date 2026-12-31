@@ -6,19 +6,12 @@
     <If on={$in.rendered.is_not_null && $in.plan.is_not_null}>
         <Call
             fn="../publication/native_views"
-            in={{
-                modules: $in.resources.modules,
-                views: $in.rendered.views
-            }}
+            in={{ modules: $in.resources.modules, views: $in.rendered.views }}
         />
 
         <Call
             fn="build_native"
-            in={{
-                ...$in.build,
-                views: $ctx.native_views,
-                modules: $in.cursor.modules
-            }}
+            in={{ ...$in.build, views: $ctx.native_views, modules: $in.cursor.modules }}
         />
 
         <Call
@@ -56,9 +49,7 @@
 
         <Call
             module="../inventory/collect"
-            in={{
-                directory: $in.resources.directory
-            }}
+            in={{ directory: $in.resources.directory }}
         />
 
         <If on={$ctx.collect.valid}>

@@ -49,19 +49,12 @@ export default function (in: Input): Output {
 
     const environment = environmentRows(in.environment)
 
-    const protocol: ProtocolConfig = {
-        version: in.version,
-        config_size,
-        digest_size
-    }
+    const protocol: ProtocolConfig = { version: in.version, config_size, digest_size }
 
     const platform = in.target
 
     const target: BackendTarget? = match {
-        platform.is_not_null => {
-            ...platform,
-            node_library: cli_options.node_library
-        },
+        platform.is_not_null => { ...platform, node_library: cli_options.node_library },
         _ => null
     }
 

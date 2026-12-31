@@ -26,8 +26,11 @@
 
         <Case value={Scopes.Phase.Interfaces}>
             <If
-                on={$in.window.is_not_null && $in.manifest.is_not_null &&
-                    $in.window.declarations.is_not_zero}
+                on={(
+                    - $in.window.is_not_null
+                    - and $in.manifest.is_not_null
+                    - and $in.window.declarations.is_not_zero
+                )}
             >
                 <Call
                     module="read_interfaces"
@@ -58,10 +61,7 @@
             </If>
 
             <Return
-                value={{
-                    ...$in,
-                    phase: Scopes.Phase.Bind
-                }}
+                value={{ ...$in, phase: Scopes.Phase.Bind }}
             />
         </Case>
 
@@ -73,9 +73,6 @@
     </Switch>
 
     <Return
-        value={{
-            ...$in,
-            phase: Scopes.Phase.Done
-        }}
+        value={{ ...$in, phase: Scopes.Phase.Done }}
     />
 </Module>

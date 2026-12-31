@@ -2,49 +2,41 @@ import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { assignment, dereference, identifier, initialize } from "@/ast/context"
-import { origin, publish as publishAstRows } from "@/ast/rows"
 import { empty as emptyStatements } from "@/ast/statements"
-import { publishSpan } from "@/ast/statements/publish"
 import { StatementsKind } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { policy as transactionMode } from "../../store/transaction"
+import { publishSpan } from "../rows"
 import resultPublish from "./result_publish"
 
-import type { Body, Input as Emit } from "./model"
+import type { EmitState } from "@lower_state/emit"
+import type { BodyEmit, Input as Emit } from "./model"
 
-export type Input = Emit.Pick("context") & {
-    value?: u32,
-    object: bool
-}
+export type Input = Emit.Pick("context") & { emit: EmitState, value?: u32, object: bool }
 
-export type Output = Body
+export type Output = BodyEmit
 
 export default function (in: Input): Output {
-    const { context, value } = in
-    const { frame, writer } = context
+    const { emit, context, value } = in
 
-    const transaction = transactionMode([
-        context.store_mode,
-        context.store_count
-    ])
+    const transaction = transactionMode([context.store_mode, context.store_count])
 
     if (value.is_null) {
-        return {
-            span: resultPublish({
-                frame,
-                writer,
-                parts: [],
-                transaction,
-                commit_apply: context.commit_apply,
-                value: null
-            }),
-            consumed_previous: false
-        }
+        const res = resultPublish({
+            emit,
+            parts: [],
+            transaction,
+            commit_apply: context.commit_apply,
+            value: null
+        })
+
+        return { emit: res.emit, span: res.span, consumed_previous: false }
     }
 
     if (in.object) {
-        const span = publishSpan({
-            writer,
+        const spanned = publishSpan({
+            emit,
             rows: {
                 ...emptyStatements({}),
                 tags: [StatementsKind.Discard],
@@ -55,20 +47,18 @@ export default function (in: Input): Output {
             ownership: AstPayloadOwnership.Owned
         })
 
-        return {
-            span: resultPublish({
-                frame,
-                writer,
-                parts: [span],
-                transaction,
-                commit_apply: context.commit_apply,
-                value: null
-            }),
-            consumed_previous: false
-        }
+        const res = resultPublish({
+            emit: spanned.emit,
+            parts: [spanned.span],
+            transaction,
+            commit_apply: context.commit_apply,
+            value: null
+        })
+
+        return { emit: res.emit, span: res.span, consumed_previous: false }
     }
 
-    const bases = origin(writer)
+    const bases = emitOrigin(emit)
 
     const base_state = initialize({
         capture: null,
@@ -78,51 +68,39 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const target_id = identifier({
-        state: base_state,
-        name: "in"
-    })
+    const target_id = identifier({ state: base_state, name: "in" })
 
-    const target = dereference({
-        state: target_id.state,
-        value: target_id.id
-    })
+    const target = dereference({ state: target_id.state, value: target_id.id })
 
-    const written = assignment({
-        state: target.state,
-        target: target.id,
-        value
-    })
+    const written = assignment({ state: target.state, target: target.id, value })
 
     requireAllocation(written.valid)
 
-    const published_expr = publishAstRows([
-        writer,
-        {
+    const published_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: written.expressions,
                 forms: written.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    const span = publishSpan({
-        writer,
+    const spanned = publishSpan({
+        emit: published_expr.state,
         rows: written.statements,
         variables: null,
         ownership: AstPayloadOwnership.Owned
     })
 
-    return {
-        span: resultPublish({
-            frame,
-            writer,
-            parts: [span],
-            transaction,
-            commit_apply: context.commit_apply,
-            value: null
-        }),
-        consumed_previous: false
-    }
+    const res = resultPublish({
+        emit: spanned.emit,
+        parts: [spanned.span],
+        transaction,
+        commit_apply: context.commit_apply,
+        value: null
+    })
+
+    return { emit: res.emit, span: res.span, consumed_previous: false }
 }

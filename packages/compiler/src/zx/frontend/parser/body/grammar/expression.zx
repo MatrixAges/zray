@@ -15,10 +15,11 @@ export default function (in: Input): Output {
 
     const expression = step(in.expression)
 
-    const failed =
-        expression.control.diagnostic.message.is_not_empty ||
-        expression.control.lexical_diagnostic.is_not_zero ||
-        expression.control.type_diagnostic
+    const failed = (
+        - expression.control.diagnostic.message.is_not_empty
+        - or expression.control.lexical_diagnostic.is_not_zero
+        - or expression.control.type_diagnostic
+    )
 
     const phase = match {
         expression.control.phase == Phase.Done => in.control.resume,
@@ -31,10 +32,6 @@ export default function (in: Input): Output {
         frames: in.frames,
         suspended: in.suspended,
         frame: in.frame,
-        control: {
-            ...in.control,
-            phase: phase,
-            expression_diagnostic: failed
-        }
+        control: { ...in.control, phase: phase, expression_diagnostic: failed }
     }
 }

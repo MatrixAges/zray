@@ -7,19 +7,14 @@ export type Input = {
     state: State,
     target: u32,
     path: string[],
+    call_kind?: u8,
     arguments: u32[]
 }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const callee = loop({
-        node: {
-            state: in.state,
-            id: in.target
-        },
-        index: 0
-    }, {
+    const callee = loop({ node: { state: in.state, id: in.target }, index: 0 }, {
         while: current => current.index < in.path.length && current.node.state.valid,
         next: current => {
             current.node = field({
@@ -35,6 +30,7 @@ export default function (in: Input): Output {
     return call({
         state: callee.state,
         callee: callee.id,
+        call_kind: in.call_kind,
         arguments: in.arguments,
         fallible: false
     })

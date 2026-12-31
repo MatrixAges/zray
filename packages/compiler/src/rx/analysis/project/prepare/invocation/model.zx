@@ -1,35 +1,31 @@
 import type { ReadColumn } from "memory"
+import type { Layout } from "@rx_syntax/tree/layout"
+import type {
+    Input as ExportLookup
+} from "@zx_modules/compiled/imports/find"
+import type {
+    Input as Resolution
+} from "@zx_modules/compiled/resolution/model"
 import type {
     CallAdmission,
     CallRoute,
     Publication,
     Input as LibraryAdmission,
     Rejection
-} from "@/rx/analysis/call"
+} from "^analysis/call"
 import type {
     Binding,
     Expression,
     Scope as StoreScope,
     Output as SetterResult
-} from "@/rx/analysis/store/access"
-import type { Layout } from "@/rx/syntax/tree/layout"
-import type {
-    Input as ExportLookup
-} from "@/zx/modules/compiled/imports/find"
-import type {
-    Input as Resolution
-} from "@/zx/modules/compiled/resolution/model"
+} from "^analysis/store/access"
 import type { Input as EdgeSearch } from "../../declarations"
 import type { Signatures } from "../../references"
 import type { Input as SourceInput, Source } from "./source"
 
-export type { Binding, Output as SetterResult } from "@/rx/analysis/store/access"
+export type { Binding, Output as SetterResult } from "^analysis/store/access"
 
-export type FlowIssue = {
-    location: u8[],
-    code: string,
-    message: string
-}
+export type FlowIssue = { location: u8[], code: string, message: string }
 
 export type Verification = {
     verified_prefix: bool,
@@ -38,10 +34,7 @@ export type Verification = {
     first?: u64
 }
 
-export type Previous = {
-    call?: u32,
-    task?: u8[]
-}
+export type Previous = { call?: u32, task?: u8[] }
 
 export type CompiledView = {
     resolution: Resolution,
@@ -50,20 +43,11 @@ export type CompiledView = {
     check: CompiledCheck
 }
 
-export type CompiledCheck = {
-    words: u64[],
-    function: u64
-}
+export type CompiledCheck = { words: u64[], function: u64 }
 
-export type Open = {
-    source: SourceInput,
-    edges: EdgeSearch
-}
+export type Open = { source: SourceInput, edges: EdgeSearch }
 
-export type Opened = {
-    source: Source,
-    edge?: u64
-}
+export type Opened = { source: Source, edge?: u64 }
 
 export type Check = {
     source: Source,
@@ -88,10 +72,7 @@ export type Checked = {
     publication?: Publication
 }
 
-export type SelectedCompiled = {
-    member_row?: u64,
-    library_issue?: Rejection
-}
+export type SelectedCompiled = { member_row?: u64, library_issue?: Rejection }
 
 export type VerifyCompiled = {
     edge?: u64,

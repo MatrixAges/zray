@@ -9,5 +9,14 @@ export default function (in: Input): Output {
 
     const row: u64 = id
 
-    return row < source.callee_allocates.length && source.callee_allocates[row]
+    const no_mut = (
+        - row >= source.functions.mut_masks.length
+        - or source.functions.mut_masks[row].is_zero
+    )
+
+    return (
+        - no_mut
+        - and row < source.callee_allocates.length
+        - and source.callee_allocates[row]
+    )
 }

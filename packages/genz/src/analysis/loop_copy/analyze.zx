@@ -2,6 +2,7 @@ import integers from "std:integer"
 
 import { facts as slotFacts, layout as slotLayout } from "../uniqueness/slots"
 import collectBody from "./collect_body"
+import { Alias } from "./model"
 import returnAliases from "./return_aliases"
 
 import type { Layout } from "../uniqueness/slots"
@@ -15,13 +16,10 @@ export default function (in: Input): Output {
     const empty_warnings: Warning[] = []
     const none_fn: u32? = null
     const slots = resolveSlots(in)
-    const empty_alias_rows: bool[][] = []
+    const empty_alias_rows: Alias[][] = []
 
     const ret_aliases: ReturnAliases = match {
-        !in.include_non_loop => {
-            any: false,
-            rows: empty_alias_rows
-        },
+        !in.include_non_loop => { any: false, rows: empty_alias_rows },
         in.return_aliases.is_not_null => in.return_aliases,
         _ => returnAliases({
             slot_counts: slots.counts,
@@ -51,6 +49,7 @@ export default function (in: Input): Output {
             fn_return_aliases: ret_aliases.rows,
             root_block: in.body_root,
             fn_index: none_fn,
+            mut_mask: null,
             warnings: empty_warnings,
             include_non_loop: in.include_non_loop,
             function_files: in.function_files
@@ -58,10 +57,7 @@ export default function (in: Input): Output {
         _ => empty_warnings
     }
 
-    return loop({
-        pos: start_pos,
-        warnings: entry_warnings
-    }, {
+    return loop({ pos: start_pos, warnings: entry_warnings }, {
         while: state => state.pos < end_pos,
         next: state => {
             const root = in.functions.roots[state.pos]
@@ -81,6 +77,7 @@ export default function (in: Input): Output {
                     fn_return_aliases: ret_aliases.rows,
                     root_block: root,
                     fn_index: integers.narrow(state.pos),
+                    mut_mask: in.functions.mut_masks[state.pos],
                     warnings: state.warnings,
                     include_non_loop: in.include_non_loop,
                     function_files: in.function_files
@@ -95,10 +92,7 @@ export default function (in: Input): Output {
 
 function resolveSlots(request: Input): { counts: u32[], layout: Layout } {
     if (request.slot_counts.is_not_null && request.slot_layout.is_not_null) {
-        return {
-            counts: request.slot_counts,
-            layout: request.slot_layout
-        }
+        return { counts: request.slot_counts, layout: request.slot_layout }
     }
 
     const slot_types = request.types.pick(
@@ -111,13 +105,7 @@ function resolveSlots(request: Input): { counts: u32[], layout: Layout } {
 
     const facts = slotFacts(slot_types)
 
-    const layout = slotLayout({
-        types: slot_types,
-        counts: facts.counts
-    })
+    const layout = slotLayout({ types: slot_types, counts: facts.counts })
 
-    return {
-        counts: facts.counts,
-        layout
-    }
+    return { counts: facts.counts, layout }
 }

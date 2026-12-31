@@ -3,7 +3,10 @@ import type { Expressions } from "core/expression_table/model"
 import type { Table as FunctionTable } from "core/function_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Alias } from "../uniqueness/function/levels"
 import type { Layout } from "../uniqueness/slots"
+
+export { Alias } from "../uniqueness/function/levels"
 
 export enum WarningKind {
     ListPush,
@@ -52,22 +55,11 @@ export type Warning = {
     function_index?: u32
 }
 
-export type PlanView = {
-    flags: u8[],
-    slot_first: u32[],
-    transfers: u64[]
-}
+export type PlanView = { flags: u8[], slot_first: u32[], transfers: u64[] }
 
-export type Frame = {
-    expr: u32,
-    loop_expr?: u32,
-    loop_body?: u32
-}
+export type Frame = { expr: u32, loop_expr?: u32, loop_body?: u32 }
 
-export type ReturnAliases = {
-    any: bool,
-    rows: bool[][]
-}
+export type ReturnAliases = { any: bool, rows: Alias[][] }
 
 export type AnalyzeInput = {
     types: TypeTable,
@@ -93,6 +85,7 @@ export type AnalyzeInput = {
 export type FormatInput = {
     path: string,
     source: string,
+    line_offsets?: u32[],
     warning: Warning,
     strict: bool
 }

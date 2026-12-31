@@ -13,17 +13,17 @@
                     kind: $in.kind,
                     first: $in.index.is_zero,
                     required:
-                        $in.reference.is_not_null && $in.reference.owner.is_not_null,
+                        (
+                            - $in.reference.is_not_null
+                            - and $in.reference.owner.is_not_null
+                        ),
                     problem: $in.file.problem
                 }}
             />
 
             <Call
                 fn="complete"
-                in={{
-                    walk: $in,
-                    visit: $ctx.unavailable
-                }}
+                in={{ walk: $in, visit: $ctx.unavailable }}
             />
 
             <Return value={$ctx.complete} />
@@ -64,9 +64,6 @@
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Collection.Phase.Done
-        }}
+        value={{ ...$in, phase: Collection.Phase.Done }}
     />
 </Module>

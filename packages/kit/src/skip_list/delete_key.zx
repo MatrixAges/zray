@@ -1,0 +1,106 @@
+import freeVal from "./free_val"
+import { level_stride, none_node } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function deleteKey<V>(mut list: SkipList<V>, key: i64): V? {
+    const update: u32[] = Array.filled(level_stride, 0)
+    const start_cur: u32 = 0
+
+    const search = loop({ i: list.level, cur: start_cur, update }, {
+        while: s => s.i.is_not_zero,
+        next: s => {
+            const lvl = s.i - 1
+            const next_cur = advanceLevel(list, s.cur, { lvl, key })
+
+            s.cur = next_cur
+            s.update[lvl] = next_cur
+            s.i = lvl
+        },
+        return: s => ({ cur: s.cur, update: s.update })
+    })
+
+    const cur_wide: u64 = search.cur
+    const target = list.forward[cur_wide * level_stride]
+
+    if (target == none_node || list.keys[target] != key) {
+        return null
+    }
+
+    unlinkTarget(list, target, search.update)
+
+    loop({ running: true }, {
+        while: s => s.running && list.level > 1,
+        next: s => {
+            const top = list.level - 1
+
+            if (list.forward[top] == none_node) {
+                list.level = top
+            } else {
+                s.running = false
+            }
+        }
+    })
+
+    const target_slot = list.val_slots[target]
+    const removed = freeVal(list, target_slot)
+
+    list.keys[target] = 0
+    list.val_slots[target] = none_node
+    list.levels[target] = 0
+    list.free_nodes = list.free_nodes.push(target).value
+    list.size -= 1
+
+    return removed
+}
+
+function advanceLevel<V>(
+    list: SkipList<V>,
+    start_cur: u32,
+    args: { lvl: u32, key: i64 }
+): u32 {
+    return loop({ cur: start_cur, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const cur_wide: u64 = s.cur
+            const fwd = list.forward[cur_wide * level_stride + args.lvl]
+
+            if (fwd != none_node && list.keys[fwd] < args.key) {
+                s.cur = fwd
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+function unlinkTarget<V>(mut list: SkipList<V>, target: u32, update: u32[]): void {
+    const t_wide: u64 = target
+    const zero: u32 = 0
+
+    loop({ i: zero }, {
+        while: s => s.i < list.level,
+        next: s => {
+            const u = update[s.i]
+            const u_wide: u64 = u
+            const ubase = u_wide * level_stride + s.i
+            const fwd = list.forward[ubase]
+
+            if (fwd == target) {
+                const tbase = t_wide * level_stride + s.i
+                const t_fwd = list.forward[tbase]
+
+                list.forward[ubase] = t_fwd
+
+                const next_span = list.span[ubase] + list.span[tbase] - 1
+
+                list.span[ubase] = t_fwd == none_node ? 0 : next_span
+            } else if (fwd != none_node) {
+                list.span[ubase] -= 1
+            }
+
+            s.i += 1
+        }
+    })
+}

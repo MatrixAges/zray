@@ -1,11 +1,12 @@
 import { field, identifier, integer, method as invoke, subscript } from "@/ast/context"
-import { binding } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
+import { binding } from "@ast/statements/builder"
 
 import { published_root_field_name } from "../storage/const"
 import syncSlotAndVersion from "./sync_field"
 
 import type { State as Context } from "@/ast/context"
-import type { State as Statements } from "@/ast/statements/builder"
+import type { State as Statements } from "@ast/statements/builder"
 import type { Objects } from "../objects"
 
 export type Input = {
@@ -17,10 +18,7 @@ export type Input = {
     acq: u32
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements
-}
+export type Output = { context: Context, statements: Statements }
 
 export default function (in: Input): Output {
     if (in.objects.root_count > 1) {
@@ -34,6 +32,7 @@ export default function (in: Input): Output {
         const roots_id = identifier({ state: snap.state, name: "zx_roots" })
 
         const bound = binding({
+            synthetic: constant_temp,
             state: in.statements,
             name: "zx_roots",
             type_expr: null,
@@ -44,14 +43,15 @@ export default function (in: Input): Output {
         return loop({ ctx: roots_id.state, stmts: bound, i: 0 }, {
             while: c => c.i < in.objects.count,
             next: c => {
-                const rl = integer({ state: c.ctx, value: in.objects.roots[c.i] })
-                const sub = subscript(
-                    {
-                        state: rl.state,
-                        target: roots_id.id,
-                        index: rl.id
-                    }
-                )
+                const rl = integer({
+                    state: c.ctx,
+                    value: in.objects.roots[c.i]
+                })
+                const sub = subscript({
+                    state: rl.state,
+                    target: roots_id.id,
+                    index: rl.id
+                })
                 const synced = syncSlotAndVersion({
                     context: sub.state,
                     statements: c.stmts,
@@ -83,6 +83,7 @@ export default function (in: Input): Output {
     const root_id = identifier({ state: loaded.state, name: "zx_root" })
 
     const bound = binding({
+        synthetic: constant_temp,
         state: in.statements,
         name: "zx_root",
         type_expr: null,

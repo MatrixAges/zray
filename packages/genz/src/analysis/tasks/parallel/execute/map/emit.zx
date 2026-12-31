@@ -3,11 +3,15 @@ import { requireAllocation } from "memory"
 
 import { sourceFlags } from "@/analysis/collections/workflow"
 import { emitLiteral, emitOperation } from "@/analysis/map_runtime"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { emptyExtensions } from "@/ast/expressions"
+import { effects } from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
+import { isSetOwned } from "@uniqueness/owned"
 
 import { MapOp } from "./model"
 
 import type { EntryInput } from "@/analysis/map_runtime"
+import type { EmitState } from "@lower_state/emit"
 import type { Evaluation } from "../model"
 import type { Cursor } from "./model"
 
@@ -18,22 +22,19 @@ export type Input = {
     opt_elem_type_expr?: u32
 }
 
-export type Output = u32
+export type Output = { emit: EmitState, value: u32, used_scratch?: bool }
 
 export default function (in: Input): Output {
     const { eval, cursor } = in
 
-    const origin = readAstOrigin(eval.writer)
+    const origin = emitOrigin(eval.emit)
 
     if (cursor.is_literal) {
         const { first, count, lowered } = cursor
 
         const empty_entries: EntryInput[] = []
 
-        const entries = loop({
-            index: 0,
-            items: empty_entries
-        }, {
+        const entries = loop({ index: 0, items: empty_entries }, {
             while: s => s.index < count,
             next: s => {
                 const pair = first + s.index * 2
@@ -61,9 +62,9 @@ export default function (in: Input): Output {
 
         requireAllocation(out.valid)
 
-        const published = publishAstRows([
-            eval.writer,
-            {
+        const published = emitPublish({
+            state: eval.emit,
+            publication: {
                 expression: {
                     source: out.expressions,
                     forms: out.forms,
@@ -74,14 +75,11 @@ export default function (in: Input): Output {
                     variables: out.variables,
                     ownership: AstPayloadOwnership.Owned
                 },
-                effects: effects([
-                    out.serial,
-                    count.is_positive
-                ])
+                effects: effects([out.serial, count.is_positive])
             }
-        ])
+        })
 
-        return out.root
+        return { emit: published.state, value: out.root }
     }
 
     const { op, first, count, lowered } = cursor
@@ -94,10 +92,32 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const expr_flags = sourceFlags({
-        id: eval.id,
-        flags: eval.projection.flags
-    })
+    const expr_flags = sourceFlags({ id: eval.id, flags: eval.projection.flags })
+    const in_place = mutating && expr_flags.in_place
+    const scratch: bool? = mutating ? eval.scratch : null
+    const val_ir: u32 = count > 1 ? eval.expressions.extra[first + 3] : 0
+    const val_type: u32 = count > 1 ? eval.expressions.types[val_ir] : 0
+
+    const map_set_pair = op == MapOp.MapSet && count > 1
+
+    const set_owned = match {
+        !map_set_pair => false,
+        _ => isSetOwned({
+            eval_id: eval.id,
+            target_id: cursor.target_id,
+            flags: { in_place, scratch, state_active: eval.store.active },
+            selected: eval.projection.selected,
+            types: eval.types,
+            expressions: eval.expressions,
+            control: eval.scope.control,
+            update: {
+                store_backed: eval.update.store_backed,
+                slot_first: eval.update.first,
+                transfers: eval.update.transfers
+            },
+            val: { ir: val_ir, type: val_type }
+        })
+    }
 
     const out = emitOperation({
         origin,
@@ -107,10 +127,12 @@ export default function (in: Input): Output {
         op,
         target_expr: lowered[0],
         target_id: cursor.target_id,
-        in_place: mutating && expr_flags.in_place,
+        in_place,
         store_backed: eval.update.store_backed,
         slot_first: eval.update.first,
         transfers: eval.update.transfers,
+        scratch,
+        set_owned,
         key_expr: count.is_positive ? lowered[1] : null,
         key_type: match {
             count.is_positive =>
@@ -119,23 +141,27 @@ export default function (in: Input): Output {
             _ => null
         },
         val_expr: count > 1 ? lowered[2] : null,
-        val_type: match {
-            count > 1 =>
-                eval.expressions
-                .types[eval.expressions.extra[first + 3]],
-            _ => null
-        },
+        val_type: count > 1 ? val_type : null,
         opt_elem_type_expr: in.opt_elem_type_expr
     })
 
     requireAllocation(out.valid)
 
-    const published = publishAstRows([
-        eval.writer,
-        {
+    const published = emitPublish({
+        state: eval.emit,
+        publication: {
             expression: {
                 source: out.expressions,
                 forms: out.forms,
+                details: match {
+                    out.optional_type.is_empty => null,
+                    _ => {
+                        extensions: {
+                            ...emptyExtensions({}),
+                            optional_type: out.optional_type
+                        }
+                    }
+                },
                 ownership: AstPayloadOwnership.Owned
             },
             statement: {
@@ -143,12 +169,9 @@ export default function (in: Input): Output {
                 variables: out.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                out.serial,
-                mutating
-            ])
+            effects: effects([out.serial, mutating])
         }
-    ])
+    })
 
-    return out.root
+    return { emit: published.state, value: out.root, used_scratch: scratch }
 }

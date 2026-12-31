@@ -1,8 +1,8 @@
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { lookup as constant } from "@/zx/analysis/constants"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { lookup as constant } from "^analysis/constants"
 
 import { lookup } from "../../bindings"
 import { read as readBinding } from "../../imports"
@@ -12,10 +12,7 @@ import { enumOwner } from "../projections"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    callee: u64
-}
+export type Input = { context: Context, callee: u64 }
 
 export type Output = u32?
 
@@ -39,7 +36,7 @@ export default function (in: Input): Output {
                 node: callee.first
             })
 
-            if (qualified.found) {
+            if (qualified.found && !qualified.type_only) {
                 const owner_row = row({
                     tables: {
                         base: in.context.state.types.context.base,
@@ -63,40 +60,31 @@ export default function (in: Input): Output {
         index: field ? callee.first : in.callee
     }).text
 
-    if (
-        in.context.extra_locals.is_not_null &&
-            in.context.extra_locals.names.some(local_name =>
-                local_name == root_name)
-    ) {
-        return null
-    }
-
     const local = in.context.state.local
-    const floor: u64 = in.context.extra_locals.is_not_null ? 0 : local.scope_floor
 
     if (lookup({
         active: local.active,
         names: local.symbols.names,
-        scope_floor: floor,
+        scope_floor: local.scope_floor,
         name: root_name
     }).is_not_null) {
         return null
     }
 
-    if (in.context.source.constant_values.is_not_null && constant({
-        active: in.context.state.local.active,
-        names: in.context.state.local.symbols.names,
-        constants: in.context.source.constant_values,
-        name: root_name
-    }).is_not_null) {
-        return null
+    if (in.context.source.constant_values.is_not_null) {
+        const is_constant = constant({
+            active: in.context.state.local.active,
+            names: in.context.state.local.symbols.names,
+            constants: in.context.source.constant_values,
+            name: root_name
+        }).is_not_null
+
+        if (is_constant) {
+            return null
+        }
     }
 
-    const name = readName({
-        source,
-        kind: NameKind.Expression,
-        index: in.callee
-    }).text
+    const name = readName({ source, kind: NameKind.Expression, index: in.callee }).text
 
     const namespace: string? = field ? root_name : null
     const missing: u32? = null
@@ -109,7 +97,10 @@ export default function (in: Input): Output {
         result: missing
     }, {
         while: current =>
-            current.index < current.imports.count && current.result.is_null,
+            (
+                - current.index < current.imports.count
+                - and current.result.is_null
+            ),
         next: current => {
             const imported = readBinding({
                 imports: current.imports,
@@ -117,8 +108,8 @@ export default function (in: Input): Output {
             })
 
             if (
-                imported.namespace == current.namespace &&
-                    imported.name == current.name
+                - imported.namespace == current.namespace
+                - and imported.name == current.name
             ) {
                 current.result = imported.output_type
             }
@@ -139,7 +130,7 @@ export default function (in: Input): Output {
         node: callee.first
     })
 
-    if (!union_owner.found) {
+    if (!union_owner.found || union_owner.type_only) {
         return null
     }
 

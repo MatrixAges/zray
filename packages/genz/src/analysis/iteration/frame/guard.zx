@@ -11,15 +11,7 @@ export default function (in: Input): Output {
     const stop = integers.narrow(statement_base + 1)
 
     return {
-        exit: branch({
-            condition: in.expression_base,
-            start: stop,
-            count: 1
-        }),
-        loop: {
-            condition,
-            start: in.body_start,
-            count: in.body_count + 1
-        }
+        exit: branch({ condition: in.expression_base, start: stop, count: 1 }),
+        loop: { condition, start: in.body_start, count: in.body_count + 1 }
     }
 }

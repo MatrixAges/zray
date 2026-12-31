@@ -1,0 +1,26 @@
+import { binary, builtin } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../../model"
+
+export default function nodeFromPayload(
+    mut ctx: Context,
+    sym: Symbols,
+    ptr_expr: u32
+): u32 {
+    const ptr_int = builtin(ctx, B.IntFromPtr, [ptr_expr])
+    const node_size = builtin(ctx, B.SizeOf, [sym.large_node_id])
+
+    const node_addr = binary(
+        ctx,
+        O.Subtract,
+        ptr_int,
+        node_size
+    )
+
+    return builtin(ctx, B.PtrFromInt, [node_addr])
+}

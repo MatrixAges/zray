@@ -1,0 +1,1084 @@
+namespace kit_bench;
+
+priv const K2_FNV_INIT: u64 = 0xcbf29ce484222325u64
+priv const K2_FNV_PRIME: u64 = 0x100000001b3u64
+priv const K2_NONE_U32: u32 = 4294967295u32
+
+@inline
+@overflow(wrap)
+priv fn k2_mix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn k2_fold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * K2_FNV_PRIME
+}
+
+@inline
+@overflow(wrap)
+priv fn k2_popcount_u64(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = x - ((x >> 1) & 0x5555555555555555u64)
+    x = (x & 0x3333333333333333u64) + ((x >> 2) & 0x3333333333333333u64)
+    x = (x + (x >> 4)) & 0x0f0f0f0f0f0f0f0fu64
+    (x * 0x0101010101010101u64) >> 56
+}
+
+@inline
+@overflow(wrap)
+priv fn k2_ctz_u64(x0: u64) -> u64 {
+    if x0 == 0u64 { return 64u64 }
+    let n: u64 = 0u64
+    let x: u64 = x0
+    if (x & 0xffffffffu64) == 0u64 {
+        n += 32u64
+        x = x >> 32
+    }
+    if (x & 0xffffu64) == 0u64 {
+        n += 16u64
+        x = x >> 16
+    }
+    if (x & 0xffu64) == 0u64 {
+        n += 8u64
+        x = x >> 8
+    }
+    if (x & 0xfu64) == 0u64 {
+        n += 4u64
+        x = x >> 4
+    }
+    if (x & 0x3u64) == 0u64 {
+        n += 2u64
+        x = x >> 2
+    }
+    if (x & 0x1u64) == 0u64 {
+        n += 1u64
+    }
+    n
+}
+
+@derive(Copy)
+priv struct K2KvPair {
+    key: u64
+    val: u64
+}
+
+priv struct CircularBufU64 {
+    items: std.Vec<u64>
+    head: u64
+    count: u64
+    capacity: u64
+}
+
+@overflow(wrap)
+pub fn row_circular_buffer_ring() -> u64 {
+    let cap: u64 = 512u64
+    let buf: CircularBufU64 = CircularBufU64 {
+        items: std.Vec.filled<u64>(cap, 0u64),
+        head: 0u64,
+        count: 0u64,
+        capacity: cap,
+    }
+    let acc: u64 = K2_FNV_INIT
+
+    for i: u64 in 0..200000u64 {
+        let r: u64 = k2_mix(i + 0x9e3779b97f4a7c15u64)
+        if (r & 7u64) == 0u64 {
+            if buf.count > 0u64 {
+                let popped: u64 = buf.items[buf.head]
+                buf.items[buf.head] = 0u64
+                buf.head = (buf.head + 1u64) % buf.capacity
+                buf.count -= 1u64
+                acc = k2_fold(acc, popped)
+            }
+        } else {
+            if buf.count == buf.capacity {
+                let evicted: u64 = buf.items[buf.head]
+                buf.items[buf.head] = r
+                buf.head = (buf.head + 1u64) % buf.capacity
+                acc = k2_fold(acc, evicted)
+            } else {
+                let idx: u64 = (buf.head + buf.count) % buf.capacity
+                buf.items[idx] = r
+                buf.count += 1u64
+            }
+        }
+        if (i & 31u64) == 0u64 && buf.count > 0u64 {
+            let idx: u64 = (r >> 20) % buf.count
+            let g: u64 = buf.items[(buf.head + idx) % buf.capacity]
+            acc = k2_fold(acc, g)
+        }
+    }
+
+    for j: u64 in 0..buf.count {
+        acc = k2_fold(acc, buf.items[(buf.head + j) % buf.capacity])
+    }
+    k2_fold(acc, buf.count)
+}
+
+@derive(Copy)
+priv struct LhmNode {
+    prev: u32
+    next: u32
+    active: bool
+}
+
+priv struct LinkedHashMapU64 {
+    index: std.Map<u64, u32>
+    nodes: std.Vec<LhmNode>
+    keys: std.Vec<u64>
+    values: std.Vec<u64>
+    free: std.Vec<u32>
+    head: u32
+    tail: u32
+    count: u64
+}
+
+priv fn lhm_unlink(mut m: LinkedHashMapU64, slot: u32) {
+    let idx: u64 = slot.to_u64()
+    let prev: u32 = m.nodes[idx].prev
+    let next: u32 = m.nodes[idx].next
+    if prev == K2_NONE_U32 { m.head = next } else { m.nodes[prev.to_u64()].next = next }
+    if next == K2_NONE_U32 { m.tail = prev } else { m.nodes[next.to_u64()].prev = prev }
+    m.nodes[idx].prev = K2_NONE_U32
+    m.nodes[idx].next = K2_NONE_U32
+}
+
+priv fn lhm_link_tail(mut m: LinkedHashMapU64, slot: u32) {
+    let idx: u64 = slot.to_u64()
+    let old_tail: u32 = m.tail
+    m.nodes[idx].prev = old_tail
+    m.nodes[idx].next = K2_NONE_U32
+    if old_tail == K2_NONE_U32 { m.head = slot } else { m.nodes[old_tail.to_u64()].next = slot }
+    m.tail = slot
+}
+
+priv fn lhm_set(mut m: LinkedHashMapU64, key: u64, value: u64) -> std.Option<u64> {
+    if m.index.get_view(key) is .Some(slot_v) {
+        let slot: u32 = slot_v.to_owned()
+        let idx: u64 = slot.to_u64()
+        let old: u64 = m.values[idx]
+        m.values[idx] = value
+        return std.Option.Some { value: old }
+    }
+    let slot: u32 = if m.free.len() > 0u64 {
+        let reused: u32 = m.free.pop() ?? 0u32
+        let idx: u64 = reused.to_u64()
+        m.nodes[idx] = LhmNode { prev: K2_NONE_U32, next: K2_NONE_U32, active: true }
+        m.keys[idx] = key
+        m.values[idx] = value
+        reused
+    } else {
+        let idx: u32 = m.nodes.len().to_u32()
+        m.nodes.push(LhmNode { prev: K2_NONE_U32, next: K2_NONE_U32, active: true })
+        m.keys.push(key)
+        m.values.push(value)
+        idx
+    }
+    lhm_link_tail(mut m, slot)
+    m.index.insert(key, slot)
+    m.count += 1u64
+    std.Option.None {}
+}
+
+priv fn lhm_delete(mut m: LinkedHashMapU64, key: u64) -> std.Option<u64> {
+    if m.index.get_view(key) is .Some(slot_v) {
+        let slot: u32 = slot_v.to_owned()
+        let idx: u64 = slot.to_u64()
+        let out: u64 = m.values[idx]
+        lhm_unlink(mut m, slot)
+        m.keys[idx] = 0u64
+        m.values[idx] = 0u64
+        m.nodes[idx] = LhmNode { prev: K2_NONE_U32, next: K2_NONE_U32, active: false }
+        let _ = m.index.remove(key)
+        m.count -= 1u64
+        m.free.push(slot)
+        std.Option.Some { value: out }
+    } else {
+        std.Option.None {}
+    }
+}
+
+priv fn lhm_pop_slot(mut m: LinkedHashMapU64, slot: u32) -> std.Option<K2KvPair> {
+    if slot == K2_NONE_U32 { return std.Option.None {} }
+    let idx: u64 = slot.to_u64()
+    let k: u64 = m.keys[idx]
+    match lhm_delete(mut m, k) {
+        .Some(v) => std.Option.Some { value: K2KvPair { key: k, val: v } },
+        .None => std.Option.None {},
+    }
+}
+
+@overflow(wrap)
+pub fn row_linked_hash_map_order() -> u64 {
+    let m: LinkedHashMapU64 = LinkedHashMapU64 {
+        index: std.Map.new<u64, u32>(),
+        nodes: [],
+        keys: [],
+        values: [],
+        free: [],
+        head: K2_NONE_U32,
+        tail: K2_NONE_U32,
+        count: 0u64,
+    }
+    let acc: u64 = K2_FNV_INIT
+
+    for i: u64 in 0..100000u64 {
+        let r: u64 = k2_mix(i + 0x2545f4914f6cdd1du64)
+        let key: u64 = (r >> 8) & 1023u64
+        let op: u64 = r & 15u64
+        if op < 7u64 {
+            match lhm_set(mut m, key, r) {
+                .Some(prev) => { acc = k2_fold(acc, prev) },
+                .None => (),
+            }
+        } else if op < 11u64 {
+            if m.index.get_view(key) is .Some(slot_v) {
+                let slot: u32 = slot_v.to_owned()
+                acc = k2_fold(acc, m.values[slot.to_u64()])
+            }
+        } else if op < 13u64 {
+            match lhm_delete(mut m, key) {
+                .Some(del) => { acc = k2_fold(acc, del) },
+                .None => (),
+            }
+        } else if op == 13u64 {
+            match lhm_pop_slot(mut m, m.head) {
+                .Some(p) => { acc = k2_fold(acc, p.key ^ p.val) },
+                .None => (),
+            }
+        } else {
+            match lhm_pop_slot(mut m, m.tail) {
+                .Some(p) => { acc = k2_fold(acc, p.key ^ p.val) },
+                .None => (),
+            }
+        }
+    }
+
+    let cur: u32 = m.head
+    while cur != K2_NONE_U32 {
+        let idx: u64 = cur.to_u64()
+        acc = k2_fold(acc, m.keys[idx] ^ m.values[idx])
+        cur = m.nodes[idx].next
+    }
+    k2_fold(acc, m.count)
+}
+
+@derive(Copy)
+priv struct TopKEntry {
+    score: f64
+    score_u64: u64
+    seq: u64
+    slot: u32
+}
+
+priv struct TopKU64 {
+    k: u64
+    next_seq: u64
+    entries: std.Vec<TopKEntry>
+    values: std.Vec<u64>
+}
+
+@inline
+priv fn tk_is_worse(a: TopKEntry, b: TopKEntry) -> bool {
+    if a.score != b.score { a.score < b.score } else { a.seq > b.seq }
+}
+
+@overflow(wrap)
+priv fn tk_sift_up(mut tk: TopKU64, start: u64) {
+    let pos: u64 = start
+    while pos > 0u64 {
+        let parent: u64 = (pos - 1u64) >> 1
+        let cur: TopKEntry = tk.entries[pos]
+        let p_entry: TopKEntry = tk.entries[parent]
+        if tk_is_worse(cur, p_entry) {
+            tk.entries[parent] = cur
+            tk.entries[pos] = p_entry
+            pos = parent
+        } else {
+            break
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn tk_sift_down(mut tk: TopKU64, start: u64) {
+    let len: u64 = tk.entries.len()
+    let pos: u64 = start
+    let running: bool = true
+    while running {
+        let left: u64 = (pos << 1) + 1u64
+        if left >= len { break }
+        let cur: TopKEntry = tk.entries[pos]
+        let pick_pos: u64 = left
+        let pick_entry: TopKEntry = tk.entries[left]
+        let right: u64 = left + 1u64
+        if right < len {
+            let r_entry: TopKEntry = tk.entries[right]
+            if tk_is_worse(r_entry, pick_entry) {
+                pick_pos = right
+                pick_entry = r_entry
+            }
+        }
+        if tk_is_worse(pick_entry, cur) {
+            tk.entries[pos] = pick_entry
+            tk.entries[pick_pos] = cur
+            pos = pick_pos
+        } else {
+            break
+        }
+    }
+}
+
+@inline
+priv fn tk_desc_before(a: TopKEntry, b: TopKEntry) -> bool {
+    if a.score != b.score { a.score > b.score } else { a.seq < b.seq }
+}
+
+@overflow(wrap)
+pub fn row_top_k_stream() -> u64 {
+    let tk: TopKU64 = TopKU64 {
+        k: 64u64,
+        next_seq: 0u64,
+        entries: std.Vec.with_capacity<TopKEntry>(64u64),
+        values: std.Vec.with_capacity<u64>(64u64),
+    }
+    let acc: u64 = K2_FNV_INIT
+    let accepted: u64 = 0u64
+
+    for i: u64 in 0..200000u64 {
+        let r: u64 = k2_mix(i + 0x94d049bb133111ebu64)
+        let score_u: u64 = (r & 1023u64) + (i >> 10)
+        let score: f64 = score_u.to_f64()
+        let seq: u64 = tk.next_seq
+        tk.next_seq += 1u64
+        if tk.entries.len() < tk.k {
+            let pos: u64 = tk.entries.len()
+            let slot: u32 = tk.values.len().to_u32()
+            tk.values.push(r)
+            tk.entries.push(TopKEntry { score, score_u64: score_u, seq, slot })
+            tk_sift_up(mut tk, pos)
+            accepted += 1u64
+        } else if score > tk.entries[0].score {
+            let root_slot: u32 = tk.entries[0].slot
+            tk.entries[0] = TopKEntry { score, score_u64: score_u, seq, slot: root_slot }
+            tk.values[root_slot.to_u64()] = r
+            tk_sift_down(mut tk, 0u64)
+            accepted += 1u64
+        }
+    }
+
+    acc = k2_fold(acc, accepted)
+    let len: u64 = tk.entries.len()
+    let j: u64 = 1u64
+    while j < len {
+        let key_e: TopKEntry = tk.entries[j]
+        let p: u64 = j
+        while p > 0u64 {
+            let prev_e: TopKEntry = tk.entries[p - 1u64]
+            if tk_desc_before(key_e, prev_e) {
+                tk.entries[p] = prev_e
+                p -= 1u64
+            } else {
+                break
+            }
+        }
+        tk.entries[p] = key_e
+        j += 1u64
+    }
+
+    for idx: u64 in 0..len {
+        let e: TopKEntry = tk.entries[idx]
+        acc = k2_fold(acc, e.score_u64)
+        acc = k2_fold(acc, tk.values[e.slot.to_u64()])
+    }
+    k2_fold(acc, len)
+}
+
+@derive(Copy)
+priv struct K2KeySpan {
+    head: u32
+    tail: u32
+    count: u32
+}
+
+priv struct MultiMapU64 {
+    spans: std.Map<u64, K2KeySpan>
+    next_slot: std.Vec<u32>
+    values: std.Vec<u64>
+    free: std.Vec<u32>
+    total: u64
+}
+
+priv fn mm_add(mut mm: MultiMapU64, key: u64, value: u64) {
+    let slot: u32 = if mm.free.len() > 0u64 {
+        let reused: u32 = mm.free.pop() ?? 0u32
+        let ridx: u64 = reused.to_u64()
+        mm.next_slot[ridx] = K2_NONE_U32
+        mm.values[ridx] = value
+        reused
+    } else {
+        let idx: u32 = mm.next_slot.len().to_u32()
+        mm.next_slot.push(K2_NONE_U32)
+        mm.values.push(value)
+        idx
+    }
+
+    if mm.spans.get_view(key) is .Some(span_v) {
+        let span: K2KeySpan = span_v.to_owned()
+        mm.next_slot[span.tail.to_u64()] = slot
+        mm.spans.insert(key, K2KeySpan { head: span.head, tail: slot, count: span.count + 1u32 })
+    } else {
+        mm.spans.insert(key, K2KeySpan { head: slot, tail: slot, count: 1u32 })
+    }
+    mm.total += 1u64
+}
+
+priv fn mm_remove_all(mut mm: MultiMapU64, key: u64) -> u64 {
+    if mm.spans.get_view(key) is .Some(span_v) {
+        let span: K2KeySpan = span_v.to_owned()
+        let _ = mm.spans.remove(key)
+        let cur: u32 = span.head
+        while cur != K2_NONE_U32 {
+            let cidx: u64 = cur.to_u64()
+            let next: u32 = mm.next_slot[cidx]
+            mm.values[cidx] = 0u64
+            mm.next_slot[cidx] = K2_NONE_U32
+            mm.free.push(cur)
+            cur = next
+        }
+        let rem: u64 = span.count.to_u64()
+        mm.total -= rem
+        rem
+    } else {
+        0u64
+    }
+}
+
+@overflow(wrap)
+pub fn row_multi_map_chains() -> u64 {
+    let mm: MultiMapU64 = MultiMapU64 {
+        spans: std.Map.new<u64, K2KeySpan>(),
+        next_slot: [],
+        values: [],
+        free: [],
+        total: 0u64,
+    }
+    let acc: u64 = K2_FNV_INIT
+
+    for i: u64 in 0..120000u64 {
+        let r: u64 = k2_mix(i + 0xbf58476d1ce4e5b9u64)
+        let key: u64 = (r >> 8) & 1023u64
+        let op: u64 = r & 7u64
+        if op < 5u64 {
+            mm_add(mut mm, key, r)
+        } else if op < 7u64 {
+            let cnt: u64 = if mm.spans.get_view(key) is .Some(span_v) {
+                span_v.to_owned().count.to_u64()
+            } else {
+                0u64
+            }
+            acc = k2_fold(acc, cnt)
+        } else {
+            let rem: u64 = mm_remove_all(mut mm, key)
+            acc = k2_fold(acc, rem)
+        }
+    }
+
+    let k: u64 = 0u64
+    while k < 1024u64 {
+        if mm.spans.get_view(k) is .Some(span_v) {
+            let cur: u32 = span_v.to_owned().head
+            while cur != K2_NONE_U32 {
+                let cidx: u64 = cur.to_u64()
+                acc = k2_fold(acc, mm.values[cidx])
+                cur = mm.next_slot[cidx]
+            }
+        }
+        k += 16u64
+    }
+    k2_fold(acc, mm.total)
+}
+
+priv struct MultiSetU64 {
+    counts: std.Map<u64, u64>
+    keys: std.Vec<u64>
+    seen: std.Map<u64, u64>
+    total: u64
+}
+
+priv fn ms_new() -> MultiSetU64 {
+    MultiSetU64 {
+        counts: std.Map.new<u64, u64>(),
+        keys: [],
+        seen: std.Map.new<u64, u64>(),
+        total: 0u64,
+    }
+}
+
+priv fn ms_get(ms: view MultiSetU64, key: u64) -> u64 {
+    if ms.counts.get_view(key) is .Some(v) { v.to_owned() } else { 0u64 }
+}
+
+priv fn ms_track_key(mut ms: MultiSetU64, key: u64) {
+    if ms.seen.get_view(key) is .Some(_seen) {
+        return
+    }
+    ms.seen.insert(key, 1u64)
+    ms.keys.push(key)
+}
+
+@overflow(wrap)
+priv fn ms_add(mut ms: MultiSetU64, key: u64, delta: u64) -> u64 {
+    let cur: u64 = ms_get(ms, key)
+    if delta == 0u64 { return cur }
+    let next: u64 = cur + delta
+    ms.counts.insert(key, next)
+    ms_track_key(mut ms, key)
+    ms.total += delta
+    next
+}
+
+@overflow(wrap)
+priv fn ms_remove(mut ms: MultiSetU64, key: u64, delta: u64) -> u64 {
+    let cur: u64 = ms_get(ms, key)
+    if cur == 0u64 || delta == 0u64 { return cur }
+    let rem: u64 = if delta < cur { delta } else { cur }
+    let next: u64 = cur - rem
+    if next == 0u64 {
+        let _ = ms.counts.remove(key)
+    } else {
+        ms.counts.insert(key, next)
+    }
+    ms.total -= rem
+    next
+}
+
+@overflow(wrap)
+pub fn row_multi_set_ops() -> u64 {
+    let a: MultiSetU64 = ms_new()
+    let b: MultiSetU64 = ms_new()
+    let acc: u64 = K2_FNV_INIT
+
+    for i: u64 in 0..120000u64 {
+        let r: u64 = k2_mix(i + 0x517cc1b727220a95u64)
+        let key: u64 = (r >> 8) & 1023u64
+        let delta: u64 = 1u64 + ((r >> 20) & 7u64)
+        let op: u64 = r & 7u64
+        if op < 3u64 {
+            acc = k2_fold(acc, ms_add(mut a, key, delta))
+        } else if op < 6u64 {
+            acc = k2_fold(acc, ms_add(mut b, key, delta))
+        } else if op == 6u64 {
+            acc = k2_fold(acc, ms_remove(mut a, key, delta))
+        } else {
+            acc = k2_fold(acc, ms_remove(mut b, key, delta))
+        }
+    }
+
+    let u: MultiSetU64 = ms_new()
+    let inter: MultiSetU64 = ms_new()
+    let diff: MultiSetU64 = ms_new()
+
+    for idx: u64 in 0..a.keys.len() {
+        let k: u64 = a.keys[idx]
+        let av: u64 = ms_get(a, k)
+        let bv: u64 = ms_get(b, k)
+        if av > 0u64 || bv > 0u64 {
+            let best: u64 = if av > bv { av } else { bv }
+            let _ = ms_add(mut u, k, best)
+        }
+        if av > 0u64 && bv > 0u64 {
+            let shared: u64 = if av < bv { av } else { bv }
+            let _ = ms_add(mut inter, k, shared)
+        }
+        if av > bv {
+            let _ = ms_add(mut diff, k, av - bv)
+        }
+    }
+    for idx: u64 in 0..b.keys.len() {
+        let k: u64 = b.keys[idx]
+        if ms_get(a, k) == 0u64 {
+            let bv: u64 = ms_get(b, k)
+            if bv > 0u64 {
+                let _ = ms_add(mut u, k, bv)
+            }
+        }
+    }
+
+    acc = k2_fold(acc, u.total)
+    acc = k2_fold(acc, inter.total)
+    acc = k2_fold(acc, diff.total)
+
+    let k: u64 = 0u64
+    while k < 1024u64 {
+        acc = k2_fold(acc, ms_get(u, k))
+        acc = k2_fold(acc, ms_get(inter, k))
+        acc = k2_fold(acc, ms_get(diff, k))
+        k += 8u64
+    }
+    acc
+}
+
+priv struct BiMapU64 {
+    fwd: std.Map<u64, u64>
+    inv: std.Map<u64, u64>
+    fwd_size: u64
+    inv_size: u64
+}
+
+priv fn bm_set(mut bm: BiMapU64, left: u64, right: u64) {
+    if bm.fwd.get_view(left) is .Some(old_r_v) {
+        let old_r: u64 = old_r_v.to_owned()
+        if bm.inv.get_view(old_r) is .Some(_hit) {
+            let _ = bm.inv.remove(old_r)
+            bm.inv_size -= 1u64
+        }
+    }
+    if bm.inv.get_view(right) is .Some(old_l_v) {
+        let old_l: u64 = old_l_v.to_owned()
+        if bm.fwd.get_view(old_l) is .Some(_hit) {
+            let _ = bm.fwd.remove(old_l)
+            bm.fwd_size -= 1u64
+        }
+    }
+    if bm.fwd.get_view(left) is .Some(_hit) {
+        bm.fwd.insert(left, right)
+    } else {
+        bm.fwd.insert(left, right)
+        bm.fwd_size += 1u64
+    }
+    if bm.inv.get_view(right) is .Some(_hit) {
+        bm.inv.insert(right, left)
+    } else {
+        bm.inv.insert(right, left)
+        bm.inv_size += 1u64
+    }
+}
+
+priv fn bm_del_left(mut bm: BiMapU64, left: u64) -> std.Option<u64> {
+    if bm.fwd.get_view(left) is .Some(r_v) {
+        let r: u64 = r_v.to_owned()
+        let _ = bm.fwd.remove(left)
+        bm.fwd_size -= 1u64
+        if bm.inv.get_view(r) is .Some(_hit) {
+            let _ = bm.inv.remove(r)
+            bm.inv_size -= 1u64
+        }
+        std.Option.Some { value: r }
+    } else {
+        std.Option.None {}
+    }
+}
+
+priv fn bm_del_right(mut bm: BiMapU64, right: u64) -> std.Option<u64> {
+    if bm.inv.get_view(right) is .Some(l_v) {
+        let l: u64 = l_v.to_owned()
+        let _ = bm.inv.remove(right)
+        bm.inv_size -= 1u64
+        if bm.fwd.get_view(l) is .Some(_hit) {
+            let _ = bm.fwd.remove(l)
+            bm.fwd_size -= 1u64
+        }
+        std.Option.Some { value: l }
+    } else {
+        std.Option.None {}
+    }
+}
+
+@overflow(wrap)
+pub fn row_bi_map_churn() -> u64 {
+    let bm: BiMapU64 = BiMapU64 {
+        fwd: std.Map.new<u64, u64>(),
+        inv: std.Map.new<u64, u64>(),
+        fwd_size: 0u64,
+        inv_size: 0u64,
+    }
+    let acc: u64 = K2_FNV_INIT
+
+    for i: u64 in 0..100000u64 {
+        let r: u64 = k2_mix(i + 0x2545f4914f6cdd1du64)
+        let left: u64 = (r >> 8) & 1023u64
+        let right: u64 = ((r >> 20) & 1023u64) + 10000u64
+        let op: u64 = r & 7u64
+        if op < 4u64 {
+            bm_set(mut bm, left, right)
+        } else if op == 4u64 {
+            if bm.fwd.get_view(left) is .Some(v) {
+                acc = k2_fold(acc, v.to_owned())
+            }
+        } else if op == 5u64 {
+            if bm.inv.get_view(right) is .Some(v) {
+                acc = k2_fold(acc, v.to_owned())
+            }
+        } else if op == 6u64 {
+            match bm_del_left(mut bm, left) {
+                .Some(v) => { acc = k2_fold(acc, v) },
+                .None => (),
+            }
+        } else {
+            match bm_del_right(mut bm, right) {
+                .Some(v) => { acc = k2_fold(acc, v) },
+                .None => (),
+            }
+        }
+    }
+
+    let live: u64 = 0u64
+    for k: u64 in 0..1024u64 {
+        if bm.fwd.get_view(k) is .Some(v) {
+            live += 1u64
+            acc = k2_fold(acc, (k << 16) ^ v.to_owned())
+        }
+    }
+    acc = k2_fold(acc, bm.fwd_size)
+    acc = k2_fold(acc, bm.inv_size)
+    k2_fold(acc, live)
+}
+
+priv struct DisjointSetU32 {
+    parent: std.Vec<u32>
+    sizes: std.Vec<u32>
+}
+
+priv fn ds_find(mut ds: DisjointSetU32, x: u32) -> u32 {
+    let cur: u32 = x
+    while ds.parent[cur.to_u64()] != cur {
+        let p: u32 = ds.parent[cur.to_u64()]
+        let gp: u32 = ds.parent[p.to_u64()]
+        ds.parent[cur.to_u64()] = gp
+        cur = gp
+    }
+    cur
+}
+
+priv fn ds_unite(mut ds: DisjointSetU32, a: u32, b: u32) -> bool {
+    let ra: u32 = ds_find(mut ds, a)
+    let rb: u32 = ds_find(mut ds, b)
+    if ra == rb { return false }
+    let ra_i: u64 = ra.to_u64()
+    let rb_i: u64 = rb.to_u64()
+    if ds.sizes[ra_i] < ds.sizes[rb_i] {
+        ds.parent[ra_i] = rb
+        ds.sizes[rb_i] += ds.sizes[ra_i]
+    } else {
+        ds.parent[rb_i] = ra
+        ds.sizes[ra_i] += ds.sizes[rb_i]
+    }
+    true
+}
+
+@overflow(wrap)
+pub fn row_disjoint_set_uf() -> u64 {
+    let n: u64 = 16384u64
+    let parent: std.Vec<u32> = std.Vec.with_capacity<u32>(n)
+    let sizes: std.Vec<u32> = std.Vec.filled<u32>(n, 1u32)
+    for i: u64 in 0..n {
+        parent.push(i.to_u32())
+    }
+    let ds: DisjointSetU32 = DisjointSetU32 { parent, sizes }
+    let acc: u64 = K2_FNV_INIT
+    let merges: u64 = 0u64
+
+    for i: u64 in 0..200000u64 {
+        let r: u64 = k2_mix(i + 0x9e3779b97f4a7c15u64)
+        let a: u32 = (r & 16383u64).to_u32()
+        let b: u32 = ((r >> 16) & 16383u64).to_u32()
+        let op: u64 = (r >> 32) & 15u64
+        if op == 0u64 {
+            if ds_unite(mut ds, a, b) {
+                merges += 1u64
+            }
+        } else if op < 9u64 {
+            let ra: u32 = ds_find(mut ds, a)
+            let rb: u32 = ds_find(mut ds, b)
+            if ra == rb {
+                acc = k2_fold(acc, a.to_u64())
+            }
+        } else {
+            let ra: u32 = ds_find(mut ds, a)
+            acc = k2_fold(acc, ds.sizes[ra.to_u64()].to_u64())
+        }
+    }
+
+    acc = k2_fold(acc, merges)
+    let roots: u64 = 0u64
+    for x: u64 in 0..n {
+        let node: u32 = x.to_u32()
+        if ds_find(mut ds, node) == node {
+            let ra: u32 = ds_find(mut ds, node)
+            roots += 1u64
+            acc = k2_fold(acc, ds.sizes[ra.to_u64()].to_u64())
+        }
+    }
+    k2_fold(acc, roots)
+}
+
+@overflow(wrap)
+pub fn row_sparse_set_ops() -> u64 {
+    let cap: u64 = 8192u64
+    let dense: std.Vec<u32> = std.Vec.filled<u32>(cap, 0u32)
+    let sparse: std.Vec<u32> = std.Vec.filled<u32>(cap, K2_NONE_U32)
+    let count: u64 = 0u64
+    let cursor: u64 = 0u64
+    let acc: u64 = K2_FNV_INIT
+
+    for i: u64 in 0..200000u64 {
+        let r: u64 = k2_mix(i + 0x94d049bb133111ebu64)
+        let val: u32 = ((r >> 8) & 8191u64).to_u32()
+        let v_i: u64 = val.to_u64()
+        if (i & 16383u64) == 0u64 && i != 0u64 {
+            count = 0u64
+            cursor = 0u64
+            acc = k2_fold(acc, i)
+        } else {
+            let op: u64 = r & 7u64
+            let pos: u64 = sparse[v_i].to_u64()
+            let present: bool = pos < count && dense[pos] == val
+            if op < 4u64 {
+                if !present {
+                    dense[count] = val
+                    sparse[v_i] = count.to_u32()
+                    count += 1u64
+                    acc = k2_fold(acc, v_i)
+                }
+            } else if op < 6u64 {
+                if present {
+                    acc = k2_fold(acc, v_i)
+                }
+            } else if op == 6u64 {
+                if present {
+                    let last_pos: u64 = count - 1u64
+                    let last_val: u32 = dense[last_pos]
+                    dense[pos] = last_val
+                    sparse[last_val.to_u64()] = pos.to_u32()
+                    count = last_pos
+                    if cursor > count { cursor = count }
+                    acc = k2_fold(acc, v_i)
+                }
+            } else {
+                if cursor < count {
+                    let q: u32 = dense[cursor]
+                    cursor += 1u64
+                    acc = k2_fold(acc, q.to_u64())
+                }
+            }
+        }
+    }
+
+    for j: u64 in 0..count {
+        acc = k2_fold(acc, dense[j].to_u64())
+    }
+    k2_fold(acc, count)
+}
+
+@overflow(wrap)
+pub fn row_sparse_map_ops() -> u64 {
+    let cap: u64 = 8192u64
+    let dense: std.Vec<u32> = std.Vec.filled<u32>(cap, 0u32)
+    let sparse: std.Vec<u32> = std.Vec.filled<u32>(cap, K2_NONE_U32)
+    let values: std.Vec<u64> = std.Vec.filled<u64>(cap, 0u64)
+    let count: u64 = 0u64
+    let acc: u64 = K2_FNV_INIT
+
+    for i: u64 in 0..200000u64 {
+        let r: u64 = k2_mix(i + 0xbf58476d1ce4e5b9u64)
+        let key: u32 = ((r >> 8) & 8191u64).to_u32()
+        let k_i: u64 = key.to_u64()
+        if (i & 16383u64) == 0u64 && i != 0u64 {
+            for j: u64 in 0..count {
+                values[j] = 0u64
+            }
+            count = 0u64
+            acc = k2_fold(acc, i)
+        } else {
+            let op: u64 = r & 7u64
+            let pos: u64 = sparse[k_i].to_u64()
+            let present: bool = pos < count && dense[pos] == key
+            if op < 4u64 {
+                if present {
+                    values[pos] = r
+                    acc = k2_fold(acc, k_i)
+                } else {
+                    dense[count] = key
+                    sparse[k_i] = count.to_u32()
+                    values[count] = r
+                    count += 1u64
+                }
+            } else if op < 7u64 {
+                if present {
+                    acc = k2_fold(acc, values[pos])
+                }
+            } else {
+                if present {
+                    let rem: u64 = values[pos]
+                    let last_pos: u64 = count - 1u64
+                    if pos != last_pos {
+                        let last_k: u32 = dense[last_pos]
+                        dense[pos] = last_k
+                        sparse[last_k.to_u64()] = pos.to_u32()
+                        values[pos] = values[last_pos]
+                    }
+                    values[last_pos] = 0u64
+                    count = last_pos
+                    acc = k2_fold(acc, rem)
+                }
+            }
+        }
+    }
+
+    for j: u64 in 0..count {
+        acc = k2_fold(acc, dense[j].to_u64() ^ values[j])
+    }
+    k2_fold(acc, count)
+}
+
+@overflow(wrap)
+priv fn bv_rank1(words: view std.Vec<u64>, blocks: view std.Vec<u64>, bit_len: u64, limit: u64) -> u64 {
+    let clamped: u64 = if limit < bit_len { limit } else { bit_len }
+    if clamped == 0u64 { return 0u64 }
+    let full_word: u64 = clamped >> 6
+    let rem: u64 = clamped & 63u64
+    let block_idx: u64 = full_word >> 3
+    let start_word: u64 = block_idx << 3
+    let total: u64 = blocks[block_idx]
+    let w: u64 = start_word
+    while w < full_word {
+        total += k2_popcount_u64(words[w])
+        w += 1u64
+    }
+    if rem == 0u64 { return total }
+    let mask: u64 = (1u64 << rem) - 1u64
+    total + k2_popcount_u64(words[full_word] & mask)
+}
+
+@overflow(wrap)
+priv fn bv_select1(words: view std.Vec<u64>, blocks: view std.Vec<u64>, bit_len: u64, target: u64) -> u64 {
+    let block_count: u64 = blocks.len() - 1u64
+    if target >= blocks[block_count] { return 0u64 }
+    let lo: u64 = 0u64
+    let hi: u64 = block_count
+    while lo + 1u64 < hi {
+        let mid: u64 = lo + ((hi - lo) >> 1)
+        if blocks[mid] <= target { lo = mid } else { hi = mid }
+    }
+    let w: u64 = lo << 3
+    let raw_end: u64 = w + 8u64
+    let end_w: u64 = if raw_end < words.len() { raw_end } else { words.len() }
+    let rem: u64 = target - blocks[lo]
+    while w < end_w {
+        let word: u64 = words[w]
+        let pop: u64 = k2_popcount_u64(word)
+        if rem < pop {
+            let x: u64 = word
+            while rem > 0u64 {
+                x = x & (x - 1u64)
+                rem -= 1u64
+            }
+            let pos: u64 = (w << 6) + k2_ctz_u64(x)
+            return if pos < bit_len { pos } else { 0u64 }
+        }
+        rem -= pop
+        w += 1u64
+    }
+    0u64
+}
+
+@overflow(wrap)
+pub fn row_bit_vector_rank_select() -> u64 {
+    let bits: u64 = 65536u64
+    let word_len: u64 = (bits + 63u64) >> 6
+    let words: std.Vec<u64> = std.Vec.filled<u64>(word_len, 0u64)
+
+    for i: u64 in 0..bits {
+        let r: u64 = k2_mix(i + 0x517cc1b727220a95u64)
+        if (r & 3u64) == 0u64 {
+            let wi: u64 = i >> 6
+            words[wi] = words[wi] | (1u64 << (i & 63u64))
+        } else if (r & 31u64) == 4u64 && i >= 16u64 {
+            let p: u64 = i - 16u64
+            let wi: u64 = p >> 6
+            words[wi] = words[wi] & (18446744073709551615u64 ^ (1u64 << (p & 63u64)))
+        }
+    }
+
+    let block_count: u64 = (word_len + 7u64) >> 3
+    let blocks: std.Vec<u64> = std.Vec.filled<u64>(block_count + 1u64, 0u64)
+    let sum: u64 = 0u64
+    for b: u64 in 0..block_count {
+        let start: u64 = b << 3
+        let raw_end: u64 = start + 8u64
+        let end: u64 = if raw_end < word_len { raw_end } else { word_len }
+        for w: u64 in start..end {
+            sum += k2_popcount_u64(words[w])
+        }
+        blocks[b + 1u64] = sum
+    }
+
+    let total_ones: u64 = bv_rank1(words, blocks, bits, bits)
+    let acc: u64 = k2_fold(K2_FNV_INIT, total_ones)
+
+    for i: u64 in 0..100000u64 {
+        let r: u64 = k2_mix(i + 0x2545f4914f6cdd1du64)
+        let limit: u64 = r & 65535u64
+        let r1: u64 = bv_rank1(words, blocks, bits, limit)
+        let r0: u64 = limit - r1
+        acc = k2_fold(acc, r1)
+        acc = k2_fold(acc, r0)
+        if total_ones > 0u64 {
+            let target: u64 = (r >> 20) % total_ones
+            acc = k2_fold(acc, bv_select1(words, blocks, bits, target))
+        }
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_bloom_filter_blocked() -> u64 {
+    let num_blocks: u64 = 2048u64
+    let k_hashes: u64 = 7u64
+    let words: std.Vec<u64> = std.Vec.filled<u64>(num_blocks << 3, 0u64)
+
+    for i: u64 in 0..16384u64 {
+        let key: u64 = k2_mix(i + 0x9e3779b97f4a7c15u64)
+        let h1: u64 = k2_mix(key + 0x9e3779b97f4a7c15u64)
+        let h2: u64 = k2_mix(key ^ 0x517cc1b727220a95u64) | 1u64
+        let base: u64 = (h1 % num_blocks) << 3
+        for j: u64 in 0..k_hashes {
+            let bit: u64 = ((h1 + (j * h2)) >> 23) & 511u64
+            let wi: u64 = base + (bit >> 6)
+            words[wi] = words[wi] | (1u64 << (bit & 63u64))
+        }
+    }
+
+    let acc: u64 = K2_FNV_INIT
+    let hits: u64 = 0u64
+
+    for i: u64 in 0..200000u64 {
+        let r: u64 = k2_mix(i + 0x94d049bb133111ebu64)
+        let key: u64 = if (i & 1u64) == 0u64 { k2_mix((r & 16383u64) + 0x9e3779b97f4a7c15u64) } else { r }
+        let h1: u64 = k2_mix(key + 0x9e3779b97f4a7c15u64)
+        let h2: u64 = k2_mix(key ^ 0x517cc1b727220a95u64) | 1u64
+        let base: u64 = (h1 % num_blocks) << 3
+        let found: bool = true
+        for j: u64 in 0..k_hashes {
+            let bit: u64 = ((h1 + (j * h2)) >> 23) & 511u64
+            let wi: u64 = base + (bit >> 6)
+            if (words[wi] & (1u64 << (bit & 63u64))) == 0u64 {
+                found = false
+                break
+            }
+        }
+        if found {
+            hits += 1u64
+            if (i & 15u64) == 0u64 {
+                acc = k2_fold(acc, i)
+            }
+        }
+    }
+    k2_fold(acc, hits)
+}

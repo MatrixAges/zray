@@ -132,10 +132,7 @@ export default function finishStream(in: Input): Output {
         return: s => s.matches
     })
 
-    return {
-        state: in.state,
-        matches: res
-    }
+    return { state: in.state, matches: res }
 }
 
 function seedInitial(args: {
@@ -182,11 +179,7 @@ function seedInitial(args: {
             s.sp = p.sp
             s.i += 1
         },
-        return: s => {
-            visited: s.visited,
-            stack: s.stack,
-            sp: s.sp
-        }
+        return: s => { visited: s.visited, stack: s.stack, sp: s.sp }
     })
 }
 
@@ -201,22 +194,14 @@ function pushIfUnvisited(args: {
     const nxt = args.target
 
     if (nxt == no_state || nxt >= args.n_states) {
-        return {
-            visited: args.visited,
-            stack: args.stack,
-            sp: args.sp
-        }
+        return { visited: args.visited, stack: args.stack, sp: args.sp }
     }
 
     const w = nxt >> 6
     const bit = args.one64 << (nxt & 63)
 
     if ((args.visited[w] & bit).is_not_zero || args.sp >= args.stack.length) {
-        return {
-            visited: args.visited,
-            stack: args.stack,
-            sp: args.sp
-        }
+        return { visited: args.visited, stack: args.stack, sp: args.sp }
     }
 
     return loop({
@@ -232,11 +217,7 @@ function pushIfUnvisited(args: {
             s.sp += 1
             s.done = true
         },
-        return: s => {
-            visited: s.visited,
-            stack: s.stack,
-            sp: s.sp
-        }
+        return: s => { visited: s.visited, stack: s.stack, sp: s.sp }
     })
 }
 

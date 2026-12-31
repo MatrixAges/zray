@@ -1,16 +1,14 @@
 import type { Body } from "@/ast/body"
 import type { Input as Bases, State as Context, Variables } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
-import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as Statements } from "@/ast/statements"
+import type { Columns as Forms } from "@ast/expressions/forms/model"
 
 export enum Mode {
     Copy,
     Reserve
 }
-
-export type Bounds = Input.Pick("bases", "items", "index")
 
 export type Input = {
     bases: Bases,
@@ -29,19 +27,15 @@ export type Input = {
     direct: bool,
     grow: bool,
     exact: bool,
-    shared: bool
+    shared: bool,
+    drop_old: bool
 }
 
-export type State = {
-    source: Input,
-    context: Context
-}
+export type Bounds = Input.Pick("bases", "items", "index")
 
-export type Candidate = {
-    context: Context,
-    body: Body,
-    id: u32
-}
+export type State = { source: Input, context: Context }
+
+export type Candidate = { context: Context, body: Body, id: u32 }
 
 export type Written = {
     source: Input,
@@ -64,8 +58,4 @@ export type Output = {
     valid: bool
 }
 
-export type Allocation = {
-    source: Input,
-    context: Context,
-    mode: Mode
-}
+export type Allocation = { source: Input, context: Context, mode: Mode }

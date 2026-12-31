@@ -1,5 +1,37 @@
 const h = @import("../../helpers.zig");
 
+test "shifts check constant amounts against the left operand width" {
+    inline for (.{
+        .{ "u8", "in << 7", "in << 8" },
+        .{ "u8", "in >> 7", "in >> 8" },
+        .{ "u8", "in << (263).trunc_u8", "in << (264).trunc_u8" },
+        .{ "u16", "in << 15", "in << 16" },
+        .{ "u32", "1 << 31", "1 << 32" },
+        .{ "u64", "1 << 63", "1 << 64" },
+        .{ "i32", "in >> 31", "in << 32" },
+        .{ "i64", "in >> 63", "in >> 64" },
+        .{ "Vec<u32, 4>", "in << 31", "in << 32" },
+        .{ "Vec<u32, 4>", "in << [0, 1, 15, 31]", "in << [0, 1, 15, 32]" },
+        .{ "Vec<u32, 4>", "in >> Vec.splat(31)", "in >> Vec.splat(32)" },
+    }) |case| {
+        const prefix = "export type Input = " ++ case[0] ++ "\n" ++
+            "export type Output = " ++ case[0] ++ "\n" ++
+            "export default function (in: Input): Output { return ";
+
+        try h.analyzeCase(prefix ++ case[1] ++ " }", null);
+        try h.analyzeCase(prefix ++ case[2] ++ " }", .type_mismatch);
+    }
+}
+
+test "literal shifts use the contextual integer width" {
+    try h.analyzeCase("export type Input = void\n export type Output = u32\n export default function (in: Input): Output { return 1 << 36 }", .type_mismatch);
+    try h.analyzeCase("export type Input = void\n export type Output = u64\n export default function (in: Input): Output { return 1 << 36 }", null);
+}
+
+test "shifts accept a runtime amount" {
+    try h.analyzeCase("export type Input = u32\n export type Output = u32\n export default function (in: Input): Output { const shift = in\n return in << shift }", null);
+}
+
 test "operators reject bool: add" {
     try h.analyzeCase("export type Input = { left: bool\n right: bool }\n export type Output = bool\n export default function (in: Input): Output { return in.left + in.right }", .type_mismatch);
 }

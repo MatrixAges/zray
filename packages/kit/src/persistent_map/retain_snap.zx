@@ -1,0 +1,11 @@
+import { none_node } from "./model"
+
+import type { HamtPool, MapSnap } from "./model"
+
+export default function retainSnap<K, V>(mut pool: HamtPool<K, V>, snap: MapSnap): void {
+    if (snap.root == none_node) {
+        return
+    }
+
+    pool.rc[snap.root] += 1
+}

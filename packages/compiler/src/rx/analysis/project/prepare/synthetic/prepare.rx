@@ -24,8 +24,10 @@
             />
 
             <If
-                on={$ctx.dispatch.payload.is_not_null &&
-                    $ctx.open_node.payload_is_string}
+                on={(
+                    - $ctx.dispatch.payload.is_not_null
+                    - and $ctx.open_node.payload_is_string
+                )}
             >
                 <Call
                     fn="../invocation/synthetic"
@@ -72,8 +74,10 @@
             />
 
             <If
-                on={$ctx.emit.issue.is_null &&
-                    $ctx.open_node.value_is_string}
+                on={(
+                    - $ctx.emit.issue.is_null
+                    - and $ctx.open_node.value_is_string
+                )}
             >
                 <Call
                     fn="../invocation/synthetic"
@@ -115,8 +119,12 @@
                     owner: $in.owner,
                     contexts: $in.contexts,
                     roots: $in.roots,
+                    refs: $in.refs,
+                    scope: $ctx.open_node.scope_value,
+                    ref_target: $ctx.open_node.ref_value,
                     context: $ctx.open_node.context_value,
                     has_value: $ctx.open_node.value.is_not_null,
+                    has_args: $ctx.open_node.args.is_not_null,
                     state: $ctx.open_node.state_value,
                     capability: $ctx.open_node.capability_value,
                     with_offset: $ctx.open_node.with_loc_offset,

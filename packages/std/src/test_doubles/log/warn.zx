@@ -1,0 +1,16 @@
+import { useState } from "std:state"
+
+import appendEntry from "./append_entry"
+import log from "./log.state"
+
+export type Input = string
+
+export type Output = void
+
+export default function warn(in: Input): Output {
+    const [snap, set_log] = useState(log)
+
+    const items = appendEntry({ entries: snap.items, level: "warn", message: in })
+
+    set_log({ items })
+}

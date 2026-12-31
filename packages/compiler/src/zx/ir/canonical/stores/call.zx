@@ -1,4 +1,8 @@
 import strings from "std:string"
+import { cap_handle_prefix, pctx_local_slot_mask } from "core/store_table/const"
+import isEffectDeferHandle from "core/store_table/is_effect_defer_handle"
+import { SlotKind } from "core/store_table/model"
+import slotKind from "core/store_table/slot_kind"
 
 import validate from "./validate"
 
@@ -18,14 +22,19 @@ export type Output = bool
 export default function (in: Input): Output {
     const not_length = in.count != in.required.paths.length
 
-    const allow_internal =
-        in.required.handles.is_not_empty && (
-            strings.startsWith(in.required.handles[0], "__zx_eff_defer") ||
-                strings.startsWith(in.required.handles[0], "__zx_listener_")
-        )
+    const allow_internal = match {
+        in.required.handles.is_not_empty => (
+            - isEffectDeferHandle(in.required.handles[0])
+            - or strings.startsWith(in.required.handles[0], "__zx_listener_")
+        ),
+        _ => false
+    }
 
-    const valid_count =
-        in.count.is_not_zero && !in.orchestration && !allow_internal
+    const require_forwarded = (
+        - in.count.is_not_zero
+        - and !in.orchestration
+        - and !allow_internal
+    )
 
     const condition = match {
         !validate(in.available) => true,
@@ -33,7 +42,7 @@ export default function (in: Input): Output {
         in.first > in.slots.length => true,
         in.count > in.slots.length - in.first => true,
         not_length => true,
-        _ => valid_count
+        _ => false
     }
 
     if (condition) {
@@ -52,41 +61,62 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.count,
         next: current => {
             const id = current.slots[current.first + current.index]
-            const index: u64 = id
 
-            if (index >= current.available.paths.length) {
-                current.valid = false
+            const duplicate = loop({
+                slots: current.slots,
+                first: current.first,
+                limit: current.index,
+                index: 0,
+                id,
+                found: false
+            }, {
+                while: previous =>
+                    (
+                        - previous.index < previous.limit
+                        - and !previous.found
+                    ),
+                next: previous => {
+                    previous.found =
+                        previous.slots[previous.first + previous.index] ==
+                        previous.id
+                    previous.index += 1
+                }
+            })
+
+            const required = current.required
+            const slot = current.index
+
+            if ((id & pctx_local_slot_mask).is_not_zero) {
+                current.valid = (
+                    - !duplicate.found
+                    - and slotKind(required.paths[slot]) == SlotKind.ProviderContext
+                    - and !required.writable[slot]
+                )
             } else {
-                const duplicate = loop({
-                    slots: current.slots,
-                    first: current.first,
-                    limit: current.index,
-                    index: 0,
-                    id,
-                    found: false
-                }, {
-                    while: previous =>
-                        previous.index < previous.limit && !previous.found,
-                    next: previous => {
-                        previous.found =
-                            previous.slots[previous.first + previous.index] ==
-                            previous.id
-                        previous.index += 1
+                const index: u64 = id
+
+                if (index >= current.available.paths.length) {
+                    current.valid = false
+                } else {
+                    const available = current.available
+                    const readable = required.readable
+                    const writable = required.writable
+
+                    const handle = available.handles[index]
+
+                    const forwarded = (
+                        - strings.startsWith(handle, cap_handle_prefix)
+                        - or strings.startsWith(handle, "$__zx_pctx")
+                    )
+
+                    current.valid = match {
+                        require_forwarded && !forwarded => false,
+                        duplicate.found => false,
+                        available.types[index] != required.types[slot] => false,
+                        available.paths[index] != required.paths[slot] => false,
+                        readable[slot] && !available.readable[index] => false,
+                        _ => !writable[slot] || available.writable[index]
                     }
-                })
-
-                const available = current.available
-                const required = current.required
-                const slot = current.index
-                const readable = required.readable
-                const writable = required.writable
-
-                current.valid = match {
-                    duplicate.found => false,
-                    available.types[index] != required.types[slot] => false,
-                    available.paths[index] != required.paths[slot] => false,
-                    readable[slot] && !available.readable[index] => false,
-                    _ => !writable[slot] || available.writable[index]
                 }
             }
 

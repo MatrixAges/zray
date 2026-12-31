@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     }
 
     if (in.operator == UnaryOperator.ArrayWithCapacity) {
-        return dst_kind == Kind.List && src == scalar_u64
+        return (dst_kind == Kind.List || dst_kind == Kind.Map) && src == scalar_u64
     }
 
     if (in.operator == UnaryOperator.VecSplat) {
@@ -53,8 +53,11 @@ export default function (in: Input): Output {
             return false
         }
 
-        const bits =
-            dst == scalar_bool || dst_num == Numeric.Integer || dst_num == Numeric.Signed
+        const bits = (
+            - dst == scalar_bool
+            - or dst_num == Numeric.Integer
+            - or dst_num == Numeric.Signed
+        )
 
         return match in.operator {
             UnaryOperator.VecReduceMax => dst_num != Numeric.Other,
@@ -80,23 +83,29 @@ export default function (in: Input): Output {
     }
 
     if (in.operator == UnaryOperator.IntTryU64) {
-        return src_signed &&
-            dst_kind == Kind.Optional &&
-            in.table.first[dst_row] == scalar_u64
+        return (
+            - src_signed
+            - and dst_kind == Kind.Optional
+            - and in.table.first[dst_row] == scalar_u64
+        )
     }
 
     if (in.operator == UnaryOperator.IntTryI32) {
         const valid_src = src == scalar_u32 || src == scalar_u64 || src == scalar_i64
 
-        return valid_src &&
-            dst_kind == Kind.Optional &&
-            in.table.first[dst_row] == scalar_i32
+        return (
+            - valid_src
+            - and dst_kind == Kind.Optional
+            - and in.table.first[dst_row] == scalar_i32
+        )
     }
 
     if (in.operator == UnaryOperator.IntTryI64) {
-        return src == scalar_u64 &&
-            dst_kind == Kind.Optional &&
-            in.table.first[dst_row] == scalar_i64
+        return (
+            - src == scalar_u64
+            - and dst_kind == Kind.Optional
+            - and in.table.first[dst_row] == scalar_i64
+        )
     }
 
     if (in.operator == UnaryOperator.IntTrunc) {
@@ -131,9 +140,11 @@ export default function (in: Input): Output {
 
         const src_valid = src_int && (dst_inner >= src ? src >= 6 : true)
 
-        return src_valid &&
-            dst_kind == Kind.Optional &&
-            in.table.first[dst_row] == dst_inner
+        return (
+            - src_valid
+            - and dst_kind == Kind.Optional
+            - and in.table.first[dst_row] == dst_inner
+        )
     }
 
     if (in.operator == UnaryOperator.Abs) {
@@ -172,8 +183,8 @@ export default function (in: Input): Output {
     }
 
     if (
-        in.operator == UnaryOperator.FloatIsFinite ||
-            in.operator == UnaryOperator.FloatIsInfinite
+        - in.operator == UnaryOperator.FloatIsFinite
+        - or in.operator == UnaryOperator.FloatIsInfinite
     ) {
         return src_float && dst == 1
     }
@@ -243,8 +254,12 @@ export default function (in: Input): Output {
     }
 
     if (in.operator == UnaryOperator.TagName) {
-        return (src_kind == Kind.Enumeration || src_kind == Kind.TaggedUnion) &&
-            dst == 10
+        const is_tag = (
+            - src_kind == Kind.Enumeration
+            - or src_kind == Kind.TaggedUnion
+        )
+
+        return is_tag && dst == 10
     }
 
     if (in.operator == UnaryOperator.ErrorName) {
@@ -253,6 +268,30 @@ export default function (in: Input): Output {
 
     if (in.operator == UnaryOperator.WalkLimit) {
         return src == 1 && dst == 1
+    }
+
+    if (in.operator == UnaryOperator.MapValues) {
+        return (
+            - src_kind == Kind.Map
+            - and dst_kind == Kind.List
+            - and in.table.first[dst_row] == in.table.second[src_row]
+        )
+    }
+
+    if (in.operator == UnaryOperator.MapKeys) {
+        return (
+            - src_kind == Kind.Map
+            - and dst_kind == Kind.List
+            - and in.table.first[dst_row] == in.table.first[src_row]
+        )
+    }
+
+    if (in.operator == UnaryOperator.SetValues) {
+        return (
+            - src_kind == Kind.Set
+            - and dst_kind == Kind.List
+            - and in.table.first[dst_row] == in.table.first[src_row]
+        )
     }
 
     const dummy = dst_num == Numeric.Other || src_signed

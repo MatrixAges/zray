@@ -10,20 +10,10 @@ import typeName from "./name"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const result_value = path({
-        state: env.state,
-        path: [result_name]
-    })
-
-    const index = path({
-        state: result_value.state,
-        path: [index_name]
-    })
+    const result_value = path({ state: env.state, path: [result_name] })
+    const index = path({ state: result_value.state, path: [index_name] })
 
     const index_cast = builtin({
         state: index.state,
@@ -31,40 +21,23 @@ export default function (in: Input): Output {
         arguments: [index.id]
     })
 
-    const item = path({
-        state: index_cast.state,
-        path: [item_name]
-    })
-
-    const cache = path({
-        state: item.state,
-        path: [cache_name]
-    })
+    const item = path({ state: index_cast.state, path: [item_name] })
+    const cache = path({ state: item.state, path: [cache_name] })
 
     const written_name = identifier({
         state: cache.state,
-        name: typeName({
-            prefix: write_prefix,
-            id: in.child
-        })
+        name: typeName({ prefix: write_prefix, id: in.child })
     })
 
     const written = call({
         state: written_name.state,
         callee: written_name.id,
-        arguments: [
-            env.id,
-            cache.id,
-            item.id
-        ],
+        arguments: [env.id, cache.id, item.id],
         fallible: true
     })
 
     const assigned = check({
-        state: {
-            ...in.tree,
-            ast.context: written.state
-        },
+        state: { ...in.tree, ast.context: written.state },
         name: set_element,
         arguments: [
             env.id,

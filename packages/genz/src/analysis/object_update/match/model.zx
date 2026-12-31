@@ -17,13 +17,11 @@ export type Environment = {
     iteration: bool,
     loop_fields: bool,
     element_storage: bool[],
+    state_elements: bool[],
     cache: Cache
 }
 
-export type Input = Environment & {
-    id: u32,
-    evaluated: bool
-}
+export type Input = Environment & { id: u32, evaluated: bool, fallback_previous?: u32 }
 
 export type Root = {
     source: Input,
@@ -36,7 +34,8 @@ export type Root = {
 export type Candidate = {
     root: Root,
     previous: u32,
-    reference: u32
+    reference: u32,
+    all_changed: bool
 }
 
 export type Change = {
@@ -45,7 +44,10 @@ export type Change = {
     field_index: u32,
     field_value: u32,
     type_id: u32,
-    positions: u32[]
+    positions: u32[],
+    all_changed: bool,
+    extra_fields: u32[],
+    extra_values: u32[]
 }
 
 export type Output = Change?

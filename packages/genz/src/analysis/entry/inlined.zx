@@ -1,20 +1,26 @@
 import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_scalar, kind_vector, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
-import scalarType from "core/type_table/scalar"
 
 import body from "../calls/body"
+import { expressionAllocates } from "../uniqueness/order"
 import {
-    minimum_record_fields,
-    maximum_routing_fields,
     maximum_body_expressions,
+    maximum_leaf_expressions,
+    maximum_loop_leaf_iterations,
     maximum_result_fields,
+    maximum_routing_fields,
     maximum_scalar_expressions,
-    maximum_scalar_input_fields
+    maximum_scalar_input_fields,
+    maximum_thin_wrapper_expressions,
+    minimum_record_fields
 } from "./const"
+import leafType from "./leaf_type"
 import recordResult from "./record_result"
 import resultFields from "./result_fields"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Input } from "./model"
 
 export type Output = bool
@@ -39,24 +45,43 @@ export default function (in: Input): Output {
 
     const input_kind = kind(in.types.kinds[input])
 
-    if (input_kind != Kind.Object && input_kind != Kind.Tuple) {
-        return false
-    }
+    const aggregate = input_kind == Kind.Object || input_kind == Kind.Tuple
 
-    const wide = input_kind == Kind.Object &&
-        in.types.second[input] >= minimum_record_fields
+    const wide = (
+        - input_kind == Kind.Object
+        - and in.types.second[input] >= minimum_record_fields
+    )
 
-    const scalar = scalarType({
-        kinds: in.types.kinds,
-        first: in.types.first,
-        type_id: in.output_type
+    const void_output = (
+        - in.types.kinds[output] == kind_scalar
+        - and in.types.first[output] == scalar_void
+    )
+
+    const input_leaf = leafType({
+        types: in.types,
+        type_id: in.input_type,
+        allow_list: true
     })
 
-    if (scalar) {
+    const output_leaf = leafType({
+        types: in.types,
+        type_id: in.output_type,
+        allow_list: true
+    })
+
+    if (!aggregate) {
+        if (!input_leaf.supported) {
+            return false
+        }
+
         if (
-            in.types.second[input] > maximum_scalar_input_fields ||
-                in.expressions.kinds.length > maximum_scalar_expressions
+            - !output_leaf.supported
+            - and !recordResult({ types: in.types, type_id: in.output_type })
         ) {
+            return false
+        }
+    } else if (output_leaf.supported) {
+        if (in.types.second[input] > maximum_scalar_input_fields) {
             return false
         }
     } else if (wide) {
@@ -74,53 +99,188 @@ export default function (in: Input): Output {
             return false
         }
     } else if (
-        in.types.second[input] > maximum_routing_fields || !recordResult({
-            types: in.types,
-            type_id: in.output_type
-        })
+        - in.types.second[input] > maximum_routing_fields
+        - or !recordResult({ types: in.types, type_id: in.output_type })
     ) {
         return false
     }
 
-    const bounded = loop({
+    const scan = loop({
         index: 0,
         bounded: true,
-        cost: in.expressions.kinds.length
+        has_vector: input_leaf.vector || output_leaf.vector,
+        has_direct_alloc: false,
+        has_call_alloc: false,
+        has_mut: false,
+        call_count: 0,
+        first_callee: 0,
+        iter_count: 0
     }, {
-        while: state => state.bounded &&
-            state.index < in.expressions.kinds.length,
+        while: state => (
+            - state.bounded
+            - and state.index < in.expressions.kinds.length
+        ),
         next: state => {
             const expression = in.expressions.kinds[state.index]
+            const tag = in.types.kinds[in.expressions.types[state.index]]
 
-            state.bounded = (
-                match expression {
-                    ExpressionKind.Iteration => false,
-                    ExpressionKind.Transform => false,
-                    ExpressionKind.Task => false,
-                    ExpressionKind.Parallel => false,
-                    _ => true
-                }
+            state.has_vector = state.has_vector || tag == kind_vector
+
+            const direct_alloc =
+                expressionAllocates(in.types, in.expressions, state.index)
+            const callee_alloc =
+                callAllocates(in.callee_allocates, in.expressions, state.index)
+
+            const is_mut = (
+                - expression == ExpressionKind.MutRef
+                - or expression == ExpressionKind.MutWrite
+                - or expression == ExpressionKind.MutProject
             )
 
-            if (expression == ExpressionKind.Object) {
-                const fields: u64 = in.expressions.rhs[state.index]
+            state.has_direct_alloc = state.has_direct_alloc || direct_alloc
+            state.has_call_alloc = state.has_call_alloc || callee_alloc
+            state.has_mut = state.has_mut || is_mut
 
-                if (fields > maximum_body_expressions - state.cost) {
-                    state.bounded = false
-                } else {
-                    state.cost += fields
+            if (expression == ExpressionKind.Call) {
+                if (state.call_count.is_zero) {
+                    state.first_callee =
+                        in.expressions.extra[in.expressions.lhs[state.index]]
                 }
+
+                state.call_count += 1
             }
 
+            if (expression == ExpressionKind.Iteration) {
+                state.iter_count += 1
+            }
+
+            const kind_bounded = match expression {
+                ExpressionKind.Transform => false,
+                ExpressionKind.Task => false,
+                ExpressionKind.Parallel => false,
+                _ => true
+            }
+
+            const iter_exceeded = state.iter_count > maximum_loop_leaf_iterations
+
+            state.bounded = kind_bounded && !iter_exceeded
             state.index += 1
-        },
-        return: state => state.bounded
+        }
     })
 
-    return bounded && body({
+    const expr_len = in.expressions.kinds.length
+    const scalar_output = output_leaf.supported && !output_leaf.list
+    const packed_loop_abi = input_kind == Kind.Tuple || wide
+
+    const helper_calls_ok = !scan.has_call_alloc
+
+    const loop_output_ok = (
+        - scalar_output
+        - or recordResult({ types: in.types, type_id: in.output_type })
+    )
+
+    const loop_leaf_ok = (
+        - scan.iter_count.is_not_zero
+        - and (packed_loop_abi || scan.has_mut)
+        - and helper_calls_ok
+        - and !scan.has_direct_alloc
+        - and loop_output_ok
+    )
+
+    const iter_blocked = scan.iter_count.is_not_zero && !loop_leaf_ok
+
+    const non_loop_aggregate_over = (
+        - aggregate
+        - and output_leaf.supported
+        - and scan.iter_count.is_zero
+        - and expr_len > maximum_scalar_expressions
+    )
+
+    const thin_wrapper = (
+        - aggregate
+        - and !void_output
+        - and scan.iter_count.is_zero
+        - and !scan.has_mut
+        - and !scan.has_direct_alloc
+        - and scan.call_count == 1
+        - and expr_len <= maximum_thin_wrapper_expressions
+        - and thinCalleeSafe(in, scan.first_callee, owner)
+    )
+
+    const alloc_blocked = scan.has_direct_alloc || (scan.has_call_alloc && !thin_wrapper)
+
+    const large_mut = expr_len > maximum_scalar_expressions
+    const mut_blocked = scan.has_mut && (!helper_calls_ok || large_mut)
+
+    const scan_rejected = (
+        - !scan.bounded
+        - or iter_blocked
+        - or non_loop_aggregate_over
+        - or alloc_blocked
+        - or mut_blocked
+    )
+
+    if (scan_rejected) {
+        return false
+    }
+
+    const has_list = input_leaf.list || output_leaf.list
+
+    const small = expr_len <= (
+        has_list ? maximum_scalar_expressions : maximum_leaf_expressions
+    )
+
+    const vector_allowed = scan.has_vector && !has_list
+
+    const size_allowed = (
+        - aggregate
+        - or vector_allowed
+        - or small
+        - or loop_leaf_ok
+    )
+
+    if (!size_allowed) {
+        return false
+    }
+
+    return body({
         expressions: in.expressions,
         contracts: in.contracts,
         allowed: in.local,
         limit: owner
     })
+}
+
+function callAllocates(flags: bool[]?, exprs: Expressions, row: u64): bool {
+    if (exprs.kinds[row] != ExpressionKind.Call) {
+        return false
+    }
+
+    if (flags.is_null) {
+        return true
+    }
+
+    const target: u64 = exprs.extra[exprs.lhs[row]]
+
+    return target >= flags.length || flags[target]
+}
+
+function thinCalleeSafe(src: Input, callee: u64, limit: u64): bool {
+    if (callee >= limit) {
+        return false
+    }
+
+    const is_local = callee < src.local.length && src.local[callee]
+    const is_pure = callee < src.pure.length && src.pure[callee]
+    const not_io = callee >= src.io.length || !src.io[callee]
+    const not_process = callee >= src.process.length || !src.process[callee]
+    const not_task = callee >= src.tasks.length || !src.tasks[callee]
+
+    return (
+        - is_local
+        - and is_pure
+        - and not_io
+        - and not_process
+        - and not_task
+    )
 }

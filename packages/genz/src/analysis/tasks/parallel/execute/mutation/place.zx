@@ -1,0 +1,348 @@
+import bytes from "std:bytes"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import { name as memberName } from "@/analysis/access/projection/read"
+import { recordHoistedCow } from "@/analysis/lower_state"
+import { address, dereference, field, identifier, initialize } from "@/ast/context"
+import { emitOrigin, publishContext } from "@lower_state/emit"
+import { materializeType } from "@state_analysis/elements"
+
+import exclusiveMutLocal from "./exclusive_mut_local"
+import exclusiveMutParam from "./exclusive_mut_param"
+import hoistableCow from "./hoistable_cow"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
+import indexAddress from "./index_address"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type {
+    HoistedCowGuard,
+    MutDecision,
+    MutPlacement,
+    ProgramExtra
+} from "@/analysis/lower_state"
+import type { Node } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+import type { BodyMemo } from "./mut_memo"
+
+export type Input = {
+    emit: EmitState,
+    table: Expressions,
+    proven_bounds: bool[],
+    unboxed: bool[],
+    id: u32,
+    values: u32[],
+    offset: u64,
+    pointer: bool
+}
+
+export type Output = {
+    emit: EmitState,
+    value: u32,
+    offset: u64,
+    indirect: bool,
+    shadow?: u32
+}
+
+export default function (in: Input): Output {
+    const { table, emit } = in
+
+    const path: u32[] = []
+
+    const root = loop({ id: in.id, path, done: false }, {
+        while: s => !s.done && table.kinds[s.id] != ExpressionKind.Reference,
+        next: s => {
+            if (table.kinds[s.id] == ExpressionKind.MutProject) {
+                if (table.rhs[s.id].is_zero) {
+                    s.id = table.extra[table.lhs[s.id]]
+                } else {
+                    s.done = true
+                }
+            } else {
+                if (table.kinds[s.id] != ExpressionKind.MutRef) {
+                    s.path = s.path.push(s.id).value
+                }
+
+                s.id = table.lhs[s.id]
+            }
+        }
+    })
+
+    const sym = table.lhs[root.id]
+    const lower = emit.lower
+    const indirect = lower.symbols.mut_pointer_symbols[sym]
+    const shadow = lower.symbols.mut_entry_shadows[sym]
+
+    const has_val_origin = (
+        - sym < lower.symbols.mut_val_origins.length
+        - and lower.symbols.mut_val_origins[sym].is_not_empty
+    )
+
+    const up = lower.symbols.unpacked_params
+    const is_param = up.is_not_empty ? up.includes(sym) : sym.is_zero
+
+    const name = lower.names[sym]
+    const first = identifier({ state: initialize(emitOrigin(emit)), name })
+
+    const used = match {
+        lower.used[sym] => lower.used,
+        _ => copy(lower.used).with(sym, true)
+    }
+
+    const base = publishContext({
+        emit: { ...emit, lower.used: used },
+        context: first.state
+    })
+
+    const mc_init = lower.placement.mut_cache
+    const empty_memo: BodyMemo = { bodies: [], outcomes: [] }
+    const init_memo: BodyMemo = mc_init.is_not_empty ? mc_init[0].memo : empty_memo
+
+    const target = loop({
+        emit: base,
+        value: first.id,
+        indirect,
+        has_index: false,
+        offset: in.offset,
+        i: root.path.length,
+        memo: init_memo
+    }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            s.i -= 1
+            const step = root.path[s.i]
+            const parent = table.lhs[step]
+            const types = s.emit.cache.types
+            const type_id = table.types[parent]
+
+            if (table.kinds[step] == ExpressionKind.Index) {
+                s.has_index = true
+
+                const list = types.kinds[type_id] == kind_list
+                const item = match {
+                    list => materializeType({
+                        state: s.emit,
+                        list: type_id,
+                        source: {
+                            types,
+                            selected: s.emit.cache.selected,
+                            element_storage: s.emit.cache.element_storage,
+                            state_elements: s.emit.cache.state_elements,
+                            active: s.emit.lower.flags.state_active
+                        }
+                    }),
+                    _ => ({ state: s.emit, id: 0 })
+                }
+
+                const context = initialize(emitOrigin(item.state))
+                const nested = s.offset > in.offset && !s.indirect
+                const parent_ptr: Node = match {
+                    nested => address({ state: context, value: s.value }),
+                    _ => ({ state: context, id: s.value })
+                }
+
+                const pb = in.proven_bounds
+                const step_row: u64 = step
+                const proven = step_row < pb.length && pb[step_row]
+
+                const is_direct = parent == root.id
+                const is_single_field = (
+                    - root.path.length >= 2
+                    - and s.i + 1 == root.path.length - 1
+                    - and table.kinds[parent] == ExpressionKind.Field
+                    - and table.lhs[parent] == root.id
+                )
+
+                const ptr_or_val = indirect || (has_val_origin && is_direct)
+                const simple_any = ptr_or_val && shadow.is_empty
+                const simple_shape = is_direct || is_single_field
+                const simple_cand = list && simple_any && simple_shape
+                const simple_mut = simple_cand && is_param
+
+                const empty_path: u32[] = []
+                const field_path: u32[] = match {
+                    simple_cand && is_single_field => [table.rhs[parent]],
+                    _ => empty_path
+                }
+
+                const mc0 = item.state.lower.placement.mut_cache
+                const empty_decs: MutDecision[] = []
+                const empty_cows: HoistedCowGuard[] = []
+                const prev_decs = mc0.is_not_empty ? mc0[0].decisions : empty_decs
+                const prev_dec: MutDecision? = match {
+                    simple_cand => prev_decs.find(d => {
+                        const q = CowQuery.SamePath({ a: d.field_path, b: field_path })
+
+                        return d.sym == sym && cowCall(q).same
+                    }),
+                    _ => null
+                }
+
+                const excl_param = match {
+                    !simple_cand => false,
+                    prev_dec.is_not_null => prev_dec.excl,
+                    is_param => exclusiveMutParam(mut s.memo, {
+                        env: item.state.lower.env,
+                        table,
+                        sym,
+                        field_path
+                    }),
+                    _ => exclusiveMutLocal(mut s.memo, {
+                        env: item.state.lower.env,
+                        table,
+                        sym,
+                        field_path
+                    })
+                }
+
+                const existing_cows = mc0.is_not_empty ? mc0[0].cows : empty_cows
+                const candidate_field: u8[] = match {
+                    simple_mut && is_single_field => memberName({
+                        names: types.field_names,
+                        first: types.first[table.types[root.id]],
+                        position: table.rhs[parent],
+                        tuple: false
+                    }),
+                    _ => []
+                }
+
+                const already_hoisted = match {
+                    simple_mut => existing_cows.some(g => (
+                        - g.sym == sym
+                        - and bytes.equals(g.field_name, candidate_field)
+                    )),
+                    _ => false
+                }
+
+                const ext: ProgramExtra[] = item.state.lower.env.extra
+                const no_ctrl: Control? = null
+                const no_fns: Functions? = null
+                const no_owner: u32? = null
+                const has_ext = ext.is_not_empty
+                const ex_ctrl = has_ext ? ext[0].active_control : no_ctrl
+                const ex_fns = has_ext ? ext[0].functions : no_fns
+                const ex_owner = has_ext ? ext[0].active_function : no_owner
+
+                const hoist_cow = match {
+                    !simple_mut => false,
+                    prev_dec.is_not_null => prev_dec.hoist,
+                    excl_param => false,
+                    has_val_origin && is_direct => true,
+                    already_hoisted => true,
+                    _ => hoistableCow(mut s.memo, {
+                        table,
+                        sym,
+                        field_path,
+                        control: ex_ctrl,
+                        functions: ex_fns,
+                        owner: ex_owner,
+                        allow_single_write: ex_owner.is_not_null
+                    })
+                }
+
+                const can_cache = prev_dec.is_null && prev_decs.length < 64
+                const should_cache = simple_cand && can_cache
+
+                const cow_lower = match {
+                    hoist_cow && !already_hoisted => recordHoistedCow({
+                        state: item.state.lower,
+                        guard: {
+                            sym,
+                            field_name: candidate_field,
+                            list_type_id: type_id,
+                            element: item.id
+                        }
+                    }),
+                    _ => item.state.lower
+                }
+
+                const mc1 = cow_lower.placement.mut_cache
+                const cows1 = mc1.is_not_empty ? mc1[0].cows : empty_cows
+                const decs1 = mc1.is_not_empty ? mc1[0].decisions : empty_decs
+                const new_dec: MutDecision = {
+                    sym,
+                    field_path: copy(field_path),
+                    excl: excl_param,
+                    hoist: hoist_cow
+                }
+                const next_decs = match should_cache {
+                    true => copy(decs1).push(new_dec).value,
+                    _ => decs1
+                }
+                const next_mc: MutPlacement[] =
+                    [{ cows: cows1, decisions: next_decs, memo: s.memo }]
+                const save_mc = should_cache || mc1.is_not_empty
+                const next_lower = match save_mc {
+                    true => { ...cow_lower, placement.mut_cache: next_mc },
+                    _ => cow_lower
+                }
+
+                const elem_emit: EmitState = { ...item.state, lower: next_lower }
+
+                const elem = indexAddress({
+                    state: parent_ptr.state,
+                    base: parent_ptr.id,
+                    indirect: s.indirect || nested,
+                    index: in.values[s.offset],
+                    proven,
+                    element: list ? item.id : null,
+                    entry: match { parent == root.id => shadow, _ => [] },
+                    shared: item.state.lower.flags.shared_types,
+                    skip_reserve: excl_param || hoist_cow
+                })
+
+                s.emit = publishContext({ emit: elem_emit, context: elem.state })
+                const alloc = s.emit.lower.flags.uses_allocator || (list && !excl_param)
+                s.emit.lower.flags.uses_allocator = alloc
+                s.value = elem.id
+                s.indirect = true
+                s.offset += 1
+            } else {
+                const selected = s.emit.cache.selected
+                const in_state = s.emit.lower.flags.state_active
+                const is_selected = type_id < selected.length && selected[type_id]
+                const has_unboxed = type_id < in.unboxed.length && in.unboxed[type_id]
+                const is_unboxed = in_state && is_selected && has_unboxed
+
+                if (!is_unboxed) {
+                    const member = memberName({
+                        names: types.field_names,
+                        first: types.first[type_id],
+                        position: table.rhs[step],
+                        tuple: table.kinds[step] == ExpressionKind.TupleField
+                    })
+
+                    const projected = field({
+                        state: initialize(emitOrigin(s.emit)),
+                        target: s.value,
+                        name: member
+                    })
+
+                    s.emit = publishContext({ emit: s.emit, context: projected.state })
+                    s.value = projected.id
+                    s.indirect = false
+                }
+            }
+        }
+    })
+
+    const state = initialize(emitOrigin(target.emit))
+    const pointer = in.pointer || target.has_index
+
+    const result: Node = match {
+        pointer == target.indirect => ({ state, id: target.value }),
+        pointer => address({ state, value: target.value }),
+        _ => dereference({ state, value: target.value })
+    }
+
+    return {
+        emit: publishContext({ emit: target.emit, context: result.state }),
+        value: result.id,
+        offset: target.offset,
+        indirect: !in.pointer && target.has_index,
+        shadow: match { root.path.is_empty && shadow.is_not_empty => sym, _ => null }
+    }
+}

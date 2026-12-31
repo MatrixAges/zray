@@ -1,0 +1,33 @@
+import type { BitVector } from "./model"
+
+export default function rank1(bv: BitVector, limit: u64): u64 {
+    const clamped = limit < bv.bit_len ? limit : bv.bit_len
+
+    if (clamped.is_zero) {
+        return 0
+    }
+
+    const full_word = clamped >> 6
+    const rem = clamped & 63
+    const block_idx = full_word >> 3
+    const start_word = bv.indexed ? (block_idx << 3) : 0
+    const base_count = bv.indexed ? bv.blocks[block_idx] : 0
+
+    const total = loop({ w: start_word, sum: base_count }, {
+        while: s => s.w < full_word,
+        next: s => {
+            s.sum += bv.words[s.w].ones_count
+            s.w += 1
+        },
+        return: s => s.sum
+    })
+
+    if (rem.is_zero) {
+        return total
+    }
+
+    const one: u64 = 1
+    const mask = (one << rem) - 1
+
+    return total + (bv.words[full_word] & mask).ones_count
+}

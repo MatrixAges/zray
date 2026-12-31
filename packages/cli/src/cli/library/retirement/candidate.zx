@@ -8,25 +8,15 @@ import { Selection } from "./model"
 
 import type { Candidate as Input } from "./model"
 
-export type Output = {
-    path: string,
-    selection: Selection
-}
+export type Output = { path: string, selection: Selection }
 
 export default function (in: Input): Output {
     const { directory, previous, targets, index } = in
 
     const entry = previous[index].path
 
-    const path = resolve([
-        directory,
-        entry
-    ])
-
-    const spelling = relativeFrom([
-        directory,
-        path
-    ])
+    const path = resolve([directory, entry])
+    const spelling = relativeFrom([directory, path])
 
     const relative = match {
         os.platform() == "win32" => strings.replaceAll(spelling, backslash, slash),
@@ -40,10 +30,7 @@ export default function (in: Input): Output {
     })
 
     if (!valid) {
-        return {
-            path,
-            selection: Selection.Invalid
-        }
+        return { path, selection: Selection.Invalid }
     }
 
     const retained = loop(0, {
@@ -54,8 +41,5 @@ export default function (in: Input): Output {
         return: i => i < targets.length
     })
 
-    return {
-        path,
-        selection: retained ? Selection.Retain : Selection.Inspect
-    }
+    return { path, selection: retained ? Selection.Retain : Selection.Inspect }
 }

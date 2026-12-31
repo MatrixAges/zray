@@ -21,25 +21,17 @@ export default function (in: Input): Output {
     const count = in.natives.length
 
     if (!in.present) {
-        return {
-            visible: 0,
-            message: missing_entry
-        }
+        return { visible: 0, message: missing_entry }
     }
 
     if (id.is_null) {
-        return {
-            visible: count
-        }
+        return { visible: count }
     }
 
     const row: u64 = id
 
     if (row >= count) {
-        return {
-            visible: 0,
-            message: invalid_entry_function
-        }
+        return { visible: 0, message: invalid_entry_function }
     }
 
     const inline_body = (
@@ -49,17 +41,10 @@ export default function (in: Input): Output {
     )
 
     if (inline_body) {
-        return {
-            visible: row,
-            function: id
-        }
+        return { visible: row, function: id }
     }
 
     const entry: u32? = in.natives[row].is_null ? id : null
 
-    return {
-        visible: count,
-        function: id,
-        entry
-    }
+    return { visible: count, function: id, entry }
 }

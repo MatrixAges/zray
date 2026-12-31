@@ -2,10 +2,7 @@ import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
 
-export type Input = {
-    control: Control,
-    block: u64
-}
+export type Input = { control: Control, block: u64 }
 
 export type Output = bool
 
@@ -26,9 +23,10 @@ export default function (in: Input): Output {
             const payload: u64 = current.control.statement_payloads[current.index]
 
             if (kind == StatementKind.Branch) {
-                current.valid =
-                    current.control.branch_yes[payload] < current.block &&
-                    current.control.branch_no[payload] < current.block
+                current.valid = (
+                    - current.control.branch_yes[payload] < current.block
+                    - and current.control.branch_no[payload] < current.block
+                )
             } else if (kind == StatementKind.Switch) {
                 const first_case: u64 = current.control.selection_first[payload]
                 const case_count: u64 = current.control.selection_count[payload]
@@ -40,7 +38,10 @@ export default function (in: Input): Output {
                     valid: true
                 }, {
                     while: selected =>
-                        selected.valid && selected.index < selected.end,
+                        (
+                            - selected.valid
+                            - and selected.index < selected.end
+                        ),
                     next: selected => {
                         selected.valid =
                             selected.bodies[selected.index] < selected.block

@@ -7,14 +7,8 @@ import type { State as Input, Called as Output } from "./model"
 
 export default function (in: Input): Output {
     const discarded: Node = match {
-        in.no_input => identifier({
-            state: in.context,
-            name: input_name.bytes
-        }),
-        _ => ({
-            state: in.context,
-            id: 0
-        })
+        in.no_input => identifier({ state: in.context, name: input_name.bytes }),
+        _ => ({ state: in.context, id: 0 })
     }
 
     const context = discarded.state
@@ -44,10 +38,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in,
-            context: result.state
-        },
+        state: { ...in, context: result.state },
         returned: result.id,
         discard_input,
         uses_allocator

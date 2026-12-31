@@ -10,20 +10,13 @@ export type Input = {
     work_bits: u64[]
 }
 
-export type Output = {
-    slot: u64,
-    found_id: u32
-}
+export type Output = { slot: u64, found_id: u32 }
 
 export default function probeState(in: Input): Output {
     const h = hashWords(in.work_bits, 0, in.num_words)
     const mask = in.ht_cap - 1
 
-    return loop({
-        slot: h & mask,
-        found_id: no_state,
-        done: false
-    }, {
+    return loop({ slot: h & mask, found_id: no_state, done: false }, {
         while: s => !s.done,
         next: s => {
             const cand = in.ht_buckets[s.slot]

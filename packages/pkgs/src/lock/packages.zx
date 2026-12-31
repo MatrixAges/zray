@@ -13,10 +13,7 @@ import type { Input as Lock } from "./model"
 
 export type Input = Lock.Pick("packages", "edges", "maximum_edges")
 
-export type Output = {
-    status: Status,
-    largest: u64
-}
+export type Output = { status: Status, largest: u64 }
 
 export default function (in: Input): Output {
     const { packages, maximum_edges } = in
@@ -35,18 +32,12 @@ export default function (in: Input): Output {
         next: s => {
             const row = s.row
 
-            const name = readText([
-                names,
-                row
-            ])
+            const name = readText([names, row])
 
             if (!validName(name)) {
                 s.status = Status.InvalidPackageName
             } else {
-                const text = readText([
-                    versions,
-                    row
-                ])
+                const text = readText([versions, row])
                 const parsed = parse({
                     text,
                     start: 0,
@@ -73,10 +64,7 @@ export default function (in: Input): Output {
             }
 
             if (s.status == Status.Valid) {
-                const length = edgeCount([
-                    in.edges.targets,
-                    row
-                ])
+                const length = edgeCount([in.edges.targets, row])
 
                 if (length > maximum_edges - s.total) {
                     s.status = Status.TooManyLockDependencies

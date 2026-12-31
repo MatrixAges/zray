@@ -1,0 +1,35 @@
+import { builtin, expressionStatement, slice } from "@/ast/emit"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+
+export type MemcpySpec = {
+    dst: u32,
+    dst_start?: u32,
+    dst_end?: u32,
+    src: u32,
+    src_start?: u32,
+    src_end?: u32
+}
+
+export default function memcpyStmt(mut s: RuntimeState, spec: MemcpySpec): void {
+    const dst_expr = match {
+        spec.dst_start.is_not_null || spec.dst_end.is_not_null => slice(
+            s.context,
+            { target: spec.dst, start: spec.dst_start, end: spec.dst_end }
+        ),
+        _ => spec.dst
+    }
+
+    const src_expr = match {
+        spec.src_start.is_not_null || spec.src_end.is_not_null => slice(
+            s.context,
+            { target: spec.src, start: spec.src_start, end: spec.src_end }
+        ),
+        _ => spec.src
+    }
+
+    const call = builtin(s.context, Fn.Memcpy, [dst_expr, src_expr])
+
+    expressionStatement(s.context, call)
+}

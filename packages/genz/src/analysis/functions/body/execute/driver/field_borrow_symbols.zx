@@ -1,0 +1,309 @@
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+import get from "core/integer/index/get"
+
+import { contains as containsOwnedRef } from "@/analysis/owned_ref"
+import { hasAtomic } from "@/analysis/types"
+import eligibleParam from "@state_analysis/borrowing/eligible_param"
+
+import resolveChainRoot from "./field_borrow_chain"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Index } from "core/integer/index/model"
+import type { Table } from "core/type_table/model"
+import type { ActiveBody } from "@/analysis/lower_state"
+
+export type Input = {
+    body: ActiveBody,
+    types: Table,
+    borrowed: bool[],
+    selected: bool[],
+    val_aliases_abi: bool[],
+    unboxed: bool[],
+    names: u8[][],
+    base_borrowed: bool[],
+    state_symbols: Index,
+    unpacked_params: u32[],
+    mut_pointer_symbols: bool[],
+    mut_entry_shadows: u8[][],
+    mutated_const_symbols: bool[],
+    borrow_input: bool,
+    state_active: bool,
+    abi_state: bool,
+    public_value_output: bool,
+    thread_state: bool
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const count = in.base_borrowed.length
+    const control = in.body.control
+    const stmt_count = control.statement_kinds.length
+
+    const no_work = (
+        - count.is_zero
+        - or stmt_count.is_zero
+        - or control.constant_symbols.is_empty
+    )
+
+    if (no_work) {
+        return in.base_borrowed
+    }
+
+    const param_root_allowed = (
+        - in.borrow_input
+        - and !in.abi_state
+        - and !in.public_value_output
+        - and !in.thread_state
+    )
+
+    if (!param_root_allowed && !in.base_borrowed.includes(true)) {
+        return in.base_borrowed
+    }
+
+    if (!hasFieldConstant(control, in.body.expressions)) {
+        return in.base_borrowed
+    }
+
+    const def_counts = countDefinitions(control, count)
+
+    const unpacked_flags = loop({ i: 0, flags: Array.filled(count, false) }, {
+        while: s => s.i < in.unpacked_params.length,
+        next: s => {
+            const sym: u64 = in.unpacked_params[s.i]
+            if (sym < count) { s.flags[sym] = true }
+            s.i += 1
+        },
+        return: s => s.flags
+    })
+
+    return loop({
+        out: copy(in.base_borrowed),
+        field_flags: Array.filled(count, false),
+        changed: true,
+        pass: 0
+    }, {
+        while: s => s.changed && s.pass < 8,
+        next: s => {
+            const scanned = loop({
+                stmt: 0,
+                out: s.out,
+                field_flags: s.field_flags,
+                changed: false
+            }, {
+                while: cur => cur.stmt < stmt_count,
+                next: cur => {
+                    const sym = candidateSymbol(in, {
+                        stmt: cur.stmt,
+                        def_counts,
+                        unpacked_flags,
+                        borrowed_out: cur.out,
+                        field_flags: cur.field_flags,
+                        param_root_allowed
+                    })
+
+                    if (sym.is_not_null) {
+                        cur.out[sym] = true
+                        cur.field_flags[sym] = true
+                        cur.changed = true
+                    }
+
+                    cur.stmt += 1
+                },
+                return: cur => cur.pick("out", "field_flags", "changed")
+            })
+
+            s.out = scanned.out
+            s.field_flags = scanned.field_flags
+            s.changed = scanned.changed
+            s.pass += 1
+        },
+        return: s => s.out
+    })
+}
+
+function countDefinitions(control: Control, count: u64): u32[] {
+    const stmt_count = control.statement_kinds.length
+    const init_counts: u32[] = Array.filled(count, 0)
+
+    return loop({ stmt: 0, counts: init_counts }, {
+        while: s => s.stmt < stmt_count,
+        next: s => {
+            const kind = control.statement_kinds[s.stmt]
+            const payload: u64 = control.statement_payloads[s.stmt]
+
+            if (kind == StatementKind.Constant) {
+                const sym: u64 = control.constant_symbols[payload]
+                if (sym < count) { s.counts[sym] += 1 }
+            } else if (kind == StatementKind.MutBind) {
+                const sym: u64 = control.mut_bind_symbols[payload]
+                if (sym < count) { s.counts[sym] += 2 }
+            } else if (kind == StatementKind.Destructure) {
+                const start: u64 = control.destructure_first[payload]
+                const total: u64 = control.destructure_count[payload]
+
+                s.counts = loop({ j: 0, counts: s.counts }, {
+                    while: d => d.j < total,
+                    next: d => {
+                        const dsym = control.destructure_symbols[start + d.j]
+                        if (dsym.is_not_null && dsym < count) { d.counts[dsym] += 2 }
+                        d.j += 1
+                    },
+                    return: d => d.counts
+                })
+            }
+
+            s.stmt += 1
+        },
+        return: s => s.counts
+    })
+}
+
+function candidateSymbol(
+    src: Input,
+    req: {
+        stmt: u64,
+        def_counts: u32[],
+        unpacked_flags: bool[],
+        borrowed_out: bool[],
+        field_flags: bool[],
+        param_root_allowed: bool
+    }
+): u64? {
+    const control = src.body.control
+
+    if (control.statement_kinds[req.stmt] != StatementKind.Constant) {
+        return null
+    }
+
+    const payload: u64 = control.statement_payloads[req.stmt]
+    const sym = control.constant_symbols[payload]
+    const row: u64 = sym
+    const count = req.borrowed_out.length
+
+    if (sym.is_zero || row >= count) {
+        return null
+    }
+
+    const sym_shadow = isShadow(src.mut_entry_shadows, row)
+
+    const sym_rejected = (
+        - row >= src.body.symbols.types.length
+        - or req.borrowed_out[row]
+        - or req.def_counts[row] != 1
+        - or req.unpacked_flags[row]
+        - or isFlagged(src.mutated_const_symbols, row)
+        - or isFlagged(src.mut_pointer_symbols, row)
+        - or sym_shadow
+    )
+
+    if (sym_rejected) {
+        return null
+    }
+
+    const type_id = src.body.symbols.types[row]
+
+    const eligible = eligibleParam({
+        types: src.types,
+        id: type_id,
+        borrowed: src.borrowed
+    })
+
+    const type_rejected = (
+        - !eligible
+        - or containsOwnedRef({ types: src.types, id: type_id })
+        - or hasAtomic({ types: src.types, id: type_id })
+    )
+
+    if (type_rejected) {
+        return null
+    }
+
+    const sym_rep = isStateRepType(src, type_id)
+
+    if (src.state_active && !sym_rep) {
+        return null
+    }
+
+    const expr = control.constant_values[payload]
+
+    const root_sym = resolveChainRoot({
+        expressions: src.body.expressions,
+        types: src.types,
+        selected: src.selected,
+        val_aliases_abi: src.val_aliases_abi,
+        unboxed: src.unboxed,
+        state_active: src.state_active,
+        expr
+    })
+
+    if (root_sym.is_null || root_sym == sym) {
+        return null
+    }
+
+    const root_idx: u64 = root_sym
+
+    const root_shadow = isShadow(src.mut_entry_shadows, root_idx)
+
+    const root_rejected = (
+        - root_idx >= src.names.length
+        - or src.names[root_idx].is_empty
+        - or isFlagged(src.mut_pointer_symbols, root_idx)
+        - or root_shadow
+        - or isFlagged(src.mutated_const_symbols, root_idx)
+    )
+
+    if (root_rejected) {
+        return null
+    }
+
+    const root_in_state = (
+        - get({ index: src.state_symbols, key: root_sym }).is_not_null
+        - or isFlagged(req.unpacked_flags, root_idx)
+        - or isFlagged(req.field_flags, root_idx)
+    )
+
+    const root_state_ok = !src.state_active || root_in_state
+    const root_param_ok = root_sym.is_zero && req.param_root_allowed && root_state_ok
+    const root_alias_ok = isFlagged(req.borrowed_out, root_idx) && root_state_ok
+
+    return (root_param_ok || root_alias_ok) ? row : null
+}
+
+function hasFieldConstant(control: Control, expressions: Expressions): bool {
+    const total = control.constant_values.length
+
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < total,
+        next: s => {
+            const ek = expressions.kinds[control.constant_values[s.i]]
+
+            s.found = ek == ExpressionKind.Field || ek == ExpressionKind.TupleField
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function isShadow(shadows: u8[][], index: u64): bool {
+    return index < shadows.length && shadows[index].is_not_empty
+}
+
+function isFlagged(items: bool[], index: u64): bool {
+    return index < items.length && items[index]
+}
+
+function isStateRepType(src: Input, tid: u32): bool {
+    const idx: u64 = tid
+
+    if (idx < src.unboxed.length && src.unboxed[idx]) {
+        return false
+    }
+
+    return (
+        - (idx < src.selected.length && src.selected[idx])
+        - or (idx < src.val_aliases_abi.length && src.val_aliases_abi[idx])
+    )
+}

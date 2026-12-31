@@ -1,8 +1,5 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
-import type { State as Cache } from "@/analysis/expressions/cache"
-import type { Output as Layout } from "../layout/model"
+import type { State as Cache } from "@expr_analysis/cache"
 import type { Capacity, Input as Loop, Plan } from "../model"
 
 export type Input = {
@@ -13,27 +10,13 @@ export type Input = {
     flags: u8[]
 }
 
-export type Candidates = {
-    values: bool[],
-    any: bool
-}
+export type Candidates = { values: bool[], any: bool }
 
-export type Check = {
-    source: Input,
-    candidates: bool[],
-    plan: Plan
-}
+export type Check = { source: Input, candidates: bool[], plan: Plan }
 
-export type Borrowed = {
-    values: bool[],
-    changed: bool
-}
+export type Borrowed = { values: bool[], changed: bool }
 
-export type Validate = {
-    source: Input,
-    plan: Plan,
-    borrowed: Borrowed
-}
+export type Validate = { source: Input, plan: Plan, borrowed: Borrowed }
 
 export type Output = {
     states: bool[],
@@ -43,12 +26,6 @@ export type Output = {
     valid: bool
 }
 
-export type Request = Input & {
-    frame: Lowering,
-    writer: AstWriter,
-    postcondition: bool
-}
+export type Request = Input & { postcondition: bool }
 
-export type Prepared = Output.Omit("valid") & {
-    layout: Layout
-}
+export type Prepared = Output.Omit("valid")

@@ -1,0 +1,123 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    branch,
+    expressionStatement,
+    field,
+    result,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { addFn, callId } from "@runtime_ast/mut"
+
+import { memcpyStmt } from "./ast"
+import { scatter as emitScatter, skip as emitSkip } from "./msd_buf_parts"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function radixSortMsdBuf(mut s: RuntimeState, syms: Symbols): void {
+    const items_len = field(s.context, syms.items, "len".bytes)
+
+    const le_32 = binary(
+        s.context,
+        Op.LessEqual,
+        items_len,
+        syms.thirty_two
+    )
+
+    const call_ins = callId(s.context, "insertionSort", [syms.t, syms.items])
+
+    const idx_lt_len = binary(
+        s.context,
+        Op.Less,
+        syms.idx,
+        items_len
+    )
+
+    const item_idx = subscript(s.context, syms.items, syms.idx)
+
+    const idx_p1 = binary(
+        s.context,
+        Op.Add,
+        syms.idx,
+        syms.one
+    )
+
+    const loop_ids = {
+        items_len,
+        idx_lt_len,
+        item_idx,
+        idx_p1
+    }
+
+    const small_start = stmtPos(s)
+
+    expressionStatement(s.context, call_ins)
+    result(s.context, null)
+
+    const small_count = stmtPos(s) - small_start
+
+    const skip = emitSkip(s, syms, loop_ids)
+    const scatter = emitScatter(s, syms, loop_ids)
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: le_32,
+        yes_start: small_start,
+        yes_count: small_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    variable(s.context, { name: "rb", type_expr: syms.u8_prim, value: skip.rem_in })
+    variable(s.context, { name: "s", type_expr: syms.u6_prim, value: syms.zero })
+
+    variable(
+        s.context,
+        { name: "counts", type_expr: syms.u16_256, value: syms.undef_val }
+    )
+
+    variable(s.context, { name: "idx", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, skip.scan)
+
+    variable(
+        s.context,
+        { name: "offsets", type_expr: syms.u16_256, value: syms.undef_val }
+    )
+
+    variable(s.context, { name: "total", type_expr: syms.u16_prim, value: syms.zero })
+    variable(s.context, { name: "b", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, scatter.prefix)
+    assignment(s.context, syms.idx, syms.zero)
+    whileLoop(s.context, scatter.distribute)
+
+    memcpyStmt(s, {
+        dst: syms.items,
+        src: syms.tmp_buf,
+        src_start: syms.zero,
+        src_end: items_len
+    })
+
+    branch(s.context, scatter.recurse)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "radixSortMsdBuf",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "rem_bits_in", value: syms.u8_prim },
+            { name: "tmp_buf", value: syms.t_4k_ptr }
+        ],
+        return_type: syms.void_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

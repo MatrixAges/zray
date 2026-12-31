@@ -19,17 +19,10 @@ export default function (in: Input): Output {
         next: values => { values = values.push(0).value }
     })
 
-    return loop({
-        source: indices,
-        target: scratch,
-        width: 1
-    }, {
+    return loop({ source: indices, target: scratch, width: 1 }, {
         while: state => state.width < indices.length,
         next: state => {
-            state.target = loop({
-                result: state.target,
-                start: 0
-            }, {
+            state.target = loop({ result: state.target, start: 0 }, {
                 while: blocks => blocks.start < indices.length,
                 next: blocks => {
                     const middle = blocks.start + state.width

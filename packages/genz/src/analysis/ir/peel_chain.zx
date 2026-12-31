@@ -1,0 +1,188 @@
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
+
+import { irLookup, LookupQuery } from "./lookup"
+import unwrapMutRef from "./unwrap_mut_ref"
+import unwrapScopes from "./unwrap_scopes"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export enum ChainQuery {
+    CaptureRef({ table: Expressions, ctrl?: Control, raw_id: u32 }),
+    FieldChain({ table: Expressions, ctrl?: Control, raw_id: u32 }),
+    MatchPrefix({
+        table: Expressions,
+        ctrl?: Control,
+        raw_id: u32,
+        target: [u32, u32[], bool]
+    }),
+    PeelToIndex({ table: Expressions, raw_id: u32 })
+}
+
+export default function peelChain(
+    in: ChainQuery
+): { node: u32, rev_fields: u32[], opt_u32?: u32 } {
+    const empty_fields: u32[] = []
+
+    const base: { node: u32, rev_fields: u32[], opt_u32?: u32 } = {
+        node: 0,
+        rev_fields: empty_fields,
+        opt_u32: null
+    }
+
+    return match in {
+        ChainQuery.CaptureRef(q) =>
+            { ...base, node: resolveCaptureRef(q.table, q.ctrl, q.raw_id) },
+        ChainQuery.FieldChain(q) =>
+            { ...base, ...fieldChainRecord(q.table, q.ctrl, q.raw_id) },
+        ChainQuery.MatchPrefix(q) => { ...base, opt_u32: matchPrefixLen(q) },
+        ChainQuery.PeelToIndex(q) => {
+            ...base,
+            opt_u32: peelToIndex(q.table, q.raw_id)
+        }
+    }
+}
+
+function peelToIndex(table: Expressions, id: u32): u32? {
+    const res = loop({ cur: id }, {
+        while: s => match table.kinds[s.cur] {
+            Kind.MutRef => true,
+            Kind.Field => true,
+            Kind.TupleField => true,
+            _ => false
+        },
+        next: s => {
+            s.cur = table.lhs[s.cur]
+        },
+        return: s => s.cur
+    })
+
+    return table.kinds[res] == Kind.Index ? res : null
+}
+
+function resolveCaptureRef(table: Expressions, ctrl: Control?, raw_id: u32): u32 {
+    return loop({ cur: raw_id, hops: 0, done: false }, {
+        while: s => !s.done && s.hops < 4,
+        next: s => {
+            const w0 = unwrapMaybe(table, s.cur)
+            const u = unwrapMaybe(table, unwrapScopes({ table, start: w0, limit: 8 }))
+            const hopped = nextHop(table, ctrl, u)
+
+            if (hopped.is_not_null) {
+                s.cur = hopped
+                s.hops += 1
+            } else {
+                s.cur = u
+                s.done = true
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+function unwrapMaybe(table: Expressions, id: u32): u32 {
+    if (id >= table.kinds.length) {
+        return id
+    }
+
+    return unwrapMutRef({ table, id })
+}
+
+function nextHop(table: Expressions, ctrl: Control?, u: u32): u32? {
+    const tk = table.kinds
+
+    if (u >= tk.length) {
+        return null
+    }
+
+    const zero_ok = tk[u] == Kind.MutProject && table.rhs[u].is_zero
+
+    if (zero_ok && table.lhs[u] < table.extra.length) {
+        return table.extra[table.lhs[u]]
+    }
+
+    if (tk[u] != Kind.TupleField) {
+        return null
+    }
+
+    const base = unwrapScopes({
+        table,
+        start: table.lhs[u],
+        limit: 8
+    })
+
+    const slot: u64 = table.rhs[u]
+    const is_ref = base < tk.length && tk[base] == Kind.Reference
+
+    if (!is_ref) {
+        return null
+    }
+
+    const rhs = irLookup(LookupQuery.ScopeBindingRhs({
+        table,
+        control: ctrl,
+        sym: table.lhs[base],
+        cross_iteration: true
+    })).expr
+
+    if (rhs.is_null) {
+        return null
+    }
+
+    const ru = unwrapScopes({ table, start: rhs, limit: 8 })
+    const is_tup = ru < tk.length && tk[ru] == Kind.Tuple
+    const t_idx: u64 = is_tup ? table.lhs[ru] + slot : 0
+    const ok = is_tup && slot < table.rhs[ru] && t_idx < table.extra.length
+
+    return ok ? table.extra[t_idx] : null
+}
+
+function fieldChainRecord(
+    table: Expressions,
+    ctrl: Control?,
+    raw_id: u32
+): { node: u32, rev_fields: u32[] } {
+    const tk = table.kinds
+    const empty_f: u32[] = []
+    const start = resolveCaptureRef(table, ctrl, raw_id)
+
+    return loop({ node: start, rev_fields: empty_f }, {
+        while: s => (
+            - s.node < tk.length
+            - and tk[s.node] == Kind.Field
+            - and s.rev_fields.length <= 4
+        ),
+        next: s => {
+            const next_id = table.lhs[s.node]
+
+            s.rev_fields = s.rev_fields.push(table.rhs[s.node]).value
+            s.node = resolveCaptureRef(table, ctrl, next_id)
+        },
+        return: s => s
+    })
+}
+
+function matchPrefixLen(q: {
+    table: Expressions,
+    ctrl?: Control,
+    raw_id: u32,
+    target: [u32, u32[], bool]
+}): u32? {
+    const { table, ctrl, raw_id, target } = q
+    const [sym, path, prefix_ok] = target
+
+    const kinds = table.kinds
+    const walked = fieldChainRecord(table, ctrl, raw_id)
+    const ok_root = walked.node < kinds.length && kinds[walked.node] == Kind.Reference
+    const ok_sym = ok_root && table.lhs[walked.node] == sym
+    const slen = walked.rev_fields.length
+    const len_ok = prefix_ok ? slen <= path.length : slen == path.length
+
+    if (!ok_sym || !len_ok) {
+        return null
+    }
+
+    const eq = walked.rev_fields.every((x, i) => x == path[slen - 1 - i])
+
+    return eq ? slen.trunc_u32 : null
+}

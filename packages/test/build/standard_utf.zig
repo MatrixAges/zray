@@ -5,7 +5,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     const options = b.addOptions();
     const oracle = b.option([]const u8, "utf-oracle-file", "Path to simdutf_oracle.txt");
 
-    options.addOption([]const u8, "oracle_file", oracle orelse "../../tmp/simd-toolchain-lab/oracle/simdutf_oracle.txt");
+    options.addOption([]const u8, "oracle_file", oracle orelse "");
     options.addOption(bool, "explicit", oracle != null);
 
     const generated_objects = compiler.builder.modules.get("generated_objects");
@@ -16,7 +16,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             .root_source_file = b.path("tests/standard/utf/compile.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
         }),
     });
@@ -67,7 +67,9 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     run_tests.setCwd(b.path("."));
 
-    run_tests.has_side_effects = true;
+    if (oracle) |file| {
+        run_tests.addFileInput(if (std.fs.path.isAbsolute(file)) .{ .cwd_relative = file } else b.path(file));
+    }
 
     step.dependOn(&run_tests.step);
 

@@ -1,0 +1,9 @@
+import findRange from "./find_range"
+
+import type { SuffixArray } from "./model"
+
+export default function count(sa: SuffixArray, pattern: string): u64 {
+    const [lo, hi] = findRange(sa, pattern.bytes)
+
+    return hi - lo
+}

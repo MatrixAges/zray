@@ -15,10 +15,7 @@ export type Input = [Source, Policy]
 export default function (in: Input): Output {
     const [source, policy] = in
 
-    const state = initialize({
-        source,
-        policy
-    })
+    const state = initialize({ source, policy })
 
     const node = match policy.mode {
         Mode.SignedRemainder => remainder(state),

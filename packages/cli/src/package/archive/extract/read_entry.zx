@@ -15,23 +15,15 @@ import {
 import { Status } from "./model"
 import readName from "./read_name"
 
-import type { ReadInput, ReadResult as Output } from "./model"
+import type { ReadInput, ReadResult } from "./model"
 
-export type Input = [ReadInput, string?]
-
-export default function (in: Input): Output {
-    const [archive, long_name] = in
+export default function readEntry(archive: ReadInput, long_name: string?): ReadResult {
     const { source, offset } = archive
 
-    const length = readSize({
-        source,
-        offset
-    })
+    const length = readSize({ source, offset })
 
     if (length.is_null) {
-        return {
-            status: Status.TarHeader
-        }
+        return { status: Status.TarHeader }
     }
 
     const kind = source[offset + type_offset]
@@ -44,32 +36,19 @@ export default function (in: Input): Output {
     )
 
     if (!supported) {
-        return {
-            status: Status.UnsupportedPackageTarEntry
-        }
+        return { status: Status.UnsupportedPackageTarEntry }
     }
 
-    const mode = octal({
-        source,
-        start: offset + mode_offset,
-        width: mode_width
-    })
+    const mode = octal({ source, start: offset + mode_offset, width: mode_width })
 
     if (mode.is_null) {
-        return {
-            status: Status.TarHeader
-        }
+        return { status: Status.TarHeader }
     }
 
-    const name = readName([
-        archive,
-        long_name
-    ])
+    const name = readName([archive, long_name])
 
     if (name.is_null) {
-        return {
-            status: Status.TarInsufficientBuffer
-        }
+        return { status: Status.TarInsufficientBuffer }
     }
 
     const payload = offset + block_size

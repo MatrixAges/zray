@@ -3,11 +3,7 @@ import { ascii_underscore } from "core/const"
 
 import { identifier, quoted } from "../text"
 
-export type Input = {
-    output: u8[],
-    name: u8[],
-    binding: bool
-}
+export type Input = { output: u8[], name: u8[], binding: bool }
 
 export type Output = u8[]
 
@@ -22,8 +18,5 @@ export default function (in: Input): Output {
 
     const prefixed = in.output.push(ascii_at).value
 
-    return quoted({
-        output: prefixed,
-        text: name
-    })
+    return quoted({ output: prefixed, text: name })
 }

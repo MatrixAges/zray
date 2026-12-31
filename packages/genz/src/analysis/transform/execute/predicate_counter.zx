@@ -1,0 +1,18 @@
+import { FilterFuseMode } from "../../collections/filter_fusion"
+import freshName from "./fresh_name"
+
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = { emit: EmitState, fused_filter?: FilterFuseMode }
+
+export type Output = { emit: EmitState, name?: u8[] }
+
+export default function (in: Input): Output {
+    if (in.fused_filter != FilterFuseMode.Count) {
+        return { emit: in.emit, name: null }
+    }
+
+    const generated = freshName({ emit: in.emit, prefix: "fcnt_" })
+
+    return { emit: generated.emit, name: generated.name }
+}

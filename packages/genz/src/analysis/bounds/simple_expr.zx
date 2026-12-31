@@ -1,17 +1,13 @@
+import child from "core/error_effects/expression/child"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import {
     BinaryOperator,
     ExpressionKind
 } from "core/expression_table/kinds"
 
-import child from "../../../core/error_effects/expression/child"
-
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    id: u64
-}
+export type Input = { expressions: Expressions, id: u64 }
 
 export type Output = {
     is_index: bool,
@@ -39,10 +35,14 @@ export default function (in: Input): Output {
     if (ek == ExpressionKind.Binary) {
         const op = decodeBinaryOperator(expressions.rhs[id])
 
-        const is_logical =
-            op == BinaryOperator.LogicalAnd || op == BinaryOperator.LogicalOr
+        const is_short_circuit = match op {
+            BinaryOperator.LogicalAnd => true,
+            BinaryOperator.LogicalOr => true,
+            BinaryOperator.Coalesce => true,
+            _ => false
+        }
 
-        if (is_logical) {
+        if (is_short_circuit) {
             return {
                 is_index: false,
                 special: true,
@@ -53,15 +53,17 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_scope = ek == ExpressionKind.Scope
-    const is_iter = ek == ExpressionKind.Iteration
-    const is_cond = ek == ExpressionKind.Conditional
-
-    const special = (
-        - is_scope
-        - or is_iter
-        - or is_cond
-    )
+    const special = match ek {
+        ExpressionKind.Scope => true,
+        ExpressionKind.Iteration => true,
+        ExpressionKind.Conditional => true,
+        ExpressionKind.ListUpdate => true,
+        ExpressionKind.Object => true,
+        ExpressionKind.Match => true,
+        ExpressionKind.UnionMatch => true,
+        ExpressionKind.Transform => true,
+        _ => false
+    }
 
     if (special) {
         return {
@@ -73,11 +75,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const fc = child({
-        table: expressions,
-        id,
-        index: 0
-    })
+    const fc = child({ table: expressions, id, index: 0 })
 
     if (fc.is_not_null) {
         return {

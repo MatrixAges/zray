@@ -1,89 +1,45 @@
-import { binary, builtin, comptime, field, identifier, subscript } from "@/ast/context"
+import { binary, builtin, comptime, field, identifier, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
 
-import type { State } from "../model"
-
-export type Input = State
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
 
 export type Output = {
-    state: State,
     t_id: u32,
-    idx_id: u32,
     cond: u32,
     fname: u32,
     next_idx: u32
 }
 
-export default function (in: Input): Output {
-    const t_id = identifier({
-        state: in.context,
-        name: "T"
-    })
+export default function structFieldStep(mut ctx: Context, symbols: Symbols): Output {
+    const t_id = identifier(ctx, "T")
+    const idx_id = identifier(ctx, "idx")
+    const ti = builtin(ctx, ExpressionsBuiltinName.TypeInfo, [t_id])
+    const ti_struct = field(ctx, ti, "struct")
+    const struct_fields = field(ctx, ti_struct, "field_names")
+    const fields_len = field(ctx, struct_fields, "len")
 
-    const idx_id = identifier({
-        state: t_id.state,
-        name: "idx"
-    })
+    const cond_cmp = binary(
+        ctx,
+        ExpressionsBinaryOperator.Less,
+        idx_id,
+        fields_len
+    )
 
-    const ti = builtin({
-        state: idx_id.state,
-        name: ExpressionsBuiltinName.TypeInfo,
-        arguments: [t_id.id]
-    })
+    const cond = comptime(ctx, cond_cmp)
+    const fname = subscript(ctx, struct_fields, idx_id)
 
-    const ti_struct = field({
-        state: ti.state,
-        target: ti.id,
-        name: "struct"
-    })
-
-    const struct_fields = field({
-        state: ti_struct.state,
-        target: ti_struct.id,
-        name: "field_names"
-    })
-
-    const fields_len = field({
-        state: struct_fields.state,
-        target: struct_fields.id,
-        name: "len"
-    })
-
-    const cond_cmp = binary({
-        state: fields_len.state,
-        operator: ExpressionsBinaryOperator.Less,
-        left: idx_id.id,
-        right: fields_len.id
-    })
-
-    const cond = comptime({
-        state: cond_cmp.state,
-        value: cond_cmp.id
-    })
-
-    const fname = subscript({
-        state: cond.state,
-        target: struct_fields.id,
-        index: idx_id.id
-    })
-
-    const next_idx = binary({
-        state: fname.state,
-        operator: ExpressionsBinaryOperator.Add,
-        left: idx_id.id,
-        right: in.symbols.one
-    })
+    const next_idx = binary(
+        ctx,
+        ExpressionsBinaryOperator.Add,
+        idx_id,
+        symbols.one
+    )
 
     return {
-        state: {
-            ...in,
-            context: next_idx.state,
-            valid: in.valid && next_idx.state.valid
-        },
-        t_id: t_id.id,
-        idx_id: idx_id.id,
-        cond: cond.id,
-        fname: fname.id,
-        next_idx: next_idx.id
+        t_id,
+        cond,
+        fname,
+        next_idx
     }
 }

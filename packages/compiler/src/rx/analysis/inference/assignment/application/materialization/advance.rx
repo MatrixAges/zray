@@ -3,9 +3,7 @@
     <Type from="model" as="Materialization" />
 
     <Args
-        in={Assignments.Execution & {
-            state: Materialization.State
-        }}
+        in={Assignments.Execution & { state: Materialization.State }}
         out={Materialization.StepOutcome}
     />
 
@@ -28,10 +26,7 @@
     <Return
         value={{
             done: $ctx.materialize.optionals.is_empty,
-            state: {
-                ...$in.state,
-                next: $ctx.materialize.next
-            },
+            state: { ...$in.state, next: $ctx.materialize.next },
             optionals: $ctx.materialize.optionals
         }}
     />

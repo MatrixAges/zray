@@ -1,5 +1,6 @@
 import encoding from "std:encoding"
 import strings from "std:string"
+import { effect_defer_listener_handle } from "core/store_table/const"
 
 import type {
     CheckCalleeStoresInput as Input,
@@ -7,10 +8,7 @@ import type {
 } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        pos: 0,
-        ok: true
-    }, {
+    return loop({ pos: 0, ok: true }, {
         while: st => st.ok && st.pos < in.store_paths.length,
         next: st => {
             st.ok =
@@ -23,15 +21,17 @@ export default function (in: Input): Output {
 
 function authorized(path: string, handle: string, allowed: string[]): bool {
     if (
-        strings.startsWith(path, "$lref.") ||
-            strings.startsWith(path, "$store.$hooks/")
+        - strings.startsWith(path, "$lref.")
+        - or strings.startsWith(path, "$store.$hooks/")
     ) {
         return true
     }
 
-    const listener = strings.startsWith(handle, "$__zx_listener_") ||
-        strings.startsWith(handle, "__zx_listener_") ||
-        handle == "__zx_eff_defer_lst"
+    const listener = (
+        - strings.startsWith(handle, "$__zx_listener_")
+        - or strings.startsWith(handle, "__zx_listener_")
+        - or handle == effect_defer_listener_handle
+    )
 
     if (listener) {
         return true

@@ -1,33 +1,26 @@
-import { assignment, binary, object, subscript } from "@/ast/context"
-import { ExpressionsBinaryOperator } from "@/printer/model"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    call,
+    comptime as comptimeExpr,
+    expressionStatement,
+    identifier,
+    tryValue,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import { bindConst, callId, ifStmt, methodCall } from "@runtime_ast/mut"
 
-import { appendFields, stmtPos } from "../ast"
-import promoteEntryField from "./promote_entry_field"
 import promoteEpochGuards from "./promote_epoch_guards"
 
-import type { State } from "../model"
-
-export type Input = {
-    state: State,
-    self_entries: u32,
-    self_len: u32,
-    self_ctrl: u32,
-    self_slots: u32,
-    self_mask: u32,
-    dst: u32,
-    src_arena: u32,
-    map: u32,
-    map_alloc: u32,
-    stats: u32,
-    claim: u32,
-    promote_fn: u32,
-    ac_fn: u32,
-    new_entries: u32,
-    i: u32
-}
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
 export type Output = {
-    state: State,
     not_in_arena: u32,
     len_zero_start: u32,
     len_zero_count: u32,
@@ -37,117 +30,163 @@ export type Output = {
     prom_count: u32
 }
 
-export default function (in: Input): Output {
-    const s0 = in.state
+export type Input = {
+    self_keys: u32,
+    self_vals: u32,
+    self_len: u32,
+    self_ctrl: u32,
+    self_slots: u32,
+    self_mask: u32,
+    self_growth: u32,
+    dst: u32,
+    src_arena: u32,
+    map: u32,
+    map_alloc: u32,
+    stats: u32,
+    claim: u32,
+    promote_fn: u32,
+    ac_fn: u32,
+    new_cols_keys: u32,
+    new_cols_vals: u32,
+    i: u32
+}
 
-    const guards = promoteEpochGuards({
-        state: s0,
-        self_entries: in.self_entries,
-        self_len: in.self_len,
-        self_ctrl: in.self_ctrl,
-        self_slots: in.self_slots,
-        self_mask: in.self_mask,
-        src_arena: in.src_arena,
-        ac_fn: in.ac_fn
+export default function promoteEpochLoop(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const guards = promoteEpochGuards(s, symbols, {
+        self_keys: spec.self_keys,
+        self_vals: spec.self_vals,
+        self_len: spec.self_len,
+        self_ctrl: spec.self_ctrl,
+        self_slots: spec.self_slots,
+        self_mask: spec.self_mask,
+        self_growth: spec.self_growth,
+        src_arena: spec.src_arena,
+        ac_fn: spec.ac_fn
     })
 
-    const prom_key = promoteEntryField({
-        state: guards.state,
-        type_id: s0.symbols.k,
-        dst: in.dst,
-        src_arena: in.src_arena,
-        map: in.map,
-        map_alloc: in.map_alloc,
-        self_entries: in.self_entries,
-        i: in.i,
-        field_name: "key",
-        stats: in.stats,
-        claim: in.claim,
-        promote_fn: in.promote_fn
-    })
+    const raw_k_id = identifier(s.context, "raw_k")
+    const pk_id = identifier(s.context, "pk")
 
-    const prom_val = promoteEntryField({
-        state: prom_key.state,
-        type_id: s0.symbols.v,
-        dst: in.dst,
-        src_arena: in.src_arena,
-        map: in.map,
-        map_alloc: in.map_alloc,
-        self_entries: in.self_entries,
-        i: in.i,
-        field_name: "val",
-        stats: in.stats,
-        claim: in.claim,
-        promote_fn: in.promote_fn
-    })
+    const raw_k = methodCall(
+        s.context,
+        symbols.self_id,
+        "keyAt",
+        [spec.i]
+    )
 
-    const entry_fields = appendFields({
-        state: prom_val.state,
-        fields: [
-            {
-                name: "key",
-                value: prom_key.id
-            },
-            {
-                name: "val",
-                value: prom_val.id
-            }
-        ]
-    })
+    const prom_key_call = callId(s.context, "promoteStoredKey", [
+        spec.dst,
+        spec.src_arena,
+        spec.map,
+        spec.map_alloc,
+        raw_k_id,
+        spec.stats,
+        spec.claim,
+        spec.promote_fn
+    ])
 
-    const prom_entry = object({
-        state: entry_fields.state.context,
-        first: entry_fields.start,
-        count: entry_fields.count
-    })
+    const set_key_call = callId(
+        s.context,
+        "setKeyAt",
+        [spec.new_cols_keys, spec.i, pk_id]
+    )
 
-    const new_at = subscript({
-        state: prom_entry.state,
-        target: in.new_entries,
-        index: in.i
-    })
+    const key_start = stmtPos(s)
 
-    const i_next = binary({
-        state: new_at.state,
-        operator: ExpressionsBinaryOperator.Add,
-        left: in.i,
-        right: s0.symbols.one
-    })
+    bindConst(s.context, { name: "raw_k", value: raw_k })
+    bindConst(s.context, { name: "pk", value: tryValue(s.context, prom_key_call) })
+    expressionStatement(s.context, set_key_call)
 
-    const s5 = {
-        ...entry_fields.state,
-        context: i_next.state,
-        valid: entry_fields.state.valid && i_next.state.valid
-    }
+    const key_count = stmtPos(s) - key_start
 
-    const prom_start = stmtPos(s5)
+    const raw_v_id = identifier(s.context, "raw_v")
+    const pv_id = identifier(s.context, "pv")
 
-    const prom_a1 = assignment({
-        state: s5.context,
-        target: new_at.id,
-        value: prom_entry.id
-    })
+    const raw_v = methodCall(
+        s.context,
+        symbols.self_id,
+        "valAt",
+        [spec.i]
+    )
 
-    const prom_a2 = assignment({
-        state: prom_a1,
-        target: in.i,
-        value: i_next.id
-    })
+    const prom_val_call = call(
+        s.context,
+        spec.promote_fn,
+        [
+            symbols.v,
+            spec.dst,
+            spec.src_arena,
+            spec.map,
+            spec.map_alloc,
+            raw_v_id,
+            spec.stats,
+            spec.claim
+        ],
+        false
+    )
 
-    const s6 = {
-        ...s5,
-        context: prom_a2,
-        valid: s5.valid && prom_a2.valid
-    }
+    const set_val_call = callId(
+        s.context,
+        "setValAt",
+        [spec.new_cols_vals, spec.i, pv_id]
+    )
+
+    const val_start = stmtPos(s)
+
+    bindConst(s.context, { name: "raw_v", value: raw_v })
+    bindConst(s.context, { name: "pv", value: tryValue(s.context, prom_val_call) })
+    expressionStatement(s.context, set_val_call)
+
+    const val_count = stmtPos(s) - val_start
+
+    const not_plain_val = unary(s.context, U.Not, symbols.is_plain_scalar_val_id)
+
+    const need_val_prom = comptimeExpr(
+        s.context,
+        binary(
+            s.context,
+            O.LogicalAnd,
+            symbols.has_val_payload_id,
+            not_plain_val
+        )
+    )
+
+    const i_next = binary(
+        s.context,
+        O.Add,
+        spec.i,
+        symbols.one
+    )
+
+    const prom_start = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_key_payload_id),
+            yes_start: key_start,
+            yes_count: key_count
+        }
+    )
+
+    ifStmt(
+        s.context,
+        { condition: need_val_prom, yes_start: val_start, yes_count: val_count }
+    )
+
+    assignment(s.context, spec.i, i_next)
 
     return {
-        state: s6,
         not_in_arena: guards.not_in_arena,
         len_zero_start: guards.len_zero_start,
         len_zero_count: guards.len_zero_count,
         not_arena_start: guards.not_arena_start,
         not_arena_count: guards.not_arena_count,
         prom_start,
-        prom_count: stmtPos(s6) - prom_start
+        prom_count: stmtPos(s) - prom_start
     }
 }

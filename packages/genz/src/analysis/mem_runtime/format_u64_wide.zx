@@ -1,0 +1,337 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    builtin,
+    identifier,
+    integer,
+    tuple
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
+
+import { sliceChunk } from "./ast"
+import formatU64Ctz from "./format_u64_ctz"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchArm } from "./ast"
+import type { Symbols } from "./model"
+
+export default function formatU64Wide(mut s: RuntimeState, syms: Symbols): BranchArm[] {
+    return [emitHigh20Arm(s, syms), emitMid16Arm(s, syms)]
+}
+
+function emitHigh20Arm(mut s: RuntimeState, syms: Symbols): BranchArm {
+    const buf_id = identifier(s.context, "buf".bytes)
+    const val_id = identifier(s.context, "value".bytes)
+    const q1_id = identifier(s.context, "q1".bytes)
+    const lo8_id = identifier(s.context, "lo8".bytes)
+    const hi4_id = identifier(s.context, "hi4".bytes)
+    const mid8_id = identifier(s.context, "mid8".bytes)
+    const mhi_id = identifier(s.context, "mhi".bytes)
+    const mlo_id = identifier(s.context, "mlo".bytes)
+    const lhi_id = identifier(s.context, "lhi".bytes)
+    const llo_id = identifier(s.context, "llo".bytes)
+    const hi4_ascii_id = identifier(s.context, "hi4_ascii".bytes)
+    const d4_id = identifier(s.context, "d4".bytes)
+
+    const k10k = integer(s.context, 10000)
+    const k100m = integer(s.context, 100_000_000)
+    const k10_16 = integer(s.context, 10_000_000_000_000_000)
+
+    const cond = binary(
+        s.context,
+        Op.GreaterEqual,
+        val_id,
+        k10_16
+    )
+
+    const q1_expr = binary(
+        s.context,
+        Op.Divide,
+        val_id,
+        k100m
+    )
+
+    const lo8_expr = builtin(
+        s.context,
+        Fn.IntCast,
+        [
+            binary(
+                s.context,
+                Op.Subtract,
+                val_id,
+                binary(
+                    s.context,
+                    Op.Multiply,
+                    q1_id,
+                    k100m
+                )
+            )
+        ]
+    )
+
+    const hi4_expr = builtin(
+        s.context,
+        Fn.IntCast,
+        [
+            binary(
+                s.context,
+                Op.Divide,
+                val_id,
+                k10_16
+            )
+        ]
+    )
+
+    const hi4_u64 = builtin(s.context, Fn.As, [syms.u64_prim, hi4_id])
+
+    const mid8_expr = builtin(
+        s.context,
+        Fn.IntCast,
+        [
+            binary(
+                s.context,
+                Op.Subtract,
+                q1_id,
+                binary(
+                    s.context,
+                    Op.Multiply,
+                    hi4_u64,
+                    k100m
+                )
+            )
+        ]
+    )
+
+    const hi4_ascii_expr = callId(s.context, "swarPack4", [hi4_id])
+
+    const vec4_tuple = tuple(s.context, [
+        mhi_id,
+        mlo_id,
+        lhi_id,
+        llo_id
+    ])
+
+    const d4_expr = callId(s.context, "swarPack4x4", [vec4_tuple])
+
+    const dst4 = sliceChunk(
+        s.context,
+        {
+            zero: syms.zero,
+            target: buf_id,
+            offset: syms.four,
+            len: syms.four
+        }
+    )
+
+    const dst16 = sliceChunk(
+        s.context,
+        {
+            zero: syms.zero,
+            target: buf_id,
+            offset: syms.eight,
+            len: syms.sixteen
+        }
+    )
+
+    const first = stmtPos(s)
+
+    binding(s.context, { name: "q1", value: q1_expr })
+    binding(s.context, { name: "lo8", type_expr: syms.u32_prim, value: lo8_expr })
+    binding(s.context, { name: "hi4", type_expr: syms.u32_prim, value: hi4_expr })
+    binding(s.context, { name: "mid8", type_expr: syms.u32_prim, value: mid8_expr })
+
+    emitSplit4(
+        s,
+        mid8_id,
+        "mhi",
+        "mlo",
+        k10k
+    )
+
+    emitSplit4(
+        s,
+        lo8_id,
+        "lhi",
+        "llo",
+        k10k
+    )
+
+    binding(s.context, { name: "hi4_ascii", value: hi4_ascii_expr })
+    binding(s.context, { name: "d4", value: d4_expr })
+    assignment(s.context, dst4, builtin(s.context, Fn.BitCast, [hi4_ascii_id]))
+    assignment(s.context, dst16, builtin(s.context, Fn.BitCast, [d4_id]))
+
+    formatU64Ctz(
+        s,
+        syms,
+        hi4_ascii_id,
+        4
+    )
+
+    return { cond, first, count: stmtPos(s) - first }
+}
+
+function emitMid16Arm(mut s: RuntimeState, syms: Symbols): BranchArm {
+    const buf_id = identifier(s.context, "buf".bytes)
+    const val_id = identifier(s.context, "value".bytes)
+    const hi8_id = identifier(s.context, "hi8".bytes)
+    const lo8_id = identifier(s.context, "lo8".bytes)
+    const hhi_id = identifier(s.context, "hhi".bytes)
+    const hlo_id = identifier(s.context, "hlo".bytes)
+    const lhi_id = identifier(s.context, "lhi".bytes)
+    const llo_id = identifier(s.context, "llo".bytes)
+    const d4_id = identifier(s.context, "d4".bytes)
+    const w0_id = identifier(s.context, "w0".bytes)
+
+    const k10k = integer(s.context, 10000)
+    const k100m = integer(s.context, 100_000_000)
+
+    const cond = binary(
+        s.context,
+        Op.GreaterEqual,
+        val_id,
+        k100m
+    )
+
+    const hi8_expr = builtin(
+        s.context,
+        Fn.IntCast,
+        [
+            binary(
+                s.context,
+                Op.Divide,
+                val_id,
+                k100m
+            )
+        ]
+    )
+
+    const hi8_u64 = builtin(s.context, Fn.As, [syms.u64_prim, hi8_id])
+
+    const lo8_expr = builtin(
+        s.context,
+        Fn.IntCast,
+        [
+            binary(
+                s.context,
+                Op.Subtract,
+                val_id,
+                binary(
+                    s.context,
+                    Op.Multiply,
+                    hi8_u64,
+                    k100m
+                )
+            )
+        ]
+    )
+
+    const vec4_tuple = tuple(s.context, [
+        hhi_id,
+        hlo_id,
+        lhi_id,
+        llo_id
+    ])
+
+    const d4_expr = callId(s.context, "swarPack4x4", [vec4_tuple])
+
+    const dst16 = sliceChunk(
+        s.context,
+        {
+            zero: syms.zero,
+            target: buf_id,
+            offset: syms.eight,
+            len: syms.sixteen
+        }
+    )
+
+    const head8 = sliceChunk(
+        s.context,
+        {
+            zero: syms.zero,
+            target: buf_id,
+            offset: syms.eight,
+            len: syms.eight
+        }
+    )
+
+    const first = stmtPos(s)
+
+    binding(s.context, { name: "hi8", type_expr: syms.u32_prim, value: hi8_expr })
+    binding(s.context, { name: "lo8", type_expr: syms.u32_prim, value: lo8_expr })
+
+    emitSplit4(
+        s,
+        hi8_id,
+        "hhi",
+        "hlo",
+        k10k
+    )
+
+    emitSplit4(
+        s,
+        lo8_id,
+        "lhi",
+        "llo",
+        k10k
+    )
+
+    binding(s.context, { name: "d4", value: d4_expr })
+    assignment(s.context, dst16, builtin(s.context, Fn.BitCast, [d4_id]))
+
+    binding(
+        s.context,
+        {
+            name: "w0",
+            type_expr: syms.u64_prim,
+            value: builtin(s.context, Fn.BitCast, [head8])
+        }
+    )
+
+    formatU64Ctz(
+        s,
+        syms,
+        w0_id,
+        8
+    )
+
+    return { cond, first, count: stmtPos(s) - first }
+}
+
+function emitSplit4(
+    mut s: RuntimeState,
+    src_id: u32,
+    hi_name: string,
+    lo_name: string,
+    k10k: u32
+): void {
+    const hi_id = identifier(s.context, hi_name.bytes)
+
+    const hi_expr = binary(
+        s.context,
+        Op.Divide,
+        src_id,
+        k10k
+    )
+
+    const lo_expr = binary(
+        s.context,
+        Op.Subtract,
+        src_id,
+        binary(
+            s.context,
+            Op.Multiply,
+            hi_id,
+            k10k
+        )
+    )
+
+    binding(s.context, { name: hi_name, value: hi_expr })
+    binding(s.context, { name: lo_name, value: lo_expr })
+}

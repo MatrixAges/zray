@@ -1,8 +1,15 @@
+import prefix expr_append from "core/expression_table/append"
+
+import integers from "std:integer"
 import { Ownership } from "core/symbol_table/model"
 
-import { object, symbol } from "@/zx/analysis/analyzer/collections/building"
-import { enter as enterScope } from "@/zx/analysis/analyzer/statements/scopes"
-import { mark } from "@/zx/ir/canonical/refinement/facts"
+import { ValueKind } from "@expr_append/model"
+import appendProjection from "@expr_append/projection"
+import appendValue from "@expr_append/value"
+import { mark } from "@zx_ir/canonical/refinement/facts"
+import contains from "^analysis/semantic/querying/contains"
+import { object, symbol } from "^analyzer/collections/building"
+import { enter as enterScope } from "^analyzer/statements/scopes"
 
 import traversalInit from "../initial"
 import { Phase, Action } from "../model"
@@ -11,11 +18,11 @@ import { TerminalKind } from "./state/model"
 
 import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
-import type { FunctionImports } from "@/zx/analysis/analyzer/context"
-import type { Functions } from "@/zx/analysis/analyzer/functions"
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { FunctionImports } from "^analyzer/context"
+import type { Functions } from "^analyzer/functions"
+import type { Prepared } from "^analyzer/model"
+import type { Scopes } from "^analyzer/statements/scopes"
 import type { Source } from "../../request"
 import type { Work } from "../model"
 import type {
@@ -72,10 +79,7 @@ export default function (in: Input): Output {
 
     const gen_obj = object({
         state: acc.state,
-        fields: {
-            names: ["$acc"],
-            values: [acc.value]
-        },
+        fields: { names: ["$acc"], values: [acc.value] },
         span: in.span
     })
 
@@ -103,11 +107,7 @@ export default function (in: Input): Output {
     })
 
     const empty_scopes: Scopes = {
-        bindings: {
-            symbols: [],
-            values: [],
-            borrows: []
-        },
+        bindings: { symbols: [], values: [], borrows: [] },
         frames: []
     }
 
@@ -131,10 +131,18 @@ export default function (in: Input): Output {
             values: entered.bindings.values.push(gen_obj.value).value,
             borrows: entered.bindings.borrows.push(false).value
         },
-        frames: entered.frames.with(s_pos, {
-            ...s_frame,
-            gen_symbol: gen_param.symbol
-        })
+        frames: entered.frames.with(s_pos, { ...s_frame, gen_symbol: gen_param.symbol })
+    }
+
+    const default_params = gen_param.state.local.default_params
+
+    const bound = match {
+        default_params.length > 1 => bindDefaultParams(
+            gen_param.state,
+            final_scopes,
+            default_params
+        ),
+        _ => { state: gen_param.state, scopes: final_scopes }
     }
 
     const empty_params: GeneratorParam[] = []
@@ -177,7 +185,7 @@ export default function (in: Input): Output {
         consumer_floor: scope_floor,
         consumer_depth: lambda_depth,
         consumer_captures: null,
-        entry_symbol_count: gen_param.state.local.symbols.names.length,
+        entry_symbol_count: bound.state.local.symbols.names.length,
         gen_scope_floor: scope_floor,
         in_consumer: false,
         yield_depth: 0,
@@ -189,7 +197,7 @@ export default function (in: Input): Output {
 
     const base_work = traversalInit({
         request: {
-            state: gen_param.state,
+            state: bound.state,
             source: in.source,
             node: 0,
             expected: null
@@ -212,9 +220,81 @@ export default function (in: Input): Output {
         hook_top_level: in.hook_allowed,
         generators: merged_gens,
         gen_modules: in.gen_modules,
-        scopes: final_scopes,
+        scopes: bound.scopes,
         phase: Phase.ScopeNext,
         frames.generators: [gframe],
         frames.actions: [Action.GenBody]
     }
+}
+
+function bindDefaultParams(
+    state: Prepared,
+    scopes: Scopes,
+    params: GeneratorParam[]
+): { state: Prepared, scopes: Scopes } {
+    return loop({ pos: 0, state, scopes }, {
+        while: cur => cur.pos < params.length,
+        next: cur => {
+            const p = params[cur.pos]
+
+            const ref_expr = appendValue({
+                table: cur.state.local.expressions,
+                metadata: {
+                    type_id: cur.state.input_type,
+                    span_start: p.span.start,
+                    span_end: p.span.end
+                },
+                kind: ValueKind.Reference,
+                value: 0
+            })
+
+            const proj_expr = appendProjection({
+                table: ref_expr.table,
+                metadata: {
+                    type_id: p.type_id,
+                    span_start: p.span.start,
+                    span_end: p.span.end
+                },
+                target: ref_expr.id,
+                index: integers.narrow(cur.pos),
+                tuple: true
+            })
+
+            const with_expr = { ...cur.state, local.expressions: proj_expr.table }
+
+            const need_borrow = contains({
+                tables: {
+                    base: with_expr.types.context.base,
+                    delta: with_expr.types.delta
+                },
+                id: p.type_id,
+                native_references: false
+            })
+
+            const ownership = need_borrow ? Ownership.Borrowed : Ownership.Copy
+
+            const sym = symbol({
+                state: with_expr,
+                name: p.name,
+                type_id: p.type_id,
+                ownership,
+                span: p.span
+            })
+
+            cur.state = {
+                ...sym.state,
+                local.active: sym.state.local.active.push(sym.symbol).value
+            }
+            cur.scopes = {
+                ...cur.scopes,
+                bindings: {
+                    symbols: cur.scopes.bindings.symbols.push(sym.symbol).value,
+                    values: cur.scopes.bindings.values.push(proj_expr.id).value,
+                    borrows: cur.scopes.bindings.borrows.push(false).value
+                }
+            }
+            cur.pos += 1
+        },
+        return: cur => ({ state: cur.state, scopes: cur.scopes })
+    })
 }

@@ -5,16 +5,15 @@
 
     <If on={!$in.agreed}>
         <Return
-            value={{
-                ...$in.cursor,
-                phase: Trace.Phase.Reject
-            }}
+            value={{ ...$in.cursor, phase: Trace.Phase.Reject }}
         />
     </If>
 
     <If
-        on={$in.cursor.phase == Trace.Phase.Settled ||
-            $in.cursor.phase == Trace.Phase.Demanded}
+        on={(
+            - $in.cursor.phase == Trace.Phase.Settled
+            - or $in.cursor.phase == Trace.Phase.Demanded
+        )}
     >
         <Call
             fn="remaining"
@@ -35,10 +34,7 @@
 
     <Call
         fn="remaining"
-        in={{
-            ...$in.pick("settled", "demanded", "planned"),
-            cursor: $ctx.next
-        }}
+        in={{ ...$in.pick("settled", "demanded", "planned"), cursor: $ctx.next }}
     />
 
     <Return value={$ctx.remaining} />

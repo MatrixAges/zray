@@ -3,19 +3,13 @@ import memory from "memory"
 
 import type { Cursor as Input } from "./model"
 
-export type Output = {
-    pending: u8[][],
-    node?: u8[]
-}
+export type Output = { pending: u8[][], node?: u8[] }
 
 export default function (in: Input): Output {
     const { layout, pending } = in
 
     if (pending.is_empty) {
-        return {
-            pending: [],
-            node: null
-        }
+        return { pending: [], node: null }
     }
 
     const last = pending.length - 1
@@ -24,11 +18,7 @@ export default function (in: Input): Output {
     const node = memory.borrowU8Range(available, 0, width)
     const siblings = memory.borrowU8Range(available, width, available.length - width)
 
-    const children = rowList({
-        row: node,
-        offset: layout.node_children,
-        width
-    })
+    const children = rowList({ row: node, offset: layout.node_children, width })
 
     const next = match {
         children.is_empty && siblings.is_empty => pending.pop().value,
@@ -37,8 +27,5 @@ export default function (in: Input): Output {
         _ => pending.with(last, siblings).push(children).value
     }
 
-    return {
-        node,
-        pending: next
-    }
+    return { node, pending: next }
 }

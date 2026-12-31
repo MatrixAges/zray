@@ -4,9 +4,11 @@
     <Args in={Collection.Input} out={Collection.Input} />
 
     <If
-        on={$in.phase == Collection.Phase.XmlReferences &&
-            !$in.gateway_execution &&
-            $in.selected.is_not_null}
+        on={(
+            - $in.phase == Collection.Phase.XmlReferences
+            - and !$in.gateway_execution
+            - and $in.selected.is_not_null
+        )}
     >
         <Return
             value={{

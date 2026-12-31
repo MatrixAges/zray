@@ -1,0 +1,38 @@
+import { nextComparison, operationUsesScratch } from "@/analysis/collections/workflow"
+
+import { PendingState } from "./model"
+
+import type { Outcome } from "@/analysis/collections/workflow"
+import type { Dispatch } from "./model"
+
+export type Input = { outcome: Outcome, comparisons: u32[] }
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const { outcome } = in
+
+    if (outcome.work.is_not_null) {
+        return {
+            emit: outcome.emit,
+            used_scratch: operationUsesScratch(outcome.work.progress),
+            pending: PendingState.Collection(outcome.work),
+            work: { expression: { id: outcome.work.child, layout: false } },
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    const comparison: u32? = match {
+        outcome.comparison.is_null => null,
+        _ => nextComparison({ registered: in.comparisons, child: outcome.comparison })
+    }
+
+    return {
+        emit: outcome.emit,
+        expression: outcome.root,
+        comparison,
+        uses_context: false,
+        uses_io: false
+    }
+}

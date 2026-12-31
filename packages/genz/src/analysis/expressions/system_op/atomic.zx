@@ -44,11 +44,7 @@ export default function (in: Input): Output {
     const elem_type = type_expr.or_zero
 
     if (op == SystemOpKind.AtomicInit) {
-        const value_fn = importPath({
-            state,
-            module: "std",
-            path: ["atomic", "Value"]
-        })
+        const value_fn = importPath({ state, module: "std", path: ["atomic", "Value"] })
 
         const value_type = call({
             state: value_fn.state,
@@ -78,11 +74,13 @@ export default function (in: Input): Output {
     if (op == SystemOpKind.AtomicLoad) {
         const order = orderLiteral(target.state, cursor.flags)
 
-        return finish(builtin({
-            state: order.state,
-            name: ExpressionsBuiltinName.AtomicLoad,
-            arguments: [elem_type, target.id, order.id]
-        }))
+        return finish(
+            builtin({
+                state: order.state,
+                name: ExpressionsBuiltinName.AtomicLoad,
+                arguments: [elem_type, target.id, order.id]
+            })
+        )
     }
 
     if (op == SystemOpKind.AtomicStore) {
@@ -128,10 +126,7 @@ export default function (in: Input): Output {
 
     const ok_order = orderLiteral(target.state, cursor.flags)
 
-    const fail_order = orderLiteral(
-        ok_order.state,
-        integers.shiftRight(cursor.flags, 8)
-    )
+    const fail_order = orderLiteral(ok_order.state, integers.shiftRight(cursor.flags, 8))
 
     const cmp_builtin = match op {
         SystemOpKind.AtomicCmpXchgWeak => ExpressionsBuiltinName.CmpxchgWeak,
@@ -153,32 +148,17 @@ export default function (in: Input): Output {
 }
 
 function finish(node: Node): Output {
-    return {
-        state: node.state,
-        root: node.id,
-        uses_allocator: false
-    }
+    return { state: node.state, root: node.id, uses_allocator: false }
 }
 
 function atomicRawPtr(state: State, target_expr: u32): Node {
-    const raw_field = field({
-        state,
-        target: target_expr,
-        name: "raw".bytes
-    })
+    const raw_field = field({ state, target: target_expr, name: "raw".bytes })
 
-    return address({
-        state: raw_field.state,
-        value: raw_field.id
-    })
+    return address({ state: raw_field.state, value: raw_field.id })
 }
 
 function enumLiteral(state: State, name: string): Node {
-    return text({
-        state,
-        kind: ExpressionsKind.EnumLiteral,
-        value: name.bytes
-    })
+    return text({ state, kind: ExpressionsKind.EnumLiteral, value: name.bytes })
 }
 
 function orderLiteral(state: State, code: u64): Node {

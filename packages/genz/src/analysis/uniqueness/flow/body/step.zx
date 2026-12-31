@@ -4,6 +4,7 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import aggregate from "./aggregate"
 import collection from "./collection"
+import { buffer_slot } from "./const"
 import invocation from "./invocation"
 import offset from "./offset"
 import push from "./push"
@@ -54,10 +55,7 @@ export default function (in: Input): Output {
         })
 
         if (shift.is_null) {
-            return {
-                ...in.state,
-                every: true
-            }
+            return { ...in.state, every: true }
         }
 
         return {
@@ -65,10 +63,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot: shift + slot
-                }
+                point: { node: target, slot: shift + slot }
             })
         }
     }
@@ -80,10 +75,11 @@ export default function (in: Input): Output {
         const offsets = body.layout.offsets[owner]
         const members = body.layout.members[owner]
 
-        const has_variant =
-            payload.is_not_null &&
-            variant < offsets.length &&
-            variant < members.length
+        const has_variant = (
+            - payload.is_not_null
+            - and variant < offsets.length
+            - and variant < members.length
+        )
 
         if (has_variant) {
             const v_off = offsets[variant]
@@ -96,10 +92,7 @@ export default function (in: Input): Output {
                     queue: push({
                         queue: in.state.queue,
                         first: body.prepared.first,
-                        point: {
-                            node: payload,
-                            slot: slot - v_off
-                        }
+                        point: { node: payload, slot: slot - v_off }
                     })
                 }
             }
@@ -114,6 +107,7 @@ export default function (in: Input): Output {
             ExpressionKind.Some => true,
             ExpressionKind.Capture => true,
             ExpressionKind.Scope => true,
+            ExpressionKind.MutRef => true,
             _ => false
         }
     )
@@ -123,6 +117,7 @@ export default function (in: Input): Output {
             ExpressionKind.OptionalValue => expressions.lhs[node],
             ExpressionKind.Some => expressions.lhs[node],
             ExpressionKind.Capture => expressions.lhs[node],
+            ExpressionKind.MutRef => expressions.lhs[node],
             _ => expressions.extra[expressions.lhs[node]]
         }
 
@@ -131,10 +126,38 @@ export default function (in: Input): Output {
             queue: push({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot
-                }
+                point: { node: target, slot }
+            })
+        }
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        const pos: u64 = expressions.lhs[node]
+
+        const default_val: u32? = match {
+            expressions.rhs[node].is_zero => null,
+            _ => decodeOptional(expressions.extra[pos + 2])
+        }
+
+        const queue = push({
+            queue: in.state.queue,
+            first: body.prepared.first,
+            point: {
+                node: expressions.extra[pos],
+                slot: expressions.rhs[node].is_zero ? slot : buffer_slot
+            }
+        })
+
+        if (default_val.is_null) {
+            return { ...in.state, queue }
+        }
+
+        return {
+            ...in.state,
+            queue: push({
+                queue,
+                first: body.prepared.first,
+                point: { node: default_val, slot }
             })
         }
     }
@@ -165,10 +188,7 @@ export default function (in: Input): Output {
         const queue = push({
             queue: in.state.queue,
             first: body.prepared.first,
-            point: {
-                node: left,
-                slot
-            }
+            point: { node: left, slot }
         })
 
         return {
@@ -176,10 +196,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue: queue,
                 first: body.prepared.first,
-                point: {
-                    node: right,
-                    slot
-                }
+                point: { node: right, slot }
             })
         }
     }
@@ -193,10 +210,7 @@ export default function (in: Input): Output {
             _ => offset + 2 + 2 * count
         }
 
-        const queue = loop({
-            queue: in.state.queue,
-            index: first
-        }, {
+        const queue = loop({ queue: in.state.queue, index: first }, {
             while: state => state.index < first + count,
             next: state => {
                 state.queue = push({
@@ -218,10 +232,7 @@ export default function (in: Input): Output {
         }
 
         if (fallback.is_null) {
-            return {
-                ...in.state,
-                queue
-            }
+            return { ...in.state, queue }
         }
 
         return {
@@ -229,10 +240,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue,
                 first: body.prepared.first,
-                point: {
-                    node: fallback,
-                    slot
-                }
+                point: { node: fallback, slot }
             })
         }
     }
@@ -255,10 +263,7 @@ export default function (in: Input): Output {
     )
 
     if (condition_4) {
-        return {
-            ...in.state,
-            every: true
-        }
+        return { ...in.state, every: true }
     }
 
     return in.state

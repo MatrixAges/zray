@@ -1,0 +1,53 @@
+import { invalid_capability } from "../schema"
+import issue from "./issue"
+import name from "./name"
+import nodeAt from "./node_at"
+import sequence from "./sequence"
+import text from "./text"
+
+import type { Diagnostic, Input as Value } from "./value"
+
+export type Input = Value & { via: bool }
+
+export type Output = [string[], Diagnostic?]
+
+export default function (in: Input): Output {
+    const { document, node, via } = in
+    const [items, problem] = sequence({ document, node })
+
+    const empty: string[] = []
+
+    const capabilities = [
+        "fs",
+        "http",
+        "process",
+        "child_process",
+        "time",
+        "random",
+        "log",
+        "c_ffi"
+    ]
+
+    return loop({ index: 0, out: empty, problem }, {
+        while: state => state.problem.is_null && state.index < items.length,
+        next: state => {
+            const item = nodeAt({
+                document,
+                id: items[state.index]
+            })
+            const value = { document, node: item }
+            const [parsed, failure] = via ? name(value) : text(value)
+
+            if (failure.is_not_null) {
+                state.problem = failure
+            } else if (!via && !capabilities.includes(parsed)) {
+                state.problem = issue([item, invalid_capability])
+            } else {
+                state.out = state.out.push(parsed).value
+            }
+
+            state.index += 1
+        },
+        return: state => [state.out, state.problem]
+    })
+}

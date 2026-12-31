@@ -12,11 +12,7 @@ export default function (in: Input): Output {
     const index: u64 = in.first
     const count: u64 = in.count
 
-    return loop({
-        index,
-        end: index + count,
-        items
-    }, {
+    return loop({ index, end: index + count, items }, {
         while: state => state.index < state.end,
         next: state => {
             state.items = state.items.push(

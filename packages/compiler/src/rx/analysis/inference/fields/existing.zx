@@ -20,16 +20,9 @@ export type Object = {
     values: u32[]
 }
 
-export type Input = {
-    object: Object,
-    known: Known,
-    name: string
-}
+export type Input = { object: Object, known: Known, name: string }
 
-export type Output = {
-    action: Action,
-    value: u32
-}
+export type Output = { action: Action, value: u32 }
 
 export default function (in: Input): Output {
     const object = in.object
@@ -37,10 +30,7 @@ export default function (in: Input): Output {
     const declared = object.mode == Mode.Declared
 
     if (!safe && !declared) {
-        return {
-            action: Action.Field,
-            value: 0
-        }
+        return { action: Action.Field, value: 0 }
     }
 
     const index = member({
@@ -51,25 +41,16 @@ export default function (in: Input): Output {
     })
 
     if (index.is_null) {
-        return {
-            action: safe ? Action.Append : Action.Field,
-            value: 0
-        }
+        return { action: safe ? Action.Append : Action.Field, value: 0 }
     }
 
     const value = object.values[index]
 
     if (!declared) {
-        return {
-            action: Action.Reuse,
-            value
-        }
+        return { action: Action.Reuse, value }
     }
 
-    const registered = find({
-        known: in.known,
-        type_id: value
-    })
+    const registered = find({ known: in.known, type_id: value })
 
     return {
         action: registered.is_null ? Action.Register : Action.Reuse,

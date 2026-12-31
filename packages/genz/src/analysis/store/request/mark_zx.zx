@@ -5,7 +5,9 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     return {
         ...in,
-        public_first: in.source.declaration_base +
-            integers.narrow(in.declarations.tags.length)
+        public_first: (
+            - in.source.declaration_base
+            - add integers.narrow(in.declarations.tags.length)
+        )
     }
 }

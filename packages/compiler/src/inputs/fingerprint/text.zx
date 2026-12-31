@@ -11,18 +11,11 @@ export default function (in: Input): Output {
 
     const parts: u8[][] = []
 
-    const collected = loop({
-        position: 0,
-        parts
-    }, {
+    const collected = loop({ position: 0, parts }, {
         while: state => state.position < count,
         next: state => {
             const first_bytes =
-                memory.readTextColumn(
-                    first,
-                    state.position,
-                    false
-                ).or_empty.bytes
+                memory.readTextColumn(first, state.position, false).or_empty.bytes
 
             state.parts = state.parts.push(bytes.encodeU64Le(first_bytes.length)).value
             state.parts = state.parts.push(first_bytes).value

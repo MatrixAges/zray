@@ -7,218 +7,142 @@ import {
     field,
     identifier,
     result
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
-import { addFn, methodCall, stmtPos } from "../map_runtime/declarations/ast"
-import { objectValues } from "./ast"
+import { stmtPos } from "../runtime_ast"
+import { addFn, methodCall, objectValues } from "../runtime_ast/mut"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
-export type RawOpInput = {
-    state: State,
-    prepared: Prepared,
-    name: string,
-    raw_name: string,
-    flag: bool,
-    is_resize_op: bool
+export type RawOpSpec = { name: string, raw_name: string, flag: bool }
+
+export default function emitSyncedVtable(mut s: State, p: Prepared): void {
+    emitRawAlloc(s, p, { name: "alloc", raw_name: "rawAlloc", flag: false })
+    emitRawResize(s, p, { name: "resize", raw_name: "rawResize", flag: true })
+    emitRawResize(s, p, { name: "remap", raw_name: "rawRemap", flag: false })
+    emitRawAlloc(s, p, { name: "free", raw_name: "rawFree", flag: true })
+    emitAllocatorMethod(s, p)
 }
 
-export type Input = {
-    state: State,
-    prepared: Prepared
-}
+function emitSyncPreamble(mut s: State, p: Prepared): { child: u32, start: u32 } {
+    const ctx_arg = identifier(s.context, "context".bytes)
+    const aligned = builtin(s.context, B.AlignCast, [ctx_arg])
+    const cast = builtin(s.context, B.PtrCast, [aligned])
+    const start = stmtPos(s)
 
-export type Output = State
+    binding(s.context, { name: "self".bytes, type_expr: p.synced_ptr, value: cast })
 
-export default function (in: Input): Output {
-    const after_alloc = emitRawAlloc({
-        state: in.state,
-        prepared: in.prepared,
-        name: "alloc",
-        raw_name: "rawAlloc",
-        flag: false,
-        is_resize_op: false
-    })
-
-    const after_resize = emitRawResize({
-        state: after_alloc,
-        prepared: in.prepared,
-        name: "resize",
-        raw_name: "rawResize",
-        flag: true,
-        is_resize_op: true
-    })
-
-    const after_remap = emitRawResize({
-        state: after_resize,
-        prepared: in.prepared,
-        name: "remap",
-        raw_name: "rawRemap",
-        flag: false,
-        is_resize_op: true
-    })
-
-    const after_free = emitRawAlloc({
-        state: after_remap,
-        prepared: in.prepared,
-        name: "free",
-        raw_name: "rawFree",
-        flag: true,
-        is_resize_op: false
-    })
-
-    return emitAllocatorMethod(after_free, in.prepared)
-}
-
-function emitSyncPreamble(s: State, p: Prepared): {
-    state: State,
-    child: u32,
-    start: u32
-} {
-    const syms = s.symbols
-    const ctx_arg = identifier({ state: s.context, name: "context".bytes })
-
-    const aligned = builtin(
-        { state: ctx_arg.state, name: B.AlignCast, arguments: [ctx_arg.id] }
+    const acq = methodCall(
+        s.context,
+        p.self_id,
+        "acquire",
+        []
     )
 
-    const cast = builtin(
-        { state: aligned.state, name: B.PtrCast, arguments: [aligned.id] }
+    expressionStatement(s.context, acq)
+
+    const rel = methodCall(
+        s.context,
+        p.self_id,
+        "release",
+        []
     )
 
-    const start = stmtPos({ ...s, context: cast.state })
+    deferExpression(s.context, rel)
 
-    const bound = binding({
-        state: cast.state,
-        name: "self".bytes,
-        type_expr: p.synced_ptr,
-        value: cast.id
-    })
+    const child = field(s.context, p.self_id, "child".bytes)
 
-    const acq = methodCall({
-        state: { ...s, context: bound },
-        target: syms.self_id,
-        member: "acquire",
-        arguments: []
-    })
-
-    const acq_stmt = expressionStatement({ state: acq.state.context, value: acq.id })
-
-    const rel = methodCall({
-        state: { ...acq.state, context: acq_stmt },
-        target: syms.self_id,
-        member: "release",
-        arguments: []
-    })
-
-    const rel_defer = deferExpression({ state: rel.state.context, value: rel.id })
-
-    const child = field(
-        { state: rel_defer, target: syms.self_id, name: "child".bytes }
-    )
-
-    return {
-        state: { ...rel.state, context: child.state },
-        child: child.id,
-        start
-    }
+    return { child, start }
 }
 
-function emitRawAlloc(input: RawOpInput): State {
-    const pre = emitSyncPreamble(input.state, input.prepared)
-    const p = input.prepared
-    const is_free = input.flag
-    const syms = pre.state.symbols
+function emitRawAlloc(mut s: State, p: Prepared, spec: RawOpSpec): void {
+    const pre = emitSyncPreamble(s, p)
+    const is_free = spec.flag
     const arg1_name = is_free ? "memory" : "len"
-    const arg1_type = is_free ? p.u8_mut_slice : syms.usize_prim
+    const arg1_type = is_free ? p.u8_mut_slice : p.usize_prim
+    const arg1_id = identifier(s.context, arg1_name.bytes)
+    const align_id = identifier(s.context, "alignment".bytes)
+    const ra_id = identifier(s.context, "ret_addr".bytes)
 
-    const arg1_id = identifier({ state: pre.state.context, name: arg1_name.bytes })
-    const align_id = identifier({ state: arg1_id.state, name: "alignment".bytes })
-    const ra_id = identifier({ state: align_id.state, name: "ret_addr".bytes })
+    const raw_m = methodCall(
+        s.context,
+        pre.child,
+        spec.raw_name,
+        [arg1_id, align_id, ra_id]
+    )
 
-    const raw_m = methodCall({
-        state: { ...pre.state, context: ra_id.state },
-        target: pre.child,
-        member: input.raw_name,
-        arguments: [arg1_id.id, align_id.id, ra_id.id]
-    })
-
-    const fin_ctx = match is_free {
-        true => expressionStatement({ state: raw_m.state.context, value: raw_m.id }),
-        _ => result({ state: raw_m.state.context, value: raw_m.id })
+    if (is_free) {
+        expressionStatement(s.context, raw_m)
+    } else {
+        result(s.context, raw_m)
     }
 
-    const after = { ...raw_m.state, context: fin_ctx }
+    const body_count = stmtPos(s) - pre.start
 
-    return addFn({
-        state: after,
-        name: input.name,
+    addFn(s, {
+        name: spec.name,
         params: [
             { name: "context", value: p.anyopaque_ptr },
             { name: arg1_name, value: arg1_type },
             { name: "alignment", value: p.align_type },
-            { name: "ret_addr", value: syms.usize_prim }
+            { name: "ret_addr", value: p.usize_prim }
         ],
-        return_type: is_free ? syms.void_prim : p.opt_u8_many_ptr,
+        return_type: is_free ? p.void_prim : p.opt_u8_many_ptr,
         body_start: pre.start,
-        body_count: stmtPos(after) - pre.start,
+        body_count,
         exported: false
     })
 }
 
-function emitRawResize(input: RawOpInput): State {
-    const pre = emitSyncPreamble(input.state, input.prepared)
-    const p = input.prepared
-    const is_resize = input.flag
-    const syms = pre.state.symbols
+function emitRawResize(mut s: State, p: Prepared, spec: RawOpSpec): void {
+    const pre = emitSyncPreamble(s, p)
+    const is_resize = spec.flag
+    const mem_id = identifier(s.context, "memory".bytes)
+    const align_id = identifier(s.context, "alignment".bytes)
+    const nlen_id = identifier(s.context, "new_len".bytes)
+    const ra_id = identifier(s.context, "ret_addr".bytes)
 
-    const mem_id = identifier({ state: pre.state.context, name: "memory".bytes })
-    const align_id = identifier({ state: mem_id.state, name: "alignment".bytes })
-    const nlen_id = identifier({ state: align_id.state, name: "new_len".bytes })
-    const ra_id = identifier({ state: nlen_id.state, name: "ret_addr".bytes })
-
-    const raw_m = methodCall({
-        state: { ...pre.state, context: ra_id.state },
-        target: pre.child,
-        member: input.raw_name,
-        arguments: [
-            mem_id.id,
-            align_id.id,
-            nlen_id.id,
-            ra_id.id
+    const raw_m = methodCall(
+        s.context,
+        pre.child,
+        spec.raw_name,
+        [
+            mem_id,
+            align_id,
+            nlen_id,
+            ra_id
         ]
-    })
+    )
 
-    const ret = result({ state: raw_m.state.context, value: raw_m.id })
-    const after = { ...raw_m.state, context: ret }
+    result(s.context, raw_m)
 
-    return addFn({
-        state: after,
-        name: input.name,
+    const body_count = stmtPos(s) - pre.start
+
+    addFn(s, {
+        name: spec.name,
         params: [
             { name: "context", value: p.anyopaque_ptr },
             { name: "memory", value: p.u8_mut_slice },
             { name: "alignment", value: p.align_type },
-            { name: "new_len", value: syms.usize_prim },
-            { name: "ret_addr", value: syms.usize_prim }
+            { name: "new_len", value: p.usize_prim },
+            { name: "ret_addr", value: p.usize_prim }
         ],
-        return_type: is_resize ? syms.bool_prim : p.opt_u8_many_ptr,
+        return_type: is_resize ? p.bool_prim : p.opt_u8_many_ptr,
         body_start: pre.start,
-        body_count: stmtPos(after) - pre.start,
+        body_count,
         exported: false
     })
 }
 
-function emitAllocatorMethod(s: State, p: Prepared): State {
-    const fn_a = identifier({ state: s.context, name: "alloc".bytes })
-    const fn_r = identifier({ state: fn_a.state, name: "resize".bytes })
-    const fn_m = identifier({ state: fn_r.state, name: "remap".bytes })
-    const fn_f = identifier({ state: fn_m.state, name: "free".bytes })
+function emitAllocatorMethod(mut s: State, p: Prepared): void {
+    const fn_a = identifier(s.context, "alloc".bytes)
+    const fn_r = identifier(s.context, "resize".bytes)
+    const fn_m = identifier(s.context, "remap".bytes)
+    const fn_f = identifier(s.context, "free".bytes)
 
-    const vt = objectValues({
-        state: { ...s, context: fn_f.state },
+    const vt = objectValues(s, {
         names: [
             "alloc",
             "resize",
@@ -226,27 +150,25 @@ function emitAllocatorMethod(s: State, p: Prepared): State {
             "free"
         ],
         values: [
-            fn_a.id,
-            fn_r.id,
-            fn_m.id,
-            fn_f.id
+            fn_a,
+            fn_r,
+            fn_m,
+            fn_f
         ]
     })
 
-    const vt_ref = address({ state: vt.state.context, value: vt.id })
+    const vt_ref = address(s.context, vt)
 
-    const res_obj = objectValues({
-        state: { ...vt.state, context: vt_ref.state },
-        names: ["ptr", "vtable"],
-        values: [s.symbols.self_id, vt_ref.id]
-    })
+    const res_obj = objectValues(
+        s,
+        { names: ["ptr", "vtable"], values: [p.self_id, vt_ref] }
+    )
 
-    const start = stmtPos(res_obj.state)
-    const ret = result({ state: res_obj.state.context, value: res_obj.id })
-    const after = { ...res_obj.state, context: ret }
+    const start = stmtPos(s)
 
-    return addFn({
-        state: after,
+    result(s.context, res_obj)
+
+    addFn(s, {
         name: "allocator",
         params: [{ name: "self", value: p.synced_ptr }],
         return_type: p.alloc_type,

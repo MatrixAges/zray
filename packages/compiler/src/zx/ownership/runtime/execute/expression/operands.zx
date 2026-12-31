@@ -2,13 +2,14 @@ import decodeOptional from "core/expression_table/decode/optional"
 import decodeUnary from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
-import { uniform } from "@/zx/ownership/facts"
-import { widenOptional as optionalId } from "@/zx/ownership/ir"
-import { projection } from "@/zx/ownership/layout"
-import { State } from "@/zx/ownership/places"
+import { uniform } from "^ownership/facts"
+import { containsOwnedRef, widenOptional as optionalId } from "^ownership/ir"
+import { projection } from "^ownership/layout"
+import { State } from "^ownership/places"
 
 import { WorkAction, push } from "../../work"
 
+import type { Work } from "../../work"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
@@ -28,17 +29,11 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return {
-            ...in.machine,
-            value: uniform(State.Copy)
-        }
+        return { ...in.machine, value: uniform(State.Copy) }
     }
 
     if (in.kind == ExpressionKind.StoreGet) {
-        return {
-            ...in.machine,
-            value: uniform(State.Borrowed)
-        }
+        return { ...in.machine, value: uniform(State.Borrowed) }
     }
 
     if (in.kind == ExpressionKind.UnionValue) {
@@ -49,10 +44,7 @@ export default function (in: Input): Output {
         )
 
         if (payload_expr.is_null) {
-            return {
-                ...in.machine,
-                value: uniform(State.Copy)
-            }
+            return { ...in.machine, value: uniform(State.Copy) }
         }
 
         const work = push({
@@ -190,20 +182,24 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
-        const child: u64 = in.machine.program.expressions.lhs[in.payload]
+        const exprs = in.machine.program.expressions
+        const child: u64 = exprs.lhs[in.payload]
+        const is_unary = in.kind == ExpressionKind.Unary
+        const op = decodeUnary(exprs.rhs[in.payload])
 
-        const array = in.kind == ExpressionKind.Unary &&
-            decodeUnary(in.machine.program.expressions.rhs[in.payload]) ==
-            UnaryOperator.ArrayWithCapacity
+        const action = match {
+            is_unary && op == UnaryOperator.ArrayWithCapacity => WorkAction.ArrayResult,
+            in.kind == ExpressionKind.AwaitTask => WorkAction.Borrowed,
+            is_unary && op == UnaryOperator.MapValues => WorkAction.Borrowed,
+            is_unary && op == UnaryOperator.MapKeys => WorkAction.Borrowed,
+            is_unary && op == UnaryOperator.SetValues => WorkAction.Borrowed,
+            _ => WorkAction.Copy
+        }
 
         const work = push({
             work: in.machine.work,
             frame: {
-                action: match {
-                    array => WorkAction.ArrayResult,
-                    in.kind == ExpressionKind.AwaitTask => WorkAction.Borrowed,
-                    _ => WorkAction.Copy
-                },
+                action,
                 subject: 0,
                 moving: false,
                 index: 0
@@ -218,16 +214,117 @@ export default function (in: Input): Output {
                     action: WorkAction.Value,
                     subject: child,
                     moving:
-                        in.kind == ExpressionKind.AwaitTask ||
-                        in.kind == ExpressionKind.CancelTask,
+                        (
+                            - in.kind == ExpressionKind.AwaitTask
+                            - or in.kind == ExpressionKind.CancelTask
+                        ),
                     index: 0
                 }
             })
         }
     }
 
-    return {
-        ...in.machine,
-        complete: false
+    if (in.kind == ExpressionKind.MutRef) {
+        const work = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.Borrowed,
+                subject: 0,
+                moving: false,
+                index: 0
+            }
+        })
+
+        return {
+            ...in.machine,
+            work: pushValue(
+                work,
+                in.machine.program.expressions.lhs[in.payload],
+                false
+            )
+        }
     }
+
+    if (in.kind == ExpressionKind.MutProject) {
+        const expressions = in.machine.program.expressions
+        const first: u64 = expressions.lhs[in.payload]
+        const has_map = expressions.rhs[in.payload].is_not_zero
+
+        const base = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.Borrowed,
+                subject: 0,
+                moving: false,
+                index: 0
+            }
+        })
+
+        const with_def = match {
+            has_map => pushOptionalValue(
+                base,
+                decodeOptional(expressions.extra[first + 2])
+            ),
+            _ => base
+        }
+
+        const with_key = match {
+            has_map => pushValue(with_def, expressions.extra[first + 1], false),
+            _ => with_def
+        }
+
+        return {
+            ...in.machine,
+            work: pushValue(with_key, expressions.extra[first], false)
+        }
+    }
+
+    if (in.kind == ExpressionKind.MutWrite) {
+        const expressions = in.machine.program.expressions
+        const rhs_expr: u64 = expressions.rhs[in.payload]
+
+        const move_rhs = containsOwnedRef({
+            types: in.machine.program.types,
+            id: expressions.types[rhs_expr]
+        })
+
+        const work = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.Copy,
+                subject: rhs_expr,
+                moving: move_rhs,
+                index: 0
+            }
+        })
+
+        const with_rhs = pushValue(work, rhs_expr, move_rhs)
+
+        return {
+            ...in.machine,
+            work: pushValue(with_rhs, expressions.lhs[in.payload], false)
+        }
+    }
+
+    return { ...in.machine, complete: false }
+}
+
+function pushValue(work: Work, subject: u64, moving: bool): Work {
+    return push({
+        work,
+        frame: {
+            action: WorkAction.Value,
+            subject,
+            moving,
+            index: 0
+        }
+    })
+}
+
+function pushOptionalValue(work: Work, subject: u32?): Work {
+    if (subject.is_null) {
+        return work
+    }
+
+    return pushValue(work, subject, false)
 }

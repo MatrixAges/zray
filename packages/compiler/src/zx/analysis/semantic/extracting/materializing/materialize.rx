@@ -5,38 +5,21 @@
     <Type from="rows" as="Rows" />
 
     <Args
-        in={{
-            origins: Origins.Bindings,
-            plan: Model.State,
-            table: Rows.Output
-        }}
-        out={{
-            origins: Nominal.Output,
-            table: Rows.Output
-        }}
+        in={{ origins: Origins.Bindings, plan: Model.State, table: Rows.Output }}
+        out={{ origins: Nominal.Output, table: Rows.Output }}
     />
 
     <Call
         fn="rows"
-        in={{
-            table: $in.table,
-            plan: $in.plan
-        }}
+        in={{ table: $in.table, plan: $in.plan }}
     />
 
     <Call
         fn="nominal"
-        in={{
-            origins: $in.origins,
-            plan: $in.plan,
-            labels: $ctx.rows.labels
-        }}
+        in={{ origins: $in.origins, plan: $in.plan, labels: $ctx.rows.labels }}
     />
 
     <Return
-        value={{
-            table: $ctx.rows,
-            origins: $ctx.nominal
-        }}
+        value={{ table: $ctx.rows, origins: $ctx.nominal }}
     />
 </Module>

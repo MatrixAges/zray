@@ -1,6 +1,5 @@
-import type { StatementCases } from "lowering_host"
 import type { Write } from "../commit"
-import type { State } from "./model"
+import type { State, StatementCases } from "./model"
 
 export type Input = State
 
@@ -16,6 +15,7 @@ export default function (in: Input): Output {
         scope_yes_counts: copy(in.scope_yes_counts),
         scope_routes: cloneByteSlices(in.scope_routes),
         scope_checkpoints: copy(in.scope_checkpoints),
+        scope_reference_bases: copy(in.scope_reference_bases),
         selection_payloads: copy(in.selection_payloads),
         selection_subjects: copy(in.selection_subjects),
         selection_counts: copy(in.selection_counts),
@@ -32,10 +32,7 @@ export default function (in: Input): Output {
 function cloneWrites(items: Write[][]): Write[][] {
     const empty: Write[][] = []
 
-    return loop({
-        out: empty,
-        index: 0
-    }, {
+    return loop({ out: empty, index: 0 }, {
         while: current => current.index < items.length,
         next: current => {
             current.out = current.out.push(copy(items[current.index])).value
@@ -48,10 +45,7 @@ function cloneWrites(items: Write[][]): Write[][] {
 function cloneByteSlices(items: u8[][]): u8[][] {
     const empty: u8[][] = []
 
-    return loop({
-        out: empty,
-        index: 0
-    }, {
+    return loop({ out: empty, index: 0 }, {
         while: current => current.index < items.length,
         next: current => {
             current.out = current.out.push(items[current.index]).value
@@ -64,10 +58,7 @@ function cloneByteSlices(items: u8[][]): u8[][] {
 function cloneCases(items: StatementCases[]): StatementCases[] {
     const empty: StatementCases[] = []
 
-    return loop({
-        out: empty,
-        index: 0
-    }, {
+    return loop({ out: empty, index: 0 }, {
         while: current => current.index < items.length,
         next: current => {
             current.out = current.out.push(items[current.index]).value

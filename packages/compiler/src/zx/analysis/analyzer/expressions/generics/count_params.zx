@@ -1,0 +1,187 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import hasAnyTypeParam from "./has_any_type_param"
+
+import type { Table, Tables } from "core/type_table/model"
+
+export type ParamInfo = { count: u64, used: bool[], names: string[] }
+
+export type Input = { tables: Tables, ids: u32[], known_has_tp?: bool }
+
+export type Output = ParamInfo
+
+export default function (in: Input): Output {
+    const empty_used: bool[] = []
+    const empty_names: string[] = []
+    const known = in.known_has_tp
+
+    if (known.is_not_null) {
+        if (!known) {
+            return { count: 0, used: empty_used, names: empty_names }
+        }
+    } else if (!hasAnyTypeParam(in.tables.base.kinds, in.tables.delta.kinds)) {
+        return { count: 0, used: empty_used, names: empty_names }
+    }
+
+    const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
+    const init_seen: FixedArray<u32, 64> = FixedArray.filled(0)
+    const empty_spill: u32[] = []
+    const init_stack: u32[] = copy(in.ids)
+
+    const done = loop({
+        seen_fast: init_seen,
+        seen_len: 0,
+        seen_spill: empty_spill,
+        stack: init_stack,
+        used: empty_used,
+        names: empty_names,
+        max_ord: 0,
+        any: false
+    }, {
+        while: st => st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, cur_id] = st.stack.pop()
+            st.stack = next_stack
+
+            if (cur_id.is_not_null) {
+                const idx: u64 = cur_id
+
+                if (idx < total) {
+                    const in_fast = bufContains(st.seen_fast, st.seen_len, cur_id)
+                    const seen = in_fast || st.seen_spill.includes(cur_id)
+
+                    if (!seen) {
+                        if (st.seen_len < st.seen_fast.length) {
+                            st.seen_fast[st.seen_len] = cur_id
+                            st.seen_len += 1
+                        } else {
+                            st.seen_spill = st.seen_spill.push(cur_id).value
+                        }
+
+                        const cur = row({ tables: in.tables, id: cur_id })
+
+                        if (cur.kind == Kind.TypeParam) {
+                            const ord: u64 = cur.first
+
+                            const grown = loop({
+                                pos: st.used.length,
+                                used: st.used,
+                                names: st.names
+                            }, {
+                                while: g => g.pos <= ord,
+                                next: g => {
+                                    g.used = g.used.push(false).value
+                                    g.names = g.names.push("").value
+                                    g.pos += 1
+                                },
+                                return: g => ({ used: g.used, names: g.names })
+                            })
+
+                            st.used = grown.used
+                            st.names = grown.names
+
+                            st.used[ord] = true
+                            st.names[ord] = cur.label
+
+                            if (!st.any || ord > st.max_ord) {
+                                st.max_ord = ord
+                                st.any = true
+                            }
+                        } else if (cur.kind != Kind.TypeTemplate) {
+                            const tbl: Table = match cur.delta {
+                                true => in.tables.delta,
+                                _ => in.tables.base
+                            }
+
+                            st.stack = pushChildren(
+                                st.stack,
+                                tbl,
+                                cur.kind,
+                                cur.first,
+                                cur.second
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    const count: u64 = done.any ? done.max_ord + 1 : 0
+
+    return { count, used: done.used, names: done.names }
+}
+
+function bufContains(buf: FixedArray<u32, 64>, len: u64, item: u32): bool {
+    return loop({ i: 0, hit: false }, {
+        while: s => !s.hit && s.i < len,
+        next: s => {
+            if (buf[s.i] == item) {
+                s.hit = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function pushChildren(
+    stack: u32[],
+    tbl: Table,
+    kind: Kind,
+    first: u32,
+    second: u32
+): u32[] {
+    const unary = match kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
+        _ => false
+    }
+
+    if (unary) {
+        return stack.push(first).value
+    }
+
+    if (kind == Kind.Map || kind == Kind.Task) {
+        return stack.push(first).value.push(second).value
+    }
+
+    const seq = match kind {
+        Kind.Tuple => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
+    if (!seq) {
+        return stack
+    }
+
+    const start: u64 = first
+    const count: u64 = second
+
+    return loop({ out: stack, pos: 0 }, {
+        while: st => st.pos < count,
+        next: st => {
+            const cid = match kind {
+                Kind.Tuple => tbl.children[start + st.pos],
+                _ => tbl.field_types[start + st.pos]
+            }
+            const skip = kind == Kind.TaggedUnion && cid.is_zero
+
+            if (!skip) {
+                st.out = st.out.push(cid).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

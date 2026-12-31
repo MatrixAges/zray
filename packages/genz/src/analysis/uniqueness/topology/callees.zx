@@ -7,10 +7,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const values: u32[] = []
 
-    return loop({
-        values,
-        index: 0
-    }, {
+    return loop({ values, index: 0 }, {
         while: state => state.index < in.kinds.length,
         next: state => {
             if (in.kinds[state.index] == ExpressionKind.Call) {

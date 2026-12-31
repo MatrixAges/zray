@@ -16,10 +16,7 @@ export enum Mode {
     SameStorage
 }
 
-export type Expressions = {
-    kinds: ExpressionKind[],
-    types: u32[]
-}
+export type Expressions = { kinds: ExpressionKind[], types: u32[] }
 
 export type Input = {
     expressions: Expressions,
@@ -30,6 +27,7 @@ export type Input = {
     right_ir: u32,
     left: u32,
     right: u32,
+    constant_shift?: bool,
     type_expr: u32,
     expression_base: u32,
     statement_base: u32,
@@ -46,10 +44,6 @@ export type Policy = {
     builtin: ExpressionsBuiltinName
 }
 
-export type State = {
-    source: Input,
-    policy: Policy,
-    context: Context
-}
+export type State = { source: Input, policy: Policy, context: Context }
 
 export type Output = Equality

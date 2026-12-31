@@ -1,17 +1,18 @@
 import bytes from "std:bytes"
 
-import { Kind, Symbol } from "@/zx/frontend/lexer"
+import { Kind, Symbol } from "@frontend/lexer"
 
 import parseInit from "./parse_ref_init"
 
-import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
-import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
-import type { TypeTree } from "@/zx/frontend/parser/types"
+import type { Diagnostic, Span, Token } from "@frontend/lexer"
+import type { PreparedInput } from "^parser/expressions/prepare"
+import type { TypeTree } from "^parser/types"
 
 export type Input = {
     prepared: PreparedInput,
     types: TypeTree,
-    index: u64
+    index: u64,
+    has_type_arg: bool
 }
 
 export type Output = {
@@ -145,7 +146,7 @@ export default function (in: Input): Output {
 
     const missing_diag = match {
         res.diagnostic.message.is_not_empty => res.diagnostic,
-        !res.has_init =>
+        !res.has_init && !in.has_type_arg =>
             diagAt("contract", open_tok.span, "createRef options require init"),
         !res.has_dispose =>
             diagAt("contract", open_tok.span, "owned createRef requires dispose"),
@@ -193,10 +194,7 @@ function checkSep(tokens: Token[], index: u64): { next: u64, diag: Diagnostic } 
         return { next: index, diag: diagAt("syntax", sep.span, "expected }") }
     }
 
-    return {
-        next: index,
-        diag: diagAt("syntax", sep.span, "expected ',', newline or }")
-    }
+    return { next: index, diag: diagAt("syntax", sep.span, "expected ',', newline or }") }
 }
 
 function tokenAt(tokens: Token[], index: u64): Token {

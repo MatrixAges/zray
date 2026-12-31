@@ -7,23 +7,17 @@
     <If on={$in.inline_task}>
         <Call
             fn="../fresh_name"
-            in={[
-                $in.writer,
-                Names.Role.Future
-            ]}
+            in={{ emit: $in.emit, role: Names.Role.Future }}
         />
 
         <Return
             value={{
-                pending: {
-                    source: $in,
-                    name: $ctx.fresh_name
-                },
+                emit: $ctx.fresh_name.emit,
+                pending: { source: $in.omit("emit"), name: $ctx.fresh_name.name },
                 work: {
                     task: {
-                        writer: $in.writer,
                         task: $in.child,
-                        name: $ctx.fresh_name,
+                        name: $ctx.fresh_name.name,
                         concurrent: false
                     }
                 }
@@ -33,15 +27,9 @@
 
     <Return
         value={{
-            pending: {
-                source: $in
-            },
-            work: {
-                expression: {
-                    id: $in.child,
-                    layout: false
-                }
-            }
+            emit: $in.emit,
+            pending: { source: $in.omit("emit") },
+            work: { expression: { id: $in.child, layout: false } }
         }}
     />
 </Module>

@@ -9,10 +9,7 @@ import reference from "./reference"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const empty = object({
-        ast: in.ast,
-        fields: []
-    })
+    const empty = object({ ast: in.ast, fields: [] })
 
     const target = bind({
         name: target_name,
@@ -44,14 +41,7 @@ export default function (in: Input): Output {
         })
     })
 
-    const abi = reference({
-        ast,
-        name: abi_name
-    })
+    const abi = reference({ ast, name: abi_name })
 
-    return {
-        ...in,
-        ast: abi.ast,
-        abi: abi.id
-    }
+    return { ...in, ast: abi.ast, abi: abi.id }
 }

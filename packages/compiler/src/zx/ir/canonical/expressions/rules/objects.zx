@@ -16,8 +16,8 @@ export default function (in: Input): Output {
     const type_index: u64 = in.type_id
 
     if (
-        in.target != Kind.Object ||
-            context.table.second[type_index] != count
+        - in.target != Kind.Object
+        - or context.table.second[type_index] != count
     ) {
         return false
     }
@@ -38,12 +38,13 @@ export default function (in: Input): Output {
             const context = current.context
             const item: u64 = context.expressions.extra[current.first + current.index]
 
-            current.valid =
-                item < context.index &&
-                kind(
-                    context.table
-                        .kinds[context.expressions.types[item]]
-                ) != Kind.Task
+            current.valid = match {
+                item < context.index =>
+                    kind(
+                        context.table.kinds[context.expressions.types[item]]
+                    ) != Kind.Task,
+                _ => false
+            }
             current.index += 1
         }
     })
@@ -68,15 +69,19 @@ export default function (in: Input): Output {
             const context = current.context
             const position = current.first + current.index
             const field: u64 = context.expressions.extra[position]
+            const field_types = context.table.field_types
 
-            if (field >= current.count || !typed({
-                expressions: context.expressions,
-                index: context.index,
-                id: context.expressions.extra[position + current.count],
-                type_id:
-                    context.table.field_types[current.type_first +
-                        field]
-            })) {
+            const field_ok = match {
+                field < current.count => typed({
+                    expressions: context.expressions,
+                    index: context.index,
+                    id: context.expressions.extra[position + current.count],
+                    type_id: field_types[current.type_first + field]
+                }),
+                _ => false
+            }
+
+            if (!field_ok) {
                 current.valid = false
             } else {
                 const duplicate = loop({
@@ -88,11 +93,14 @@ export default function (in: Input): Output {
                     found: false
                 }, {
                     while: previous =>
-                        !previous.found && previous.index < previous.limit,
+                        (
+                            - !previous.found
+                            - and previous.index < previous.limit
+                        ),
                     next: previous => {
-                        previous.found =
-                            previous.indices[previous.first +
-                                previous.index] == previous.field
+                        const slot = previous.first + previous.index
+
+                        previous.found = previous.indices[slot] == previous.field
                         previous.index += 1
                     }
                 })

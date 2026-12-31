@@ -65,20 +65,14 @@ export default function (in: Input): Output {
     const lock_c = invoke({
         state: s.context,
         target: s.self,
-        path: [
-            commit_lock_field_name,
-            "lock"
-        ],
+        path: [commit_lock_field_name, "lock"],
         arguments: []
     })
 
     const unlock_c = invoke({
         state: lock_c.state,
         target: s.self,
-        path: [
-            commit_lock_field_name,
-            "unlock"
-        ],
+        path: [commit_lock_field_name, "unlock"],
         arguments: []
     })
 
@@ -89,23 +83,9 @@ export default function (in: Input): Output {
         arguments: [in.no]
     })
 
-    const regs = field({
-        state: drain_c.state,
-        target: s.self,
-        name: regions_name.bytes
-    })
-
-    const act = field({
-        state: regs.state,
-        target: s.self,
-        name: active_name.bytes
-    })
-
-    const reg_at = subscript({
-        state: act.state,
-        target: regs.id,
-        index: act.id
-    })
+    const regs = field({ state: drain_c.state, target: s.self, name: regions_name.bytes })
+    const act = field({ state: regs.state, target: s.self, name: active_name.bytes })
+    const reg_at = subscript({ state: act.state, target: regs.id, index: act.id })
 
     const reg_alloc = invoke({
         state: reg_at.state,
@@ -129,10 +109,7 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const ca_fn = identifier({
-        state: ca_obj.state,
-        name: counting_alloc_fn_name.bytes
-    })
+    const ca_fn = identifier({ state: ca_obj.state, name: counting_alloc_fn_name.bytes })
 
     const ca_alloc = call({
         state: ca_fn.state,
@@ -154,19 +131,13 @@ export default function (in: Input): Output {
     const prev_load = invoke({
         state: empty_stats.state,
         target: s.self,
-        path: [
-            published_root_field_name,
-            "load"
-        ],
+        path: [published_root_field_name, "load"],
         arguments: [in.mono_l]
     })
 
     const arena_t = standardField({
         state: prev_load.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
     const self_arena = field({
@@ -188,10 +159,7 @@ export default function (in: Input): Output {
         arguments: [backing.id]
     })
 
-    const cs_id = identifier({
-        state: cs_init.state,
-        name: "commit_scratch"
-    })
+    const cs_id = identifier({ state: cs_init.state, name: "commit_scratch" })
 
     const cs_deinit = invoke({
         state: cs_id.state,
@@ -222,11 +190,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...s,
-            context: fin_call.state,
-            fields: ca_fields
-        },
+        state: { ...s, context: fin_call.state, fields: ca_fields },
         lock_c: lock_c.id,
         unlock_c: unlock_c.id,
         drain_c: drain_c.id,

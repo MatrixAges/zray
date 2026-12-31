@@ -10,26 +10,17 @@ export default function (in: Input): Output {
     const none: u64? = null
 
     if (previous.is_null) {
-        return {
-            append,
-            retire: none
-        }
+        return { append, retire: none }
     }
 
     const row = previous.pending
 
     if (row.is_null || row >= count) {
-        return {
-            append,
-            retire: none
-        }
+        return { append, retire: none }
     }
 
     const pending = (memory.readTextColumn(queue, row, false).or_empty)
     const same = strings.sameStorage(previous.source, pending)
 
-    return {
-        append,
-        retire: same ? row : null
-    }
+    return { append, retire: same ? row : null }
 }

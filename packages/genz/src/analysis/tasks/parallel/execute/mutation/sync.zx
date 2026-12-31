@@ -1,0 +1,30 @@
+import { assignment, dereference, field, identifier, method } from "@/ast/context"
+import { call_list_view } from "@/printer/model"
+
+import type { State } from "@/ast/context"
+
+export type Input = { state: State, entry: u8[], value: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const entry = identifier({ state: in.state, name: in.entry })
+    const val = field({ state: entry.state, target: entry.id, name: "val" })
+    const val_deref = dereference({ state: val.state, value: val.id })
+
+    const view = method({
+        state: val_deref.state,
+        target: in.value,
+        path: ["view"],
+        call_kind: call_list_view,
+        arguments: []
+    })
+
+    const saved = assignment({ state: view.state, target: val_deref.id, value: view.id })
+
+    const capacity = field({ state: saved, target: entry.id, name: "val_cap" })
+    const cap_deref = dereference({ state: capacity.state, value: capacity.id })
+    const cap = field({ state: cap_deref.state, target: in.value, name: "cap" })
+
+    return assignment({ state: cap.state, target: cap_deref.id, value: cap.id })
+}

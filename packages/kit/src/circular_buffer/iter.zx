@@ -1,0 +1,22 @@
+import type { CircularBuffer } from "./model"
+
+export default function iter<T>(buf: CircularBuffer<T>): Seq<T> {
+    if (buf.count.is_not_zero) {
+        const cap = buf.capacity
+        const head = buf.head
+        const count = buf.count
+
+        loop({ i: 0 }, {
+            while: s => s.i < count,
+            next: s => {
+                const val = buf.items[(head + s.i) % cap]
+
+                if (val.is_not_null) {
+                    yield val
+                }
+
+                s.i += 1
+            }
+        })
+    }
+}

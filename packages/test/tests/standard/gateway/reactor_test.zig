@@ -777,3 +777,67 @@ comptime {
     _ = @import("pqc_overlay_test.zig");
     _ = @import("tls_pqc_test.zig");
 }
+
+fn repeatedFields(comptime field: []const u8, comptime count: usize) [field.len * count]u8 {
+    var result: [field.len * count]u8 = undefined;
+
+    for (0..count) |i| {
+        @memcpy(result[i * field.len ..][0..field.len], field);
+    }
+
+    return result;
+}
+
+test "parseHead counts fields independently of the byte limit" {
+    const head = "GET / HTTP/1.1\r\nHost: local\r\n" ++ comptime &repeatedFields("X: a\r\n", 127);
+    const over = head ++ "X: b\r\n\r\n";
+
+    try std.testing.expect(over.len < 4096);
+
+    _ = try parse.parseHead(head ++ "\r\n", 4096);
+
+    try std.testing.expectError(error.HeaderTooLarge, parse.parseHead(over, 4096));
+}
+
+test "parseHead rejects controls and spaces in targets and repeated routing or framing fields" {
+    inline for (.{ "/a\x01b", "/a\x7fb", "/a b" }) |target| {
+        const wire = "GET " ++ target ++ " HTTP/1.1\r\nHost: local\r\n\r\n";
+
+        try std.testing.expectError(error.BadRequest, parse.parseHead(wire, 4096));
+    }
+
+    const head = "POST / HTTP/1.1\r\nHost: local\r\n";
+    const repeated = "Transfer-Encoding: chunked\r\ntRansfer-Encoding: chunked\r\n";
+
+    try std.testing.expectError(error.BadRequest, parse.parseHead(head ++ "hOst: local\r\n\r\n", 4096));
+    try std.testing.expectError(error.BadRequest, parse.parseHead(head ++ repeated ++ "\r\n", 4096));
+}
+
+test "ChunkedDecoder bounds cumulative trailer bytes across feeds" {
+    const half = comptime &repeatedFields("X: 12345678901\r\n", 256);
+    var decoder = parse.ChunkedDecoder{};
+    var out: std.ArrayList(u8) = .empty;
+
+    defer out.deinit(std.testing.allocator);
+
+    const first = "0\r\n" ++ half;
+    const rest = half ++ "X: more\r\n\r\n";
+
+    try std.testing.expectEqual(first.len, try decoder.feed(std.testing.allocator, first, &out, 16384));
+    try std.testing.expectError(error.InvalidChunk, decoder.feed(std.testing.allocator, rest, &out, 16384));
+}
+
+test "WebSocket upgrade bounds field count and validates each field before accepting" {
+    const upgrade = gateway.ws_codec.parseUpgradeRequest;
+    const head = "GET / HTTP/1.1\r\nHost: local\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" ++
+        "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+
+    const full = head ++ comptime &repeatedFields("X: a\r\n", 123);
+    _ = try upgrade(full ++ "\r\n", 4096);
+
+    try std.testing.expectError(error.HeaderTooLarge, upgrade(full ++ "X: b\r\n\r\n", 4096));
+
+    inline for (.{ "Bad Name: x", "X@: x", "X: a\x01b", "X: a\x7fb", "hOst: local" }) |field| {
+        try std.testing.expectError(error.BadRequest, upgrade(head ++ field ++ "\r\n\r\n", 4096));
+    }
+}

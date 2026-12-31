@@ -7,23 +7,15 @@ import relative from "./relative"
 
 import type { RelativeInput, Resolution as Output } from "./model"
 
-export type Input = RelativeInput & {
-    current_path?: string
-}
+export type Input = RelativeInput & { current_path?: string }
 
 export default function (in: Input): Output {
     const { root, separator } = in
 
     const spelling = in.path
 
-    if (!reference({
-        path: spelling,
-        absolute: path.isAbsolute(spelling)
-    })) {
-        return {
-            path: spelling,
-            issue: Issue.InvalidPath
-        }
+    if (!reference({ path: spelling, absolute: path.isAbsolute(spelling) })) {
+        return { path: spelling, issue: Issue.InvalidPath }
     }
 
     const parent = match {
@@ -32,25 +24,12 @@ export default function (in: Input): Output {
     }
 
     if (parent.is_null) {
-        return {
-            path: spelling,
-            issue: Issue.InvalidPath
-        }
+        return { path: spelling, issue: Issue.InvalidPath }
     }
 
-    const absolute = resolvePathParts([
-        parent,
-        spelling
-    ])
+    const absolute = resolvePathParts([parent, spelling])
 
-    const contained = relative({
-        root,
-        path: absolute,
-        separator
-    })
+    const contained = relative({ root, path: absolute, separator })
 
-    return {
-        path: absolute,
-        issue: contained.issue
-    }
+    return { path: absolute, issue: contained.issue }
 }

@@ -1,18 +1,17 @@
 <Module>
     <Type from="model" as="Flow" />
     <Type from="run_model" as="Run" />
+    <Type from="@lower_state/emit" as="Emit" />
 
     <Args
-        in={{
-            source: Flow.Input,
-            value: u32
-        }}
+        in={{ emit: Emit.EmitState, source: Flow.Input, value: u32 }}
         out={Run.Outcome}
     />
 
     <Call
         module="target"
         in={{
+            emit: $in.emit,
             ...$in.source.pick(
                 "ast",
                 "represented",
@@ -24,22 +23,23 @@
     />
 
     <If
-        on={$in.source.kind == Flow.CollectionKind.Slice &&
-            $in.source.arguments.is_empty}
+        on={(
+            - $in.source.kind == Flow.CollectionKind.Slice
+            - and $in.source.arguments.is_empty
+        )}
     >
         <Call
             module="slice"
             in={{
+                emit: $ctx.target.emit,
                 ...$in.source,
                 detached: false,
-                ...$ctx.target
+                ...$ctx.target.omit("emit")
             }}
         />
 
         <Return
-            value={{
-                root: $ctx.slice
-            }}
+            value={{ emit: $ctx.slice.emit, root: $ctx.slice.value }}
         />
     </If>
 
@@ -59,18 +59,24 @@
     <Call
         module="arguments_next"
         in={{
-            operation: {
-                ...$in.source,
-                ...$ctx.ownership,
-                ...$ctx.target.omit("spans")
-            },
-            index: 0,
-            values: {
-                vec_lanes: 0,
-                first: 0,
-                second: 0,
-                third: 0,
-                spans: $ctx.target.spans
+            emit: $ctx.target.emit,
+            cursor: {
+                operation: {
+                    ...$in.source,
+                    target_value: $in.value,
+                    safe_start: false,
+                    safe_end: false,
+                    ...$ctx.ownership,
+                    ...$ctx.target.omit("spans", "emit")
+                },
+                index: 0,
+                values: {
+                    vec_lanes: 0,
+                    first: 0,
+                    second: 0,
+                    third: 0,
+                    spans: $ctx.target.spans
+                }
             }
         }}
     />

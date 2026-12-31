@@ -1,4 +1,4 @@
-import { mark } from "@/zx/ir/canonical/refinement/facts"
+import { mark } from "@zx_ir/canonical/refinement/facts"
 
 import items from "../../items"
 import { Phase, Action } from "../model"
@@ -36,6 +36,7 @@ export default function (in: Input): Output {
         index: 0,
         conditions: [],
         results: [],
+        pending_empty: [],
         range_lo: empty_u32_opt,
         range_hi: empty_u32_opt,
         intervals: [],
@@ -46,10 +47,7 @@ export default function (in: Input): Output {
         branch_mark: mark(in.state.local.refinement.facts)
     }
 
-    const work = {
-        ...in,
-        frames.selections: in.frames.selections.push(frame).value
-    }
+    const work = { ...in, frames.selections: in.frames.selections.push(frame).value }
 
     if (node.first.is_zero) {
         return prepare(work)

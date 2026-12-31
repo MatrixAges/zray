@@ -7,9 +7,7 @@ import { subject_attribute } from "./const"
 
 import type { Branches as Output, Input as Selection } from "./model"
 
-export type Input = Selection.Pick("tree", "slot") & {
-    last_child: u64
-}
+export type Input = Selection.Pick("tree", "slot") & { last_child: u64 }
 
 export default function (in: Input): Output {
     const { tree } = in
@@ -17,22 +15,11 @@ export default function (in: Input): Output {
 
     const width = layout.node_width
 
-    const source = node([
-        tree,
-        in.slot
-    ])
+    const source = node([tree, in.slot])
 
-    const subject = find({
-        layout,
-        node: source,
-        key: subject_attribute
-    })
+    const subject = find({ layout, node: source, key: subject_attribute })
 
-    const children = rowList({
-        row: source,
-        offset: layout.node_children,
-        width
-    })
+    const children = rowList({ row: source, offset: layout.node_children, width })
 
     const child_count = children.length / width
 
@@ -41,9 +28,5 @@ export default function (in: Input): Output {
         _ => in.last_child + 1 - child_count
     }
 
-    return {
-        subject: subject.or_empty,
-        first_child,
-        child_count
-    }
+    return { subject: subject.or_empty, first_child, child_count }
 }

@@ -17,9 +17,7 @@ export default function (in: Input): Output {
     const context = in.context
     const expressions = context.expressions
 
-    if (
-        in.kind == ExpressionKind.UnionValue || in.kind == ExpressionKind.UnionMatch
-    ) {
+    if (in.kind == ExpressionKind.UnionValue || in.kind == ExpressionKind.UnionMatch) {
         return unionControl(in)
     }
 
@@ -48,19 +46,25 @@ export default function (in: Input): Output {
 
         const valid_condition = mask == scalar_bool || valid_mask
 
-        return valid_condition &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[lhs],
-                type_id: in.type_id
-            }) &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[lhs + 1],
-                type_id: in.type_id
-            })
+        const then_ok = typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[lhs],
+            type_id: in.type_id
+        })
+
+        const else_ok = typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[lhs + 1],
+            type_id: in.type_id
+        })
+
+        return (
+            - valid_condition
+            - and then_ok
+            - and else_ok
+        )
     }
 
     const subject = decodeOptional(expressions.extra[lhs])
@@ -107,26 +111,30 @@ export default function (in: Input): Output {
             const context = current.context
             const position = current.first + current.index
 
-            current.valid = typed({
+            const cond_ok = typed({
                 expressions: context.expressions,
                 index: context.index,
                 id: context.expressions.extra[position],
                 type_id: current.condition_type
-            }) &&
-                typed({
-                    expressions: context.expressions,
-                    index: context.index,
-                    id: context.expressions.extra[position + current.count],
-                    type_id: current.result_type
-                })
+            })
+            const res_ok = typed({
+                expressions: context.expressions,
+                index: context.index,
+                id: context.expressions.extra[position + current.count],
+                type_id: current.result_type
+            })
+
+            current.valid = cond_ok && res_ok
             current.index += 1
         }
     })
 
-    return result.valid && typed({
+    const fallback_ok = typed({
         expressions,
         index: context.index,
         id: expressions.extra[lhs + 1],
         type_id: in.type_id
     })
+
+    return result.valid && fallback_ok
 }

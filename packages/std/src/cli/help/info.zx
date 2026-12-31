@@ -9,10 +9,7 @@ export type Output = CommandInfo[]
 export default function (in: Input): Output {
     const empty_info: CommandInfo[] = []
 
-    return loop({
-        index: 0,
-        items: empty_info
-    }, {
+    return loop({ index: 0, items: empty_info }, {
         while: s => s.index < in.commands.length,
         next: s => {
             const cmd = in.commands[s.index]
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
 
             s.items = s.items.push({
                 command_id: s.index,
-                path: commandPathString({
-                    spec: in,
-                    command_id: s.index
-                }),
+                path: commandPathString({ spec: in, command_id: s.index }),
                 summary,
                 hidden: cmd.hidden.or_false
             }).value

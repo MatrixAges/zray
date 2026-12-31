@@ -1,4 +1,4 @@
-import { Keyword, Symbol } from "@/zx/frontend/lexer"
+import { Keyword, Symbol } from "@frontend/lexer"
 
 import advance from "../advance"
 import { Phase } from "../model"
@@ -14,11 +14,7 @@ export default function (in: Input): Output {
     const token = current(in)
 
     if (in.control.injected == 3) {
-        return advance({
-            state: in,
-            phase: Phase.Parameter,
-            count: 0
-        })
+        return advance({ state: in, phase: Phase.Parameter, count: 0 })
     }
 
     const expected = match in.control.injected {
@@ -44,18 +40,19 @@ export default function (in: Input): Output {
         error_count: in.control.current.error_count,
         concurrent: in.control.current.concurrent,
         allocator_argument:
-            in.control.current.allocator_argument ||
             (
-                injected && in.control.injected.is_zero
+                - in.control.current.allocator_argument
+                - or (injected && in.control.injected.is_zero)
             ),
         io_argument:
-            in.control.current.io_argument || (
-                injected && in.control.injected == 1
+            (
+                - in.control.current.io_argument
+                - or (injected && in.control.injected == 1)
             ),
         process_argument:
-            in.control.current.process_argument ||
             (
-                injected && in.control.injected == 2
+                - in.control.current.process_argument
+                - or (injected && in.control.injected == 2)
             )
     }
 
@@ -70,11 +67,7 @@ export default function (in: Input): Output {
     }
 
     return advance({
-        state: {
-            ...in,
-            control.current: current,
-            control.injected: stage
-        },
+        state: { ...in, control.current: current, control.injected: stage },
         phase: Phase.Inject,
         count: count
     })

@@ -1,45 +1,63 @@
+import integers from "std:integer"
+
+import factScan from "./fact_scan"
 import { FactKind } from "./model"
 import sameKey from "./same_key"
+import { no_fact } from "./witness_model"
 
+import type { FactIndex } from "./fact_index"
 import type { Fact, PathKey } from "./model"
 
-export type Input = {
-    facts: Fact[],
-    key: PathKey
-}
+export type Input = { facts: Fact[], index?: FactIndex, key: PathKey }
 
-export type Output = u64?
+export type Output = { bound: u64, fact_idx: u32 }?
 
 export default function (in: Input): Output {
-    if (!in.key.valid) {
+    const { facts, key } = in
+
+    if (!key.valid) {
         return null
     }
+
+    const { start, prev } = factScan({
+        index: in.index,
+        count: facts.length,
+        symbol: key.symbol,
+        by_array: false
+    })
 
     const zero: u64 = 0
 
     const result = loop({
-        index: zero,
+        slot: start,
         found: false,
-        bound: zero
+        bound: zero,
+        fact_idx: no_fact
     }, {
-        while: s => s.index < in.facts.length,
+        while: s => s.slot.is_positive,
         next: s => {
-            const fact = in.facts[s.index]
+            const pos = prev.is_not_null ? s.slot - 1 : facts.length - s.slot
+            const fact = facts[pos]
 
-            s.index += 1
+            s.slot = prev.is_not_null ? prev[pos] : s.slot - 1
 
             const less = fact.kind == FactKind.LessConst && fact.len.is_positive
 
-            if (less && sameKey({ a: fact.idx, b: in.key })) {
+            if (less && sameKey({ a: fact.idx, b: key })) {
                 const candidate = fact.len - 1
 
                 if (!s.found || candidate < s.bound) {
                     s.found = true
                     s.bound = candidate
+                    s.fact_idx = integers.narrow(pos)
                 }
             }
         }
     })
 
-    return result.found ? result.bound : null
+    if (!result.found) {
+        return null
+    }
+
+    return { bound: result.bound, fact_idx: result.fact_idx }
 }

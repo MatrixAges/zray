@@ -1,10 +1,10 @@
 import { max_u32 } from "core/const"
 import { Ownership } from "core/symbol_table/model"
 
-import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
-import { borrow, enter as enterScope } from "@/zx/analysis/analyzer/statements/scopes"
-import contains from "@/zx/analysis/semantic/querying/contains"
-import { mark as markFacts } from "@/zx/ir/canonical/refinement/facts"
+import { mark as markFacts } from "@zx_ir/canonical/refinement/facts"
+import contains from "^analysis/semantic/querying/contains"
+import { reference, symbol } from "^analyzer/collections/building"
+import { borrow, enter as enterScope } from "^analyzer/statements/scopes"
 
 import { Phase, Action } from "../model"
 import switchModule from "./switch_module"
@@ -33,22 +33,18 @@ export default function (in: Input): Output {
     const target_mod = callee.module_idx
     const cur_mod = in.current_module
 
-    const need_swap =
-        target_mod.is_not_null && (cur_mod.is_null || cur_mod != target_mod)
+    const need_swap = (
+        - target_mod.is_not_null
+        - and (cur_mod.is_null || cur_mod != target_mod)
+    )
 
-    const prev_module: u32? = match need_swap {
-        true => match cur_mod.is_not_null {
-            true => cur_mod,
-            _ => max_u32
-        },
-        _ => null
-    }
+    const prev_module: u32? = need_swap ? (cur_mod ?? max_u32) : null
 
-    const w0 = match need_swap {
-        true => switchModule({
-            work: in,
-            target: target_mod
-        }),
+    const w0 = match {
+        (
+            - target_mod.is_not_null
+            - and (cur_mod.is_null || cur_mod != target_mod)
+        ) => switchModule({ work: in, target: target_mod }),
         _ => in
     }
 
@@ -89,17 +85,13 @@ export default function (in: Input): Output {
 
     const scopes_with_gen = {
         ...entered,
-        frames: entered.frames.with(top_pos, {
-            ...top_frame,
-            gen_symbol: gen_param.symbol
-        })
+        frames: entered.frames.with(
+            top_pos,
+            { ...top_frame, gen_symbol: gen_param.symbol }
+        )
     }
 
-    const bound_params = loop({
-        state: g_ref.state,
-        scopes: scopes_with_gen,
-        idx: 0
-    }, {
+    const bound_params = loop({ state: g_ref.state, scopes: scopes_with_gen, idx: 0 }, {
         while: cur => cur.idx < callee.params.length,
         next: cur => {
             const p = callee.params[cur.idx]

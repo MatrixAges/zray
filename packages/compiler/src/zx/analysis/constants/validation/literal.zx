@@ -8,9 +8,7 @@ import scalar from "./scalar"
 import type { Literal } from "core/constant/model"
 import type { Tables } from "core/type_table/model"
 
-export type Input = Literal.Omit("text", "boolean") & {
-    types: Tables
-}
+export type Input = Literal.Omit("text", "boolean") & { types: Tables }
 
 export type Output = bool
 
@@ -19,10 +17,7 @@ export default function (in: Input): Output {
         return scalar(in.omit("items"))
     }
 
-    const type_row = row({
-        tables: in.types,
-        id: in.type_id
-    })
+    const type_row = row({ tables: in.types, id: in.type_id })
 
     if (type_row.kind != Kind.List) {
         return false
@@ -35,36 +30,34 @@ export default function (in: Input): Output {
         return false
     }
 
-    const elem_row = row({
-        tables: in.types,
-        id: elem_type
-    })
+    const elem_row = row({ tables: in.types, id: elem_type })
 
-    const valid_elem =
-        (elem_row.kind == Kind.Scalar && elem_type != type_id_void) ||
-        elem_row.kind == Kind.Enumeration
+    const valid_elem = (
+        - (elem_row.kind == Kind.Scalar && elem_type != type_id_void)
+        - or elem_row.kind == Kind.Enumeration
+    )
 
     if (!valid_elem) {
         return false
     }
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < in.items.length,
         next: state => {
             const item = in.items[state.index]
 
-            state.valid = item.kind != ExpressionKind.List && scalar({
-                types: in.types,
-                type_id: elem_type,
-                kind: item.kind,
-                integer: item.integer,
-                negative: item.negative,
-                floating: item.floating,
-                enumeration: item.enumeration
-            })
+            state.valid = match {
+                item.kind == ExpressionKind.List => false,
+                _ => scalar({
+                    types: in.types,
+                    type_id: elem_type,
+                    kind: item.kind,
+                    integer: item.integer,
+                    negative: item.negative,
+                    floating: item.floating,
+                    enumeration: item.enumeration
+                })
+            }
             state.index += 1
         },
         return: state => state.valid

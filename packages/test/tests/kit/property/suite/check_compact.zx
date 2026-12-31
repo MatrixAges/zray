@@ -1,0 +1,286 @@
+import {
+    componentSize,
+    connected,
+    create as dsCreate,
+    groups,
+    unite
+} from "kit/disjoint_set"
+import {
+    clear as smClear,
+    create as smCreate,
+    get as smGet,
+    has as smHas,
+    iterEntries,
+    remove as smRemove,
+    set as smSet
+} from "kit/sparse_map"
+import {
+    add as ssAdd,
+    clear as ssClear,
+    create as ssCreate,
+    has as ssHas,
+    iter as ssIter,
+    popQueued,
+    remove as ssRemove
+} from "kit/sparse_set"
+
+import { drawU8 } from "../src/verify"
+
+import type { DisjointSet } from "kit/disjoint_set"
+import type { SparseMap } from "kit/sparse_map"
+import type { SparseSet } from "kit/sparse_set"
+import type { Tape } from "../src/verify"
+
+export default function checkCompact(tape: Tape, steps: u64): u64 {
+    const b16 = checkDisjointSet(tape, steps) ? 65536 : 0
+    const b17 = checkSparseSet(tape, steps) ? 131072 : 0
+    const b18 = checkSparseMap(tape, steps) ? 262144 : 0
+
+    return b16 | b17 | b18
+}
+
+function checkDisjointSet(tape: Tape, steps: u64): bool {
+    const n: u32 = 12
+    const ds0: DisjointSet = dsCreate(n)
+
+    const comp0: u32[] = loop({ i: 0, out: [] }, {
+        while: s => s.i < n,
+        next: s => {
+            s.out = s.out.push(s.i.trunc_u32).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const res = loop({
+        t: tape,
+        ds: ds0,
+        comp: comp0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const a: u32 = d1.value % n
+            const b: u32 = d2.value % n
+
+            s.t = d2.next
+
+            const merged = unite(mut s.ds, a, b)
+            const ca = s.comp[a]
+            const cb = s.comp[b]
+
+            if (ca != cb) {
+                s.ok = merged
+
+                s.comp = loop({ j: 0, comp: s.comp }, {
+                    while: x => x.j < n,
+                    next: x => {
+                        if (x.comp[x.j] == cb) {
+                            x.comp[x.j] = ca
+                        }
+
+                        x.j += 1
+                    },
+                    return: x => x.comp
+                })
+            } else {
+                s.ok = !merged
+            }
+
+            if (s.ok) {
+                const sz = componentSize(mut s.ds, a)
+                const exp_sz = loop({ j: 0, c: 0 }, {
+                    while: x => x.j < n,
+                    next: x => {
+                        if (s.comp[x.j] == s.comp[a]) {
+                            x.c += 1
+                        }
+
+                        x.j += 1
+                    },
+                    return: x => x.c
+                })
+
+                s.ok = connected(mut s.ds, a, b) && sz == exp_sz
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    mut fin_ds = res
+
+    const gs = groups(mut fin_ds.ds)
+
+    const total = loop({ i: 0, sum: 0 }, {
+        while: s => s.i < gs.length,
+        next: s => {
+            s.sum += gs[s.i].length
+            s.i += 1
+        },
+        return: s => s.sum
+    })
+
+    return fin_ds.ok && total == n
+}
+
+function checkSparseSet(tape: Tape, steps: u64): bool {
+    const cap: u32 = 16
+    const ss0: SparseSet = ssCreate(cap)
+    const ref0: bool[] = Array.filled(cap, false)
+
+    const res = loop({
+        t: tape,
+        ss: ss0,
+        ref: ref0,
+        count: 0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const v: u32 = d2.value % cap
+
+            s.t = d2.next
+
+            if ((d1.value % 3).is_not_zero) {
+                const added = ssAdd(mut s.ss, v)
+
+                s.ok = added == !s.ref[v]
+
+                if (!s.ref[v]) {
+                    s.ref[v] = true
+                    s.count += 1
+                }
+            } else {
+                const removed = ssRemove(mut s.ss, v)
+
+                s.ok = removed == s.ref[v]
+
+                if (s.ref[v]) {
+                    s.ref[v] = false
+                    s.count -= 1
+                }
+            }
+
+            if (s.ok) {
+                const items = ssIter(s.ss).collect()
+                const all_match = loop({ j: 0, ok: items.length == s.count }, {
+                    while: c => c.j < items.length && c.ok,
+                    next: c => {
+                        c.ok = s.ref[items[c.j]] && ssHas(s.ss, items[c.j])
+                        c.j += 1
+                    },
+                    return: c => c.ok
+                })
+
+                s.ok = s.ss.count == s.count && all_match
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const drained_res = loop({ ss: res.ss, popped: 0, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const next = popQueued(mut s.ss)
+
+            if (next.is_null) {
+                s.done = true
+            } else {
+                s.popped += 1
+            }
+        },
+        return: s => s
+    })
+
+    mut fin_ss = drained_res
+
+    ssClear(mut fin_ss.ss)
+
+    return res.ok && fin_ss.popped == res.count && fin_ss.ss.count.is_zero
+}
+
+function checkSparseMap(tape: Tape, steps: u64): bool {
+    const cap: u32 = 16
+    const sm0: SparseMap<u64> = smCreate(cap)
+    const no_val: u64? = null
+    const ref0: u64?[] = Array.filled(cap, no_val)
+
+    const res = loop({
+        t: tape,
+        sm: sm0,
+        ref: ref0,
+        count: 0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const k: u32 = d2.value % cap
+            const v: u64 = d3.value
+
+            s.t = d3.next
+
+            if ((d1.value % 3).is_not_zero) {
+                const inserted = smSet(mut s.sm, k, v)
+
+                s.ok = inserted == s.ref[k].is_not_null
+
+                if (s.ref[k].is_null) {
+                    s.count += 1
+                }
+
+                s.ref[k] = v
+            } else {
+                const removed = smRemove(mut s.sm, k)
+
+                s.ok = removed == s.ref[k]
+
+                if (s.ref[k].is_not_null) {
+                    s.count -= 1
+                }
+
+                s.ref[k] = null
+            }
+
+            if (s.ok) {
+                const entries = iterEntries(s.sm).collect()
+                const ok_entries = loop({ j: 0, ok: entries.length == s.count }, {
+                    while: c => c.j < entries.length && c.ok,
+                    next: c => {
+                        const e = entries[c.j]
+
+                        c.ok = s.ref[e.value] == e.part && smHas(s.sm, e.value)
+                        c.j += 1
+                    },
+                    return: c => c.ok
+                })
+
+                const got = smGet(s.sm, k)
+
+                s.ok = got == s.ref[k] && ok_entries
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    mut fin_sm = res
+
+    smClear(mut fin_sm.sm)
+
+    return fin_sm.ok && fin_sm.sm.count.is_zero
+}

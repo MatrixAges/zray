@@ -11,11 +11,7 @@ export type Input = {
     digit: u64
 }
 
-export type Output = {
-    pos: u64,
-    value: u64,
-    fraction: u64
-}
+export type Output = { pos: u64, value: u64, fraction: u64 }
 
 export default function scanDigits(in: Input): Output {
     const raw = in.raw
@@ -52,11 +48,7 @@ export default function scanDigits(in: Input): Output {
             return { pos, value, fraction: 0 }
         }
 
-        return scanDigitsSlow({
-            raw,
-            limit,
-            initial: { pos, value, fraction: 0 }
-        })
+        return scanDigitsSlow({ raw, limit, initial: { pos, value, fraction: 0 } })
     }
 
     const frac = pos + 1

@@ -6,19 +6,13 @@
 
     <Call
         fn="ports/ports"
-        in={{
-            ports: $in.ports,
-            types: $in.types
-        }}
+        in={{ ports: $in.ports, types: $in.types }}
     />
 
     <If on={$in.external.is_not_null}>
         <Call
             fn="native"
-            in={{
-                external: $in.external,
-                ids: $in.native_ids
-            }}
+            in={{ external: $in.external, ids: $in.native_ids }}
         />
 
         <If on={$ctx.native.is_null}>
@@ -39,10 +33,7 @@
                 modules: $in.modules,
                 signatures: $in.linked,
                 pending: $in.pending,
-                value: {
-                    ...$in.external,
-                    module_id: $ctx.native.or_zero
-                },
+                value: { ...$in.external, module_id: $ctx.native.or_zero },
                 input_type: $ctx.ports.input_type,
                 output_type: $ctx.ports.output_type,
                 ownership: $ctx.ports.ownership

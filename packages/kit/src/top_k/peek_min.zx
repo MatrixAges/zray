@@ -1,0 +1,16 @@
+import type { TopK, TopKItem } from "./model"
+
+export default function peekMin<T>(tk: TopK<T>): TopKItem<T>? {
+    if (tk.entries.is_empty) {
+        return null
+    }
+
+    const top = tk.entries[0]
+    const val = tk.values[top.slot]
+
+    if (val.is_null) {
+        return null
+    }
+
+    return { score: top.score, value: val }
+}

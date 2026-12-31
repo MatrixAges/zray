@@ -14,11 +14,7 @@
 
     <If on={$ctx.resolve.issue.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                valid: false,
-                issue: $ctx.resolve.issue
-            }}
+            value={{ ...$in, valid: false, issue: $ctx.resolve.issue }}
         />
     </If>
 
@@ -35,28 +31,19 @@
 
     <If on={$ctx.task.logical}>
         <Return
-            value={{
-                ...$in,
-                valid: false
-            }}
+            value={{ ...$in, valid: false }}
         />
     </If>
 
     <If on={$in.physical_output.is_not_empty}>
         <Call
             module="../collect/observe_path"
-            in={{
-                registration: $in.registration,
-                path: $ctx.resolve.path
-            }}
+            in={{ registration: $in.registration, path: $ctx.resolve.path }}
         />
 
         <Call
             fn="../../publication/target/ops.resolvePublicationPath"
-            in={[
-                $ctx.resolve.path,
-                false
-            ]}
+            in={[$ctx.resolve.path, false]}
         />
 
         <Call
@@ -69,18 +56,11 @@
         />
 
         <Return
-            value={{
-                ...$in,
-                index: $in.index + 1,
-                valid: !$ctx.output_within
-            }}
+            value={{ ...$in, index: $in.index + 1, valid: !$ctx.output_within }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            index: $in.index + 1
-        }}
+        value={{ ...$in, index: $in.index + 1 }}
     />
 </Module>

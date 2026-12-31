@@ -25,39 +25,32 @@ export default function (in: Input): Output {
 
     const empty_u32: u32[] = []
 
-    const init_stack: Frame[] = [
-        {
-            block_id: in.block_id,
-            stmt: 0,
-            safe: in.start_safe,
-            stage: 0,
-            cond_node: 0,
-            guard_safe: 0,
-            yes_ret: false,
-            yes_val: 0,
-            yes_safe: 0,
-            yes_env: empty_u32,
-            saved_env: empty_u32,
-            sw_payload: 0,
-            sw_idx: 0,
-            sw_subj: 0
-        }
-    ]
+    const init_stack: Frame[] = [{
+        block_id: in.block_id,
+        stmt: 0,
+        safe: in.start_safe,
+        stage: 0,
+        cond_node: 0,
+        guard_safe: 0,
+        yes_ret: false,
+        yes_val: 0,
+        yes_safe: 0,
+        yes_env: empty_u32,
+        saved_env: empty_u32,
+        sw_payload: 0,
+        sw_idx: 0,
+        sw_subj: 0
+    }]
 
     const init_res: Res[] = []
 
-    const walk = loop({
-        st: in.state,
-        stack: init_stack,
-        results: init_res
-    }, {
+    const walk = loop({ st: in.state, stack: init_stack, results: init_res }, {
         while: s => s.st.valid && s.stack.is_not_empty,
         next: s => {
-            const nw = stepBlock(program, {
-                st: s.st,
-                stack: s.stack,
-                results: s.results
-            })
+            const nw = stepBlock(
+                program,
+                { st: s.st, stack: s.stack, results: s.results }
+            )
 
             s.st = nw.st
             s.stack = nw.stack
@@ -97,35 +90,20 @@ function stepBlock(program: Program, walk: BlockWalk): BlockWalk {
             const kind = ctrl.statement_kinds[slot]
 
             if (kind == StatementKind.Branch) {
-                return blockBranch({
-                    program,
-                    walk
-                })
+                return blockBranch({ program, walk })
             }
 
             if (kind == StatementKind.Switch) {
-                return blockSwitch({
-                    program,
-                    walk
-                })
+                return blockSwitch({ program, walk })
             }
         }
 
-        return blockStmt({
-            program,
-            walk
-        })
+        return blockStmt({ program, walk })
     }
 
     if (f.stage < 10) {
-        return blockBranch({
-            program,
-            walk
-        })
+        return blockBranch({ program, walk })
     }
 
-    return blockSwitch({
-        program,
-        walk
-    })
+    return blockSwitch({ program, walk })
 }

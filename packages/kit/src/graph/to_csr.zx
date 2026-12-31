@@ -1,0 +1,53 @@
+import csrFromEdges from "./csr_from_edges"
+import { GraphMode } from "./model"
+
+import type { CsrGraph, Graph } from "./model"
+
+export default function toCsr<K, N, E>(g: Graph<K, N, E>): CsrGraph {
+    const node_count = g.node_keys.length.trunc_u32
+    const csr_directed = g.mode != GraphMode.Undirected
+    const init_froms: u32[] = []
+    const init_tos: u32[] = []
+    const init_weights: f64[] = []
+
+    const collected = loop({
+        i: 0,
+        froms: init_froms,
+        tos: init_tos,
+        weights: init_weights
+    }, {
+        while: s => s.i < g.edges.length,
+        next: s => {
+            const e = g.edges[s.i]
+
+            if (e.active) {
+                s.froms = s.froms.push(e.from).value
+                s.tos = s.tos.push(e.to).value
+                s.weights = s.weights.push(e.weight).value
+
+                const expand_rev = (
+                    - csr_directed
+                    - and !e.directed
+                    - and e.from != e.to
+                )
+
+                if (expand_rev) {
+                    s.froms = s.froms.push(e.to).value
+                    s.tos = s.tos.push(e.from).value
+                    s.weights = s.weights.push(e.weight).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ froms: s.froms, tos: s.tos, weights: s.weights })
+    })
+
+    return csrFromEdges(
+        node_count,
+        csr_directed,
+        collected.froms,
+        collected.tos,
+        collected.weights
+    )
+}

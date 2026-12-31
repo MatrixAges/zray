@@ -1,0 +1,340 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import isUnsigned from "../../bounds/unsigned"
+import collectChecks from "./collect"
+import isLoopIdx from "./loop_idx"
+import parseOuterPath from "./path"
+import peelExpr from "./peel"
+import resolveInit from "./resolve_init"
+import resolveLimit from "./resolve_limit"
+import isBodySafe from "./safety"
+import collectInvStateFields from "./state_fields"
+import isStepPlusOne from "./step_plus_one"
+import walkScopes from "./walk_scopes"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Alias, Env, Plan } from "./model"
+
+export type LoopSpec = {
+    iter_id: u32,
+    initial: u32,
+    condition: u32,
+    body: u32,
+    cond_sym: u32,
+    step_sym: u32,
+    postcondition: bool,
+    state_type_id: u32,
+    state_name: u8[],
+    borrowed_fields?: bool[]
+}
+
+export type LowerFacts = {
+    proven_bounds: bool[],
+    names: u8[][],
+    shadows: u8[][],
+    unpacked: u32[],
+    state_active: bool,
+    selected: bool[],
+    unboxed: bool[]
+}
+
+export type Input = {
+    expressions: Expressions,
+    control?: Control,
+    types: Table,
+    spec: LoopSpec,
+    facts: LowerFacts
+}
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const { expressions, control, types, spec, facts } = in
+
+    const count = expressions.kinds.length
+
+    const invalid_entry = (
+        - spec.postcondition
+        - or spec.condition >= count
+        - or spec.body >= count
+        - or spec.initial >= count
+    )
+
+    if (invalid_entry) {
+        return null
+    }
+
+    const cond_walk = walkScopes({ expressions, root: spec.condition })
+
+    if (cond_walk.is_null) {
+        return null
+    }
+
+    const cond_safe = match {
+        cond_walk.roots.is_empty => true,
+        _ => isBodySafe({ expressions, root: spec.condition }).safe
+    }
+
+    if (!cond_safe) {
+        return null
+    }
+
+    const cond_res = peelExpr({
+        expressions,
+        aliases: cond_walk.aliases,
+        raw_id: cond_walk.result,
+        alias_limit: cond_walk.aliases.length,
+        allow_widen: false
+    })
+
+    const cond_expr = cond_res.id
+    const cond_op = decodeBinaryOperator(expressions.rhs[cond_expr])
+    const is_inclusive = cond_op == BinaryOperator.LessEqual
+
+    const bad_cond_op = (
+        - expressions.kinds[cond_expr] != ExpressionKind.Binary
+        - or (cond_op != BinaryOperator.Less && !is_inclusive)
+    )
+
+    if (bad_cond_op) {
+        return null
+    }
+
+    const cond_first: u64 = expressions.lhs[cond_expr]
+    const cond_lhs = expressions.extra[cond_first]
+    const cond_rhs = expressions.extra[cond_first + 1]
+
+    const unsigned_cond = (
+        - isUnsigned(expressions.types[cond_lhs])
+        - and isUnsigned(expressions.types[cond_rhs])
+    )
+
+    if (!unsigned_cond) {
+        return null
+    }
+
+    const empty_fields: u32[] = []
+
+    const base_env: Env = {
+        expressions,
+        types,
+        cond_sym: spec.cond_sym,
+        step_sym: spec.step_sym,
+        state_type_id: spec.state_type_id,
+        inv_state_fields: empty_fields,
+        bound_syms: [],
+        aliases: [],
+        ...facts.omit("proven_bounds")
+    }
+
+    const idx_field = matchCondIdxField(
+        base_env,
+        cond_walk.aliases,
+        cond_lhs,
+        cond_res.limit
+    )
+
+    if (idx_field.is_null) {
+        return null
+    }
+
+    const scope_walk = walkScopes({ expressions, root: spec.body })
+
+    if (scope_walk.is_null) {
+        return null
+    }
+
+    const body_res = peelExpr({
+        expressions,
+        aliases: scope_walk.aliases,
+        raw_id: scope_walk.result,
+        alias_limit: scope_walk.aliases.length,
+        allow_widen: false
+    })
+
+    if (expressions.kinds[body_res.id] != ExpressionKind.Object) {
+        return null
+    }
+
+    const safety = isBodySafe({ expressions, root: spec.body })
+
+    if (!safety.safe) {
+        return null
+    }
+
+    const resolved_init = resolveInit({
+        expressions,
+        control,
+        iter_id: spec.iter_id,
+        raw_init: spec.initial
+    })
+
+    const init_scope = walkScopes({ expressions, root: resolved_init })
+
+    if (init_scope.is_null) {
+        return null
+    }
+
+    const init_res = peelExpr({
+        expressions,
+        aliases: init_scope.aliases,
+        raw_id: init_scope.result,
+        alias_limit: init_scope.aliases.length,
+        allow_widen: false
+    })
+
+    const body_bound = scope_walk.bound_syms.concat(safety.inner_syms).value
+
+    const fields_info = collectInvStateFields({
+        env: base_env,
+        aliases: scope_walk.aliases,
+        init_aliases: init_scope.aliases,
+        body_id: body_res.id,
+        init_id: init_res.id,
+        idx_field,
+        borrowed_fields: spec.borrowed_fields,
+        limit: body_res.limit,
+        init_limit: init_res.limit
+    })
+
+    if (fields_info.next_idx.is_null || fields_info.init_idx.is_null) {
+        return null
+    }
+
+    const full_env: Env = {
+        ...base_env,
+        inv_state_fields: fields_info.inv_fields,
+        bound_syms: body_bound,
+        aliases: scope_walk.aliases
+    }
+
+    const step_ok = isStepPlusOne({
+        env: full_env,
+        raw_id: fields_info.next_idx,
+        idx_field,
+        alias_limit: fields_info.next_idx_limit
+    })
+
+    if (!step_ok) {
+        return null
+    }
+
+    const init_env: Env = {
+        ...base_env,
+        bound_syms: init_scope.bound_syms,
+        aliases: init_scope.aliases
+    }
+
+    const cond_bound = match {
+        cond_walk.bound_syms.is_empty => copy(body_bound),
+        _ => copy(body_bound).concat(cond_walk.bound_syms).value
+    }
+
+    const cond_env: Env = {
+        ...base_env,
+        inv_state_fields: fields_info.inv_fields,
+        bound_syms: cond_bound,
+        aliases: cond_walk.aliases
+    }
+
+    const init_val = parseOuterPath({
+        env: init_env,
+        id: fields_info.init_idx,
+        alias_limit: fields_info.init_idx_limit,
+        want_list: false
+    })
+
+    const raw_limit = parseOuterPath({
+        env: cond_env,
+        id: cond_rhs,
+        alias_limit: cond_res.limit,
+        want_list: false
+    })
+
+    const resolved_lim = resolveLimit({ raw_limit, is_inclusive })
+
+    if (init_val.is_null || resolved_lim.is_null) {
+        return null
+    }
+
+    const all_roots = scope_walk.roots.push({
+        expr: body_res.id,
+        alias_limit: body_res.limit
+    }).value
+
+    const collected = collectChecks({
+        env: full_env,
+        roots: all_roots,
+        idx_field,
+        proven_bounds: facts.proven_bounds
+    })
+
+    if (collected.checks.is_empty) {
+        return null
+    }
+
+    return {
+        init_val,
+        limit: resolved_lim.limit,
+        inclusive: resolved_lim.inclusive,
+        state_name: spec.state_name,
+        checks: collected.checks,
+        proven_rows: collected.proven_rows
+    }
+}
+
+function matchCondIdxField(
+    base_env: Env,
+    cond_aliases: Alias[],
+    cond_lhs: u32,
+    alias_limit: u64
+): u32? {
+    const { expressions } = base_env
+
+    const peeled = peelExpr({
+        expressions,
+        aliases: cond_aliases,
+        raw_id: cond_lhs,
+        alias_limit,
+        allow_widen: true
+    })
+
+    if (expressions.kinds[peeled.id] != ExpressionKind.Field) {
+        return null
+    }
+
+    const owner = expressions.lhs[peeled.id]
+
+    if (
+        - expressions.kinds[owner] != ExpressionKind.Reference
+        - or expressions.lhs[owner] != base_env.cond_sym
+    ) {
+        return null
+    }
+
+    const field_pos = expressions.rhs[peeled.id]
+
+    const cond_env: Env = {
+        ...base_env,
+        step_sym: base_env.cond_sym,
+        aliases: cond_aliases
+    }
+
+    const matches = isLoopIdx({
+        env: cond_env,
+        raw_id: cond_lhs,
+        idx_field: field_pos,
+        alias_limit
+    })
+
+    const peeled_ty = expressions.types[peeled.id]
+
+    if (!matches || !isUnsigned(peeled_ty)) {
+        return null
+    }
+
+    return field_pos
+}

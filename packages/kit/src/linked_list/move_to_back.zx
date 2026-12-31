@@ -1,0 +1,47 @@
+import { none_slot } from "./model"
+
+import type { LinkedList } from "./model"
+
+export default function moveToBack<T>(mut list: LinkedList<T>, slot: u32): bool {
+    const slot_idx: u64 = slot
+
+    if (slot_idx >= list.nodes.length || !list.nodes[slot_idx].active) {
+        return false
+    }
+
+    if (list.tail == slot) {
+        return true
+    }
+
+    const prev = list.nodes[slot_idx].prev
+    const next = list.nodes[slot_idx].next
+
+    if (prev == none_slot) {
+        list.head = next
+    } else {
+        const prev_idx: u64 = prev
+
+        list.nodes[prev_idx].next = next
+    }
+
+    if (next != none_slot) {
+        const next_idx: u64 = next
+
+        list.nodes[next_idx].prev = prev
+    }
+
+    const old_tail = list.tail
+
+    list.nodes[slot_idx].prev = old_tail
+    list.nodes[slot_idx].next = none_slot
+
+    if (old_tail != none_slot) {
+        const old_tail_idx: u64 = old_tail
+
+        list.nodes[old_tail_idx].next = slot
+    }
+
+    list.tail = slot
+
+    return true
+}

@@ -1,0 +1,159 @@
+import aliasWitness from "./alias_witness"
+import classifyReadonly from "./classify_readonly"
+import localBindings from "./local_bindings"
+import { ConflictReason } from "./model"
+import subsequentWitness from "./subsequent_witness"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { BindingsState } from "./control_bindings"
+
+export type Input = {
+    context: {
+        symbols: Symbols,
+        expressions: Expressions,
+        control: Control,
+        bindings: BindingsState,
+        mut_symbols: u32[],
+        root_block: u32,
+        include_non_loop: bool
+    },
+    op: {
+        expr_id: u32,
+        target: u32,
+        loop_expr?: u32,
+        loop_body?: u32
+    },
+    root: { has_root: bool, root_symbol: u32, root_field?: u32 },
+    captured?: u32,
+    entry_shared: bool
+}
+
+export type Output = {
+    reason: ConflictReason,
+    found: bool,
+    name: string,
+    span_start: u64
+}
+
+export default function (in: Input): Output {
+    const { context, op, root } = in
+
+    const aw = match {
+        (
+            - !context.include_non_loop
+            - and root.has_root
+            - and op.loop_body.is_not_null
+        ) => aliasWitness({
+            symbols: context.symbols,
+            expressions: context.expressions,
+            scope_expr: op.loop_body,
+            root_symbol: root.root_symbol,
+            root_field: root.root_field,
+            op_expr_id: op.expr_id
+        }),
+        _ => ({ found: false, name: "", span_start: 0 })
+    }
+
+    const has_local_bindings =
+        context.bindings.is_local.length == context.symbols.names.length
+
+    const no_root_reason = match {
+        (
+            - context.include_non_loop
+            - and !root.has_root
+        ) => classifyReadonly({
+            mut_symbols: context.mut_symbols,
+            expressions: context.expressions,
+            bindings: match has_local_bindings {
+                true => context.bindings,
+                _ => localBindings({
+                    control: context.control,
+                    expressions: context.expressions,
+                    root_block: context.root_block,
+                    symbol_count: context.symbols.names.length
+                })
+            },
+            expr_id: op.target
+        }) ?? ConflictReason.SharedStorage,
+        _ => ConflictReason.SharedStorage
+    }
+
+    const empty_witness: Output = {
+        reason: ConflictReason.SharedStorage,
+        found: false,
+        name: "",
+        span_start: 0
+    }
+
+    const check_entry = (
+        - context.include_non_loop
+        - and in.entry_shared
+        - and op.loop_expr.is_not_null
+        - and in.captured.is_not_null
+    )
+
+    const entry_post = match {
+        check_entry => subsequentWitness({
+            captured: null,
+            mut_symbols: context.mut_symbols,
+            symbols: context.symbols,
+            expressions: context.expressions,
+            control: context.control,
+            root_block: context.root_block,
+            loop_expr: null,
+            loop_body: null,
+            root_symbol: in.captured,
+            root_field: null,
+            op_expr_id: op.loop_expr
+        }),
+        _ => empty_witness
+    }
+
+    const entry_witness = match {
+        check_entry && !entry_post.found => subsequentWitness({
+            captured: null,
+            mut_symbols: context.mut_symbols,
+            symbols: context.symbols,
+            expressions: context.expressions,
+            control: context.control,
+            root_block: context.root_block,
+            loop_expr: null,
+            loop_body: null,
+            root_symbol: in.captured,
+            root_field: null,
+            op_expr_id: op.expr_id
+        }),
+        _ => entry_post
+    }
+
+    return match {
+        entry_witness.found => entry_witness,
+        context.include_non_loop && root.has_root => subsequentWitness({
+            captured: in.captured,
+            mut_symbols: context.mut_symbols,
+            symbols: context.symbols,
+            expressions: context.expressions,
+            control: context.control,
+            root_block: context.root_block,
+            loop_expr: op.loop_expr,
+            loop_body: op.loop_body,
+            root_symbol: root.root_symbol,
+            root_field: root.root_field,
+            op_expr_id: op.expr_id
+        }),
+        aw.found => {
+            reason: ConflictReason.AliasBinding,
+            found: true,
+            name: aw.name,
+            span_start: aw.span_start
+        },
+        _ => {
+            reason: no_root_reason,
+            found: false,
+            name: "",
+            span_start: 0
+        }
+    }
+}

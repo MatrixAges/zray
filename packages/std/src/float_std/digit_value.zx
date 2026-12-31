@@ -1,0 +1,16 @@
+export type Input = u8
+
+export type Output = u64
+
+export default function digitValue(in: Input): Output {
+    if (in >= '0' && in <= '9') {
+        const d: u64 = in - '0'
+
+        return d
+    }
+
+    const upper = in & 223
+    const d: u64 = upper - 'A' + 10
+
+    return d
+}

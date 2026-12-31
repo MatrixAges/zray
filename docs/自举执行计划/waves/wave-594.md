@@ -1,0 +1,8 @@
+# Wave 594: 完成 `BT-11a`（语义缓存与 Zig 代码生成缓存 `interface_digest` / `body_digest` 双层增量指纹分离）
+
+**结论**：完成 `BT-11` 第一阶段 `BT-11a`（`--wave-gate`，免重编 `stage0`；保留 `[ ] BT-11` 待下一波 `BT-11b` 预编译 `std.zxcir` + `--no-std-bundle` 落地后统一勾选）：将 `semantic_cache`（含已编译库 `compiled_context_digest`）与 `backends/zig/fingerprint` 全量拆分为 `interface_digest` + `body_digest` 双层指纹并补齐增量回归，3× 空闲 `smoke_stage1` 维持 **`11.21–11.36s / 442–466MB / 14.41MB`**。
+
+- **指标**：`33 files changed`（`EFF_RX_ZX=+619`，`PROD_ZIG=+53`、`MAX_SINGLE=+34 <= 50`、`SEED_NET=+0`）；3× 空闲 `smoke_stage1.py` `wall=11.21s/11.30s/11.36s`（中位 `11.30s`）、`max_rss=466/447/442MB`、`bin=14.41MB`、`STAGE1_SMOKE=PASS`。
+- **语义缓存与已编译库双层指纹**：`semantic_cache/fingerprint/` 剥离 `library_parts.zx` 与 `library_functions.zx` 中的函数体 IR（`roots`/`symbols`/`expressions`/`control`/`contracts`）并升级 `ZXCM` 至 `zxc.module.v9`；新增结构化类型哈希 `hash_type.zx`（`max_recursion_depth` 有界防环、独立于原始 `TypeId` 与未导出体局部类型）及 `module_digests.zx`，经 `ArtifactExtract`、`artifact.zig` 与 `codec.zig` 持久化 `interface_digest` / `body_digest`。
+- **后端 Zig 生成双层指纹**：`backends/zig/fingerprint/` 拆分 `unit/{function_key,entry}.rx`、`unit/request/{digest.rx,identity.zx,model.zx}` 并新增 `dual_digest.zx`/`types_body_digest.zx`，`GenerationCache.Identity` 与共享 `OpenedBatch` 对外暴露 `[32]u8` 签名体双指纹。
+- **回归与门禁全绿**：`packages/compiler`、`packages/cli` (22s)、`test-semantic-cache`、`test-cache-codec`、`test-module-generation`、`test-ownership-contracts` (1m49s)、`zxc lint`、`format:check`、`test:rules` (56/56)、`check_repo_rules.py` 与 `audit_wave.py --wave-gate --check-serve`（`AUDIT=PASS PLAN=OK`）全过；计划 [plan-594.md](../plans/plan-594.md)，pinned `stage0` 见 [HANDOFF.md](../HANDOFF.md)。

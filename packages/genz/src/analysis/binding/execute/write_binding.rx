@@ -1,16 +1,24 @@
 <Module>
     <Type from="model" as="Binding" />
 
-    <Args in={Binding.Input} out={u64} />
+    <Args in={Binding.Input} out={Binding.Output} />
+
+    <Call
+        fn="is_mutation"
+        in={{ symbols: $in.emit.lower.symbols, value: $in.value }}
+    />
+
+    <If on={$ctx.is_mutation}>
+        <Call fn="mutation" in={{ emit: $in.emit, value: $in.value }} />
+
+        <Return value={$ctx.mutation} />
+    </If>
 
     <Call fn="../after" in={$in.policy} />
 
     <Call
         fn="resolve_type"
-        in={[
-            $in,
-            $ctx.after.type_mode
-        ]}
+        in={[$in, $ctx.after.type_mode]}
     />
 
     <Call
@@ -18,39 +26,46 @@
         in={{
             kind: $ctx.after.kind,
             name: $in.name,
-            type_expr: $ctx.resolve_type,
+            synthetic: $in.synthetic,
+            variable_synthetic: $in.variable_synthetic,
+            type_expr: $ctx.resolve_type.id,
             value: $in.value
         }}
     />
 
     <Call
-        fn="@/ast/statements/publish/publish_binding"
+        fn="../../statements/rows.publishBinding"
+        in={{ emit: $ctx.resolve_type.emit, rows: $ctx.emit }}
+    />
+
+    <Call
+        fn="../../owned_ref.afterBinding"
         in={{
-            writer: $in.writer,
-            rows: $ctx.emit
+            emit: $ctx.publishBinding.emit,
+            symbol: $in.symbol,
+            name: $in.name,
+            type_id: $in.type_id,
+            loop_field: $in.policy.loop_field,
+            binding_span: $ctx.publishBinding.span
         }}
     />
 
     <Call
-        fn="../../node_headers/block/sequence/record"
-        in={[
-            $in.parts,
-            $in.last,
-            $ctx.publish_binding
-        ]}
+        fn="../../node_headers/block/sequence.record"
+        in={[$in.parts, $in.last, $ctx.afterBinding.span]}
     />
 
     <Call
         fn="../../statements/rows.collectAstSpans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.record.parts,
-            $ctx.record.last,
-            true,
-            false
-        ]}
+        in={{
+            emit: $ctx.afterBinding.emit,
+            starts: [],
+            counts: [],
+            parts: $ctx.record.parts,
+            last: $ctx.record.last,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
     <Return value={$ctx.collectAstSpans} />

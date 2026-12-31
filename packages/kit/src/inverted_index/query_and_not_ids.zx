@@ -1,0 +1,57 @@
+import queryAndIds from "./query_and_ids"
+
+import type { InvertedIndex } from "./model"
+
+export default function queryAndNotIds<T>(
+    index: InvertedIndex<T>,
+    include_terms: string[],
+    exclude_terms: string[]
+): u32[] {
+    const base = queryAndIds(index, include_terms)
+
+    if (base.is_empty || exclude_terms.is_empty) {
+        return base
+    }
+
+    const init_excluded: bool[] = Array.filled(index.docs.length, false)
+
+    const marked = loop({ i: 0, excluded: init_excluded }, {
+        while: s => s.i < exclude_terms.length,
+        next: s => {
+            const sp = index.term_spans.get(exclude_terms[s.i])
+
+            if (sp.is_not_null) {
+                const start: u64 = sp.start
+                const end = start + sp.len
+
+                s.excluded = loop({ j: start, excluded: s.excluded }, {
+                    while: b => b.j < end,
+                    next: b => {
+                        b.excluded[index.postings[b.j]] = true
+                        b.j += 1
+                    },
+                    return: b => b.excluded
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => s.excluded
+    })
+
+    const init_out: u32[] = Array.withCapacity(base.length)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < base.length,
+        next: s => {
+            const id = base[s.i]
+
+            if (!marked[id]) {
+                s.out = s.out.appendAssumeCapacity(id)
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

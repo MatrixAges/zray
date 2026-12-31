@@ -2,10 +2,7 @@ import empty from "./empty"
 
 import type { BindingRows as Input, StatementRows, StatementVariables } from "ast_rows"
 
-export type Output = {
-    rows: StatementRows,
-    variables: StatementVariables
-}
+export type Output = { rows: StatementRows, variables: StatementVariables }
 
 export default function (in: Input): Output {
     const rows = in
@@ -15,6 +12,7 @@ export default function (in: Input): Output {
             ...empty({}),
             ...rows.omit(
                 "variable_name",
+                "variable_synthetic",
                 "variable_type_expr",
                 "variable_value",
                 "variable_exported"
@@ -22,6 +20,7 @@ export default function (in: Input): Output {
         },
         variables: rows.pick(
             "variable_name",
+            "variable_synthetic",
             "variable_type_expr",
             "variable_value",
             "variable_exported"

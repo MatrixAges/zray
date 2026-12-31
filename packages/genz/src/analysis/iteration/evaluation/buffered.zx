@@ -1,10 +1,14 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+
+import { detectFusedFilter } from "@/analysis/collections/filter_fusion"
 
 import { Route } from "./model"
 
 import type { Input } from "./direct"
+import type { Expressions } from "./model"
 
 export type Output = Route
 
@@ -55,8 +59,44 @@ export default function (in: Input): Output {
 
     return match category {
         ExpressionKind.Index => Route.Index,
-        ExpressionKind.Length => Route.Length,
+        ExpressionKind.Length =>
+            isFusedOrViewLength(expressions, row, target) ? Route.Inspect : Route.Length,
         ExpressionKind.ListUpdate => Route.Update,
         _ => Route.Mutation
     }
+}
+
+function isFusedOrViewLength(expressions: Expressions, row: u64, target: u32): bool {
+    const t_idx: u64 = target
+
+    const is_unary_target = (
+        - t_idx < expressions.kinds.length
+        - and expressions.kinds[t_idx] == ExpressionKind.Unary
+    )
+
+    if (is_unary_target) {
+        const uop = decodeUnaryOperator(expressions.rhs[t_idx])
+
+        const is_view = (
+            - uop == UnaryOperator.MapValues
+            - or uop == UnaryOperator.MapKeys
+            - or uop == UnaryOperator.SetValues
+        )
+
+        if (is_view) {
+            return true
+        }
+    }
+
+    const fused = detectFusedFilter({
+        rows: expressions.pick(
+            "kinds",
+            "lhs",
+            "rhs",
+            "extra"
+        ),
+        id: row.trunc_u32
+    })
+
+    return fused.is_not_null
 }

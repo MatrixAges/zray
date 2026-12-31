@@ -21,13 +21,11 @@ export default function (in: Input): Output {
         left_returns: false,
         right_returns: false
     }, {
-        while: current => depth[current.left] !=
-            depth[current.right] ||
-            (
-                current.left != current.right &&
-                    parent[current.left] !=
-                    parent[current.right]
-            ),
+        while: current => match {
+            depth[current.left] != depth[current.right] => true,
+            current.left == current.right => false,
+            _ => parent[current.left] != parent[current.right]
+        },
         next: current => {
             const left: u64 = current.left
             const right: u64 = current.right
@@ -65,7 +63,10 @@ export default function (in: Input): Output {
 
     return match {
         in.left_time < in.right_time =>
-            result.left_returns || (different && regions.returns[left]),
+            (
+                - result.left_returns
+                - or (different && regions.returns[left])
+            ),
         _ => result.right_returns || (different && regions.returns[right])
     }
 }

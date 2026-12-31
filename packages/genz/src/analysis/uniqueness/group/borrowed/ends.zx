@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const empty: u32[] = []
 
-    const blank = loop({
-        index: 0,
-        first: empty
-    }, {
+    const blank = loop({ index: 0, first: empty }, {
         while: state => state.index < length,
         next: state => {
             state.first = state.first.push(zero).value
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
         return: state => state.first
     })
 
-    const counted = loop({
-        index: 0,
-        first: blank
-    }, {
+    const counted = loop({ index: 0, first: blank }, {
         while: state => state.index <= owners.length,
         next: state => {
             if (state.index < owners.length) {
@@ -41,10 +35,7 @@ export default function (in: Input): Output {
         return: state => state.first
     })
 
-    return loop({
-        index: 1,
-        first: counted
-    }, {
+    return loop({ index: 1, first: counted }, {
         while: state => state.index < count,
         next: state => {
             const total = state.first[state.index - 1] + state.first[state.index]

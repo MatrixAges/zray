@@ -1,12 +1,15 @@
-import integers from "std:integer"
-import call from "core/expression_table/append/call"
-import empty from "core/expression_table/append/empty"
-import { SequenceKind } from "core/expression_table/append/model"
-import sequence from "core/expression_table/append/sequence"
+import prefix expr_append from "core/expression_table/append"
 
-import { read as readBinding } from "@/zx/analysis/analyzer/imports"
+import integers from "std:integer"
+
+import call from "@expr_append/call"
+import empty from "@expr_append/empty"
+import { SequenceKind } from "@expr_append/model"
+import sequence from "@expr_append/sequence"
+import { read as readBinding } from "^analyzer/imports"
 
 import { Phase } from "../model"
+import finalizeGeneric from "./finalize_generic"
 import invalid from "./invalid"
 
 import type { Work } from "../model"
@@ -31,17 +34,67 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return invalid({
-            work: in,
-            node: frame.node
-        })
+        return invalid({ work: in, node: frame.node })
     }
 
-    const metadata = {
-        type_id: input,
-        span_start: span.start,
-        span_end: span.end
+    const raw_subst = frame.generic_subst
+
+    if (raw_subst.is_not_null) {
+        const finalized = finalizeGeneric({
+            work: in,
+            frame,
+            subst: raw_subst,
+            input,
+            output,
+            span
+        })
+
+        if (finalized.state.diagnostic.message.is_not_empty) {
+            return { ...in, state: finalized.state }
+        }
+
+        const metadata = {
+            type_id: finalized.concrete_input,
+            span_start: span.start,
+            span_end: span.end
+        }
+
+        const argument = match {
+            frame.tuple => sequence({
+                table: finalized.state.local.expressions,
+                metadata,
+                kind: SequenceKind.Tuple,
+                values: finalized.values
+            }),
+            finalized.values.is_empty => empty({
+                table: finalized.state.local.expressions,
+                metadata,
+                optional: false
+            }),
+            _ => {
+                table: finalized.state.local.expressions,
+                id: finalized.values[0]
+            }
+        }
+
+        const result = call({
+            table: argument.table,
+            metadata: { ...metadata, type_id: finalized.concrete_output },
+            function_id,
+            argument: argument.id,
+            stores: resolveCallStoreSlots(in, function_id)
+        })
+
+        return {
+            ...in,
+            state: { ...finalized.state, local.expressions: result.table },
+            value: result.id,
+            phase: Phase.Complete,
+            frames.imported: in.frames.imported.pop().value
+        }
     }
+
+    const metadata = { type_id: input, span_start: span.start, span_end: span.end }
 
     const argument = match {
         frame.tuple => sequence({
@@ -63,10 +116,7 @@ export default function (in: Input): Output {
 
     const result = call({
         table: argument.table,
-        metadata: {
-            ...metadata,
-            type_id: output
-        },
+        metadata: { ...metadata, type_id: output },
         function_id,
         argument: argument.id,
         stores: resolveCallStoreSlots(in, function_id)
@@ -94,10 +144,7 @@ function resolvePorts(
         }
     }
 
-    const imported = readBinding({
-        imports: work.imports,
-        index: import_index
-    })
+    const imported = readBinding({ imports: work.imports, index: import_index })
 
     return {
         input: imported.input_type,
@@ -106,10 +153,7 @@ function resolvePorts(
     }
 }
 
-function resolveCallStoreSlots(
-    work: Work,
-    function_id: u32
-): u32[] {
+function resolveCallStoreSlots(work: Work, function_id: u32): u32[] {
     const empty_u: u32[] = []
     const self_call = work.state.local.self_function == function_id
     const fn_row: u64 = function_id
@@ -130,10 +174,7 @@ function resolveCallStoreSlots(
 
     const avail = work.state.local.stores.paths
 
-    return loop({
-        pos: 0,
-        slots: empty_u
-    }, {
+    return loop({ pos: 0, slots: empty_u }, {
         while: cur => cur.pos < callee_stores.paths.length,
         next: cur => {
             const found = avail.findIndex(p => p == callee_stores.paths[cur.pos])

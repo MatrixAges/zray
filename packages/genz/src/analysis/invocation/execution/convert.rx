@@ -5,18 +5,13 @@
 
     <Call
         fn="../../aggregate/execute/publish_operand"
-        in={{
-            frame: $in.request.frame,
-            writer: $in.request.writer,
-            value: $in.value
-        }}
+        in={{ emit: $in.emit, value: $in.value }}
     />
 
     <Call
         module="../../iteration/conversion/emit/operand"
         in={{
-            frame: $in.request.frame,
-            writer: $in.request.writer,
+            emit: $ctx.publish_operand.emit,
             source: {
                 types: $in.request.borrow.types,
                 layouts: $in.request.borrow.layouts,
@@ -31,12 +26,11 @@
     <Call
         fn="finish_iteration"
         in={{
-            frame: $in.request.frame,
-            writer: $in.request.writer,
+            emit: $ctx.operand.emit,
             argument: $in.argument,
             borrowed: $in.borrowed,
             invocation: $ctx.publish_operand,
-            converted: $ctx.operand
+            converted: $ctx.operand.value
         }}
     />
 

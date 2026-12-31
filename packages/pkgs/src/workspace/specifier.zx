@@ -12,10 +12,7 @@ export enum Kind {
     Alias
 }
 
-export type Input = {
-    name: string,
-    requirement: string
-}
+export type Input = { name: string, requirement: string }
 
 export type Output = {
     kind: Kind,
@@ -31,13 +28,13 @@ export default function (in: Input): Output {
     const body = scheme.bytes.length
 
     if (!bytes.startsWithText(text, 0, scheme)) {
-        return {
-            kind: Kind.External
-        }
+        return { kind: Kind.External }
     }
 
-    const local = bytes.startsWithText(text, body, current_prefix) ||
-        bytes.startsWithText(text, body, parent_prefix)
+    const local = (
+        - bytes.startsWithText(text, body, current_prefix)
+        - or bytes.startsWithText(text, body, parent_prefix)
+    )
 
     if (local) {
         return {

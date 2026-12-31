@@ -1,0 +1,332 @@
+import { optional as decodeOptional } from "core/expression_table/decode"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+
+import contains from "./contains"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = {
+    types: TypeTable,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const sym_count = in.symbols.types.length
+
+    if (sym_count.is_zero) {
+        return []
+    }
+
+    const init_syms: bool[] = Array.filled(sym_count, false)
+
+    const param_owned = (
+        - in.symbols.ownership.is_not_empty
+        - and in.symbols.ownership[0] == Ownership.Owned
+    )
+
+    mut seeded = init_syms
+
+    if (!param_owned) {
+        seeded[0] = true
+    }
+
+    return loop({ syms: init_syms, changed: true, pass: 0 }, {
+        while: s => s.changed && s.pass < 4,
+        next: s => {
+            const exprs = computeBorrowedExprs(in, s.syms)
+            const prop = propagateSymbols(in, s.syms, exprs)
+
+            s.syms = prop.syms
+            s.changed = prop.changed
+            s.pass += 1
+        },
+        return: s => s.syms
+    })
+}
+
+function computeBorrowedExprs(src: Input, syms: bool[]): bool[] {
+    const count = src.expressions.kinds.length
+    const init_exprs: bool[] = Array.filled(count, false)
+
+    return loop({ cur: init_exprs, id: 0 }, {
+        while: s => s.id < count,
+        next: s => {
+            s.cur[s.id] = evalExprBorrowed({
+                src,
+                syms,
+                exprs: s.cur,
+                id: s.id
+            })
+            s.id += 1
+        },
+        return: s => s.cur
+    })
+}
+
+function evalExprBorrowed(
+    req: {
+        src: Input,
+        syms: bool[],
+        exprs: bool[],
+        id: u64
+    }
+): bool {
+    const { src, syms, exprs, id } = req
+
+    const table = src.expressions
+    const ek = table.kinds[id]
+    const lhs: u64 = table.lhs[id]
+    const rhs: u64 = table.rhs[id]
+    const extra = table.extra
+
+    if (ek == ExpressionKind.StoreGet) {
+        return true
+    }
+
+    if (!contains({
+        types: src.types,
+        id: table.types[id]
+    })) {
+        return false
+    }
+
+    if (ek == ExpressionKind.Reference) {
+        return lhs < syms.length && syms[lhs]
+    }
+
+    const unary_passthrough = (
+        - ek == ExpressionKind.Field
+        - or ek == ExpressionKind.TupleField
+        - or ek == ExpressionKind.Index
+        - or ek == ExpressionKind.Some
+        - or ek == ExpressionKind.OptionalValue
+    )
+
+    if (unary_passthrough) {
+        return lhs < exprs.length && exprs[lhs]
+    }
+
+    if (ek == ExpressionKind.UnionValue) {
+        const payload = decodeOptional(table.rhs[id])
+
+        return payload.is_not_null && payload < exprs.length && exprs[payload]
+    }
+
+    if (ek == ExpressionKind.Scope) {
+        const target: u64 = extra[lhs]
+
+        return target < exprs.length && exprs[target]
+    }
+
+    if (ek == ExpressionKind.Conditional) {
+        const yes: u64 = extra[lhs]
+        const no: u64 = extra[lhs + 1]
+        const yes_b = yes < exprs.length && exprs[yes]
+        const no_b = no < exprs.length && exprs[no]
+
+        return yes_b || no_b
+    }
+
+    if (ek == ExpressionKind.Object) {
+        return anyExtraBorrowed({
+            exprs,
+            extra,
+            base: lhs + 1 + rhs,
+            count: rhs
+        })
+    }
+
+    const is_seq = (
+        - ek == ExpressionKind.Tuple
+        - or ek == ExpressionKind.List
+        - or ek == ExpressionKind.Map
+    )
+
+    if (is_seq) {
+        const cnt = ek == ExpressionKind.Map ? 2 * rhs : rhs
+
+        return anyExtraBorrowed({
+            exprs,
+            extra,
+            base: lhs,
+            count: cnt
+        })
+    }
+
+    if (ek == ExpressionKind.Match) {
+        const fb: u64 = extra[lhs + 1]
+
+        if (fb < exprs.length && exprs[fb]) {
+            return true
+        }
+
+        return anyExtraBorrowed({
+            exprs,
+            extra,
+            base: lhs + 2 + rhs,
+            count: rhs
+        })
+    }
+
+    if (ek == ExpressionKind.UnionMatch) {
+        const fb = decodeOptional(extra[lhs + 1])
+
+        if (fb.is_not_null) {
+            if (fb < exprs.length && exprs[fb]) {
+                return true
+            }
+        }
+
+        return anyExtraBorrowed({
+            exprs,
+            extra,
+            base: lhs + 2 + 2 * rhs,
+            count: rhs
+        })
+    }
+
+    return false
+}
+
+function anyExtraBorrowed(
+    req: {
+        exprs: bool[],
+        extra: u32[],
+        base: u64,
+        count: u64
+    }
+): bool {
+    const { exprs, extra, base, count } = req
+
+    return loop({ idx: 0, hit: false }, {
+        while: s => !s.hit && s.idx < count,
+        next: s => {
+            const child: u64 = extra[base + s.idx]
+
+            if (child < exprs.length && exprs[child]) {
+                s.hit = true
+            }
+
+            s.idx += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function propagateSymbols(
+    src: Input,
+    syms: bool[],
+    exprs: bool[]
+): { syms: bool[], changed: bool } {
+    const ctrl = src.control
+    const sym_count = syms.length
+
+    const after_consts = loop({ cur: copy(syms), changed: false, k: 0 }, {
+        while: s => s.k < ctrl.constant_symbols.length,
+        next: s => {
+            const sym: u64 = ctrl.constant_symbols[s.k]
+            const val: u64 = ctrl.constant_values[s.k]
+
+            if (sym < sym_count && val < exprs.length) {
+                if (exprs[val] && !s.cur[sym]) {
+                    s.cur[sym] = true
+                    s.changed = true
+                }
+            }
+
+            s.k += 1
+        }
+    })
+
+    const after_destr = loop({
+        cur: after_consts.cur,
+        changed: after_consts.changed,
+        d: 0
+    }, {
+        while: s => s.d < ctrl.destructure_values.length,
+        next: s => {
+            const val: u64 = ctrl.destructure_values[s.d]
+
+            if (val < exprs.length && exprs[val]) {
+                const first: u64 = ctrl.destructure_first[s.d]
+                const count: u64 = ctrl.destructure_count[s.d]
+
+                const inner = loop({ arr: s.cur, hit: s.changed, j: 0 }, {
+                    while: c => c.j < count,
+                    next: c => {
+                        const raw = ctrl.destructure_symbols[first + c.j]
+
+                        if (raw.is_not_null) {
+                            const dsym: u64 = raw
+                            const unborrowed = dsym < sym_count && !c.arr[dsym]
+
+                            if (unborrowed) {
+                                const has_ref = contains({
+                                    types: src.types,
+                                    id: src.symbols.types[dsym]
+                                })
+
+                                if (has_ref) {
+                                    c.arr[dsym] = true
+                                    c.hit = true
+                                }
+                            }
+                        }
+
+                        c.j += 1
+                    }
+                })
+
+                s.cur = inner.arr
+                s.changed = inner.hit
+            }
+
+            s.d += 1
+        }
+    })
+
+    return loop({ syms: after_destr.cur, changed: after_destr.changed, id: 0 }, {
+        while: s => s.id < src.expressions.kinds.length,
+        next: s => {
+            if (src.expressions.kinds[s.id] == ExpressionKind.Scope) {
+                const lhs: u64 = src.expressions.lhs[s.id]
+                const rhs: u64 = src.expressions.rhs[s.id]
+                const extra = src.expressions.extra
+
+                const inner = loop({ arr: s.syms, hit: s.changed, i: 0 }, {
+                    while: c => c.i < rhs,
+                    next: c => {
+                        const raw = decodeOptional(extra[lhs + 1 + c.i])
+                        const val: u64 = extra[lhs + 1 + c.i + rhs]
+                        const val_borrowed = val < exprs.length && exprs[val]
+
+                        if (raw.is_not_null && val_borrowed) {
+                            const ssym: u64 = raw
+
+                            if (ssym < sym_count && !c.arr[ssym]) {
+                                c.arr[ssym] = true
+                                c.hit = true
+                            }
+                        }
+
+                        c.i += 1
+                    }
+                })
+
+                s.syms = inner.arr
+                s.changed = inner.hit
+            }
+
+            s.id += 1
+        },
+        return: s => ({ syms: s.syms, changed: s.changed })
+    })
+}

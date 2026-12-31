@@ -5,28 +5,18 @@ import isDiverging from "./is_diverging"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    id: u32,
-    type_id: u32
-}
+export type Input = { expressions: Expressions, id: u32, type_id: u32 }
 
 export type Output = Expressions
 
 export default function (in: Input): Output {
     const expressions = in.expressions
 
-    if (!isDiverging({
-        expressions,
-        id: in.id
-    })) {
+    if (!isDiverging({ expressions, id: in.id })) {
         return expressions
     }
 
-    const updated_types = loop({
-        stack: [in.id],
-        types: expressions.types
-    }, {
+    const updated_types = loop({ stack: [in.id], types: expressions.types }, {
         while: state => state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
@@ -79,10 +69,7 @@ export default function (in: Input): Output {
         return: state => state.types
     })
 
-    return {
-        ...expressions,
-        types: updated_types
-    }
+    return { ...expressions, types: updated_types }
 }
 
 function pushRange(req: {
@@ -91,10 +78,7 @@ function pushRange(req: {
     start: u64,
     count: u64
 }): u32[] {
-    return loop({
-        stack: req.stack,
-        index: 0
-    }, {
+    return loop({ stack: req.stack, index: 0 }, {
         while: s => s.index < req.count,
         next: s => {
             s.stack = s.stack.push(req.extra[req.start + s.index]).value

@@ -7,8 +7,10 @@
     <Call module="step_next" in={$in} />
 
     <If
-        on={$ctx.step_next.outcome.running ||
-            $ctx.step_next.outcome.action == Solve.Action.Done}
+        on={(
+            - $ctx.step_next.outcome.running
+            - or $ctx.step_next.outcome.action == Solve.Action.Done
+        )}
     >
         <Return
             value={{

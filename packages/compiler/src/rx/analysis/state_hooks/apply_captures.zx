@@ -1,4 +1,4 @@
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import stepBlockOrLambda from "./apply_captures_block"
 import stepIdent from "./apply_captures_ident"
@@ -7,7 +7,7 @@ import pushBlock from "./push_block"
 import pushExprChildren from "./push_expr_children"
 import walkShadows from "./walk_shadows"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { CaptureEntry, ExprSubst, LocalEntry } from "./apply_model"
 import type { WorkItem } from "./model"
 
@@ -50,10 +50,7 @@ export default function (in: Input): Output {
         ok: true
     }
 
-    const scan = loop({
-        iter: 0,
-        st: init_scan
-    }, {
+    const scan = loop({ iter: 0, st: init_scan }, {
         while: c => c.st.ok && c.st.work.is_not_empty,
         next: c => {
             c.st = stepWork({
@@ -112,22 +109,13 @@ function stepWork(req: {
     const [rest, item] = copy(req.st.work).pop()
 
     if (item.is_null) {
-        return {
-            ...req.st,
-            work: rest
-        }
+        return { ...req.st, work: rest }
     }
 
-    const st = {
-        ...req.st,
-        work: rest
-    }
+    const st = { ...req.st, work: rest }
 
     if (item.kind == WorkKind.PopShadows) {
-        return {
-            ...st,
-            shadows: copy(st.shadows).slice(0, item.mark)
-        }
+        return { ...st, shadows: copy(st.shadows).slice(0, item.mark) }
     }
 
     if (item.kind == WorkKind.PushStmtShadows) {
@@ -153,24 +141,19 @@ function stepWork(req: {
             shadows: st.shadows
         })
 
-        return {
-            ...st,
-            work: res.work,
-            shadows: res.shadows
-        }
+        return { ...st, work: res.work, shadows: res.shadows }
     }
 
     const node = program.expressions.nodes[item.index]
     const k = node.kind
 
-    const deny_rw =
-        skip_name.is_not_null && (k == ExprKind.StateBlock || k == ExprKind.Match)
+    const deny_rw = (
+        - skip_name.is_not_null
+        - and (k == ExprKind.StateBlock || k == ExprKind.Match)
+    )
 
     if (deny_rw) {
-        return {
-            ...st,
-            ok: false
-        }
+        return { ...st, ok: false }
     }
 
     if (k == ExprKind.Identifier) {
@@ -206,11 +189,7 @@ function stepWork(req: {
             shadows: st.shadows
         })
 
-        return {
-            ...st,
-            work: res.work,
-            shadows: res.shadows
-        }
+        return { ...st, work: res.work, shadows: res.shadows }
     }
 
     if (k == ExprKind.StateBlock) {

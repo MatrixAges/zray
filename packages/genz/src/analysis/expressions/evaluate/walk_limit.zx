@@ -4,35 +4,29 @@ import { requireAllocation } from "memory"
 
 import { fresh } from "@/ast"
 import { block, boolean, initialize } from "@/ast/context"
-import { effects, origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 import { branch } from "@/ast/statements"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { failure } from "../../intrinsics/guard"
 
+import type { EmitState } from "@lower_state/emit"
 import type { Unary } from "./operator"
 
-export type Input = Unary.Omit("operand") & {
-    value: u32
-}
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 
-export type Output = u32
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
-    const { writer } = in
+    const { emit } = in
 
-    const origin = astOrigin(writer)
+    const origin = emitOrigin(emit)
     const start = initialize(origin)
 
-    const label = fresh({
-        serial: start.serial,
-        prefix: "zx_walk_limit_"
-    })
+    const label = fresh({ serial: start.serial, prefix: "zx_walk_limit_" })
 
     const failed = failure({
-        context: {
-            ...start,
-            serial: label.serial
-        },
+        context: { ...start, serial: label.serial },
         name: walk_depth_exceeded.bytes
     })
 
@@ -58,6 +52,7 @@ export default function (in: Input): Output {
     })
 
     const wrapped = block({
+        synthetic: true,
         state: false_lit.state,
         label: label.name,
         first: stmt_start,
@@ -66,9 +61,9 @@ export default function (in: Input): Output {
 
     requireAllocation(wrapped.state.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: wrapped.state.expressions,
                 forms: wrapped.state.forms,
@@ -79,12 +74,9 @@ export default function (in: Input): Output {
                 variables: wrapped.state.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                wrapped.state.serial,
-                false
-            ])
+            effects: effects([wrapped.state.serial, false])
         }
-    ])
+    })
 
-    return wrapped.id
+    return { emit: published.state, value: wrapped.id }
 }

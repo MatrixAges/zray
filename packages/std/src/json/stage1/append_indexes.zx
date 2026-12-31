@@ -1,8 +1,4 @@
-export type Input = {
-    indexes: u32[],
-    bits: u64,
-    start: u32
-}
+export type Input = { indexes: u32[], bits: u64, start: u32 }
 
 export type Output = u32[]
 
@@ -59,10 +55,7 @@ export default function appendIndexes(in: Input): Output {
         return i7.assumeCapacitySlice(target_len)
     }
 
-    return loop({
-        bits: r7 ^ (msb >> (l7 & 63)),
-        indexes: i7
-    }, {
+    return loop({ bits: r7 ^ (msb >> (l7 & 63)), indexes: i7 }, {
         while: w => w.indexes.length < target_len,
         next: w => {
             const l8: u32 = w.bits.leading_zeros

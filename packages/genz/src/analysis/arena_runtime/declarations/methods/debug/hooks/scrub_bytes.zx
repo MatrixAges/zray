@@ -1,0 +1,23 @@
+import { conditional, expressionStatement, invoke, unit } from "@/ast/emit"
+
+import type { Context } from "@/ast/emit"
+
+export default function scrubBytes(
+    mut ctx: Context,
+    condition: u32,
+    bytes: u32,
+    name: string
+): void {
+    const call = invoke(
+        ctx,
+        [name],
+        [bytes],
+        false
+    )
+
+    const skip = unit(ctx)
+
+    const action = conditional(ctx, { condition, yes: call, no: skip })
+
+    expressionStatement(ctx, action)
+}

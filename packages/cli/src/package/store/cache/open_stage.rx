@@ -10,34 +10,23 @@
     <Task name="parent">
         <Call
             fn="@/standard/fs/ops.mkdir"
-            in={{
-                path: $ctx.staging_parent,
-                recursive: true
-            }}
+            in={{ path: $ctx.staging_parent, recursive: true }}
         />
     </Task>
 
     <Call
         fn="staging_path"
-        in={[
-            $ctx.staging_parent,
-            $in.nonce
-        ]}
+        in={[$ctx.staging_parent, $in.nonce]}
     />
 
     <Call
         fn="@/standard/fs/ops.mkdir"
-        in={{
-            path: $ctx.staging_path,
-            recursive: false
-        }}
+        in={{ path: $ctx.staging_path, recursive: false }}
     />
 
     <Call
         fn="record_staging"
-        in={{
-            path: $ctx.staging_path
-        }}
+        in={{ path: $ctx.staging_path }}
     />
 
     <Return value={$ctx.staging_path} />

@@ -4,21 +4,12 @@ import { meta_name, tag_name } from "../const"
 
 import type { State, Node } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    target: u32
-}
+export type Input = { state: State, target: u32 }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const callee = standardField({
-        state: in.state,
-        path: [
-            meta_name,
-            tag_name
-        ]
-    })
+    const callee = standardField({ state: in.state, path: [meta_name, tag_name] })
 
     return call({
         state: callee.state,

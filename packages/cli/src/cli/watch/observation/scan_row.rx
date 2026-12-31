@@ -23,20 +23,13 @@
 
             <If on={$ctx.classify_reuse.failure.is_not_null}>
                 <Return
-                    value={{
-                        ...$in,
-                        same: false,
-                        failure: $ctx.classify_reuse.failure
-                    }}
+                    value={{ ...$in, same: false, failure: $ctx.classify_reuse.failure }}
                 />
             </If>
 
             <If on={$ctx.classify_reuse.unchanged}>
                 <Return
-                    value={{
-                        ...$in,
-                        index: $in.index + 1
-                    }}
+                    value={{ ...$in, index: $in.index + 1 }}
                 />
             </If>
         </If>
@@ -53,19 +46,12 @@
 
     <Call
         fn="same"
-        in={{
-            left: $ctx.scan_input.fact,
-            right: $ctx.read.fact
-        }}
+        in={{ left: $ctx.scan_input.fact, right: $ctx.read.fact }}
     />
 
     <Call
         fn="advance_scan"
-        in={{
-            cursor: $in,
-            reading: $ctx.read,
-            same: $ctx.same
-        }}
+        in={{ cursor: $in, reading: $ctx.read, same: $ctx.same }}
     />
 
     <Return value={$ctx.advance_scan} />

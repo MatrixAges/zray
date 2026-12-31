@@ -1,7 +1,7 @@
 import memory from "memory"
 
-import validConstants from "@/zx/analysis/constants/validation/rows"
-import text from "@/zx/ir/canonical/native/text"
+import validConstants from "@zx_analysis/constants/validation/rows"
+import text from "@zx_ir/canonical/native/text"
 
 import constantView from "../../constant_view"
 import members from "./members"
@@ -9,10 +9,7 @@ import types from "./types"
 
 import type { Graph } from "../../model"
 
-export type Input = {
-    graph: Graph,
-    index: u64
-}
+export type Input = { graph: Graph, index: u64 }
 
 export type Output = bool
 
@@ -33,8 +30,8 @@ export default function (in: Input): Output {
         const index: u64 = function_id
 
         if (
-            index >= functions.files.length ||
-                functions.externals[index].is_not_null
+            - index >= functions.files.length
+            - or functions.externals[index].is_not_null
         ) {
             return false
         }
@@ -45,11 +42,7 @@ export default function (in: Input): Output {
 
     if (count.is_not_zero) {
         if (!validConstants({
-            constants: constantView({
-                source: constants,
-                row: in.index,
-                count
-            }),
+            constants: constantView({ source: constants, row: in.index, count }),
             types: {
                 base: in.graph.program.context.table,
                 delta: {
@@ -68,7 +61,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return members({
+    const members_ok = members({
         members: exports.members,
         type_names: exports.type_names,
         type_count,
@@ -76,7 +69,9 @@ export default function (in: Input): Output {
         constant_names: constants.names,
         constant_count: count,
         functions
-    }) && types({
+    })
+
+    const types_ok = types({
         names: exports.type_names,
         ids: exports.type_ids,
         length: type_count,
@@ -85,4 +80,6 @@ export default function (in: Input): Output {
         function_id,
         functions
     })
+
+    return members_ok && types_ok
 }

@@ -1,4 +1,5 @@
 import { binding } from "@/ast/context"
+import { constant_temp_aux } from "@/printer/model"
 
 import valueName from "./value_name"
 
@@ -11,28 +12,20 @@ export default function (in: Input): Output {
         return in
     }
 
-    return loop({
-        context: in.context,
-        index: 0
-    }, {
+    return loop({ context: in.context, index: 0 }, {
         while: current => current.index < changes.values.length,
         next: current => {
             const position: u64 = changes.positions[current.index]
 
             current.context = binding({
                 state: current.context,
-                name: valueName({
-                    target_name: in.source.target_name,
-                    index: position
-                }),
+                name: valueName({ target_name: in.source.target_name, index: position }),
+                synthetic: constant_temp_aux,
                 value: changes.values[current.index]
             })
 
             current.index += 1
         },
-        return: current => {
-            ...in,
-            context: current.context
-        }
+        return: current => { ...in, context: current.context }
     })
 }

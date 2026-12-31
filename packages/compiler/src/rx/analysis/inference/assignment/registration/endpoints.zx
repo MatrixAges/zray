@@ -6,28 +6,18 @@ import { node_id_bits } from "./const"
 import type { Endpoints as Input, Pair as Output } from "./model"
 
 export default function (in: Input): Output {
-    const left = representative({
-        parents: in.parents,
-        value: in.left
-    })
+    const left = representative({ parents: in.parents, value: in.left })
 
     const row: u64 = in.right
     const end = in.parents.length + in.new_nodes
 
     const right = match {
         row >= in.parents.length && row < end => in.right,
-        _ => representative({
-            parents: in.parents,
-            value: in.right
-        })
+        _ => representative({ parents: in.parents, value: in.right })
     }
 
     const high = integers.shiftLeft(left, node_id_bits)
     const key = high + right
 
-    return {
-        left,
-        right,
-        key
-    }
+    return { left, right, key }
 }

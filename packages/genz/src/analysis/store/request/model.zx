@@ -1,8 +1,8 @@
 import type { Input as Bases, State as Context } from "@/ast/context"
-import type { Table as Declarations } from "@/ast/declarations/table"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Module as Snapshot } from "@/ast/snapshot"
-import type { State as Statements } from "@/ast/statements/builder"
+import type { Table as Declarations } from "@ast/declarations/table"
+import type { State as Statements, ScopeColumns } from "@ast/statements/builder"
 import type { Policy } from "../lifecycle"
 import type { Objects } from "../objects"
 
@@ -31,6 +31,8 @@ export type State = {
     policy: Policy,
     context: Context,
     statements: Statements,
+    scopes: ScopeColumns,
+    defer_expression: u32[],
     fields: Fields,
     initial: Fields,
     members: Fields,
@@ -49,10 +51,7 @@ export type State = {
     valid: bool
 }
 
-export type Node = {
-    state: State,
-    id: u32
-}
+export type Node = { state: State, id: u32 }
 
 export type Execution = {
     state: State,

@@ -1,13 +1,13 @@
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { findMethod } from "@/zx/analysis/analyzer/capability"
+import { findMethod } from "^analyzer/capability"
 
 import items from "../../items"
 import { input_arity_message, native_arity_message, next } from "../imported"
 
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+import type { Name } from "^analysis/semantic/resolving/source"
 import type { Imported, Method, Work } from "../model"
 
 export type Input = {
@@ -25,9 +25,7 @@ export default function (in: Input): Output {
 
     const node = work.source.tree.nodes[frame.node]
 
-    if (
-        work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null
-    ) {
+    if (work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null) {
         return fail(work, {
             code: "contract",
             message:
@@ -65,10 +63,7 @@ export default function (in: Input): Output {
     const input_type = work.functions.input_types[fn_row]
 
     const target_type = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: input_type
     })
 
@@ -96,6 +91,7 @@ export default function (in: Input): Output {
         direct_fn: fn_id,
         import_index: 0,
         tuple,
+        mut_mask: 0,
         arguments: items({
             extra_data: work.source.tree.extra_data,
             head: node.head,
@@ -113,8 +109,5 @@ export default function (in: Input): Output {
 }
 
 function fail(work: Work, diag: Diagnostic): Work {
-    return {
-        ...work,
-        state.diagnostic: diag
-    }
+    return { ...work, state.diagnostic: diag }
 }

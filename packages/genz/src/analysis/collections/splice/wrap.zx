@@ -11,19 +11,13 @@ export type Input = {
     capacity?: u32
 }
 
-export type Output = {
-    state: State,
-    id: u32
-}
+export type Output = { state: State, id: u32 }
 
 export default function (in: Input): Output {
     const state = in.state
 
     if (!state.source.selected) {
-        return {
-            state,
-            id: in.value
-        }
+        return { state, id: in.value }
     }
 
     const value = construct({
@@ -38,11 +32,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...state,
-            context: value.context,
-            fields: value.fields
-        },
+        state: { ...state, context: value.context, fields: value.fields },
         id: value.root
     }
 }

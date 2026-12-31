@@ -1,6 +1,6 @@
 import { max_nesting_depth } from "core/const"
 
-import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
+import { Keyword, Kind, Symbol } from "@frontend/lexer"
 
 import { lambda as isLambda, Operator } from "../prepare"
 import { consume, fail, frame, Phase, FrameKind } from "../state"
@@ -34,8 +34,10 @@ export default function (in: Input): Output {
 
         const root_condition = in.control.allow_condition && in.frames.is_single
 
-        const grouped = in.frames.length > 1 &&
-            in.frames[in.frames.length - 2].kind == FrameKind.Group
+        const grouped = (
+            - in.frames.length > 1
+            - and in.frames[in.frames.length - 2].kind == FrameKind.Group
+        )
 
         const condition_context = root_condition || grouped
 
@@ -64,20 +66,12 @@ export default function (in: Input): Output {
         tree: in.tree,
         types: in.types,
         frames: in.frames,
-        control: {
-            ...in.control,
-            depth,
-            primary_start: start
-        }
+        control: { ...in.control, depth, primary_start: start }
     }
 
     if (state.control.token.word == Keyword.Match) {
         const continuation = {
-            ...frame({
-                kind: FrameKind.MatchSubject,
-                start,
-                depth
-            }),
+            ...frame({ kind: FrameKind.MatchSubject, start, depth }),
             head: state.control.scratch.length
         }
 
@@ -121,11 +115,7 @@ export default function (in: Input): Output {
 
     if (unary) {
         const continuation = {
-            ...frame({
-                kind: FrameKind.Unary,
-                start,
-                depth
-            }),
+            ...frame({ kind: FrameKind.Unary, start, depth }),
             flag: sym == Symbol.Minus,
             operator: sym == Symbol.Tilde ? Operator.BitNot : Operator.None
         }
@@ -145,30 +135,20 @@ export default function (in: Input): Output {
     }
 
     if (state.control.allow_lambda) {
+        const streams = state.prepared.lexical.interpolations
+
         const tokens = match {
             state.control.stream.is_zero => state.prepared.lexical.lexed.tokens,
-            _ =>
-                state.prepared.lexical.interpolations[state.control.stream -
-                    1].lexed.tokens
+            _ => streams[state.control.stream - 1].lexed.tokens
         }
 
-        if (isLambda({
-            tokens,
-            index: state.control.index
-        })) {
-            return startLambda({
-                state,
-                updating: false
-            })
+        if (isLambda({ tokens, index: state.control.index })) {
+            return startLambda({ state, updating: false })
         }
     }
 
     if (state.control.token.symbol == Symbol.OpenParen) {
-        const continuation = frame({
-            kind: FrameKind.Group,
-            start,
-            depth
-        })
+        const continuation = frame({ kind: FrameKind.Group, start, depth })
 
         const frames = state.frames.push(continuation).value
 
@@ -192,16 +172,12 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol == Symbol.Hash) {
-        return startMap({
-            state,
-            start,
-            depth
-        })
+        return startMap({ state, start, depth })
     }
 
     if (
-        state.control.token.symbol == Symbol.OpenBrace ||
-            state.control.token.symbol == Symbol.OpenBracket
+        - state.control.token.symbol == Symbol.OpenBrace
+        - or state.control.token.symbol == Symbol.OpenBracket
     ) {
         const object = state.control.token.symbol == Symbol.OpenBrace
 

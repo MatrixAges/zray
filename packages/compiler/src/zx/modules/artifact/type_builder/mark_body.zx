@@ -24,10 +24,7 @@ export type Input = {
 export type Output = CollectState
 
 export default function (in: Input): Output {
-    const s1 = loop({
-        cur: in.state,
-        index: 0
-    }, {
+    const s1 = loop({ cur: in.state, index: 0 }, {
         while: it => it.cur.valid && it.index < in.symbols.types.length,
         next: it => {
             it.cur = markType({
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
         return: it => it.cur
     })
 
-    const s2 = loop({
-        cur: s1,
-        index: 0
-    }, {
+    const s2 = loop({ cur: s1, index: 0 }, {
         while: it => it.cur.valid && it.index < in.expressions.types.length,
         next: it => {
             it.cur = markType({
@@ -56,10 +50,7 @@ export default function (in: Input): Output {
         return: it => it.cur
     })
 
-    const s3 = loop({
-        cur: s2,
-        index: 0
-    }, {
+    const s3 = loop({ cur: s2, index: 0 }, {
         while: it => it.cur.valid && it.index < in.expressions.kinds.length,
         next: it => {
             if (in.expressions.kinds[it.index] == ExpressionKind.Call) {
@@ -79,10 +70,7 @@ export default function (in: Input): Output {
         return: it => it.cur
     })
 
-    const s4 = loop({
-        cur: s3,
-        index: 0
-    }, {
+    const s4 = loop({ cur: s3, index: 0 }, {
         while: it => it.cur.valid && it.index < in.store_types.length,
         next: it => {
             it.cur = markType({
@@ -95,19 +83,13 @@ export default function (in: Input): Output {
         return: it => it.cur
     })
 
-    return loop({
-        cur: s4,
-        ci: 0
-    }, {
+    return loop({ cur: s4, ci: 0 }, {
         while: it => it.cur.valid && it.ci < in.contracts.symbols.length,
         next: it => {
             const csyms = in.contracts.symbols[it.ci]
             const cexprs = in.contracts.expressions[it.ci]
 
-            const c1 = loop({
-                cur: it.cur,
-                index: 0
-            }, {
+            const c1 = loop({ cur: it.cur, index: 0 }, {
                 while: inner => inner.cur.valid && inner.index < csyms.types.length,
                 next: inner => {
                     inner.cur = markType({
@@ -120,10 +102,7 @@ export default function (in: Input): Output {
                 return: inner => inner.cur
             })
 
-            const c2 = loop({
-                cur: c1,
-                index: 0
-            }, {
+            const c2 = loop({ cur: c1, index: 0 }, {
                 while: inner => inner.cur.valid && inner.index < cexprs.types.length,
                 next: inner => {
                     inner.cur = markType({
@@ -136,10 +115,7 @@ export default function (in: Input): Output {
                 return: inner => inner.cur
             })
 
-            it.cur = loop({
-                cur: c2,
-                index: 0
-            }, {
+            it.cur = loop({ cur: c2, index: 0 }, {
                 while: inner => inner.cur.valid && inner.index < cexprs.kinds.length,
                 next: inner => {
                     if (cexprs.kinds[inner.index] == ExpressionKind.Call) {

@@ -1,0 +1,30 @@
+import emitStoredBlock from "./emit_stored_block"
+
+import type { BitWriter } from "../model"
+
+export type Input = { bw: BitWriter, data: u8[], is_final: bool }
+
+export type Output = BitWriter
+
+export default function emitStoredChunks(in: Input): Output {
+    if (in.data.is_empty) {
+        return emitStoredBlock({ bw: in.bw, data: in.data, is_final: in.is_final })
+    }
+
+    return loop({ pos: 0, bw: in.bw }, {
+        while: s => s.pos < in.data.length,
+        next: s => {
+            const rem = in.data.length - s.pos
+            const chunk = rem > 65535 ? 65535 : rem
+            const end = s.pos + chunk
+
+            s.bw = emitStoredBlock({
+                bw: s.bw,
+                data: in.data.slice(s.pos, end),
+                is_final: in.is_final && end == in.data.length
+            })
+            s.pos = end
+        },
+        return: s => s.bw
+    })
+}

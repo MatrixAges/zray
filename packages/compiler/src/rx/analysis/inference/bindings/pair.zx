@@ -13,19 +13,13 @@ export type Input = {
 export type Output = CollisionRoute
 
 export default function (in: Input): Output {
-    const left = inspect({
-        topology: in.topology,
-        value: in.left
-    })
+    const left = inspect({ topology: in.topology, value: in.left })
 
     if (left == Status.Void) {
         return Collision.Ignore
     }
 
-    const right = inspect({
-        topology: in.topology,
-        value: in.right
-    })
+    const right = inspect({ topology: in.topology, value: in.right })
 
     const known = left == Status.Value && right == Status.Value
 

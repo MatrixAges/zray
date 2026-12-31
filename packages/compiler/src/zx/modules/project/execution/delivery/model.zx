@@ -12,17 +12,11 @@ import type {
 
 export { DeliveryTarget, ProjectImportKind, ProjectImportRoute } from "./effect"
 
-export type Binding = {
-    signature: bool,
-    exported: bool
-}
+export type Binding = { signature: bool, exported: bool }
 
 export type Resolve = Source.Omit("path", "row")
 
-export type PackageDetails = {
-    entry: string,
-    compiled?: Library
-}
+export type PackageDetails = { entry: string, compiled?: Library }
 
 export type Input = Resolve & {
     completed?: u64,
@@ -36,10 +30,7 @@ export type Input = Resolve & {
     cached: bool
 }
 
-export type TargetRequest = {
-    delivery: Input,
-    file: bool
-}
+export type TargetRequest = { delivery: Input, file: bool }
 
 export type PackageDelivery = Resolve & {
     package_root: string,
@@ -49,19 +40,14 @@ export type PackageDelivery = Resolve & {
     selected_package?: PackageDetails
 }
 
-export type FileDelivery = Resolve & {
-    file: ScopedFile
-}
+export type FileDelivery = Resolve & { file: ScopedFile }
 
 export type ResolvedBinding = Binding & {
     target: ProjectImportTarget,
     delivery_target?: DeliveryTarget
 }
 
-export type Publication = {
-    binding?: ResolvedBinding,
-    record?: ProjectImportTarget
-}
+export type Publication = { binding?: ResolvedBinding, record?: ProjectImportTarget }
 
 export type Outcome = {
     route?: ImportRoute,

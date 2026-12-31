@@ -2,11 +2,7 @@ import push from "./push"
 
 import type { Queue } from "./model"
 
-export type Input = {
-    queue: Queue,
-    first: u32[],
-    node: u32
-}
+export type Input = { queue: Queue, first: u32[], node: u32 }
 
 export type Output = Queue
 
@@ -15,10 +11,7 @@ export default function (in: Input): Output {
 
     const zero: u32 = 0
 
-    const loop_initial = {
-        queue: in.queue,
-        slot: zero
-    }
+    const loop_initial = { queue: in.queue, slot: zero }
 
     const loop_scope = {
         first: in.first,
@@ -32,10 +25,7 @@ export default function (in: Input): Output {
             state.queue = push({
                 queue: state.queue,
                 first: loop_scope.first,
-                point: {
-                    node: loop_scope.node,
-                    slot: state.slot
-                }
+                point: { node: loop_scope.node, slot: state.slot }
             })
             state.slot += 1
         },

@@ -6,7 +6,8 @@ import {
     pointer,
     standard
 } from "@/ast/context"
-import { assignment, binding, evaluate } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
+import { assignment, binding, evaluate } from "@ast/statements/builder"
 
 import {
     atomic_name,
@@ -37,16 +38,15 @@ export default function (in: Input): Output {
             _ => in.statements
         }
 
-        const work: Work = {
-            context: in.context,
-            statements: prepared,
-            index: 0
-        }
+        const work: Work = { context: in.context, statements: prepared, index: 0 }
 
         const result = loop(work, {
             while: current =>
-                current.index < count && current.context.valid &&
-                current.statements.valid,
+                (
+                    - current.index < count
+                    - and current.context.valid
+                    - and current.statements.valid
+                ),
             next: current => {
                 current = item({
                     work: current,
@@ -58,11 +58,7 @@ export default function (in: Input): Output {
         })
 
         return finish({
-            state: {
-                ...in,
-                context: result.context,
-                statements: result.statements
-            },
+            state: { ...in, context: result.context, statements: result.statements },
             method: Method.Initialize
         })
     }
@@ -92,10 +88,7 @@ export default function (in: Input): Output {
         name: published_root_type_name.bytes
     })
 
-    const root_ptr = pointer({
-        state: root_t.state,
-        value: root_t.id
-    })
+    const root_ptr = pointer({ state: root_t.state, value: root_t.id })
 
     const root_create = checked(invoke({
         state: root_ptr.state,
@@ -104,17 +97,11 @@ export default function (in: Input): Output {
         arguments: [root_t.id]
     }))
 
-    const root_id = identifier({
-        state: root_create.state,
-        name: "zx_root"
-    })
+    const root_id = identifier({ state: root_create.state, name: "zx_root" })
 
     const atomic_root_ptr = standard({
         state: root_id.state,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
+        path: [atomic_name, atomic_value_name],
         arguments: [root_ptr.id],
         fallible: false
     })
@@ -139,6 +126,7 @@ export default function (in: Input): Output {
     })
 
     const bound_root = binding({
+        synthetic: constant_temp,
         state: after_regions,
         name: "zx_root",
         type_expr: null,
@@ -146,16 +134,15 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const work: Work = {
-        context: pub_root_field.state,
-        statements: bound_root,
-        index: 0
-    }
+    const work: Work = { context: pub_root_field.state, statements: bound_root, index: 0 }
 
     const result = loop(work, {
         while: current =>
-            current.index < count && current.context.valid &&
-            current.statements.valid,
+            (
+                - current.index < count
+                - and current.context.valid
+                - and current.statements.valid
+            ),
         next: current => {
             current = item({
                 work: current,
@@ -173,11 +160,7 @@ export default function (in: Input): Output {
     })
 
     return finish({
-        state: {
-            ...in,
-            context: result.context,
-            statements: published
-        },
+        state: { ...in, context: result.context, statements: published },
         method: Method.Initialize
     })
 }

@@ -6,16 +6,9 @@ import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    id: u32,
-    subtract: bool
-}
+export type Input = { expressions: Expressions, id: u32, subtract: bool }
 
-export type Output = {
-    base: u32,
-    amount: u64
-}?
+export type Output = { base: u32, amount: u64 }?
 
 export default function (in: Input): Output {
     const { expressions, id } = in
@@ -23,8 +16,8 @@ export default function (in: Input): Output {
     const op = in.subtract ? BinaryOperator.Subtract : BinaryOperator.Add
 
     if (
-        expressions.kinds[id] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[id]) != op
+        - expressions.kinds[id] != ExpressionKind.Binary
+        - or decodeBinaryOperator(expressions.rhs[id]) != op
     ) {
         return null
     }
@@ -41,8 +34,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return {
-        base,
-        amount
-    }
+    return { base, amount }
 }

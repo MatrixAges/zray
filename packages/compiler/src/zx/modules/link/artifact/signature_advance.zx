@@ -3,11 +3,7 @@ import slot from "./body/slot/slot"
 import type { FunctionRow } from "memory/columns"
 import type { SignatureBatch } from "./binding"
 
-export type Input = {
-    state: SignatureBatch,
-    id: u64,
-    inserted?: FunctionRow
-}
+export type Input = { state: SignatureBatch, id: u64, inserted?: FunctionRow }
 
 export type Output = SignatureBatch
 
@@ -25,8 +21,5 @@ export default function (in: Input): Output {
         return next
     }
 
-    return {
-        ...next,
-        rows: state.rows.push(inserted).value
-    }
+    return { ...next, rows: state.rows.push(inserted).value }
 }

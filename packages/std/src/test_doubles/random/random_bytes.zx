@@ -1,0 +1,18 @@
+import rand from "std:rand"
+import { useState } from "std:state"
+
+import random from "./random.state"
+
+export type Input = u64
+
+export type Output = u8[]
+
+export default function randomBytes(in: Input): Output {
+    const [snap, set_random] = useState(random)
+
+    const result = rand.fillBytesScalar({ state: snap, count: in })
+
+    set_random(result.state)
+
+    return result.bytes
+}

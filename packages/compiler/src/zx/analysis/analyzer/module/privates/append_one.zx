@@ -5,11 +5,10 @@ import { StoreMode } from "core/function_table/complete"
 
 import { hasEffect, isHookName } from "../../capability"
 import finishOwnership from "../../ownership/finish"
-import combineFunctions from "./combine"
 
 import type { Contracts } from "core/contract_table/model"
 import type { Complete } from "core/function_table/complete"
-import type { Output as OwnershipOutcome } from "@/zx/ownership/result"
+import type { Output as OwnershipOutcome } from "@zx_ownership/result"
 import type { Prepared } from "../../model"
 import type { LoopState, Traversal } from "./model"
 
@@ -23,10 +22,7 @@ export type Input = {
 export type Output = Traversal
 
 export default function (in: Input): Output {
-    const finished = finishOwnership({
-        state: in.state,
-        outcome: in.outcome
-    })
+    const finished = finishOwnership({ state: in.state, outcome: in.outcome })
 
     const { loop_state, root } = in
     const { state, ownership } = finished
@@ -42,21 +38,19 @@ export default function (in: Input): Output {
         - and !isHookName(sig.name)
     )
 
-    const impure_private =
-        check_pure &&
-        hasEffect({
+    const impure_private = match {
+        !check_pure => false,
+        _ => hasEffect({
             functions: loop_state.base_functions,
             fn_files: loop_state.base_fn_files,
             extra: loop_state.privates,
-            tables: {
-                base: state.types.context.base,
-                delta: state.types.delta
-            },
+            tables: { base: state.types.context.base, delta: state.types.delta },
             initial_fn: null,
             body: state.local.expressions,
             body_stores: state.local.stores,
             self_fn: loop_state.base_count + loop_state.privates.files.length
         })
+    }
 
     const empty_contracts: Contracts = {
         kinds: [],
@@ -74,14 +68,15 @@ export default function (in: Input): Output {
         !c_error_check => c_empty_errs,
         _ => analyzeErrors({
             context: {
-                types: {
-                    base: state.types.context.base,
-                    delta: state.types.delta
-                },
-                functions: combineFunctions({
-                    base: loop_state.base_functions,
-                    extra: loop_state.privates
-                })
+                types: { base: state.types.context.base, delta: state.types.delta },
+                functions: loop_state.base_functions
+            },
+            extra_functions: {
+                externals: loop_state.privates.externals,
+                expressions: loop_state.privates.expressions,
+                control: loop_state.privates.control,
+                roots: loop_state.privates.roots,
+                contracts: loop_state.privates.contracts
             },
             expressions: state.local.expressions,
             control: state.local.control,
@@ -93,8 +88,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const c_err_bad =
-        c_error_check && (c_has_unhandled.is_null || c_has_unhandled.is_not_empty)
+    const c_err_bad = (
+        - c_error_check
+        - and (c_has_unhandled.is_null || c_has_unhandled.is_not_empty)
+    )
 
     const fail_diag = match {
         state.diagnostic.message.is_not_empty => state.diagnostic,
@@ -118,7 +115,7 @@ export default function (in: Input): Output {
         return {
             state: {
                 ...loop_state,
-                state.types: state.types,
+                state.types: { ...state.types, context.type_params: [] },
                 state.diagnostic: fail_diag
             },
             running: false
@@ -128,11 +125,7 @@ export default function (in: Input): Output {
     const fn_id =
         integers.narrow(loop_state.base_count + loop_state.privates.files.length)
 
-    const unique_file = strings.join("", [
-        loop_state.module.file_name,
-        "#",
-        sig.name
-    ])
+    const unique_file = strings.join("", [loop_state.module.file_name, "#", sig.name])
 
     const ext_null: u32? = null
 
@@ -141,6 +134,7 @@ export default function (in: Input): Output {
         input_types: loop_state.privates.input_types.push(sig.input_type).value,
         output_types: loop_state.privates.output_types.push(sig.output_type).value,
         ownership: loop_state.privates.ownership.push(ownership).value,
+        mut_masks: loop_state.privates.mut_masks.push(sig.mut_mask).value,
         store_modes:
             loop_state.privates.store_modes.push(StoreMode.transaction).value,
         contracts: loop_state.privates.contracts.push(empty_contracts).value,
@@ -162,6 +156,7 @@ export default function (in: Input): Output {
     }).value
 
     const tuples = loop_state.tuples.push(sig.params.length > 1).value
+    const mut_masks = loop_state.mut_masks.push(sig.mut_mask).value
     const spans = loop_state.spans.push(sig.name_span).value
 
     const c_exports = match {
@@ -180,11 +175,12 @@ export default function (in: Input): Output {
     return {
         state: {
             ...loop_state,
-            state.types: state.types,
+            state.types: { ...state.types, context.type_params: [] },
             pos: next_pos,
             privates,
             bindings,
             tuples,
+            mut_masks,
             spans,
             c_exports
         },

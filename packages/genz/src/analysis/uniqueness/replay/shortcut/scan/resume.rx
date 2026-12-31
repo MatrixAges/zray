@@ -5,18 +5,12 @@
 
     <Call
         module="consume"
-        in={{
-            ...$in.omit("replay"),
-            cursor: $in.replay.cursor
-        }}
+        in={{ ...$in.omit("replay"), cursor: $in.replay.cursor }}
     />
 
     <Call
         module="../advance"
-        in={{
-            ...$in.replay,
-            agreed: $ctx.consume.agreed
-        }}
+        in={{ ...$in.replay, agreed: $ctx.consume.agreed }}
     />
 
     <Return

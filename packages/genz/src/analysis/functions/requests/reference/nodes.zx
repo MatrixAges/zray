@@ -1,6 +1,9 @@
 import integers from "std:integer"
 
+import { moduleName } from "@/ast/builder"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import { functions_name } from "../const"
 
 import type { Build as Input, Output } from "./model"
 
@@ -25,6 +28,27 @@ export default function (in: Input): Output {
         }
     }
 
+    if (name.shard_functions) {
+        return {
+            nodes: {
+                tags: [
+                    ExpressionsKind.Identifier,
+                    ExpressionsKind.Field,
+                    ExpressionsKind.Field
+                ],
+                offsets: [integers.narrow(identifiers), 0, 1],
+                identifier: [functions_name.bytes],
+                string: [],
+                builtin_name: [],
+                builtin_arguments: [],
+                field_target: [base, base + 1],
+                field_name: [moduleName(module.bytes), text]
+            },
+            root: base + 2,
+            request
+        }
+    }
+
     return {
         nodes: {
             tags: [
@@ -32,11 +56,7 @@ export default function (in: Input): Output {
                 ExpressionsKind.Builtin,
                 ExpressionsKind.Field
             ],
-            offsets: [
-                0,
-                0,
-                0
-            ],
+            offsets: [0, 0, 0],
             identifier: [],
             string: [module.bytes],
             builtin_name: [ExpressionsBuiltinName.Import],

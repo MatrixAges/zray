@@ -1,0 +1,2189 @@
+namespace kit_bench;
+
+priv const K3_FNV_INIT: u64 = 0xcbf29ce484222325u64
+priv const K3_FNV_PRIME: u64 = 0x100000001b3u64
+priv const K3_NONE_NODE: u32 = 4294967295u32
+priv const K3_MAX_KEYS: u32 = 15u32
+priv const K3_MIN_KEYS: u32 = 7u32
+priv const K3_KEY_STRIDE: u64 = 15u64
+priv const K3_CHILD_STRIDE: u64 = 16u64
+priv const K3_SKIP_MAX_LEVEL: u64 = 16u64
+priv const K3_I64_MAX: i64 = 9223372036854775807i64
+priv const K3_I64_MIN: i64 = -9223372036854775807i64 - 1i64
+
+@inline
+@overflow(wrap)
+priv fn k3_mix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn k3_fold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * K3_FNV_PRIME
+}
+
+@inline
+@overflow(wrap)
+priv fn k3_signed_to_u64(x: i64) -> u64 {
+    if x >= 0i64 {
+        return x.to_u64()
+    }
+    if x == K3_I64_MIN {
+        return 0x8000000000000000u64
+    }
+    let mag: u64 = (-x).to_u64()
+    0u64 - mag
+}
+
+@inline
+@overflow(wrap)
+priv fn k3_key_shift_u64(k: i64) -> u64 {
+    (k + 65536i64).to_u64()
+}
+
+@inline
+priv fn k3_round_to_i64(x: f64) -> i64 {
+    if x >= 0.0 {
+        (x + 0.5).to_i64()
+    } else {
+        (x - 0.5).to_i64()
+    }
+}
+
+@derive(Copy)
+priv struct K3BNodeMeta {
+    len: u32
+    subtree_size: u32
+    is_leaf: bool
+}
+
+@derive(Copy)
+priv struct K3Entry {
+    found: bool
+    key: i64
+    val: u64
+}
+
+@derive(Copy)
+priv struct K3Extreme {
+    key: i64
+    vslot: u32
+}
+
+@overflow(wrap)
+priv fn k3_b_find_pos(keys: view std.Vec<i64>, node: u32, len: u32, key: i64) -> u32 {
+    let base: u64 = node.to_u64() * K3_KEY_STRIDE
+    let lo: u32 = 0u32
+    let hi: u32 = len
+    while lo < hi {
+        let mid: u32 = lo + ((hi - lo) >> 1)
+        if keys[base + mid.to_u64()] < key {
+            lo = mid + 1u32
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+@overflow(wrap)
+priv fn k3_b_find_upper(keys: view std.Vec<i64>, node: u32, len: u32, key: i64) -> u32 {
+    let base: u64 = node.to_u64() * K3_KEY_STRIDE
+    let lo: u32 = 0u32
+    let hi: u32 = len
+    while lo < hi {
+        let mid: u32 = lo + ((hi - lo) >> 1)
+        if keys[base + mid.to_u64()] <= key {
+            lo = mid + 1u32
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+priv struct K3OrderedMap {
+    node_meta: std.Vec<K3BNodeMeta>
+    node_keys: std.Vec<i64>
+    node_vals: std.Vec<u32>
+    node_children: std.Vec<u32>
+    free_nodes: std.Vec<u32>
+    values: std.Vec<u64>
+    val_live: std.Vec<bool>
+    free_vals: std.Vec<u32>
+    path_buf: std.Vec<u32>
+    root: u32
+    size: u64
+}
+
+priv fn om_new() -> K3OrderedMap {
+    K3OrderedMap {
+        node_meta: [],
+        node_keys: [],
+        node_vals: [],
+        node_children: [],
+        free_nodes: [],
+        values: [],
+        val_live: [],
+        free_vals: [],
+        path_buf: std.Vec.filled<u32>(32u64, 0u32),
+        root: K3_NONE_NODE,
+        size: 0u64,
+    }
+}
+
+priv fn om_alloc_node(mut m: K3OrderedMap, is_leaf: bool) -> u32 {
+    if m.free_nodes.len() > 0u64 {
+        let reused: u32 = m.free_nodes.pop() ?? 0u32
+        let ru: u64 = reused.to_u64()
+        m.node_meta[ru] = K3BNodeMeta { len: 0u32, subtree_size: 0u32, is_leaf }
+        let kb: u64 = ru * K3_KEY_STRIDE
+        let cb: u64 = ru * K3_CHILD_STRIDE
+        for j: u64 in 0..K3_KEY_STRIDE {
+            m.node_keys[kb + j] = 0i64
+            m.node_vals[kb + j] = K3_NONE_NODE
+        }
+        for j: u64 in 0..K3_CHILD_STRIDE {
+            m.node_children[cb + j] = K3_NONE_NODE
+        }
+        return reused
+    }
+    let idx: u32 = m.node_meta.len().to_u32()
+    m.node_meta.push(K3BNodeMeta { len: 0u32, subtree_size: 0u32, is_leaf })
+    for _j: u64 in 0..K3_KEY_STRIDE {
+        m.node_keys.push(0i64)
+        m.node_vals.push(K3_NONE_NODE)
+    }
+    for _j: u64 in 0..K3_CHILD_STRIDE {
+        m.node_children.push(K3_NONE_NODE)
+    }
+    idx
+}
+
+priv fn om_alloc_val(mut m: K3OrderedMap, value: u64) -> u32 {
+    if m.free_vals.len() > 0u64 {
+        let reused: u32 = m.free_vals.pop() ?? 0u32
+        let ru: u64 = reused.to_u64()
+        m.values[ru] = value
+        m.val_live[ru] = true
+        return reused
+    }
+    let idx: u32 = m.values.len().to_u32()
+    m.values.push(value)
+    m.val_live.push(true)
+    idx
+}
+
+priv fn om_free_val(mut m: K3OrderedMap, vslot: u32) -> std.Option<u64> {
+    if vslot == K3_NONE_NODE { return std.Option.None {} }
+    let vi: u64 = vslot.to_u64()
+    if !m.val_live[vi] { return std.Option.None {} }
+    let out: u64 = m.values[vi]
+    m.values[vi] = 0u64
+    m.val_live[vi] = false
+    m.free_vals.push(vslot)
+    std.Option.Some { value: out }
+}
+
+priv fn om_recompute_size(mut m: K3OrderedMap, node: u32) {
+    let nu: u64 = node.to_u64()
+    let len: u32 = m.node_meta[nu].len
+    let is_leaf: bool = m.node_meta[nu].is_leaf
+    let total: u32 = len
+    if !is_leaf {
+        let cb: u64 = nu * K3_CHILD_STRIDE
+        let i: u32 = 0u32
+        while i <= len {
+            let c: u32 = m.node_children[cb + i.to_u64()]
+            if c != K3_NONE_NODE {
+                total += m.node_meta[c.to_u64()].subtree_size
+            }
+            i += 1u32
+        }
+    }
+    m.node_meta[nu].subtree_size = total
+}
+
+priv fn om_split_child(mut m: K3OrderedMap, parent: u32, idx: u32) {
+    let pb: u64 = parent.to_u64() * K3_KEY_STRIDE
+    let pc: u64 = parent.to_u64() * K3_CHILD_STRIDE
+    let left: u32 = m.node_children[pc + idx.to_u64()]
+    let left_leaf: bool = m.node_meta[left.to_u64()].is_leaf
+    let right: u32 = om_alloc_node(mut m, left_leaf)
+    let lb: u64 = left.to_u64() * K3_KEY_STRIDE
+    let lc: u64 = left.to_u64() * K3_CHILD_STRIDE
+    let rb: u64 = right.to_u64() * K3_KEY_STRIDE
+    let rc: u64 = right.to_u64() * K3_CHILD_STRIDE
+    let mid: u64 = K3_MIN_KEYS.to_u64()
+
+    for j: u64 in 0..mid {
+        m.node_keys[rb + j] = m.node_keys[lb + mid + 1u64 + j]
+        m.node_vals[rb + j] = m.node_vals[lb + mid + 1u64 + j]
+        m.node_keys[lb + mid + 1u64 + j] = 0i64
+        m.node_vals[lb + mid + 1u64 + j] = K3_NONE_NODE
+    }
+    if !left_leaf {
+        let j: u64 = 0u64
+        while j <= mid {
+            m.node_children[rc + j] = m.node_children[lc + mid + 1u64 + j]
+            m.node_children[lc + mid + 1u64 + j] = K3_NONE_NODE
+            j += 1u64
+        }
+    }
+
+    let promoted_k: i64 = m.node_keys[lb + mid]
+    let promoted_v: u32 = m.node_vals[lb + mid]
+    m.node_keys[lb + mid] = 0i64
+    m.node_vals[lb + mid] = K3_NONE_NODE
+    m.node_meta[left.to_u64()].len = K3_MIN_KEYS
+    m.node_meta[right.to_u64()].len = K3_MIN_KEYS
+
+    let plen: u32 = m.node_meta[parent.to_u64()].len
+    let s: u32 = plen
+    while s > idx {
+        let su: u64 = s.to_u64()
+        m.node_keys[pb + su] = m.node_keys[pb + su - 1u64]
+        m.node_vals[pb + su] = m.node_vals[pb + su - 1u64]
+        m.node_children[pc + su + 1u64] = m.node_children[pc + su]
+        s -= 1u32
+    }
+    m.node_keys[pb + idx.to_u64()] = promoted_k
+    m.node_vals[pb + idx.to_u64()] = promoted_v
+    m.node_children[pc + idx.to_u64() + 1u64] = right
+    m.node_meta[parent.to_u64()].len = plen + 1u32
+
+    om_recompute_size(mut m, left)
+    om_recompute_size(mut m, right)
+    om_recompute_size(mut m, parent)
+}
+
+priv fn om_get(m: view K3OrderedMap, key: i64) -> std.Option<u64> {
+    let cur: u32 = m.root
+    while cur != K3_NONE_NODE {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = m.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(m.node_keys, cur, meta.len, key)
+        let kb: u64 = cu * K3_KEY_STRIDE
+        if pos < meta.len && m.node_keys[kb + pos.to_u64()] == key {
+            let vslot: u32 = m.node_vals[kb + pos.to_u64()]
+            if vslot == K3_NONE_NODE || !m.val_live[vslot.to_u64()] {
+                return std.Option.None {}
+            }
+            return std.Option.Some { value: m.values[vslot.to_u64()] }
+        }
+        if meta.is_leaf { return std.Option.None {} }
+        cur = m.node_children[cu * K3_CHILD_STRIDE + pos.to_u64()]
+    }
+    std.Option.None {}
+}
+
+priv fn om_put(mut m: K3OrderedMap, key: i64, value: u64) -> bool {
+    if m.root == K3_NONE_NODE {
+        let root: u32 = om_alloc_node(mut m, true)
+        let vslot: u32 = om_alloc_val(mut m, value)
+        let ru: u64 = root.to_u64()
+        m.node_keys[ru * K3_KEY_STRIDE] = key
+        m.node_vals[ru * K3_KEY_STRIDE] = vslot
+        m.node_meta[ru] = K3BNodeMeta { len: 1u32, subtree_size: 1u32, is_leaf: true }
+        m.root = root
+        m.size = 1u64
+        return false
+    }
+    if m.node_meta[m.root.to_u64()].len == K3_MAX_KEYS {
+        let old_root: u32 = m.root
+        let new_root: u32 = om_alloc_node(mut m, false)
+        m.node_children[new_root.to_u64() * K3_CHILD_STRIDE] = old_root
+        m.root = new_root
+        om_split_child(mut m, new_root, 0u32)
+    }
+    let path_len: u64 = 0u64
+    let cur: u32 = m.root
+    let running: bool = true
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = m.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(m.node_keys, cur, meta.len, key)
+        let kb: u64 = cu * K3_KEY_STRIDE
+        if pos < meta.len && m.node_keys[kb + pos.to_u64()] == key {
+            let vslot: u32 = m.node_vals[kb + pos.to_u64()]
+            m.values[vslot.to_u64()] = value
+            return true
+        }
+        if meta.is_leaf {
+            let vslot: u32 = om_alloc_val(mut m, value)
+            let i: u32 = meta.len
+            while i > pos {
+                let iu: u64 = i.to_u64()
+                m.node_keys[kb + iu] = m.node_keys[kb + iu - 1u64]
+                m.node_vals[kb + iu] = m.node_vals[kb + iu - 1u64]
+                i -= 1u32
+            }
+            m.node_keys[kb + pos.to_u64()] = key
+            m.node_vals[kb + pos.to_u64()] = vslot
+            m.node_meta[cu].len = meta.len + 1u32
+            m.node_meta[cu].subtree_size += 1u32
+            for p: u64 in 0..path_len {
+                let pn: u32 = m.path_buf[p]
+                m.node_meta[pn.to_u64()].subtree_size += 1u32
+            }
+            m.size += 1u64
+            return false
+        }
+        let cb: u64 = cu * K3_CHILD_STRIDE
+        let child: u32 = m.node_children[cb + pos.to_u64()]
+        if m.node_meta[child.to_u64()].len == K3_MAX_KEYS {
+            om_split_child(mut m, cur, pos)
+            let promoted: i64 = m.node_keys[kb + pos.to_u64()]
+            if key == promoted {
+                let vslot: u32 = m.node_vals[kb + pos.to_u64()]
+                m.values[vslot.to_u64()] = value
+                return true
+            }
+            if key > promoted {
+                pos += 1u32
+            }
+        }
+        m.path_buf[path_len] = cur
+        path_len += 1u64
+        cur = m.node_children[cb + pos.to_u64()]
+    }
+    false
+}
+
+priv fn om_borrow_prev(mut m: K3OrderedMap, parent: u32, pos: u32) {
+    let pb: u64 = parent.to_u64() * K3_KEY_STRIDE
+    let pc: u64 = parent.to_u64() * K3_CHILD_STRIDE
+    let pu: u64 = pos.to_u64()
+    let child: u32 = m.node_children[pc + pu]
+    let sib: u32 = m.node_children[pc + pu - 1u64]
+    let cu: u64 = child.to_u64()
+    let su: u64 = sib.to_u64()
+    let clen: u32 = m.node_meta[cu].len
+    let slen: u32 = m.node_meta[su].len
+    let cb: u64 = cu * K3_KEY_STRIDE
+    let cc: u64 = cu * K3_CHILD_STRIDE
+    let sb: u64 = su * K3_KEY_STRIDE
+    let sc: u64 = su * K3_CHILD_STRIDE
+
+    let i: u32 = clen
+    while i > 0u32 {
+        let iu: u64 = i.to_u64()
+        m.node_keys[cb + iu] = m.node_keys[cb + iu - 1u64]
+        m.node_vals[cb + iu] = m.node_vals[cb + iu - 1u64]
+        i -= 1u32
+    }
+    if !m.node_meta[cu].is_leaf {
+        let j: u32 = clen + 1u32
+        while j > 0u32 {
+            let ju: u64 = j.to_u64()
+            m.node_children[cc + ju] = m.node_children[cc + ju - 1u64]
+            j -= 1u32
+        }
+        m.node_children[cc] = m.node_children[sc + slen.to_u64()]
+        m.node_children[sc + slen.to_u64()] = K3_NONE_NODE
+    }
+    let sl_last: u64 = slen.to_u64() - 1u64
+    m.node_keys[cb] = m.node_keys[pb + pu - 1u64]
+    m.node_vals[cb] = m.node_vals[pb + pu - 1u64]
+    m.node_keys[pb + pu - 1u64] = m.node_keys[sb + sl_last]
+    m.node_vals[pb + pu - 1u64] = m.node_vals[sb + sl_last]
+    m.node_keys[sb + sl_last] = 0i64
+    m.node_vals[sb + sl_last] = K3_NONE_NODE
+    m.node_meta[cu].len = clen + 1u32
+    m.node_meta[su].len = slen - 1u32
+    om_recompute_size(mut m, sib)
+    om_recompute_size(mut m, child)
+    om_recompute_size(mut m, parent)
+}
+
+priv fn om_borrow_next(mut m: K3OrderedMap, parent: u32, pos: u32) {
+    let pb: u64 = parent.to_u64() * K3_KEY_STRIDE
+    let pc: u64 = parent.to_u64() * K3_CHILD_STRIDE
+    let pu: u64 = pos.to_u64()
+    let child: u32 = m.node_children[pc + pu]
+    let sib: u32 = m.node_children[pc + pu + 1u64]
+    let cu: u64 = child.to_u64()
+    let su: u64 = sib.to_u64()
+    let clen: u32 = m.node_meta[cu].len
+    let slen: u32 = m.node_meta[su].len
+    let cb: u64 = cu * K3_KEY_STRIDE
+    let cc: u64 = cu * K3_CHILD_STRIDE
+    let sb: u64 = su * K3_KEY_STRIDE
+    let sc: u64 = su * K3_CHILD_STRIDE
+
+    m.node_keys[cb + clen.to_u64()] = m.node_keys[pb + pu]
+    m.node_vals[cb + clen.to_u64()] = m.node_vals[pb + pu]
+    m.node_keys[pb + pu] = m.node_keys[sb]
+    m.node_vals[pb + pu] = m.node_vals[sb]
+
+    let sl_last: u64 = slen.to_u64() - 1u64
+    for i: u64 in 0..sl_last {
+        m.node_keys[sb + i] = m.node_keys[sb + i + 1u64]
+        m.node_vals[sb + i] = m.node_vals[sb + i + 1u64]
+    }
+    m.node_keys[sb + sl_last] = 0i64
+    m.node_vals[sb + sl_last] = K3_NONE_NODE
+    if !m.node_meta[cu].is_leaf {
+        m.node_children[cc + clen.to_u64() + 1u64] = m.node_children[sc]
+        for i: u64 in 0..slen.to_u64() {
+            m.node_children[sc + i] = m.node_children[sc + i + 1u64]
+        }
+        m.node_children[sc + slen.to_u64()] = K3_NONE_NODE
+    }
+    m.node_meta[cu].len = clen + 1u32
+    m.node_meta[su].len = slen - 1u32
+    om_recompute_size(mut m, sib)
+    om_recompute_size(mut m, child)
+    om_recompute_size(mut m, parent)
+}
+
+priv fn om_merge_children(mut m: K3OrderedMap, parent: u32, idx: u32) {
+    let pb: u64 = parent.to_u64() * K3_KEY_STRIDE
+    let pc: u64 = parent.to_u64() * K3_CHILD_STRIDE
+    let iu: u64 = idx.to_u64()
+    let left: u32 = m.node_children[pc + iu]
+    let right: u32 = m.node_children[pc + iu + 1u64]
+    let lu: u64 = left.to_u64()
+    let ru: u64 = right.to_u64()
+    let llen: u64 = m.node_meta[lu].len.to_u64()
+    let rlen: u64 = m.node_meta[ru].len.to_u64()
+    let lb: u64 = lu * K3_KEY_STRIDE
+    let lc: u64 = lu * K3_CHILD_STRIDE
+    let rb: u64 = ru * K3_KEY_STRIDE
+    let rc: u64 = ru * K3_CHILD_STRIDE
+
+    m.node_keys[lb + llen] = m.node_keys[pb + iu]
+    m.node_vals[lb + llen] = m.node_vals[pb + iu]
+    for i: u64 in 0..rlen {
+        m.node_keys[lb + llen + 1u64 + i] = m.node_keys[rb + i]
+        m.node_vals[lb + llen + 1u64 + i] = m.node_vals[rb + i]
+        m.node_keys[rb + i] = 0i64
+        m.node_vals[rb + i] = K3_NONE_NODE
+    }
+    if !m.node_meta[lu].is_leaf {
+        let i: u64 = 0u64
+        while i <= rlen {
+            m.node_children[lc + llen + 1u64 + i] = m.node_children[rc + i]
+            m.node_children[rc + i] = K3_NONE_NODE
+            i += 1u64
+        }
+    }
+    m.node_meta[lu].len = (llen + 1u64 + rlen).to_u32()
+    m.node_meta[ru].len = 0u32
+    m.node_meta[ru].subtree_size = 0u32
+    m.free_nodes.push(right)
+
+    let plen: u64 = m.node_meta[parent.to_u64()].len.to_u64()
+    let s: u64 = iu
+    while s + 1u64 < plen {
+        m.node_keys[pb + s] = m.node_keys[pb + s + 1u64]
+        m.node_vals[pb + s] = m.node_vals[pb + s + 1u64]
+        m.node_children[pc + s + 1u64] = m.node_children[pc + s + 2u64]
+        s += 1u64
+    }
+    m.node_keys[pb + plen - 1u64] = 0i64
+    m.node_vals[pb + plen - 1u64] = K3_NONE_NODE
+    m.node_children[pc + plen] = K3_NONE_NODE
+    m.node_meta[parent.to_u64()].len = (plen - 1u64).to_u32()
+    om_recompute_size(mut m, left)
+    om_recompute_size(mut m, parent)
+}
+
+priv fn om_peek_extreme(m: view K3OrderedMap, start: u32, go_right: bool) -> K3Extreme {
+    let cur: u32 = start
+    while !m.node_meta[cur.to_u64()].is_leaf {
+        let cu: u64 = cur.to_u64()
+        let idx: u64 = if go_right { m.node_meta[cu].len.to_u64() } else { 0u64 }
+        cur = m.node_children[cu * K3_CHILD_STRIDE + idx]
+    }
+    let cu: u64 = cur.to_u64()
+    let idx: u64 = if go_right { m.node_meta[cu].len.to_u64() - 1u64 } else { 0u64 }
+    let kb: u64 = cu * K3_KEY_STRIDE
+    K3Extreme { key: m.node_keys[kb + idx], vslot: m.node_vals[kb + idx] }
+}
+
+priv fn om_delete_key(mut m: K3OrderedMap, key: i64) -> std.Option<u64> {
+    if m.root == K3_NONE_NODE { return std.Option.None {} }
+    let path_len: u64 = 0u64
+    let cur: u32 = m.root
+    let target: i64 = key
+    let removing_moved: bool = false
+    let removed_val: std.Option<u64> = std.Option.None {}
+    let running: bool = true
+
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = m.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(m.node_keys, cur, meta.len, target)
+        let pu: u64 = pos.to_u64()
+        let kb: u64 = cu * K3_KEY_STRIDE
+        let cb: u64 = cu * K3_CHILD_STRIDE
+        let hit: bool = pos < meta.len && m.node_keys[kb + pu] == target
+
+        if meta.is_leaf {
+            if hit {
+                let vslot: u32 = m.node_vals[kb + pu]
+                let len_u: u64 = meta.len.to_u64()
+                let i: u64 = pu
+                while i + 1u64 < len_u {
+                    m.node_keys[kb + i] = m.node_keys[kb + i + 1u64]
+                    m.node_vals[kb + i] = m.node_vals[kb + i + 1u64]
+                    i += 1u64
+                }
+                m.node_keys[kb + len_u - 1u64] = 0i64
+                m.node_vals[kb + len_u - 1u64] = K3_NONE_NODE
+                m.node_meta[cu].len = meta.len - 1u32
+                m.node_meta[cu].subtree_size -= 1u32
+                if !removing_moved {
+                    removed_val = om_free_val(mut m, vslot)
+                }
+                for p: u64 in 0..path_len {
+                    let pn: u32 = m.path_buf[p]
+                    m.node_meta[pn.to_u64()].subtree_size -= 1u32
+                }
+                m.size -= 1u64
+                if cur == m.root && m.node_meta[cu].len == 0u32 {
+                    m.free_nodes.push(cur)
+                    m.root = K3_NONE_NODE
+                }
+            }
+            return removed_val
+        }
+
+        if hit {
+            let left: u32 = m.node_children[cb + pu]
+            let right: u32 = m.node_children[cb + pu + 1u64]
+            if m.node_meta[left.to_u64()].len > K3_MIN_KEYS {
+                let pred: K3Extreme = om_peek_extreme(m, left, true)
+                if !removing_moved {
+                    let old_vs: u32 = m.node_vals[kb + pu]
+                    removed_val = om_free_val(mut m, old_vs)
+                }
+                m.node_keys[kb + pu] = pred.key
+                m.node_vals[kb + pu] = pred.vslot
+                m.path_buf[path_len] = cur
+                path_len += 1u64
+                target = pred.key
+                removing_moved = true
+                cur = left
+            } else if m.node_meta[right.to_u64()].len > K3_MIN_KEYS {
+                let succ: K3Extreme = om_peek_extreme(m, right, false)
+                if !removing_moved {
+                    let old_vs: u32 = m.node_vals[kb + pu]
+                    removed_val = om_free_val(mut m, old_vs)
+                }
+                m.node_keys[kb + pu] = succ.key
+                m.node_vals[kb + pu] = succ.vslot
+                m.path_buf[path_len] = cur
+                path_len += 1u64
+                target = succ.key
+                removing_moved = true
+                cur = right
+            } else {
+                om_merge_children(mut m, cur, pos)
+                if cur == m.root && m.node_meta[cu].len == 0u32 {
+                    m.root = left
+                    m.free_nodes.push(cur)
+                    path_len = 0u64
+                } else {
+                    m.path_buf[path_len] = cur
+                    path_len += 1u64
+                }
+                cur = left
+            }
+        } else {
+            let child: u32 = m.node_children[cb + pu]
+            if m.node_meta[child.to_u64()].len > K3_MIN_KEYS {
+                m.path_buf[path_len] = cur
+                path_len += 1u64
+                cur = child
+            } else if pos > 0u32 && m.node_meta[m.node_children[cb + pu - 1u64].to_u64()].len > K3_MIN_KEYS {
+                om_borrow_prev(mut m, cur, pos)
+                m.path_buf[path_len] = cur
+                path_len += 1u64
+                cur = m.node_children[cb + pu]
+            } else if pos < meta.len && m.node_meta[m.node_children[cb + pu + 1u64].to_u64()].len > K3_MIN_KEYS {
+                om_borrow_next(mut m, cur, pos)
+                m.path_buf[path_len] = cur
+                path_len += 1u64
+                cur = m.node_children[cb + pu]
+            } else {
+                let merge_idx: u32 = if pos < meta.len { pos } else { pos - 1u32 }
+                om_merge_children(mut m, cur, merge_idx)
+                let merged: u32 = m.node_children[cb + merge_idx.to_u64()]
+                if cur == m.root && m.node_meta[cu].len == 0u32 {
+                    m.root = merged
+                    m.free_nodes.push(cur)
+                    path_len = 0u64
+                } else {
+                    m.path_buf[path_len] = cur
+                    path_len += 1u64
+                }
+                cur = merged
+            }
+        }
+    }
+    removed_val
+}
+
+priv fn om_lower_bound(m: view K3OrderedMap, key: i64) -> K3Entry {
+    if m.root == K3_NONE_NODE { return K3Entry { found: false, key: 0i64, val: 0u64 } }
+    let cur: u32 = m.root
+    let best_node: u32 = K3_NONE_NODE
+    let best_idx: u64 = 0u64
+    let running: bool = true
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = m.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(m.node_keys, cur, meta.len, key)
+        if pos < meta.len {
+            best_node = cur
+            best_idx = pos.to_u64()
+            if m.node_keys[cu * K3_KEY_STRIDE + best_idx] == key { break }
+        }
+        if meta.is_leaf { break }
+        cur = m.node_children[cu * K3_CHILD_STRIDE + pos.to_u64()]
+    }
+    if best_node == K3_NONE_NODE { return K3Entry { found: false, key: 0i64, val: 0u64 } }
+    let kb: u64 = best_node.to_u64() * K3_KEY_STRIDE
+    let vslot: u32 = m.node_vals[kb + best_idx]
+    if vslot == K3_NONE_NODE || !m.val_live[vslot.to_u64()] {
+        return K3Entry { found: false, key: 0i64, val: 0u64 }
+    }
+    K3Entry { found: true, key: m.node_keys[kb + best_idx], val: m.values[vslot.to_u64()] }
+}
+
+priv fn om_select_by_rank(m: view K3OrderedMap, rank: u64) -> K3Entry {
+    if m.root == K3_NONE_NODE || rank >= m.size {
+        return K3Entry { found: false, key: 0i64, val: 0u64 }
+    }
+    let cur: u32 = m.root
+    let rem: u64 = rank
+    let running: bool = true
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = m.node_meta[cu]
+        let cb: u64 = cu * K3_CHILD_STRIDE
+        let i: u32 = 0u32
+        let found: bool = false
+        while i < meta.len {
+            let left_sz: u64 = if meta.is_leaf {
+                0u64
+            } else {
+                let c: u32 = m.node_children[cb + i.to_u64()]
+                if c == K3_NONE_NODE { 0u64 } else { m.node_meta[c.to_u64()].subtree_size.to_u64() }
+            }
+            if rem < left_sz { break }
+            if rem == left_sz {
+                found = true
+                break
+            }
+            rem -= left_sz + 1u64
+            i += 1u32
+        }
+        if found {
+            let kb: u64 = cu * K3_KEY_STRIDE
+            let vslot: u32 = m.node_vals[kb + i.to_u64()]
+            if vslot == K3_NONE_NODE || !m.val_live[vslot.to_u64()] {
+                return K3Entry { found: false, key: 0i64, val: 0u64 }
+            }
+            return K3Entry { found: true, key: m.node_keys[kb + i.to_u64()], val: m.values[vslot.to_u64()] }
+        }
+        if meta.is_leaf { return K3Entry { found: false, key: 0i64, val: 0u64 } }
+        cur = m.node_children[cb + i.to_u64()]
+    }
+    K3Entry { found: false, key: 0i64, val: 0u64 }
+}
+
+priv fn om_rank_of(m: view K3OrderedMap, key: i64) -> u64 {
+    if m.root == K3_NONE_NODE { return 0u64 }
+    let cur: u32 = m.root
+    let acc: u64 = 0u64
+    let running: bool = true
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = m.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(m.node_keys, cur, meta.len, key)
+        let kb: u64 = cu * K3_KEY_STRIDE
+        let cb: u64 = cu * K3_CHILD_STRIDE
+        for i: u32 in 0..pos {
+            let csz: u64 = if meta.is_leaf {
+                0u64
+            } else {
+                let c: u32 = m.node_children[cb + i.to_u64()]
+                if c == K3_NONE_NODE { 0u64 } else { m.node_meta[c.to_u64()].subtree_size.to_u64() }
+            }
+            acc += 1u64 + csz
+        }
+        if pos < meta.len && m.node_keys[kb + pos.to_u64()] == key {
+            if !meta.is_leaf {
+                let c: u32 = m.node_children[cb + pos.to_u64()]
+                if c != K3_NONE_NODE {
+                    acc += m.node_meta[c.to_u64()].subtree_size.to_u64()
+                }
+            }
+            return acc
+        }
+        if meta.is_leaf { return acc }
+        cur = m.node_children[cb + pos.to_u64()]
+    }
+    acc
+}
+
+@overflow(wrap)
+priv fn om_fold_range(m: view K3OrderedMap, lo: i64, hi: i64, acc0: u64) -> u64 {
+    if m.root == K3_NONE_NODE || lo > hi { return acc0 }
+    let sn: std.Vec<u32> = std.Vec.filled<u32>(32u64, 0u32)
+    let si: std.Vec<u32> = std.Vec.filled<u32>(32u64, 0u32)
+    let sp: u64 = 0u64
+    let cur: u32 = m.root
+    while cur != K3_NONE_NODE {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = m.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(m.node_keys, cur, meta.len, lo)
+        if pos < meta.len {
+            sn[sp] = cur
+            si[sp] = pos
+            sp += 1u64
+        }
+        let hit: bool = pos < meta.len && m.node_keys[cu * K3_KEY_STRIDE + pos.to_u64()] == lo
+        if hit || meta.is_leaf { break }
+        cur = m.node_children[cu * K3_CHILD_STRIDE + pos.to_u64()]
+    }
+    let acc: u64 = acc0
+    while sp > 0u64 {
+        sp -= 1u64
+        let node: u32 = sn[sp]
+        let idx: u32 = si[sp]
+        let nu: u64 = node.to_u64()
+        let kb: u64 = nu * K3_KEY_STRIDE
+        let k: i64 = m.node_keys[kb + idx.to_u64()]
+        if k > hi { break }
+        let vslot: u32 = m.node_vals[kb + idx.to_u64()]
+        if vslot != K3_NONE_NODE && m.val_live[vslot.to_u64()] {
+            acc = k3_fold(acc, k3_key_shift_u64(k) ^ m.values[vslot.to_u64()])
+        }
+        let meta: K3BNodeMeta = m.node_meta[nu]
+        let next_idx: u32 = idx + 1u32
+        if next_idx < meta.len {
+            sn[sp] = node
+            si[sp] = next_idx
+            sp += 1u64
+        }
+        if !meta.is_leaf {
+            let ch: u32 = m.node_children[nu * K3_CHILD_STRIDE + next_idx.to_u64()]
+            while ch != K3_NONE_NODE {
+                sn[sp] = ch
+                si[sp] = 0u32
+                sp += 1u64
+                if m.node_meta[ch.to_u64()].is_leaf { break }
+                ch = m.node_children[ch.to_u64() * K3_CHILD_STRIDE]
+            }
+        }
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_ordered_map_btree() -> u64 {
+    let m: K3OrderedMap = om_new()
+    let acc: u64 = K3_FNV_INIT
+    for i: u64 in 0..40000u64 {
+        let r: u64 = k3_mix(i + 0x9e3779b97f4a7c15u64)
+        let key: i64 = (r & 32767u64).to_i64() - 16384i64
+        let op: u64 = r & 3u64
+        if op < 2u64 {
+            let upd: bool = om_put(mut m, key, r)
+            acc = k3_fold(acc, if upd { 1u64 } else { 0u64 })
+        } else if op == 2u64 {
+            let gv: u64 = match om_get(m, key) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            acc = k3_fold(acc, gv)
+        } else {
+            let dv: u64 = match om_delete_key(mut m, key) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            acc = k3_fold(acc, dv)
+        }
+        if (i & 31u64) == 0u64 && m.size > 0u64 {
+            let lb: K3Entry = om_lower_bound(m, key)
+            if lb.found {
+                acc = k3_fold(acc, k3_key_shift_u64(lb.key) ^ lb.val)
+            }
+            let sel: K3Entry = om_select_by_rank(m, (r >> 20) % m.size)
+            if sel.found {
+                acc = k3_fold(acc, k3_key_shift_u64(sel.key) ^ sel.val)
+            }
+            acc = k3_fold(acc, om_rank_of(m, key))
+        }
+    }
+    acc = om_fold_range(m, -4096i64, 4096i64, acc)
+    k3_fold(acc, m.size)
+}
+
+priv struct K3OrderedSet {
+    node_meta: std.Vec<K3BNodeMeta>
+    node_keys: std.Vec<i64>
+    node_children: std.Vec<u32>
+    free_nodes: std.Vec<u32>
+    path_buf: std.Vec<u32>
+    root: u32
+    size: u64
+}
+
+priv fn os_new() -> K3OrderedSet {
+    K3OrderedSet {
+        node_meta: [],
+        node_keys: [],
+        node_children: [],
+        free_nodes: [],
+        path_buf: std.Vec.filled<u32>(32u64, 0u32),
+        root: K3_NONE_NODE,
+        size: 0u64,
+    }
+}
+
+priv fn os_alloc_node(mut s: K3OrderedSet, is_leaf: bool) -> u32 {
+    if s.free_nodes.len() > 0u64 {
+        let reused: u32 = s.free_nodes.pop() ?? 0u32
+        let ru: u64 = reused.to_u64()
+        s.node_meta[ru] = K3BNodeMeta { len: 0u32, subtree_size: 0u32, is_leaf }
+        let kb: u64 = ru * K3_KEY_STRIDE
+        let cb: u64 = ru * K3_CHILD_STRIDE
+        for j: u64 in 0..K3_KEY_STRIDE {
+            s.node_keys[kb + j] = 0i64
+        }
+        for j: u64 in 0..K3_CHILD_STRIDE {
+            s.node_children[cb + j] = K3_NONE_NODE
+        }
+        return reused
+    }
+    let idx: u32 = s.node_meta.len().to_u32()
+    s.node_meta.push(K3BNodeMeta { len: 0u32, subtree_size: 0u32, is_leaf })
+    for _j: u64 in 0..K3_KEY_STRIDE {
+        s.node_keys.push(0i64)
+    }
+    for _j: u64 in 0..K3_CHILD_STRIDE {
+        s.node_children.push(K3_NONE_NODE)
+    }
+    idx
+}
+
+priv fn os_recompute_size(mut s: K3OrderedSet, node: u32) {
+    let nu: u64 = node.to_u64()
+    let len: u32 = s.node_meta[nu].len
+    let is_leaf: bool = s.node_meta[nu].is_leaf
+    let total: u32 = len
+    if !is_leaf {
+        let cb: u64 = nu * K3_CHILD_STRIDE
+        let i: u32 = 0u32
+        while i <= len {
+            let c: u32 = s.node_children[cb + i.to_u64()]
+            if c != K3_NONE_NODE {
+                total += s.node_meta[c.to_u64()].subtree_size
+            }
+            i += 1u32
+        }
+    }
+    s.node_meta[nu].subtree_size = total
+}
+
+priv fn os_split_child(mut s: K3OrderedSet, parent: u32, idx: u32) {
+    let pb: u64 = parent.to_u64() * K3_KEY_STRIDE
+    let pc: u64 = parent.to_u64() * K3_CHILD_STRIDE
+    let left: u32 = s.node_children[pc + idx.to_u64()]
+    let left_leaf: bool = s.node_meta[left.to_u64()].is_leaf
+    let right: u32 = os_alloc_node(mut s, left_leaf)
+    let lb: u64 = left.to_u64() * K3_KEY_STRIDE
+    let lc: u64 = left.to_u64() * K3_CHILD_STRIDE
+    let rb: u64 = right.to_u64() * K3_KEY_STRIDE
+    let rc: u64 = right.to_u64() * K3_CHILD_STRIDE
+    let mid: u64 = K3_MIN_KEYS.to_u64()
+
+    for j: u64 in 0..mid {
+        s.node_keys[rb + j] = s.node_keys[lb + mid + 1u64 + j]
+        s.node_keys[lb + mid + 1u64 + j] = 0i64
+    }
+    if !left_leaf {
+        let j: u64 = 0u64
+        while j <= mid {
+            s.node_children[rc + j] = s.node_children[lc + mid + 1u64 + j]
+            s.node_children[lc + mid + 1u64 + j] = K3_NONE_NODE
+            j += 1u64
+        }
+    }
+
+    let promoted: i64 = s.node_keys[lb + mid]
+    s.node_keys[lb + mid] = 0i64
+    s.node_meta[left.to_u64()].len = K3_MIN_KEYS
+    s.node_meta[right.to_u64()].len = K3_MIN_KEYS
+
+    let plen: u32 = s.node_meta[parent.to_u64()].len
+    let t: u32 = plen
+    while t > idx {
+        let tu: u64 = t.to_u64()
+        s.node_keys[pb + tu] = s.node_keys[pb + tu - 1u64]
+        s.node_children[pc + tu + 1u64] = s.node_children[pc + tu]
+        t -= 1u32
+    }
+    s.node_keys[pb + idx.to_u64()] = promoted
+    s.node_children[pc + idx.to_u64() + 1u64] = right
+    s.node_meta[parent.to_u64()].len = plen + 1u32
+    os_recompute_size(mut s, left)
+    os_recompute_size(mut s, right)
+    os_recompute_size(mut s, parent)
+}
+
+priv fn os_has(s: view K3OrderedSet, key: i64) -> bool {
+    let cur: u32 = s.root
+    while cur != K3_NONE_NODE {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = s.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(s.node_keys, cur, meta.len, key)
+        if pos < meta.len && s.node_keys[cu * K3_KEY_STRIDE + pos.to_u64()] == key { return true }
+        if meta.is_leaf { return false }
+        cur = s.node_children[cu * K3_CHILD_STRIDE + pos.to_u64()]
+    }
+    false
+}
+
+priv fn os_add(mut s: K3OrderedSet, key: i64) -> bool {
+    if s.root == K3_NONE_NODE {
+        let root: u32 = os_alloc_node(mut s, true)
+        let ru: u64 = root.to_u64()
+        s.node_keys[ru * K3_KEY_STRIDE] = key
+        s.node_meta[ru] = K3BNodeMeta { len: 1u32, subtree_size: 1u32, is_leaf: true }
+        s.root = root
+        s.size = 1u64
+        return true
+    }
+    if s.node_meta[s.root.to_u64()].len == K3_MAX_KEYS {
+        let old_root: u32 = s.root
+        let new_root: u32 = os_alloc_node(mut s, false)
+        s.node_children[new_root.to_u64() * K3_CHILD_STRIDE] = old_root
+        s.root = new_root
+        os_split_child(mut s, new_root, 0u32)
+    }
+    let path_len: u64 = 0u64
+    let cur: u32 = s.root
+    let running: bool = true
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = s.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(s.node_keys, cur, meta.len, key)
+        let kb: u64 = cu * K3_KEY_STRIDE
+        if pos < meta.len && s.node_keys[kb + pos.to_u64()] == key { return false }
+        if meta.is_leaf {
+            let i: u32 = meta.len
+            while i > pos {
+                let iu: u64 = i.to_u64()
+                s.node_keys[kb + iu] = s.node_keys[kb + iu - 1u64]
+                i -= 1u32
+            }
+            s.node_keys[kb + pos.to_u64()] = key
+            s.node_meta[cu].len = meta.len + 1u32
+            s.node_meta[cu].subtree_size += 1u32
+            for p: u64 in 0..path_len {
+                let pn: u32 = s.path_buf[p]
+                s.node_meta[pn.to_u64()].subtree_size += 1u32
+            }
+            s.size += 1u64
+            return true
+        }
+        let cb: u64 = cu * K3_CHILD_STRIDE
+        let child: u32 = s.node_children[cb + pos.to_u64()]
+        if s.node_meta[child.to_u64()].len == K3_MAX_KEYS {
+            os_split_child(mut s, cur, pos)
+            let promoted: i64 = s.node_keys[kb + pos.to_u64()]
+            if key == promoted { return false }
+            if key > promoted { pos += 1u32 }
+        }
+        s.path_buf[path_len] = cur
+        path_len += 1u64
+        cur = s.node_children[cb + pos.to_u64()]
+    }
+    false
+}
+
+priv fn os_borrow_prev(mut s: K3OrderedSet, parent: u32, pos: u32) {
+    let pb: u64 = parent.to_u64() * K3_KEY_STRIDE
+    let pc: u64 = parent.to_u64() * K3_CHILD_STRIDE
+    let pu: u64 = pos.to_u64()
+    let child: u32 = s.node_children[pc + pu]
+    let sib: u32 = s.node_children[pc + pu - 1u64]
+    let cu: u64 = child.to_u64()
+    let su: u64 = sib.to_u64()
+    let clen: u32 = s.node_meta[cu].len
+    let slen: u32 = s.node_meta[su].len
+    let cb: u64 = cu * K3_KEY_STRIDE
+    let cc: u64 = cu * K3_CHILD_STRIDE
+    let sb: u64 = su * K3_KEY_STRIDE
+    let sc: u64 = su * K3_CHILD_STRIDE
+
+    let i: u32 = clen
+    while i > 0u32 {
+        let iu: u64 = i.to_u64()
+        s.node_keys[cb + iu] = s.node_keys[cb + iu - 1u64]
+        i -= 1u32
+    }
+    if !s.node_meta[cu].is_leaf {
+        let j: u32 = clen + 1u32
+        while j > 0u32 {
+            let ju: u64 = j.to_u64()
+            s.node_children[cc + ju] = s.node_children[cc + ju - 1u64]
+            j -= 1u32
+        }
+        s.node_children[cc] = s.node_children[sc + slen.to_u64()]
+        s.node_children[sc + slen.to_u64()] = K3_NONE_NODE
+    }
+    let sl_last: u64 = slen.to_u64() - 1u64
+    s.node_keys[cb] = s.node_keys[pb + pu - 1u64]
+    s.node_keys[pb + pu - 1u64] = s.node_keys[sb + sl_last]
+    s.node_keys[sb + sl_last] = 0i64
+    s.node_meta[cu].len = clen + 1u32
+    s.node_meta[su].len = slen - 1u32
+    os_recompute_size(mut s, sib)
+    os_recompute_size(mut s, child)
+    os_recompute_size(mut s, parent)
+}
+
+priv fn os_borrow_next(mut s: K3OrderedSet, parent: u32, pos: u32) {
+    let pb: u64 = parent.to_u64() * K3_KEY_STRIDE
+    let pc: u64 = parent.to_u64() * K3_CHILD_STRIDE
+    let pu: u64 = pos.to_u64()
+    let child: u32 = s.node_children[pc + pu]
+    let sib: u32 = s.node_children[pc + pu + 1u64]
+    let cu: u64 = child.to_u64()
+    let su: u64 = sib.to_u64()
+    let clen: u32 = s.node_meta[cu].len
+    let slen: u32 = s.node_meta[su].len
+    let cb: u64 = cu * K3_KEY_STRIDE
+    let cc: u64 = cu * K3_CHILD_STRIDE
+    let sb: u64 = su * K3_KEY_STRIDE
+    let sc: u64 = su * K3_CHILD_STRIDE
+
+    s.node_keys[cb + clen.to_u64()] = s.node_keys[pb + pu]
+    s.node_keys[pb + pu] = s.node_keys[sb]
+    let sl_last: u64 = slen.to_u64() - 1u64
+    for i: u64 in 0..sl_last {
+        s.node_keys[sb + i] = s.node_keys[sb + i + 1u64]
+    }
+    s.node_keys[sb + sl_last] = 0i64
+    if !s.node_meta[cu].is_leaf {
+        s.node_children[cc + clen.to_u64() + 1u64] = s.node_children[sc]
+        for i: u64 in 0..slen.to_u64() {
+            s.node_children[sc + i] = s.node_children[sc + i + 1u64]
+        }
+        s.node_children[sc + slen.to_u64()] = K3_NONE_NODE
+    }
+    s.node_meta[cu].len = clen + 1u32
+    s.node_meta[su].len = slen - 1u32
+    os_recompute_size(mut s, sib)
+    os_recompute_size(mut s, child)
+    os_recompute_size(mut s, parent)
+}
+
+priv fn os_merge_children(mut s: K3OrderedSet, parent: u32, idx: u32) {
+    let pb: u64 = parent.to_u64() * K3_KEY_STRIDE
+    let pc: u64 = parent.to_u64() * K3_CHILD_STRIDE
+    let iu: u64 = idx.to_u64()
+    let left: u32 = s.node_children[pc + iu]
+    let right: u32 = s.node_children[pc + iu + 1u64]
+    let lu: u64 = left.to_u64()
+    let ru: u64 = right.to_u64()
+    let llen: u64 = s.node_meta[lu].len.to_u64()
+    let rlen: u64 = s.node_meta[ru].len.to_u64()
+    let lb: u64 = lu * K3_KEY_STRIDE
+    let lc: u64 = lu * K3_CHILD_STRIDE
+    let rb: u64 = ru * K3_KEY_STRIDE
+    let rc: u64 = ru * K3_CHILD_STRIDE
+
+    s.node_keys[lb + llen] = s.node_keys[pb + iu]
+    for i: u64 in 0..rlen {
+        s.node_keys[lb + llen + 1u64 + i] = s.node_keys[rb + i]
+        s.node_keys[rb + i] = 0i64
+    }
+    if !s.node_meta[lu].is_leaf {
+        let i: u64 = 0u64
+        while i <= rlen {
+            s.node_children[lc + llen + 1u64 + i] = s.node_children[rc + i]
+            s.node_children[rc + i] = K3_NONE_NODE
+            i += 1u64
+        }
+    }
+    s.node_meta[lu].len = (llen + 1u64 + rlen).to_u32()
+    s.node_meta[ru].len = 0u32
+    s.node_meta[ru].subtree_size = 0u32
+    s.free_nodes.push(right)
+
+    let plen: u64 = s.node_meta[parent.to_u64()].len.to_u64()
+    let t: u64 = iu
+    while t + 1u64 < plen {
+        s.node_keys[pb + t] = s.node_keys[pb + t + 1u64]
+        s.node_children[pc + t + 1u64] = s.node_children[pc + t + 2u64]
+        t += 1u64
+    }
+    s.node_keys[pb + plen - 1u64] = 0i64
+    s.node_children[pc + plen] = K3_NONE_NODE
+    s.node_meta[parent.to_u64()].len = (plen - 1u64).to_u32()
+    os_recompute_size(mut s, left)
+    os_recompute_size(mut s, parent)
+}
+
+priv fn os_peek_extreme(s: view K3OrderedSet, start: u32, go_right: bool) -> i64 {
+    let cur: u32 = start
+    while !s.node_meta[cur.to_u64()].is_leaf {
+        let cu: u64 = cur.to_u64()
+        let idx: u64 = if go_right { s.node_meta[cu].len.to_u64() } else { 0u64 }
+        cur = s.node_children[cu * K3_CHILD_STRIDE + idx]
+    }
+    let cu: u64 = cur.to_u64()
+    let idx: u64 = if go_right { s.node_meta[cu].len.to_u64() - 1u64 } else { 0u64 }
+    s.node_keys[cu * K3_KEY_STRIDE + idx]
+}
+
+priv fn os_delete_key(mut s: K3OrderedSet, key: i64) -> bool {
+    if s.root == K3_NONE_NODE { return false }
+    let path_len: u64 = 0u64
+    let cur: u32 = s.root
+    let target: i64 = key
+    let running: bool = true
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = s.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(s.node_keys, cur, meta.len, target)
+        let pu: u64 = pos.to_u64()
+        let kb: u64 = cu * K3_KEY_STRIDE
+        let cb: u64 = cu * K3_CHILD_STRIDE
+        let hit: bool = pos < meta.len && s.node_keys[kb + pu] == target
+
+        if meta.is_leaf {
+            if !hit { return false }
+            let len_u: u64 = meta.len.to_u64()
+            let i: u64 = pu
+            while i + 1u64 < len_u {
+                s.node_keys[kb + i] = s.node_keys[kb + i + 1u64]
+                i += 1u64
+            }
+            s.node_keys[kb + len_u - 1u64] = 0i64
+            s.node_meta[cu].len = meta.len - 1u32
+            s.node_meta[cu].subtree_size -= 1u32
+            for p: u64 in 0..path_len {
+                let pn: u32 = s.path_buf[p]
+                s.node_meta[pn.to_u64()].subtree_size -= 1u32
+            }
+            s.size -= 1u64
+            if cur == s.root && s.node_meta[cu].len == 0u32 {
+                s.free_nodes.push(cur)
+                s.root = K3_NONE_NODE
+            }
+            return true
+        }
+        if hit {
+            let left: u32 = s.node_children[cb + pu]
+            let right: u32 = s.node_children[cb + pu + 1u64]
+            if s.node_meta[left.to_u64()].len > K3_MIN_KEYS {
+                let pred: i64 = os_peek_extreme(s, left, true)
+                s.node_keys[kb + pu] = pred
+                s.path_buf[path_len] = cur
+                path_len += 1u64
+                target = pred
+                cur = left
+            } else if s.node_meta[right.to_u64()].len > K3_MIN_KEYS {
+                let succ: i64 = os_peek_extreme(s, right, false)
+                s.node_keys[kb + pu] = succ
+                s.path_buf[path_len] = cur
+                path_len += 1u64
+                target = succ
+                cur = right
+            } else {
+                os_merge_children(mut s, cur, pos)
+                if cur == s.root && s.node_meta[cu].len == 0u32 {
+                    s.root = left
+                    s.free_nodes.push(cur)
+                    path_len = 0u64
+                } else {
+                    s.path_buf[path_len] = cur
+                    path_len += 1u64
+                }
+                cur = left
+            }
+        } else {
+            let child: u32 = s.node_children[cb + pu]
+            if s.node_meta[child.to_u64()].len > K3_MIN_KEYS {
+                s.path_buf[path_len] = cur
+                path_len += 1u64
+                cur = child
+            } else if pos > 0u32 && s.node_meta[s.node_children[cb + pu - 1u64].to_u64()].len > K3_MIN_KEYS {
+                os_borrow_prev(mut s, cur, pos)
+                s.path_buf[path_len] = cur
+                path_len += 1u64
+                cur = s.node_children[cb + pu]
+            } else if pos < meta.len && s.node_meta[s.node_children[cb + pu + 1u64].to_u64()].len > K3_MIN_KEYS {
+                os_borrow_next(mut s, cur, pos)
+                s.path_buf[path_len] = cur
+                path_len += 1u64
+                cur = s.node_children[cb + pu]
+            } else {
+                let merge_idx: u32 = if pos < meta.len { pos } else { pos - 1u32 }
+                os_merge_children(mut s, cur, merge_idx)
+                let merged: u32 = s.node_children[cb + merge_idx.to_u64()]
+                if cur == s.root && s.node_meta[cu].len == 0u32 {
+                    s.root = merged
+                    s.free_nodes.push(cur)
+                    path_len = 0u64
+                } else {
+                    s.path_buf[path_len] = cur
+                    path_len += 1u64
+                }
+                cur = merged
+            }
+        }
+    }
+    false
+}
+
+priv fn os_upper_bound(s: view K3OrderedSet, key: i64) -> std.Option<i64> {
+    if s.root == K3_NONE_NODE { return std.Option.None {} }
+    let cur: u32 = s.root
+    let best: std.Option<i64> = std.Option.None {}
+    let running: bool = true
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = s.node_meta[cu]
+        let pos: u32 = k3_b_find_upper(s.node_keys, cur, meta.len, key)
+        if pos < meta.len {
+            best = std.Option.Some { value: s.node_keys[cu * K3_KEY_STRIDE + pos.to_u64()] }
+        }
+        if meta.is_leaf { return best }
+        cur = s.node_children[cu * K3_CHILD_STRIDE + pos.to_u64()]
+    }
+    best
+}
+
+priv fn os_rank_of(s: view K3OrderedSet, key: i64) -> u64 {
+    if s.root == K3_NONE_NODE { return 0u64 }
+    let cur: u32 = s.root
+    let acc: u64 = 0u64
+    let running: bool = true
+    while running {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = s.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(s.node_keys, cur, meta.len, key)
+        let kb: u64 = cu * K3_KEY_STRIDE
+        let cb: u64 = cu * K3_CHILD_STRIDE
+        for i: u32 in 0..pos {
+            let csz: u64 = if meta.is_leaf {
+                0u64
+            } else {
+                let c: u32 = s.node_children[cb + i.to_u64()]
+                if c == K3_NONE_NODE { 0u64 } else { s.node_meta[c.to_u64()].subtree_size.to_u64() }
+            }
+            acc += 1u64 + csz
+        }
+        if pos < meta.len && s.node_keys[kb + pos.to_u64()] == key {
+            if !meta.is_leaf {
+                let c: u32 = s.node_children[cb + pos.to_u64()]
+                if c != K3_NONE_NODE {
+                    acc += s.node_meta[c.to_u64()].subtree_size.to_u64()
+                }
+            }
+            return acc
+        }
+        if meta.is_leaf { return acc }
+        cur = s.node_children[cb + pos.to_u64()]
+    }
+    acc
+}
+
+priv fn os_collect_all(s: view K3OrderedSet) -> std.Vec<i64> {
+    let out: std.Vec<i64> = std.Vec.with_capacity<i64>(s.size)
+    if s.root == K3_NONE_NODE { return out }
+    let sn: std.Vec<u32> = std.Vec.filled<u32>(32u64, 0u32)
+    let si: std.Vec<u32> = std.Vec.filled<u32>(32u64, 0u32)
+    let sp: u64 = 0u64
+    let cur: u32 = s.root
+    while cur != K3_NONE_NODE {
+        sn[sp] = cur
+        si[sp] = 0u32
+        sp += 1u64
+        if s.node_meta[cur.to_u64()].is_leaf { break }
+        cur = s.node_children[cur.to_u64() * K3_CHILD_STRIDE]
+    }
+    while sp > 0u64 {
+        sp -= 1u64
+        let node: u32 = sn[sp]
+        let idx: u32 = si[sp]
+        let nu: u64 = node.to_u64()
+        let meta: K3BNodeMeta = s.node_meta[nu]
+        out.push(s.node_keys[nu * K3_KEY_STRIDE + idx.to_u64()])
+        let next_idx: u32 = idx + 1u32
+        if next_idx < meta.len {
+            sn[sp] = node
+            si[sp] = next_idx
+            sp += 1u64
+        }
+        if !meta.is_leaf {
+            let ch: u32 = s.node_children[nu * K3_CHILD_STRIDE + next_idx.to_u64()]
+            while ch != K3_NONE_NODE {
+                sn[sp] = ch
+                si[sp] = 0u32
+                sp += 1u64
+                if s.node_meta[ch.to_u64()].is_leaf { break }
+                ch = s.node_children[ch.to_u64() * K3_CHILD_STRIDE]
+            }
+        }
+    }
+    out
+}
+
+@overflow(wrap)
+priv fn os_fold_range(s: view K3OrderedSet, lo: i64, hi: i64, acc0: u64) -> u64 {
+    if s.root == K3_NONE_NODE || lo > hi { return acc0 }
+    let sn: std.Vec<u32> = std.Vec.filled<u32>(32u64, 0u32)
+    let si: std.Vec<u32> = std.Vec.filled<u32>(32u64, 0u32)
+    let sp: u64 = 0u64
+    let cur: u32 = s.root
+    while cur != K3_NONE_NODE {
+        let cu: u64 = cur.to_u64()
+        let meta: K3BNodeMeta = s.node_meta[cu]
+        let pos: u32 = k3_b_find_pos(s.node_keys, cur, meta.len, lo)
+        if pos < meta.len {
+            sn[sp] = cur
+            si[sp] = pos
+            sp += 1u64
+        }
+        let hit: bool = pos < meta.len && s.node_keys[cu * K3_KEY_STRIDE + pos.to_u64()] == lo
+        if hit || meta.is_leaf { break }
+        cur = s.node_children[cu * K3_CHILD_STRIDE + pos.to_u64()]
+    }
+    let acc: u64 = acc0
+    while sp > 0u64 {
+        sp -= 1u64
+        let node: u32 = sn[sp]
+        let idx: u32 = si[sp]
+        let nu: u64 = node.to_u64()
+        let k: i64 = s.node_keys[nu * K3_KEY_STRIDE + idx.to_u64()]
+        if k > hi { break }
+        acc = k3_fold(acc, k3_key_shift_u64(k))
+        let meta: K3BNodeMeta = s.node_meta[nu]
+        let next_idx: u32 = idx + 1u32
+        if next_idx < meta.len {
+            sn[sp] = node
+            si[sp] = next_idx
+            sp += 1u64
+        }
+        if !meta.is_leaf {
+            let ch: u32 = s.node_children[nu * K3_CHILD_STRIDE + next_idx.to_u64()]
+            while ch != K3_NONE_NODE {
+                sn[sp] = ch
+                si[sp] = 0u32
+                sp += 1u64
+                if s.node_meta[ch.to_u64()].is_leaf { break }
+                ch = s.node_children[ch.to_u64() * K3_CHILD_STRIDE]
+            }
+        }
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_ordered_set_rank() -> u64 {
+    let s: K3OrderedSet = os_new()
+    let acc: u64 = K3_FNV_INIT
+    for i: u64 in 0..40000u64 {
+        let r: u64 = k3_mix(i + 0x517cc1b727220a95u64)
+        let key: i64 = (r & 16383u64).to_i64() - 8192i64
+        let op: u64 = r & 3u64
+        if op < 2u64 {
+            let added: bool = os_add(mut s, key)
+            acc = k3_fold(acc, if added { 1u64 } else { 0u64 })
+        } else if op == 2u64 {
+            let del: bool = os_delete_key(mut s, key)
+            acc = k3_fold(acc, if del { 1u64 } else { 0u64 })
+        } else {
+            acc = k3_fold(acc, if os_has(s, key) { 1u64 } else { 0u64 })
+            match os_upper_bound(s, key) {
+                .Some(ub) => { acc = k3_fold(acc, k3_key_shift_u64(ub)) },
+                .None => (),
+            }
+            acc = k3_fold(acc, os_rank_of(s, key))
+        }
+    }
+
+    let s2: K3OrderedSet = os_new()
+    for j: u64 in 0..2000u64 {
+        let rk: u64 = k3_mix(j + 0x123456789abcdef0u64)
+        let k2: i64 = (rk & 16383u64).to_i64() - 8192i64
+        let _ = os_add(mut s2, k2)
+    }
+
+    let ak: std.Vec<i64> = os_collect_all(s)
+    let bk: std.Vec<i64> = os_collect_all(s2)
+    let u_set: K3OrderedSet = os_new()
+    let i_set: K3OrderedSet = os_new()
+    let d_set: K3OrderedSet = os_new()
+    let pa: u64 = 0u64
+    let pb: u64 = 0u64
+    while pa < ak.len() && pb < bk.len() {
+        let ka: i64 = ak[pa]
+        let kb: i64 = bk[pb]
+        if ka < kb {
+            let _ = os_add(mut u_set, ka)
+            let _ = os_add(mut d_set, ka)
+            pa += 1u64
+        } else if kb < ka {
+            let _ = os_add(mut u_set, kb)
+            pb += 1u64
+        } else {
+            let _ = os_add(mut u_set, ka)
+            let _ = os_add(mut i_set, ka)
+            pa += 1u64
+            pb += 1u64
+        }
+    }
+    while pa < ak.len() {
+        let _ = os_add(mut u_set, ak[pa])
+        let _ = os_add(mut d_set, ak[pa])
+        pa += 1u64
+    }
+    while pb < bk.len() {
+        let _ = os_add(mut u_set, bk[pb])
+        pb += 1u64
+    }
+
+    acc = k3_fold(acc, u_set.size)
+    acc = k3_fold(acc, i_set.size)
+    acc = k3_fold(acc, d_set.size)
+    acc = os_fold_range(s, -2048i64, 2048i64, acc)
+    k3_fold(acc, s.size)
+}
+
+priv struct K3SkipList {
+    keys: std.Vec<i64>
+    vals: std.Vec<u32>
+    heights: std.Vec<u32>
+    next: std.Vec<u32>
+    span: std.Vec<u32>
+    free_nodes: std.Vec<u32>
+    values: std.Vec<u64>
+    val_live: std.Vec<bool>
+    free_vals: std.Vec<u32>
+    update_buf: std.Vec<u32>
+    rank_buf: std.Vec<u64>
+    level: u64
+    size: u64
+    rng_state: u64
+}
+
+priv fn sl_new() -> K3SkipList {
+    K3SkipList {
+        keys: [0i64],
+        vals: [K3_NONE_NODE],
+        heights: [K3_SKIP_MAX_LEVEL.to_u32()],
+        next: std.Vec.filled<u32>(K3_SKIP_MAX_LEVEL, K3_NONE_NODE),
+        span: std.Vec.filled<u32>(K3_SKIP_MAX_LEVEL, 0u32),
+        free_nodes: [],
+        values: [],
+        val_live: [],
+        free_vals: [],
+        update_buf: std.Vec.filled<u32>(K3_SKIP_MAX_LEVEL, 0u32),
+        rank_buf: std.Vec.filled<u64>(K3_SKIP_MAX_LEVEL, 0u64),
+        level: 1u64,
+        size: 0u64,
+        rng_state: 0x9e3779b97f4a7c15u64,
+    }
+}
+
+@overflow(wrap)
+priv fn sl_random_level(mut sl: K3SkipList) -> u64 {
+    let s: u64 = sl.rng_state + 0x9e3779b97f4a7c15u64
+    sl.rng_state = s
+    let r: u64 = k3_mix(s)
+    let lvl: u64 = 1u64
+    while lvl < K3_SKIP_MAX_LEVEL && (r & 3u64) == 0u64 {
+        lvl += 1u64
+        r = r >> 2
+    }
+    lvl
+}
+
+priv fn sl_alloc_node(mut sl: K3SkipList, key: i64, vslot: u32, height: u64) -> u32 {
+    if sl.free_nodes.len() > 0u64 {
+        let reused: u32 = sl.free_nodes.pop() ?? 0u32
+        let ru: u64 = reused.to_u64()
+        sl.keys[ru] = key
+        sl.vals[ru] = vslot
+        sl.heights[ru] = height.to_u32()
+        let base: u64 = ru * K3_SKIP_MAX_LEVEL
+        for j: u64 in 0..K3_SKIP_MAX_LEVEL {
+            sl.next[base + j] = K3_NONE_NODE
+            sl.span[base + j] = 0u32
+        }
+        return reused
+    }
+    let idx: u32 = sl.keys.len().to_u32()
+    sl.keys.push(key)
+    sl.vals.push(vslot)
+    sl.heights.push(height.to_u32())
+    for _j: u64 in 0..K3_SKIP_MAX_LEVEL {
+        sl.next.push(K3_NONE_NODE)
+        sl.span.push(0u32)
+    }
+    idx
+}
+
+priv fn sl_alloc_val(mut sl: K3SkipList, value: u64) -> u32 {
+    if sl.free_vals.len() > 0u64 {
+        let reused: u32 = sl.free_vals.pop() ?? 0u32
+        let ru: u64 = reused.to_u64()
+        sl.values[ru] = value
+        sl.val_live[ru] = true
+        return reused
+    }
+    let idx: u32 = sl.values.len().to_u32()
+    sl.values.push(value)
+    sl.val_live.push(true)
+    idx
+}
+
+priv fn sl_free_val(mut sl: K3SkipList, vslot: u32) -> std.Option<u64> {
+    if vslot == K3_NONE_NODE { return std.Option.None {} }
+    let vi: u64 = vslot.to_u64()
+    if !sl.val_live[vi] { return std.Option.None {} }
+    let out: u64 = sl.values[vi]
+    sl.values[vi] = 0u64
+    sl.val_live[vi] = false
+    sl.free_vals.push(vslot)
+    std.Option.Some { value: out }
+}
+
+priv fn sl_get(sl: view K3SkipList, key: i64) -> std.Option<u64> {
+    let cur: u32 = 0u32
+    let l: u64 = sl.level
+    while l > 0u64 {
+        l -= 1u64
+        let running: bool = true
+        while running {
+            let nxt: u32 = sl.next[cur.to_u64() * K3_SKIP_MAX_LEVEL + l]
+            if nxt == K3_NONE_NODE || sl.keys[nxt.to_u64()] >= key { break }
+            cur = nxt
+        }
+    }
+    let cand: u32 = sl.next[cur.to_u64() * K3_SKIP_MAX_LEVEL]
+    if cand != K3_NONE_NODE && sl.keys[cand.to_u64()] == key {
+        let vslot: u32 = sl.vals[cand.to_u64()]
+        if vslot == K3_NONE_NODE || !sl.val_live[vslot.to_u64()] {
+            return std.Option.None {}
+        }
+        return std.Option.Some { value: sl.values[vslot.to_u64()] }
+    }
+    std.Option.None {}
+}
+
+priv fn sl_put(mut sl: K3SkipList, key: i64, value: u64) -> bool {
+    let cur: u32 = 0u32
+    let l: u64 = sl.level
+    while l > 0u64 {
+        l -= 1u64
+        sl.rank_buf[l] = if l + 1u64 == sl.level { 0u64 } else { sl.rank_buf[l + 1u64] }
+        let running: bool = true
+        while running {
+            let idx: u64 = cur.to_u64() * K3_SKIP_MAX_LEVEL + l
+            let nxt: u32 = sl.next[idx]
+            if nxt == K3_NONE_NODE || sl.keys[nxt.to_u64()] >= key { break }
+            sl.rank_buf[l] += sl.span[idx].to_u64()
+            cur = nxt
+        }
+        sl.update_buf[l] = cur
+    }
+    let cand: u32 = sl.next[sl.update_buf[0].to_u64() * K3_SKIP_MAX_LEVEL]
+    if cand != K3_NONE_NODE && sl.keys[cand.to_u64()] == key {
+        let vslot: u32 = sl.vals[cand.to_u64()]
+        sl.values[vslot.to_u64()] = value
+        return true
+    }
+    let new_lvl: u64 = sl_random_level(mut sl)
+    if new_lvl > sl.level {
+        for k: u64 in sl.level..new_lvl {
+            sl.rank_buf[k] = 0u64
+            sl.update_buf[k] = 0u32
+            sl.span[k] = sl.size.to_u32()
+        }
+        sl.level = new_lvl
+    }
+    let vslot: u32 = sl_alloc_val(mut sl, value)
+    let node: u32 = sl_alloc_node(mut sl, key, vslot, new_lvl)
+    let nb: u64 = node.to_u64() * K3_SKIP_MAX_LEVEL
+    for k: u64 in 0..new_lvl {
+        let ui: u64 = sl.update_buf[k].to_u64() * K3_SKIP_MAX_LEVEL + k
+        let dist: u32 = (sl.rank_buf[0] - sl.rank_buf[k]).to_u32()
+        sl.next[nb + k] = sl.next[ui]
+        sl.next[ui] = node
+        sl.span[nb + k] = sl.span[ui] - dist
+        sl.span[ui] = dist + 1u32
+    }
+    for k: u64 in new_lvl..sl.level {
+        let ui: u64 = sl.update_buf[k].to_u64() * K3_SKIP_MAX_LEVEL + k
+        sl.span[ui] += 1u32
+    }
+    sl.size += 1u64
+    false
+}
+
+priv fn sl_delete_key(mut sl: K3SkipList, key: i64) -> std.Option<u64> {
+    let cur: u32 = 0u32
+    let l: u64 = sl.level
+    while l > 0u64 {
+        l -= 1u64
+        let running: bool = true
+        while running {
+            let nxt: u32 = sl.next[cur.to_u64() * K3_SKIP_MAX_LEVEL + l]
+            if nxt == K3_NONE_NODE || sl.keys[nxt.to_u64()] >= key { break }
+            cur = nxt
+        }
+        sl.update_buf[l] = cur
+    }
+    let target: u32 = sl.next[sl.update_buf[0].to_u64() * K3_SKIP_MAX_LEVEL]
+    if target == K3_NONE_NODE || sl.keys[target.to_u64()] != key {
+        return std.Option.None {}
+    }
+    let tb: u64 = target.to_u64() * K3_SKIP_MAX_LEVEL
+    for k: u64 in 0..sl.level {
+        let ui: u64 = sl.update_buf[k].to_u64() * K3_SKIP_MAX_LEVEL + k
+        if sl.next[ui] == target {
+            sl.span[ui] = sl.span[ui] + sl.span[tb + k] - 1u32
+            sl.next[ui] = sl.next[tb + k]
+        } else {
+            sl.span[ui] -= 1u32
+        }
+    }
+    while sl.level > 1u64 && sl.next[sl.level - 1u64] == K3_NONE_NODE {
+        sl.span[sl.level - 1u64] = 0u32
+        sl.level -= 1u64
+    }
+    let vslot: u32 = sl.vals[target.to_u64()]
+    let out: std.Option<u64> = sl_free_val(mut sl, vslot)
+    sl.vals[target.to_u64()] = K3_NONE_NODE
+    sl.free_nodes.push(target)
+    sl.size -= 1u64
+    out
+}
+
+priv fn sl_lower_bound(sl: view K3SkipList, key: i64) -> K3Entry {
+    let cur: u32 = 0u32
+    let l: u64 = sl.level
+    while l > 0u64 {
+        l -= 1u64
+        let running: bool = true
+        while running {
+            let nxt: u32 = sl.next[cur.to_u64() * K3_SKIP_MAX_LEVEL + l]
+            if nxt == K3_NONE_NODE || sl.keys[nxt.to_u64()] >= key { break }
+            cur = nxt
+        }
+    }
+    let cand: u32 = sl.next[cur.to_u64() * K3_SKIP_MAX_LEVEL]
+    if cand == K3_NONE_NODE { return K3Entry { found: false, key: 0i64, val: 0u64 } }
+    let vslot: u32 = sl.vals[cand.to_u64()]
+    if vslot == K3_NONE_NODE || !sl.val_live[vslot.to_u64()] {
+        return K3Entry { found: false, key: 0i64, val: 0u64 }
+    }
+    K3Entry { found: true, key: sl.keys[cand.to_u64()], val: sl.values[vslot.to_u64()] }
+}
+
+priv fn sl_select_by_rank(sl: view K3SkipList, rank: u64) -> K3Entry {
+    if rank >= sl.size { return K3Entry { found: false, key: 0i64, val: 0u64 } }
+    let target: u64 = rank + 1u64
+    let cur: u32 = 0u32
+    let travelled: u64 = 0u64
+    let l: u64 = sl.level
+    while l > 0u64 {
+        l -= 1u64
+        let running: bool = true
+        while running {
+            let idx: u64 = cur.to_u64() * K3_SKIP_MAX_LEVEL + l
+            let nxt: u32 = sl.next[idx]
+            let step: u64 = sl.span[idx].to_u64()
+            if nxt == K3_NONE_NODE || travelled + step > target { break }
+            travelled += step
+            cur = nxt
+        }
+    }
+    if cur == 0u32 { return K3Entry { found: false, key: 0i64, val: 0u64 } }
+    let vslot: u32 = sl.vals[cur.to_u64()]
+    if vslot == K3_NONE_NODE || !sl.val_live[vslot.to_u64()] {
+        return K3Entry { found: false, key: 0i64, val: 0u64 }
+    }
+    K3Entry { found: true, key: sl.keys[cur.to_u64()], val: sl.values[vslot.to_u64()] }
+}
+
+@overflow(wrap)
+priv fn sl_fold_range(sl: view K3SkipList, lo: i64, hi: i64, acc0: u64) -> u64 {
+    if lo > hi { return acc0 }
+    let cur: u32 = 0u32
+    let l: u64 = sl.level
+    while l > 0u64 {
+        l -= 1u64
+        let running: bool = true
+        while running {
+            let nxt: u32 = sl.next[cur.to_u64() * K3_SKIP_MAX_LEVEL + l]
+            if nxt == K3_NONE_NODE || sl.keys[nxt.to_u64()] >= lo { break }
+            cur = nxt
+        }
+    }
+    let acc: u64 = acc0
+    let node: u32 = sl.next[cur.to_u64() * K3_SKIP_MAX_LEVEL]
+    while node != K3_NONE_NODE {
+        let nu: u64 = node.to_u64()
+        let k: i64 = sl.keys[nu]
+        if k > hi { break }
+        let vslot: u32 = sl.vals[nu]
+        if vslot != K3_NONE_NODE && sl.val_live[vslot.to_u64()] {
+            acc = k3_fold(acc, k3_key_shift_u64(k) ^ sl.values[vslot.to_u64()])
+        }
+        node = sl.next[nu * K3_SKIP_MAX_LEVEL]
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_skip_list_ordered() -> u64 {
+    let sl: K3SkipList = sl_new()
+    let acc: u64 = K3_FNV_INIT
+    for i: u64 in 0..40000u64 {
+        let r: u64 = k3_mix(i + 0x2545f4914f6cdd1du64)
+        let key: i64 = (r & 16383u64).to_i64() - 8192i64
+        let op: u64 = r & 3u64
+        if op < 2u64 {
+            let upd: bool = sl_put(mut sl, key, r)
+            acc = k3_fold(acc, if upd { 1u64 } else { 0u64 })
+        } else if op == 2u64 {
+            let gv: u64 = match sl_get(sl, key) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            acc = k3_fold(acc, gv)
+        } else {
+            let dv: u64 = match sl_delete_key(mut sl, key) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            acc = k3_fold(acc, dv)
+        }
+        if (i & 31u64) == 0u64 && sl.size > 0u64 {
+            let lb: K3Entry = sl_lower_bound(sl, key)
+            if lb.found {
+                acc = k3_fold(acc, k3_key_shift_u64(lb.key) ^ lb.val)
+            }
+            let sel: K3Entry = sl_select_by_rank(sl, (r >> 20) % sl.size)
+            if sel.found {
+                acc = k3_fold(acc, k3_key_shift_u64(sel.key) ^ sel.val)
+            }
+        }
+    }
+    acc = sl_fold_range(sl, -2048i64, 2048i64, acc)
+    k3_fold(acc, sl.size)
+}
+
+@overflow(wrap)
+priv fn k3_fw_add(mut tree: std.Vec<i64>, len: u64, idx: u64, delta: i64) {
+    let p: u64 = idx + 1u64
+    while p <= len {
+        tree[p] = tree[p] + delta
+        p += p & (0u64 - p)
+    }
+}
+
+@overflow(wrap)
+priv fn k3_fw_prefix(tree: view std.Vec<i64>, len: u64, count: u64) -> i64 {
+    let idx: u64 = if count < len { count } else { len }
+    let acc: i64 = 0i64
+    while idx > 0u64 {
+        acc += tree[idx]
+        idx -= idx & (0u64 - idx)
+    }
+    acc
+}
+
+@overflow(wrap)
+priv fn k3_fw_range(tree: view std.Vec<i64>, len: u64, left: u64, right: u64) -> i64 {
+    if len == 0u64 || left > right || left >= len { return 0i64 }
+    let hi: u64 = if right < len { right } else { len - 1u64 }
+    k3_fw_prefix(tree, len, hi + 1u64) - k3_fw_prefix(tree, len, left)
+}
+
+@overflow(wrap)
+priv fn k3_fw_lower_bound(tree: view std.Vec<i64>, len: u64, target: i64) -> u64 {
+    if target <= 0i64 || len == 0u64 { return 0u64 }
+    let bit: u64 = 1u64
+    while (bit << 1) <= len {
+        bit = bit << 1
+    }
+    let pos: u64 = 0u64
+    let acc: i64 = 0i64
+    while bit > 0u64 {
+        let nxt: u64 = pos + bit
+        if nxt <= len && acc + tree[nxt] < target {
+            pos = nxt
+            acc += tree[nxt]
+        }
+        bit = bit >> 1
+    }
+    pos
+}
+
+@overflow(wrap)
+pub fn row_fenwick_prefix() -> u64 {
+    let n: u64 = 65536u64
+    let tree: std.Vec<i64> = std.Vec.filled<i64>(n + 1u64, 0i64)
+    for init_i: u64 in 0..n {
+        let raw: i64 = (1u64 + (k3_mix(init_i + 0x94d049bb133111ebu64) & 15u64)).to_i64()
+        let p: u64 = init_i + 1u64
+        tree[p] = tree[p] + raw
+        let parent: u64 = p + (p & (0u64 - p))
+        if parent <= n {
+            tree[parent] = tree[parent] + tree[p]
+        }
+    }
+
+    let acc: u64 = K3_FNV_INIT
+    for i: u64 in 0..150000u64 {
+        let r: u64 = k3_mix(i + 0x3c6ef372fe94f82bu64)
+        let idx: u64 = r & 65535u64
+        let op: u64 = r & 3u64
+        if op == 0u64 {
+            let delta: i64 = (((r >> 16) & 15u64) + 1u64).to_i64()
+            k3_fw_add(mut tree, n, idx, delta)
+        } else if op == 1u64 {
+            let b: u64 = (r >> 16) & 65535u64
+            let lo: u64 = if idx < b { idx } else { b }
+            let hi: u64 = if idx < b { b } else { idx }
+            acc = k3_fold(acc, k3_signed_to_u64(k3_fw_range(tree, n, lo, hi)))
+        } else if op == 2u64 {
+            acc = k3_fold(acc, k3_signed_to_u64(k3_fw_prefix(tree, n, idx + 1u64)))
+        } else {
+            let total_u: u64 = k3_signed_to_u64(k3_fw_prefix(tree, n, n))
+            let target_u: u64 = if total_u > 0u64 { ((r >> 16) % total_u) + 1u64 } else { 1u64 }
+            acc = k3_fold(acc, k3_fw_lower_bound(tree, n, target_u.to_i64()))
+        }
+    }
+    k3_fold(acc, k3_signed_to_u64(k3_fw_prefix(tree, n, n)))
+}
+
+@derive(Copy)
+priv struct K3SegAgg {
+    sum: i64
+    min_val: i64
+    max_val: i64
+}
+
+priv struct K3SegTree {
+    len: u64
+    size: u64
+    height: u64
+    active_len: std.Vec<u32>
+    sum: std.Vec<i64>
+    min_val: std.Vec<i64>
+    max_val: std.Vec<i64>
+    lazy_add: std.Vec<i64>
+    lazy_set: std.Vec<i64>
+    has_set: std.Vec<bool>
+}
+
+priv fn st_apply_add(mut st: K3SegTree, node: u64, delta: i64) {
+    if st.active_len[node] == 0u32 { return }
+    let span: i64 = st.active_len[node].to_u64().to_i64()
+    st.sum[node] = st.sum[node] + delta * span
+    st.min_val[node] = st.min_val[node] + delta
+    st.max_val[node] = st.max_val[node] + delta
+    if st.has_set[node] {
+        st.lazy_set[node] = st.lazy_set[node] + delta
+    } else {
+        st.lazy_add[node] = st.lazy_add[node] + delta
+    }
+}
+
+priv fn st_apply_set(mut st: K3SegTree, node: u64, value: i64) {
+    if st.active_len[node] == 0u32 { return }
+    let span: i64 = st.active_len[node].to_u64().to_i64()
+    st.sum[node] = value * span
+    st.min_val[node] = value
+    st.max_val[node] = value
+    st.has_set[node] = true
+    st.lazy_set[node] = value
+    st.lazy_add[node] = 0i64
+}
+
+@overflow(wrap)
+priv fn st_push_node(mut st: K3SegTree, node: u64) {
+    let lc: u64 = node << 1
+    let rc: u64 = lc | 1u64
+    if st.has_set[node] {
+        let v: i64 = st.lazy_set[node]
+        st_apply_set(mut st, lc, v)
+        st_apply_set(mut st, rc, v)
+        st.has_set[node] = false
+        st.lazy_set[node] = 0i64
+        st.lazy_add[node] = 0i64
+    } else if st.lazy_add[node] != 0i64 {
+        let d: i64 = st.lazy_add[node]
+        st_apply_add(mut st, lc, d)
+        st_apply_add(mut st, rc, d)
+        st.lazy_add[node] = 0i64
+    }
+}
+
+@overflow(wrap)
+priv fn st_pull_node(mut st: K3SegTree, node: u64) {
+    let lc: u64 = node << 1
+    let rc: u64 = lc | 1u64
+    st.sum[node] = st.sum[lc] + st.sum[rc]
+    st.min_val[node] = if st.min_val[lc] < st.min_val[rc] { st.min_val[lc] } else { st.min_val[rc] }
+    st.max_val[node] = if st.max_val[lc] > st.max_val[rc] { st.max_val[lc] } else { st.max_val[rc] }
+}
+
+@overflow(wrap)
+priv fn st_push_range(mut st: K3SegTree, l0: u64, r0: u64) {
+    let i: u64 = st.height
+    while i > 0u64 {
+        if ((l0 >> i) << i) != l0 { st_push_node(mut st, l0 >> i) }
+        if ((r0 >> i) << i) != r0 { st_push_node(mut st, (r0 - 1u64) >> i) }
+        i -= 1u64
+    }
+}
+
+@overflow(wrap)
+priv fn st_pull_range(mut st: K3SegTree, l0: u64, r0: u64) {
+    let i: u64 = 1u64
+    while i <= st.height {
+        if ((l0 >> i) << i) != l0 { st_pull_node(mut st, l0 >> i) }
+        if ((r0 >> i) << i) != r0 { st_pull_node(mut st, (r0 - 1u64) >> i) }
+        i += 1u64
+    }
+}
+
+@overflow(wrap)
+priv fn st_range_add(mut st: K3SegTree, left: u64, right: u64, delta: i64) {
+    if st.len == 0u64 || left > right || left >= st.len { return }
+    let hi: u64 = if right < st.len { right } else { st.len - 1u64 }
+    let l0: u64 = left + st.size
+    let r0: u64 = hi + 1u64 + st.size
+    st_push_range(mut st, l0, r0)
+    let l: u64 = l0
+    let r: u64 = r0
+    while l < r {
+        if (l & 1u64) != 0u64 {
+            st_apply_add(mut st, l, delta)
+            l += 1u64
+        }
+        if (r & 1u64) != 0u64 {
+            r -= 1u64
+            st_apply_add(mut st, r, delta)
+        }
+        l = l >> 1
+        r = r >> 1
+    }
+    st_pull_range(mut st, l0, r0)
+}
+
+@overflow(wrap)
+priv fn st_range_set(mut st: K3SegTree, left: u64, right: u64, value: i64) {
+    if st.len == 0u64 || left > right || left >= st.len { return }
+    let hi: u64 = if right < st.len { right } else { st.len - 1u64 }
+    let l0: u64 = left + st.size
+    let r0: u64 = hi + 1u64 + st.size
+    st_push_range(mut st, l0, r0)
+    let l: u64 = l0
+    let r: u64 = r0
+    while l < r {
+        if (l & 1u64) != 0u64 {
+            st_apply_set(mut st, l, value)
+            l += 1u64
+        }
+        if (r & 1u64) != 0u64 {
+            r -= 1u64
+            st_apply_set(mut st, r, value)
+        }
+        l = l >> 1
+        r = r >> 1
+    }
+    st_pull_range(mut st, l0, r0)
+}
+
+@overflow(wrap)
+priv fn st_range_query(mut st: K3SegTree, left: u64, right: u64) -> K3SegAgg {
+    if st.len == 0u64 || left > right || left >= st.len {
+        return K3SegAgg { sum: 0i64, min_val: K3_I64_MAX, max_val: K3_I64_MIN }
+    }
+    let hi: u64 = if right < st.len { right } else { st.len - 1u64 }
+    let l0: u64 = left + st.size
+    let r0: u64 = hi + 1u64 + st.size
+    st_push_range(mut st, l0, r0)
+    let l: u64 = l0
+    let r: u64 = r0
+    let sum: i64 = 0i64
+    let mn: i64 = K3_I64_MAX
+    let mx: i64 = K3_I64_MIN
+    while l < r {
+        if (l & 1u64) != 0u64 {
+            sum += st.sum[l]
+            if st.min_val[l] < mn { mn = st.min_val[l] }
+            if st.max_val[l] > mx { mx = st.max_val[l] }
+            l += 1u64
+        }
+        if (r & 1u64) != 0u64 {
+            r -= 1u64
+            sum += st.sum[r]
+            if st.min_val[r] < mn { mn = st.min_val[r] }
+            if st.max_val[r] > mx { mx = st.max_val[r] }
+        }
+        l = l >> 1
+        r = r >> 1
+    }
+    K3SegAgg { sum, min_val: mn, max_val: mx }
+}
+
+@overflow(wrap)
+pub fn row_segment_tree_lazy() -> u64 {
+    let n: u64 = 32768u64
+    let size: u64 = 1u64
+    let height: u64 = 0u64
+    while size < n {
+        size = size << 1
+        height += 1u64
+    }
+    let total: u64 = size << 1
+    let st: K3SegTree = K3SegTree {
+        len: n,
+        size,
+        height,
+        active_len: std.Vec.filled<u32>(total, 0u32),
+        sum: std.Vec.filled<i64>(total, 0i64),
+        min_val: std.Vec.filled<i64>(total, K3_I64_MAX),
+        max_val: std.Vec.filled<i64>(total, K3_I64_MIN),
+        lazy_add: std.Vec.filled<i64>(total, 0i64),
+        lazy_set: std.Vec.filled<i64>(total, 0i64),
+        has_set: std.Vec.filled<bool>(total, false),
+    }
+
+    for idx: u64 in 0..n {
+        let val: i64 = (k3_mix(idx + 0xbf58476d1ce4e5b9u64) & 1023u64).to_i64() - 512i64
+        let node: u64 = size + idx
+        st.active_len[node] = 1u32
+        st.sum[node] = val
+        st.min_val[node] = val
+        st.max_val[node] = val
+    }
+    let p: u64 = size - 1u64
+    while p > 0u64 {
+        let lc: u64 = p << 1
+        let rc: u64 = lc | 1u64
+        st.active_len[p] = st.active_len[lc] + st.active_len[rc]
+        st.sum[p] = st.sum[lc] + st.sum[rc]
+        st.min_val[p] = if st.min_val[lc] < st.min_val[rc] { st.min_val[lc] } else { st.min_val[rc] }
+        st.max_val[p] = if st.max_val[lc] > st.max_val[rc] { st.max_val[lc] } else { st.max_val[rc] }
+        p -= 1u64
+    }
+
+    let acc: u64 = K3_FNV_INIT
+    for i: u64 in 0..80000u64 {
+        let r: u64 = k3_mix(i + 0x6a09e667f3bcc908u64)
+        let a: u64 = r & 32767u64
+        let b: u64 = (r >> 15) & 32767u64
+        let lo: u64 = if a < b { a } else { b }
+        let hi: u64 = if a < b { b } else { a }
+        let v: i64 = ((r >> 30) & 255u64).to_i64() - 128i64
+        let op: u64 = (r >> 38) & 3u64
+        if op == 0u64 {
+            st_range_add(mut st, lo, hi, v)
+        } else if op == 1u64 {
+            st_range_set(mut st, lo, hi, v)
+        } else if op == 2u64 {
+            let agg: K3SegAgg = st_range_query(mut st, lo, hi)
+            acc = k3_fold(acc, k3_signed_to_u64(agg.sum) ^ k3_signed_to_u64(agg.min_val) ^ k3_signed_to_u64(agg.max_val))
+        } else {
+            let agg: K3SegAgg = st_range_query(mut st, lo, hi)
+            acc = k3_fold(acc, k3_signed_to_u64(agg.sum))
+        }
+    }
+    let final_agg: K3SegAgg = st_range_query(mut st, 0u64, 32767u64)
+    acc = k3_fold(acc, k3_signed_to_u64(final_agg.sum))
+    acc = k3_fold(acc, k3_signed_to_u64(final_agg.min_val))
+    k3_fold(acc, k3_signed_to_u64(final_agg.max_val))
+}
+
+@overflow(wrap)
+pub fn row_matrix_ikj_mul() -> u64 {
+    let n: u64 = 160u64
+    let total: u64 = 25600u64
+    let a: std.Vec<f64> = std.Vec.filled<f64>(total, 0.0)
+    let b: std.Vec<f64> = std.Vec.filled<f64>(total, 0.0)
+    let bt: std.Vec<f64> = std.Vec.filled<f64>(total, 0.0)
+    let c: std.Vec<f64> = std.Vec.filled<f64>(total, 0.0)
+    let d: std.Vec<f64> = std.Vec.filled<f64>(total, 0.0)
+
+    for idx: u64 in 0..total {
+        let ra: i64 = (k3_mix(idx + 0x9e3779b97f4a7c15u64) & 15u64).to_i64() - 8i64
+        let rb: i64 = (k3_mix(idx + 0x517cc1b727220a95u64) & 15u64).to_i64() - 8i64
+        a[idx] = ra.to_f64() * 0.25
+        b[idx] = rb.to_f64() * 0.25
+    }
+
+    let block: u64 = 32u64
+    let ii: u64 = 0u64
+    while ii < n {
+        let r_end: u64 = if ii + block < n { ii + block } else { n }
+        let jj: u64 = 0u64
+        while jj < n {
+            let c_end: u64 = if jj + block < n { jj + block } else { n }
+            let ri: u64 = ii
+            while ri < r_end {
+                let src_row: u64 = ri * n
+                let cj: u64 = jj
+                while cj < c_end {
+                    bt[cj * n + ri] = b[src_row + cj]
+                    cj += 1u64
+                }
+                ri += 1u64
+            }
+            jj += block
+        }
+        ii += block
+    }
+
+    for i: u64 in 0..n {
+        let a_row: u64 = i * n
+        let out_row: u64 = i * n
+        for k: u64 in 0..n {
+            let aik: f64 = a[a_row + k]
+            let b_row: u64 = k * n
+            for j: u64 in 0..n {
+                c[out_row + j] = c[out_row + j] + aik * bt[b_row + j]
+            }
+        }
+    }
+
+    for idx: u64 in 0..total {
+        d[idx] = c[idx] + a[idx] * 0.5
+    }
+
+    let tr: f64 = 0.0
+    for i: u64 in 0..n {
+        tr += d[i * n + i]
+    }
+
+    let acc: u64 = K3_FNV_INIT
+    for idx: u64 in 0..total {
+        let scaled: i64 = k3_round_to_i64(d[idx] * 16.0)
+        acc = k3_fold(acc, k3_signed_to_u64(scaled))
+    }
+    let tr_scaled: i64 = k3_round_to_i64(tr * 16.0)
+    k3_fold(acc, k3_signed_to_u64(tr_scaled))
+}

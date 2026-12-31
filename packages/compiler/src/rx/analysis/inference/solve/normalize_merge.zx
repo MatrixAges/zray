@@ -12,11 +12,7 @@ export default function (in: Input): Output {
     const [cursor, maybe_merge] = in
 
     if (maybe_merge.is_null) {
-        return {
-            running: true,
-            action: Action.Step,
-            cursor
-        }
+        return { running: true, action: Action.Step, cursor }
     }
 
     const merge = maybe_merge
@@ -27,20 +23,15 @@ export default function (in: Input): Output {
         action: Action.Unify,
         cursor,
         unify: {
-            items: [
-                {
-                    left,
-                    right: merge.right,
-                    left_wrap: WrapLeft.None,
-                    right_wrap: WrapRight.None,
-                    layers: 0,
-                    site: {
-                        source: SpanSource.Node,
-                        row: merge.row
-                    },
-                    unify: true
-                }
-            ]
+            items: [{
+                left,
+                right: merge.right,
+                left_wrap: WrapLeft.None,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site: { source: SpanSource.Node, row: merge.row },
+                unify: true
+            }]
         }
     }
 }

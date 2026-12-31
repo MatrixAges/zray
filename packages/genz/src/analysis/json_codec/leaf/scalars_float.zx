@@ -1,0 +1,143 @@
+import {
+    assignment,
+    binary,
+    dereference,
+    field,
+    identifier,
+    integer,
+    result,
+    slice,
+    subscript,
+    tryValue,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    bindConst,
+    callId,
+    errBlock,
+    ifStmt,
+    inRange,
+    stdCall,
+    stmtPos
+} from "@runtime_ast/mut"
+
+import { catchScope, codecErrUnion } from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitScalarFloats(mut s: State, syms: Symbols): void {
+    emitFloatFn(s, syms, { name: "parseF64", type_expr: syms.f64_prim })
+    emitFloatFn(s, syms, { name: "parseF32", type_expr: syms.f32_prim })
+}
+
+function emitFloatFn(
+    mut s: State,
+    syms: Symbols,
+    spec: { name: string, type_expr: u32 }
+): void {
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const p_id = syms.p_id
+    const end_id = identifier(s.rt.context, "j_end".bytes)
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.rt.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+
+    const is_num_start = binary(
+        s.rt.context,
+        O.LogicalOr,
+        binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 45)
+        ),
+        inRange(
+            s.rt.context,
+            p_byte,
+            48,
+            57
+        )
+    )
+
+    const num_end = tryValue(
+        s.rt.context,
+        callId(s.rt.context, "skipNumberAt", [syms.bytes_id, p_id])
+    )
+
+    const num_slice = slice(
+        s.rt.context,
+        { target: syms.bytes_id, start: p_id, end: end_id }
+    )
+
+    const parse_raw = stdCall(
+        s.rt.context,
+        ["fmt", "parseFloat"],
+        [spec.type_expr, num_slice]
+    )
+
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const type_err_start = errBlock(s.rt.context, "IncorrectType")
+    const catch_start = errBlock(s.rt.context, "InvalidJson")
+    const parsed_blk = catchScope(s, { value: parse_raw, start: catch_start, count: 1 })
+    const is_fin = stdCall(s.rt.context, ["math", "isFinite"], [v_id])
+    const body_start = stmtPos(s.rt.context)
+
+    bindConst(
+        s.rt.context,
+        { name: "j_p", value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref]) }
+    )
+
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(
+        s.rt.context,
+        {
+            condition: unary(s.rt.context, U.Not, is_num_start),
+            yes_start: type_err_start,
+            yes_count: 1
+        }
+    )
+
+    bindConst(s.rt.context, { name: "j_end", value: num_end })
+    bindConst(s.rt.context, { name: "j_v", value: parsed_blk })
+
+    ifStmt(
+        s.rt.context,
+        {
+            condition: unary(s.rt.context, U.Not, is_fin),
+            yes_start: catch_start,
+            yes_count: 1
+        }
+    )
+
+    assignment(s.rt.context, at_deref, end_id)
+    result(s.rt.context, v_id)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: spec.name,
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr }
+        ],
+        return_type: codecErrUnion(s, spec.type_expr, true),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

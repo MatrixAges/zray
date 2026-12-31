@@ -1,24 +1,23 @@
-import host from "lowering_host"
+import { emitMaterialize } from "@lower_state/emit"
 
 import storedType from "../resources/stored_type"
 import storage from "./storage"
 
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 import type { Source } from "./storage"
 
-export type Input = {
-    frame: Lowering,
-    source: Source,
-    list: u32
-}
+export type Input = { state: EmitState, source: Source, list: u32 }
 
-export type Output = u32
+export type Output = { state: EmitState, id: u32 }
 
 export default function (in: Input): Output {
-    const element = storage({
-        ...in.source,
-        list: in.list
+    const element = storage({ ...in.source, list: in.list })
+
+    const materialized = emitMaterialize({
+        state: in.state,
+        type_id: element.child,
+        representation: storedType(element.table)
     })
 
-    return host.materializeType(in.frame, element.child, storedType(element.table))
+    return { state: materialized.state, id: materialized.id }
 }

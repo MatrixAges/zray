@@ -1,19 +1,13 @@
 import resolvePathParts from "../../standard/path/resolve"
 
-export type Input = {
-    root: string,
-    paths: string[]
-}
+export type Input = { root: string, paths: string[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const empty: string[] = []
 
-    return loop({
-        row: 0,
-        out: empty
-    }, {
+    return loop({ row: 0, out: empty }, {
         while: state => state.row < in.paths.length,
         next: state => {
             const path = resolvePathParts([

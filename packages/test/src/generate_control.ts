@@ -9,7 +9,7 @@ const suites = [
     ['logical_and/basic', logical, 'bool', 'in.left && in.items[in.index] > 0'],
     ['logical_or/basic', logical, 'bool', 'in.left || in.items[in.index] > 0'],
     ['logical_and/nested_or', nested, 'bool', 'in.left && (in.middle || in.items[in.index] > 0)'],
-    ['logical_or/nested_and', nested, 'bool', 'in.left || in.middle && in.items[in.index] > 0'],
+    ['logical_or/nested_and', nested, 'bool', 'in.left || (in.middle && in.items[in.index] > 0)'],
     ['conditional/yes', conditional, 'u64', 'in.choose ? in.items[in.index] : in.fallback'],
     ['conditional/no', conditional, 'u64', 'in.choose ? in.fallback : in.items[in.index]'],
     ['coalesce/optional', 'value?: u64, ' + indexed, 'u64', 'in.value ?? in.items[in.index]']

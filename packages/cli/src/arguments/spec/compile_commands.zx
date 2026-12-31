@@ -1,18 +1,27 @@
 import { OptionKind, OptionRule } from "std:cli"
 
-import type { CommandSpec } from "std:cli"
+import type { CommandSpec, OptionSpec } from "std:cli"
 
 export type Input = u8
 
 export type Output = CommandSpec[]
 
 export default function (in: Input): Output {
+    const zig_format: OptionSpec = {
+        name: "zig-format",
+        kind: OptionKind.Enum,
+        value_name: "format",
+        choices: ["compact", "readable"],
+        default_value: "compact",
+        description: "Generated Zig output format (compact or readable)"
+    }
+
     return [
         {
             name: "zxc",
             description: "Compile a ZX or RX source module",
             subcommands: [
-                1, 2, 3, 4, 5, 6, 7, 8, 9
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 17, 18, 19, 20
             ],
             options: [
                 {
@@ -33,6 +42,7 @@ export default function (in: Input): Output {
                     value_name: "pkg.yaml",
                     description: "Package manifest path"
                 },
+                zig_format,
                 {
                     name: "solver",
                     kind: OptionKind.String,
@@ -68,6 +78,12 @@ export default function (in: Input): Output {
                     name: "check-ownership",
                     kind: OptionKind.Flag,
                     description: "Run static ownership and loan checks"
+                },
+                {
+                    name: "no-std-bundle",
+                    kind: OptionKind.Flag,
+                    description:
+                        "Disable precompiled std.zxcir bundle and compile std:* from source"
                 }
             ],
             rules: [OptionRule.Required("input")]
@@ -175,12 +191,10 @@ export default function (in: Input): Output {
                     name: "backend",
                     kind: OptionKind.Enum,
                     value_name: "backend",
-                    choices: [
-                        "llvm",
-                        "self-hosted"
-                    ],
+                    choices: ["llvm", "self-hosted"],
                     description: "Zig backend for process builds (llvm or self-hosted)"
                 },
+                zig_format,
                 {
                     name: "solver",
                     kind: OptionKind.String,
@@ -191,6 +205,17 @@ export default function (in: Input): Output {
                     name: "no-cache",
                     kind: OptionKind.Flag,
                     description: "Disable incremental compilation cache"
+                },
+                {
+                    name: "self-profile",
+                    kind: OptionKind.Flag,
+                    description: "Print per-phase compilation timings and peak RSS"
+                },
+                {
+                    name: "self-profile-json",
+                    kind: OptionKind.Flag,
+                    description:
+                        "Print per-phase compilation timings and peak RSS as JSON"
                 },
                 {
                     name: "cache-stats",
@@ -216,15 +241,18 @@ export default function (in: Input): Output {
                     name: "check-ownership",
                     kind: OptionKind.Flag,
                     description: "Run static ownership and loan checks"
+                },
+                {
+                    name: "no-std-bundle",
+                    kind: OptionKind.Flag,
+                    description:
+                        "Disable precompiled std.zxcir bundle and compile std:* from source"
                 }
             ],
             rules: [
                 OptionRule.Required("input"),
                 OptionRule.Required("out"),
-                OptionRule.Requires({
-                    option: "run",
-                    dependency: "watch"
-                })
+                OptionRule.Requires({ option: "run", dependency: "watch" })
             ]
         },
         {
@@ -240,11 +268,7 @@ export default function (in: Input): Output {
                     default_value: ".",
                     description: "Source files or directories to format"
                 },
-                {
-                    name: "extra-paths",
-                    kind: OptionKind.StringList,
-                    hidden: true
-                },
+                { name: "extra-paths", kind: OptionKind.StringList, hidden: true },
                 {
                     name: "check",
                     kind: OptionKind.Flag,
@@ -263,12 +287,7 @@ export default function (in: Input): Output {
                     description: "Configuration file kind"
                 }
             ],
-            rules: [
-                OptionRule.Conflicts({
-                    left: "check",
-                    right: "write"
-                })
-            ]
+            rules: [OptionRule.Conflicts({ left: "check", right: "write" })]
         }
     ]
 }

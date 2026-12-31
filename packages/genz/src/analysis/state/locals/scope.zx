@@ -13,20 +13,13 @@ export default function (in: Input): Output {
     const facts = in.facts
     const symbols = in.symbols
 
-    return loop({
-        index: in.index,
-        position: 0
-    }, {
+    return loop({ index: in.index, position: 0 }, {
         while: current => current.position < symbols.length,
         next: current => {
             const symbol = decodeOptional(symbols[current.position])
 
             if (symbol.is_not_null) {
-                current.index = add({
-                    facts,
-                    index: current.index,
-                    symbol
-                })
+                current.index = add({ facts, index: current.index, symbol })
             }
 
             current.position += 1

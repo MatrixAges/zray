@@ -1,25 +1,24 @@
 <Module>
-    <Type from="@/zx/frontend/parser/syntax/model" as="Syntax" />
-    <Type from="../../../../../lint/syntax/model" as="Lint" />
+    <Type from="@frontend/parser/syntax/model" as="Syntax" />
+    <Type from="lint/syntax/model" as="Lint" />
 
     <Args in={Syntax.Program} out={Lint.Body?} />
 
     <If
         on={
-        $in.body.is_null &&
-            $in.contracts.is_empty &&
-            $in.private_functions.is_empty
+        (
+            - $in.body.is_null
+            - and $in.contracts.is_empty
+            - and $in.private_functions.is_empty
+        )
     }
     >
         <Return value={null} />
     </If>
 
     <Call
-        fn="../../../../../lint/syntax/body_view"
-        in={{
-            tables: $in.pick("types", "expressions", "blocks"),
-            root: $in.body
-        }}
+        fn="lint/syntax/body_view"
+        in={{ tables: $in.pick("types", "expressions", "blocks"), root: $in.body }}
     />
 
     <Return value={$ctx.body_view} />

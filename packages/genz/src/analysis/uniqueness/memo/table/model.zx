@@ -7,47 +7,24 @@ export type Publication = {
     current: u64
 }
 
-export type Published = {
-    row: u64,
-    bucket?: u64
-}
+export type Published = { row: u64, bucket?: u64 }
 
-export type Write = Published & {
-    reserved?: Reserved
-}
+export type Write = Published & { reserved?: Reserved }
 
 export type GrowStore = Publication.Omit("buckets")
 
-export type Store = Publication & {
-    limit: u64
-}
+export type Store = Publication & { limit: u64 }
 
-export type Probe = {
-    keys: u8[],
-    buckets: u32[]
-}
+export type Probe = { keys: u8[], buckets: u32[] }
 
-export type Hit = Probe & {
-    key: u8[]
-}
+export type Hit = Probe & { key: u8[] }
 
-export type Usage = {
-    count: u64,
-    used: ReadColumn
-}
+export type Usage = { count: u64, used: ReadColumn }
 
-export type Resize = {
-    current: u64,
-    additional: u32
-}
+export type Resize = { current: u64, additional: u32 }
 
-export type Reserve = Resize & {
-    keys: u8[]
-}
+export type Reserve = Resize & { keys: u8[] }
 
-export type Reserved = {
-    limit: u64,
-    buckets: u32[]
-}
+export type Reserved = { limit: u64, buckets: u32[] }
 
 export type Rehash = [u8[], u64, Reserved]

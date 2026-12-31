@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="collect/model" as="Ops" />
+    <Type from="collect" as="Ops" />
 
     <Args
         in={Ops.CollectLoop}
@@ -8,8 +8,10 @@
     />
 
     <Loop
-        on={$in.collect.row < $in.request.modules.length &&
-            $in.collect.reject.is_null}
+        on={(
+            - $in.collect.row < $in.request.modules.length
+            - and $in.collect.reject.is_null
+        )}
     >
         <Call module="collect_step" in={$in} />
     </Loop>

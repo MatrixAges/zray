@@ -1,9 +1,12 @@
 import type { Input as ConfigurationInput } from "../configuration"
 import type {
+    CommandAction,
     Layout,
     SemanticProject,
     SourceIssue
 } from "./data"
+
+export { CommandAction } from "./data"
 
 export type { CommandInput } from "./data"
 
@@ -25,33 +28,16 @@ export enum WorkspaceOutcome {
     Invalid
 }
 
-export enum CommandAction {
-    Workspace,
-    Semantic,
-    Configuration,
-    InvalidInput,
-    Source
-}
-
-export type Command = {
-    action: CommandAction,
-    diagnostic?: string
-}
+export type Command = { action: CommandAction, diagnostic?: string }
 
 export enum SourceOutcome {
     Valid,
     Invalid
 }
 
-export type SourceResult = {
-    status: SourceOutcome,
-    diagnostic?: string
-}
+export type SourceResult = { status: SourceOutcome, diagnostic?: string }
 
-export type SourceDocument = {
-    input_path: string,
-    source: u8[]
-}
+export type SourceDocument = { input_path: string, source: u8[] }
 
 export enum FatalRead {
     OutOfMemory,
@@ -75,20 +61,15 @@ export type SourceInput = SourceDocument & {
     maximum_lines?: u64,
     formatting_notice: string,
     issue?: SourceIssue,
+    extra_issues?: SourceIssue[],
     formatted?: u8[],
     read_diagnostic?: string,
     fatal_read?: FatalRead
 }
 
-export type SourceStep = {
-    stage: SourceStage,
-    result?: SourceResult
-}
+export type SourceStep = { stage: SourceStage, result?: SourceResult }
 
-export type ReachableFailure = {
-    diagnostic?: string,
-    error_name?: string
-}
+export type ReachableFailure = { diagnostic?: string, error_name?: string }
 
 export type SourceOptions = {
     no_comments: bool,
@@ -96,12 +77,6 @@ export type SourceOptions = {
     formatting_notice: string
 }
 
-export type SemanticConfiguration = {
-    manifest: bool,
-    request: ConfigurationInput
-}
+export type SemanticConfiguration = { manifest: bool, request: ConfigurationInput }
 
-export type SemanticLoaded = SourceOptions & {
-    manifest: bool,
-    project: SemanticProject
-}
+export type SemanticLoaded = SourceOptions & { manifest: bool, project: SemanticProject }

@@ -11,41 +11,21 @@ import type { Input as RootAttributes } from "./root_attributes"
 
 export type Source = Columns
 
-export type Mappings = {
-    types: Mapping,
-    functions: Mapping,
-    natives: Mapping
-}
+export type Mappings = { types: Mapping, functions: Mapping, natives: Mapping }
 
-export type Empty = {
-    control: Control,
-    stores: Stores
-}
+export type Empty = { control: Control, stores: Stores }
 
-export type Row = FunctionInput.Omit("control") & {
-    control: Control
-}
+export type Row = FunctionInput.Omit("control") & { control: Control }
 
 export type Link = Owned?
 
-export type Binding = {
-    empty: Empty,
-    first: u64,
-    max_offset: u64
-}
+export type Binding = { empty: Empty, first: u64, max_offset: u64 }
 
-export type Batch = Binding & {
-    source: Source
-}
+export type Batch = Binding & { source: Source }
 
-export type Input = Batch & {
-    mappings: Mappings
-}
+export type Input = Batch & { mappings: Mappings }
 
-export type Output = {
-    status: Publication,
-    rows: PublishedRow[]
-}
+export type Output = { status: Publication, rows: PublishedRow[] }
 
 export type Root = {
     file: string,
@@ -61,9 +41,7 @@ export type Root = {
     control: Control
 }
 
-export type RootRequest = Input.Omit("source") & {
-    source: Root
-}
+export type RootRequest = Input.Omit("source") & { source: Root }
 
 export type Traversal = {
     input: Input,
@@ -73,7 +51,4 @@ export type Traversal = {
     running: bool
 }
 
-export type Append = Input.Pick("empty") & {
-    value: Owned,
-    rows: PublishedRow[]
-}
+export type Append = Input.Pick("empty") & { value: Owned, rows: PublishedRow[] }

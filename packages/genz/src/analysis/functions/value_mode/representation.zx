@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const first = in.first
     const kind = kinds[index]
 
-    const payload = loop({
-        index,
-        kind
-    }, {
+    const payload = loop({ index, kind }, {
         while: current => current.kind == kind_optional,
         next: current => {
             current.index = first[current.index]

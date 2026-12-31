@@ -1,0 +1,129 @@
+import bytes from "std:bytes"
+import {
+    ascii_carriage_return,
+    ascii_line_feed,
+    ascii_space,
+    ascii_tab
+} from "core/ascii/const"
+import { borrowU8Range } from "memory"
+
+import { ExprKind, Operator } from "@/syntax/model"
+
+import { msg_multiline_logical } from "./const"
+
+import type { Span } from "@/source"
+import type { ExprNode } from "@/syntax"
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    if (in.match_arm_cond == true || in.in_logical_chain == true) {
+        return null
+    }
+
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+    const list = node.condition_list || node.expression_list
+
+    if (node.kind != ExprKind.Binary || list) {
+        return null
+    }
+
+    const logical = node.operator == Operator.And || node.operator == Operator.Or
+
+    if (!logical) {
+        return null
+    }
+
+    if (in.in_branch_cond == true && node.condition_terms > 2) {
+        return null
+    }
+
+    if (node.condition_terms > 3) {
+        return null
+    }
+
+    if (hasNewline(in.source, node.span)) {
+        return { span: node.span, message: msg_multiline_logical }
+    }
+
+    if (node.condition_terms < 2) {
+        return null
+    }
+
+    const slot_newline = (
+        - in.check_slot_newline == true
+        - and hasLeadingNewline(in.source, leadStart(nodes, in.row))
+    )
+
+    if (slot_newline) {
+        return { span: node.span, message: msg_multiline_logical }
+    }
+
+    if (node.parenthesized && hasNewline(in.source, node.outer_span)) {
+        return { span: node.span, message: msg_multiline_logical }
+    }
+
+    return null
+}
+
+function hasNewline(source: u8[], span: Span): bool {
+    if (span.end < span.start || span.end > source.length) {
+        return false
+    }
+
+    const text = borrowU8Range(source, span.start, span.end - span.start)
+    const has_lf = bytes.indexOfScalar(text, 0, ascii_line_feed).is_not_null
+    const has_cr = bytes.indexOfScalar(text, 0, ascii_carriage_return).is_not_null
+
+    return has_lf || has_cr
+}
+
+function leadStart(nodes: ExprNode[], row: u64): u64 {
+    const idx = loop({ cur: row, done: false }, {
+        while: state => !state.done && state.cur < nodes.length,
+        next: state => {
+            const n = nodes[state.cur]
+
+            const step = (
+                - n.kind == ExprKind.Binary
+                - and !n.condition_list
+                - and !n.expression_list
+                - and !n.parenthesized
+            )
+
+            if (step) {
+                state.cur = n.first
+            } else {
+                state.done = true
+            }
+        },
+        return: state => state.cur
+    })
+
+    const n = nodes[idx]
+
+    return n.parenthesized ? n.outer_span.start : n.span.start
+}
+
+function hasLeadingNewline(source: u8[], start: u64): bool {
+    return loop({ pos: start, hit: false, done: false }, {
+        while: state => !state.done && state.pos.is_positive,
+        next: state => {
+            const ch = source[state.pos - 1]
+
+            if (ch == ascii_line_feed || ch == ascii_carriage_return) {
+                state.hit = true
+                state.done = true
+            } else if (ch == ascii_space || ch == ascii_tab) {
+                state.pos -= 1
+            } else {
+                state.done = true
+            }
+        },
+        return: state => state.hit
+    })
+}

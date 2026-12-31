@@ -2,10 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    value?: u32
-}
+export type Input = { expressions: Expressions, value?: u32 }
 
 export type Output = bool
 
@@ -18,9 +15,7 @@ export default function (in: Input): Output {
 
     const start_index: u64 = value
 
-    const expression = loop({
-        index: start_index
-    }, {
+    const expression = loop({ index: start_index }, {
         while: current =>
             in.expressions.kinds[current.index] == ExpressionKind.Scope,
         next: current => {

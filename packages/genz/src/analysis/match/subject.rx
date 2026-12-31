@@ -2,24 +2,19 @@
     <Type from="workflow" as="Match" />
 
     <Args
-        in={Match.Subject & {
-            value: u32
-        }}
+        in={Match.Subject & { value: u32 }}
         out={Match.SubjectBinding}
     />
 
     <Call
         fn="../aggregate/execute/publish_operand"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            value: $in.value
-        }}
+        in={{ emit: $in.emit, value: $in.value }}
     />
 
     <If on={$in.source.conditions.is_not_empty}>
         <Return
             value={{
+                emit: $ctx.publish_operand.emit,
                 reference: $ctx.publish_operand.root,
                 spans: [$ctx.publish_operand.span]
             }}
@@ -29,20 +24,15 @@
     <Call fn="discard_subject" in={$ctx.publish_operand.root} />
 
     <Call
-        fn="../../ast/statements/publish/publish_binding"
-        in={{
-            writer: $in.writer,
-            rows: $ctx.discard_subject
-        }}
+        fn="@/analysis/statements/rows.publishBinding"
+        in={{ emit: $ctx.publish_operand.emit, rows: $ctx.discard_subject }}
     />
 
     <Return
         value={{
+            emit: $ctx.publishBinding.emit,
             reference: $ctx.publish_operand.root,
-            spans: [
-                $ctx.publish_operand.span,
-                $ctx.publish_binding
-            ]
+            spans: [$ctx.publish_operand.span, $ctx.publishBinding.span]
         }}
     />
 </Module>

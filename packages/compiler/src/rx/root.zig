@@ -7,6 +7,7 @@ pub const parseXml = @import("frontend").parseExpressionXml;
 pub const document = @import("frontend").xml_document;
 pub const parseIndexedXml = @import("frontend").parseIndexedXml;
 pub const parseBorrowedIndexedXml = @import("frontend").parseBorrowedIndexedXml;
+pub const parseBorrowedIndexedXmlWithScratch = @import("frontend").parseBorrowedIndexedXmlWithScratch;
 pub const XmlResult = ast.XmlResult;
 pub const attributeLocation = AttributePosition.locate;
 pub const sourceLocation = AttributePosition.locateSource;
@@ -78,8 +79,12 @@ pub fn validateView(allocator: std.mem.Allocator, file_name: []const u8, node: a
     return validateSchema(File, allocator, node, File.Context{ .path = file_name });
 }
 
+pub fn validateSyntaxView(allocator: std.mem.Allocator, file_name: []const u8, node: anytype) HostError!Result {
+    return validateSchema(File, allocator, node, File.Context{ .path = file_name, .check_call = false });
+}
+
 pub fn validateSource(allocator: std.mem.Allocator, source: *ModuleSource) HostError!Result {
-    const result = try validateSchema(File, allocator, source.node, File.Context{ .path = source.path, .sequence = source.callSequence() });
+    const result = try validateSchema(File, allocator, source.node, File.Context{ .path = source.path, .sequence = source.callSequence(), .check_call = false });
 
     if (result.value == .data and result.value.data == .module) modules.markIndexedSchema(source);
 
@@ -102,7 +107,7 @@ const GatewayCheck = struct {
 
 const File = struct {
     pub const Data = Document.Data;
-    const Context = struct { path: []const u8, sequence: ?@import("frontend").xml_references.Sequence = null };
+    const Context = struct { path: []const u8, sequence: ?@import("frontend").xml_references.Sequence = null, check_call: bool = true };
 
     pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *ast.Reporter, context: Context) ast.Error!Data {
         const node = ast.view(input);
@@ -118,7 +123,7 @@ const File = struct {
         });
 
         const is_gateway = std.mem.eql(u8, node.name(), "Gateway");
-        const check_call = if (context.sequence) |seq| seq.missing != null else true;
+        const check_call = context.check_call and (if (context.sequence) |seq| seq.missing != null else true);
 
         try rx_schema.validateTree(allocator, allocator, input, reporter, is_gateway, check_call);
 

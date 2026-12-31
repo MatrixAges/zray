@@ -5,10 +5,7 @@ export type Output = string[]
 export default function (in: Input): Output {
     const empty_paths: string[] = []
 
-    return loop({
-        index: 0,
-        preloaded: empty_paths
-    }, {
+    return loop({ index: 0, preloaded: empty_paths }, {
         while: row => row.index < in.previous.length,
         next: row => {
             const path = in.previous[row.index]

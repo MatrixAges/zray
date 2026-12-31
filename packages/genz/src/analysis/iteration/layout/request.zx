@@ -3,10 +3,7 @@ import { Action } from "./model"
 import type { Boundary, Input as Analysis } from "../model"
 import type { Progress } from "./lowering/execute_model"
 
-export type Input = {
-    source: Progress,
-    action: Action
-}
+export type Input = { source: Progress, action: Action }
 
 export type Output = Analysis
 
@@ -24,10 +21,7 @@ export default function (in: Input): Output {
     const roots = match action {
         Action.CheckForwarding => [source.condition],
         Action.CheckInitial => [source.initial],
-        _ => [
-            source.condition,
-            source.body
-        ]
+        _ => [source.condition, source.body]
     }
 
     const deep = match action {
@@ -39,10 +33,7 @@ export default function (in: Input): Output {
     }
 
     const boundary: Boundary? = match action {
-        Action.CheckShallow => {
-            type_id: source.state_type,
-            result: source.body
-        },
+        Action.CheckShallow => { type_id: source.state_type, result: source.body },
         _ => null
     }
 

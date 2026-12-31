@@ -8,8 +8,8 @@ import {
     identifier,
     pointer
 } from "@/ast/context"
-import { assignment, binding, branch, evaluate, open } from "@/ast/statements/builder"
-import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
+import { constant_temp, ExpressionsBuiltinName as Builtin } from "@/printer/model"
+import { assignment, binding, branch, evaluate, open } from "@ast/statements/builder"
 
 import { addFunction, fallibleType } from "./ast"
 import promoteFieldsCommon from "./promote_fields_common"
@@ -22,16 +22,10 @@ export default function (in: Input): Output {
 
     const { state, ids } = common
 
-    const t_ptr = pointer({
-        state: state.context,
-        value: ids.t_id
-    })
+    const t_ptr = pointer({ state: state.context, value: ids.t_id })
 
     const s_void_ret = fallibleType({
-        state: {
-            ...state,
-            context: t_ptr.state
-        },
+        state: { ...state, context: t_ptr.state },
         payload: state.unit
     })
 
@@ -41,29 +35,16 @@ export default function (in: Input): Output {
         name: "struct"
     })
 
-    const ct_info_struct = comptime({
-        state: ti_struct.state,
-        value: ti_struct.id
-    })
-
-    const out_deref = dereference({
-        state: ct_info_struct.state,
-        value: ids.out_id
-    })
+    const ct_info_struct = comptime({ state: ti_struct.state, value: ti_struct.id })
+    const out_deref = dereference({ state: ct_info_struct.state, value: ids.out_id })
 
     const out_field = builtin({
         state: out_deref.state,
         name: Builtin.Field,
-        arguments: [
-            out_deref.id,
-            ids.f_name
-        ]
+        arguments: [out_deref.id, ids.f_name]
     })
 
-    const psf_fn = identifier({
-        state: out_field.state,
-        name: "promoteStructFields"
-    })
+    const psf_fn = identifier({ state: out_field.state, name: "promoteStructFields" })
 
     const rec_psf = checked(call({
         state: psf_fn.state,
@@ -84,6 +65,7 @@ export default function (in: Input): Output {
     }))
 
     const psf_s0 = binding({
+        synthetic: constant_temp,
         state: s_void_ret.state.statements,
         name: "info",
         type_expr: null,
@@ -94,6 +76,7 @@ export default function (in: Input): Output {
     const psf_scope = open(psf_s0)
 
     const psf_b1a = binding({
+        synthetic: constant_temp,
         state: psf_scope.state,
         name: "f_name",
         type_expr: null,
@@ -102,6 +85,7 @@ export default function (in: Input): Output {
     })
 
     const psf_b1 = binding({
+        synthetic: constant_temp,
         state: psf_b1a,
         name: "f_type",
         type_expr: null,
@@ -115,26 +99,15 @@ export default function (in: Input): Output {
         value: ids.promoted_field
     })
 
-    const psf_b3 = evaluate({
-        state: psf_b2,
-        value: rec_psf.id,
-        discard: false
-    })
+    const psf_b3 = evaluate({ state: psf_b2, value: rec_psf.id, discard: false })
 
     const psf_done = branch({
-        scope: {
-            ...psf_scope,
-            state: psf_b3
-        },
+        scope: { ...psf_scope, state: psf_b3 },
         condition: ids.ct_lt
     })
 
     const state1 = addFunction({
-        state: {
-            ...s_void_ret.state,
-            context: rec_psf.state,
-            statements: psf_done
-        },
+        state: { ...s_void_ret.state, context: rec_psf.state, statements: psf_done },
         name: "promoteStructFields",
         names: [
             "T",
@@ -177,8 +150,5 @@ export default function (in: Input): Output {
         root: true
     })
 
-    return promoteUnionField({
-        state: state1,
-        ids
-    })
+    return promoteUnionField({ state: state1, ids })
 }

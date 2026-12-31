@@ -1,13 +1,16 @@
 import integers from "std:integer"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import {
+    boolean,
     conditional,
     field,
     identifier,
     integer,
     primitive,
     result,
-    subscript as index
+    subscript as index,
+    tuple
 } from "@/ast/context"
 import { appendFunction as declaration } from "@/ast/declarations"
 import { appendValues as appendFields } from "@/ast/fields"
@@ -29,38 +32,51 @@ import type { Readable as Input, Readable as Output } from "./model"
 export default function (in: Input): Output {
     const { state } = in
 
-    const self = identifier({
-        state: state.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: state.context, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
     const args = parameters(parent.state)
 
-    const mapping = slots({
-        state: args.state,
-        slots: state.source.mapping
+    const safe_mapping = state.source.mapping.map(
+        raw => (raw & pctx_local_slot_mask).is_not_zero ? 0 : raw
+    ).value
+
+    const empty_u: u32[] = []
+
+    const flag_nodes = loop({ st: args.state, ids: empty_u, idx: 0 }, {
+        while: cur => cur.idx < state.source.mapping.length,
+        next: cur => {
+            const raw = state.source.mapping[cur.idx]
+            const node = boolean({
+                state: cur.st,
+                value: (raw & pctx_local_slot_mask).is_not_zero
+            })
+
+            cur.st = node.state
+            cur.ids = cur.ids.push(node.id).value
+            cur.idx += 1
+        },
+        return: cur => cur.omit("idx")
     })
 
-    const slot = index({
-        state: mapping.state,
-        target: mapping.id,
+    const flags_tuple = tuple({ state: flag_nodes.st, values: flag_nodes.ids })
+
+    const is_local = index({
+        state: flags_tuple.state,
+        target: flags_tuple.id,
         index: args.slot
     })
+
+    const mapping = slots({ state: is_local.state, slots: safe_mapping })
+
+    const slot = index({ state: mapping.state, target: mapping.id, index: args.slot })
 
     const resolved = invokeZx({
         state: slot.state,
         target: parent.id,
         method: resolve_method,
-        arguments: [
-            slot.id,
-            args.version
-        ],
+        arguments: [slot.id, args.version],
         fallible: false
     })
 
@@ -70,16 +86,20 @@ export default function (in: Input): Output {
         method: resolve_method
     })
 
-    const missing = integer({
-        state: supported.state,
-        value: 0
-    })
+    const missing = integer({ state: supported.state, value: 0 })
 
-    const address = conditional({
+    const parent_address = conditional({
         state: missing.state,
         condition: supported.id,
         yes: resolved.id,
         no: missing.id
+    })
+
+    const address = conditional({
+        state: parent_address.state,
+        condition: is_local.id,
+        yes: missing.id,
+        no: parent_address.id
     })
 
     const self_type = primitive({
@@ -87,23 +107,26 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Anytype
     })
 
-    const context = result({
-        state: self_type.state,
-        value: address.id
-    })
+    const context = result({ state: self_type.state, value: address.id })
 
     const declared = declaration({
         table: state.declarations,
         value: {
-            base: state.source.declaration_base +
-                integers.narrow(state.declarations.tags.length),
+            base: (
+                - state.source.declaration_base
+                - add integers.narrow(state.declarations.tags.length)
+            ),
             name: resolve_method.bytes,
-            parameters_start: state.source.bases.field_base +
-                integers.narrow(state.fields.name.length),
+            parameters_start: (
+                - state.source.bases.field_base
+                - add integers.narrow(state.fields.name.length)
+            ),
             parameters_count: 3,
             return_type: args.word,
-            body_start: state.source.bases.statement_base +
-                integers.narrow(self_type.state.statements.tags.length),
+            body_start: (
+                - state.source.bases.statement_base
+                - add integers.narrow(self_type.state.statements.tags.length)
+            ),
             body_count: 1,
             exported: true,
             abi_export: false,
@@ -116,23 +139,12 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...state,
-            context: {
-                ...context,
-                valid: context.valid && declared.valid
-            },
+            context: { ...context, valid: context.valid && declared.valid },
             declarations: declared.table,
             fields: appendFields({
                 table: state.fields,
-                names: [
-                    self_name.bytes,
-                    slot_parameter.bytes,
-                    version_parameter.bytes
-                ],
-                values: [
-                    self_type.id,
-                    args.word,
-                    args.any
-                ],
+                names: [self_name.bytes, slot_parameter.bytes, version_parameter.bytes],
+                values: [self_type.id, args.word, args.any],
                 comptime_parameter: 1
             })
         }

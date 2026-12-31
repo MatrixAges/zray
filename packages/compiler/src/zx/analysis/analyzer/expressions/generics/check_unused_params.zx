@@ -1,0 +1,53 @@
+import countParams from "./count_params"
+
+import type { Tables } from "core/type_table/model"
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+
+export type Input = {
+    tables: Tables,
+    ids: u32[],
+    param_names: string[],
+    spans: Span[],
+    first: u64
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    if (in.param_names.is_empty) {
+        return empty_diag
+    }
+
+    const info = countParams({ tables: in.tables, ids: in.ids })
+
+    return loop({ pos: 0, diagnostic: empty_diag }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < in.param_names.length,
+        next: st => {
+            const used = st.pos < info.used.length && info.used[st.pos]
+
+            if (!used) {
+                const span = in.spans[in.first + st.pos]
+                const name = in.param_names[st.pos]
+
+                st.diagnostic = {
+                    code: "contract",
+                    message:
+                        `unused-type-param: type parameter '${name}' is declared but never used`,
+                    start: span.start,
+                    end: span.end
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diagnostic
+    })
+}

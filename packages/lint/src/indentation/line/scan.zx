@@ -3,29 +3,23 @@ import type { Input, Scanned } from "./model"
 export type Output = Scanned
 
 export default function (in: Input): Output {
-    const scanned = loop({
-        source: in.source,
-        start: in.offset,
-        has_tab: false
-    }, {
-        while: current =>
-            current.start.is_positive &&
-            (
-                current.source[current.start - 1] == ' ' ||
-                    current.source[current.start - 1] == 9
-            ),
-        next: current => {
-            if (current.source[current.start - 1] == 9) {
-                current.has_tab = true
+    const scanned = loop({ src: in.source, pos: in.offset, has_tab: false }, {
+        while: c => (
+            - c.pos.is_positive
+            - and (c.src[c.pos - 1] == ' ' || c.src[c.pos - 1] == 9)
+        ),
+        next: c => {
+            if (c.src[c.pos - 1] == 9) {
+                c.has_tab = true
             }
 
-            current.start -= 1
+            c.pos -= 1
         }
     })
 
     return {
-        start: scanned.start,
-        at_line_start: scanned.start.is_zero || in.source[scanned.start - 1] == 10,
+        start: scanned.pos,
+        at_line_start: scanned.pos.is_zero || in.source[scanned.pos - 1] == 10,
         has_tab: scanned.has_tab
     }
 }

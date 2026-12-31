@@ -1,19 +1,32 @@
+import prefix expr_decode from "core/expression_table/decode"
+
 import { max_u32 } from "core/const"
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
+    BinaryOperator,
     CollectionKind,
     ExpressionKind,
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import { scalar_void } from "core/type_table/const"
+import {
+    kind_fixed_array,
+    kind_list,
+    kind_scalar,
+    scalar_string,
+    scalar_void
+} from "core/type_table/const"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeTransformKind from "@expr_decode/transform_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import staticCandidate from "../../static_list/candidate"
 import callEligible from "./placement_call"
+import { func_escape, func_local } from "./placement_const"
 import storageFree from "./placement_storage_free"
 
+import type { Table } from "core/type_table/model"
 import type { Source } from "./placement_model"
 import type { Plan } from "./plan"
 
@@ -22,12 +35,13 @@ export type Input = {
     row: u64,
     source: Source,
     order: Plan,
-    escapes: bool,
+    live_region: u32,
     store_count: u64,
-    thread: bool
+    thread: bool,
+    has_top_scope: bool
 }
 
-export type Output = bool
+export type Output = u32?
 
 export default function (in: Input): Output {
     const { kind, order, row } = in
@@ -35,40 +49,64 @@ export default function (in: Input): Output {
     const { repeated, time } = order.nodes
 
     if (time[row] == max_u32) {
-        return false
+        return null
     }
 
     const type_id = expressions.types[row]
 
-    const storage_free = storageFree([
-        types,
-        type_id
-    ])
+    const storage_free = storageFree([types, type_id])
 
     const repetition = repeated[row]
 
-    if (in.escapes && !storage_free) {
-        return false
+    if (!storage_free && in.live_region == func_escape) {
+        return null
     }
 
-    if (in.store_count.is_zero) {
-        const outside_scope = !in.thread && repetition == max_u32
+    const repeats = order.graph.repeated
 
-        const skip_site =
-            outside_scope || (storage_free && kind != ExpressionKind.Call)
+    const target_region = match {
+        storage_free => repetition,
+        in.live_region == func_escape => func_escape,
+        repetition == max_u32 => func_local,
+        in.live_region >= repeats.parent.length => func_escape,
+        _ => in.live_region
+    }
+
+    if (target_region == func_escape) {
+        return null
+    }
+
+    const top_level = target_region == func_local
+
+    if (in.store_count.is_zero) {
+        const outside_scope = !in.thread && top_level && !in.has_top_scope
+
+        const skip_site = (
+            - outside_scope
+            - or (storage_free && kind != ExpressionKind.Call)
+        )
 
         if (skip_site) {
-            return false
+            return null
         }
     }
 
-    const in_scope = repetition != max_u32 || in.thread
+    const in_scope = !top_level || in.thread || in.has_top_scope
+
+    if (kind == ExpressionKind.Call) {
+        if (type_id == scalar_void) {
+            return null
+        }
+
+        const callee = expressions.extra[expressions.lhs[row]]
+
+        if (callHasMut(in.source, callee) || !callEligible([in.source, callee])) {
+            return null
+        }
+    }
 
     const possible = match kind {
-        ExpressionKind.Call => type_id != scalar_void && callEligible([
-            in.source,
-            expressions.extra[expressions.lhs[row]]
-        ]),
+        ExpressionKind.Call => true,
         ExpressionKind.Transform => match decodeTransformKind(
             expressions.extra[expressions.lhs[row]]
         ) {
@@ -77,18 +115,19 @@ export default function (in: Input): Output {
             _ => false
         },
         ExpressionKind.ListOperation => match {
-            repetition != max_u32 => match decodeCollectionKind(
+            !top_level || in.has_top_scope => match decodeCollectionKind(
                 expressions.extra[expressions.lhs[row]]
             ) {
                 CollectionKind.Push => true,
-                CollectionKind.AssumeCapacitySlice => true,
-                CollectionKind.AppendSliceAssumeCapacity => true,
-                CollectionKind.AppendAssumeCapacity => true,
                 CollectionKind.Append => true,
                 CollectionKind.Concat => true,
                 CollectionKind.Sort => true,
                 CollectionKind.Reverse => true,
                 CollectionKind.Splice => true,
+                CollectionKind.MapSet => true,
+                CollectionKind.MapDelete => true,
+                CollectionKind.SetAdd => true,
+                CollectionKind.SetDelete => true,
                 _ => false
             },
             in.thread => match decodeCollectionKind(
@@ -97,6 +136,10 @@ export default function (in: Input): Output {
                 CollectionKind.Push => true,
                 CollectionKind.Append => true,
                 CollectionKind.Concat => true,
+                CollectionKind.MapSet => true,
+                CollectionKind.MapDelete => true,
+                CollectionKind.SetAdd => true,
+                CollectionKind.SetDelete => true,
                 _ => false
             },
             _ => false
@@ -113,6 +156,7 @@ export default function (in: Input): Output {
         },
         ExpressionKind.List => match {
             !in_scope => false,
+            types.kinds[type_id] == kind_fixed_array => false,
             expressions.rhs[row].is_zero => false,
             _ => !staticCandidate({
                 type_id,
@@ -120,27 +164,140 @@ export default function (in: Input): Output {
                 items: expressions.extra,
                 first_item: expressions.lhs[row],
                 item_count: expressions.rhs[row],
-                kinds: expressions.kinds
+                kinds: expressions.kinds,
+                lhs: expressions.lhs,
+                rhs: expressions.rhs
             })
         },
-        ExpressionKind.Unary =>
-            in_scope &&
-            decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Copy,
+        ExpressionKind.Unary => match {
+            !in_scope => false,
+            _ => match decodeUnaryOperator(expressions.rhs[row]) {
+                UnaryOperator.Copy => true,
+                UnaryOperator.ArrayWithCapacity => true,
+                UnaryOperator.MapKeys => isStringList(types, type_id),
+                UnaryOperator.SetValues => isStringList(types, type_id),
+                _ => false
+            }
+        },
+        ExpressionKind.Binary => match {
+            !in_scope => false,
+            _ => decodeBinaryOperator(expressions.rhs[row]) ==
+                BinaryOperator.ArrayFilled
+        },
         _ => false
     }
 
     if (!possible) {
+        return null
+    }
+
+    if (top_level) {
+        if (repetition != max_u32) {
+            if (insideConcurrent(repetition, repeats.parent, repeats.concurrent)) {
+                return null
+            }
+        }
+
+        return target_region
+    }
+
+    if (repetition != max_u32) {
+        const blocked = hasConcurrentPath({
+            inner: repetition,
+            outer: target_region,
+            parents: repeats.parent,
+            concurrent: repeats.concurrent
+        })
+
+        if (blocked) {
+            return null
+        }
+    }
+
+    const region: u64 = target_region
+    const owner: u64 = repeats.owner[region]
+
+    const { kinds, extra, lhs } = expressions
+
+    const is_pm = match kinds[owner] {
+        ExpressionKind.Transform =>
+            decodeTransformKind(extra[lhs[owner]]) == TransformKind.ParallelMap,
+        _ => false
+    }
+
+    const unsupported = kinds[owner] != ExpressionKind.Iteration && !is_pm
+
+    if (repeats.concurrent[region] || unsupported) {
+        return null
+    }
+
+    return target_region
+}
+
+function insideConcurrent(rep: u32, parents: u32[], concurrent: bool[]): bool {
+    return loop({ cur: rep, found: false }, {
+        while: s => !s.found && s.cur < parents.length,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (concurrent[idx]) {
+                s.found = true
+            } else {
+                s.cur = parents[idx]
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function hasConcurrentPath(
+    arg: {
+        inner: u32,
+        outer: u32,
+        parents: u32[],
+        concurrent: bool[]
+    }
+): bool {
+    if (arg.outer >= arg.parents.length || arg.inner == func_local) {
         return false
     }
 
-    if (repetition == max_u32) {
-        return true
+    return loop({ cur: arg.inner, blocked: false, reached: false }, {
+        while: s => !s.blocked && !s.reached && s.cur < arg.parents.length,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (arg.concurrent[idx]) {
+                s.blocked = true
+            } else if (s.cur == arg.outer) {
+                s.reached = true
+            } else {
+                s.cur = arg.parents[idx]
+            }
+        },
+        return: s => s.blocked || !s.reached
+    })
+}
+
+function callHasMut(source: Source, callee: u32): bool {
+    return ((
+        - callee < source.functions.mut_masks.length
+        - and source.functions.mut_masks[callee].is_not_zero
+    ))
+}
+
+function isStringList(types: Table, type_id: u32): bool {
+    const tid: u64 = type_id
+
+    if (tid >= types.kinds.length || types.kinds[tid] != kind_list) {
+        return false
     }
 
-    const region: u64 = repetition
-    const repeats = order.graph.repeated
-    const owner: u64 = repeats.owner[region]
+    const elem: u64 = types.first[tid]
 
-    return !repeats.concurrent[region] &&
-        expressions.kinds[owner] == ExpressionKind.Iteration
+    return (
+        - elem < types.kinds.length
+        - and types.kinds[elem] == kind_scalar
+        - and types.first[elem] == scalar_string
+    )
 }

@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
-import { capability_method_prefix } from "@/zx/modules/intrinsic"
+import { capability_method_prefix } from "@zx_modules/intrinsic"
 
 import type { RefSyncModelInput } from "../../app_state"
 import type { Cursor, ExtFnInput, NativeInput, Pending, Request } from "./model"
@@ -15,11 +15,7 @@ export default function (in: Input): Output {
     const empty: Pending[] = []
     const none: ExtFnInput? = null
 
-    return loop({
-        pos: 0,
-        pending: empty,
-        message: ""
-    }, {
+    return loop({ pos: 0, pending: empty, message: "" }, {
         while: cur => cur.pos < in.refs.length && cur.message.is_empty,
         next: cur => {
             const item = in.refs[cur.pos]
@@ -38,8 +34,10 @@ export default function (in: Input): Output {
                     "createRef dispose must reference a declared native dispose function"
             } else if (dispose.is_not_null) {
                 const tid = dispose.input_type
-                const owned = in.type_kinds[tid] == in.native_ref_kind &&
-                    in.type_first[tid] == 1
+                const owned = (
+                    - in.type_kinds[tid] == in.native_ref_kind
+                    - and (in.type_second[tid] & 1).is_not_zero
+                )
 
                 if (!owned || dispose.output_type != in.void_type_id) {
                     cur.message =
@@ -126,22 +124,20 @@ function matchesDispose(req: {
     return encoding.sliceBytes(raw, sep + 2, raw.length) == name
 }
 
-function syncQuery(req: Request, tid: u32): {
-    has_query: bool,
-    query: RefSyncModelInput
-} {
-    const entry = req.natives.find(item =>
-        item.source.is_not_null && item.type_ids.some(id => id == tid)
+function syncQuery(
+    req: Request,
+    tid: u32
+): { has_query: bool, query: RefSyncModelInput } {
+    const entry = req.natives.find(
+        item =>
+            (
+                - item.source.is_not_null
+                - and item.type_ids.some(id => id == tid)
+            )
     )
 
     if (entry.is_null) {
-        return {
-            has_query: false,
-            query: {
-                source: [],
-                name: ""
-            }
-        }
+        return { has_query: false, query: { source: [], name: "" } }
     }
 
     return {

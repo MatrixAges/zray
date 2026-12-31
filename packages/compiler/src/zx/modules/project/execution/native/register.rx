@@ -13,11 +13,14 @@
     />
 
     <If
-        on={$ctx.register.valid && !$ctx.register.existing &&
-            $ctx.register.id.is_not_null}
+        on={(
+            - $ctx.register.valid
+            - and !$ctx.register.existing
+            - and $ctx.register.id.is_not_null
+        )}
     >
         <Call
-            fn="@/zx/modules/native_context/copy_binding"
+            fn="^modules/native_context/copy_binding"
             in={{
                 source: {
                     ...$in.names,
@@ -47,10 +50,6 @@
     </If>
 
     <Return
-        value={{
-            ...$ctx.register,
-            append: null,
-            verified: null
-        }}
+        value={{ ...$ctx.register, append: null, verified: null }}
     />
 </Module>

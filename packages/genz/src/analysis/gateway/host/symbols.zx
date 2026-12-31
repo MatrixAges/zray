@@ -18,76 +18,26 @@ import path from "./path"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const init = path({
-        state: in,
-        path: [init_name]
-    })
+    const init = path({ state: in, path: [init_name] })
 
-    const io = path({
-        state: init.state,
-        path: [
-            init_name,
-            io_name
-        ]
-    })
+    const io = path({ state: init.state, path: [init_name, io_name] })
+    const gpa = path({ state: io.state, path: [init_name, gpa_name] })
 
-    const gpa = path({
-        state: io.state,
-        path: [
-            init_name,
-            gpa_name
-        ]
-    })
-
-    const state = path({
-        state: gpa.state,
-        path: [state_name]
-    })
-
-    const err = path({
-        state: state.state,
-        path: [err_name]
-    })
-
-    const host_ctx = path({
-        state: err.state,
-        path: [host_ctx_name]
-    })
-
-    const raw_ctx = path({
-        state: host_ctx.state,
-        path: [raw_ctx_name]
-    })
+    const state = path({ state: gpa.state, path: [state_name] })
+    const err = path({ state: state.state, path: [err_name] })
+    const host_ctx = path({ state: err.state, path: [host_ctx_name] })
+    const raw_ctx = path({ state: host_ctx.state, path: [raw_ctx_name] })
 
     const scratch_allocator = path({
         state: raw_ctx.state,
         path: [scratch_allocator_name]
     })
 
-    const request = path({
-        state: scratch_allocator.state,
-        path: [request_name]
-    })
-
-    const response = path({
-        state: request.state,
-        path: [response_name]
-    })
-
-    const ctx = path({
-        state: response.state,
-        path: [ctx_name]
-    })
-
-    const quota = path({
-        state: ctx.state,
-        path: [quota_name]
-    })
-
-    const scope = path({
-        state: quota.state,
-        path: [scope_name]
-    })
+    const request = path({ state: scratch_allocator.state, path: [request_name] })
+    const response = path({ state: request.state, path: [response_name] })
+    const ctx = path({ state: response.state, path: [ctx_name] })
+    const quota = path({ state: ctx.state, path: [quota_name] })
+    const scope = path({ state: quota.state, path: [scope_name] })
 
     return {
         ...scope.state,

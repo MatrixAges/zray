@@ -4,19 +4,13 @@ import { Status } from "./model"
 
 import type { Input as Selection } from "./model"
 
-export type Input = Selection.Pick("versions", "limit") & {
-    row: u64,
-    range: string
-}
+export type Input = Selection.Pick("versions", "limit") & { row: u64, range: string }
 
 export type Output = Status
 
 export default function (in: Input): Output {
     const decision = accepts({
-        version: readText([
-            in.versions,
-            in.row
-        ]),
+        version: readText([in.versions, in.row]),
         ...in.pick("limit", "range")
     })
 

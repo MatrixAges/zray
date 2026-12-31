@@ -1,0 +1,159 @@
+import integers from "std:integer"
+
+import type { Fact } from "./model"
+
+export type FactIndex = {
+    head_idx: u32[],
+    head_arr: u32[],
+    prev_idx: u32[],
+    prev_arr: u32[]
+}
+
+export enum IndexAction {
+    Empty,
+    Push(Fact[]),
+    PopTo(u64)
+}
+
+export type Input = { facts: Fact[], index: FactIndex, action: IndexAction }
+
+export type Output = { facts: Fact[], index: FactIndex }
+
+export default function (in: Input): Output {
+    return match in.action {
+        IndexAction.Empty => {
+            facts: [],
+            index: {
+                head_idx: [],
+                head_arr: [],
+                prev_idx: [],
+                prev_arr: []
+            }
+        },
+        IndexAction.Push(extra) => pushBatch(in.facts, in.index, extra),
+        IndexAction.PopTo(target_len) => popToLen(in.facts, in.index, target_len)
+    }
+}
+
+function pushBatch(facts: Fact[], index: FactIndex, extra: Fact[]): Output {
+    if (extra.is_empty) {
+        return { facts, index }
+    }
+
+    return loop({
+        facts,
+        head_idx: index.head_idx,
+        head_arr: index.head_arr,
+        prev_idx: index.prev_idx,
+        prev_arr: index.prev_arr,
+        pos: 0
+    }, {
+        while: s => s.pos < extra.length,
+        next: s => {
+            const fact = extra[s.pos]
+            const idx_sym: u64 = fact.idx.symbol
+            const arr_sym: u64 = fact.arr.symbol
+
+            if (fact.idx.valid && idx_sym >= s.head_idx.length) {
+                const cap = grownCapacity(s.head_idx.length, idx_sym + 1)
+                const zero: u32 = 0
+
+                s.head_idx = s.head_idx.concat(
+                    Array.filled(cap - s.head_idx.length, zero)
+                ).value
+            }
+
+            if (fact.arr.valid && arr_sym >= s.head_arr.length) {
+                const cap = grownCapacity(s.head_arr.length, arr_sym + 1)
+                const zero: u32 = 0
+
+                s.head_arr = s.head_arr.concat(
+                    Array.filled(cap - s.head_arr.length, zero)
+                ).value
+            }
+
+            const prev_i: u32 = fact.idx.valid ? s.head_idx[idx_sym] : 0
+            const prev_a: u32 = fact.arr.valid ? s.head_arr[arr_sym] : 0
+            const slot = integers.narrow(s.facts.length + 1)
+
+            s.facts = s.facts.push(fact).value
+            s.prev_idx = s.prev_idx.push(prev_i).value
+            s.prev_arr = s.prev_arr.push(prev_a).value
+
+            if (fact.idx.valid) {
+                s.head_idx[idx_sym] = slot
+            }
+
+            if (fact.arr.valid) {
+                s.head_arr[arr_sym] = slot
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            facts: s.facts,
+            index: {
+                head_idx: s.head_idx,
+                head_arr: s.head_arr,
+                prev_idx: s.prev_idx,
+                prev_arr: s.prev_arr
+            }
+        })
+    })
+}
+
+function popToLen(facts: Fact[], index: FactIndex, target_len: u64): Output {
+    if (facts.length <= target_len) {
+        return { facts, index }
+    }
+
+    return loop({
+        facts,
+        head_idx: index.head_idx,
+        head_arr: index.head_arr,
+        prev_idx: index.prev_idx,
+        prev_arr: index.prev_arr
+    }, {
+        while: s => s.facts.length > target_len,
+        next: s => {
+            const last = s.facts[s.facts.length - 1]
+            const prev_i = s.prev_idx[s.prev_idx.length - 1]
+            const prev_a = s.prev_arr[s.prev_arr.length - 1]
+
+            s.facts = s.facts.pop().value
+            s.prev_idx = s.prev_idx.pop().value
+            s.prev_arr = s.prev_arr.pop().value
+
+            if (last.idx.valid) {
+                const sym: u64 = last.idx.symbol
+
+                if (sym < s.head_idx.length) {
+                    s.head_idx[sym] = prev_i
+                }
+            }
+
+            if (last.arr.valid) {
+                const sym: u64 = last.arr.symbol
+
+                if (sym < s.head_arr.length) {
+                    s.head_arr[sym] = prev_a
+                }
+            }
+        },
+        return: s => ({
+            facts: s.facts,
+            index: {
+                head_idx: s.head_idx,
+                head_arr: s.head_arr,
+                prev_idx: s.prev_idx,
+                prev_arr: s.prev_arr
+            }
+        })
+    })
+}
+
+function grownCapacity(current: u64, needed: u64): u64 {
+    const doubled = current.is_zero ? 16 : current * 2
+
+    return doubled > needed ? doubled : needed
+}

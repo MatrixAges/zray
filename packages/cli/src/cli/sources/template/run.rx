@@ -7,10 +7,7 @@
 
     <Call
         fn="ops.resolveOwner"
-        in={[
-            $in.request.root,
-            $in.request.path
-        ]}
+        in={[$in.request.root, $in.request.path]}
     />
 
     <Loop on={$in.running}>
@@ -27,20 +24,13 @@
 
     <If on={$ctx.references.ownership.is_not_null}>
         <Return
-            value={{
-                files: [],
-                ownership: $ctx.references.ownership
-            }}
+            value={{ files: [], ownership: $ctx.references.ownership }}
         />
     </If>
 
     <Call
         fn="expand"
-        in={{
-            owner: $ctx.resolveOwner,
-            request: $in.request,
-            files: $state.seen.files
-        }}
+        in={{ owner: $ctx.resolveOwner, request: $in.request, files: $state.seen.files }}
     />
 
     <Return value={$ctx.expand} />

@@ -2,20 +2,30 @@ import { Stage } from "../functions/body/execute/phase"
 import lowerMatch from "./lower_match"
 import { Form } from "./model"
 
-import type { Outcome, Resume } from "../functions/body/execute/phase"
+import type {
+    Body,
+    Outcome,
+    Reply,
+    State,
+    StatementsSync
+} from "../functions/body/execute/phase"
 import type { InitSwitch } from "./lower_model"
 
-export type Input = Resume
+export type Input = {
+    source: Body.Omit("emit"),
+    state: State,
+    reply: Reply,
+    sync: StatementsSync
+}
 
 export type Output = InitSwitch
 
 export default function (in: Input): Output {
     const fmv = in.state.fmv
     const statements = in.source.statements
-    const sync = in.reply.stmt_sync
     const empty_spans: u64[] = []
 
-    const fallback: Outcome = {
+    const fallback: Outcome.Omit("emit") = {
         state: {
             ...in.state,
             stage: Stage.Prelude,
@@ -25,43 +35,25 @@ export default function (in: Input): Output {
         read_prelude: true
     }
 
-    const missing = (
-        - fmv.is_null
-        - or statements.is_null
-        - or sync.is_null
-    )
-
-    if (missing) {
-        return {
-            match_outcome: null,
-            cursor: null,
-            fallback
-        }
+    if (fmv.is_null || statements.is_null) {
+        return { match_outcome: null, cursor: null, fallback }
     }
 
     if (fmv.form == Form.Match) {
-        return {
-            match_outcome: lowerMatch(in),
-            cursor: null,
-            fallback
-        }
+        return { match_outcome: lowerMatch(in), cursor: null, fallback }
     }
 
     return {
         match_outcome: null,
         cursor: {
             source: in.source,
-            state: {
-                ...in.state,
-                fmv: null
-            },
+            state: { ...in.state, fmv: null },
             fmv: {
                 ...fmv,
                 expr_results: copy(fmv.expr_results),
                 block_spans: copy(fmv.block_spans)
             },
             statements,
-            sync,
             receipt: in.reply.stmt_receipt,
             running: true,
             outcome: null

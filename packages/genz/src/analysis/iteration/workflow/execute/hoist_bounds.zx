@@ -1,0 +1,142 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { analyze, emit as emitHoisted } from "../../hoist"
+
+import type { Control } from "core/control_table/model"
+import type { LoopProjection } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
+import type { Body } from "./model"
+
+export type Input =
+    Body.Pick(
+        "emit",
+        "expressions",
+        "id",
+        "type_id",
+        "name",
+        "initial",
+        "condition",
+        "body",
+        "postcondition",
+        "ownership_facts",
+        "parameters"
+    ) & { projection?: LoopProjection }
+
+export type Output = { emit: EmitState, span: u64 }
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const row: u64 = in.id
+    const out_of_range = row >= expressions.kinds.length
+
+    const skip = (
+        - out_of_range
+        - or in.postcondition
+        - or expressions.kinds[row] != ExpressionKind.Iteration
+    )
+
+    if (skip) {
+        return { emit: in.emit, span: 0 }
+    }
+
+    if (!hasUnprovenAccess(expressions.kinds, in.emit.lower.placement.proven_bounds)) {
+        return { emit: in.emit, span: 0 }
+    }
+
+    const first: u64 = expressions.lhs[row]
+    const cond_sym = expressions.extra[first + 1]
+    const step_sym = expressions.extra[first + 2]
+    const types = in.ownership_facts.types
+    const names = mergeNames(in.parameters.names, in.emit.lower.names)
+
+    const borrowed_fields: bool[]? =
+        in.projection.is_not_null ? in.projection.borrowed : null
+
+    const ext = in.emit.lower.env.extra
+    const no_ctrl: Control? = null
+    const active_ctrl: Control? = ext.is_not_empty ? ext[0].active_control : no_ctrl
+
+    const plan = analyze({
+        expressions,
+        control: active_ctrl,
+        types,
+        spec: {
+            iter_id: in.id,
+            initial: in.initial,
+            condition: in.condition,
+            body: in.body,
+            cond_sym,
+            step_sym,
+            postcondition: in.postcondition,
+            state_type_id: in.type_id,
+            state_name: in.name,
+            borrowed_fields
+        },
+        facts: {
+            proven_bounds: in.emit.lower.placement.proven_bounds,
+            names,
+            shadows: in.emit.lower.symbols.mut_entry_shadows,
+            unpacked: in.emit.lower.symbols.unpacked_params,
+            state_active: in.emit.lower.flags.state_active,
+            selected: in.emit.cache.selected,
+            unboxed: in.emit.cache.unboxed
+        }
+    })
+
+    if (plan.is_null) {
+        return { emit: in.emit, span: 0 }
+    }
+
+    return emitHoisted({
+        emit: in.emit,
+        types,
+        names,
+        plan,
+        expr_count: expressions.kinds.length
+    })
+}
+
+function mergeNames(primary: u8[][], fallback: u8[][]): u8[][] {
+    const len = primary.length >= fallback.length ? primary.length : fallback.length
+
+    if (len.is_zero) {
+        return []
+    }
+
+    const init: u8[][] = Array.withCapacity(len)
+
+    return loop({ i: 0, out: init }, {
+        while: s => s.i < len,
+        next: s => {
+            const p_ok = s.i < primary.length && primary[s.i].is_not_empty
+            const chosen: u8[] = match {
+                p_ok => primary[s.i],
+                s.i < fallback.length => fallback[s.i],
+                _ => []
+            }
+
+            s.out = s.out.push(chosen).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function hasUnprovenAccess(kinds: ExpressionKind[], proven: bool[]): bool {
+    return loop({ r: 0, found: false }, {
+        while: s => !s.found && s.r < kinds.length,
+        next: s => {
+            const k = kinds[s.r]
+            const is_target = k == ExpressionKind.Index || k == ExpressionKind.ListUpdate
+            const already = s.r < proven.length && proven[s.r]
+
+            if (is_target && !already) {
+                s.found = true
+            }
+
+            s.r += 1
+        },
+        return: s => s.found
+    })
+}

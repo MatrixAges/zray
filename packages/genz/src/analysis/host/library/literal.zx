@@ -3,10 +3,7 @@ import { ExpressionsKind } from "@/printer/model"
 
 import type { Ast, Node as Output } from "./model"
 
-export type Input = {
-    ast: Ast,
-    value: string
-}
+export type Input = { ast: Ast, value: string }
 
 export default function (in: Input): Output {
     const node = text({
@@ -15,11 +12,5 @@ export default function (in: Input): Output {
         value: in.value.bytes
     })
 
-    return {
-        ast: {
-            ...in.ast,
-            context: node.state
-        },
-        id: node.id
-    }
+    return { ast: { ...in.ast, context: node.state }, id: node.id }
 }

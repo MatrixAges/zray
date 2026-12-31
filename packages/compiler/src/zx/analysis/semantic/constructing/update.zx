@@ -31,11 +31,7 @@ export default function (in: Input): Output {
         _ => hash(entry(normalized))
     }
 
-    const found = find({
-        ...in,
-        candidate: normalized,
-        hash: key
-    })
+    const found = find({ ...in, candidate: normalized, hash: key })
 
     if (found.found) {
         return {
@@ -53,15 +49,9 @@ export default function (in: Input): Output {
     return {
         delta_index: match {
             index.is_null => null,
-            _ => insert([
-                index,
-                key
-            ])
+            _ => insert([index, key])
         },
-        delta: delta({
-            delta: in.tables.delta,
-            candidate: normalized
-        }),
+        delta: delta({ delta: in.tables.delta, candidate: normalized }),
         id: id,
         diagnostic: issue
     }

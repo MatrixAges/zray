@@ -1,0 +1,146 @@
+import commonPrefix from "./common_prefix"
+import findChild from "./find_child"
+import { none_node } from "./model"
+
+import type { Trie } from "./model"
+
+export default function deleteWord(mut trie: Trie, word: string): bool {
+    if (trie.nodes.is_empty) {
+        return false
+    }
+
+    const word_bytes = word.bytes
+
+    if (word_bytes.is_empty) {
+        if (!trie.nodes[0].terminal) {
+            return false
+        }
+
+        trie.nodes[0].terminal = false
+        trie.size -= 1
+
+        return true
+    }
+
+    const zero_node: u32 = 0
+    const zero_pos: u64 = 0
+    const init_parents: u32[] = []
+    const init_nodes: u32[] = []
+    const init_prevs: u32[] = []
+
+    const res = loop({
+        cur: zero_node,
+        pos: zero_pos,
+        parents: init_parents,
+        nodes: init_nodes,
+        prevs: init_prevs,
+        deleted: false,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const [prev, child] = findChild(
+                trie.nodes,
+                trie.edge_bytes,
+                s.cur,
+                word_bytes[s.pos]
+            )
+
+            if (child == none_node) {
+                s.done = true
+            } else {
+                const cnode = trie.nodes[child]
+                const matched = commonPrefix(
+                    trie.edge_bytes,
+                    cnode.edge_start,
+                    cnode.edge_len,
+                    word_bytes,
+                    s.pos
+                )
+
+                if (matched < cnode.edge_len) {
+                    s.done = true
+                } else {
+                    const next_pos = s.pos + matched
+
+                    s.parents = s.parents.push(s.cur).value
+                    s.nodes = s.nodes.push(child).value
+                    s.prevs = s.prevs.push(prev).value
+
+                    if (next_pos == word_bytes.length) {
+                        if (trie.nodes[child].terminal) {
+                            trie.nodes[child].terminal = false
+                            trie.size -= 1
+                            s.deleted = true
+                        }
+
+                        s.done = true
+                    } else {
+                        s.cur = child
+                        s.pos = next_pos
+                    }
+                }
+            }
+        },
+        return: s => ({
+            parents: s.parents,
+            nodes: s.nodes,
+            prevs: s.prevs,
+            deleted: s.deleted
+        })
+    })
+
+    if (!res.deleted) {
+        return false
+    }
+
+    pruneDeadLeaves(trie, { parents: res.parents, nodes: res.nodes, prevs: res.prevs })
+
+    return true
+}
+
+function pruneDeadLeaves(
+    mut trie: Trie,
+    path: { parents: u32[], nodes: u32[], prevs: u32[] }
+): void {
+    loop({
+        parents: path.parents,
+        nodes: path.nodes,
+        prevs: path.prevs,
+        done: false
+    }, {
+        while: s => !s.done && s.nodes.is_not_empty,
+        next: s => {
+            const [next_parents, parent_opt] = s.parents.pop()
+            const [next_nodes, node_opt] = s.nodes.pop()
+            const [next_prevs, prev_opt] = s.prevs.pop()
+
+            s.parents = next_parents
+            s.nodes = next_nodes
+            s.prevs = next_prevs
+
+            const missing_pair = parent_opt.is_null || node_opt.is_null
+
+            if (missing_pair || prev_opt.is_null) {
+                s.done = true
+            } else {
+                const is_term = trie.nodes[node_opt].terminal
+                const first_ch = trie.nodes[node_opt].first_child
+
+                if (is_term || first_ch != none_node) {
+                    s.done = true
+                } else {
+                    const next_sib = trie.nodes[node_opt].next_sibling
+
+                    if (prev_opt == none_node) {
+                        trie.nodes[parent_opt].first_child = next_sib
+                    } else {
+                        trie.nodes[prev_opt].next_sibling = next_sib
+                    }
+
+                    trie.nodes[node_opt].next_sibling = none_node
+                }
+            }
+        }
+    })
+}

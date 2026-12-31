@@ -78,6 +78,7 @@ pub fn Storage(comptime Input: type) type {
                     .borrowed => .Borrowed,
                     .owned => .Owned,
                 },
+                .mut_mask = program.mut_mask,
                 .transaction = program.store_mode == .transaction,
                 .type_only = program.type_only,
             };

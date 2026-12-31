@@ -1,0 +1,322 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+import { ascii_greater_than, ascii_slash } from "core/ascii/const"
+import { applyEdits } from "lint/source"
+
+import attribute from "./attribute"
+
+import type { Edit } from "lint/source"
+import type { Attribute, Node } from "@rx_syntax/document"
+import type { Document } from "./layout_model"
+
+export type Input = Document
+
+export type Output = u8[]?
+
+export type PrefixEntry = { as_name: string, tag_start: u64, tag_end: u64 }
+
+export default function (in: Input): Output {
+    const root_node = in.tree.nodes[in.root]
+
+    const root_name =
+        encoding.sliceBytes(in.source, root_node.name.start, root_node.name.end)
+
+    if (root_name != "Module") {
+        return null
+    }
+
+    const empty_prefixes: PrefixEntry[] = []
+    const source_bytes = in.source.bytes
+
+    const scan = loop({
+        child: in.first[in.root],
+        saw_non_prefix: false,
+        has_prev_prefix: false,
+        prev_as: "",
+        needs_hoist: false,
+        aborted: false,
+        first_child_start: 0,
+        first_is_prefix: false,
+        first_tag_end: 0,
+        has_first: false,
+        prefixes: empty_prefixes
+    }, {
+        while: state => !state.aborted && state.child.is_not_zero,
+        next: state => {
+            const row = state.child - 1
+            const node = in.tree.nodes[row]
+            const node_name =
+                encoding.sliceBytes(in.source, node.name.start, node.name.end)
+            const is_prefix = node_name == "Prefix"
+
+            if (is_prefix) {
+                const tag_end = findTagEnd(source_bytes, node, in.tree.attributes)
+
+                if (tag_end.is_null) {
+                    state.aborted = true
+                } else {
+                    const as_val = attribute({
+                        source: in.source,
+                        node,
+                        rows: in.tree.attributes,
+                        name: "as"
+                    }).or_empty
+
+                    if (!state.has_first) {
+                        state.has_first = true
+                        state.first_child_start = node.location.offset
+                        state.first_is_prefix = true
+                        state.first_tag_end = tag_end
+                    }
+
+                    const out_of_order = (
+                        - state.has_prev_prefix
+                        - and bytes.lessThan(as_val.bytes, state.prev_as.bytes)
+                    )
+
+                    if (state.saw_non_prefix || out_of_order) {
+                        state.needs_hoist = true
+                    }
+
+                    state.prev_as = as_val
+                    state.has_prev_prefix = true
+                    state.prefixes = state.prefixes.push({
+                        as_name: as_val,
+                        tag_start: node.location.offset,
+                        tag_end
+                    }).value
+                }
+            } else {
+                if (!state.has_first) {
+                    state.has_first = true
+                    state.first_child_start = node.location.offset
+                }
+
+                state.saw_non_prefix = true
+            }
+
+            state.child = in.next[row]
+        }
+    })
+
+    const skip = scan.aborted || !scan.needs_hoist
+
+    if (skip || scan.prefixes.is_empty) {
+        return null
+    }
+
+    const sorted = sortPrefixes(copy(scan.prefixes))
+    const crlf = bytes.indexOfText(source_bytes, 0, "\r\n").is_not_null
+    const nl = crlf ? "\r\n" : "\n"
+    const indent = lineIndent(source_bytes, scan.first_child_start)
+
+    const empty_parts: string[] = []
+
+    const parts = loop({ i: 0, out: empty_parts }, {
+        while: state => state.i < sorted.length,
+        next: state => {
+            const p = sorted[state.i]
+
+            state.out = state.out.push(
+                encoding.sliceBytes(in.source, p.tag_start, p.tag_end)
+            ).value
+            state.i += 1
+        },
+        return: state => state.out
+    })
+
+    const joined = strings.join(`${nl}${indent}`, parts)
+    const empty_edits: Edit[] = []
+
+    const initial_edits = match {
+        scan.first_is_prefix => empty_edits.push({
+            start: scan.first_child_start,
+            end: scan.first_tag_end,
+            replacement: joined.bytes
+        }).value,
+        _ => empty_edits.push({
+            start: scan.first_child_start,
+            end: scan.first_child_start,
+            replacement: (`${joined}${nl}${nl}${indent}`).bytes
+        }).value
+    }
+
+    const start_idx: u64 = scan.first_is_prefix ? 1 : 0
+
+    const edits = loop({ i: start_idx, out: initial_edits }, {
+        while: state => state.i < scan.prefixes.length,
+        next: state => {
+            const p = scan.prefixes[state.i]
+            const span = removalSpan(source_bytes, p.tag_start, p.tag_end)
+
+            state.out = state.out.push({
+                start: span.start,
+                end: span.end,
+                replacement: []
+            }).value
+            state.i += 1
+        },
+        return: state => state.out
+    })
+
+    return applyEdits([source_bytes, edits])
+}
+
+function findTagEnd(source: u8[], node: Node, attrs: Attribute[]): u64? {
+    if (node.child_count.is_not_zero) {
+        return null
+    }
+
+    const after_attrs = match {
+        node.attribute_count.is_zero => node.location.offset + 7,
+        _ => (
+            - attrs[node.attribute_start + node.attribute_count - 1].value.span.end
+            - add 1
+        )
+    }
+
+    const open_gt = loop({ pos: after_attrs }, {
+        while: state =>
+            (
+                - state.pos < source.length
+                - and source[state.pos] != ascii_greater_than
+            ),
+        next: state => {
+            state.pos += 1
+        },
+        return: state => state.pos
+    })
+
+    if (open_gt >= source.length) {
+        return null
+    }
+
+    if (open_gt.is_positive && source[open_gt - 1] == ascii_slash) {
+        return open_gt + 1
+    }
+
+    const close_start = bytes.indexOfText(source, open_gt + 1, "</Prefix")
+
+    if (close_start.is_null) {
+        return null
+    }
+
+    const close_gt = bytes.indexOfScalar(source, close_start + 8, ascii_greater_than)
+
+    if (close_gt.is_null) {
+        return null
+    }
+
+    return close_gt + 1
+}
+
+function sortPrefixes(items: PrefixEntry[]): PrefixEntry[] {
+    return loop({ i: 1, out: items }, {
+        while: state => state.i < state.out.length,
+        next: state => {
+            const key = state.out[state.i]
+
+            const pos = loop({ j: state.i, arr: state.out, done: false }, {
+                while: inner => !inner.done && inner.j.is_positive,
+                next: inner => {
+                    const prev = inner.arr[inner.j - 1]
+
+                    if (bytes.lessThan(key.as_name.bytes, prev.as_name.bytes)) {
+                        inner.arr = inner.arr.with(inner.j, prev)
+                        inner.j -= 1
+                    } else {
+                        inner.done = true
+                    }
+                },
+                return: inner => inner
+            })
+
+            state.out = pos.arr.with(pos.j, key)
+            state.i += 1
+        },
+        return: state => state.out
+    })
+}
+
+function lineIndent(source: u8[], offset: u64): string {
+    const start = loop({ pos: offset }, {
+        while: state => state.pos.is_positive && source[state.pos - 1] != '\n',
+        next: state => {
+            state.pos -= 1
+        },
+        return: state => state.pos
+    })
+
+    const ws_end = loop({ pos: start }, {
+        while: state =>
+            (
+                - state.pos < offset
+                - and (source[state.pos] == ' ' || source[state.pos] == '\t')
+            ),
+        next: state => {
+            state.pos += 1
+        },
+        return: state => state.pos
+    })
+
+    if (ws_end <= start) {
+        return "    "
+    }
+
+    return encoding.sliceBytes(encoding.decodeUtf8(source), start, ws_end)
+}
+
+function removalSpan(
+    source: u8[],
+    tag_start: u64,
+    tag_end: u64
+): { start: u64, end: u64 } {
+    const rem_start = loop({ pos: tag_start }, {
+        while: state => isPriorHorizontalSpace(source, state.pos),
+        next: state => {
+            state.pos -= 1
+        },
+        return: state => state.pos
+    })
+
+    const at_line_start = rem_start.is_zero || source[rem_start - 1] == '\n'
+
+    if (!at_line_start) {
+        return { start: tag_start, end: tag_end }
+    }
+
+    const after = loop({ pos: tag_end }, {
+        while: state =>
+            (
+                - state.pos < source.length
+                - and (source[state.pos] == ' ' || source[state.pos] == '\t')
+            ),
+        next: state => {
+            state.pos += 1
+        },
+        return: state => state.pos
+    })
+
+    const crlf_here = source[after] == '\r' && source[after + 1] == '\n'
+
+    if (after + 1 < source.length && crlf_here) {
+        return { start: rem_start, end: after + 2 }
+    }
+
+    if (after < source.length && source[after] == '\n') {
+        return { start: rem_start, end: after + 1 }
+    }
+
+    return { start: tag_start, end: tag_end }
+}
+
+function isPriorHorizontalSpace(source: u8[], pos: u64): bool {
+    if (pos.is_zero) {
+        return false
+    }
+
+    const ch = source[pos - 1]
+
+    return ch == ' ' || ch == '\t'
+}

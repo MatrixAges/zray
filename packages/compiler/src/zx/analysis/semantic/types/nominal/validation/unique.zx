@@ -1,10 +1,6 @@
 import type { Bindings } from "core/type_table/nominal"
 
-export type Input = {
-    origins: Bindings,
-    names: string[],
-    index: u64
-}
+export type Input = { origins: Bindings, names: string[], index: u64 }
 
 export type Output = bool
 
@@ -22,16 +18,27 @@ export default function (in: Input): Output {
             const index = current.index
             const same_id =
                 current.origins.ids[previous] == current.origins.ids[index]
-            const same_origin =
-                current.origins.kinds[previous] == current.origins.kinds[index] &&
-                current.origins.owners[previous] == current.origins.owners[index] &&
+            const same_kind =
+                current.origins.kinds[previous] == current.origins.kinds[index]
+            const same_owner =
+                current.origins.owners[previous] == current.origins.owners[index]
+            const same_member =
                 current.origins.members[previous] == current.origins.members[index]
+            const same_origin = (
+                - same_kind
+                - and same_owner
+                - and same_member
+            )
+            const same_name = current.names[previous] == current.names[index]
+            const dup_origin = (
+                - same_origin
+                - and same_name
+            )
 
-            current.unique =
-                !same_id &&
-                !(
-                    same_origin && current.names[previous] == current.names[index]
-                )
+            current.unique = (
+                - !same_id
+                - and !dup_origin
+            )
             current.previous += 1
         },
         return: state => state.unique

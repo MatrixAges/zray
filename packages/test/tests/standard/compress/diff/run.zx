@@ -1,0 +1,253 @@
+import compress from "std:compress"
+import process from "std:process"
+
+import {
+    emptyDiffReport,
+    recordPass,
+    recordMismatch,
+    buildSuiteOutput,
+    bytesEqual
+} from "../../../../src/verify/compare"
+import {
+    createReach,
+    hit,
+    allReached,
+    emptyMutationReport,
+    recordMutation
+} from "../../../../src/verify/fsm"
+import {
+    fromSeed,
+    uintRange,
+    encodeToken,
+    decodeToken,
+    parseReplayArg,
+    initShrink,
+    nextCandidate,
+    reportOutcome,
+    isShortLexSmaller
+} from "../../../../src/verify/tape"
+import scalar from "./scalar_ref"
+
+import type { CompressLevelInput } from "std:compress"
+import type { DiffReport, SuiteOutput } from "../../../../src/verify/compare"
+import type { ReachTracker, MutationReport } from "../../../../src/verify/fsm"
+
+export type Input = void
+
+export type Output = SuiteOutput
+
+export type Results = { reach: ReachTracker, diff: DiffReport }
+
+export default function (in: Input): Output {
+    const replay = parseReplayArg(process.argv())
+    const diff = emptyDiffReport()
+
+    if (replay.is_not_null) {
+        const data = decodeToken(replay)
+
+        if (data.is_null) {
+            throw error.InvalidReplayToken
+        }
+
+        const checked = checkData({ reach: createReach([]), diff }, data)
+        const reproduced = breaks(data)
+
+        const replay_mutations = match reproduced {
+            true => mutationResult(reproduced),
+            _ => emptyMutationReport()
+        }
+
+        return buildSuiteOutput({
+            suite: "diff_compress",
+            diff: checked.diff,
+            reach: checked.reach,
+            mutations: replay_mutations,
+            replay_token: replay
+        })
+    }
+
+    const reach = createReach([
+        "len_0",
+        "len_16",
+        "len_64",
+        "len_65",
+        "repetitive_lz77",
+        "random_bytes",
+        "gzip_roundtrip",
+        "zlib_roundtrip"
+    ])
+
+    const results = runCases({ reach, diff })
+    const failure = results.diff.first_failure
+    const original = fromSeed({ seed: 729, length: 32 }).bytes
+    const reduced = shrink(original)
+    const smaller = isShortLexSmaller({ a: reduced, b: original })
+
+    const caught = (
+        - smaller
+        - and breaks(original)
+        - and breaks(reduced)
+    )
+
+    const witness = failure.is_not_null ? failure.tape : reduced
+
+    const output = buildSuiteOutput({
+        suite: "diff_compress",
+        diff: results.diff,
+        reach: results.reach,
+        mutations: mutationResult(caught),
+        replay_token: encodeToken(witness)
+    })
+
+    return { ...output, ok: output.ok && allReached(results.reach) }
+}
+
+function mutationResult(caught: bool): MutationReport {
+    return recordMutation({
+        report: emptyMutationReport(),
+        name: "crc_drop_last",
+        failed_as_expected: caught,
+        detail: "mutant escaped"
+    })
+}
+
+function shrink(data: u8[]): u8[] {
+    const state = initShrink({ failure: data, max_steps: 256 })
+
+    return loop({ state, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const step = nextCandidate(s.state)
+            const candidate = step.candidate
+
+            if (candidate.is_null) {
+                s.done = true
+            } else {
+                const still_fails = breaks(candidate)
+
+                s.state = reportOutcome({ state: step.state, candidate, still_fails })
+            }
+        },
+        return: s => s.state.best
+    })
+}
+
+function markLength(tracker: ReachTracker, size: u64): ReachTracker {
+    const tag = match size {
+        0 => "len_0",
+        16 => "len_16",
+        64 => "len_64",
+        65 => "len_65",
+        _ => ""
+    }
+
+    if (tag.is_empty) {
+        return tracker
+    }
+
+    return hit({ tracker, tag })
+}
+
+function breaks(data: u8[]): bool {
+    if (data.is_empty) {
+        return false
+    }
+
+    return compress.crc32(data.init) != scalar(data).crc
+}
+
+function runCases(initial: Results): Results {
+    const sizes: u64[] = [
+        0, 1, 15, 16, 31, 32, 63, 64, 65, 128, 257, 1024
+    ]
+
+    return loop({ i: 0, results: initial }, {
+        while: s => s.i < sizes.length + 24,
+        next: s => {
+            const tape = fromSeed({ seed: 419 + s.i, length: 1032 })
+            const draw = uintRange({ tape, min: 256, max: 1024 })
+            const length = s.i < sizes.length ? sizes[s.i] : draw.value
+            const data = tape.bytes.slice(8, 8 + length)
+            const random = checkData(s.results, data)
+
+            if (s.i >= sizes.length) {
+                const index = s.i - sizes.length
+                const distance = index < 16 ? index + 1 : (index - 15) * 16
+                const repeated = repeatPrefix(data, distance)
+                const checked = checkData(random, repeated)
+                const reach = hit({ tracker: checked.reach, tag: "repetitive_lz77" })
+
+                s.results = { ...checked, reach }
+            } else {
+                const reach = hit({ tracker: random.reach, tag: "random_bytes" })
+
+                s.results = { ...random, reach }
+            }
+
+            s.i += 1
+        },
+        return: s => s.results
+    })
+}
+
+function repeatPrefix(data: u8[], distance: u64): u8[] {
+    const bytes: u8[] = Array.withCapacity(data.length)
+
+    return loop({ i: 0, bytes }, {
+        while: s => s.i < data.length,
+        next: s => {
+            s.bytes = s.bytes.push(data[s.i % distance]).value
+            s.i += 1
+        },
+        return: s => s.bytes
+    })
+}
+
+function checkData(results: Results, data: u8[]): Results {
+    const tracker = markLength(results.reach, data.length)
+    const detail = mismatch(data)
+
+    if (detail.is_not_empty) {
+        const diff = recordMismatch({ report: results.diff, tape: data, detail })
+
+        return { reach: tracker, diff }
+    }
+
+    const zlib = hit({ tracker, tag: "zlib_roundtrip" })
+    const reach = hit({ tracker: zlib, tag: "gzip_roundtrip" })
+
+    return { reach, diff: recordPass(results.diff) }
+}
+
+function mismatch(data: u8[]): string {
+    const expected = scalar(data)
+
+    if (compress.crc32(data) != expected.crc) {
+        return "crc32"
+    }
+
+    if (compress.adler32(data) != expected.adler) {
+        return "adler32"
+    }
+
+    const options: CompressLevelInput = { data, level: 6 }
+    const raw = compress.decompressRaw(compress.compressRaw(options))
+
+    if (!bytesEqual({ a: raw, b: data })) {
+        return "raw roundtrip"
+    }
+
+    const zlib = compress.decompressZlib(compress.compressZlib(options))
+
+    if (!bytesEqual({ a: zlib, b: data })) {
+        return "zlib roundtrip"
+    }
+
+    const gzip = compress.decompressGzip(compress.compressGzip(options))
+
+    if (!bytesEqual({ a: gzip, b: data })) {
+        return "gzip roundtrip"
+    }
+
+    return ""
+}

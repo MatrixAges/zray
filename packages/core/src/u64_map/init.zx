@@ -22,9 +22,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const capacity = loop({
-        value: initial_capacity
-    }, {
+    const capacity = loop({ value: initial_capacity }, {
         while: state => state.value * load_numerator / load_denominator < in,
         next: state => {
             state.value *= growth_factor
@@ -38,10 +36,7 @@ export default function (in: Input): Output {
     const zero_key: u64 = 0
     const zero_value: u32 = 0
 
-    return loop({
-        keys: empty_keys,
-        values: empty_values
-    }, {
+    return loop({ keys: empty_keys, values: empty_values }, {
         while: state => state.keys.length < capacity,
         next: state => {
             state.keys = state.keys.push(zero_key).value

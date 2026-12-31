@@ -10,17 +10,13 @@ TypeScript 風であることは完全互換を意味しません。ZX は TypeS
 
 ZX は TypeScript に似ていますが、JavaScript ではありません。入出力型を宣言し、関数をデフォルトエクスポートします。次の最小例は入力の金額をそのまま返します。
 
-```typescript
-export type Input = {
-  amount: u64
-}
+```zx
+export type Input = { amount: u64 }
 
-export type Output = {
-  amount: u64
-}
+export type Output = { amount: u64 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount }
+    return { amount: in.amount }
 }
 ```
 
@@ -74,4 +70,4 @@ const label = match status {
 }
 ```
 
-条件は記述順に確認し、選ばれた結果だけを評価します。値モードの対象は一度だけ評価し、void 以外のスカラーまたは列挙型に限定します。末尾に唯一の `_` 分岐が必要で、末尾カンマを許可します。結果の型は一致する必要があります。論理積には `&&` を使います。範囲、構造分解、連鎖比較には対応しません。
+条件は記述順に確認し、選ばれた結果だけを評価します。値モードの対象は一度だけ評価し、void 以外のスカラーまたは列挙型に限定します。末尾に唯一の `_` 分岐が必要で、末尾カンマを許可します。結果の型は一致する必要があります。`&&` と `||` を括弧なしで混在させず（`a || (b && c)`）、`match { ... }` の複数項条件が改行をまたぐか 60 列を超える場合は、分岐内で直接インライン `condition` リスト `( - a - and/or b ) => result` を使ってください。単一項の分岐条件が改行をまたぐ・60 列を超える場合、またはリスト項目が 60 列を超える場合は外側の `const` 束縛へ展開します。連鎖比較およびオブジェクト/タプルの構造分解パターンには対応しません。

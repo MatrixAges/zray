@@ -23,56 +23,35 @@ export type Input = {
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const initial = inputEffects({
-        tables: in.tables,
-        id: in.input_type
-    })
+    const initial = inputEffects({ tables: in.tables, id: in.input_type })
 
     const with_store = match in.stores.paths.is_not_empty {
-        true => merge({
-            left: initial,
-            right: ["state"]
-        }),
+        true => merge({ left: initial, right: ["state"] }),
         _ => initial
     }
 
     const count = in.expressions.kinds.length
 
-    return loop({
-        pos: 0,
-        effects: with_store
-    }, {
+    return loop({ pos: 0, effects: with_store }, {
         while: st => st.pos < count,
         next: st => {
             const kind = in.expressions.kinds[st.pos]
 
             if (kind == ExpressionKind.StoreGet) {
-                st.effects = merge({
-                    left: st.effects,
-                    right: ["state"]
-                })
+                st.effects = merge({ left: st.effects, right: ["state"] })
             } else if (kind == ExpressionKind.SystemOp) {
                 const op_code = in.expressions.extra[in.expressions.lhs[st.pos]]
                 const atomic_eff = op_code >= 2 && op_code <= 10
                 const page_eff = op_code >= 13 && op_code <= 15
 
                 if (atomic_eff || page_eff) {
-                    st.effects = merge({
-                        left: st.effects,
-                        right: ["system"]
-                    })
+                    st.effects = merge({ left: st.effects, right: ["system"] })
                 }
             } else if (kind == ExpressionKind.EnumValue) {
                 const type_id = in.expressions.types[st.pos]
 
-                if (isCapability({
-                    tables: in.tables,
-                    id: type_id
-                })) {
-                    const label = row({
-                        tables: in.tables,
-                        id: type_id
-                    }).label
+                if (isCapability({ tables: in.tables, id: type_id })) {
+                    const label = row({ tables: in.tables, id: type_id }).label
 
                     st.effects = merge({
                         left: st.effects,

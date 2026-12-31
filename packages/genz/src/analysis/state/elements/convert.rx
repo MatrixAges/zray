@@ -6,22 +6,14 @@
     <If on={$in.source.conversion.is_not_null}>
         <Call
             fn="conversion_input"
-            in={{
-                conversion: $in.source.conversion,
-                state: $in.state,
-                value: $in.root
-            }}
+            in={{ conversion: $in.source.conversion, state: $in.state, value: $in.root }}
         />
 
         <Call module="../conversion/emit/append" />
 
         <Call
             fn="converted"
-            in={[
-                $in.omit("state"),
-                $ctx.append,
-                true
-            ]}
+            in={[$in.omit("state"), $ctx.append, true]}
         />
 
         <Return value={$ctx.converted} />
@@ -29,11 +21,7 @@
         <Else>
             <Call
                 fn="converted"
-                in={[
-                    $in.omit("state"),
-                    $in.state,
-                    false
-                ]}
+                in={[$in.omit("state"), $in.state, false]}
             />
 
             <Return value={$ctx.converted} />

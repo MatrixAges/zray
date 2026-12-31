@@ -1,100 +1,293 @@
 import simd from "std:simd"
 
+import checkUtf8 from "./check_utf8"
+
+import type { Block, Checker } from "./check_utf8"
+
 export type Input = u8[]
 
 export type Output = bool
 
 export default function isValidUtf8(in: Input): Output {
-    const len = in.length
+    if (in.is_empty) {
+        return true
+    }
 
-    return loop({ pos: 0, ok: true }, {
-        while: s => s.ok && s.pos < len,
+    const zero: Block = Vec.splat(0)
+    const initial: Checker = { errors: zero, previous: zero, incomplete: zero }
+
+    if (in.length < 67) {
+        if (isShortAscii(in)) {
+            return true
+        }
+
+        const first = checkUtf8({
+            state: initial,
+            a: simd.loadVec16Padded(in, 0),
+            b: simd.loadVec16Padded(in, 16),
+            c: simd.loadVec16Padded(in, 32),
+            d: simd.loadVec16Padded(in, 48)
+        })
+
+        if (in.length <= 64) {
+            return (first.errors | first.incomplete).reduce_or.is_zero
+        }
+
+        const second = checkUtf8({
+            state: first,
+            a: simd.loadVec16Padded(in, 64),
+            b: zero,
+            c: zero,
+            d: zero
+        })
+
+        return (second.errors | second.incomplete).reduce_or.is_zero
+    }
+
+    const start_pos = skipAsciiPrefix(in, 0)
+
+    if (start_pos == in.length) {
+        return true
+    }
+
+    if (in.length - start_pos < 64 && isAscii64(in, in.length - 64)) {
+        return true
+    }
+
+    if (start_pos < 3) {
+        const first = checkUtf8({
+            state: initial,
+            a: simd.loadVec16(in, 0),
+            b: simd.loadVec16(in, 16),
+            c: simd.loadVec16(in, 32),
+            d: simd.loadVec16(in, 48)
+        })
+
+        if (first.errors.reduce_or.is_not_zero) {
+            return false
+        }
+    }
+
+    const init_pos: u64 = start_pos < 3 ? 64 : start_pos
+
+    const done = loop({ pos: init_pos, run: 64, ok: true }, {
+        while: s => s.ok && s.pos < in.length,
         next: s => {
-            if (s.pos + 16 <= len && simd.loadVec16(in, s.pos).reduce_max < 128) {
-                s.pos += 16
-            } else {
-                const b0 = in[s.pos]
+            const blk = in.length - s.pos >= 64 ? s.pos : in.length - 64
 
-                if (b0 < 0x80) {
-                    s.pos += 1
+            if (isAscii64(in, blk)) {
+                if (isIncompleteTail(in, blk)) {
+                    s.ok = false
                 } else {
-                    const step = sequenceLength(in, s.pos, b0)
+                    s.pos = skipAsciiPrefix(in, blk + 64)
+                    s.run = 64
+                }
+            } else {
+                const rem = in.length - blk
+                const chunk = rem >= s.run ? s.run : (rem >> 6) << 6
+                const end = blk + chunk
 
-                    if (step.is_zero) {
-                        s.ok = false
-                    } else {
-                        s.pos += step
+                if (runKl(in, blk, end)) {
+                    s.pos = end
+
+                    if (s.run < 65536) {
+                        s.run *= 2
                     }
+                } else {
+                    s.ok = false
                 }
             }
         },
         return: s => s.ok
     })
+
+    return done && !isIncompleteTail(in, in.length)
 }
 
-function isContinuation(byte: u8): bool {
-    return (byte & 0xC0) == 0x80
-}
-
-function sequenceLength(bytes: u8[], pos: u64, b0: u8): u64 {
+function isShortAscii(bytes: u8[]): bool {
     const len = bytes.length
 
-    if (b0 >= 0xC2 && b0 <= 0xDF) {
-        if (pos + 2 > len || !isContinuation(bytes[pos + 1])) {
-            return 0
-        }
-
-        return 2
+    if (len < 16) {
+        return simd.loadVec16Padded(bytes, 0).reduce_max < 128
     }
 
-    if (b0 >= 0xE0 && b0 <= 0xEF) {
-        if (pos + 3 > len) {
-            return 0
-        }
+    if (len <= 32) {
+        const v = simd.loadVec16(bytes, 0) | simd.loadVec16(bytes, len - 16)
 
-        const b1 = bytes[pos + 1]
-        const b2 = bytes[pos + 2]
-
-        if (!isContinuation(b1) || !isContinuation(b2)) {
-            return 0
-        }
-
-        if (b0 == 0xE0 && b1 < 0xA0) {
-            return 0
-        }
-
-        if (b0 == 0xED && b1 > 0x9F) {
-            return 0
-        }
-
-        return 3
+        return v.reduce_max < 128
     }
 
-    if (b0 >= 0xF0 && b0 <= 0xF4) {
-        if (pos + 4 > len) {
-            return 0
-        }
+    if (len <= 64) {
+        const a = simd.loadVec16(bytes, 0) | simd.loadVec16(bytes, 16)
+        const b = simd.loadVec16(bytes, len - 32) | simd.loadVec16(bytes, len - 16)
 
-        const b1 = bytes[pos + 1]
-        const b2 = bytes[pos + 2]
-        const b3 = bytes[pos + 3]
-
-        const all_cont = isContinuation(b1) && isContinuation(b2) && isContinuation(b3)
-
-        if (!all_cont) {
-            return 0
-        }
-
-        if (b0 == 0xF0 && b1 < 0x90) {
-            return 0
-        }
-
-        if (b0 == 0xF4 && b1 > 0x8F) {
-            return 0
-        }
-
-        return 4
+        return (a | b).reduce_max < 128
     }
 
-    return 0
+    const a = (
+        - simd.loadVec16(bytes, 0)
+        - bit_or simd.loadVec16(bytes, 16)
+        - bit_or simd.loadVec16(bytes, 32)
+    )
+
+    const b = simd.loadVec16(bytes, len - 32) | simd.loadVec16(bytes, len - 16)
+
+    return (a | b).reduce_max < 128
+}
+
+function isAscii64(bytes: u8[], pos: u64): bool {
+    const a = simd.loadVec16(bytes, pos)
+    const b = simd.loadVec16(bytes, pos + 16)
+    const c = simd.loadVec16(bytes, pos + 32)
+    const d = simd.loadVec16(bytes, pos + 48)
+
+    return ((a | b) | (c | d)).reduce_max < 128
+}
+
+function isAscii128(bytes: u8[], pos: u64): bool {
+    const a0 = simd.loadVec16(bytes, pos)
+    const b0 = simd.loadVec16(bytes, pos + 16)
+    const c0 = simd.loadVec16(bytes, pos + 32)
+    const d0 = simd.loadVec16(bytes, pos + 48)
+    const a1 = simd.loadVec16(bytes, pos + 64)
+    const b1 = simd.loadVec16(bytes, pos + 80)
+    const c1 = simd.loadVec16(bytes, pos + 96)
+    const d1 = simd.loadVec16(bytes, pos + 112)
+    const hi = (a0 | b0) | (c0 | d0)
+    const lo = (a1 | b1) | (c1 | d1)
+
+    return (hi | lo).reduce_max < 128
+}
+
+function skipAsciiPrefix(bytes: u8[], start: u64): u64 {
+    if (start >= bytes.length || bytes[start] >= 128) {
+        return start
+    }
+
+    const after_128 = loop({ p: start, ok: true }, {
+        while: s => s.ok && bytes.length - s.p >= 128,
+        next: s => {
+            if (isAscii128(bytes, s.p)) {
+                s.p += 128
+            } else {
+                s.ok = false
+            }
+        },
+        return: s => s.p
+    })
+
+    return loop({ p: after_128, ok: true }, {
+        while: s => s.ok && bytes.length - s.p >= 64,
+        next: s => {
+            if (isAscii64(bytes, s.p)) {
+                s.p += 64
+            } else {
+                s.ok = false
+            }
+        },
+        return: s => s.p
+    })
+}
+
+function isIncompleteTail(bytes: u8[], end: u64): bool {
+    if (end.is_zero) {
+        return false
+    }
+
+    if (bytes[end - 1] >= 192) {
+        return true
+    }
+
+    if (end >= 2 && bytes[end - 2] >= 224) {
+        return true
+    }
+
+    return end >= 3 && bytes[end - 3] >= 240
+}
+
+function runKl(bytes: u8[], blk: u64, end: u64): bool {
+    const invalid_range = blk < 3 || end > bytes.length || end < blk + 64
+
+    if (invalid_range) {
+        return false
+    }
+
+    const prev_hi: Block = [
+        2, 2, 2, 2, 2, 2, 2, 2, 128, 128, 128, 128, 33, 1, 21, 73
+    ]
+
+    const prev_lo: Block = [
+        231, 163, 131, 131, 139, 203, 203, 203, 203, 203, 203, 203, 203, 219, 203, 203
+    ]
+
+    const cur_hi: Block = [
+        1, 1, 1, 1, 1, 1, 1, 1, 230, 174, 186, 186, 1, 1, 1, 1
+    ]
+
+    const nib: Block = Vec.splat(15)
+    const lead3: Block = Vec.splat(96)
+    const lead4: Block = Vec.splat(112)
+    const zero: Block = Vec.splat(0)
+    const last = end - 67
+
+    const res = loop({ j: blk - 3, pairs: zero, conts: zero }, {
+        while: s => s.j <= last,
+        next: s => {
+            const j = s.j
+
+            const p3_0 = simd.loadVec16(bytes, j)
+            const p2_0 = simd.loadVec16(bytes, j + 1)
+            const p1_0 = simd.loadVec16(bytes, j + 2)
+            const c_0 = simd.loadVec16(bytes, j + 3)
+            const pair_0 = (
+                - simd.tableLookup16(prev_hi, p1_0 >> 4)
+                - bit_and simd.tableLookup16(prev_lo, p1_0 & nib)
+                - bit_and simd.tableLookup16(cur_hi, c_0 >> 4)
+            )
+            const cont_0 = pair_0 ^ (p2_0 -| lead3) ^ (p3_0 -| lead4)
+
+            const p3_1 = simd.loadVec16(bytes, j + 16)
+            const p2_1 = simd.loadVec16(bytes, j + 17)
+            const p1_1 = simd.loadVec16(bytes, j + 18)
+            const c_1 = simd.loadVec16(bytes, j + 19)
+            const pair_1 = (
+                - simd.tableLookup16(prev_hi, p1_1 >> 4)
+                - bit_and simd.tableLookup16(prev_lo, p1_1 & nib)
+                - bit_and simd.tableLookup16(cur_hi, c_1 >> 4)
+            )
+            const cont_1 = pair_1 ^ (p2_1 -| lead3) ^ (p3_1 -| lead4)
+
+            const p3_2 = simd.loadVec16(bytes, j + 32)
+            const p2_2 = simd.loadVec16(bytes, j + 33)
+            const p1_2 = simd.loadVec16(bytes, j + 34)
+            const c_2 = simd.loadVec16(bytes, j + 35)
+            const pair_2 = (
+                - simd.tableLookup16(prev_hi, p1_2 >> 4)
+                - bit_and simd.tableLookup16(prev_lo, p1_2 & nib)
+                - bit_and simd.tableLookup16(cur_hi, c_2 >> 4)
+            )
+            const cont_2 = pair_2 ^ (p2_2 -| lead3) ^ (p3_2 -| lead4)
+
+            const p3_3 = simd.loadVec16(bytes, j + 48)
+            const p2_3 = simd.loadVec16(bytes, j + 49)
+            const p1_3 = simd.loadVec16(bytes, j + 50)
+            const c_3 = simd.loadVec16(bytes, j + 51)
+            const pair_3 = (
+                - simd.tableLookup16(prev_hi, p1_3 >> 4)
+                - bit_and simd.tableLookup16(prev_lo, p1_3 & nib)
+                - bit_and simd.tableLookup16(cur_hi, c_3 >> 4)
+            )
+            const cont_3 = pair_3 ^ (p2_3 -| lead3) ^ (p3_3 -| lead4)
+
+            s.pairs = s.pairs | (pair_0 | pair_1) | (pair_2 | pair_3)
+            s.conts = s.conts | (cont_0 | cont_1) | (cont_2 | cont_3)
+            s.j += 64
+        },
+        return: s => s
+    })
+
+    const mask127: Block = Vec.splat(127)
+    const mask128: Block = Vec.splat(128)
+
+    return ((res.pairs & mask127) | (res.conts & mask128)).reduce_or.is_zero
 }

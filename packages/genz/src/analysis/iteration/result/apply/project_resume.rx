@@ -9,6 +9,7 @@
                 module="@/analysis/consumer/read/continue"
                 in={{
                     ...$in.progress.Consumer,
+                    emit: $in.emit,
                     child: null,
                     position: $in.value
                 }}
@@ -22,10 +23,7 @@
         <Case value={Application.ProjectProgress.Buffered}>
             <Call
                 module="../../projection/prepare/resolve"
-                in={{
-                    progress: $in.progress.Buffered,
-                    value: $in.value
-                }}
+                in={{ emit: $in.emit, progress: $in.progress.Buffered, value: $in.value }}
             />
 
             <Call fn="project_model.bufferedOutcome" />

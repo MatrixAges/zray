@@ -1,3 +1,4 @@
+import type { StatementValue } from "ast_rows"
 import type {
     Target,
     ReferenceInput as Binding,
@@ -5,6 +6,7 @@ import type {
 } from "@/analysis/aggregate/binding"
 import type { Input as Object, Output as ObjectRows } from "@/analysis/aggregate/object"
 import type { Columns } from "@/ast/rows"
+import type { EmitState } from "@lower_state/emit"
 
 export type Input = {
     value: u32,
@@ -15,7 +17,9 @@ export type Input = {
     object?: Object
 }
 
-export type Publication = Input & Target
+export type Publication = Input & Target & { emit: EmitState }
+
+export type Published = { emit: EmitState, value: StatementValue }
 
 export type ObjectOutput = ObjectRows?
 
@@ -34,7 +38,4 @@ export type Reference = {
     object?: ObjectRows
 }
 
-export type Output = {
-    expressions: Columns,
-    root: u32
-}
+export type Output = { expressions: Columns, root: u32 }

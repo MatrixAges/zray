@@ -15,20 +15,13 @@
     <If on={$ctx.next_capacity.is_not_null}>
         <If on={$ctx.next_capacity.is_zero}>
             <Return
-                value={{
-                    slot: $in.slot,
-                    buckets: null
-                }}
+                value={{ slot: $in.slot, buckets: null }}
             />
         </If>
 
         <Call
             module="relocate"
-            in={{
-                keys: $in.keys,
-                key: $in.key,
-                capacity: $ctx.next_capacity
-            }}
+            in={{ keys: $in.keys, key: $in.key, capacity: $ctx.next_capacity }}
         />
 
         <Return value={$ctx.relocate} />

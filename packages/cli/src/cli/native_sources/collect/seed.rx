@@ -7,37 +7,27 @@
 
     <If on={$in.continuation.is_not_null}>
         <Return
-            value={{
-                ...$in.continuation,
-                running: true
-            }}
+            value={{ ...$in.continuation, running: true }}
         />
     </If>
 
     <If on={$in.entry_path.is_not_null}>
         <Call
             module="observe_path"
-            in={{
-                registration: $in.registration,
-                path: $in.entry_path
-            }}
+            in={{ registration: $in.registration, path: $in.entry_path }}
         />
     </If>
 
     <Call
         fn="../../publication/target/ops.resolvePublicationPath"
-        in={[
-            $in.root,
-            false
-        ]}
+        in={[$in.root, false]}
     />
 
     <If on={$in.entry_path.is_not_null}>
         <Call
-            fn="enqueue_one"
+            fn="enqueue_batch"
             in={{
-                queue: $state.collection.queue,
-                path: $in.entry_path,
+                paths: [$in.entry_path],
                 source: true,
                 from_present: false,
                 from_path: ""
@@ -69,7 +59,6 @@
                     separator: $in.separator,
                     canonical_root: $ctx.resolvePublicationPath,
                     has_bundle: true,
-                    index: 0,
                     running: false,
                     flags: {
                         valid: false,
@@ -89,13 +78,8 @@
             separator: $in.separator,
             canonical_root: $ctx.resolvePublicationPath,
             has_bundle: $in.bundle_files.is_not_empty,
-            index: 0,
             running: true,
-            flags: {
-                valid: true,
-                dynamic_resources: false,
-                c_imports: $in.header
-            }
+            flags: { valid: true, dynamic_resources: false, c_imports: $in.header }
         }}
     />
 </Module>

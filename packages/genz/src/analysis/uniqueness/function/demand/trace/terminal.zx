@@ -7,7 +7,7 @@ import {
     TransformKind
 } from "core/expression_table/kinds"
 
-import { buffer_slot, splice_retained_slot } from "@/analysis/uniqueness/flow/body"
+import { buffer_slot, splice_retained_slot } from "^uniqueness/flow/body"
 
 import { prefix } from "../../levels"
 import mark from "../mark"
@@ -34,11 +34,13 @@ export default function (in: Input): Output {
 
         const buffer = request.slot == buffer_slot && preserves
 
-        const retained = buffer ||
-            (request.slot == splice_retained_slot && prefix({
-                expressions,
-                payload: integers.narrow(node)
-            }))
+        const is_splice_slot = request.slot == splice_retained_slot
+
+        const retained = match {
+            buffer => true,
+            !is_splice_slot => false,
+            _ => prefix({ expressions, payload: integers.narrow(node) })
+        }
 
         if (retained) {
             const lhs: u64 = expressions.lhs[node]
@@ -72,10 +74,7 @@ export default function (in: Input): Output {
     }
 
     if (carried) {
-        return {
-            working: provide(in),
-            request: null
-        }
+        return { working: provide(in), request: null }
     }
 
     if (kind == ExpressionKind.Transform) {

@@ -1,0 +1,206 @@
+import encoding from "std:encoding"
+import fs from "std:fs"
+import path from "std:path"
+import strings from "std:string"
+
+import { maximum_source_bytes } from "../sources/const"
+import resolveCandidates from "./caller_paths"
+import extractLocalPrefixes from "./caller_prefixes"
+import loadManifest from "./manifest"
+import references from "./references"
+import tokens from "./tokens"
+
+import type { CallerContext } from "./caller_paths"
+import type { Query, Reference, Site } from "./model"
+
+export type Input = { query: Query, files: string[] }
+
+export type Output = { sites: Site[], error: string }
+
+export default function (in: Input): Output {
+    const cwd = fs.realpath(".")
+    const root = path.resolve({ cwd, paths: [in.query.root] })
+    const file = path.resolve({ cwd, paths: [in.query.file] })
+    const name = path.basename(stem(file))
+    const same = in.files.filter(f => path.basename(stem(f)) == name).value
+    const unique = same.is_single && path.resolve({ cwd, paths: same }) == file
+
+    const file_pkg = loadManifest(path.dirname(file))
+
+    const target_pkg = match file_pkg.dir.is_not_empty {
+        true => file_pkg,
+        _ => loadManifest(root)
+    }
+
+    const sites: Site[] = []
+
+    return loop({ i: 0, sites, error: "" }, {
+        while: s => s.i < in.files.length && s.error.is_empty,
+        next: s => {
+            const caller = in.files[s.i]
+            const absolute = path.resolve({ cwd, paths: [caller] })
+            const [err, text] = try fs.readText({
+                path: caller,
+                max_bytes: maximum_source_bytes
+            })
+
+            if (err.is_not_null) {
+                s.error = `error: cannot read file: ${caller}\n`
+            } else {
+                const toks = tokens(text)
+                const caller_dir = path.dirname(absolute)
+                const caller_pkg = match {
+                    (
+                        - target_pkg.dir.is_not_empty
+                        - and isInside(target_pkg.dir, caller_dir)
+                    ) => target_pkg,
+                    _ => loadManifest(caller_dir)
+                }
+                const ctx: CallerContext = {
+                    file,
+                    root,
+                    symbol: in.query.symbol,
+                    unique,
+                    caller_dir,
+                    caller_pkg,
+                    target_pkg,
+                    local_prefixes: extractLocalPrefixes(toks)
+                }
+                const refs = references(toks)
+                const hits = refs.filter(r => matches(ctx, r)).value
+                const rows = hits.map(r => location(caller, text, r.offset)).value
+
+                s.sites = s.sites.concat(rows).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({ sites: s.sites, error: s.error })
+    })
+}
+
+function stem(file: string): string {
+    if (strings.endsWith(file, ".rx") || strings.endsWith(file, ".zx")) {
+        return file.slice(0, file.length - 3)
+    }
+
+    return file
+}
+
+function matches(ctx: CallerContext, ref: Reference): bool {
+    const symbol = ctx.symbol
+    const spec = ref.spec
+    const suffix = path.extname(spec)
+    const member = ref.function_call && suffix == `.${symbol}`
+    const named = symbol.is_empty || member || ref.symbols.includes(symbol)
+
+    if (!named) {
+        return false
+    }
+
+    if (resolveSpec(ctx, spec)) {
+        return true
+    }
+
+    const qualified = suffix.is_not_empty && suffix != ".zx" && suffix != ".rx"
+    const can_strip = ref.function_call && (member || symbol.is_empty)
+
+    if (!qualified || !can_strip) {
+        return false
+    }
+
+    const base_spec = spec.slice(0, spec.length - suffix.length)
+
+    if (resolveSpec(ctx, base_spec)) {
+        return true
+    }
+
+    const member_name = suffix.slice(1, suffix.length)
+    const cands = resolveCandidates({ ctx, spec: base_spec })
+
+    return cands.some(
+        dir =>
+            (
+                - path.dirname(ctx.file) == dir
+                - and stem(path.basename(ctx.file)) == member_name
+            )
+    )
+}
+
+function resolveSpec(ctx: CallerContext, spec: string): bool {
+    const file = ctx.file
+    const cands = resolveCandidates({ ctx, spec })
+
+    if (cands.some(cand => equivalent(file, cand))) {
+        return true
+    }
+
+    const rel_or_alias = strings.startsWith(spec, ".") || strings.startsWith(spec, "@")
+    const anc_or_pkg = strings.startsWith(spec, "^") || strings.startsWith(spec, "~")
+    const is_bare = !rel_or_alias && !anc_or_pkg && strings.indexOf(spec, "/").is_null
+
+    const bare_unique = is_bare && ctx.unique
+
+    if (bare_unique && equivalent(path.basename(file), spec)) {
+        return true
+    }
+
+    return false
+}
+
+function isInside(root: string, target: string): bool {
+    if (root == target) {
+        return true
+    }
+
+    if (!strings.startsWith(target, root)) {
+        return false
+    }
+
+    if (root.is_empty || strings.endsWith(root, "/")) {
+        return true
+    }
+
+    return encoding.sliceBytes(target, root.length, root.length + 1) == "/"
+}
+
+function equivalent(file: string, spec: string): bool {
+    if (file == spec || stem(file) == spec) {
+        return true
+    }
+
+    return path.basename(file) == "index.zx" && path.dirname(file) == spec
+}
+
+function location(file: string, text: string, offset: u64): Site {
+    const raw = text.bytes
+
+    const pos = loop({ i: 0, start: 0, line: 1 }, {
+        while: s => s.i < offset,
+        next: s => {
+            if (raw[s.i] == '\n') {
+                s.line += 1
+                s.start = s.i + 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    const end = loop({ i: offset }, {
+        while: s => s.i < raw.length && raw[s.i] != '\n',
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    const snippet = text.slice(pos.start, end).trimmed
+
+    return {
+        file,
+        line: pos.line,
+        column: offset - pos.start + 1,
+        snippet
+    }
+}

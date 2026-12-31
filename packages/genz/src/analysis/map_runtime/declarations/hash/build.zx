@@ -1,0 +1,16 @@
+import h2 from "./h2"
+import into from "./into"
+import key from "./key"
+import structFields from "./struct_fields"
+import swarMix from "./swar_mix"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function build(mut s: RuntimeState, symbols: Symbols): void {
+    h2(s, symbols)
+    swarMix(s, symbols)
+    structFields(s, symbols)
+    into(s, symbols)
+    key(s, symbols)
+}

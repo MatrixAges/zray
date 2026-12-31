@@ -10,12 +10,7 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: [
-                bytes.encodeU64Le(in.input_types.length)
-            ]
-        },
+        { index: start_index, parts: [bytes.encodeU64Le(in.input_types.length)] },
         {
             while: state => state.index < in.input_types.length,
             next: state => {
@@ -29,11 +24,7 @@ export default function (in: Input): Output {
                             in.output_types[state.index]
                         ])
                     ).value
-                    .push(
-                        [
-                            kind
-                        ]
-                    ).value
+                    .push([kind]).value
                 state.index += 1
             }
         }

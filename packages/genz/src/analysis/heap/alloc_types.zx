@@ -5,8 +5,13 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import staticCandidate from "../static_list/candidate"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { Program } from "../model"
 
 export type Input = { program: Program }
@@ -17,7 +22,7 @@ export default function (in: Input): Output {
     const { program } = in
 
     const fns = program.functions.expressions
-    const flags_init: bool[] = program.types.kinds.map(k => false).value
+    const flags_init: bool[] = Array.filled(program.types.kinds.length, false)
 
     const alloc_res = loop({ flags: flags_init, any_alloc: false, u: 0 }, {
         while: us => us.u <= fns.length,
@@ -27,14 +32,13 @@ export default function (in: Input): Output {
                 _ => fns[us.u - 1]
             }
 
-            const inner = loop({
-                flags: us.flags,
-                any_alloc: us.any_alloc,
-                i: 0
-            }, {
+            const inner = loop({ flags: us.flags, any_alloc: us.any_alloc, i: 0 }, {
                 while: s => s.i < exprs.kinds.length,
                 next: s => {
-                    if (isAllocExpr(exprs, s.i) && s.i < exprs.types.length) {
+                    if (
+                        - s.i < exprs.types.length
+                        - and isAllocExpr(program.types, exprs, s.i)
+                    ) {
                         const tid: u64 = exprs.types[s.i]
 
                         if (tid < s.flags.length) {
@@ -63,26 +67,14 @@ export default function (in: Input): Output {
         return flags
     }
 
-    const found = loop({ hit: false, f: 0 }, {
-        while: s => !s.hit && s.f < fns.length,
-        next: s => {
-            if (hasUpdateTarget(fns[s.f], flags)) {
-                s.hit = true
-            }
-
-            s.f += 1
-        },
-        return: s => s.hit
-    })
-
-    if (!found) {
+    if (!fns.some(exprs => hasUpdateTarget(exprs, flags))) {
         return []
     }
 
     return flags
 }
 
-function isAllocExpr(exprs: Expressions, idx: u64): bool {
+function isAllocExpr(types: Table, exprs: Expressions, idx: u64): bool {
     const k = exprs.kinds[idx]
 
     if (k == ExpressionKind.Unary) {
@@ -91,6 +83,39 @@ function isAllocExpr(exprs: Expressions, idx: u64): bool {
 
     if (k == ExpressionKind.Binary) {
         return decodeBinaryOperator(exprs.rhs[idx]) == BinaryOperator.ArrayFilled
+    }
+
+    if (idx >= exprs.types.length) {
+        return false
+    }
+
+    const tid: u64 = exprs.types[idx]
+
+    if (tid >= types.kinds.length || kind(types.kinds[tid]) != Kind.List) {
+        return false
+    }
+
+    if (k == ExpressionKind.ListUpdate) {
+        return true
+    }
+
+    if (k == ExpressionKind.List) {
+        const count: u64 = exprs.rhs[idx]
+
+        if (count.is_zero) {
+            return false
+        }
+
+        return !staticCandidate({
+            types,
+            kinds: exprs.kinds,
+            lhs: exprs.lhs,
+            rhs: exprs.rhs,
+            type_id: exprs.types[idx],
+            items: exprs.extra,
+            first_item: exprs.lhs[idx],
+            item_count: count
+        })
     }
 
     return false

@@ -9,12 +9,68 @@ const ModuleSpec = struct {
     text: []const u8,
 };
 
+fn expectCall(program: compiler.ir.Program, target: []const u8) !void {
+    for (0..program.functions.count() + 1) |i| {
+        const expressions = if (i == 0) program.expressions else program.functions.at(i - 1).expressions;
+
+        for (0..expressions.count()) |row| {
+            const value = expressions.at(row).value;
+
+            if (value != .call) continue;
+
+            const file = program.functions.files[@backingInt(value.call.function)];
+
+            if (std.mem.indexOf(u8, file, target) != null) return;
+        }
+    }
+
+    std.debug.print("missing call to {s}\n", .{target});
+
+    return error.MissingCall;
+}
+
+fn runGeneratedRunner(bundle: compiler.zig.Bundle, checks: []const u8) !void {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "gen.zig", .data = bundle.source });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "types.zig", .data = bundle.types });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = checks });
+
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(path);
+
+    const run = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .path = path },
+        .argv = &.{
+            "zig", "test", "--dep", "gen", "-Mroot=runner.zig",
+            "--dep", "zxc_abi", "-Mgen=gen.zig", "-Mzxc_abi=types.zig",
+        },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(run.stdout);
+        allocator.free(run.stderr);
+    }
+
+    if (run.term != .exited or run.term.exited != 0) {
+        std.debug.print("generated runner failed:\n{s}\n{s}\n", .{ run.stdout, run.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}
+
 fn compileAndValidateMulti(
     allocator: std.mem.Allocator,
     entry: []const u8,
     rx_specs: []const ModuleSpec,
     sources: []const ProjectSource,
-) ![]u8 {
+    targets: []const []const u8,
+) !compiler.zig.Bundle {
     var parsed_list = try allocator.alloc(rx.XmlResult, rx_specs.len);
 
     defer {
@@ -70,21 +126,18 @@ fn compileAndValidateMulti(
         return error.InvalidIr;
     }
 
-    const bundle = try compiler.zig.emitBundle(allocator, contract.program);
+    for (targets) |target| try expectCall(contract.program, target);
 
-    defer bundle.deinit(allocator);
-
-    try std.testing.expect(bundle.source.len > 0);
-
-    return try allocator.dupe(u8, bundle.source);
+    return compiler.zig.emitBundle(allocator, contract.program);
 }
 
 fn compileAndValidate(
     allocator: std.mem.Allocator,
     main_rx: []const u8,
     sources: []const ProjectSource,
-) ![]u8 {
-    return compileAndValidateMulti(allocator, "main.rx", &.{.{ .path = "main.rx", .text = main_rx }}, sources);
+    targets: []const []const u8,
+) !compiler.zig.Bundle {
+    return compileAndValidateMulti(allocator, "main.rx", &.{.{ .path = "main.rx", .text = main_rx }}, sources, targets);
 }
 
 fn expectDiagnosticMulti(
@@ -251,16 +304,20 @@ test "Context default fallback in RX entry and ZX entry (including context-only 
     const rx_bundle = try compileAndValidate(allocator, main_rx, &.{
         .{ .path = "theme.state.zx", .source = theme_state_zx },
         .{ .path = "read_theme_rx.zx", .source = read_theme_rx_zx },
-    });
+    }, &.{ "read_theme_rx.zx" });
 
-    defer allocator.free(rx_bundle);
+    defer rx_bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, rx_bundle.source, "light") != null);
 
     const zx_bundle = try compileAndValidateMulti(allocator, "read_theme.zx", &.{}, &.{
         .{ .path = "theme.state.zx", .source = theme_state_zx },
         .{ .path = "read_theme.zx", .source = read_theme_zx },
-    });
+    }, &.{});
 
-    defer allocator.free(zx_bundle);
+    defer zx_bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, zx_bundle.source, "light") != null);
 }
 
 test "Provider overrides named/default context with string literal, $in, and $state expressions" {
@@ -299,9 +356,13 @@ test "Provider overrides named/default context with string literal, $in, and $st
         .{ .path = "theme.state.zx", .source = theme_state_zx },
         .{ .path = "pricing.state.zx", .source = pricing_state_zx },
         .{ .path = "handler.zx", .source = handler_zx },
-    });
+    }, &.{ "handler.zx" });
 
-    defer allocator.free(bundle);
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "dark-mode") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "tax_bps") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "vip_discount") != null);
 }
 
 test "Multi-level RX prop-drilling handles void 1-ctx struct (direct_wrap), non-void 1-ctx (tuple_wrap), multi-ctx, and chain forwarding" {
@@ -383,9 +444,22 @@ test "Multi-level RX prop-drilling handles void 1-ctx struct (direct_wrap), non-
             .{ .path = "leaf_void_struct.zx", .source = leaf_void_struct_zx },
             .{ .path = "leaf_multi.zx", .source = leaf_multi_zx },
         },
+        &.{ "leaf_void_struct.zx", "leaf_multi.zx" },
     );
 
-    defer allocator.free(bundle);
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "sunset") != null);
+
+    try runGeneratedRunner(bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "forward both overrides through the child modules" {
+        \\    // The first leaf adds 500 - 25. The second adds "sunset".len + 500.
+        \\    try std.testing.expectEqual(@as(u64, 988), try gen.executeIn(std.testing.failing_allocator, 7));
+        \\}
+    );
 }
 
 test "Nested Provider shadowing inside If and child RX restores outer scope afterwards" {
@@ -459,9 +533,14 @@ test "Nested Provider shadowing inside If and child RX restores outer scope afte
             .{ .path = "theme.state.zx", .source = theme_state_zx },
             .{ .path = "read.zx", .source = read_zx },
         },
+        &.{ "read.zx" },
     );
 
-    defer allocator.free(bundle);
+    defer bundle.deinit(allocator);
+
+    for ([_][]const u8{ "outer", "branch-override", "very-long-inner-theme" }) |theme| {
+        try std.testing.expect(std.mem.indexOf(u8, bundle.source, theme) != null);
+    }
 }
 
 test "ZX helper function, custom use* hook, tuple destructuring, useState+useContext, and Parallel Task" {
@@ -577,9 +656,12 @@ test "ZX helper function, custom use* hook, tuple destructuring, useState+useCon
         .{ .path = "helper_entry.zx", .source = helper_entry_zx },
         .{ .path = "use_billing.zx", .source = use_billing_zx },
         .{ .path = "checkout.zx", .source = checkout_zx },
-    });
+    }, &.{ "helper.zx", "helper_entry.zx", "use_billing.zx", "checkout.zx" });
 
-    defer allocator.free(bundle);
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "tax_bps") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "300") != null);
 }
 
 test "Negative diagnostics: missing Provider without default rejects RX entry, ZX entry, and unprovided helper" {
@@ -863,5 +945,131 @@ test "Negative diagnostics: createContext syntax, capability in Context, Hooks r
         &.{.{ .path = "theme.state.zx", .source = theme_state_zx }},
         null,
         null,
+    );
+}
+
+test "PW-1 container Provider context supports nested overrides, self-closing inner pop, $ctx transparency, and Return inside Provider" {
+    const allocator = std.testing.allocator;
+
+    const make_reader = struct {
+        fn code() []const u8 {
+            return
+                \\import { useContext } from "std:state"
+                \\
+                \\import theme from "./theme.state"
+                \\
+                \\export type Input = u64
+                \\
+                \\export type Output = u64
+                \\
+                \\export default function (in: Input): Output {
+                \\    const t = useContext(theme)
+                \\
+                \\    return in + t.length
+                \\}
+                \\
+            ;
+        }
+    }.code;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u64} out={{ inner: u64, self_closed: u64, restored: u64, default_after: u64 }} />
+        \\    <If on={$in > 100}>
+        \\        <Provider context="theme" value="early-return-theme">
+        \\            <Call fn="read_early" in={$in} />
+        \\            <Return value={{ inner: $ctx.read_early, self_closed: 0, restored: 0, default_after: 0 }} />
+        \\        </Provider>
+        \\    </If>
+        \\    <Provider context="theme" value="outer-ctx">
+        \\        <Provider context="theme" value="inner-ctx-val">
+        \\            <Call fn="read_inner" in={$in} />
+        \\        </Provider>
+        \\        <Provider context="theme" value="leaf-shadowed-ctx" />
+        \\        <Call fn="read_self_closed" in={$in} />
+        \\        <Call fn="read_restored" in={$in} />
+        \\    </Provider>
+        \\    <Call fn="read_default" in={$in} />
+        \\    <Return value={{
+        \\        inner: $ctx.read_inner,
+        \\        self_closed: $ctx.read_self_closed,
+        \\        restored: $ctx.read_restored,
+        \\        default_after: $ctx.read_default
+        \\    }} />
+        \\</Module>
+    ;
+
+    const sources = &[_]ProjectSource{
+        .{ .path = "theme.state.zx", .source = theme_state_zx },
+        .{ .path = "read_early.zx", .source = make_reader() },
+        .{ .path = "read_inner.zx", .source = make_reader() },
+        .{ .path = "read_self_closed.zx", .source = make_reader() },
+        .{ .path = "read_restored.zx", .source = make_reader() },
+        .{ .path = "read_default.zx", .source = make_reader() },
+    };
+
+    const bundle = try compileAndValidate(
+        allocator,
+        main_rx,
+        sources,
+        &.{ "read_early.zx", "read_inner.zx", "read_self_closed.zx", "read_restored.zx", "read_default.zx" },
+    );
+
+    defer bundle.deinit(allocator);
+
+    try runGeneratedRunner(bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "container Provider context nesting, self-closing pop, $ctx transparency, and early Return" {
+        \\    // "inner-ctx-val".len == 13, "leaf-shadowed-ctx".len == 17, "light".len == 5
+        \\    const out = try gen.executeIn(std.testing.failing_allocator, 10);
+        \\    try std.testing.expectEqual(@as(u64, 23), out.inner);
+        \\    try std.testing.expectEqual(@as(u64, 27), out.self_closed);
+        \\    try std.testing.expectEqual(@as(u64, 27), out.restored);
+        \\    try std.testing.expectEqual(@as(u64, 15), out.default_after);
+        \\
+        \\    // "early-return-theme".len == 18; in == 101 -> 119
+        \\    const early = try gen.executeIn(std.testing.failing_allocator, 101);
+        \\    try std.testing.expectEqual(@as(u64, 119), early.inner);
+        \\}
+    );
+
+    // Also verify inner self-closing Provider inside outer container Provider is popped when outer </Provider> exits
+    const pop_rx =
+        \\<Module>
+        \\    <Args in={u64} out={{ inside_self: u64, outside_default: u64 }} />
+        \\    <Provider context="theme" value="outer-ctx">
+        \\        <Provider context="theme" value="inner-self-closing" />
+        \\        <Call fn="read_inner" in={$in} />
+        \\    </Provider>
+        \\    <Call fn="read_default" in={$in} />
+        \\    <Return value={{ inside_self: $ctx.read_inner, outside_default: $ctx.read_default }} />
+        \\</Module>
+    ;
+
+    const pop_bundle = try compileAndValidate(
+        allocator,
+        pop_rx,
+        &.{
+            .{ .path = "theme.state.zx", .source = theme_state_zx },
+            .{ .path = "read_inner.zx", .source = make_reader() },
+            .{ .path = "read_default.zx", .source = make_reader() },
+        },
+        &.{ "read_inner.zx", "read_default.zx" },
+    );
+
+    defer pop_bundle.deinit(allocator);
+
+    try runGeneratedRunner(pop_bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "inner self-closing Provider is popped on outer container exit" {
+        \\    // "inner-self-closing".len == 18, default "light".len == 5
+        \\    const out = try gen.executeIn(std.testing.failing_allocator, 1);
+        \\    try std.testing.expectEqual(@as(u64, 19), out.inside_self);
+        \\    try std.testing.expectEqual(@as(u64, 6), out.outside_default);
+        \\}
     );
 }

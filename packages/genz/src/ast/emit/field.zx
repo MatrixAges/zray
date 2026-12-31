@@ -1,0 +1,18 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function field(mut ctx: Context, target: u32, name: u8[]): u32 {
+    const offset = ctx.expressions.field_target.length
+    const id = exprHeader(ctx, ExpressionsKind.Field, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.field_target = ctx.expressions.field_target.push(target).value
+    ctx.expressions.field_name = ctx.expressions.field_name.push(name).value
+
+    return id
+}

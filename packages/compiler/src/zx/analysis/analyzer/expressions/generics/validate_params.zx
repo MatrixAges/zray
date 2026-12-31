@@ -1,0 +1,106 @@
+import { alias as findAlias } from "^analysis/semantic/resolving"
+import {
+    count as declCount,
+    find as findDecl,
+    text as readText
+} from "^analysis/semantic/resolving/source"
+
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+import type { Types } from "../../types/state/model"
+
+export type Input = {
+    types: Types,
+    bytes: u8[],
+    spans: Span[],
+    first: u64,
+    count: u64,
+    fallback_span: Span
+}
+
+export type Output = { names: string[], diagnostic: Diagnostic }
+
+export default function (in: Input): Output {
+    const aliases = in.types.context.aliases
+    const alias_end = aliases.row_count + aliases.names.length
+    const decl_limit = declCount(in.types.context.source)
+    const empty_names: string[] = []
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    return loop({ pos: 0, names: empty_names, diagnostic: empty_diag }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < in.count,
+        next: st => {
+            const span = in.spans[in.first + st.pos]
+            const name = readText({ source: in.bytes, span }).text
+
+            if (!isPascalCase(name)) {
+                st.diagnostic = {
+                    code: "name",
+                    message: `type parameter '${name}' must be PascalCase`,
+                    start: span.start,
+                    end: span.end
+                }
+            } else if (st.names.includes(name)) {
+                st.diagnostic = {
+                    code: "name",
+                    message: `duplicate type parameter '${name}'`,
+                    start: span.start,
+                    end: span.end
+                }
+            } else {
+                const alias_hit = findAlias({ aliases, name, end: alias_end })
+                const decl_hit = findDecl({
+                    source: in.types.context.source,
+                    name,
+                    limit: decl_limit
+                })
+
+                if (alias_hit.is_not_null || decl_hit.found) {
+                    st.diagnostic = {
+                        code: "name",
+                        message: `type parameter '${name}' shadows an existing type`,
+                        start: span.start,
+                        end: span.end
+                    }
+                } else {
+                    st.names = st.names.push(name).value
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ names: st.names, diagnostic: st.diagnostic })
+    })
+}
+
+function isPascalCase(text: string): bool {
+    if (text.is_empty) {
+        return false
+    }
+
+    const first = text[0]
+
+    if (first < 'A' || first > 'Z') {
+        return false
+    }
+
+    return loop({ pos: 1, ok: true }, {
+        while: st => st.ok && st.pos < text.length,
+        next: st => {
+            const ch = text[st.pos]
+            const is_upper = ch >= 'A' && ch <= 'Z'
+            const is_lower = ch >= 'a' && ch <= 'z'
+            const is_digit = ch >= '0' && ch <= '9'
+
+            st.ok = is_upper || is_lower || is_digit
+            st.pos += 1
+        },
+        return: st => st.ok
+    })
+}

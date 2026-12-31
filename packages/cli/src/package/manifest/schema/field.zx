@@ -9,6 +9,10 @@ import {
     no_comments_key,
     dependencies_key,
     dev_dependencies_key,
+    grants_key,
+    caps_key,
+    allow_ffi_key,
+    via_key,
     workspace_key,
     packages_key,
     native_interfaces_key,
@@ -17,6 +21,7 @@ import {
     libraries_key,
     include_paths_key,
     library_paths_key,
+    prefixes_key,
     specifier_key,
     path_key,
     module_key,
@@ -38,10 +43,7 @@ import {
 } from "./const"
 import { Mapping, Field } from "./model"
 
-export type Input = {
-    mapping: Mapping,
-    key: string
-}
+export type Input = { mapping: Mapping, key: string }
 
 export type Output = Field
 
@@ -59,6 +61,7 @@ export default function (in: Input): Output {
             lint_key => Field.Lint,
             dependencies_key => Field.Dependencies,
             dev_dependencies_key => Field.DevDependencies,
+            grants_key => Field.Grants,
             workspace_key => Field.Workspace,
             native_interfaces_key => Field.NativeInterfaces,
             native_modules_key => Field.NativeModules,
@@ -66,6 +69,19 @@ export default function (in: Input): Output {
             libraries_key => Field.Libraries,
             include_paths_key => Field.IncludePaths,
             library_paths_key => Field.LibraryPaths,
+            prefixes_key => Field.Prefixes,
+            _ => Field.Unknown
+        },
+        Mapping.Dependency => match key {
+            version_key => Field.Version,
+            caps_key => Field.Caps,
+            allow_ffi_key => Field.AllowFfi,
+            _ => Field.Unknown
+        },
+        Mapping.Grant => match key {
+            via_key => Field.Via,
+            caps_key => Field.Caps,
+            allow_ffi_key => Field.AllowFfi,
             _ => Field.Unknown
         },
         Mapping.Workspace => match key {

@@ -146,7 +146,7 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
     errdefer request.mapping_allocator.free(mapping);
 
     try registration.output.commit(plan);
-    if (result.index_update) |update| try request.base_index.?.apply(request.allocator, update.refreshed, update.rows);
+    if (result.index_update) |update| try request.base_index.?.apply(request.index_allocator orelse request.allocator, update.refreshed, update.rows);
 
     return @ptrCast(mapping);
 }
@@ -185,6 +185,7 @@ pub const Request = struct {
     checked: bool,
     complete: bool,
     base_index: ?*ConstructionIndex = null,
+    index_allocator: ?std.mem.Allocator = null,
 };
 
 const MergePreparation = struct {

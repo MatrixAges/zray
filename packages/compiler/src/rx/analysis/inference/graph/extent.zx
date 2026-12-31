@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const { core } = state.buf
     const { tables } = state.meta.env
 
-    const index: u64 = findRoot([
-        core.parents,
-        id
-    ])
+    const index: u64 = findRoot([core.parents, id])
 
     const kind = core.kinds[index]
     const arg: u64 = core.arguments[index]
@@ -31,8 +28,5 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    return {
-        kind,
-        count
-    }
+    return { kind, count }
 }

@@ -1,0 +1,65 @@
+import type { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import type { Expressions } from "core/expression_table/model"
+import type { CondAssumptions } from "./cond_assume"
+import type { Alias, PathKey } from "./model"
+
+export type KnownBound = { bound: u64, fact_idx: u32 }
+
+export type PreparedTarget = {
+    id: u32,
+    kind: ExpressionKind,
+    key: PathKey,
+    limit: u64,
+    is_proj: bool
+}
+
+export enum StepAction {
+    StopInvalid,
+    StopValue({
+        base: u64,
+        max_fact: u32,
+        clear_proj: bool,
+        scope_aliases?: Alias[]
+    }),
+    Continue({ id: u32, clear_proj: bool, scope_aliases?: Alias[] }),
+    PushOp({ id: u32, op: BinaryOperator, amt: u64 }),
+    Project({ id: u32, field: u32, limit: u64 }),
+    Branch({
+        id: u32,
+        base: u64,
+        max_fact: u32,
+        scope_aliases?: Alias[]
+    }),
+    FollowLessVar({
+        id: u32,
+        key: PathKey,
+        fallback_base: u64,
+        fallback_fact: u32,
+        clear_proj: bool
+    })
+}
+
+export enum StepDecision {
+    Action(StepAction),
+    NeedKnown({ target: PreparedTarget, scope_aliases?: Alias[] })
+}
+
+export enum StepCoreInput {
+    Prepare({
+        expressions: Expressions,
+        aliases: Alias[],
+        ca: CondAssumptions,
+        id: u32,
+        proj_field?: u32,
+        proj_limit: u64
+    }),
+    Finish({
+        expressions: Expressions,
+        aliases: Alias[],
+        ca: CondAssumptions,
+        target: PreparedTarget,
+        known?: KnownBound,
+        can_branch: bool,
+        ops_full: bool
+    })
+}

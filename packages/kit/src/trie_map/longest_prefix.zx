@@ -1,0 +1,76 @@
+import commonPrefix from "./common_prefix"
+import findChild from "./find_child"
+import { none_node } from "./model"
+
+import type { TrieMap } from "./model"
+
+export default function longestPrefix<V>(trie: TrieMap<V>, text: string): [string, V]? {
+    if (trie.nodes.is_empty) {
+        return null
+    }
+
+    const text_bytes = text.bytes
+    const zero_node: u32 = 0
+    const zero_pos: u64 = 0
+    const init_slot = trie.nodes[0].val_slot
+
+    const res = loop({
+        cur: zero_node,
+        pos: zero_pos,
+        best_len: zero_pos,
+        best_slot: init_slot,
+        done: false
+    }, {
+        while: s => !s.done && s.pos < text_bytes.length,
+        next: s => {
+            const child = findChild(
+                trie.nodes,
+                trie.edge_bytes,
+                s.cur,
+                text_bytes[s.pos]
+            ).part
+
+            if (child == none_node) {
+                s.done = true
+            } else {
+                const cnode = trie.nodes[child]
+                const matched = commonPrefix(
+                    trie.edge_bytes,
+                    cnode.edge_start,
+                    cnode.edge_len,
+                    text_bytes,
+                    s.pos
+                )
+
+                if (matched < cnode.edge_len) {
+                    s.done = true
+                } else {
+                    const next_pos = s.pos + matched
+
+                    if (cnode.val_slot != none_node) {
+                        s.best_len = next_pos
+                        s.best_slot = cnode.val_slot
+                    }
+
+                    s.cur = child
+                    s.pos = next_pos
+                }
+            }
+        },
+        return: s => ({ best_len: s.best_len, best_slot: s.best_slot })
+    })
+
+    if (res.best_slot == none_node) {
+        return null
+    }
+
+    const val = trie.values[res.best_slot]
+
+    if (val.is_null) {
+        return null
+    }
+
+    const matched_prefix = res.best_len.is_zero ? "" : text.slice(0, res.best_len)
+
+    return [matched_prefix, val]
+}

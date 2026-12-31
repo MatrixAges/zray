@@ -5,41 +5,26 @@
 
     <Call
         fn="lookup"
-        in={{
-            previous: $in.previous,
-            digests: $in.digests
-        }}
+        in={{ previous: $in.previous, digests: $in.digests }}
     />
 
     <Call
         fn="pending"
-        in={{
-            matched: $ctx.lookup,
-            present: $in.present
-        }}
+        in={{ matched: $ctx.lookup, present: $in.present }}
     />
 
     <If on={$ctx.pending.is_not_empty}>
         <Call
             fn="retain"
-            in={{
-                pending: $ctx.pending,
-                length: $in.present.length
-            }}
+            in={{ pending: $ctx.pending, length: $in.present.length }}
         />
 
         <Return
-            value={{
-                pending: $ctx.pending,
-                valid: $ctx.retain
-            }}
+            value={{ pending: $ctx.pending, valid: $ctx.retain }}
         />
     </If>
 
     <Return
-        value={{
-            pending: $ctx.pending,
-            valid: null
-        }}
+        value={{ pending: $ctx.pending, valid: null }}
     />
 </Module>

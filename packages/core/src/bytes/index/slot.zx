@@ -5,35 +5,20 @@ import readU32 from "../../column_view/u32"
 
 import type { ReadColumn, U64View } from "memory"
 
-export type Table = {
-    keys: u8[][],
-    buckets: U64View,
-    capacity: u64
-}
+export type Table = { keys: u8[][], buckets: U64View, capacity: u64 }
 
-export type Lookup = Table & {
-    key: u8[]
-}
+export type Lookup = Table & { key: u8[] }
 
-export type Input = Lookup & {
-    rows?: ReadColumn
-}
+export type Input = Lookup & { rows?: ReadColumn }
 
-export type Output = {
-    slot: u64,
-    entry: u64
-}
+export type Output = { slot: u64, entry: u64 }
 
 export default function (in: Input): Output {
     const { key, buckets, keys } = in
 
     const mask = in.capacity - 1
 
-    return loop({
-        slot: integers.andBits(bytes.hash(key), mask),
-        entry: 0,
-        done: false
-    }, {
+    return loop({ slot: integers.andBits(bytes.hash(key), mask), entry: 0, done: false }, {
         while: state => !state.done,
         next: state => {
             const row = buckets.values[state.slot]
@@ -44,10 +29,7 @@ export default function (in: Input): Output {
                 const rows = in.rows
                 const index: u64 = match {
                     rows.is_null => row - 1,
-                    _ => readU32({
-                        ...rows,
-                        row: row - 1
-                    })
+                    _ => readU32({ ...rows, row: row - 1 })
                 }
 
                 if (bytes.equals(keys[index], key)) {
@@ -58,9 +40,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            slot: state.slot,
-            entry: state.entry
-        })
+        return: state => ({ slot: state.slot, entry: state.entry })
     })
 }

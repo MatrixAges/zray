@@ -1,0 +1,83 @@
+import encoding from "std:encoding"
+
+import drawBytes from "./draw_bytes"
+
+import type { Tape, StringDraw } from "./model"
+
+export type Input = { tape: Tape, max_len: u64 }
+
+export type Output = StringDraw
+
+export default function drawUtf8(in: Input): Output {
+    const draw = drawBytes(in)
+    const src = draw.value
+    const bytes: u8[] = Array.filled(src.length, 0)
+
+    return loop({
+        i: 0,
+        bytes,
+        left: 0,
+        lead: 0
+    }, {
+        while: s => s.i < src.length,
+        next: s => {
+            const b = src[s.i]
+
+            if (s.left.is_zero) {
+                const raw: u64 = b
+                const width = 1 + (raw % 4)
+                const n = width > src.length - s.i ? 1 : width
+                const first = leading(b, n)
+
+                s.bytes[s.i] = first
+                s.lead = first
+                s.left = n - 1
+            } else {
+                s.bytes[s.i] = continuation(b, s.lead)
+                s.lead = 0
+                s.left -= 1
+            }
+
+            s.i += 1
+        },
+        return: s => { value: encoding.decodeUtf8(s.bytes), next: draw.next }
+    })
+}
+
+function leading(b: u8, width: u64): u8 {
+    const v = b >> 2
+
+    if (width == 4) {
+        return 0xf0 + (v % 5)
+    }
+
+    if (width == 3) {
+        return 0xe0 + (v % 16)
+    }
+
+    if (width == 2) {
+        return 0xc2 + (v % 30)
+    }
+
+    return ' ' + (b % 95)
+}
+
+function continuation(b: u8, lead: u64): u8 {
+    if (lead == 0xe0) {
+        return 0xa0 + (b % 32)
+    }
+
+    if (lead == 0xed) {
+        return 0x80 + (b % 32)
+    }
+
+    if (lead == 0xf0) {
+        return 0x90 + (b % 48)
+    }
+
+    if (lead == 0xf4) {
+        return 0x80 + (b % 16)
+    }
+
+    return 0x80 + (b % 64)
+}

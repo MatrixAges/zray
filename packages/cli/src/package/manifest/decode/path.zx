@@ -6,9 +6,7 @@ import text from "./text"
 import type { Output } from "./text"
 import type { Input as Value } from "./value"
 
-export type Input = Value & {
-    entry: bool
-}
+export type Input = Value & { entry: bool }
 
 export default function (in: Input): Output {
     const { node, entry } = in
@@ -21,19 +19,13 @@ export default function (in: Input): Output {
         return parsed
     }
 
-    const valid = (!entry || extension(value)) && relative({
-        text: value,
-        kind: Kind.Relative
-    })
+    const valid = (
+        - (!entry || extension(value))
+        - and relative({ text: value, kind: Kind.Relative })
+    )
 
     if (!valid) {
-        return [
-            value,
-            issue([
-                node,
-                entry ? bad_entry : bad_library
-            ])
-        ]
+        return [value, issue([node, entry ? bad_entry : bad_library])]
     }
 
     return parsed

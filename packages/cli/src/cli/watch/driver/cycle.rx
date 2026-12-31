@@ -7,10 +7,7 @@
         <Case value={Driver.Phase.Start}>
             <Call
                 fn="notice"
-                in={{
-                    kind: Driver.Notice.Watching,
-                    detail: $in.settings.input_path
-                }}
+                in={{ kind: Driver.Notice.Watching, detail: $in.settings.input_path }}
             />
 
             <Return
@@ -32,9 +29,7 @@
                     value={{
                         ...$in,
                         phase: Driver.Phase.CycleInterrupt,
-                        request: {
-                            operation: Driver.Operation.Interrupted
-                        }
+                        request: { operation: Driver.Operation.Interrupted }
                     }}
                 />
             </If>
@@ -43,10 +38,7 @@
         <Case value={Driver.Phase.CycleInterrupt}>
             <If on={$in.response.checked == true}>
                 <Return
-                    value={{
-                        ...$in,
-                        phase: Driver.Phase.Done
-                    }}
+                    value={{ ...$in, phase: Driver.Phase.Done }}
                 />
             </If>
         </Case>
@@ -59,10 +51,7 @@
 
         <Case value={Driver.Phase.RetryDelay}>
             <Return
-                value={{
-                    ...$in,
-                    phase: Driver.Phase.Compile
-                }}
+                value={{ ...$in, phase: Driver.Phase.Compile }}
             />
         </Case>
 
@@ -194,10 +183,7 @@
 
         <Case value={Driver.Phase.ApplicationNotice}>
             <Return
-                value={{
-                    ...$in,
-                    phase: Driver.Phase.Flush
-                }}
+                value={{ ...$in, phase: Driver.Phase.Flush }}
             />
         </Case>
 
@@ -206,9 +192,7 @@
                 value={{
                     ...$in,
                     phase: Driver.Phase.Release,
-                    request: {
-                        operation: Driver.Operation.Flush
-                    }
+                    request: { operation: Driver.Operation.Flush }
                 }}
             />
         </Case>
@@ -219,9 +203,7 @@
                     ...$in,
                     phase: Driver.Phase.Cycle,
                     poll: null,
-                    request: {
-                        operation: Driver.Operation.Release
-                    }
+                    request: { operation: Driver.Operation.Release }
                 }}
             />
         </Case>
@@ -229,17 +211,11 @@
 
     <If on={$in.status == Driver.Status.initial}>
         <Return
-            value={{
-                ...$in,
-                phase: Driver.Phase.Compile
-            }}
+            value={{ ...$in, phase: Driver.Phase.Compile }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Driver.Phase.Wait
-        }}
+        value={{ ...$in, phase: Driver.Phase.Wait }}
     />
 </Module>

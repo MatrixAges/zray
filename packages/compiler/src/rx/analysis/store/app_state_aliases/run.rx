@@ -7,25 +7,16 @@
 
     <If on={$ctx.imports.diagnostic.is_not_null}>
         <Return
-            value={{
-                aliases: [],
-                diagnostic: $ctx.imports.diagnostic
-            }}
+            value={{ aliases: [], diagnostic: $ctx.imports.diagnostic }}
         />
     </If>
 
     <Call
         fn="resolve"
-        in={{
-            request: $in,
-            scanned: $ctx.imports
-        }}
+        in={{ request: $in, scanned: $ctx.imports }}
     />
 
     <Return
-        value={{
-            aliases: $ctx.resolve,
-            diagnostic: null
-        }}
+        value={{ aliases: $ctx.resolve, diagnostic: null }}
     />
 </Module>

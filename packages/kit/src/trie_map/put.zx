@@ -1,0 +1,215 @@
+import integers from "std:integer"
+
+import allocVal from "./alloc_val"
+import commonPrefix from "./common_prefix"
+import findChild from "./find_child"
+import { none_node } from "./model"
+
+import type { TrieMap, TrieMapNode } from "./model"
+
+export default function put<V>(mut trie: TrieMap<V>, key: string, value: V): bool {
+    if (trie.nodes.is_empty) {
+        const root: TrieMapNode = {
+            edge_start: 0,
+            edge_len: 0,
+            first_child: none_node,
+            next_sibling: none_node,
+            val_slot: none_node
+        }
+
+        trie.nodes = trie.nodes.push(root).value
+    }
+
+    const key_bytes = key.bytes
+
+    if (key_bytes.is_empty) {
+        const existing_root = trie.nodes[0].val_slot
+
+        if (existing_root != none_node) {
+            trie.values[existing_root] = value
+
+            return true
+        }
+
+        const slot = allocVal(trie, value)
+
+        trie.nodes[0].val_slot = slot
+        trie.size += 1
+
+        return false
+    }
+
+    const zero_node: u32 = 0
+    const zero_pos: u64 = 0
+
+    return loop({
+        cur: zero_node,
+        pos: zero_pos,
+        updated: false,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const [prev, child] = findChild(
+                trie.nodes,
+                trie.edge_bytes,
+                s.cur,
+                key_bytes[s.pos]
+            )
+
+            if (child == none_node) {
+                const slot = allocVal(trie, value)
+                const leaf_id = appendLeaf(
+                    trie,
+                    { word_bytes: key_bytes, pos: s.pos, val_slot: slot }
+                )
+
+                linkAfter(trie, { parent: s.cur, prev, child: leaf_id })
+                trie.size += 1
+                s.updated = false
+                s.done = true
+            } else {
+                const child_start = trie.nodes[child].edge_start
+                const child_len = trie.nodes[child].edge_len
+                const matched = commonPrefix(
+                    trie.edge_bytes,
+                    child_start,
+                    child_len,
+                    key_bytes,
+                    s.pos
+                )
+                const next_pos = s.pos + matched
+
+                if (matched == child_len) {
+                    if (next_pos == key_bytes.length) {
+                        const existing = trie.nodes[child].val_slot
+
+                        if (existing != none_node) {
+                            trie.values[existing] = value
+                            s.updated = true
+                        } else {
+                            const slot = allocVal(trie, value)
+
+                            trie.nodes[child].val_slot = slot
+                            trie.size += 1
+                            s.updated = false
+                        }
+
+                        s.done = true
+                    } else {
+                        s.cur = child
+                        s.pos = next_pos
+                    }
+                } else {
+                    const slot = allocVal(trie, value)
+
+                    splitChild(trie, {
+                        child,
+                        matched,
+                        word_bytes: key_bytes,
+                        next_pos,
+                        val_slot: slot
+                    })
+                    trie.size += 1
+                    s.updated = false
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.updated
+    })
+}
+
+function appendLeaf<V>(
+    mut trie: TrieMap<V>,
+    spec: { word_bytes: u8[], pos: u64, val_slot: u32 }
+): u32 {
+    const suffix = spec.word_bytes.slice(spec.pos, spec.word_bytes.length)
+    const edge_start = integers.narrow(trie.edge_bytes.length)
+    const edge_len = integers.narrow(suffix.length)
+
+    trie.edge_bytes = trie.edge_bytes.concat(suffix).value
+
+    const leaf: TrieMapNode = {
+        edge_start,
+        edge_len,
+        first_child: none_node,
+        next_sibling: none_node,
+        val_slot: spec.val_slot
+    }
+
+    const [next_nodes, leaf_id] = trie.nodes.append(leaf)
+
+    trie.nodes = next_nodes
+
+    return leaf_id
+}
+
+function linkAfter<V>(
+    mut trie: TrieMap<V>,
+    link: { parent: u32, prev: u32, child: u32 }
+): void {
+    if (link.prev == none_node) {
+        const old_first = trie.nodes[link.parent].first_child
+
+        trie.nodes[link.child].next_sibling = old_first
+        trie.nodes[link.parent].first_child = link.child
+    } else {
+        const old_next = trie.nodes[link.prev].next_sibling
+
+        trie.nodes[link.child].next_sibling = old_next
+        trie.nodes[link.prev].next_sibling = link.child
+    }
+}
+
+function splitChild<V>(
+    mut trie: TrieMap<V>,
+    spec: {
+        child: u32,
+        matched: u64,
+        word_bytes: u8[],
+        next_pos: u64,
+        val_slot: u32
+    }
+): void {
+    const matched_u32 = integers.narrow(spec.matched)
+    const child_start = trie.nodes[spec.child].edge_start
+    const child_len = trie.nodes[spec.child].edge_len
+    const old_first = trie.nodes[spec.child].first_child
+    const old_val_slot = trie.nodes[spec.child].val_slot
+    const split_start = child_start + matched_u32
+    const split_len = child_len - matched_u32
+    const split_byte = trie.edge_bytes[split_start]
+
+    const split_node: TrieMapNode = {
+        edge_start: split_start,
+        edge_len: split_len,
+        first_child: old_first,
+        next_sibling: none_node,
+        val_slot: old_val_slot
+    }
+
+    const [next_nodes, split_id] = trie.nodes.append(split_node)
+
+    trie.nodes = next_nodes
+    trie.nodes[spec.child].edge_len = matched_u32
+    trie.nodes[spec.child].first_child = split_id
+
+    if (spec.next_pos == spec.word_bytes.length) {
+        trie.nodes[spec.child].val_slot = spec.val_slot
+    } else {
+        trie.nodes[spec.child].val_slot = none_node
+
+        const leaf_id = appendLeaf(
+            trie,
+            { word_bytes: spec.word_bytes, pos: spec.next_pos, val_slot: spec.val_slot }
+        )
+
+        if (spec.word_bytes[spec.next_pos] < split_byte) {
+            trie.nodes[leaf_id].next_sibling = split_id
+            trie.nodes[spec.child].first_child = leaf_id
+        } else {
+            trie.nodes[split_id].next_sibling = leaf_id
+        }
+    }
+}

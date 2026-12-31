@@ -1,26 +1,22 @@
 import strings from "std:string"
 import memory from "memory"
 
-import { readPorts, shape } from "@/zx/modules/binding"
+import { readPorts, shape } from "^modules/binding"
 import {
     capability_hook_intrinsic,
     capability_method_prefix,
     state as lookupState
-} from "@/zx/modules/intrinsic"
+} from "^modules/intrinsic"
 
 import { local_module } from "../../native_artifact/const"
 
 import type { Table } from "core/signature_table/model"
-import type { BindingColumns } from "@/zx/modules/binding"
+import type { BindingColumns } from "^modules/binding"
 import type { Declaration } from "./model"
 
 export type Rows = BindingColumns
 
-export type Input = {
-    signatures: Table,
-    imports: Rows,
-    declaration: Declaration
-}
+export type Input = { signatures: Table, imports: Rows, declaration: Declaration }
 
 export type Output = bool
 
@@ -33,19 +29,13 @@ export default function (in: Input): Output {
 
     const { signatures, imports, declaration } = in
 
-    const ports = imports.omit("name", "namespace")
+    const ports = imports.omit("name", "namespace", "mut_mask")
 
-    const valid_functions = loop({
-        index: 0,
-        valid: true
-    }, {
+    const valid_functions = loop({ index: 0, valid: true }, {
         while: current => current.valid && current.index < count,
         next: current => {
             const index = current.index
-            const binding = readPorts({
-                source: ports,
-                row: index
-            })
+            const binding = readPorts({ source: ports, row: index })
 
             const ext_slot = signatures.externals[index]
             const namespace = declaration.namespace
@@ -54,12 +44,15 @@ export default function (in: Input): Output {
 
             const valid = shape(binding)
 
+            const bad_ns =
+                memory.readTextColumn(imports.namespace, index, true).is_not_null
+
             const condition = match {
                 !valid => true,
                 binding.intrinsic.is_not_null => true,
                 signatures.files[index] != declaration.path => true,
                 (binding.id.or_zero) != index => true,
-                memory.readTextColumn(imports.namespace, index, true).is_not_null => true,
+                bad_ns => true,
                 input_type != signatures.input_types[index] => true,
                 _ => output_type != signatures.output_types[index]
             }
@@ -88,9 +81,10 @@ export default function (in: Input): Output {
                             index: 0,
                             valid: true
                         }, {
-                            while: position =>
-                                position.valid &&
-                                position.index < position.namespace.length,
+                            while: position => (
+                                - position.valid
+                                - and position.index < position.namespace.length
+                            ),
                             next: position => {
                                 position.valid =
                                     position.member[position.index] ==
@@ -102,13 +96,19 @@ export default function (in: Input): Output {
 
                         const min_cap_len =
                             capability_method_prefix.length + 2 + member_name.length
-                        const has_cap_prefix =
-                            export_name.is_not_null &&
-                            strings.startsWith(export_name, capability_method_prefix)
-                        const cap_method =
-                            has_cap_prefix &&
-                            strings.endsWith(export_name, `__${member_name}`) &&
-                            export_name.length > min_cap_len
+                        const export_str = export_name.or_empty
+                        const has_cap_prefix = strings.startsWith(
+                            export_str,
+                            capability_method_prefix
+                        )
+                        const has_member_suffix =
+                            strings.endsWith(export_str, `__${member_name}`)
+                        const cap_method = (
+                            - export_name.is_not_null
+                            - and has_cap_prefix
+                            - and has_member_suffix
+                            - and export_str.length > min_cap_len
+                        )
 
                         const member_ok = member_name == name || cap_method
                         const import_name =
@@ -128,17 +128,11 @@ export default function (in: Input): Output {
         return valid_functions
     }
 
-    return loop({
-        index: count,
-        valid: true
-    }, {
+    return loop({ index: count, valid: true }, {
         while: current => current.valid && current.index < imports.count,
         next: current => {
             const index = current.index
-            const binding = readPorts({
-                source: ports,
-                row: index
-            })
+            const binding = readPorts({ source: ports, row: index })
             const op = binding.intrinsic
             const ns = memory.readTextColumn(imports.namespace, index, true)
             const name = memory.readTextColumn(imports.name, index, false).or_empty
@@ -157,10 +151,7 @@ export default function (in: Input): Output {
             } else {
                 const expected = match {
                     op.is_null => null,
-                    _ => lookupState({
-                        specifier: declaration.specifier,
-                        name
-                    })
+                    _ => lookupState({ specifier: declaration.specifier, name })
                 }
 
                 current.valid = (

@@ -17,11 +17,10 @@ Delegate end-to-end execution cleanly while preventing orphan daemons and resour
   / `git push`. Persistent daemons, dev servers, file watchers, `&`/`nohup`
   orphans, infinite polling loops, and nested subagents remain forbidden inside
   Codex workers.
-- **Model selection gate**: use default `gpt-6.3-astra` (`medium`, `default` tier) for
-  implementation, refactor, and verification waves; escalate to `--research`
-  (`gpt-6.3-astra`, `xhigh`, `default` tier) **only** for high-order
-  architecture, algorithm, or stubborn root-cause research tasks, then route the
-  resulting implementation plan back to `gpt-6.3-astra` (`medium`) workers. **Codex built-in
+- **Model selection gate**: use default `gpt-6.3-astra` (`high`, `default` tier from `AGENTS.md`) for
+  implementation, refactor, and verification waves; deep architecture/root-cause
+  research is performed directly by the main orchestrator agent (Codex `--research`
+  is removed). **Codex built-in
   `multi_agent` and `multi_agent_v2` are unconditionally disabled for ALL models**
   (`gpt-6.3-astra` or any `-m`).
 

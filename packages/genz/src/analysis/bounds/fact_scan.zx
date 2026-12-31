@@ -1,0 +1,24 @@
+import type { FactIndex } from "./fact_index"
+
+export type Input = {
+    index?: FactIndex,
+    count: u64,
+    symbol: u32,
+    by_array: bool
+}
+
+export type Output = { start: u64, prev?: u32[] }
+
+export default function (in: Input): Output {
+    const index = in.index
+
+    if (index.is_null) {
+        return { start: in.count }
+    }
+
+    const heads = in.by_array ? index.head_arr : index.head_idx
+    const prev = in.by_array ? index.prev_arr : index.prev_idx
+    const start: u64 = in.symbol < heads.length ? heads[in.symbol] : 0
+
+    return { start, prev }
+}

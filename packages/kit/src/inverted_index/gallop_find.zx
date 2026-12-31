@@ -1,0 +1,57 @@
+export default function gallopFind(list: u32[], start: u64, target: u32): [bool, u64] {
+    const n = list.length
+
+    if (start >= n) {
+        return [false, n]
+    }
+
+    if (list[start] == target) {
+        return [true, start + 1]
+    }
+
+    if (list[start] > target) {
+        return [false, start]
+    }
+
+    const step_init: u64 = 1
+
+    const bounds = loop({ lo: start, step: step_init, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const rem = n - s.lo
+
+            if (s.step >= rem) {
+                s.done = true
+            } else if (list[s.lo + s.step] < target) {
+                s.lo += s.step
+                s.step = s.step << 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => ({ lo: s.lo, step: s.step })
+    })
+
+    const rem_after = n - bounds.lo
+    const b_hi = bounds.step < rem_after ? bounds.lo + bounds.step + 1 : n
+
+    const idx = loop({ lo: bounds.lo + 1, hi: b_hi }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + ((s.hi - s.lo) >> 1)
+
+            if (list[mid] < target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+
+    if (idx < n && list[idx] == target) {
+        return [true, idx + 1]
+    }
+
+    return [false, idx]
+}

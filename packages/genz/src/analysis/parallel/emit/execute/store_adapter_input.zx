@@ -3,7 +3,7 @@ import type { Branch } from "./model"
 
 export type Input = Branch
 
-export type Output = Adapter?
+export type Output = Adapter.Omit("emit")?
 
 export default function (in: Input): Output {
     const { source } = in
@@ -17,8 +17,6 @@ export default function (in: Input): Output {
     const readable: bool[] = mapping.map(slot => true).value
 
     return {
-        frame: source.frame,
-        writer: source.writer,
         mapping,
         readable,
         store_count: source.store_count,

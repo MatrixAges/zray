@@ -48,10 +48,7 @@ export default function (in: Input): Output {
 
     const empty_owners: string[] = []
 
-    const owners = loop({
-        pos: 0,
-        arr: empty_owners
-    }, {
+    const owners = loop({ pos: 0, arr: empty_owners }, {
         while: c => c.pos < in.all_roots.length,
         next: c => {
             const rt = in.all_roots[c.pos]
@@ -130,10 +127,7 @@ function findInnermostActiveRoot(
 ): string? {
     const empty_str: string? = null
 
-    return loop({
-        rem: active_roots.length,
-        found: empty_str
-    }, {
+    return loop({ rem: active_roots.length, found: empty_str }, {
         while: c => c.rem.is_positive && c.found.is_null,
         next: c => {
             const rid = active_roots[c.rem - 1]

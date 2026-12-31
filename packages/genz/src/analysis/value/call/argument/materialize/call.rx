@@ -1,18 +1,18 @@
 <Module>
     <Type from="model" as="Argument" />
     <Type from="../borrow/model" as="Borrow" />
+    <Type from="@lower_state/emit" as="Emit" />
 
-    <Args in={Argument.Call} out={Argument.Outcome} />
+    <Args
+        in={{ emit: Emit.EmitState, call: Argument.Call }}
+        out={Argument.Outcome}
+    />
 
     <Return
         value={{
-            work: {
-                mode: Borrow.Mode.Auto,
-                id: $in.operand.or_zero
-            },
-            pending: {
-                call: $in
-            }
+            emit: $in.emit,
+            work: { mode: Borrow.Mode.Auto, id: $in.call.operand.or_zero },
+            pending: { call: $in.call }
         }}
     />
 </Module>

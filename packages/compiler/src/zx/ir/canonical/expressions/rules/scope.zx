@@ -3,6 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import typed from "./typed"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Check } from "./model"
 
 export type Input = Check
@@ -35,31 +36,59 @@ export default function (in: Input): Output {
                 current.valid = false
             } else if (symbol.is_not_null) {
                 const index: u64 = symbol
+                const in_bounds = index < context.symbols.types.length
 
-                current.valid = index < context.symbols.types.length && typed({
-                    expressions: context.expressions,
-                    index: context.index,
-                    id: value,
-                    type_id: context.symbols.types[index]
-                })
+                current.valid = match {
+                    in_bounds => typed({
+                        expressions: context.expressions,
+                        index: context.index,
+                        id: value,
+                        type_id: context.symbols.types[index]
+                    }),
+                    _ => false
+                }
             } else {
-                current.valid = typed({
+                const expr_typed = typed({
                     expressions: context.expressions,
                     index: context.index,
                     id: value,
                     type_id: 0
-                }) ||
-                    context.expressions.kinds[value] == ExpressionKind.Iteration
+                })
+                const is_iter = isDiscardedIteration(
+                    context.expressions,
+                    context.index,
+                    value
+                )
+
+                current.valid = expr_typed || is_iter
             }
 
             current.index += 1
         }
     })
 
-    return result.valid && typed({
+    const body_ok = typed({
         expressions,
         index: context.index,
         id: expressions.extra[lhs],
         type_id: in.type_id
     })
+
+    return result.valid && body_ok
+}
+
+function isDiscardedIteration(expressions: Expressions, limit: u64, value: u64): bool {
+    const kind = expressions.kinds[value]
+
+    if (kind == ExpressionKind.Iteration) {
+        return true
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        const inner: u64 = expressions.extra[expressions.lhs[value]]
+
+        return inner < limit && expressions.kinds[inner] == ExpressionKind.Iteration
+    }
+
+    return false
 }

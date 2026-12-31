@@ -1,6 +1,6 @@
 import { BinaryOperator } from "core/expression_table/kinds"
 
-import { reference } from "@/zx/analysis/analyzer/collections/building"
+import { reference } from "^analyzer/collections/building"
 
 import { binary } from "../../operators"
 import fields from "../building/fields/fields"
@@ -14,20 +14,13 @@ export type Input = Frame
 export type Output = Result
 
 export default function (in: Input): Output {
-    const current = reference({
-        state: in.state,
-        span: in.span,
-        symbol: in.parameter
-    })
+    const current = reference({ state: in.state, span: in.span, symbol: in.parameter })
 
     const values = fields({
         state: current.state,
         span: in.span,
         target: current.value,
-        names: [
-            field_index,
-            field_end
-        ]
+        names: [field_index, field_end]
     })
 
     return binary({

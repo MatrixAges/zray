@@ -1,0 +1,20 @@
+import { builtin, dereference, slice } from "@/ast/emit"
+import { ExpressionsBuiltinName as B } from "@/printer/model"
+import { asType } from "@runtime_ast/mut"
+
+import type { Context } from "@/ast/emit"
+
+export type Input = {
+    ptr: u32,
+    off: u32,
+    width: u32,
+    target_type: u32
+}
+
+export default function loadWord(mut ctx: Context, spec: Input): u32 {
+    const slc = slice(ctx, { target: spec.ptr, start: spec.off, end: spec.width })
+    const dr = dereference(ctx, slc)
+    const bc = builtin(ctx, B.BitCast, [dr])
+
+    return asType(ctx, spec.target_type, bc)
+}

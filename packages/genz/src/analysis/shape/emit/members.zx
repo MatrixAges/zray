@@ -9,10 +9,7 @@ import reference from "./reference"
 
 import type { State, Node } from "./model"
 
-export type Input = {
-    state: State,
-    type_id: u32
-}
+export type Input = { state: State, type_id: u32 }
 
 export type Output = Node
 
@@ -24,10 +21,7 @@ export default function (in: Input): Output {
     const object_type = typeKind(types.kinds[index]) == Kind.Object
     const field_first = in.state.fields.name.length
 
-    const state = loop({
-        state: in.state,
-        index: first
-    }, {
+    const state = loop({ state: in.state, index: first }, {
         while: current => current.state.valid && current.index < end,
         next: current => {
             const child = match object_type {
@@ -35,31 +29,18 @@ export default function (in: Input): Output {
                 _ => types.children[current.index]
             }
 
-            const value = reference({
-                state: current.state,
-                type_id: child
-            })
+            const value = reference({ state: current.state, type_id: child })
 
             const name = match object_type {
                 true => types.field_names[current.index].bytes,
-                _ => integer({
-                    output: [],
-                    value: current.index - first
-                })
+                _ => integer({ output: [], value: current.index - first })
             }
 
-            current.state = field({
-                state: value.state,
-                name,
-                value: value.id
-            })
+            current.state = field({ state: value.state, name, value: value.id })
             current.index += 1
         },
         return: current => current.state
     })
 
-    return object({
-        state,
-        first: field_first
-    })
+    return object({ state, first: field_first })
 }

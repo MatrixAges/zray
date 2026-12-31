@@ -39,10 +39,13 @@ export enum Operation {
     InitializerRegistryMerge,
     Specifier,
     ModulePath,
+    ExpandLocalPrefix,
     ProjectImportDirection,
     ProjectFileResolution,
     ProjectPackageAdmission,
     ProjectPackageSelect,
+    CapabilityFirewall,
+    LibraryExportEffects,
     ProjectPackageOwner,
     ProjectPackageBoundary,
     ModuleRecordImport,
@@ -87,11 +90,15 @@ export enum Operation {
     SemanticCacheLookup,
     SemanticCacheBinaryEncode,
     SemanticCacheBinaryDecode,
+    CompiledBinaryEncode,
+    CompiledBinaryInspect,
+    CompiledBinaryDecode,
     SemanticCompiledContext,
     ArtifactJsonDepth,
     SourceIndexFixedCapacity,
     TypeBuilderInit,
-    StandardSources
+    StandardSources,
+    TestTier
 }
 
 export type FlatRequest =
@@ -100,9 +107,7 @@ export type FlatRequest =
     SemanticRequest &
     LibraryRequest &
     CacheRequest &
-    {
-        op: Operation
-    }
+    { op: Operation }
 
 export type FlatResponse =
     SourceResponse &

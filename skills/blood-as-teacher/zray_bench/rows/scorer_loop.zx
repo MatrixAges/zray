@@ -1,0 +1,19 @@
+import { score } from "./scorer"
+
+export type Input = {
+    count: u64,
+    seed: u64
+}
+
+export type Output = u64
+
+export default function scorerLoop(in: Input): Output {
+    return loop({ i: 0, acc: in.seed }, {
+        while: s => s.i < in.count,
+        next: s => {
+            s.acc = score({ acc: s.acc, x: s.i + (s.acc >> 33) })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

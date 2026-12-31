@@ -1,6 +1,5 @@
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeOptional from "core/expression_table/decode/optional"
-import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import prefix expr_decode from "core/expression_table/decode"
+
 import {
     BinaryOperator,
     ExpressionKind,
@@ -8,6 +7,10 @@ import {
 } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeOptional from "@expr_decode/optional"
+import decodeTransformKind from "@expr_decode/transform_kind"
 
 import { ReduceOperation } from "./model"
 import reject from "./rejected"
@@ -47,8 +50,8 @@ export default function (in: Input): Output {
 
     if (transform_kind == TransformKind.Map) {
         if (
-            decodeOptional(expressions.extra[first + 3]).is_not_null ||
-                scalar != in.types.first[output]
+            - decodeOptional(expressions.extra[first + 3]).is_not_null
+            - or scalar != in.types.first[output]
         ) {
             return rejected
         }
@@ -84,8 +87,8 @@ export default function (in: Input): Output {
     }
 
     if (
-        expressions.types[subject] != scalar ||
-            expressions.types[initial] != scalar
+        - expressions.types[subject] != scalar
+        - or expressions.types[initial] != scalar
     ) {
         return rejected
     }
@@ -108,13 +111,15 @@ export default function (in: Input): Output {
     const acc_symbol = expressions.extra[first + 4]
     const elem_symbol = expressions.extra[first + 5]
 
-    const left_is_acc =
-        expressions.kinds[left] == ExpressionKind.Reference &&
-        expressions.lhs[left] == acc_symbol
+    const left_is_acc = (
+        - expressions.kinds[left] == ExpressionKind.Reference
+        - and expressions.lhs[left] == acc_symbol
+    )
 
-    const right_is_acc =
-        expressions.kinds[right] == ExpressionKind.Reference &&
-        expressions.lhs[right] == acc_symbol
+    const right_is_acc = (
+        - expressions.kinds[right] == ExpressionKind.Reference
+        - and expressions.lhs[right] == acc_symbol
+    )
 
     if (left_is_acc == right_is_acc) {
         return rejected
@@ -143,10 +148,6 @@ export default function (in: Input): Output {
             iteration: null
         },
         iteration: null,
-        reduce: {
-            operation,
-            initial,
-            floating: info.floating
-        }
+        reduce: { operation, initial, floating: info.floating }
     }
 }

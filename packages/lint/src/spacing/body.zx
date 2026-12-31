@@ -2,28 +2,20 @@ import { resolve, separation } from "./boundary"
 
 import type { BoundaryItem, Edit, Span } from "../source"
 
-export type Input = [u8[], Span[], BoundaryItem[]]
-
-export type Output = Edit[]
-
-export default function (in: Input): Output {
-    const [source, comments, boundaries] = in
-
+export default function body(
+    source: u8[],
+    comments: Span[],
+    boundaries: BoundaryItem[]
+): Edit[] {
     const empty_edits: Edit[] = []
 
-    return loop({
-        index: 0,
-        edits: empty_edits
-    }, {
+    return loop({ index: 0, edits: empty_edits }, {
         while: state => state.index < boundaries.length,
         next: state => {
             const item = boundaries[state.index]
 
             if (item.adjacent) {
-                const separate = separation({
-                    source: source,
-                    item
-                })
+                const separate = separation({ source: source, item })
 
                 if (separate.is_not_null) {
                     const edit = resolve({

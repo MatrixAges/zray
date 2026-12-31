@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
-import encoding from "std:encoding"
 
 import decodeSurface from "../history/surface"
 import hashSurface from "./hash_surface"
@@ -11,38 +10,33 @@ import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const side: Side? = match {
-        in.present && in.surface.is_not_null => decodeSurface([
-            in.surface,
-            in.layout
-        ]),
+        in.present && in.surface.is_not_null => decodeSurface([in.surface, in.layout]),
         _ => null
     }
 
-    const parts: u8[][] = match {
-        side.is_not_null => hashSurface({
-            side,
-            initializers: in.initializers,
-            types: in.types,
-            functions: in.functions
-        }),
-        _ => [[0]]
+    const [err, parts] = try surfaceParts(in, side)
+
+    if (err == error.InvalidCutoffType) {
+        const zero: u8 = 0
+        const digest: u8[] = Array.filled(32, zero)
+
+        return {
+            digest,
+            changed: true,
+            type_pairs: [],
+            func_pairs: []
+        }
     }
 
-    const digest = encoding.decodeHex(
-        encoding.decodeUtf8(
-            crypto.blake3FinalHex(
-                crypto.blake3Init(
-                    bytes.concatAll(
-                        parts
-                    )
-                )
-            )
-        )
-    )
+    if (err.is_not_null) {
+        throw err
+    }
+
+    const digest = crypto.blake3(bytes.concatAll(parts))
 
     const previous = in.previous
 
-    if (previous.is_null || !bytes.equals(previous.digest, digest)) {
+    if (previous.is_null || !canReuse(previous.digest, digest)) {
         return {
             digest,
             changed: true,
@@ -67,10 +61,7 @@ export default function (in: Input): Output {
     }
 
     const paired = pairSurface({
-        old_side: decodeSurface([
-            previous.surface,
-            in.layout
-        ]),
+        old_side: decodeSurface([previous.surface, in.layout]),
         new_side: side,
         initializers: in.initializers,
         old_types: previous.types,
@@ -85,4 +76,20 @@ export default function (in: Input): Output {
         type_pairs: paired.type_pairs,
         func_pairs: paired.func_pairs
     }
+}
+
+function surfaceParts(req: Input, side: Side?): u8[][] {
+    return match {
+        side.is_not_null => hashSurface({
+            side,
+            initializers: req.initializers,
+            types: req.types,
+            functions: req.functions
+        }),
+        _ => [[0]]
+    }
+}
+
+function canReuse(previous: u8[], digest: u8[]): bool {
+    return bytes.equals(previous, digest) && digest.some(byte => byte.is_not_zero)
 }

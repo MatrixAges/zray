@@ -2,11 +2,7 @@ import { shape } from "../../binding"
 
 import type { PortShape } from "../../binding"
 
-export type Input = {
-    binding: PortShape,
-    input_types: u32[],
-    output_types: u32[]
-}
+export type Input = { binding: PortShape, input_types: u32[], output_types: u32[] }
 
 export type Output = bool
 
@@ -25,7 +21,9 @@ export default function (in: Input): Output {
     const input_type = binding.input_type.or_zero
     const output_type = binding.output_type.or_zero
 
-    return index < input_types.length &&
-        input_types[index] == input_type &&
-        output_types[index] == output_type
+    return (
+        - index < input_types.length
+        - and input_types[index] == input_type
+        - and output_types[index] == output_type
+    )
 }

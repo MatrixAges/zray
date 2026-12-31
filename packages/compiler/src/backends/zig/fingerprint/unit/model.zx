@@ -1,6 +1,7 @@
 import type { Rows } from "core/constant/rows"
 import type { Contracts } from "core/contract_table/model"
 import type { StoreMode } from "core/function_table/complete"
+import type { Errors } from "core/signature_table/model"
 import type { Stores } from "core/store_table/model"
 import type { Ownership } from "core/symbol_table/model"
 import type { NamedRows } from "memory"
@@ -14,31 +15,24 @@ export type Ports = {
     output_type: u32
 }
 
-export type Exported = {
-    prefix: TypePrefix,
-    rows: NamedRows,
-    count: u64
-}
+export type Exported = { prefix: TypePrefix, rows: NamedRows, count: u64 }
 
-export type Constants = {
-    prefix: TypePrefix,
-    constants: Rows,
-    parts: u8[][]
-}
+export type Constants = { prefix: TypePrefix, constants: Rows, parts: u8[][] }
 
-export type State = {
-    prefix: TypePrefix,
-    stores: Stores,
-    mode: StoreMode
-}
+export type State = { prefix: TypePrefix, stores: Stores, mode: StoreMode }
 
 export type FunctionState = State & {
-    ownership: Ownership
+    ownership: Ownership,
+    mut_mask: u32,
+    errors: Errors
 }
+
+export type DualDigest = { digest: u8[], interface_digest: u8[], body_digest: u8[] }
 
 export type Entry = Body & {
     plan: Plan,
     version: u32,
+    shard_functions: bool,
     entry_flags: u8[],
     members?: MemberRows,
     ports: Ports,
@@ -47,5 +41,6 @@ export type Entry = Body & {
     constants: Rows,
     stores: Stores,
     mode: StoreMode,
-    type_only: bool
+    type_only: bool,
+    mut_mask: u32
 }

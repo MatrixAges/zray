@@ -1,7 +1,7 @@
 import { SequenceKind } from "core/expression_table/append/model"
 import sequence from "core/expression_table/append/sequence"
 
-import { object } from "@/zx/analysis/analyzer/collections/building"
+import { object } from "^analyzer/collections/building"
 
 import { field_source, field_index, field_end, field_result } from "../const"
 
@@ -25,10 +25,7 @@ export default function (in: Input): Output {
     })
 
     return object({
-        state: {
-            ...in.state,
-            local.expressions: empty.table
-        },
+        state: { ...in.state, local.expressions: empty.table },
         span: in.span,
         fields: {
             names: [

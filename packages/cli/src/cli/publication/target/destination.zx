@@ -3,10 +3,7 @@ import path from "std:path"
 
 import type { Ancestor } from "./model"
 
-export type Input = {
-    logical: string,
-    ancestor: Ancestor
-}
+export type Input = { logical: string, ancestor: Ancestor }
 
 export type Output = string
 
@@ -15,8 +12,5 @@ export default function (in: Input): Output {
 
     const tail = encoding.sliceBytes(logical, ancestor.prefix, logical.length)
 
-    return path.join([
-        ancestor.path,
-        tail
-    ])
+    return path.join([ancestor.path, tail])
 }

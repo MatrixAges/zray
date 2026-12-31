@@ -231,9 +231,66 @@ function readWaveCommitTimes(repo_root: string): Map<number, string> {
     return result
 }
 
+function parseWaveHeaderTitle(clean: string): string | null {
+    const raw = matchFirst(clean, /^#\s+Wave\s+\d+(?:\s+Summary)?\s*(?:[:：—-]\s*|\s+)(.+)$/m)
+
+    if (!raw) return null
+
+    if (raw.startsWith('(') && raw.endsWith(')')) {
+        let depth = 0
+        let balanced = true
+
+        for (let i = 0; i < raw.length; i += 1) {
+            if (raw[i] === '(') depth += 1
+            else if (raw[i] === ')') depth -= 1
+
+            if (depth === 0 && i < raw.length - 1) {
+                balanced = false
+                break
+            }
+        }
+
+        if (balanced && depth === 0) return raw.slice(1, -1).trim()
+    }
+
+    return raw
+}
+
+function parseSmokeMetrics(clean: string): { wall: string | null; rss: string | null } {
+    const wall_eq = matchFirst(clean, /\bwall=([0-9.]+s)/i)
+    const rss_eq = matchFirst(clean, /\bmax_rss=([0-9.]+\s*M[i]?B)/i)
+
+    if (wall_eq && rss_eq) return { wall: wall_eq, rss: rss_eq }
+
+    const pair = /\bsmoke_stage1(?:\.py)?(?:\([^)\n]*\))?\s*[:=][^\n]*?([0-9.]+s)\s*\/\s*([0-9.]+\s*M[i]?B)/i.exec(
+        clean
+    )
+    const wall_fallback =
+        wall_eq ??
+        (pair ? pair[1].trim() : null) ??
+        (() => {
+            const m = /\bsmoke_stage1(?:\.py)?(?:\([^)\n]*\))?\s*[:=][^\n]*?\bwall\s+([0-9.]+)(?:s\b|\/)/i.exec(clean)
+
+            return m ? `${m[1]}s` : null
+        })()
+    const rss_fallback =
+        rss_eq ??
+        (pair ? pair[2].trim() : null) ??
+        (() => {
+            const m =
+                /\bsmoke_stage1(?:\.py)?(?:\([^)\n]*\))?\s*[:=][^\n]*?\bmax_rss\s+([0-9.]+)(?:\s*\/\s*[0-9.]+)*\s*(M[i]?B)/i.exec(
+                    clean
+                )
+
+            return m ? `${m[1]} ${m[2]}` : null
+        })()
+
+    return { wall: wall_fallback, rss: rss_fallback }
+}
+
 function parseWaveMarkdown(id: number, content: string): WaveRecord | null {
     const clean = stripMarkdown(content)
-    const header_title = matchFirst(clean, /^#\s+Wave\s+\d+\s*[:：]\s*(.+)$/m)
+    const header_title = parseWaveHeaderTitle(clean)
     const headline = header_title ?? `Wave ${id}`
     const parts_summary = headline
         .split(/(?<!=)\s*\+\s*|\s*·\s*/)
@@ -242,10 +299,14 @@ function parseWaveMarkdown(id: number, content: string): WaveRecord | null {
     const title = parts_summary[0] ?? headline
     const notes = parts_summary.slice(1, 3)
 
-    const bootstrap_bin = matchFirst(clean, /\bbin=([0-9.]+\s*MB)/i)
+    const bootstrap_bin =
+        matchFirst(clean, /\b(?:stage1_)?bin=([0-9.]+\s*M[i]?B)/i) ??
+        matchFirst(
+            clean,
+            /(?:Bootstrap:|(?:w\d+-)?stage[12]\s*==\s*(?:w\d+-)?stage[23])[^\n]*?\/\s*([0-9.]+\s*M[i]?B)/i
+        )
     const calc_bin = matchFirst(clean, /\bcalc_bin=([0-9,]+\s*B)/i)
-    const smoke_wall = matchFirst(clean, /\bwall=([0-9.]+s)/i)
-    const smoke_rss = matchFirst(clean, /\bmax_rss=([0-9.]+\s*M[i]?B)/i)
+    const { wall: smoke_wall, rss: smoke_rss } = parseSmokeMetrics(clean)
     const user_cold_pair = matchFirst(clean, /\bcold=([0-9.]+s\s*\/\s*[0-9.]+\s*M[i]?B)/i)
     const user_b1_pair = matchFirst(clean, /\bb1=([0-9.]+s\s*\/\s*[0-9.]+\s*M[i]?B)/i)
     const user_inc_pair = matchFirst(clean, /\bwarm=([0-9.]+s\s*\/\s*[0-9.]+\s*M[i]?B)/i)

@@ -33,8 +33,10 @@ export default function (in: Input): Output {
             id: expressions.types[expressions.rhs[in.index]]
         })
 
-        const stack_or_aligned =
-            target.kind == Kind.FixedArray || target.kind == Kind.AlignedSlice
+        const stack_or_aligned = (
+            - target.kind == Kind.FixedArray
+            - or target.kind == Kind.AlignedSlice
+        )
 
         const bounds = in.proven_bounds
         const proven = bounds.is_not_null && in.index < bounds.length && bounds[in.index]
@@ -42,6 +44,7 @@ export default function (in: Input): Output {
         return match {
             stack_or_aligned && proven => 0,
             stack_or_aligned => bit_index_out_of_bounds,
+            proven => bit_out_of_memory,
             _ => bit_out_of_memory + bit_index_out_of_bounds
         }
     }
@@ -66,8 +69,11 @@ export default function (in: Input): Output {
         if (operation == CollectionKind.Slice && expressions.rhs[in.index] == 2) {
             const bounds = in.proven_bounds
 
-            const proven =
-                bounds.is_not_null && in.index < bounds.length && bounds[in.index]
+            const proven = (
+                - bounds.is_not_null
+                - and in.index < bounds.length
+                - and bounds[in.index]
+            )
 
             if (expressions.types[in.index] != type_id_string && proven) {
                 return 0
@@ -93,9 +99,9 @@ export default function (in: Input): Output {
             _ => bit_out_of_memory
         }
 
-        return match {
-            operation == CollectionKind.Splice => with_overflow + bit_index_out_of_bounds,
-            operation == CollectionKind.Append => with_overflow + bit_table_full,
+        return match operation {
+            CollectionKind.Splice => with_overflow + bit_index_out_of_bounds,
+            CollectionKind.Append => with_overflow + bit_table_full,
             _ => with_overflow
         }
     }
@@ -115,20 +121,17 @@ export default function (in: Input): Output {
         return 0
     }
 
-    const supported = list.kind == Kind.List && match row({
-        tables: in.tables,
-        id: list.first
-    }).kind {
-        Kind.Scalar => true,
-        Kind.Enumeration => true,
-        Kind.ErrorSet => true,
+    const supported = match list.kind {
+        Kind.List => match row({ tables: in.tables, id: list.first }).kind {
+            Kind.Scalar => true,
+            Kind.Enumeration => true,
+            Kind.ErrorSet => true,
+            _ => false
+        },
         _ => false
     }
 
-    const valid = loop({
-        index: 0,
-        valid: supported
-    }, {
+    const valid = loop({ index: 0, valid: supported }, {
         while: state => state.valid && state.index < count,
         next: state => {
             const item = expressions.extra[first + state.index]

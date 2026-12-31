@@ -1,16 +1,13 @@
-import { ExpressionsKind } from "../../../../../genz/printer/model"
+import { ExpressionsKind } from "genz/printer/model"
+
 import pushDecls from "./push_decls"
 import pushExprExtra from "./push_expr_extra"
 import pushFields from "./push_fields"
 
-import type { Ast } from "../../../../../genz/printer/model"
+import type { Ast } from "genz/printer/model"
 import type { Work } from "./model"
 
-export type Input = {
-    ast: Ast,
-    id: u32,
-    work: Work
-}
+export type Input = { ast: Ast, id: u32, work: Work }
 
 export type Output = Work
 
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
             return work
         }
 
-        return {
-            ...work,
-            exprs: work.exprs.push(base).value
-        }
+        return { ...work, exprs: work.exprs.push(base).value }
     }
 
     if (tag == ExpressionsKind.ContainerType) {
@@ -170,10 +164,6 @@ export default function (in: Input): Output {
             ...work,
             exprs: work.exprs.push(exprs.unary_operand[slot]).value
         },
-        _ => pushExprExtra({
-            ast,
-            id,
-            work
-        })
+        _ => pushExprExtra({ ast, id, work })
     }
 }

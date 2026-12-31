@@ -1,0 +1,90 @@
+import { emptyState } from "@/analysis/runtime_ast"
+import { initialize } from "@/ast/context"
+
+import cmpBlock16 from "./cmp_block16"
+import copy from "./copy"
+import copyBytes from "./copy_bytes"
+import copyBytesFixed from "./copy_bytes_fixed"
+import copyBytesMedium from "./copy_bytes_medium"
+import eql from "./eql"
+import eqlBytes from "./eql_bytes"
+import eqlBytesFixed from "./eql_bytes_fixed"
+import eqlBytesLarge from "./eql_bytes_large"
+import finish from "./finish"
+import finishWindow from "./finish_window"
+import fixedLen from "./fixed_len"
+import formatInt from "./format_int"
+import insertionSort from "./insertion_sort"
+import ips64Step from "./ips64_step"
+import isRadixInt from "./is_radix_int"
+import lessThanBytes from "./less_than_bytes"
+import lessThanBytes16 from "./less_than_bytes16"
+import lessThanBytesLarge from "./less_than_bytes_large"
+import prepare from "./prepare"
+import radixOrderKey from "./radix_order_key"
+import radixSortInt from "./radix_sort_int"
+import radixSortMsdBuf from "./radix_sort_msd_buf"
+import radixSortMsdInplace from "./radix_sort_msd_inplace"
+import radixSortSmallBuf from "./radix_sort_small_buf"
+import sortSlice from "./sort_slice"
+import tryStackMsd from "./try_stack_msd"
+
+import type { BuildInput, Output } from "./model"
+
+export type Input = BuildInput
+
+export default function build(in: Input): Output {
+    const s = emptyState({
+        source: in.pick("bases", "exported", "declaration_base"),
+        context: initialize(in.bases)
+    })
+
+    const syms = prepare(mut s, in.needs)
+
+    if (in.needs.copy_fixed || in.needs.eql) {
+        fixedLen(mut s, syms)
+    }
+
+    const emit_copy = in.needs.copy || in.needs.copy_bytes || in.needs.copy_fixed
+
+    if (emit_copy) {
+        copyBytesMedium(mut s, syms)
+        copyBytesFixed(mut s, syms)
+        copyBytes(mut s, syms)
+        copy(mut s, syms)
+    }
+
+    if (in.needs.eql) {
+        eqlBytesLarge(mut s, syms)
+        eqlBytesFixed(mut s, syms)
+        eqlBytes(mut s, syms)
+        eql(mut s, syms)
+    }
+
+    if (in.needs.order) {
+        lessThanBytes16(mut s, syms)
+        cmpBlock16(mut s, syms)
+        lessThanBytesLarge(mut s, syms)
+        lessThanBytes(mut s, syms)
+    }
+
+    if (in.needs.sort) {
+        isRadixInt(mut s, syms)
+        radixOrderKey(mut s, syms)
+        insertionSort(mut s, syms)
+        finishWindow(mut s, syms)
+        tryStackMsd(mut s, syms)
+        radixSortMsdBuf(mut s, syms)
+        radixSortSmallBuf(mut s, syms)
+        ips64Step(mut s, syms)
+        radixSortMsdInplace(mut s, syms)
+        radixSortInt(mut s, syms)
+        sortSlice(mut s, syms)
+    }
+
+    if (in.needs.format_int) {
+        formatInt(mut s, syms)
+    }
+
+    return finish(mut s)
+}

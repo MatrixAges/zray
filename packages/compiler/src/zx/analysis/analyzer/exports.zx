@@ -1,4 +1,4 @@
-import { cursorArgs, isSeq } from "@/zx/frontend/parser/types"
+import { cursorArgs, isSeq } from "@frontend/parser/types"
 
 import { initial, run } from "../semantic/resolving"
 import { count, declaration } from "../semantic/resolving/source"
@@ -6,20 +6,11 @@ import { count, declaration } from "../semantic/resolving/source"
 import type { Diagnostic } from "../semantic/resolving"
 import type { Types } from "./types/state/model"
 
-export type State = {
-    types: Types,
-    diagnostic: Diagnostic
-}
+export type State = { types: Types, diagnostic: Diagnostic }
 
-export type Input = {
-    state: State
-}
+export type Input = { state: State }
 
-export type Output = {
-    state: State,
-    names: string[],
-    types: u32[]
-}
+export type Output = { state: State, names: string[], types: u32[] }
 
 export default function (in: Input): Output {
     const names: string[] = []
@@ -33,7 +24,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message.is_empty,
+            (
+                - current.index < current.count
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const source = current.state.types.context.source
             const entry = declaration({
@@ -47,13 +41,16 @@ export default function (in: Input): Output {
                 id: entry.value.index
             }
 
-            const output =
-                source.native.is_null && !entry.value.enumeration && name.text == "Output"
+            const output = (
+                - source.native.is_null
+                - and !entry.value.enumeration
+                - and name.text == "Output"
+            )
             const skip_output = output && (cursorArgs(args).is_not_zero || isSeq(args))
             const skip = entry.hook || skip_output
 
             if (!skip) {
-                const prepared = initial({
+                const raw_prepared = initial({
                     context: current.state.types.context,
                     delta: current.state.types.delta,
                     delta_index: current.state.types.delta_index,
@@ -61,11 +58,19 @@ export default function (in: Input): Output {
                     initialize: false,
                     named: true,
                     name,
-                    reference: {
-                        enumeration: false,
-                        index: 0
-                    }
+                    reference: { enumeration: false, index: 0 }
                 })
+
+                const prepared = match raw_prepared.frames.is_not_empty {
+                    true => {
+                        ...raw_prepared,
+                        frames: [{
+                            ...raw_prepared.frames[0],
+                            allow_template: true
+                        }]
+                    },
+                    _ => raw_prepared
+                }
 
                 const resolved = run(prepared)
 
@@ -84,9 +89,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.state,
-        names: result.names,
-        types: result.types
-    }
+    return { state: result.state, names: result.names, types: result.types }
 }

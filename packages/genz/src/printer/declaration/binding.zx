@@ -1,9 +1,11 @@
 import { Action, ByteSource, Token } from "../model"
+import { binding_target } from "../simplify"
 
 import type { Frame } from "../model"
 
 export type Input = {
     name: Frame,
+    projection?: u64,
     type_expr?: u32,
     value: u32,
     exported: bool,
@@ -20,22 +22,18 @@ export default function (in: Input): Output {
         id: 0,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        flags: 0,
+        prec: 0
     }
 
     const visibility: Frame[] = match {
-        in.exported => [{
-            ...frame,
-            token: Token.PubPrefix
-        }],
+        in.exported => [{ ...frame, token: Token.PubPrefix }],
         _ => []
     }
 
     const binding = visibility.concat([
-        {
-            ...frame,
-            token: in.mutable ? Token.VarPrefix : Token.ConstPrefix
-        },
+        { ...frame, token: in.mutable ? Token.VarPrefix : Token.ConstPrefix },
         in.name
     ]).value
 
@@ -44,31 +42,21 @@ export default function (in: Input): Output {
     const typed = match {
         annotation.is_null => binding,
         _ => binding.concat([
-            {
-                ...frame,
-                token: Token.Colon
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: annotation
-            }
+            { ...frame, token: Token.Colon },
+            { ...frame, action: Action.Expression, id: annotation }
         ]).value
     }
 
     return typed.concat([
-        {
-            ...frame,
-            token: Token.Assignment
-        },
+        { ...frame, token: Token.Assignment },
         {
             ...frame,
             action: Action.Expression,
-            id: in.value
+            id: in.value,
+            index: in.projection.or_zero,
+            flags: annotation.is_not_null ? binding_target : 0,
+            count: annotation.or_zero
         },
-        {
-            ...frame,
-            token: Token.StatementEnd
-        }
+        { ...frame, token: Token.StatementEnd }
     ]).value
 }

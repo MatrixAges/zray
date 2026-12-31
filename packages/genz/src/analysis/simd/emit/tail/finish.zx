@@ -16,12 +16,12 @@ export type Output = State
 export default function (in: Input): Output {
     const reduce = in.source.reduce
 
-    const body_start = integers.narrow(
-        in.source.statement_base +
-            in.vector.tags.length +
-            in.reduce_body.tags.length +
-            in.reduce_guard.tags.length
-    )
+    const body_start = integers.narrow((
+        - in.source.statement_base
+        - add in.vector.tags.length
+        - add in.reduce_body.tags.length
+        - add in.reduce_guard.tags.length
+    ))
 
     if (reduce.is_not_null) {
         const combined = binary({

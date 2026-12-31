@@ -4,13 +4,13 @@ import { Kind } from "core/type_table/model"
 import checkCursorField from "./cursor_fields"
 
 import type { Span } from "@/source"
-import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     if (
-        in.fn_input_type >= in.type_kinds.length ||
-            in.fn_output_type >= in.type_kinds.length
+        - in.fn_input_type >= in.type_kinds.length
+        - or in.fn_output_type >= in.type_kinds.length
     ) {
         return []
     }
@@ -34,12 +34,7 @@ export default function (in: Input): Output {
             "[prefer-cursor-step] function advances cursor state and yields an optional item; consider rewriting with Cursor<T> and yield"
     }
 
-    return [
-        {
-            span: sp,
-            message: msg
-        }
-    ]
+    return [{ span: sp, message: msg }]
 }
 
 function isTupleCursor(req: Input): bool {
@@ -59,34 +54,29 @@ function isTupleCursor(req: Input): bool {
     const item_ty: u64 = req.type_children[first + 1]
 
     if (
-        item_ty >= req.type_kinds.length ||
-            kindOf(req.type_kinds[item_ty]) != Kind.Optional
+        - item_ty >= req.type_kinds.length
+        - or kindOf(req.type_kinds[item_ty]) != Kind.Optional
     ) {
         return false
     }
 
-    const exact_cursor =
-        state_ty == req.fn_input_type &&
-        checkCursorField({
-            req,
-            ty: state_ty,
-            allow_step_names: true,
-            mode: 0
-        })
+    const state_cursor = checkCursorField({
+        req,
+        ty: state_ty,
+        allow_step_names: true,
+        mode: 0
+    })
 
-    const step_cursor =
-        checkCursorField({
-            req,
-            ty: state_ty,
-            allow_step_names: true,
-            mode: 0
-        }) &&
-        checkCursorField({
-            req,
-            ty: req.fn_input_type,
-            allow_step_names: false,
-            mode: 0
-        })
+    const exact_cursor = state_ty == req.fn_input_type && state_cursor
+
+    const input_cursor = checkCursorField({
+        req,
+        ty: req.fn_input_type,
+        allow_step_names: false,
+        mode: 0
+    })
+
+    const step_cursor = state_cursor && input_cursor
 
     return exact_cursor || step_cursor
 }
@@ -105,21 +95,27 @@ function isObjectCursor(req: Input): bool {
 
     const out = req.fn_output_type
 
-    const advances =
-        checkCursorField({
-            req,
-            ty: out,
-            allow_step_names: true,
-            mode: 0
-        }) ||
-        checkCursorField({
-            req,
-            ty: out,
-            allow_step_names: false,
-            mode: 1
-        })
+    const out_cursor = checkCursorField({
+        req,
+        ty: out,
+        allow_step_names: true,
+        mode: 0
+    })
 
-    return advances && checkCursorField({
+    const out_mode1 = checkCursorField({
+        req,
+        ty: out,
+        allow_step_names: false,
+        mode: 1
+    })
+
+    const advances = out_cursor || out_mode1
+
+    if (!advances) {
+        return false
+    }
+
+    return checkCursorField({
         req,
         ty: out,
         allow_step_names: false,

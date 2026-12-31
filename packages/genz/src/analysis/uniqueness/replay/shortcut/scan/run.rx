@@ -13,8 +13,10 @@
                 ...$in.omit("recovered"),
                 ...$ctx.initialize,
                 running:
-                    $ctx.initialize.cursor.phase != Trace.Phase.Done &&
-                    $ctx.initialize.cursor.phase != Trace.Phase.Reject
+                    (
+                        - $ctx.initialize.cursor.phase != Trace.Phase.Done
+                        - and $ctx.initialize.cursor.phase != Trace.Phase.Reject
+                    )
             }}
         />
     </Loop>

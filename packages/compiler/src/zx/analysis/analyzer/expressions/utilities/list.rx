@@ -1,13 +1,15 @@
 <Module>
     <Type from="model" as="Utility" />
     <Type from="../model" as="Expressions" />
-    <Type from="@/zx/modules/intrinsic/model" as="Intrinsic" />
+    <Type from="@zx_modules/intrinsic" as="Intrinsic" />
 
     <Args in={Utility.List} out={Expressions.Result} />
 
     <If
-        on={$in.operation == Intrinsic.Operation.Head ||
-            $in.operation == Intrinsic.Operation.Last}
+        on={(
+            - $in.operation == Intrinsic.Operation.Head
+            - or $in.operation == Intrinsic.Operation.Last
+        )}
     >
         <Call fn="edge" in={$in} />
 

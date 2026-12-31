@@ -2,10 +2,7 @@ import memory from "memory"
 
 import type { Segments } from "./model"
 
-export type Input = {
-    keys: Segments,
-    row: u64
-}
+export type Input = { keys: Segments, row: u64 }
 
 export type Output = string
 
@@ -18,17 +15,9 @@ export default function (in: Input): Output {
 
     if (row < keys.third_start) {
         return (
-            memory.readTextColumn(
-                keys.second,
-                row - keys.second_start,
-                false
-            ).or_empty
+            memory.readTextColumn(keys.second, row - keys.second_start, false).or_empty
         )
     }
 
-    return (memory.readTextColumn(
-        keys.third,
-        row - keys.third_start,
-        false
-    ).or_empty)
+    return (memory.readTextColumn(keys.third, row - keys.third_start, false).or_empty)
 }

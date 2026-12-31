@@ -15,30 +15,15 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
-    const status = text({
-        state: in.state,
-        kind: K.EnumLiteral,
-        value: in.status.bytes
-    })
+    const status = text({ state: in.state, kind: K.EnumLiteral, value: in.status.bytes })
 
-    const headers = tuple({
-        state: status.state,
-        values: in.headers
-    })
-
-    const pointer = address({
-        state: headers.state,
-        value: headers.id
-    })
+    const headers = tuple({ state: status.state, values: in.headers })
+    const pointer = address({ state: headers.state, value: headers.id })
 
     return method({
         state: pointer.state,
         target: in.response,
         path: [respond_name],
-        arguments: [
-            status.id,
-            in.body,
-            pointer.id
-        ]
+        arguments: [status.id, in.body, pointer.id]
     })
 }

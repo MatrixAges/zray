@@ -1,10 +1,6 @@
 import type { Regions } from "../../order"
 
-export type Input = {
-    regions: Regions,
-    ancestor: u32,
-    descendant: u32
-}
+export type Input = { regions: Regions, ancestor: u32, descendant: u32 }
 
 export type Output = bool
 
@@ -20,11 +16,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        regions: in.regions,
-        target_depth: anc_depth,
-        cur: in.descendant
-    }, {
+    return loop({ regions: in.regions, target_depth: anc_depth, cur: in.descendant }, {
         while: state =>
             state.regions.depth[state.cur] > state.target_depth,
         next: state => {

@@ -6,19 +6,13 @@ import empty from "./empty"
 
 import type { Constant, Result } from "./model"
 
-export type Input = {
-    values: Constant[],
-    base: u32
-}
+export type Input = { values: Constant[], base: u32 }
 
 export type Output = Result
 
 export default function (in: Input): Output {
     if (in.base + in.values.length > max_u32) {
-        return {
-            table: empty({}),
-            valid: false
-        }
+        return { table: empty({}), valid: false }
     }
 
     const tags: DeclarationsKind[] = []

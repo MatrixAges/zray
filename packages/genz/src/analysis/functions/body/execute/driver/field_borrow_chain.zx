@@ -1,0 +1,117 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_object, kind_tuple } from "core/type_table/const"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    types: Table,
+    selected: bool[],
+    val_aliases_abi: bool[],
+    unboxed: bool[],
+    state_active: bool,
+    expr: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const expressions = in.expressions
+    const expr_count: u64 = expressions.kinds.length
+
+    const walked = loop({
+        cur: in.expr,
+        ok: true,
+        walking: true,
+        steps: 0
+    }, {
+        while: s => s.ok && s.walking,
+        next: s => {
+            const cur_row: u64 = s.cur
+
+            if (cur_row >= expr_count || s.steps >= expr_count) {
+                s.ok = false
+                s.walking = false
+            } else {
+                const kind = expressions.kinds[cur_row]
+
+                if (kind != ExpressionKind.Field && kind != ExpressionKind.TupleField) {
+                    s.walking = false
+                } else {
+                    const next_target = validateFieldStep(in, cur_row, kind)
+
+                    if (next_target.is_null) {
+                        s.ok = false
+                    } else {
+                        s.cur = next_target
+                        s.steps += 1
+                    }
+                }
+            }
+        },
+        return: s => s.pick("cur", "ok", "steps")
+    })
+
+    const root_expr: u64 = walked.cur
+    const bad_root = !walked.ok || walked.steps.is_zero || root_expr >= expr_count
+
+    if (bad_root || expressions.kinds[root_expr] != ExpressionKind.Reference) {
+        return null
+    }
+
+    return expressions.lhs[root_expr]
+}
+
+function isStateRepType(
+    selected: bool[],
+    val_aliases_abi: bool[],
+    unboxed: bool[],
+    tid: u32
+): bool {
+    const idx: u64 = tid
+
+    if (idx < unboxed.length && unboxed[idx]) {
+        return false
+    }
+
+    return (
+        - (idx < selected.length && selected[idx])
+        - or (idx < val_aliases_abi.length && val_aliases_abi[idx])
+    )
+}
+
+function validateFieldStep(src: Input, cur_row: u64, kind: ExpressionKind): u32? {
+    const expressions = src.expressions
+    const types = src.types
+    const target = expressions.lhs[cur_row]
+    const target_row: u64 = target
+
+    if (target_row >= expressions.types.length) {
+        return null
+    }
+
+    const target_type = expressions.types[target_row]
+    const target_idx: u64 = target_type
+
+    const target_rep = isStateRepType(
+        src.selected,
+        src.val_aliases_abi,
+        src.unboxed,
+        target_type
+    )
+
+    const bad_state = src.state_active && !target_rep
+
+    if (target_idx >= types.kinds.length || bad_state) {
+        return null
+    }
+
+    const is_obj = kind == ExpressionKind.Field
+    const pos: u64 = types.first[target_idx] + expressions.rhs[cur_row]
+    const tk = types.kinds[target_idx]
+    const bad_obj = is_obj && (tk != kind_object || pos >= types.field_names.length)
+    const bad_tup = !is_obj && tk != kind_tuple
+
+    return (bad_obj || bad_tup) ? null : target
+}

@@ -6,7 +6,7 @@ import type { Table } from "core/type_table/model"
 import type { Bindings } from "core/type_table/nominal"
 import type {
     Output as Origins
-} from "@/zx/analysis/semantic/extracting/materializing/nominal"
+} from "@zx_analysis/semantic/extracting/materializing/nominal"
 import type {
     Output as PublishedDependencies,
     Source as Dependencies
@@ -42,10 +42,7 @@ export type BodySelection = Input.Pick(
     "entry",
     "file",
     "max_offset"
-) & {
-    body: Body,
-    mappings: Mappings
-}
+) & { body: Body, mappings: Mappings }
 
 export type Output = {
     table: Table,
@@ -56,5 +53,7 @@ export type Output = {
     stores?: Stores,
     path: string,
     surface: Surface,
-    dependencies: PublishedDependencies
+    dependencies: PublishedDependencies,
+    interface_digest: u8[],
+    body_digest: u8[]
 }

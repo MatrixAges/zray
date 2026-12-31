@@ -13,7 +13,7 @@ export default function collect(in: Input): Output {
     const index: u64 = in.type_id
 
     if (!needsSplit({ facts: in.source, type_id: in.type_id })) {
-        return save(in.omit("source", "type_id"))
+        return save(in)
     }
 
     const types = in.source.types
@@ -23,10 +23,7 @@ export default function collect(in: Input): Output {
     const first: u64 = types.first[index]
     const count: u64 = types.second[index]
 
-    const collected = loop({
-        state: in.state,
-        index: 0
-    }, {
+    const collected = loop({ state: in.state, index: 0 }, {
         while: current => current.index < count,
         next: current => {
             const position = first + current.index
@@ -41,10 +38,7 @@ export default function collect(in: Input): Output {
                     owned: false
                 },
                 _ => {
-                    name: integer({
-                        output: [],
-                        value: current.index
-                    }),
+                    name: integer({ output: [], value: current.index }),
                     owned: true
                 }
             }
@@ -56,12 +50,19 @@ export default function collect(in: Input): Output {
                 name
             })
 
+            const is_top_field = object && in.target == in.root_target
+
             current.state = collect({
+                emit: in.emit,
                 source: in.source,
                 state: pair.state,
                 type_id: child,
                 target: pair.target,
-                value: pair.value
+                value: pair.value,
+                active: in.active,
+                root_target: in.root_target,
+                field_pos: is_top_field ? current.index : null,
+                reset_fields: in.reset_fields
             })
             current.index += 1
         },

@@ -1,0 +1,185 @@
+import bytes from "std:bytes"
+
+import { ExprKind, Operator, StatementKind } from "@/syntax"
+
+import { sameText } from "../../generator/source"
+import hasLaterSet from "./copy_map_later_set"
+import extractMethodCall from "./copy_map_method"
+
+import type { Block } from "@/syntax"
+import type { Output } from "@syntax/style/shortcut/model"
+import type { Lookup } from "./copy_map_later_set"
+import type { Context as Input } from "./model"
+
+export default function (in: Input): Output {
+    const blocks = in.header.blocks
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < blocks.blocks.length,
+        next: s => {
+            const block = blocks.blocks[s.i]
+
+            if (block.head + block.count <= blocks.extra_data.length) {
+                s.issues = loop({ pos: 0, found: s.issues }, {
+                    while: t => t.pos < block.count,
+                    next: t => {
+                        const row: u64 = blocks.extra_data[block.head + t.pos]
+
+                        if (row < blocks.statements.length) {
+                            const stmt = blocks.statements[row]
+
+                            if (stmt.kind == StatementKind.Constant) {
+                                const hit = matchCopyLookup(
+                                    in,
+                                    block,
+                                    { pos: t.pos, rhs: stmt.first }
+                                )
+
+                                if (hit.is_not_null) {
+                                    if (hasLaterSet({
+                                        ctx: in,
+                                        block,
+                                        start: t.pos + 1,
+                                        lookup: hit
+                                    })) {
+                                        t.found = t.found.push({
+                                            span: hit.copy_span,
+                                            message:
+                                                "copy-map-get-then-set: copying a Map entry only to write it back triggers double hashing and allocation; use 'mut bucket = map.get(key) ?? default' for single-probe in-place updates"
+                                        }).value
+                                    }
+                                }
+                            }
+                        }
+
+                        t.pos += 1
+                    },
+                    return: t => t.found
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function matchCopyLookup(ctx: Input, block: Block, at: { pos: u64, rhs: u64 }): Lookup? {
+    const exprs = ctx.header.expressions
+    const nodes = exprs.nodes
+
+    if (at.rhs >= nodes.length) {
+        return null
+    }
+
+    const rhs = nodes[at.rhs]
+
+    if (rhs.kind != ExprKind.Call || rhs.count != 1) {
+        return null
+    }
+
+    const callee = nodes[rhs.first]
+
+    if (callee.kind != ExprKind.Identifier) {
+        return null
+    }
+
+    const is_copy = bytes.equals(
+        ctx.source.slice(callee.span.start, callee.span.end),
+        "copy"
+    )
+
+    if (!is_copy || rhs.head >= exprs.extra_data.length) {
+        return null
+    }
+
+    const arg_row = unwrapOptional(ctx, exprs.extra_data[rhs.head])
+    const direct = extractMethodCall({ ctx, row: arg_row, is_set: false })
+
+    if (direct.is_not_null) {
+        return { copy_span: rhs.span, map: direct.receiver, key: direct.first_arg }
+    }
+
+    const arg = nodes[arg_row]
+
+    if (arg.kind != ExprKind.Identifier) {
+        return null
+    }
+
+    const blocks = ctx.header.blocks
+    const empty_lookup: Lookup? = null
+
+    return loop({ rem: at.pos, result: empty_lookup }, {
+        while: s => s.rem.is_positive && s.result.is_null,
+        next: s => {
+            s.rem -= 1
+            const prev_row: u64 = blocks.extra_data[block.head + s.rem]
+
+            if (prev_row < blocks.statements.length) {
+                const prev = blocks.statements[prev_row]
+                const is_bind = (
+                    - prev.kind == StatementKind.Constant
+                    - or prev.kind == StatementKind.MutBind
+                )
+
+                if (is_bind) {
+                    if (sameText({ source: ctx.source, a: prev.name, b: arg.span })) {
+                        s.rem = 0
+
+                        if (prev.kind == StatementKind.Constant) {
+                            const unwrapped = unwrapOptional(ctx, prev.first)
+                            const hit = extractMethodCall({
+                                ctx,
+                                row: unwrapped,
+                                is_set: false
+                            })
+
+                            if (hit.is_not_null) {
+                                s.result = {
+                                    copy_span: rhs.span,
+                                    map: hit.receiver,
+                                    key: hit.first_arg
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.result
+    })
+}
+
+function unwrapOptional(ctx: Input, start: u64): u64 {
+    const nodes = ctx.header.expressions.nodes
+
+    const fallbacks: string[] = [
+        "or_empty",
+        "or_zero",
+        "or_false",
+        "or_true"
+    ]
+
+    return loop({ row: start, active: start < nodes.length }, {
+        while: s => s.active,
+        next: s => {
+            const node = nodes[s.row]
+
+            if (node.kind == ExprKind.Binary && node.operator == Operator.Coalesce) {
+                s.row = node.first
+            } else if (node.kind == ExprKind.Field) {
+                const field = ctx.source.slice(node.name.start, node.name.end)
+
+                if (fallbacks.some(tag => bytes.equals(field, tag))) {
+                    s.row = node.first
+                } else {
+                    s.active = false
+                }
+            } else {
+                s.active = false
+            }
+        },
+        return: s => s.row
+    })
+}

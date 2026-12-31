@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function address(mut ctx: Context, value: u32): u32 {
+    const offset = ctx.forms.address_of.length
+    const id = exprHeader(ctx, ExpressionsKind.AddressOf, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.address_of = ctx.forms.address_of.push(value).value
+
+    return id
+}

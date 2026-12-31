@@ -15,11 +15,7 @@ import singleLiteral from "./single_literal"
 
 import type { Prefilter } from "../model"
 
-export type Input = {
-    pf: Prefilter,
-    haystack: u8[],
-    start: u64
-}
+export type Input = { pf: Prefilter, haystack: u8[], start: u64 }
 
 export type Output = u64?
 
@@ -45,11 +41,7 @@ export default function findNext(in: Input): Output {
     }
 
     if (in.pf.kind == pf_truffle) {
-        return findTruffle({
-            haystack: in.haystack,
-            start: in.start,
-            set: in.pf.truffle
-        })
+        return findTruffle({ haystack: in.haystack, start: in.start, set: in.pf.truffle })
     }
 
     if (in.pf.kind == pf_teddy) {

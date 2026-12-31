@@ -1,16 +1,18 @@
-import emptyExpr from "core/expression_table/append/empty"
-import { SequenceKind } from "core/expression_table/append/model"
-import sequenceExpr from "core/expression_table/append/sequence"
+import prefix expr_append from "core/expression_table/append"
+
 import { scalar_bool, scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import boolean from "@/zx/analysis/analyzer/expressions/boolean"
-import { construct } from "@/zx/analysis/analyzer/types"
+import emptyExpr from "@expr_append/empty"
+import { SequenceKind } from "@expr_append/model"
+import sequenceExpr from "@expr_append/sequence"
+import { construct } from "^analyzer/types"
+import boolean from "^expressions/boolean"
 
 import { TerminalKind } from "./state/model"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 
 export type Input = {
     state: Prepared,
@@ -20,11 +22,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    acc_type: u32,
-    value: u32
-}
+export type Output = { state: Prepared, acc_type: u32, value: u32 }
 
 export default function (in: Input): Output {
     const init_val = in.init_value
@@ -44,11 +42,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        return {
-            state: res.state,
-            acc_type: scalar_bool,
-            value: res.value
-        }
+        return { state: res.state, acc_type: scalar_bool, value: res.value }
     }
 
     if (in.kind == TerminalKind.Collect) {
@@ -71,10 +65,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...ty.state,
-                local.expressions: seq.table
-            },
+            state: { ...ty.state, local.expressions: seq.table },
             acc_type: ty.id,
             value: seq.id
         }
@@ -92,19 +83,12 @@ export default function (in: Input): Output {
 
     const empty = emptyExpr({
         table: ty.state.local.expressions,
-        metadata: {
-            type_id: ty.id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: ty.id, span_start: in.span.start, span_end: in.span.end },
         optional: true
     })
 
     return {
-        state: {
-            ...ty.state,
-            local.expressions: empty.table
-        },
+        state: { ...ty.state, local.expressions: empty.table },
         acc_type: ty.id,
         value: empty.id
     }
@@ -124,10 +108,7 @@ function constructSingle(arg: {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span: arg.span

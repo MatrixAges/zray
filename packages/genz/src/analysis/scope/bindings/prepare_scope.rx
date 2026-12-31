@@ -2,24 +2,27 @@
     <Type from="model" as="Scope" />
     <Type from="step_model" as="Step" />
 
-    <Args in={Scope.Request} out={Step.Preparation} />
+    <Args in={{ source: Scope.Request, roots: bool[] }} out={Step.Preparation} />
 
-    <If on={$in.iteration_locals.is_not_null && $in.selection.symbols.is_not_empty}>
+    <If
+        on={(
+            - $in.source.iteration_locals.is_not_null
+            - and $in.source.selection.symbols.is_not_empty
+        )}
+    >
         <Call
             fn="../../iteration/scope/locals"
             in={{
-                ...$in.iteration_locals,
-                symbols: $in.selection.symbols,
-                symbol_types: $in.symbol_types,
-                type_kinds: $in.types.kinds
+                ...$in.source.iteration_locals,
+                symbols: $in.source.selection.symbols,
+                symbol_types: $in.source.symbol_types,
+                type_kinds: $in.source.types.kinds
             }}
         />
 
         <Call
             fn="prepare_bindings"
-            in={{
-                source: $in
-            }}
+            in={{ source: $in.source }}
         />
 
         <Return
@@ -31,20 +34,17 @@
         />
     </If>
 
-    <Call module="prepare_aliases" in={$in} />
+    <Call module="prepare_aliases" in={$in.source} />
 
     <Call
         fn="alias_borrowed"
-        in={{
-            source: $in,
-            aliases: $ctx.prepare_aliases
-        }}
+        in={{ ...$in, aliases: $ctx.prepare_aliases }}
     />
 
     <Call
         fn="prepare_bindings"
         in={{
-            source: $in,
+            source: $in.source,
             aliases: $ctx.prepare_aliases,
             borrowed: $ctx.alias_borrowed.borrowed,
             alias_sources: $ctx.alias_borrowed.alias_sources

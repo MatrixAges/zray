@@ -1,0 +1,32 @@
+import { binary, integer } from "@/ast/emit"
+import { ExpressionsBinaryOperator } from "@/printer/model"
+
+import type { Context } from "./model"
+
+export default function inRange(
+    mut ctx: Context,
+    value: u32,
+    lo: u64,
+    hi: u64
+): u32 {
+    const ge = binary(
+        ctx,
+        ExpressionsBinaryOperator.GreaterEqual,
+        value,
+        integer(ctx, lo)
+    )
+
+    const le = binary(
+        ctx,
+        ExpressionsBinaryOperator.LessEqual,
+        value,
+        integer(ctx, hi)
+    )
+
+    return binary(
+        ctx,
+        ExpressionsBinaryOperator.LogicalAnd,
+        ge,
+        le
+    )
+}

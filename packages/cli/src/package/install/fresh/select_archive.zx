@@ -1,17 +1,16 @@
 import bytes from "std:bytes"
-
-import { get } from "../../../core/bytes/index"
+import { get } from "core/bytes/index"
 import {
     Action,
     transport,
     Status,
     verify
-} from "../../../package_rules/install/archive"
+} from "package_rules/install/archive"
 
 import type { Release } from "installation_host"
 import type { Entries } from "./archive_index"
 
-export { Action } from "../../../package_rules/install/archive"
+export { Action } from "package_rules/install/archive"
 
 export type Input = {
     entries: Entries,
@@ -21,18 +20,12 @@ export type Input = {
     maximum: u64
 }
 
-export type Output = {
-    action: Action,
-    row: u64
-}
+export type Output = { action: Action, row: u64 }
 
 export default function (in: Input): Output {
     const { entries, release } = in
 
-    const row = get({
-        index: entries.index,
-        key: release.sha256.bytes
-    })
+    const row = get({ index: entries.index, key: release.sha256.bytes })
 
     if (row.is_not_null) {
         const index: u64 = row
@@ -52,14 +45,8 @@ export default function (in: Input): Output {
     }
 
     if (in.count == in.maximum) {
-        return {
-            action: Action.InvalidLockPackageCount,
-            row: in.count
-        }
+        return { action: Action.InvalidLockPackageCount, row: in.count }
     }
 
-    return {
-        action: transport(release.archive),
-        row: in.count
-    }
+    return { action: transport(release.archive), row: in.count }
 }

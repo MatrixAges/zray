@@ -1,0 +1,21 @@
+import { parsePackageManifest } from "@manifest/input/ops"
+
+import type { PathPrefix } from "compiler_rules/path"
+
+export type Input = string
+
+export type Output = PathPrefix[]
+
+export default function (in: Input): Output {
+    const parsed = parsePackageManifest(in)
+
+    if (parsed.diagnostic.is_not_null || parsed.data.is_null) {
+        return []
+    }
+
+    return parsed.data.prefixes.map(entry => {
+        const row: PathPrefix = { name: entry.name, target: entry.target }
+
+        return row
+    }).value
+}

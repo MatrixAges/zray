@@ -1,0 +1,25 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { branch } from "@/ast/emit"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase } from "../model"
+
+export type Span = { start: u32, count: u32 }
+
+export default function branchCase(
+    mut s: RuntimeState,
+    item: HashCase,
+    fallback: Span
+): Span {
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: item.cond,
+        yes_start: item.yes_start,
+        yes_count: item.yes_count,
+        no_start: fallback.start,
+        no_count: fallback.count
+    })
+
+    return { start, count: stmtPos(s) - start }
+}

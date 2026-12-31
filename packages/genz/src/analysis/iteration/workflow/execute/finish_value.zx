@@ -1,7 +1,8 @@
 import { finishStored } from "@/analysis/aggregate/execute"
-import { collectSpans as collectAstSpans } from "@/ast/rows"
+import { collectAstSpans } from "@/analysis/statements/rows"
 
 import type { Guard as BlockGuard } from "@/analysis/aggregate/binding"
+import type { EmitState as LowerEmit } from "@lower_state/emit"
 import type { Finish } from "./emission_model"
 import type { Snapshot } from "./spans"
 
@@ -12,7 +13,7 @@ export type Input = [
     Snapshot?
 ]
 
-export type Output = u32
+export type Output = { emit: LowerEmit, value: u32 }
 
 export default function (in: Input): Output {
     const [
@@ -23,63 +24,46 @@ export default function (in: Input): Output {
     ] = in
 
     const { result, guard_info } = source
-    const { lower: frame, writer } = result
 
+    const emit = result.emit
     const first = source.update.first
 
     if (outer.is_not_null) {
-        const span =
-            collectAstSpans([
-                writer,
-                [],
-                [],
-                outer.parts,
-                outer.last,
-                true,
-                false
-            ])
+        const span_res = collectAstSpans({
+            emit,
+            starts: [],
+            counts: [],
+            parts: outer.parts,
+            last: outer.last,
+            at_tail: true,
+            declarations: false
+        })
 
         const guard: BlockGuard? = match {
-            first.is_not_null && fallback.is_not_null => {
+            first.is_not_null && fallback.is_not_null => ({
                 condition: first,
                 yes: value,
                 no: fallback
-            },
+            }),
             _ => null
         }
 
         return finishStored([
-            frame,
-            writer,
-            span,
+            span_res.emit,
+            span_res.span,
             value,
             guard
         ])
     }
 
     if (guard_info.is_null) {
-        return value
+        return { emit, value }
     }
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        [guard_info.body],
-        0,
-        true,
-        false
-    ])
-
     return finishStored([
-        frame,
-        writer,
-        span,
+        emit,
+        guard_info.body,
         value,
-        {
-            condition: guard_info.condition,
-            yes: value,
-            no: guard_info.fallback
-        }
+        { condition: guard_info.condition, yes: value, no: guard_info.fallback }
     ])
 }

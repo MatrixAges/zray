@@ -1,10 +1,6 @@
 import type { Text } from "../document"
 
-export type Input = {
-    length: u64,
-    schema: bool,
-    text: Text[]
-}
+export type Input = { length: u64, schema: bool, text: Text[] }
 
 export type Output = bool
 
@@ -13,6 +9,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    return in.schema ||
-        in.text.some(item => item.value.decoded_start != item.value.decoded_end)
+    if (in.schema) {
+        return true
+    }
+
+    return in.text.some(item => item.value.decoded_start != item.value.decoded_end)
 }

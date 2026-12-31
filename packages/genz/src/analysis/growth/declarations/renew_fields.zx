@@ -5,128 +5,61 @@ import {
     identifier as makeIdentifier,
     nullValue as makeNullValue,
     slice as makeSlice
-} from "@/ast/context"
-import {
-    assignment as makeAssignment,
-    branch as makeBranch,
-    close as makeClose,
-    evaluate as makeEvaluate,
-    open as makeOpen
-} from "@/ast/statements/builder"
+} from "@/ast/emit"
 import { ExpressionsBuiltinName as F } from "@/printer/model"
 
 import { renew_name } from "../const"
 import { v_name } from "./const"
+import { assignment, branch, evaluate, finish, open } from "./stmt"
 
-import type { Renewal } from "./model"
+import type { GrowthState, Symbols, Renewal } from "./model"
 
-export type Input = Renewal
+export default function renewFields(
+    mut s: GrowthState,
+    syms: Symbols,
+    renewal: Renewal
+): Renewal {
+    const parent = open(s)
+    const value_type = makeIdentifier(s.context, v_name.bytes)
 
-export type Output = Renewal
+    const has_origin = makeBuiltin(
+        s.context,
+        F.HasField,
+        [value_type, renewal.origin_name]
+    )
 
-export default function (in: Input): Output {
-    const parent = makeOpen(in.state.statements)
+    const clear = open(s)
+    const origin = makeBuiltin(s.context, F.Field, [renewal.value, renewal.origin_name])
 
-    const value_type = makeIdentifier({
-        state: in.state.context,
-        name: v_name.bytes,
-    })
+    const missing = makeNullValue(s.context)
 
-    const has_origin = makeBuiltin({
-        state: value_type.state,
-        name: F.HasField,
-        arguments: [
-            value_type.id,
-            in.origin_name
+    assignment(s, origin, missing)
+    branch(s, clear, { condition: has_origin })
+
+    const field = makeBuiltin(s.context, F.Field, [renewal.value, renewal.field_name])
+
+    const child_address = makeAddress(s.context, field)
+
+    const rest = makeSlice(s.context, { target: renewal.path, start: syms.one })
+
+    const renew = makeIdentifier(s.context, renew_name.bytes)
+
+    const renewed = makeCall(
+        s.context,
+        renew,
+        [
+            syms.allocator,
+            child_address,
+            rest,
+            syms.exact,
+            renewal.writable
         ],
-    })
+        true
+    )
 
-    const clear = makeOpen(parent.state)
+    evaluate(s, renewed, false)
 
-    const origin = makeBuiltin({
-        state: has_origin.state,
-        name: F.Field,
-        arguments: [
-            in.value,
-            in.origin_name
-        ],
-    })
+    const body_range = finish(s, parent)
 
-    const missing = makeNullValue(origin.state)
-
-    const cleared = makeAssignment({
-        state: clear.state,
-        target: origin.id,
-        value: missing.id,
-    })
-
-    const clear_origin = makeBranch({
-        scope: {
-            ...clear,
-            state: cleared
-        },
-        condition: has_origin.id,
-    })
-
-    const field = makeBuiltin({
-        state: missing.state,
-        name: F.Field,
-        arguments: [
-            in.value,
-            in.field_name
-        ],
-    })
-
-    const child_address = makeAddress({
-        state: field.state,
-        value: field.id,
-    })
-
-    const rest = makeSlice({
-        state: child_address.state,
-        target: in.path,
-        start: in.state.symbols.one,
-    })
-
-    const renew = makeIdentifier({
-        state: rest.state,
-        name: renew_name.bytes,
-    })
-
-    const renewed = makeCall({
-        state: renew.state,
-        callee: renew.id,
-        arguments: [
-            in.state.symbols.allocator,
-            child_address.id,
-            rest.id,
-            in.state.symbols.exact,
-            in.writable
-        ],
-        fallible: true,
-    })
-
-    const recursive = makeEvaluate({
-        state: clear_origin,
-        value: renewed.id,
-        discard: false,
-    })
-
-    const body = makeClose(recursive)
-
-    const restored = {
-        ...body.state,
-        root_tags: parent.parent_tags,
-        root_offsets: parent.parent_offsets
-    }
-
-    return {
-        ...in,
-        state.context: renewed.state,
-        state.statements: restored,
-        fields_body: {
-            first: body.first,
-            count: body.count
-        }
-    }
+    return { ...renewal, fields_body: body_range }
 }

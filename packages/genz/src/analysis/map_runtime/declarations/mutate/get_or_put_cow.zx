@@ -1,0 +1,99 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, binding, dereference, field } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { idents } from "@runtime_ast/mut"
+
+import cowClone from "./cow_clone"
+import mapObject from "./map_object"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
+
+export type Output = { condition: u32, start: u32, count: u32 }
+
+export default function getOrPutCow(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): Output {
+    const ids = idents(s.context, ["cow_cols", "cow_ctrl", "cow_slots"])
+    const cols = ids[0]
+    const ctrl = ids[1]
+    const slots = ids[2]
+    const cols_keys = field(s.context, cols, "keys")
+    const cols_vals = field(s.context, cols, "vals")
+
+    const shared = binary(
+        s.context,
+        O.Equal,
+        env.self_cap,
+        symbols.zero
+    )
+
+    const populated = binary(
+        s.context,
+        O.Greater,
+        env.self_len,
+        symbols.zero
+    )
+
+    const needs_clone = binary(
+        s.context,
+        O.LogicalAnd,
+        shared,
+        populated
+    )
+
+    const bucket_count = binary(
+        s.context,
+        O.Add,
+        env.self_mask,
+        symbols.one
+    )
+
+    const target = dereference(s.context, symbols.self_id)
+
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "bcount", value: bucket_count })
+
+    cowClone(s, symbols, {
+        names: {
+            cols: "cow_cols",
+            raw: "cow_raw",
+            ctrl: "cow_ctrl",
+            slots: "cow_slots"
+        },
+        ids: {
+            cols_keys,
+            cols_vals,
+            ctrl,
+            slots
+        },
+        bucket_count: env.bcount_id,
+        self_fields: {
+            keys: env.self_keys,
+            vals: env.self_vals,
+            cap: env.self_cap,
+            ctrl: env.self_ctrl,
+            slots: env.self_slots,
+            len: env.self_len
+        }
+    })
+
+    const owned = mapObject(s, {
+        keys_ptr: cols_keys,
+        vals_ptr: cols_vals,
+        len: env.self_len,
+        cap: env.self_len,
+        ctrl_ptr: ctrl,
+        slots_ptr: slots,
+        bucket_mask: env.self_mask,
+        growth_left: env.self_growth_left
+    })
+
+    assignment(s.context, target, owned)
+
+    return { condition: needs_clone, start, count: stmtPos(s) - start }
+}

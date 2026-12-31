@@ -6,10 +6,7 @@ import probe from "./probe"
 
 import type { Pending, Storage } from "./model"
 
-export type Input = {
-    registry: Storage,
-    pending: Pending
-}
+export type Input = { registry: Storage, pending: Pending }
 
 export type Output = u32[]
 
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return loop({
-        row: 0,
-        buckets
-    }, {
+    return loop({ row: 0, buckets }, {
         while: state => state.row < count,
         next: state => {
             const row = state.row
@@ -50,10 +44,7 @@ export default function (in: Input): Output {
 
             const found = probe({
                 registry,
-                pending: {
-                    ...pending,
-                    buckets: state.buckets
-                },
+                pending: { ...pending, buckets: state.buckets },
                 text
             })
 

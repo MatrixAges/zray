@@ -1,15 +1,11 @@
 import bytes from "std:bytes"
 
-import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind } from "@/syntax"
 
-import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprTree } from "@/syntax"
 import type { MethodInfo } from "./model"
 
-export type Input = {
-    source: u8[],
-    exprs: ExprTree,
-    row: u64
-}
+export type Input = { source: u8[], exprs: ExprTree, row: u64 }
 
 export type Output = MethodInfo?
 
@@ -47,15 +43,17 @@ export default function (in: Input): Output {
 }
 
 function isSeqMethod(text: u8[]): bool {
-    const g1 =
-        bytes.equals(text, "map") ||
-        bytes.equals(text, "filter") ||
-        bytes.equals(text, "reduce")
+    const g1 = (
+        - bytes.equals(text, "map")
+        - or bytes.equals(text, "filter")
+        - or bytes.equals(text, "reduce")
+    )
 
-    const g2 =
-        bytes.equals(text, "some") ||
-        bytes.equals(text, "every") ||
-        bytes.equals(text, "find")
+    const g2 = (
+        - bytes.equals(text, "some")
+        - or bytes.equals(text, "every")
+        - or bytes.equals(text, "find")
+    )
 
     const g3 = bytes.equals(text, "findIndex") || bytes.equals(text, "take")
     const g4 = bytes.equals(text, "takeWhile") || bytes.equals(text, "enumerate")

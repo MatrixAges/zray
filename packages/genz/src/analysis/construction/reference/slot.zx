@@ -7,34 +7,17 @@ import { reference_prefix } from "../const"
 import type { State as Context } from "@/ast/context"
 import type { Columns as Statements } from "@/ast/statements"
 
-export type Input = {
-    context: Context,
-    layout: u32
-}
+export type Input = { context: Context, layout: u32 }
 
-export type Output = {
-    context: Context,
-    storage: Statements,
-    root: u32
-}
+export type Output = { context: Context, storage: Statements, root: u32 }
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.context.serial,
-        prefix: reference_prefix
-    })
+    const name = fresh({ serial: in.context.serial, prefix: reference_prefix })
 
-    const value = undefinedValue({
-        ...in.context,
-        serial: name.serial
-    })
+    const value = undefinedValue({ ...in.context, serial: name.serial })
 
     const declared = variable({
-        state: {
-            ...value.state,
-            source.statement_base: 0,
-            statements: empty({})
-        },
+        state: { ...value.state, source.statement_base: 0, statements: empty({}) },
         name: name.name,
         type_expr: in.layout,
         value: value.id
@@ -49,9 +32,5 @@ export default function (in: Input): Output {
         name: name.name
     })
 
-    return {
-        context: slot.state,
-        storage: declared.statements,
-        root: slot.id
-    }
+    return { context: slot.state, storage: declared.statements, root: slot.id }
 }

@@ -1,19 +1,13 @@
 import type { OptionSpec } from "../model"
 
-export type Input = {
-    opts: OptionSpec[],
-    name: string
-}
+export type Input = { opts: OptionSpec[], name: string }
 
 export type Output = u64?
 
 export default function (in: Input): Output {
     const none_id: u64? = null
 
-    return loop({
-        index: 0,
-        matched: none_id
-    }, {
+    return loop({ index: 0, matched: none_id }, {
         while: s => s.matched.is_null && s.index < in.opts.length,
         next: s => {
             if (in.opts[s.index].name == in.name) {

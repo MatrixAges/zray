@@ -8,9 +8,7 @@
 
     <If on={$in.pending.is_not_null}>
         <Return
-            value={{
-                pending: $in.pending
-            }}
+            value={{ pending: $in.pending }}
         />
     </If>
 
@@ -18,10 +16,7 @@
 
     <Call
         fn="admit_path"
-        in={{
-            path: $ctx.item.path,
-            visited: $state.seen
-        }}
+        in={{ path: $ctx.item.path, visited: $state.seen }}
     />
 
     <If on={!$ctx.admit_path}>
@@ -45,10 +40,7 @@
 
     <Call
         fn="../ops.readInput"
-        in={[
-            $ctx.item.path,
-            16 * 1024 * 1024
-        ]}
+        in={[$ctx.item.path, 16 * 1024 * 1024]}
     />
 
     <If on={$ctx.readInput.bytes.is_not_null}>
@@ -67,10 +59,6 @@
     </If>
 
     <Return
-        value={{
-            failure: {
-                error_name: $ctx.readInput.error_name
-            }
-        }}
+        value={{ failure: { error_name: $ctx.readInput.error_name } }}
     />
 </Module>

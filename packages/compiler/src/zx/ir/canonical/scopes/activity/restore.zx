@@ -1,17 +1,11 @@
 import type { Activity } from "../model"
 
-export type Input = {
-    activity: Activity,
-    mark: u64
-}
+export type Input = { activity: Activity, mark: u64 }
 
 export type Output = Activity
 
 export default function (in: Input): Output {
-    return loop({
-        activity: in.activity,
-        mark: in.mark
-    }, {
+    return loop({ activity: in.activity, mark: in.mark }, {
         while: current => current.activity.changed_symbols.length > current.mark,
         next: current => {
             const position = current.activity.changed_symbols.length - 1

@@ -34,11 +34,7 @@ export default function (in: Input): Output {
     const cutoff = limit / decimal_radix
     const remainder = limit % decimal_radix
 
-    return loop({
-        offset: start,
-        value: 0,
-        valid: true
-    }, {
+    return loop({ offset: start, value: 0, valid: true }, {
         while: state => state.valid && state.offset < end,
         next: state => {
             const byte = text[state.offset]

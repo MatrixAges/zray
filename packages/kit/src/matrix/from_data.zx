@@ -1,0 +1,9 @@
+import type { Matrix } from "./model"
+
+export default function fromData(rows: u64, cols: u64, data: f64[]): Matrix {
+    if (data.length != rows * cols) {
+        throw error.DimensionMismatch
+    }
+
+    return { rows, cols, data: copy(data) }
+}

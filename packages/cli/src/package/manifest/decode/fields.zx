@@ -3,12 +3,14 @@ import boolean from "./boolean"
 import { empty_text, mapping_size, unknown_manifest_field } from "./const"
 import dependencies from "./dependencies"
 import exports from "./exports"
+import grants from "./grants"
 import issue from "./issue"
 import lint from "./lint"
 import name from "./name"
 import { externals, interfaces, modules } from "./native"
 import nodeAt from "./node_at"
 import path from "./path"
+import prefixes from "./prefixes"
 import strings from "./strings"
 import version from "./version"
 import workspace from "./workspace"
@@ -16,17 +18,9 @@ import workspace from "./workspace"
 import type { Values } from "./model"
 import type { Diagnostic, Document } from "./value"
 
-export type Input = {
-    document: Document,
-    pairs: u32[],
-    version_limit: u64
-}
+export type Input = { document: Document, pairs: u32[], version_limit: u64 }
 
-export type State = {
-    index: u64,
-    problem?: Diagnostic,
-    values: Values
-}
+export type State = { index: u64, problem?: Diagnostic, values: Values }
 
 export type Output = State.Omit("index")
 
@@ -45,6 +39,7 @@ export default function (in: Input): Output {
             lint: null,
             dependencies: [],
             dev_dependencies: [],
+            grants: [],
             workspace: null,
             native_interfaces: [],
             externals: [],
@@ -52,6 +47,7 @@ export default function (in: Input): Output {
             libraries: [],
             include_paths: [],
             library_paths: [],
+            prefixes: [],
             compiled_exports: 0
         }
     }
@@ -67,10 +63,7 @@ export default function (in: Input): Output {
                 document,
                 id: pairs[state.index + 1]
             })
-            const value = {
-                document,
-                node: item
-            }
+            const value = { document, node: item }
             const selected = field({
                 mapping: Mapping.Manifest,
                 key: (key.scalar ?? empty_text)
@@ -91,18 +84,12 @@ export default function (in: Input): Output {
                     state.values.version = parsed
                     state.problem = problem
                 case Field.Entry:
-                    const [parsed, problem] = path({
-                        ...value,
-                        entry: true
-                    })
+                    const [parsed, problem] = path({ ...value, entry: true })
 
                     state.values.entry = parsed
                     state.problem = problem
                 case Field.Library:
-                    const [parsed, problem] = path({
-                        ...value,
-                        entry: false
-                    })
+                    const [parsed, problem] = path({ ...value, entry: false })
 
                     state.values.library = parsed
                     state.problem = problem
@@ -132,6 +119,11 @@ export default function (in: Input): Output {
 
                     state.values.dev_dependencies = parsed
                     state.problem = problem
+                case Field.Grants:
+                    const [parsed, problem] = grants(value)
+
+                    state.values.grants = parsed
+                    state.problem = problem
                 case Field.Workspace:
                     const [parsed, problem] = workspace(value)
 
@@ -153,34 +145,27 @@ export default function (in: Input): Output {
                     state.values.externals = parsed
                     state.problem = problem
                 case Field.Libraries:
-                    const [parsed, problem] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, problem] = strings({ ...value, workspace: false })
 
                     state.values.libraries = parsed
                     state.problem = problem
                 case Field.IncludePaths:
-                    const [parsed, problem] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, problem] = strings({ ...value, workspace: false })
 
                     state.values.include_paths = parsed
                     state.problem = problem
                 case Field.LibraryPaths:
-                    const [parsed, problem] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, problem] = strings({ ...value, workspace: false })
 
                     state.values.library_paths = parsed
                     state.problem = problem
+                case Field.Prefixes:
+                    const [parsed, problem] = prefixes(value)
+
+                    state.values.prefixes = parsed
+                    state.problem = problem
                 default:
-                    state.problem = issue([
-                        key,
-                        unknown_manifest_field
-                    ])
+                    state.problem = issue([key, unknown_manifest_field])
             }
 
             state.index += mapping_size

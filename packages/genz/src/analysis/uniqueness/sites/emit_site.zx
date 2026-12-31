@@ -30,29 +30,39 @@ export default function (in: Input): Output {
             const existing = state.sites[state.idx]
             const t = state.target
 
-            const same_span =
-                existing.lo == t.lo &&
-                existing.hi == t.hi &&
-                existing.delta == t.delta
-            const same_edge_region =
-                existing.edge == t.edge && existing.region == t.region
-            const same_top_parent =
-                existing.top == t.top && existing.parent == t.parent
+            const same_span = (
+                - existing.lo == t.lo
+                - and existing.hi == t.hi
+                - and existing.delta == t.delta
+            )
+            const same_edge_region = (
+                - existing.edge == t.edge
+                - and existing.region == t.region
+            )
+            const same_top_parent = (
+                - existing.top == t.top
+                - and existing.parent == t.parent
+            )
             const same_node = same_edge_region && same_top_parent
-            const same_meta =
-                same_span && same_node && existing.role == t.role
+            const same_meta = (
+                - same_span
+                - and same_node
+                - and existing.role == t.role
+            )
 
-            if (
-                same_meta &&
-                    sameArms({
-                        left_pool: state.arm_pool,
-                        left_first: existing.arm_first,
-                        left_count: existing.arms,
-                        right_pool: state.work_arms,
-                        right_first: state.work_first,
-                        right_count: state.work_count
-                    })
-            ) {
+            const matched = match {
+                !same_meta => false,
+                _ => sameArms({
+                    left_pool: state.arm_pool,
+                    left_first: existing.arm_first,
+                    left_count: existing.arms,
+                    right_pool: state.work_arms,
+                    right_first: state.work_first,
+                    right_count: state.work_count
+                })
+            }
+
+            if (matched) {
                 state.found = true
             } else {
                 state.idx += 1

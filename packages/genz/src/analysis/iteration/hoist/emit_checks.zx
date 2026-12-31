@@ -1,0 +1,294 @@
+import integers from "std:integer"
+
+import {
+    binary,
+    binding,
+    branch,
+    identifier,
+    integer
+} from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import {
+    constant_temp_aux,
+    ExpressionsBinaryOperator as Op
+} from "@/printer/model"
+import { integer as formatInteger } from "@/printer/text"
+
+import emitPathNode from "./emit_path"
+
+import type { Table } from "core/type_table/model"
+import type { Node, State as AstContext } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+import type { PathExpr, Plan } from "./model"
+
+export type Input = {
+    state: AstContext,
+    emit: EmitState,
+    types: Table,
+    names: u8[][],
+    plan: Plan,
+    fail_starts: u32[]
+}
+
+export type Output = { state: AstContext, span: u64 }
+
+export type LimitSpec = {
+    state: AstContext,
+    emit: EmitState,
+    types: Table,
+    names: u8[][],
+    state_name: u8[],
+    limit: PathExpr,
+    inclusive: bool
+}
+
+export type TripGuard = {
+    state: AstContext,
+    emit: EmitState,
+    types: Table,
+    names: u8[][],
+    state_name: u8[],
+    init_val: PathExpr,
+    limit: PathExpr,
+    inclusive: bool,
+    checks_start: u32,
+    checks_count: u32
+}
+
+export default function (in: Input): Output {
+    const { state, emit, types, names, plan, fail_starts } = in
+
+    const stmt_base = state.source.statement_base
+    const checks_offset = state.statements.tags.length
+    const checks_start = stmt_base + integers.narrow(checks_offset)
+
+    const lim_setup = emitLimitBinding({
+        state,
+        emit,
+        types,
+        names,
+        state_name: plan.state_name,
+        limit: plan.limit,
+        inclusive: plan.inclusive
+    })
+
+    const phase2 = loop({ state: lim_setup.state, pos: 0 }, {
+        while: s => s.pos < plan.checks.length && s.state.valid,
+        next: s => {
+            const check = plan.checks[s.pos]
+            const fail_start = fail_starts[s.pos]
+            const len_node = emitPathNode({
+                state: s.state,
+                emit,
+                types,
+                names,
+                state_name: plan.state_name,
+                path: check.arr,
+                as_list_len: true
+            })
+            const len_name = formatUniqueName(len_node.state, "zx_h_len_".bytes)
+            const len_bound = binding({
+                synthetic: constant_temp_aux,
+                state: len_node.state,
+                name: len_name,
+                type_expr: null,
+                value: len_node.id
+            })
+            const len_ref = identifier({ state: len_bound, name: copy(len_name) })
+
+            if (check.off.is_null) {
+                const over = binary({
+                    state: len_ref.state,
+                    operator: Op.Greater,
+                    left: lim_setup.id,
+                    right: len_ref.id
+                })
+
+                s.state = branch({
+                    state: over.state,
+                    condition: over.id,
+                    yes_start: fail_start,
+                    yes_count: 2,
+                    no_start: 0,
+                    no_count: 0
+                })
+            } else {
+                const off_node = emitPathNode({
+                    state: len_ref.state,
+                    emit,
+                    types,
+                    names,
+                    state_name: plan.state_name,
+                    path: check.off,
+                    as_list_len: false
+                })
+                const off_name = formatUniqueName(off_node.state, "zx_h_off_".bytes)
+                const off_bound = binding({
+                    synthetic: constant_temp_aux,
+                    state: off_node.state,
+                    name: off_name,
+                    type_expr: null,
+                    value: off_node.id
+                })
+                const off_ref = identifier({ state: off_bound, name: copy(off_name) })
+                const off_over = binary({
+                    state: off_ref.state,
+                    operator: Op.Greater,
+                    left: off_ref.id,
+                    right: len_ref.id
+                })
+                const avail = binary({
+                    state: off_over.state,
+                    operator: Op.Subtract,
+                    left: len_ref.id,
+                    right: off_ref.id
+                })
+                const lim_over = binary({
+                    state: avail.state,
+                    operator: Op.Greater,
+                    left: lim_setup.id,
+                    right: avail.id
+                })
+                const bad = binary({
+                    state: lim_over.state,
+                    operator: Op.LogicalOr,
+                    left: off_over.id,
+                    right: lim_over.id
+                })
+
+                s.state = branch({
+                    state: bad.state,
+                    condition: bad.id,
+                    yes_start: fail_start,
+                    yes_count: 2,
+                    no_start: 0,
+                    no_count: 0
+                })
+            }
+
+            s.pos += 1
+        },
+        return: s => s.state
+    })
+
+    const checks_count = integers.narrow(phase2.statements.tags.length - checks_offset)
+
+    const always_runs = (
+        - plan.init_val.is_const
+        - and plan.init_val.const_val.is_zero
+        - and plan.limit.is_const
+        - and plan.limit.const_val.is_positive
+    )
+
+    if (always_runs) {
+        return {
+            state: phase2,
+            span: packSpan({ start: checks_start, len: checks_count })
+        }
+    }
+
+    return wrapWithTripGuard({
+        state: phase2,
+        emit,
+        types,
+        names,
+        state_name: plan.state_name,
+        init_val: plan.init_val,
+        limit: plan.limit,
+        inclusive: plan.inclusive,
+        checks_start,
+        checks_count
+    })
+}
+
+function wrapWithTripGuard(spec: TripGuard): Output {
+    const init_node = emitPathNode({
+        state: spec.state,
+        emit: spec.emit,
+        types: spec.types,
+        names: spec.names,
+        state_name: spec.state_name,
+        path: spec.init_val,
+        as_list_len: false
+    })
+
+    const lim_node = emitPathNode({
+        state: init_node.state,
+        emit: spec.emit,
+        types: spec.types,
+        names: spec.names,
+        state_name: spec.state_name,
+        path: spec.limit,
+        as_list_len: false
+    })
+
+    const cond = binary({
+        state: lim_node.state,
+        operator: spec.inclusive ? Op.LessEqual : Op.Less,
+        left: init_node.id,
+        right: lim_node.id
+    })
+
+    const base = cond.state.source.statement_base
+    const outer_start = base + integers.narrow(cond.state.statements.tags.length)
+
+    const outer = branch({
+        state: cond.state,
+        condition: cond.id,
+        yes_start: spec.checks_start,
+        yes_count: spec.checks_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return { state: outer, span: packSpan({ start: outer_start, len: 1 }) }
+}
+
+function emitLimitBinding(spec: LimitSpec): Node {
+    const node = emitPathNode({
+        state: spec.state,
+        emit: spec.emit,
+        types: spec.types,
+        names: spec.names,
+        state_name: spec.state_name,
+        path: spec.limit,
+        as_list_len: false
+    })
+
+    if (spec.limit.is_const) {
+        return node
+    }
+
+    const lim_val = spec.inclusive ? emitPlusOne(node) : node
+    const lim_name = formatUniqueName(lim_val.state, "zx_h_lim_".bytes)
+
+    const bound = binding({
+        synthetic: constant_temp_aux,
+        state: lim_val.state,
+        name: lim_name,
+        type_expr: null,
+        value: lim_val.id
+    })
+
+    return identifier({ state: bound, name: copy(lim_name) })
+}
+
+function emitPlusOne(node: Node): Node {
+    const one = integer({ state: node.state, value: 1 })
+
+    return binary({
+        state: one.state,
+        operator: Op.Add,
+        left: node.id,
+        right: one.id
+    })
+}
+
+function formatUniqueName(state: AstContext, prefix: u8[]): u8[] {
+    const base: u64 = state.source.statement_base
+
+    return formatInteger({
+        output: copy(prefix),
+        value: base + state.statements.tags.length
+    })
+}

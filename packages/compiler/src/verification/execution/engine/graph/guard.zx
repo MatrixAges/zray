@@ -13,19 +13,12 @@ export type Input = {
     file: string
 }
 
-export type Output = {
-    state: State,
-    path: string,
-    violations: string[]
-}
+export type Output = { state: State, path: string, violations: string[] }
 
 export default function (in: Input): Output {
     const { state, path, violations, safe, file } = in
 
-    const unsafe = exclude({
-        left: path,
-        right: safe
-    })
+    const unsafe = exclude({ left: path, right: safe })
 
     if (unsafe != smt_false) {
         const udef = defineTerm({
@@ -37,21 +30,14 @@ export default function (in: Input): Output {
         })
 
         if (udef.state.failed) {
-            return {
-                state: udef.state,
-                path,
-                violations
-            }
+            return { state: udef.state, path, violations }
         }
 
         const next_violations = violations.push(udef.name).value
 
         const next_path = defineTerm({
             state: udef.state,
-            expression: conjoin({
-                left: path,
-                right: safe
-            }),
+            expression: conjoin({ left: path, right: safe }),
             file,
             start: 0,
             end: 0
@@ -66,18 +52,11 @@ export default function (in: Input): Output {
 
     const next_path = defineTerm({
         state,
-        expression: conjoin({
-            left: path,
-            right: safe
-        }),
+        expression: conjoin({ left: path, right: safe }),
         file,
         start: 0,
         end: 0
     })
 
-    return {
-        state: next_path.state,
-        path: next_path.name,
-        violations
-    }
+    return { state: next_path.state, path: next_path.name, violations }
 }

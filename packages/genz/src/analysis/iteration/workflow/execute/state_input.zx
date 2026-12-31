@@ -1,10 +1,10 @@
-import { Mode } from "@/analysis/state/conversion"
+import { Mode } from "@state_analysis/conversion"
 
 import { Storage } from "../../initial/model"
 
 import type {
     Execute as Output
-} from "@/analysis/state/conversion/emit/lowering/execute_model"
+} from "@state_analysis/conversion/emit/lowering/execute_model"
 import type { StorageInput as Input } from "./update_model"
 
 export default function (in: Input): Output {
@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        source: in.conversion.state,
+        state: in.emit,
         type_id: in.type_id,
         mode,
         value: in.initial_value,

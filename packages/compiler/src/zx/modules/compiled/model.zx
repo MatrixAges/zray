@@ -26,6 +26,7 @@ export type Members = {
     ids: ListColumn,
     inputs: ListColumn,
     outputs: ListColumn,
+    mut_masks: ListColumn,
     intrinsics: ListColumn
 }
 
@@ -36,17 +37,9 @@ export type Initializers = {
     functions: ReadColumn
 }
 
-export type Initializer = {
-    identity: string,
-    schema_version: u32,
-    function: u32
-}
+export type Initializer = { identity: string, schema_version: u32, function: u32 }
 
-export type Selection = {
-    names: TextColumn,
-    modules: TextColumn,
-    count: u64
-}
+export type Selection = { names: TextColumn, modules: TextColumn, count: u64 }
 
 export type Graph = {
     program: Program,
@@ -64,27 +57,20 @@ export type Destination = {
     function_count: u64
 }
 
-export type Validation = {
-    graph: Graph,
-    index_capacity: u64
-}
+export type Validation = { graph: Graph, index_capacity: u64 }
 
-export type ValidationResult = {
-    valid: bool,
-    export_index: u64[]
-}
+export type ValidationResult = { valid: bool, export_index: u64[] }
 
 export type Input = Validation & {
     instance: string,
     artifact: string,
     seed: bool,
     destination: Destination,
-    selection?: Selection
+    selection?: Selection,
+    prevalidated: bool
 }
 
-export type LoadInput = Input & {
-    export_index: u64[]
-}
+export type LoadInput = Input & { export_index: u64[] }
 
 export type Result = {
     status: Status,

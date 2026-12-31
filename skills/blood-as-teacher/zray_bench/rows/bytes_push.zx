@@ -1,0 +1,20 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function bytesPush(in: Input): Output {
+    const empty: u8[] = []
+
+    const built = loop({ i: 0, b: empty }, {
+        while: s => s.i < in,
+        next: s => {
+            s.b = s.b.push((s.i & 255).trunc_u8).value
+            s.i += 1
+        },
+        return: s => s.b
+    })
+
+    const mid: u64 = in > 0 ? built[in / 2] : 0
+
+    return built.length ^ mid
+}

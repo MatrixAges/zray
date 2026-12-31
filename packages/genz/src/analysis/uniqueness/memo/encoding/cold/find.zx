@@ -23,22 +23,10 @@ export default function (in: Input): Output {
 
     const summary = facts({
         lanes: {
-            h0: mix([
-                lane_0_seed,
-                body
-            ]),
-            h1: mix([
-                lane_1_seed,
-                body
-            ]),
-            h2: mix([
-                lane_2_seed,
-                body
-            ]),
-            h3: mix([
-                lane_3_seed,
-                body
-            ])
+            h0: mix([lane_0_seed, body]),
+            h1: mix([lane_1_seed, body]),
+            h2: mix([lane_2_seed, body]),
+            h3: mix([lane_3_seed, body])
         },
         callees: in.callees,
         rows: in.called_outputs,
@@ -65,10 +53,7 @@ export default function (in: Input): Output {
             lanes: renewed,
             callees: in.callees,
             rows: in.called_input_wants,
-            own: outputWants({
-                index: in.index,
-                rows: in.output_wants
-            }),
+            own: outputWants({ index: in.index, rows: in.output_wants }),
             trailing: true
         }),
         _ => renewed
@@ -81,12 +66,5 @@ export default function (in: Input): Output {
         lanes.h3
     ])
 
-    return {
-        digest,
-        row: touch({
-            ...in.table,
-            key: digest
-        }),
-        state: null
-    }
+    return { digest, row: touch({ ...in.table, key: digest }), state: null }
 }

@@ -2,10 +2,7 @@
     <Type from="scan" as="Scan" />
 
     <Args
-        in={{
-            tokens: Scan.Input,
-            source: u8[]
-        }}
+        in={{ tokens: Scan.Input, source: u8[] }}
         out={u8[]?}
     />
 
@@ -13,32 +10,23 @@
 
     <Call
         fn="project"
-        in={{
-            source: $in.source,
-            fields: $ctx.scan
-        }}
+        in={{ source: $in.source, fields: $ctx.scan }}
     />
 
     <Call
-        fn="../../../lint_rules/configuration/yaml/edits"
-        in={{
-            source: $in.source,
-            fields: $ctx.project
-        }}
+        fn="lint_rules/configuration/yaml/edits"
+        in={{ source: $in.source, fields: $ctx.project }}
     />
 
     <If on={$ctx.edits.is_empty}>
         <Return value={null} />
     </If>
 
-    <Call fn="../../../lint_rules/configuration/yaml/render_edits" in={$ctx.edits} />
+    <Call fn="lint_rules/configuration/yaml/render_edits" in={$ctx.edits} />
 
     <Call
-        fn="../../../lint_rules/source/apply_edits"
-        in={[
-            $in.source,
-            $ctx.render_edits
-        ]}
+        fn="lint_rules/source/apply_edits"
+        in={[$in.source, $ctx.render_edits]}
     />
 
     <Return value={$ctx.apply_edits} />

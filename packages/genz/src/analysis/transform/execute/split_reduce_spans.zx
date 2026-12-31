@@ -2,20 +2,13 @@ import { word_radix } from "../../node_headers/block"
 
 import type { Input as Emission } from "../reduce/model"
 
-export type Input = {
-    start: u32,
-    element: u32,
-    callback: u32
-}
+export type Input = { start: u32, element: u32, callback: u32 }
 
 export type Output = Emission.Pick(
     "element_start",
     "element_count",
     "before_assignment"
-) & {
-    before: u64,
-    after: u64
-}
+) & { before: u64, after: u64 }
 
 export default function (in: Input): Output {
     const start: u64 = in.start

@@ -1,65 +1,42 @@
 import integers from "std:integer"
 
-import { builtin, conditional, fixedArray, result } from "@/ast/context"
+import { builtin, conditional, fixedArray, result } from "@/ast/emit"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
-import { addConst, addFn, containerType, stmtPos } from "../map_runtime/declarations/ast"
+import { stmtPos } from "../runtime_ast"
+import { addConst, addFn, containerType } from "../runtime_ast/mut"
 import { vector_name } from "../types/abi"
 
-import type { Output } from "../map_runtime/declarations/model"
-import type { Symbols as Input } from "./model"
+import type { Output, State } from "../runtime_ast"
+import type { Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const { rows, n, t } = in
+export default function (mut s: State, syms: Symbols): Output {
+    const { n, t, usize_prim, type_prim } = syms
 
-    const declaration_start = integers.narrow(rows.declarations.tags.length)
+    const declaration_start = integers.narrow(s.declarations.tags.length)
+    const body_start = stmtPos(s)
+    const decls_start = s.source.declaration_base
 
-    const body_start = stmtPos(rows)
-
-    const { usize_prim, type_prim } = rows.symbols
-
-    const decls_start = rows.source.declaration_base
-
-    const container = containerType({
-        state: rows,
-        fields: [],
-        decls_start,
-        decls_count: declaration_start
-    })
-
-    const vector = builtin(
-        {
-            state: container.state.context,
-            name: ExpressionsBuiltinName.Vector,
-            arguments: [n, t]
-        }
+    const container = containerType(
+        s,
+        { fields: [], decls_start, decls_count: declaration_start }
     )
 
-    const array = fixedArray({ state: vector.state, length: n, element: t })
+    const vector = builtin(s.context, ExpressionsBuiltinName.Vector, [n, t])
+    const array = fixedArray(s.context, n, t)
 
-    const selected = conditional({
-        state: array.state,
-        condition: in.llvm,
-        yes: vector.id,
-        no: array.id
-    })
+    const selected = conditional(
+        s.context,
+        { condition: syms.llvm, yes: vector, no: array }
+    )
 
-    const body = result({ state: selected.state, value: selected.id })
+    result(s.context, selected)
 
-    const factory = addFn({
-        state: { ...container.state, context: body },
+    addFn(s, {
         name: vector_name,
         params: [
-            {
-                name: "n",
-                value: usize_prim,
-                comptime_parameter: true
-            },
-            {
-                name: "T",
-                value: type_prim,
-                comptime_parameter: true
-            }
+            { name: "n", value: usize_prim, comptime_parameter: true },
+            { name: "T", value: type_prim, comptime_parameter: true }
         ],
         return_type: type_prim,
         body_start,
@@ -67,24 +44,19 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    const done = addConst({
-        state: factory,
-        name: "vec",
-        value: container.id,
-        exported: true
-    })
+    addConst(s, { name: "vec", value: container, exported: true })
 
     return {
-        ...done.pick(
+        ...s.pick(
             "context",
             "fields",
             "declarations",
             "extra"
         ),
-        statements: done.context.statements,
-        variables: done.context.variables,
+        statements: s.context.statements,
+        variables: s.context.variables,
         declaration_start,
         uses_allocator: false,
-        valid: done.valid && done.context.valid
+        valid: s.valid && s.context.valid
     }
 }

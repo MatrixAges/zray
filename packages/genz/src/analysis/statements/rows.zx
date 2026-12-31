@@ -1,16 +1,25 @@
 export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
+export { bindingColumns } from "@/ast/statements"
 export {
     collectSpans as collectAstSpans,
-    astExpressionCount,
-    astFieldCount,
-    astStatementCount,
-    origin as readAstOrigin,
-    publish as appendAstFields,
-    publish as appendExpressionRows,
-    publish as appendStatementRows,
-    publish as appendSelectionRows
-} from "../../ast/rows"
-export { bindingColumns } from "../../ast/statements"
+    emitOrigin as readAstOrigin,
+    publishSpan
+} from "@lower_state/emit"
+
 export { default as lowerType } from "../types/lowering/type_expression"
+export {
+    publishBasic,
+    publishBinding
+} from "./row_emit"
+
+export type {
+    CollectSpansInput,
+    CollectSpansOutput as SpanOutput,
+    PublishSpanInput
+} from "@lower_state/emit"
+export type {
+    PublishBasicInput,
+    PublishBindingInput
+} from "./row_emit"

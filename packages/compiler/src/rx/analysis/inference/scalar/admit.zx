@@ -19,10 +19,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const accepted = target.shape == Shape.Scalar && contains({
-        allowed,
-        scalar: target.scalar
-    })
+    const accepted = (
+        - target.shape == Shape.Scalar
+        - and contains({ allowed, scalar: target.scalar })
+    )
 
     const issue = match {
         accepted => Issue.None,

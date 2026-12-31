@@ -7,10 +7,7 @@ export type Output = string[]
 export default function (in: Input): Output {
     const items: string[] = []
 
-    return loop({
-        index: 0,
-        items
-    }, {
+    return loop({ index: 0, items }, {
         while: state => state.index < in.length,
         next: state => {
             state.items = state.items.push(strings.copy(in[state.index])).value

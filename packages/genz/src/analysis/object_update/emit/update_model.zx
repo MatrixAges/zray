@@ -1,15 +1,17 @@
 import type { StateConversion } from "ast_rows"
 import type { Table } from "core/type_table/model"
+import type { EmitState } from "@lower_state/emit"
 import type { Input as ObjectInput } from "../../expressions/aggregate/execute/object"
-import type { Change } from "../match/model"
-import type { Boxed } from "./model"
-import type { Output as Suffixes } from "./suffixes"
+import type { Change, Input as MatchInput } from "../match/model"
+import type { Boxed, NestedPlan } from "./model"
+import type { Output as SuffixesOutput } from "./suffixes"
 
-export { materializeType, StoredType } from "lowering_host"
+export { emitMaterialize } from "@lower_state/emit"
+export { Representation } from "@ast/builder/types"
 
-export type Input = ObjectInput.Pick(
-    "frame",
-    "writer",
+export type { Change, Input as MatchInput } from "../match/model"
+
+export type Source = ObjectInput.Pick(
     "fields",
     "field_indices",
     "field_names",
@@ -19,32 +21,26 @@ export type Input = ObjectInput.Pick(
 ) & {
     change: Change,
     types: Table,
-    in_place: bool
+    in_place: bool,
+    nested?: NestedPlan
 }
 
-export type Output = {
-    conversion: StateConversion,
-    in_place: bool
-}
+export type Input = Source & { emit: EmitState }
 
-export type Initial = {
-    root: u32,
-    span: u64
-}
+export type Ready = { conversion: StateConversion, in_place: bool }
 
-export type BoxProgress = {
-    row: u64,
-    values: u32?[],
-    spans: u64[]
-}
+export type Output = Ready & { emit: EmitState }
 
-export type Boxes = {
-    boxed?: Boxed,
-    spans: u64[]
-}
+export type Initial = { root: u32, span: u64 }
+
+export type BoxProgress = { row: u64, values: u32?[], spans: u64[] }
+
+export type Boxes = { boxed?: Boxed, spans: u64[] }
+
+export type Suffixes = SuffixesOutput.Omit("emit")
 
 export type Cursor = {
-    source: Input,
+    source: Source,
     name: u8[],
     layout: u32,
     boxes?: Boxes,
@@ -55,20 +51,11 @@ export type Cursor = {
     selected_values: u32[]
 }
 
-export type Request = {
-    cursor: Cursor,
-    child: u32
-}
+export type Request = { cursor: Cursor, child: u32 }
 
-export type Receipt = {
-    cursor: Cursor,
-    value: u32
-}
+export type Receipt = { emit: EmitState, cursor: Cursor, value: u32 }
 
-export type Step = {
-    ready?: Output,
-    work?: Request
-}
+export type Step = { emit: EmitState, ready?: Ready, work?: Request }
 
 export type Finish = {
     cursor: Cursor,

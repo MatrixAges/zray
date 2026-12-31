@@ -1,0 +1,40 @@
+import type { Ast, Frame, Breaks } from "../model"
+
+export type Input = { ast: Ast[], count: u32, output: u8[] }
+
+export type Output = { stack: Frame[], output: u8[], empty: Breaks }
+
+export default function (in: Input): Output {
+    const { ast, count, output } = in
+
+    const jumps: Map<string, u32> = Map.empty()
+
+    const empty = {
+        ...ast[0].statements.pick(
+            "tags",
+            "offsets",
+            "break_value_label",
+            "break_value_value"
+        ),
+        jumps
+    }
+
+    const stack: Frame[] = match {
+        count == 1 => [],
+        _ => Array.withCapacity(32)
+    }
+
+    const output_cap: u64 = match {
+        count == 1 => 256,
+        count < 8 => 2048,
+        count < 32 => 8192,
+        _ => 16384
+    }
+
+    const init_output: u8[] = match {
+        output.is_empty && count.is_not_zero => Array.withCapacity(output_cap),
+        _ => output
+    }
+
+    return { stack, output: init_output, empty }
+}

@@ -1,6 +1,10 @@
+import type { EmitState } from "@lower_state/emit"
 import type { Receipt, Request as Work } from "../../expressions/evaluate"
+import type { Input as TaskInput } from "../../tasks/start/execute/request"
 import type { Input as Scope, Prepared, Selected } from "./model"
 import type { BindingInput } from "./publish_binding"
+
+export type TaskMeta = TaskInput
 
 export type Request = Prepared.Pick("count", "type_id") & {
     source: Scope,
@@ -13,11 +17,7 @@ export type Branch = {
     index: u64,
     tail: u64,
     yes?: u64,
-    subject?: {
-        id: u32,
-        root: u32,
-        span: u64
-    }
+    subject?: { id: u32, root: u32, span: u64 }
 }
 
 export type Cursor = Request & {
@@ -28,13 +28,17 @@ export type Cursor = Request & {
     remaining: u64,
     spans: u64[],
     aliased_used: u32[],
+    reuse_values: u32[],
     running: bool,
     value: u32,
     reused?: u32,
     binding?: BindingInput,
     work?: Work,
+    task?: TaskMeta,
     receipt?: Receipt
 }
+
+export type Step = { emit: EmitState, cursor: Cursor }
 
 export { Action } from "./model"
 
@@ -48,11 +52,9 @@ export default function (in: Input): Output {
 
     const empty: u64[] = []
     const empty_used: u32[] = []
+    const empty_reuse: u32[] = []
 
-    const initial_spans = loop({
-        index: 0,
-        items: empty
-    }, {
+    const initial_spans = loop({ index: 0, items: empty }, {
         while: state => state.index < count,
         next: state => {
             state.items = state.items.push(0).value
@@ -70,6 +72,7 @@ export default function (in: Input): Output {
         parents: [],
         spans: initial_spans,
         aliased_used: empty_used,
+        reuse_values: empty_reuse,
         running: count.is_not_zero,
         value,
         reused: null

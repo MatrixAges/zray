@@ -126,10 +126,7 @@ function isOptional(types: Table, id: u32): bool {
 function renderRef(output: u8[], prefix: u8[], id: u32): u8[] {
     const value: u64 = id
 
-    return integer({
-        output: output.concat(prefix).value,
-        value
-    })
+    return integer({ output: output.concat(prefix).value, value })
 }
 
 function renderOptional(output: u8[], ctx: Context, child: u32): u8[] {
@@ -158,10 +155,7 @@ function renderTuple(output: u8[], ctx: Context): u8[] {
         _ => output.push(ascii_open_bracket).value
     }
 
-    const body = loop({
-        output: opened,
-        pos: 0
-    }, {
+    const body = loop({ output: opened, pos: 0 }, {
         while: cur => cur.pos < ctx.count,
         next: cur => {
             if (cur.pos.is_not_zero) {
@@ -180,10 +174,7 @@ function renderTuple(output: u8[], ctx: Context): u8[] {
 }
 
 function renderObject(output: u8[], ctx: Context): u8[] {
-    const body = loop({
-        output: output.concat(object_open.bytes).value,
-        pos: 0
-    }, {
+    const body = loop({ output: output.concat(object_open.bytes).value, pos: 0 }, {
         while: cur => cur.pos < ctx.count,
         next: cur => {
             const slot = ctx.first + cur.pos
@@ -215,10 +206,7 @@ function renderUnion(output: u8[], ctx: Context): u8[] {
         return output.concat(never_text.bytes).value
     }
 
-    return loop({
-        output,
-        pos: 0
-    }, {
+    return loop({ output, pos: 0 }, {
         while: cur => cur.pos < ctx.count,
         next: cur => {
             if (cur.pos.is_not_zero) {
@@ -261,10 +249,7 @@ function renderNames(output: u8[], ctx: Context, empty_is_never: bool): u8[] {
         return output.concat(never_text.bytes).value
     }
 
-    return loop({
-        output,
-        pos: 0
-    }, {
+    return loop({ output, pos: 0 }, {
         while: cur => cur.pos < ctx.count,
         next: cur => {
             if (cur.pos.is_not_zero) {

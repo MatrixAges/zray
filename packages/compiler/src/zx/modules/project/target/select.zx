@@ -2,32 +2,18 @@ import memory from "memory"
 
 import type { TextColumn } from "memory"
 
-export type Rows = {
-    items: TextColumn,
-    length: u64
-}
+export type Rows = { items: TextColumn, length: u64 }
 
-export type Input = {
-    specifiers: Rows,
-    name: string,
-    check_duplicates: bool
-}
+export type Input = { specifiers: Rows, name: string, check_duplicates: bool }
 
-export type Output = {
-    first?: u64,
-    duplicate: bool
-}
+export type Output = { first?: u64, duplicate: bool }
 
 export default function (in: Input): Output {
     const { specifiers, name } = in
 
     const first: u64? = null
 
-    return loop({
-        row: 0,
-        first,
-        duplicate: false
-    }, {
+    return loop({ row: 0, first, duplicate: false }, {
         while: state => {
             const rows_left = state.row < specifiers.length
             const search = in.check_duplicates || state.first.is_null
@@ -36,13 +22,8 @@ export default function (in: Input): Output {
         },
         next: state => {
             if (
-                (
-                    memory.readTextColumn(
-                        specifiers.items,
-                        state.row,
-                        false
-                    ).or_empty
-                ) == name
+                (memory.readTextColumn(specifiers.items, state.row, false).or_empty) ==
+                    name
             ) {
                 if (state.first.is_null) {
                     state.first = state.row
@@ -53,9 +34,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            first: state.first,
-            duplicate: state.duplicate
-        })
+        return: state => ({ first: state.first, duplicate: state.duplicate })
     })
 }

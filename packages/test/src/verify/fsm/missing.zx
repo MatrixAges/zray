@@ -1,0 +1,23 @@
+import type { ReachTracker } from "./model"
+
+export type Input = ReachTracker
+
+export type Output = string[]
+
+export default function missing(in: Input): Output {
+    const out: string[] = []
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < in.tags.length,
+        next: s => {
+            const tag = in.tags[s.i]
+
+            if (!in.seen.has(tag)) {
+                s.out = s.out.push(tag).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

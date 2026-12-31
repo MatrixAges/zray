@@ -1,0 +1,76 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = f64[]
+
+export default function genF64Values(in: Input): Output {
+    const out: f64[] = Array.withCapacity(in)
+    const salt: u64 = 0x9e3779b97f4a7c15
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < in,
+        next: s => {
+            const h = mix(s.i +% salt)
+            const kind = s.i & 3
+            const neg = (h >> 63).is_not_zero
+
+            const v: f64 = match kind {
+                0 => makeIntF64(h, neg),
+                1 => makeDecF64(h, neg),
+                2 => makeSciF64(
+                    h,
+                    neg,
+                    980,
+                    41
+                ),
+                _ => makeSciF64(
+                    h,
+                    neg,
+                    1040,
+                    51
+                )
+            }
+
+            s.out = s.out.appendAssumeCapacity(v)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function makeIntF64(h: u64, neg: bool): f64 {
+    const mag = (h % 1000001).to_f64
+
+    return neg ? -mag : mag
+}
+
+function makeDecF64(h: u64, neg: bool): f64 {
+    const raw = (h % 100000000).to_f64
+
+    const scale: f64 = match (h >> 28) & 3 {
+        0 => 10.0,
+        1 => 100.0,
+        2 => 1000.0,
+        _ => 10000.0
+    }
+
+    const mag = raw / scale
+
+    return neg ? -mag : mag
+}
+
+function makeSciF64(
+    h: u64,
+    neg: bool,
+    lo_exp: u64,
+    span: u64
+): f64 {
+    const sign_mask: u64 = 1 << 63
+    const mant_mask: u64 = 0x000fffff_ffffffff
+    const sb: u64 = neg ? sign_mask : 0
+    const exp: u64 = lo_exp + ((h >> 52) % span)
+    const mant = h & mant_mask
+
+    return (sb | (exp << 52) | mant).to_f64_bits
+}

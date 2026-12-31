@@ -1,0 +1,37 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { LoopProjection } from "lowering_host"
+import type { ExpressionsBinaryOperator } from "@/printer/model"
+import type { Output as Frame } from "../frame/model"
+import type { Slots } from "../parameters/model"
+import type { Tracker } from "../state/model"
+import type { Kind } from "./body"
+import type { Operands } from "./operands"
+
+export type Input = {
+    frame: Frame,
+    expressions: Expressions,
+    body: u32,
+    storage: { type_id: u32, state: u32, fields?: LoopProjection },
+    facts: { types: Table, selected: bool[], proven_bounds: bool[] },
+    parameters: Slots,
+    schedule: { condition: u32, after_step: bool, first_test?: u32 },
+    update: { condition: u32, mark?: Tracker },
+    entry: { prefix_count: u64, guarded_initial: bool }
+}
+
+export type Plan = {
+    state: u32,
+    index_name: u8[],
+    target_name: u8[],
+    kind: Kind,
+    element: u32,
+    accumulator: u32,
+    checked: bool,
+    element_op?: ExpressionsBinaryOperator,
+    operands: Operands,
+    mark?: Tracker,
+    tail_test?: u32
+}
+
+export type Build = { frame: Frame, plan: Plan }

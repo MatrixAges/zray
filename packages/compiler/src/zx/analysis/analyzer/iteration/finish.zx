@@ -10,18 +10,12 @@ export type Input = {
     local: Local,
     frame: IterationFrame,
     body: u32,
-    projection?: {
-        parameter: u32,
-        body: u32
-    },
+    projection?: { parameter: u32, body: u32 },
     start: u64,
     end: u64
 }
 
-export type Output = {
-    local: Local,
-    value: u32
-}
+export type Output = { local: Local, value: u32 }
 
 export default function (in: Input): Output {
     const metadata = {
@@ -62,34 +56,13 @@ export default function (in: Input): Output {
                 type_id: projected.table.types[projected.id]
             },
             result: projected.id,
-            symbols: [
-                in.frame.readonly.initial_symbol,
-                in.frame.readonly.symbol
-            ],
-            values: [
-                in.frame.readonly.initial,
-                in.frame.readonly.value
-            ],
-            borrows: [
-                false,
-                true
-            ]
+            symbols: [in.frame.readonly.initial_symbol, in.frame.readonly.symbol],
+            values: [in.frame.readonly.initial, in.frame.readonly.value],
+            borrows: [false, true]
         })
 
-        return {
-            local: {
-                ...in.local,
-                expressions: result.table
-            },
-            value: result.id
-        }
+        return { local: { ...in.local, expressions: result.table }, value: result.id }
     }
 
-    return {
-        local: {
-            ...in.local,
-            expressions: projected.table
-        },
-        value: projected.id
-    }
+    return { local: { ...in.local, expressions: projected.table }, value: projected.id }
 }

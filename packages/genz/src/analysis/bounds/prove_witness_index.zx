@@ -1,0 +1,35 @@
+import integers from "std:integer"
+
+import type { WitnessLookup } from "./prove_witness_lookup"
+import type { Witness } from "./witness_model"
+
+export type Input = { witnesses: Witness[], expr_count: u64, enabled: bool }
+
+export type Output = WitnessLookup
+
+export default function (in: Input): Output {
+    if (!in.enabled || in.witnesses.is_empty) {
+        return { head: [], prev: [] }
+    }
+
+    const zero: u32 = 0
+
+    return loop({
+        pos: 0,
+        head: Array.filled(in.expr_count, zero),
+        prev: Array.filled(in.witnesses.length, zero)
+    }, {
+        while: s => s.pos < in.witnesses.length,
+        next: s => {
+            const eid: u64 = in.witnesses[s.pos].expr_id
+
+            if (eid < s.head.length) {
+                s.prev[s.pos] = s.head[eid]
+                s.head[eid] = integers.narrow(s.pos + 1)
+            }
+
+            s.pos += 1
+        },
+        return: s => ({ head: s.head, prev: s.prev })
+    })
+}

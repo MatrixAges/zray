@@ -6,10 +6,7 @@ export default function (in: Input): Output {
     return loop(in.state, {
         while: state => state.depth.is_not_zero,
         next: state => {
-            state = advance({
-                source: in.source,
-                state
-            })
+            state = advance({ source: in.source, state })
         },
         return: state => ({
             ...state.plan,

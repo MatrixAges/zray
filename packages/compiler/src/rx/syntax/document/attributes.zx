@@ -17,53 +17,26 @@ export type Output = State
 export default function (in: Input): Output {
     const start = in.control.location.offset
 
-    const offset = whitespace({
-        source: in.source,
-        offset: start
-    })
+    const offset = whitespace({ source: in.source, offset: start })
 
-    const closed = starts({
-        source: in.source,
-        offset,
-        text: xml_self_close
-    })
+    const closed = starts({ source: in.source, offset, text: xml_self_close })
+    const content = starts({ source: in.source, offset, text: xml_tag_end })
 
-    const content = starts({
-        source: in.source,
-        offset,
-        text: xml_tag_end
-    })
-
-    const state = advance({
-        state: in,
-        count: offset - start
-    })
+    const state = advance({ state: in, count: offset - start })
 
     if (closed) {
         return transition({
-            state: advance({
-                state,
-                count: xml_self_close.length
-            }),
+            state: advance({ state, count: xml_self_close.length }),
             phase: Phase.Publish
         })
     }
 
     if (content) {
-        return transition({
-            state: advance({
-                state,
-                count: 1
-            }),
-            phase: Phase.Content
-        })
+        return transition({ state: advance({ state, count: 1 }), phase: Phase.Content })
     }
 
     if (offset == start) {
-        return fail({
-            state,
-            message: attribute_whitespace_required
-        })
+        return fail({ state, message: attribute_whitespace_required })
     }
 
     return attribute(state)

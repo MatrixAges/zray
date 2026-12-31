@@ -177,6 +177,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         .forwarded_members = fwd_members_view,
         .input_type = @backingInt(program.input_type),
         .output_type = @backingInt(program.output_type),
+        .mut_mask = program.mut_mask,
     };
 
     const outcome = entry.executeCanonical(project.allocator, .{
@@ -202,10 +203,16 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         unit.exports = try surface.Owned.takeTypes(project.allocator, merged.types);
         unit.constants = try surface.Owned.takeConstants(project.allocator, merged.constants);
         unit.members = try project_api.FunctionImport.takePublished(project.allocator, merged.members);
+        unit.generator_exports = frame.export_generators.items;
 
         if (cursor) |key| unit.members = try cursorMembers(project.allocator, &project.functions, first_function, key, unit.members);
 
         has_cap_or_hook = try publishSourceCapabilitiesAndHooks(project, frame, unit);
+
+        if (project_api.standard_sources.isJsonEntry(unit.path)) {
+            unit.members = try project_api.FunctionImport.appendJsonMembers(project.allocator, unit.members);
+        }
+
         unit.function = if (pending.entry) |id| @fromBackingInt(id) else null;
 
         if (restored == null and is_generator) try registerGenModule(project, frame, unit, program, first_function, gen_constants);
@@ -236,7 +243,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         }
     }
 
-    const skip_cache = has_privates or is_generator or frame.generator_imports.items.len != 0 or has_cap_or_hook;
+    const skip_cache = has_privates or is_generator or frame.generator_imports.items.len != 0 or frame.export_generators.items.len != 0 or has_cap_or_hook;
 
     if (!skip_cache) {
         if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));

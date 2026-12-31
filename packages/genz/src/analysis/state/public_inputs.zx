@@ -7,11 +7,7 @@ import publicRoots from "./public_roots"
 import type { Table } from "core/type_table/model"
 import type { Boundaries, Functions } from "../model"
 
-export type Input = {
-    types: Table,
-    functions: Functions,
-    source: Boundaries
-}
+export type Input = { types: Table, functions: Functions, source: Boundaries }
 
 export type Output = u32[]
 
@@ -32,10 +28,7 @@ export default function (in: Input): Output {
 
     const roots: u32[] = []
 
-    return loop({
-        roots,
-        index: 0
-    }, {
+    return loop({ roots, index: 0 }, {
         while: state => state.index < in.types.kinds.length,
         next: state => {
             const index = state.index

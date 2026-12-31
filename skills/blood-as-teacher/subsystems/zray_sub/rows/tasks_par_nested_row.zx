@@ -1,0 +1,14 @@
+import emitTaskItem from "./tasks_item"
+
+import type { TaskObj } from "./tasks_item"
+
+export type Input = {
+    row: u64,
+    cols: u64[]
+}
+
+export type Output = TaskObj[]
+
+export default function emitNestedRow(in: Input): Output {
+    return in.cols.parallelMap(c => emitTaskItem((in.row * 128) + c))
+}

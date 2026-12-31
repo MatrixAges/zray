@@ -1,0 +1,216 @@
+import integers from "std:integer"
+import { kind_native_reference } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { analyze } from "../functions"
+
+import type { Table } from "core/type_table/model"
+import type { Program } from "./model"
+
+export type Input = { program: Program, callee: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { program } = in
+
+    const fn_idx: u64 = in.callee
+
+    if (
+        - fn_idx >= program.fn_inputs.length
+        - or fn_idx >= program.functions.stores.length
+    ) {
+        return false
+    }
+
+    const table = program.table
+    const branch_in = program.fn_inputs[fn_idx]
+    const branch_store_types = program.functions.stores[fn_idx].types
+    const empty_u: u32[] = []
+
+    const classified = loop({ t: 0, isolated: empty_u, captured_nonsync: empty_u }, {
+        while: st => st.t < table.kinds.length,
+        next: st => {
+            const is_owned_ref = (
+                - table.kinds[st.t] == kind_native_reference
+                - and (table.second[st.t] & 1).is_not_zero
+            )
+
+            if (is_owned_ref) {
+                const tid: u32 = integers.narrow(st.t)
+                const targets: u32[] = [tid]
+                const captured = (
+                    - typeContainsAny(table, branch_in, targets)
+                    - or listContainsAny(table, branch_store_types, targets)
+                )
+
+                if (captured) {
+                    if ((table.second[st.t] & 2).is_zero) {
+                        st.captured_nonsync = st.captured_nonsync.push(tid).value
+                    }
+                } else {
+                    st.isolated = st.isolated.push(tid).value
+                }
+            }
+
+            st.t += 1
+        }
+    })
+
+    if (classified.isolated.is_empty) {
+        return false
+    }
+
+    const allowed_ext = collectAllowedExts(
+        program,
+        classified.isolated,
+        classified.captured_nonsync
+    )
+
+    if (allowed_ext.is_empty) {
+        return false
+    }
+
+    const pure = analyze({
+        functions: program.functions,
+        concurrent: true,
+        readonly_stores: true,
+        allow_state_writes: true,
+        allowed_ext_ids: allowed_ext
+    })
+
+    return fn_idx < pure.length && pure[fn_idx]
+}
+
+function collectAllowedExts(
+    program: Program,
+    isolated: u32[],
+    captured_nonsync: u32[]
+): u32[] {
+    const { table } = program
+
+    const externals = program.functions.externals
+
+    const in_bounds = (
+        - externals.length <= program.fn_inputs.length
+        - and externals.length <= program.fn_outputs.length
+    )
+
+    const limit = in_bounds ? externals.length : 0
+
+    const empty_u: u32[] = []
+
+    return loop({ f: 0, out: empty_u }, {
+        while: st => st.f < limit,
+        next: st => {
+            const ext_opt = externals[st.f]
+
+            if (ext_opt.is_not_null) {
+                const f_in = program.fn_inputs[st.f]
+                const f_out = program.fn_outputs[st.f]
+                const touches_isolated = (
+                    - typeContainsAny(table, f_in, isolated)
+                    - or typeContainsAny(table, f_out, isolated)
+                )
+                const any_nonsync = (
+                    - typeContainsAny(table, f_in, captured_nonsync)
+                    - or typeContainsAny(table, f_out, captured_nonsync)
+                )
+                const touches_nonsync = captured_nonsync.is_not_empty && any_nonsync
+
+                if (touches_isolated && !touches_nonsync) {
+                    st.out = st.out.push(ext_opt).value
+                }
+            }
+
+            st.f += 1
+        },
+        return: st => st.out
+    })
+}
+
+function listContainsAny(table: Table, roots: u32[], targets: u32[]): bool {
+    return loop({ idx: 0, hit: false }, {
+        while: st => !st.hit && st.idx < roots.length,
+        next: st => {
+            if (typeContainsAny(table, roots[st.idx], targets)) {
+                st.hit = true
+            }
+
+            st.idx += 1
+        },
+        return: st => st.hit
+    })
+}
+
+function typeContainsAny(table: Table, root_id: u32, targets: u32[]): bool {
+    if (targets.is_empty) {
+        return false
+    }
+
+    const init_stack: u32[] = [root_id]
+    const empty_u: u32[] = []
+
+    return loop({ stack: init_stack, seen: empty_u, hit: false }, {
+        while: st => !st.hit && st.stack.is_not_empty,
+        next: st => {
+            const [rest, popped] = st.stack.pop()
+            st.stack = rest
+
+            if (popped.is_not_null) {
+                const cur: u32 = popped
+
+                if (targets.includes(cur)) {
+                    st.hit = true
+                } else if (cur < table.kinds.length && !st.seen.includes(cur)) {
+                    st.seen = st.seen.push(cur).value
+
+                    const idx: u64 = cur
+                    const k = kind(table.kinds[idx])
+                    const first = table.first[idx]
+                    const second = table.second[idx]
+                    const single_child = (
+                        - k == Kind.Optional
+                        - or k == Kind.List
+                        - or k == Kind.Set
+                        - or k == Kind.Vector
+                        - or k == Kind.Atomic
+                        - or k == Kind.AlignedSlice
+                        - or k == Kind.FixedArray
+                    )
+
+                    const multi_child = (
+                        - k == Kind.Tuple
+                        - or k == Kind.TaggedUnion
+                        - or k == Kind.Object
+                    )
+
+                    if (single_child) {
+                        st.stack = st.stack.push(first).value
+                    } else if (k == Kind.Map) {
+                        st.stack = st.stack.push(first).value.push(second).value
+                    } else if (multi_child) {
+                        const is_obj = k == Kind.Object
+                        const items = is_obj ? table.field_types : table.children
+                        const base: u64 = first
+                        const len: u64 = second
+
+                        st.stack = loop({ pos: 0, out: st.stack }, {
+                            while: c => c.pos < len,
+                            next: c => {
+                                if (base + c.pos < items.length) {
+                                    c.out = c.out.push(items[base + c.pos]).value
+                                }
+
+                                c.pos += 1
+                            },
+                            return: c => c.out
+                        })
+                    }
+                }
+            }
+        },
+        return: st => st.hit
+    })
+}

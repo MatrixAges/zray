@@ -37,10 +37,7 @@ export type Input = {
     names: string[]
 }
 
-export type Output = {
-    bits: u64,
-    names: string[]
-}
+export type Output = { bits: u64, names: string[] }
 
 export default function (in: Input): Output {
     const expressions = in.expressions
@@ -87,10 +84,7 @@ export default function (in: Input): Output {
             return: state => state.names
         })
 
-        return {
-            bits,
-            names
-        }
+        return { bits, names }
     }
 
     if (kind == ExpressionKind.Index) {
@@ -127,6 +121,39 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.SystemOp) {
         const operation = decodeSystemOpKind(expressions.extra[first])
 
+        if (operation == SystemOpKind.JsonDecode) {
+            return {
+                bits: integers.orBits(in.bits, bit_out_of_memory),
+                names: mergeNames({
+                    names: in.names,
+                    added: [
+                        "DepthLimitExceeded",
+                        "DuplicateField",
+                        "IncorrectType",
+                        "IntegerOverflow",
+                        "InvalidJson",
+                        "InvalidUnicodeEscape",
+                        "MissingField",
+                        "UnexpectedEndOfInput",
+                        "UnexpectedToken"
+                    ]
+                })
+            }
+        }
+
+        if (
+            - operation == SystemOpKind.JsonEncode
+            - or operation == SystemOpKind.JsonEncodePretty
+        ) {
+            return {
+                bits: integers.orBits(in.bits, bit_out_of_memory),
+                names: mergeNames({
+                    names: in.names,
+                    added: ["DepthLimitExceeded", "NonFiniteNumber"]
+                })
+            }
+        }
+
         const mask: u64 = match operation {
             SystemOpKind.AlignedSliceAlloc => bit_out_of_memory,
             SystemOpKind.AlignedSliceWrite => bit_index_out_of_bounds,
@@ -136,6 +163,7 @@ export default function (in: Input): Output {
             SystemOpKind.PageRegionWrite => bit_index_out_of_bounds,
             SystemOpKind.PageRegionSetByte => bit_index_out_of_bounds,
             SystemOpKind.FixedArrayToArray => bit_out_of_memory,
+            SystemOpKind.JsonTryDecode => bit_out_of_memory,
             _ => 0
         }
 
@@ -194,27 +222,43 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        kind == ExpressionKind.Unary &&
-            decodeUnaryOperator(expressions.rhs[in.index]) == UnaryOperator.Throw
-    ) {
-        const thrown = row({
-            tables: in.tables,
-            id: expressions.types[first]
-        })
+    if (kind == ExpressionKind.Unary) {
+        if (decodeUnaryOperator(expressions.rhs[in.index]) == UnaryOperator.Throw) {
+            const thrown = row({
+                tables: in.tables,
+                id: expressions.types[first]
+            })
 
-        if (thrown.kind == Kind.ErrorSet) {
-            const table = thrown.delta ? in.tables.delta : in.tables.base
-            const start: u64 = thrown.first
-            const count: u64 = thrown.second
+            if (thrown.kind == Kind.ErrorSet) {
+                const table = thrown.delta ? in.tables.delta : in.tables.base
+                const start: u64 = thrown.first
+                const count: u64 = thrown.second
 
-            return {
-                bits: in.bits,
-                names: mergeNames({
-                    names: in.names,
-                    added: table.names.slice(start, start + count)
-                })
+                return {
+                    bits: in.bits,
+                    names: mergeNames({
+                        names: in.names,
+                        added: table.names.slice(start, start + count)
+                    })
+                }
             }
+        }
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        if (expressions.rhs[in.index].is_not_zero) {
+            return { bits: integers.orBits(in.bits, bit_out_of_memory), names: in.names }
+        }
+
+        const reserves = mutPlaceReservesList(
+            in.tables,
+            expressions,
+            expressions.extra[first]
+        )
+
+        return {
+            bits: reserves ? integers.orBits(in.bits, bit_out_of_memory) : in.bits,
+            names: in.names
         }
     }
 
@@ -233,6 +277,14 @@ export default function (in: Input): Output {
             expressions.rhs[in.index].is_positive => bit_out_of_memory,
             _ => 0
         },
+        ExpressionKind.MutWrite => match {
+            mutPlaceReservesList(in.tables, expressions, first) => bit_out_of_memory,
+            _ => 0
+        },
+        ExpressionKind.MutRef => match {
+            mutPlaceReservesList(in.tables, expressions, first) => bit_out_of_memory,
+            _ => 0
+        },
         ExpressionKind.Template => bit_out_of_memory,
         ExpressionKind.StoreGet => bit_out_of_memory,
         _ => 0
@@ -242,4 +294,46 @@ export default function (in: Input): Output {
         bits: extra_bit.is_zero ? in.bits : integers.orBits(in.bits, extra_bit),
         names: in.names
     }
+}
+
+function mutPlaceReservesList(
+    tables: Tables,
+    expressions: Expressions,
+    start: u64
+): bool {
+    return loop({ cur: start, found: false, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const k = expressions.kinds[s.cur]
+
+            const step = match k {
+                ExpressionKind.Field => true,
+                ExpressionKind.TupleField => true,
+                ExpressionKind.MutRef => true,
+                _ => false
+            }
+
+            if (k == ExpressionKind.Index) {
+                const parent: u64 = expressions.lhs[s.cur]
+                const parent_type = row({
+                    tables,
+                    id: expressions.types[parent]
+                })
+
+                if (parent_type.kind == Kind.List) {
+                    s.found = true
+                    s.done = true
+                } else {
+                    s.cur = parent
+                }
+            } else if (step) {
+                s.cur = expressions.lhs[s.cur]
+            } else if (k == ExpressionKind.MutProject && expressions.rhs[s.cur].is_zero) {
+                s.cur = expressions.extra[expressions.lhs[s.cur]]
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.found
+    })
 }

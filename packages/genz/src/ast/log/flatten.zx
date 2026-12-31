@@ -1,0 +1,34 @@
+import { stateToPrinterAst } from "@ast/builder/state"
+
+import flattenLogToState from "./flatten_to_state"
+
+import type { AstBundle } from "@ast/builder/state"
+import type { AstLog } from "./model"
+
+export type Input = AstLog
+
+export type Output = AstBundle
+
+export default function (in: Input): Output {
+    const state = flattenLogToState(in)
+    const range_starts: u32[] = Array.withCapacity(state.root_spans.length)
+    const range_lens: u32[] = Array.withCapacity(state.root_spans.length)
+
+    const ranges = loop({ idx: 0, range_starts, range_lens }, {
+        while: s => s.idx < state.root_spans.length,
+        next: s => {
+            const span = state.root_spans[s.idx]
+
+            s.range_starts = s.range_starts.appendAssumeCapacity(span.start)
+            s.range_lens = s.range_lens.appendAssumeCapacity(span.len)
+            s.idx += 1
+        },
+        return: s => s.omit("idx")
+    })
+
+    return {
+        ast: stateToPrinterAst(state),
+        range_starts: ranges.range_starts,
+        range_lens: ranges.range_lens
+    }
+}

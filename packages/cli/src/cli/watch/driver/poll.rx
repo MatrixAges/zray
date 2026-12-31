@@ -23,11 +23,7 @@
             <Call fn="start_poll" in={$in.status} />
 
             <Return
-                value={{
-                    ...$in,
-                    phase: Driver.Phase.PollNext,
-                    poll: $ctx.start_poll
-                }}
+                value={{ ...$in, phase: Driver.Phase.PollNext, poll: $ctx.start_poll }}
             />
         </Case>
 
@@ -48,10 +44,7 @@
             </If>
 
             <Return
-                value={{
-                    ...$in,
-                    phase: Driver.Phase.Compile
-                }}
+                value={{ ...$in, phase: Driver.Phase.Compile }}
             />
         </Case>
 
@@ -60,9 +53,7 @@
                 value={{
                     ...$in,
                     phase: Driver.Phase.PollInterrupt,
-                    request: {
-                        operation: Driver.Operation.Interrupted
-                    }
+                    request: { operation: Driver.Operation.Interrupted }
                 }}
             />
         </Case>
@@ -70,11 +61,7 @@
         <Case value={Driver.Phase.PollInterrupt}>
             <If on={$in.response.checked == true}>
                 <Return
-                    value={{
-                        ...$in,
-                        phase: Driver.Phase.Done,
-                        canceled: true
-                    }}
+                    value={{ ...$in, phase: Driver.Phase.Done, canceled: true }}
                 />
             </If>
 
@@ -82,9 +69,7 @@
                 value={{
                     ...$in,
                     phase: Driver.Phase.PollApplication,
-                    request: {
-                        operation: Driver.Operation.ApplicationFinished
-                    }
+                    request: { operation: Driver.Operation.ApplicationFinished }
                 }}
             />
         </Case>
@@ -121,10 +106,7 @@
 
         <Case value={Driver.Phase.PollNotice}>
             <Return
-                value={{
-                    ...$in,
-                    phase: Driver.Phase.PollNext
-                }}
+                value={{ ...$in, phase: Driver.Phase.PollNext }}
             />
         </Case>
     </Switch>

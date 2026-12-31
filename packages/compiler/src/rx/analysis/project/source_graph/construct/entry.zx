@@ -3,15 +3,9 @@ import probe from "./probe"
 
 import type { RootIssue, RootPaths } from "./model"
 
-export type Input = RootPaths.Pick("index", "root") & {
-    path: string,
-    missing: string
-}
+export type Input = RootPaths.Pick("index", "root") & { path: string, missing: string }
 
-export type Output = {
-    row: u64,
-    issue?: RootIssue
-}
+export type Output = { row: u64, issue?: RootIssue }
 
 export default function (in: Input): Output {
     const path = resolve(in.pick("root", "path"))
@@ -19,23 +13,12 @@ export default function (in: Input): Output {
     const row = match {
         in.index.buckets.is_empty => 0,
         _ => in.index
-            .buckets[probe({
-                index: in.index,
-                key: path.bytes
-            })]
+            .buckets[probe({ index: in.index, key: path.bytes })]
     }
 
     if (row.is_zero) {
-        return {
-            row: 0,
-            issue: {
-                path,
-                message: in.missing
-            }
-        }
+        return { row: 0, issue: { path, message: in.missing } }
     }
 
-    return {
-        row: row - 1
-    }
+    return { row: row - 1 }
 }

@@ -1,11 +1,8 @@
 import { createState } from "std:state"
 
-export type QueueState = {
-    paths: string[],
-    sources: bool[],
-    from_present: bool[],
-    from_paths: string[]
-}
+import type { QueueEntry } from "./model"
+
+export type QueueState = { entries: QueueEntry[], head: u64 }
 
 export type SeenState = {
     relative_paths: string[],
@@ -18,12 +15,7 @@ export type SeenState = {
 
 export const queue = createState<QueueState>({
     name: "queue",
-    initialState: {
-        paths: [],
-        sources: [],
-        from_present: [],
-        from_paths: []
-    }
+    initialState: { entries: [], head: 0 }
 })
 
 export const seen = createState<SeenState>({

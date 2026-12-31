@@ -5,11 +5,7 @@ import mutation from "./mutation"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    expressions: Expressions,
-    roots: u32[]
-}
+export type Input = { types: Table, expressions: Expressions, roots: u32[] }
 
 export type Output = bool
 
@@ -18,7 +14,7 @@ export default function (in: Input): Output {
         types: in.types,
         expressions: in.expressions,
         pending: in.roots,
-        seen: in.expressions.kinds.map(kind => false).value,
+        seen: Array.filled(in.expressions.kinds.length, false),
         found: false
     }, {
         while: current => !current.found && current.pending.is_not_empty,

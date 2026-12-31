@@ -4,10 +4,7 @@ import { default_version, legacy_module } from "../const"
 
 import type { ExportRow, ManifestOutput, Package, Rows } from "./model"
 
-export type Input = {
-    package: Package,
-    exports: Rows
-}
+export type Input = { package: Package, exports: Rows }
 
 export type Output = ManifestOutput
 
@@ -16,21 +13,14 @@ export default function (in: Input): Output {
 
     const empty: ExportRow[] = []
 
-    const items = loop({
-        index: 0,
-        items: empty
-    }, {
+    const items = loop({ index: 0, items: empty }, {
         while: state => state.index < exports.count,
         next: state => {
             const name =
                 (memory.readTextColumn(exports.names, state.index, false).or_empty)
             const module: string? = name
 
-            state.items = state.items.push({
-                path: name,
-                module,
-                source: ""
-            }).value
+            state.items = state.items.push({ path: name, module, source: "" }).value
             state.index += 1
         },
         return: state => state.items

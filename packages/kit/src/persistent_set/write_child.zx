@@ -1,0 +1,24 @@
+import type { HamtSetPool } from "./model"
+
+export default function writeChild<K>(
+    mut pool: HamtSetPool<K>,
+    cls: u8,
+    base: u32,
+    idx: u32,
+    child: u32
+): void {
+    const pos = base + idx
+
+    switch (cls) {
+        case 0:
+            pool.c2[pos] = child
+        case 1:
+            pool.c4[pos] = child
+        case 2:
+            pool.c8[pos] = child
+        case 3:
+            pool.c16[pos] = child
+        default:
+            pool.c32[pos] = child
+    }
+}

@@ -8,24 +8,16 @@
         <If on={$in.analysis_diagnostic.is_not_null}>
             <Call
                 fn="analysis_diagnostic"
-                in={{
-                    proof: $in.settings.verifying,
-                    message: $in.analysis_diagnostic
-                }}
+                in={{ proof: $in.settings.verifying, message: $in.analysis_diagnostic }}
             />
 
             <Return
-                value={{
-                    status: IO.Status.Failed,
-                    diagnostic: $ctx.analysis_diagnostic
-                }}
+                value={{ status: IO.Status.Failed, diagnostic: $ctx.analysis_diagnostic }}
             />
         </If>
 
         <Return
-            value={{
-                status: $in.settings.verifying ? IO.Status.Verify : IO.Status.Fpga
-            }}
+            value={{ status: $in.settings.verifying ? IO.Status.Verify : IO.Status.Fpga }}
         />
     </If>
 
@@ -36,9 +28,6 @@
     </If>
 
     <Return
-        value={{
-            status: IO.Status.Failed,
-            flush_diagnostics: true
-        }}
+        value={{ status: IO.Status.Failed, flush_diagnostics: true }}
     />
 </Module>

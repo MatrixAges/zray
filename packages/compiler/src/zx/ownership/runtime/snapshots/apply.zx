@@ -65,7 +65,11 @@ export default function (in: Input): Output {
             const unchanged = match action {
                 Action.ReleaseAllLoans => unloaned,
                 Action.ReleaseNewLoans =>
-                    unloaned || left == saved || saved == fact_loaned,
+                    (
+                        - unloaned
+                        - or left == saved
+                        - or saved == fact_loaned
+                    ),
                 _ => left == saved
             }
 

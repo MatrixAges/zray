@@ -6,28 +6,18 @@
 
     <Call
         fn="list_count"
-        in={{
-            names: $in.source.names,
-            row: $in.row
-        }}
+        in={{ names: $in.source.names, row: $in.row }}
     />
 
     <If on={$ctx.list_count.is_not_zero}>
         <Call
             fn="../../constant_view"
-            in={{
-                source: $in.source,
-                row: $in.row,
-                count: $ctx.list_count
-            }}
+            in={{ source: $in.source, row: $in.row, count: $ctx.list_count }}
         />
 
         <Call
             fn="constants"
-            in={{
-                source: $ctx.constant_view,
-                mapping: $in.mapping
-            }}
+            in={{ source: $ctx.constant_view, mapping: $in.mapping }}
         />
 
         <Return value={$ctx.constants} />

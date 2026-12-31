@@ -5,19 +5,13 @@ import { Result } from "./model"
 
 import type { Boundary, Transport as Output } from "./model"
 
-export type Input = {
-    boundary: Boundary,
-    result: Result,
-    pointer: bool
-}
+export type Input = { boundary: Boundary, result: Result, pointer: bool }
 
 export default function (in: Input): Output {
     const boundary = in.boundary
 
     if (boundary.legacy) {
-        return {
-            variant: Variant.Regular
-        }
+        return { variant: Variant.Regular }
     }
 
     const adapt: StateValueMode? = match {
@@ -33,9 +27,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        adapt,
-        convert,
-        variant: Variant.Value
-    }
+    return { adapt, convert, variant: Variant.Value }
 }

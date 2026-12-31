@@ -1,0 +1,18 @@
+import type { BiMap } from "./model"
+
+export default function set<A, B>(mut bm: BiMap<A, B>, left: A, right: B): void {
+    const old_r = bm.forward.get(left)
+
+    if (old_r.is_not_null) {
+        bm.inverse = bm.inverse.delete(old_r).value
+    }
+
+    const old_l = bm.inverse.get(right)
+
+    if (old_l.is_not_null) {
+        bm.forward = bm.forward.delete(old_l).value
+    }
+
+    bm.forward = bm.forward.set(left, right).value
+    bm.inverse = bm.inverse.set(right, left).value
+}

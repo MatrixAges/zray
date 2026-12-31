@@ -1,9 +1,9 @@
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import applyCaptures from "./apply_captures"
 import findUpdaterRefs from "./find_updater_refs"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { CaptureEntry, ExprSubst, LocalEntry, WritePlan } from "./apply_model"
 import type { Analyzed, Input as HooksInput, WriteCall } from "./model"
 
@@ -32,14 +32,12 @@ export type Output = {
 export default function (in: Input): Output {
     const { hooks, program, analyzed, stmt_calls, locals } = in
 
-    const d_args = loop({
-        pos: 0,
-        count: 0
-    }, {
+    const d_args = loop({ pos: 0, count: 0 }, {
         while: c => c.pos < stmt_calls.length,
         next: c => {
             if (
-                stmt_calls[c.pos].is_dispatch && stmt_calls[c.pos].arg_node.is_not_null
+                - stmt_calls[c.pos].is_dispatch
+                - and stmt_calls[c.pos].arg_node.is_not_null
             ) {
                 c.count += 1
             }
@@ -233,10 +231,7 @@ function selectCaptureSpec(req: {
 }
 
 function markConflicts(dst: bool[], tainted: u64[]): bool[] {
-    return loop({
-        pos: 0,
-        out: copy(dst)
-    }, {
+    return loop({ pos: 0, out: copy(dst) }, {
         while: c => c.pos < tainted.length,
         next: c => {
             c.out[tainted[c.pos]] = true

@@ -18,61 +18,80 @@ export default function (in: Input): Output {
         branches: 0,
         selections: 0,
         setters: 0,
-        results: 0
+        results: 0,
+        mut_binds: 0
     }, {
         while: current =>
-            current.valid && current.index < current.control.statement_kinds.length,
+            (
+                - current.valid
+                - and current.index < current.control.statement_kinds.length
+            ),
         next: current => {
             const kind = current.control.statement_kinds[current.index]
             const payload: u64 = current.control.statement_payloads[current.index]
 
             if (kind == StatementKind.Evaluate) {
-                current.valid =
-                    payload == current.evaluations &&
-                    payload < current.control.evaluations.length
+                current.valid = (
+                    - payload == current.evaluations
+                    - and payload < current.control.evaluations.length
+                )
                 current.evaluations += 1
             }
             else if (kind == StatementKind.Constant) {
-                current.valid =
-                    payload == current.constants &&
-                    payload < current.control.constant_values.length
+                current.valid = (
+                    - payload == current.constants
+                    - and payload < current.control.constant_values.length
+                )
                 current.constants += 1
             }
             else if (kind == StatementKind.Parallel) {
-                current.valid =
-                    payload == current.parallels &&
-                    payload < current.control.parallel_first.length
+                current.valid = (
+                    - payload == current.parallels
+                    - and payload < current.control.parallel_first.length
+                )
                 current.parallels += 1
             }
             else if (kind == StatementKind.Destructure) {
-                current.valid =
-                    payload == current.destructures &&
-                    payload < current.control.destructure_values.length
+                current.valid = (
+                    - payload == current.destructures
+                    - and payload < current.control.destructure_values.length
+                )
                 current.destructures += 1
             }
             else if (kind == StatementKind.Branch) {
-                current.valid =
-                    payload == current.branches &&
-                    payload < current.control.branch_conditions.length
+                current.valid = (
+                    - payload == current.branches
+                    - and payload < current.control.branch_conditions.length
+                )
                 current.branches += 1
             }
             else if (kind == StatementKind.Switch) {
-                current.valid =
-                    payload == current.selections &&
-                    payload < current.control.selection_subjects.length
+                current.valid = (
+                    - payload == current.selections
+                    - and payload < current.control.selection_subjects.length
+                )
                 current.selections += 1
             }
             else if (kind == StatementKind.StoreSet) {
-                current.valid =
-                    payload == current.setters &&
-                    payload < current.control.setter_values.length
+                current.valid = (
+                    - payload == current.setters
+                    - and payload < current.control.setter_values.length
+                )
                 current.setters += 1
             }
             else if (kind == StatementKind.Result) {
-                current.valid =
-                    payload == current.results &&
-                    payload < current.control.results.length
+                current.valid = (
+                    - payload == current.results
+                    - and payload < current.control.results.length
+                )
                 current.results += 1
+            }
+            else if (kind == StatementKind.MutBind) {
+                current.valid = (
+                    - payload == current.mut_binds
+                    - and payload < current.control.mut_bind_values.length
+                )
+                current.mut_binds += 1
             }
 
             current.index += 1
@@ -87,6 +106,7 @@ export default function (in: Input): Output {
     const is_length_6 = result.selections == in.selection_subjects.length
     const is_length_7 = result.setters == in.setter_values.length
     const is_length_8 = result.results == in.results.length
+    const is_length_9 = result.mut_binds == in.mut_bind_values.length
 
     return (
         - result.valid
@@ -98,5 +118,6 @@ export default function (in: Input): Output {
         - and is_length_6
         - and is_length_7
         - and is_length_8
+        - and is_length_9
     )
 }

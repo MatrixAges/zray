@@ -2,18 +2,12 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    value: u32
-}
+export type Input = { expressions: Expressions, value: u32 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    return loop({
-        expressions: in.expressions,
-        value: in.value
-    }, {
+    return loop({ expressions: in.expressions, value: in.value }, {
         while: current => current.expressions.kinds[current.value] ==
             ExpressionKind.Scope,
         next: current => {

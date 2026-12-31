@@ -9,11 +9,7 @@ export default function (in: Input): Output {
     const raw = in.bytes
     const parts: string[] = ["\""]
 
-    const result = loop({
-        i: 0,
-        start: 0,
-        parts
-    }, {
+    const result = loop({ i: 0, start: 0, parts }, {
         while: s => s.i < raw.length,
         next: s => {
             const escape: string? = match raw[s.i] {

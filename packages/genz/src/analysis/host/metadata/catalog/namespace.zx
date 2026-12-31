@@ -3,19 +3,12 @@ import { ExpressionsKind as K } from "@/printer/model"
 
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    values: string[]
-}
+export type Input = { state: State, values: string[] }
 
 export default function (in: Input): Output {
     const empty_values: u32[] = []
 
-    const parts = loop({
-        state: in.state,
-        values: empty_values,
-        index: 0
-    }, {
+    const parts = loop({ state: in.state, values: empty_values, index: 0 }, {
         while: current => current.index < in.values.length,
         next: current => {
             const value = text({
@@ -31,13 +24,7 @@ export default function (in: Input): Output {
         return: current => current
     })
 
-    const value = tuple({
-        state: parts.state,
-        values: parts.values
-    })
+    const value = tuple({ state: parts.state, values: parts.values })
 
-    return address({
-        state: value.state,
-        value: value.id
-    })
+    return address({ state: value.state, value: value.id })
 }

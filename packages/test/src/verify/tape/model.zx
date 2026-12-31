@@ -1,0 +1,32 @@
+export type Tape = { bytes: u8[], offset: u64, exhausted: bool }
+
+export type U8Draw = { value: u8, next: Tape }
+
+export type U64Draw = { value: u64, next: Tape }
+
+export type BoolDraw = { value: bool, next: Tape }
+
+export type BytesDraw = { value: u8[], next: Tape }
+
+export type StringDraw = { value: string, next: Tape }
+
+export enum ShrinkPhase {
+    DeleteChunk,
+    ZeroBytes,
+    BinaryReduce,
+    SwapAdjacent,
+    Done
+}
+
+export type ShrinkState = {
+    best: u8[],
+    phase: ShrinkPhase,
+    index: u64,
+    stride: u64,
+    low: u64,
+    steps: u64,
+    max_steps: u64,
+    changed: bool
+}
+
+export type ShrinkStep = { candidate?: u8[], state: ShrinkState }

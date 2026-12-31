@@ -1,9 +1,9 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { eligible } from "@/analysis/state/ownership"
+import { eligible } from "@state_analysis/ownership"
 
-import type { Facts } from "@/analysis/state/ownership"
+import type { Facts } from "@state_analysis/ownership"
 
 export type Input = {
     facts: Facts,
@@ -45,14 +45,15 @@ export default function borrowedNeeded(in: Input): Output {
             return false
         }
 
-        const init_safe =
-            initial.is_not_null &&
-            !eligible({
+        const init_safe = match {
+            initial.is_not_null => !eligible({
                 first: facts.first,
                 transfers: facts.transfers,
                 node: initial,
                 slot
-            })
+            }),
+            _ => false
+        }
 
         const already_clipped = initial_clipped && init_safe
 
@@ -68,11 +69,7 @@ export default function borrowedNeeded(in: Input): Output {
     const first: u64 = facts.types.first[row]
     const count: u64 = facts.types.second[row]
 
-    return loop({
-        index: 0,
-        offset: slot,
-        required: false
-    }, {
+    return loop({ index: 0, offset: slot, required: false }, {
         while: state => !state.required && state.index < count,
         next: state => {
             const position = first + state.index

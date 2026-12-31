@@ -5,11 +5,7 @@ import { duplicate_template, missing_template } from "./const"
 
 import type { Template, TemplateList } from "./model"
 
-export type Input = {
-    target: string,
-    root: string,
-    templates: TemplateList
-}
+export type Input = { target: string, root: string, templates: TemplateList }
 
 export type Output = Template
 
@@ -21,19 +17,12 @@ export default function (in: Input): Output {
 
     const missing: u64? = null
 
-    const selected = loop({
-        index: 0,
-        match_index: missing,
-        duplicate: false
-    }, {
+    const selected = loop({ index: 0, match_index: missing, duplicate: false }, {
         while: state => state.index < count && !state.duplicate,
         next: state => {
             const name = memory.readListText(paths, source, state.index)
 
-            const path = resolvePath({
-                root,
-                path: name
-            })
+            const path = resolvePath({ root, path: name })
 
             if (path == target) {
                 if (state.match_index.is_null) {
@@ -62,8 +51,5 @@ export default function (in: Input): Output {
 
     const content = memory.readListText(contents, source, selected.match_index)
 
-    return {
-        located: false,
-        content: content.bytes
-    }
+    return { located: false, content: content.bytes }
 }

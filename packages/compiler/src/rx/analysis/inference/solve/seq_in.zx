@@ -4,10 +4,7 @@ import type { State } from "../graph"
 import type { ExpectEffect } from "./model"
 import type { SpanSite } from "./span_site"
 
-export type Input = {
-    state: State,
-    expect: ExpectEffect
-}
+export type Input = { state: State, expect: ExpectEffect }
 
 export type Output = {
     values: u32[],
@@ -29,10 +26,6 @@ export default function (in: Input): Output {
         repeated: in.expect.repeated,
         argument: in.expect.argument,
         row,
-        site: {
-            source: SpanSource.SequenceElement,
-            row,
-            element: 0
-        }
+        site: { source: SpanSource.SequenceElement, row, element: 0 }
     }
 }

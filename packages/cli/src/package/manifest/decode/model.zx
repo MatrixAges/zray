@@ -2,20 +2,21 @@ import type {
     ParsedManifest,
     YamlExternal,
     YamlExternalImplementation,
-    YamlLint
+    YamlLint,
+    YamlPathPrefix
 } from "package_workspace_host"
 import type { Input as Value } from "./value"
 
-export type Export = {
-    path: string,
-    source: string,
-    module?: string
-}
+export type Export = { path: string, source: string, module?: string }
 
 export type Dependency = {
     name: string,
-    requirement: string
+    requirement: string,
+    caps?: string[],
+    allow_ffi?: bool
 }
+
+export type Grant = { via: string[], caps: string[], allow_ffi: bool }
 
 export type NativeInterface = {
     specifier: string,
@@ -24,10 +25,7 @@ export type NativeInterface = {
     namespace: string[]
 }
 
-export type AbiAlias = {
-    name: string,
-    specifier: string
-}
+export type AbiAlias = { name: string, specifier: string }
 
 export type NativeModule = {
     name: string,
@@ -43,9 +41,7 @@ export type External = YamlExternal
 
 export type ExternalImplementation = YamlExternalImplementation
 
-export type Input = Value.Omit("node") & {
-    version_limit: u64
-}
+export type Input = Value.Omit("node") & { version_limit: u64 }
 
 export type Values = {
     name: string,
@@ -57,6 +53,7 @@ export type Values = {
     lint?: YamlLint,
     dependencies: Dependency[],
     dev_dependencies: Dependency[],
+    grants: Grant[],
     workspace?: string[],
     native_interfaces: NativeInterface[],
     externals: External[],
@@ -64,6 +61,7 @@ export type Values = {
     libraries: string[],
     include_paths: string[],
     library_paths: string[],
+    prefixes: YamlPathPrefix[],
     compiled_exports: u64
 }
 

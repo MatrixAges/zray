@@ -9,7 +9,7 @@ import type { Stores } from "core/store_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table } from "core/type_table/model"
 import type { NamedRows } from "memory"
-import type { MemberRows, Plan, TypePrefix, Unit } from "../../model"
+import type { MemberRows, Plan, TypePrefix, TypesState, Unit } from "../../model"
 
 export type Entry = {
     input_type: u32,
@@ -24,29 +24,30 @@ export type Entry = {
     stores: Stores,
     mode: StoreMode,
     type_only: bool,
+    mut_mask: u32,
     entry_flags: bool[],
     members: MemberRows.Omit("names")
 }
 
-export type Value = {
-    values: bool[],
-    pure: bool[],
-    local: bool[]
-}
+export type Value = { values: bool[], pure: bool[], local: bool[] }
 
 export type Effects = {
     errors: Errors[],
     io: bool[],
     process: bool[],
     tasks: bool[],
+    internal_functions: bool[],
     identity_free: bool[],
     fresh_outputs: bool[],
-    constructed_outputs: bool[]
+    constructed_outputs: bool[],
+    heap_first: u32[],
+    heap_flags: bool[]
 }
 
 export type Input = {
     unit: Unit,
     version: u32,
+    shard_functions: bool,
     prefix: TypePrefix,
     modules: Modules,
     functions: Complete,
@@ -58,10 +59,15 @@ export type Input = {
     index: u64,
     file: string,
     entry?: Entry,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    types_state?: TypesState,
     thread_needed?: bool
 }
 
 export type Identity = {
     name: string,
-    digest: u8[]
+    digest: u8[],
+    interface_digest: u8[],
+    body_digest: u8[]
 }

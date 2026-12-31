@@ -1,0 +1,24 @@
+import { blake3 } from "std:crypto/blake3"
+
+export type Input = {
+    raw: u8[],
+    trim: u64
+}
+
+export type Output = u64
+
+export default function hashBlake3(in: Input): Output {
+    const src = in.raw.slice(0, in.raw.length - in.trim)
+    const d = blake3(src)
+
+    return loop({ i: 0, s: 0 }, {
+        while: st => st.i < d.length,
+        next: st => {
+            const b: u64 = d[st.i]
+
+            st.s = (st.s *% 257) +% b
+            st.i += 1
+        },
+        return: st => st.s
+    })
+}

@@ -5,11 +5,7 @@ import { children, descendant } from "../types"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    input: u32,
-    output: u32
-}
+export type Input = { types: Table, input: u32, output: u32 }
 
 export type Output = bool
 
@@ -55,19 +51,19 @@ export default function (in: Input): Output {
             current.pending = current.pending.pop().value
 
             if (target == Kind.Object || target == Kind.Tuple) {
-                current.found = id == current.output || descendant({
+                const is_descendant = descendant({
                     types: current.types,
                     parent: current.output,
                     root: id
                 })
+
+                current.found = id == current.output || is_descendant
             }
 
             if (!current.found) {
-                current.pending = current.pending.concat(children({
-                    types: current.types,
-                    id,
-                    deep: false
-                })).value
+                current.pending = current.pending.concat(
+                    children({ types: current.types, id, deep: false })
+                ).value
             }
         },
         return: state => state.found

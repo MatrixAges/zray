@@ -46,19 +46,12 @@
 
     <Call
         module="prepare"
-        in={[
-            $in.pick("root", "layout", "methods"),
-            $ctx.owner,
-            $in.timeout_ms
-        ]}
+        in={[$in.pick("root", "layout", "methods"), $ctx.owner, $in.timeout_ms]}
     />
 
     <If on={$ctx.prepare.failure.is_not_null}>
         <Return
-            value={{
-                ...$ctx.prepare,
-                owner: $ctx.owner
-            }}
+            value={{ ...$ctx.prepare, owner: $ctx.owner }}
         />
     </If>
 
@@ -97,9 +90,6 @@
     </Switch>
 
     <Return
-        value={{
-            ...$ctx.prepare,
-            owner: $ctx.owner
-        }}
+        value={{ ...$ctx.prepare, owner: $ctx.owner }}
     />
 </Module>

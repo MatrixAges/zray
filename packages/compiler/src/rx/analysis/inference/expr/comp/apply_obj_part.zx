@@ -50,24 +50,13 @@ export default function (in: Input): Output {
     }
 
     if (!spread) {
-        return {
-            state: next_state,
-            spans: next_spans,
-            spread_row: 0
-        }
+        return { state: next_state, spans: next_spans, spread_row: 0 }
     }
 
-    const r = findRoot([
-        next_state.buf.core.parents,
-        val
-    ])
+    const r = findRoot([next_state.buf.core.parents, val])
 
     if (next_state.buf.core.kinds[r] != Kind.Unknown) {
-        return {
-            state: next_state,
-            spans: next_spans,
-            spread_row: 0
-        }
+        return { state: next_state, spans: next_spans, spread_row: 0 }
     }
 
     const empty_u32: u32[] = []
@@ -75,23 +64,13 @@ export default function (in: Input): Output {
 
     const added = appendNode([
         next_state,
-        {
-            kind: Kind.Object,
-            argument: 0,
-            members: empty_u32
-        },
-        {
-            source: SpanSource.Node,
-            row: spread_row
-        }
+        { kind: Kind.Object, argument: 0, members: empty_u32 },
+        { source: SpanSource.Node, row: spread_row }
     ])
 
     return {
         state: added.state,
-        spans: {
-            ...next_spans,
-            nodes: next_spans.nodes.push(val_span).value
-        },
+        spans: { ...next_spans, nodes: next_spans.nodes.push(val_span).value },
         spread_obj: added.id,
         spread_row
     }

@@ -24,14 +24,12 @@ export type Declaration = {
     c_extern: bool,
     value: u64,
     first: u64,
-    count: u64
+    count: u64,
+    type_param_first: u64,
+    type_param_count: u64
 }
 
-export type TypeState = {
-    tree: Tree,
-    frames: Frame[],
-    control: Control
-}
+export type TypeState = { tree: Tree, frames: Frame[], control: Control }
 
 export type DeclControl = {
     phase: Phase,
@@ -49,6 +47,8 @@ export type DeclControl = {
     c_extern: bool,
     first: u64,
     count: u64,
+    type_param_first: u64,
+    type_param_count: u64,
     type_diagnostic: bool,
     diagnostic: Diagnostic
 }
@@ -57,6 +57,7 @@ export type State = {
     declarations: Declaration[],
     members: Span[],
     member_types: u64?[],
+    type_params: Span[],
     types: TypeState,
     control: DeclControl
 }

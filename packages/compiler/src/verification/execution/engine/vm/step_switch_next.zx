@@ -6,11 +6,7 @@ import exprFrame from "./expr_frame"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -30,10 +26,7 @@ export default function (in: Input): Output {
             return {
                 ...vm,
                 stack: vm.stack
-                    .with(top, {
-                        ...f,
-                        stage: 9
-                    })
+                    .with(top, { ...f, stage: 9 })
                     .push(exprFrame({
                         active: f.active,
                         env: f.env,
@@ -46,10 +39,7 @@ export default function (in: Input): Output {
 
         const fb_path = defineTerm({
             state: vm.state,
-            expression: conjoin({
-                left: f.text_b,
-                right: f.safe_b
-            }),
+            expression: conjoin({ left: f.text_b, right: f.safe_b }),
             file: f.active.file_name,
             start: 0,
             end: 0
@@ -63,11 +53,7 @@ export default function (in: Input): Output {
             ...vm,
             state: fb_path.state,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 11,
-                    flag: true
-                })
+                .with(top, { ...f, stage: 11, flag: true })
                 .push(blockFrame({
                     active: f.active,
                     env: f.env,
@@ -96,10 +82,7 @@ export default function (in: Input): Output {
 
     const unm = defineTerm({
         state: vm.state,
-        expression: conjoin({
-            left: f.text_b,
-            right: f.safe_b
-        }),
+        expression: conjoin({ left: f.text_b, right: f.safe_b }),
         file: f.active.file_name,
         start: 0,
         end: 0
@@ -107,10 +90,7 @@ export default function (in: Input): Output {
 
     const comb = defineTerm({
         state: unm.state,
-        expression: disjoin({
-            left: f.safe_a,
-            right: unm.name
-        }),
+        expression: disjoin({ left: f.safe_a, right: unm.name }),
         file: f.active.file_name,
         start: 0,
         end: 0

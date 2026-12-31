@@ -175,10 +175,11 @@ function collectBucketMatches(
 
 function countOrFirstHitBlock(cfg: Input): HitState {
     const h0 = match cfg.c0.reduce_or.is_not_zero {
-        true => processHitLane(cfg.verify, cfg.hit, {
-            cand_v: cfg.c0,
-            lane_base: cfg.block_pos
-        }),
+        true => processHitLane(
+            cfg.verify,
+            cfg.hit,
+            { cand_v: cfg.c0, lane_base: cfg.block_pos }
+        ),
         _ => cfg.hit
     }
 
@@ -187,10 +188,11 @@ function countOrFirstHitBlock(cfg: Input): HitState {
     }
 
     const h1 = match cfg.c1.reduce_or.is_not_zero {
-        true => processHitLane(cfg.verify, h0, {
-            cand_v: cfg.c1,
-            lane_base: cfg.block_pos + 16
-        }),
+        true => processHitLane(
+            cfg.verify,
+            h0,
+            { cand_v: cfg.c1, lane_base: cfg.block_pos + 16 }
+        ),
         _ => h0
     }
 
@@ -199,10 +201,11 @@ function countOrFirstHitBlock(cfg: Input): HitState {
     }
 
     const h2 = match cfg.c2.reduce_or.is_not_zero {
-        true => processHitLane(cfg.verify, h1, {
-            cand_v: cfg.c2,
-            lane_base: cfg.block_pos + 32
-        }),
+        true => processHitLane(
+            cfg.verify,
+            h1,
+            { cand_v: cfg.c2, lane_base: cfg.block_pos + 32 }
+        ),
         _ => h1
     }
 
@@ -214,10 +217,11 @@ function countOrFirstHitBlock(cfg: Input): HitState {
         return h2
     }
 
-    return processHitLane(cfg.verify, h2, {
-        cand_v: cfg.c3,
-        lane_base: cfg.block_pos + 48
-    })
+    return processHitLane(
+        cfg.verify,
+        h2,
+        { cand_v: cfg.c3, lane_base: cfg.block_pos + 48 }
+    )
 }
 
 function processHitLane(

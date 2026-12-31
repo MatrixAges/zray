@@ -1,0 +1,70 @@
+import mix from "../mix"
+
+export type TaskObj = {
+    digest: u64,
+    bytes: u8[]
+}
+
+export type Input = u64
+
+export type Output = TaskObj
+
+export default function emitTaskItem(in: Input): Output {
+    const cap: u64 = 64 * 12
+    const init_b: u8[] = Array.withCapacity(cap)
+
+    const packed = loop({
+        i: 0,
+        bits: mix(in + 1),
+        bytes: init_b
+    }, {
+        while: s => s.i < 64,
+        next: s => {
+            const nb = mix(s.bits +% s.i)
+            const b0 = (nb & 31).trunc_u8
+            const b1 = ((nb >> 8) & 255).trunc_u8
+            const b2 = ((nb >> 16) & 255).trunc_u8
+            const b3 = s.i.trunc_u8
+
+            const with_hdr = s.bytes
+                .appendAssumeCapacity(b0)
+                .appendAssumeCapacity(
+                    b1
+                )
+                .appendAssumeCapacity(
+                    b2
+                )
+                .appendAssumeCapacity(
+                    b3
+                )
+
+            s.bytes = loop({ j: 0, out: with_hdr }, {
+                while: q => q.j < 8,
+                next: q => {
+                    const bi = ((nb >> ((q.j * 8).trunc_u8)) & 255).trunc_u8
+
+                    q.out = q.out.appendAssumeCapacity(bi)
+                    q.j += 1
+                },
+                return: q => q.out
+            })
+
+            s.bits = nb
+            s.i += 1
+        },
+        return: s => s.bytes
+    })
+
+    const digest = loop({ j: 0, h: in }, {
+        while: s => s.j < packed.length,
+        next: s => {
+            const b: u64 = packed[s.j]
+
+            s.h = (s.h ^ b) *% 1099511628211
+            s.j += 1
+        },
+        return: s => s.h
+    })
+
+    return { digest, bytes: packed }
+}

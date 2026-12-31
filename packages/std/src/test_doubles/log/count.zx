@@ -1,0 +1,13 @@
+import { useState } from "std:state"
+
+import log from "./log.state"
+
+export type Input = void
+
+export type Output = u64
+
+export default function count(in: Input): Output {
+    const [snap, _] = useState(log)
+
+    return snap.items.length
+}

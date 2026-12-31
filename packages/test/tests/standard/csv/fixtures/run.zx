@@ -1,5 +1,6 @@
 import csv from "std:csv"
 import {
+    Quoting,
     default_delimiter,
     default_quote,
     len_mask,
@@ -36,6 +37,10 @@ export default function (in: Input): Output {
         delimiter: in.delimiter,
         quote: in.quote,
         strict_quotes: in.strict_quotes
+    }
+
+    if (in.op == "scan" || in.op == "decode") {
+        return scanFields(in, opts)
     }
 
     if (in.op == "index") {
@@ -125,9 +130,11 @@ export default function (in: Input): Output {
         }
 
         const defaults_ok =
-            default_opts.delimiter == ',' &&
-            default_opts.quote == '"' &&
-            !default_opts.strict_quotes
+            (
+                - default_opts.delimiter == ','
+                - and default_opts.quote == '"'
+                - and !default_opts.strict_quotes
+            )
 
         return {
             indexes: [
@@ -160,4 +167,73 @@ function emptyDoc(opts: Options): CsvDocument {
             has_quotes: false
         }
     })
+}
+
+function scanFields(request: Input, options: Options): Output {
+    const source = request.source
+    const scanner = csv.initScanner(source)
+
+    const scan = loop({
+        scanner,
+        running: true,
+        row: 0,
+        col: 0,
+        start: 0,
+        end: 0,
+        quoting: Quoting.Plain
+    }, {
+        while: s => s.running,
+        next: s => {
+            const step = csv.nextField(source, options, mut s.scanner)
+
+            if (!step.has_field) {
+                s.running = false
+            } else {
+                if (s.row == request.row && s.col == request.field_idx) {
+                    s.start = step.start
+                    s.end = step.end
+                    s.quoting = step.quoting
+                }
+
+                s.col += 1
+
+                if (step.row_fields != s.col) {
+                    throw error.InvalidRowCount
+                }
+
+                if (step.row_end) {
+                    s.row += 1
+                    s.col = 0
+                }
+            }
+        }
+    })
+
+    if (scan.row != scan.scanner.rows || scan.col.is_not_zero) {
+        throw error.InvalidRowCount
+    }
+
+    const escaped = scan.quoting == Quoting.Escaped
+
+    const field_bytes = match {
+        scan.quoting != Quoting.Plain && request.op == "decode" =>
+            csv.unescapeField(
+                source,
+                scan.start,
+                scan.end,
+                options.quote
+            ),
+        _ => source.slice(scan.start, scan.end)
+    }
+
+    return {
+        indexes: [],
+        count: scan.scanner.fields,
+        row_count: scan.scanner.rows,
+        has_quotes: scan.quoting != Quoting.Plain,
+        doc: { fields: [], row_starts: [], unescape_buf: [] },
+        field_bytes,
+        field_len: scan.end - scan.start,
+        unescaped: escaped
+    }
 }

@@ -5,14 +5,43 @@ export type Input = Provider
 export type Output = Plan?
 
 export default function (in: Input): Output {
-    const context = in.context.is_not_null || in.has_value
+    if (in.scope.or_empty == "exit") {
+        return { scope_exit: true }
+    }
+
     const capability = in.capability.is_not_null || in.with_offset.is_not_null
+
+    if (in.ref_target.is_not_null) {
+        const has_other_ref_attr = (
+            - in.context.is_not_null
+            - or capability
+            - or in.state.is_not_null
+        )
+
+        if (has_other_ref_attr) {
+            return mixed(
+                "Provider cannot mix ref with context, capability/with, or state attributes"
+            )
+        }
+
+        if (in.has_value && in.has_args) {
+            return mixed("Provider ref cannot specify both value and args attributes")
+        }
+
+        return null
+    }
+
+    const context = in.context.is_not_null || in.has_value
 
     if (in.state.is_not_null) {
         if (context || capability) {
             return mixed(
                 "Provider cannot mix context/value, capability/with, and state attributes"
             )
+        }
+
+        if (in.has_args) {
+            return argsInvalid()
         }
 
         return null
@@ -26,14 +55,26 @@ export default function (in: Input): Output {
         }
 
         if (in.capability.is_null) {
+            if (in.has_args) {
+                return argsInvalid()
+            }
+
             return missing("Provider requires a capability attribute")
         }
 
         if (in.with_offset.is_null) {
+            if (in.has_args) {
+                return argsInvalid()
+            }
+
             return missing("Provider requires a with attribute")
         }
 
         return dependency(in)
+    }
+
+    if (in.has_args) {
+        return argsInvalid()
     }
 
     if (in.context.is_null) {
@@ -87,6 +128,17 @@ function dependency(input: Provider): Plan {
     }
 
     return { source }
+}
+
+function argsInvalid(): Plan {
+    return {
+        issue: {
+            attribute: "args",
+            code: "contract",
+            message:
+                "Provider 'args' can only be used with capability and with attributes"
+        }
+    }
 }
 
 function invalid(message: string): Plan {

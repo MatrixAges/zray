@@ -30,27 +30,27 @@ zig-out/bin/zxc format packages/cli/examples/quote.zx --check
 
 仓库中的 `quote.zx` 示例明确声明金额、折扣、启用标记和浮点系数：
 
-```typescript
+```zx
 export type Input = {
-  amount: u64
-  discount: u64
-  enabled: bool
-  factor: f32
+    amount: u64
+    discount: u64
+    enabled: bool
+    factor: f32
 }
 
 export type Output = {
-  amount: u64
-  factor: f32
+    amount: u64
+    factor: f32
 }
 
 export default function (in: Input): Output {
-  const adjusted_factor = in.factor * 0.5
+    const adjusted_factor = in.factor * 0.5
 
-  if (!in.enabled || in.discount > in.amount) {
-    return { amount: in.amount, factor: adjusted_factor }
-  }
+    if (!in.enabled || in.discount > in.amount) {
+        return { amount: in.amount, factor: adjusted_factor }
+    }
 
-  return { amount: in.amount - in.discount, factor: adjusted_factor }
+    return { amount: in.amount - in.discount, factor: adjusted_factor }
 }
 ```
 

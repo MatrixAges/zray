@@ -16,10 +16,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     if (in.symbol >= in.program.body.symbols.names.length) {
-        return {
-            state: in.state,
-            valid: false
-        }
+        return { state: in.state, valid: false }
     }
 
     const type_id = in.program.body.symbols.types[in.symbol]
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
         )
 
         if (condition) {
-            return {
-                state: in.state,
-                valid: false
-            }
+            return { state: in.state, valid: false }
         }
     } else {
         const condition_2 = match {
@@ -46,25 +40,15 @@ export default function (in: Input): Output {
         }
 
         if (condition_2) {
-            return {
-                state: in.state,
-                valid: false
-            }
+            return { state: in.state, valid: false }
         }
 
         if (in.mode == Declaration.Scope && type_id.is_zero) {
-            return {
-                state: in.state,
-                valid: false
-            }
+            return { state: in.state, valid: false }
         }
     }
 
-    const active = set({
-        activity,
-        symbol: in.symbol,
-        value: true
-    })
+    const active = set({ activity, symbol: in.symbol, value: true })
 
     return {
         state: {
@@ -73,10 +57,7 @@ export default function (in: Input): Output {
                 declared: active.declared.with(in.symbol, true),
                 owners: match {
                     in.mode == Declaration.Ordinary => active.owners,
-                    _ => active.owners.with(
-                        in.symbol,
-                        in.owner + 1
-                    )
+                    _ => active.owners.with(in.symbol, in.owner + 1)
                 },
                 changed_symbols: active.changed_symbols,
                 changed_values: active.changed_values

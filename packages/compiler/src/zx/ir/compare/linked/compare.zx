@@ -9,10 +9,7 @@ import readHeader from "./header"
 import type { RowIndices } from "../referenced"
 import type { Functions } from "./model"
 
-export type Input = RowIndices & {
-    functions: Functions,
-    version: u32
-}
+export type Input = RowIndices & { functions: Functions, version: u32 }
 
 export type Output = bool
 
@@ -28,30 +25,14 @@ export default function (in: Input): Output {
     const left_row = left_prefix ? in.left_row : in.left_row - count
     const right_row = right_prefix ? in.right_row : in.right_row - count
 
-    const a = readHeader({
-        headers: left.headers,
-        row: left_row,
-        version
-    })
+    const a = readHeader({ headers: left.headers, row: left_row, version })
+    const b = readHeader({ headers: right.headers, row: right_row, version })
 
-    const b = readHeader({
-        headers: right.headers,
-        row: right_row,
-        version
-    })
-
-    if (!equalHeader({
-        left: a,
-        right: b,
-        mapping: null
-    })) {
+    if (!equalHeader({ left: a, right: b, mapping: null })) {
         return false
     }
 
-    if (!equalNative({
-        left: a.native,
-        right: b.native
-    })) {
+    if (!equalNative({ left: a.native, right: b.native })) {
         return false
     }
 

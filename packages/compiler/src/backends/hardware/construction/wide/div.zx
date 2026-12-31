@@ -8,11 +8,7 @@ import traits from "./traits"
 
 import type { WideInt } from "./model"
 
-export type Input = {
-    op: DivOp,
-    left: WideInt,
-    right: WideInt
-}
+export type Input = { op: DivOp, left: WideInt, right: WideInt }
 
 export type Output = WideInt?
 
@@ -29,20 +25,12 @@ export default function (in: Input): Output {
     const nb = is_signed && traits(right).sign_bit
 
     const ua = match na {
-        true => addOp({
-            op: ArithOp.Neg,
-            left,
-            right: left
-        }),
+        true => addOp({ op: ArithOp.Neg, left, right: left }),
         _ => left
     }
 
     const ub = match nb {
-        true => addOp({
-            op: ArithOp.Neg,
-            left: right,
-            right
-        }),
+        true => addOp({ op: ArithOp.Neg, left: right, right }),
         _ => right
     }
 
@@ -73,11 +61,7 @@ export default function (in: Input): Output {
                 l3: 0
             })
         },
-        _ => loop({
-            quot: zero_val,
-            rem: zero_val,
-            bit: w
-        }, {
+        _ => loop({ quot: zero_val, rem: zero_val, bit: w }, {
             while: s => s.bit.is_positive,
             next: s => {
                 s.bit -= 1
@@ -93,13 +77,7 @@ export default function (in: Input): Output {
                 const bit_set =
                     integers.andBits(limb, integers.bitMask(s.bit % 64)).is_not_zero
                 const next_l0 = integers.orBits(
-                    integers.shiftLeft(
-                        integers.andBits(
-                            s.rem.l0,
-                            sign_clear_mask
-                        ),
-                        1
-                    ),
+                    integers.shiftLeft(integers.andBits(s.rem.l0, sign_clear_mask), 1),
                     bit_set ? 1 : 0
                 )
 
@@ -108,30 +86,21 @@ export default function (in: Input): Output {
                     l0: next_l0,
                     l1: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.rem.l1,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.rem.l1, sign_clear_mask),
                             1
                         ),
                         c0
                     ),
                     l2: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.rem.l2,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.rem.l2, sign_clear_mask),
                             1
                         ),
                         c1
                     ),
                     l3: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.rem.l3,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.rem.l3, sign_clear_mask),
                             1
                         ),
                         c2
@@ -141,50 +110,34 @@ export default function (in: Input): Output {
                 const qc0 = integers.shiftRight(s.quot.l0, 63)
                 const qc1 = integers.shiftRight(s.quot.l1, 63)
                 const qc2 = integers.shiftRight(s.quot.l2, 63)
-                const ge = compareOp({
-                    op: CompareOp.Uge,
-                    left: s.rem,
-                    right: ub
-                })
+                const ge = compareOp({ op: CompareOp.Uge, left: s.rem, right: ub })
 
                 s.quot = mask({
                     width,
                     l0: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.quot.l0,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.quot.l0, sign_clear_mask),
                             1
                         ),
                         ge ? 1 : 0
                     ),
                     l1: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.quot.l1,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.quot.l1, sign_clear_mask),
                             1
                         ),
                         qc0
                     ),
                     l2: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.quot.l2,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.quot.l2, sign_clear_mask),
                             1
                         ),
                         qc1
                     ),
                     l3: integers.orBits(
                         integers.shiftLeft(
-                            integers.andBits(
-                                s.quot.l3,
-                                sign_clear_mask
-                            ),
+                            integers.andBits(s.quot.l3, sign_clear_mask),
                             1
                         ),
                         qc2
@@ -192,17 +145,10 @@ export default function (in: Input): Output {
                 })
 
                 if (ge) {
-                    s.rem = addOp({
-                        op: ArithOp.Sub,
-                        left: s.rem,
-                        right: ub
-                    })
+                    s.rem = addOp({ op: ArithOp.Sub, left: s.rem, right: ub })
                 }
             },
-            return: s => {
-                quot: s.quot,
-                rem: s.rem
-            }
+            return: s => { quot: s.quot, rem: s.rem }
         })
     }
 
@@ -216,21 +162,13 @@ export default function (in: Input): Output {
 
     if (op == DivOp.Sdiv) {
         return match na != nb {
-            true => addOp({
-                op: ArithOp.Neg,
-                left: res.quot,
-                right: res.quot
-            }),
+            true => addOp({ op: ArithOp.Neg, left: res.quot, right: res.quot }),
             _ => res.quot
         }
     }
 
     return match na {
-        true => addOp({
-            op: ArithOp.Neg,
-            left: res.rem,
-            right: res.rem
-        }),
+        true => addOp({ op: ArithOp.Neg, left: res.rem, right: res.rem }),
         _ => res.rem
     }
 }

@@ -30,27 +30,27 @@ Use ZX for computation. Use RX to describe composition. Confirm that your target
 
 The repository's `quote.zx` example has an explicit price, discount, enable flag, and floating-point factor:
 
-```typescript
+```zx
 export type Input = {
-  amount: u64
-  discount: u64
-  enabled: bool
-  factor: f32
+    amount: u64
+    discount: u64
+    enabled: bool
+    factor: f32
 }
 
 export type Output = {
-  amount: u64
-  factor: f32
+    amount: u64
+    factor: f32
 }
 
 export default function (in: Input): Output {
-  const adjusted_factor = in.factor * 0.5
+    const adjusted_factor = in.factor * 0.5
 
-  if (!in.enabled || in.discount > in.amount) {
-    return { amount: in.amount, factor: adjusted_factor }
-  }
+    if (!in.enabled || in.discount > in.amount) {
+        return { amount: in.amount, factor: adjusted_factor }
+    }
 
-  return { amount: in.amount - in.discount, factor: adjusted_factor }
+    return { amount: in.amount - in.discount, factor: adjusted_factor }
 }
 ```
 

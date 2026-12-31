@@ -8,11 +8,7 @@ import members from "./members"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    table: Table,
-    index: u64,
-    scalar_count: u64
-}
+export type Input = { table: Table, index: u64, scalar_count: u64 }
 
 export type Output = bool
 
@@ -48,11 +44,17 @@ export default function (in: Input): Output {
     }
 
     if (type_kind == Kind.AlignedSlice) {
-        const valid_align = second >= 1 && second <= 536870912 &&
-            (second & (second - 1)).is_zero
+        const valid_align = (
+            - second >= 1
+            - and second <= 536870912
+            - and (second & (second - 1)).is_zero
+        )
 
-        const valid_elem = first.is_not_zero && first < in.index &&
-            kind(in.table.kinds[first]) != Kind.Task
+        const valid_elem = (
+            - first.is_not_zero
+            - and first < in.index
+            - and kind(in.table.kinds[first]) != Kind.Task
+        )
 
         return valid_elem && valid_align
     }
@@ -76,11 +78,41 @@ export default function (in: Input): Output {
         return first.is_zero && second.is_zero
     }
 
+    if (type_kind == Kind.TypeParam) {
+        return (
+            - first < 4
+            - and second.is_zero
+            - and in.table.labels[in.index].is_not_empty
+        )
+    }
+
+    if (type_kind == Kind.TypeTemplate) {
+        return (
+            - first < in.table.kinds.length
+            - and second >= 1
+            - and second <= 4
+            - and in.table.labels[in.index].is_not_empty
+        )
+    }
+
     if (type_kind == Kind.NativeReference) {
-        return checkName({
+        const valid_name = checkName({
             name: in.table.labels[in.index],
             kind: NameKind.TypeDecl
         })
+
+        if (!valid_name) {
+            return false
+        }
+
+        if ((second & 1).is_not_zero) {
+            return second <= 7 && first < in.table.names.length
+        }
+
+        const borrowed_ok = first.is_zero && (second.is_zero || second == 2)
+        const mutable_ok = first == 1 && second.is_zero
+
+        return borrowed_ok || mutable_ok
     }
 
     if (type_kind == Kind.Task || type_kind == Kind.Map) {
@@ -129,9 +161,10 @@ export default function (in: Input): Output {
     }
 
     if (has_fields) {
-        const invalid_union =
-            type_kind == Kind.TaggedUnion &&
-            (in.table.labels[in.index].is_empty || second.is_zero)
+        const invalid_union = (
+            - type_kind == Kind.TaggedUnion
+            - and (in.table.labels[in.index].is_empty || second.is_zero)
+        )
 
         if (invalid_union) {
             return false

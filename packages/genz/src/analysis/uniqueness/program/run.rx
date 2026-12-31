@@ -7,10 +7,7 @@
     <If on={$in.progress.is_not_null}>
         <Call
             module="driver/resume"
-            in={{
-                source: $in.source,
-                progress: $in.progress
-            }}
+            in={{ source: $in.source, progress: $in.progress }}
         />
 
         <Return value={$ctx.resume} />
@@ -27,11 +24,7 @@
                     planned: $in.source.shortcut.trace_planned,
                     changed: $in.source.shortcut.changed,
                     demand_count: $in.source.shortcut.demand_count,
-                    cursor: {
-                        body: 0,
-                        phase: Shortcut.Phase.Start,
-                        visit: 0
-                    }
+                    cursor: { body: 0, phase: Shortcut.Phase.Start, visit: 0 }
                 },
                 tables: $in.source.shortcut.tables,
                 recovery: $in.source.shortcut.recovery,
@@ -59,8 +52,6 @@
     />
 
     <Return
-        value={{
-            pending: $ctx.open_rounds
-        }}
+        value={{ pending: $ctx.open_rounds }}
     />
 </Module>

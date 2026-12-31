@@ -4,11 +4,7 @@ import header from "./header"
 import type { Expressions } from "../model"
 import type { Metadata, Result } from "./model"
 
-export type Input = {
-    table: Expressions,
-    metadata: Metadata,
-    value: string
-}
+export type Input = { table: Expressions, metadata: Metadata, value: string }
 
 export type Output = Result
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
     const [strings, lhs] = in.table.strings.append(in.value)
 
     return header({
-        table: {
-            ...in.table,
-            strings
-        },
+        table: { ...in.table, strings },
         metadata: in.metadata,
         kind: ExpressionKind.String,
         lhs,

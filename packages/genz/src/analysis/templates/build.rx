@@ -3,13 +3,21 @@
 
     <Args in={Template.Input} out={Template.Output} />
 
-    <Call fn="literal" in={$in} />
+    <Call fn="normalize" in={$in} />
+
+    <Call
+        fn="literal"
+        in={{ source: $in, normalized: $ctx.normalize }}
+    />
 
     <If on={$ctx.literal.is_not_null}>
         <Return value={$ctx.literal} />
     </If>
 
-    <Call fn="initialize" in={$in} />
+    <Call
+        fn="initialize"
+        in={{ source: $in, normalized: $ctx.normalize }}
+    />
 
     <Call fn="format" />
     <Call fn="concat" />

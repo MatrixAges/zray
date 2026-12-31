@@ -1,13 +1,13 @@
 import encoding from "std:encoding"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { ExprKind } from "@frontend/parser/expressions/state"
 
 import extractContext from "./extract_context"
 import extractRef from "./extract_ref"
 import extractSelector from "./extract_selector"
 import extractUseMemo from "./extract_use_memo"
 
-import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { ExtractCursor, Input as HooksInput } from "./model"
 
 export type Input = {
@@ -254,10 +254,11 @@ export default function (in: Input): Output {
                     })
 
                     if (ref_res.local_hook.is_not_null) {
-                        if (
-                            cur.shadows.includes(vname) ||
-                                cur.local_ref_hooks.some(lr => lr.value_name == vname)
-                        ) {
+                        const dup_local = cur.local_ref_hooks.some(
+                            lr => lr.value_name == vname
+                        )
+
+                        if (cur.shadows.includes(vname) || dup_local) {
                             return {
                                 ...cur,
                                 diagnostic: {
@@ -296,8 +297,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...cur,
-        shadows: copy(cur.shadows).push(vname).value
-    }
+    return { ...cur, shadows: copy(cur.shadows).push(vname).value }
 }

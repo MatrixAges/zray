@@ -5,10 +5,7 @@ export type Input = u64
 export default function (in: Input): Output {
     const seen: u8[] = []
 
-    return loop({
-        seen,
-        index: 0
-    }, {
+    return loop({ seen, index: 0 }, {
         while: state => state.index < in,
         next: state => {
             state.seen = state.seen.push(0).value

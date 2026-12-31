@@ -1,7 +1,7 @@
 import integers from "std:integer"
 
 import { emptyDeclarations, emptyStatements, expressions } from "@/ast/snapshot"
-import { publish as statements } from "@/ast/statements/builder"
+import { publish as statements } from "@ast/statements/builder"
 
 import type { State as Input, Output } from "./model"
 
@@ -43,10 +43,7 @@ export default function (in: Input): Output {
             ...in.tree.ast.declarations,
             ...in.declarations
         },
-        fields: {
-            ...in.tree.ast.fields,
-            alignment: []
-        },
+        fields: { ...in.tree.ast.fields, alignment: [] },
         arms: in.arms,
         first: in.first,
         count: integers.narrow(in.tree.ast.declarations.tags.length) - in.first,

@@ -1,6 +1,6 @@
 import { checked, field, identifier, tuple } from "@/ast/context"
 import { empty } from "@/ast/fields"
-import { assignment as assign, evaluate, result } from "@/ast/statements/builder"
+import { assignment as assign, evaluate, result } from "@ast/statements/builder"
 
 import { prepared_method } from "../../claim"
 import { pending_name } from "../../const"
@@ -13,17 +13,13 @@ import type { Output as Binding } from "../sparse_bind"
 import type { Emit, LoweredColumn, Target } from "../sparse_model"
 import type { State } from "../sparse_stage"
 
-export type Input = Emit & Target & {
-    columns: LoweredColumn[]
-}
+export type Input = Emit & Target & { columns: LoweredColumn[] }
 
-export type Output = Emit & {
-    fields: Fields
-}
+export type Output = Emit & { fields: Fields }
 
 export default function (in: Input): Output {
     const box = bind({
-        writer: in.writer,
+        emit: in.emit,
         context: in.context,
         statements: in.statements,
         name: "zx_sparse_object",
@@ -33,6 +29,7 @@ export default function (in: Input): Output {
 
     const initial: State = {
         ...in.omit("columns"),
+        emit: box.emit,
         context: box.context,
         statements: box.statements,
         box: box.id,
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
         edits: []
     }
 
-    const staged = loop({
-        state: initial,
-        index: 0
-    }, {
+    const staged = loop({ state: initial, index: 0 }, {
         while: work => work.index < in.columns.length,
         next: work => {
             work.state = stage({
@@ -56,39 +50,24 @@ export default function (in: Input): Output {
         return: work => work.state
     })
 
-    const pending = identifier({
-        state: staged.context,
-        name: pending_name.bytes
-    })
+    const pending = identifier({ state: staged.context, name: pending_name.bytes })
 
-    const target = field({
-        state: pending.state,
-        target: pending.id,
-        name: in.slot_name
-    })
+    const target = field({ state: pending.state, target: pending.id, name: in.slot_name })
+    const stored = assign({ state: staged.statements, target: target.id, value: box.id })
 
-    const stored = assign({
-        state: staged.statements,
-        target: target.id,
-        value: box.id
-    })
-
-    const edits = tuple({
-        state: target.state,
-        values: staged.edits
-    })
+    const edits = tuple({ state: target.state, values: staged.edits })
 
     const edits_id = edits.id
 
     const returned: Binding = match {
         in.result.is_null => ({
-            writer: in.writer,
+            emit: staged.emit,
             context: edits.state,
             statements: stored,
             id: 0
         }),
         _ => bind({
-            writer: in.writer,
+            emit: staged.emit,
             context: edits.state,
             statements: stored,
             name: "zx_sparse_result",
@@ -105,15 +84,12 @@ export default function (in: Input): Output {
         state: returned.context,
         target: in.receiver,
         method: prepared_method,
-        arguments: [
-            pending.id,
-            edits_id
-        ],
+        arguments: [pending.id, edits_id],
         fallible: false
     }))
 
     return {
-        writer: in.writer,
+        emit: returned.emit,
         context: committed.state,
         fields: staged.fields,
         statements: result({

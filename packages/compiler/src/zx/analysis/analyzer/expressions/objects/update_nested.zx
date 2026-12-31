@@ -7,8 +7,8 @@ import nestedField from "./nested_field"
 import rebuildLevel from "./rebuild_level"
 import splitPath from "./split_path"
 
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Name } from "^analysis/semantic/resolving/source"
 import type { Prepared } from "../../model"
 import type { Entries } from "./model"
 
@@ -21,30 +21,21 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    entries: Entries
-}
+export type Output = { state: Prepared, index: u64, value: u32 }
 
 export default function (in: Input): Output {
     const segments = splitPath(in.name.text)
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const root = loop({
-        names: in.entries.names,
-        target: segments[0],
-        index: 0
-    }, {
-        while: cur =>
-            cur.index < cur.names.length && cur.names[cur.index] != cur.target,
-        next: cur => { cur.index += 1 }
+    const names = in.entries.names
+
+    const root = loop(0, {
+        while: index => index < names.length && names[index] != segments[0],
+        next: index => { index += 1 }
     })
 
-    const root_expr = in.entries.values[root.index]
+    const root_expr = in.entries.values[root]
     const root_type = in.state.local.expressions.types[root_expr]
 
     const start_hint: u32? = match {
@@ -89,24 +80,12 @@ export default function (in: Input): Output {
             const prev_hint = cur.hint_cur
 
             if (prev_hint.is_not_null) {
-                const unwrapped = loop({
-                    tables: cur.tables,
-                    id: prev_hint
-                }, {
-                    while: u => row({
-                        tables: u.tables,
-                        id: u.id
-                    }).kind == Kind.Optional,
-                    next: u => { u.id = row({
-                        tables: u.tables,
-                        id: u.id
-                    }).first }
+                const unwrapped = loop({ tables: cur.tables, id: prev_hint }, {
+                    while: u => row({ tables: u.tables, id: u.id }).kind == Kind.Optional,
+                    next: u => { u.id = row({ tables: u.tables, id: u.id }).first }
                 })
 
-                if (row({
-                    tables: cur.tables,
-                    id: unwrapped.id
-                }).kind == Kind.Object) {
+                if (row({ tables: cur.tables, id: unwrapped.id }).kind == Kind.Object) {
                     const hf = findField({
                         types: cur.types,
                         type_id: unwrapped.id,
@@ -136,10 +115,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const base_state: Prepared = {
-        ...in.state,
-        local.expressions: walked.expressions
-    }
+    const base_state: Prepared = { ...in.state, local.expressions: walked.expressions }
 
     const leaf_expected = walked.hint_cur
 
@@ -150,26 +126,17 @@ export default function (in: Input): Output {
             expected: leaf_expected,
             span: in.span
         }),
-        row({
-            tables,
-            id: walked.cur_type
-        }).kind == Kind.Optional => coerce({
+        row({ tables, id: walked.cur_type }).kind == Kind.Optional => coerce({
             state: base_state,
             value: in.value,
             expected: walked.cur_type,
             span: in.span
         }),
-        _ => {
-            state: base_state,
-            value: in.value
-        }
+        _ => { state: base_state, value: in.value }
     }
 
     if (coerced.state.diagnostic.message.is_not_empty) {
-        return {
-            state: coerced.state,
-            entries: in.entries
-        }
+        return { state: coerced.state, index: root, value: root_expr }
     }
 
     const rebuilt = loop({
@@ -199,11 +166,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: rebuilt.state,
-        entries: {
-            names: in.entries.names,
-            values: in.entries.values.with(root.index, rebuilt.updated)
-        }
-    }
+    return { state: rebuilt.state, index: root, value: rebuilt.updated }
 }

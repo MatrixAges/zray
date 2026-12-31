@@ -2,9 +2,13 @@ import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { kind_atomic } from "core/type_table/const"
 
+import { unwrapScopes } from "@/analysis/ir"
+
 import candidateAlias from "./alias_candidate"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Active } from "../reuse/model"
+import type { TupleScopeIndex, TupleScopeRow } from "./alias_tuple_source"
 import type { Request } from "./model"
 
 export type Alias = {
@@ -14,10 +18,7 @@ export type Alias = {
     borrowed: bool
 }
 
-export type Input = {
-    source: Request,
-    aliases?: Active
-}
+export type Input = { source: Request, roots: bool[], aliases?: Active }
 
 export type Output = {
     borrowed: bool[],
@@ -53,17 +54,21 @@ export default function (in: Input): Output {
     const symbol_types = source.symbol_types
     const has_match = source.matching.is_not_null
 
-    const candidate = loop({
-        index: 0,
-        found: false
-    }, {
-        while: state => state.index < count && !state.found,
+    const empty_want: u32[] = []
+
+    const candidate = loop({ index: 0, found: false, want_syms: empty_want }, {
+        while: state => state.index < count,
         next: state => {
             const pos = state.index
             const sym = decodeOptional(symbols[pos])
-            const expr_kind = kinds[values[pos]]
-            const is_ref = expr_kind == ExpressionKind.Reference
-            const is_tup = expr_kind == ExpressionKind.TupleField
+            const peeled: u64 = unwrapScopes({
+                table: source.expressions,
+                start: values[pos],
+                empty_only: true
+            })
+            const in_bounds = peeled < kinds.length
+            const is_ref = in_bounds && kinds[peeled] == ExpressionKind.Reference
+            const is_tup = in_bounds && kinds[peeled] == ExpressionKind.TupleField
             const is_candidate_kind = is_ref || is_tup
 
             if (sym.is_not_null && is_candidate_kind) {
@@ -72,21 +77,62 @@ export default function (in: Input): Output {
                     sym_idx < symbol_types.length => symbol_types[sym_idx],
                     _ => type_count
                 }
-                const is_atomic =
-                    sym_type < type_count && type_kinds[sym_type] == kind_atomic
+                const is_atomic = (
+                    - sym_type < type_count
+                    - and type_kinds[sym_type] == kind_atomic
+                )
                 const match_ref = has_match && is_ref
+                const match_tup = has_match && is_tup
+                const match_any = match_ref || match_tup
 
-                if (match_ref || is_atomic) {
+                if (match_any || is_atomic) {
                     state.found = true
+
+                    const not_root = sym_idx >= in.roots.length || !in.roots[sym_idx]
+                    const not_reused = match {
+                        aliases.is_null => true,
+                        _ => pos >= aliases.changes.length || aliases.changes[pos].is_null
+                    }
+                    const not_mut = match {
+                        aliases.is_null => true,
+                        _ => pos >= aliases.variables.length || !aliases.variables[pos]
+                    }
+
+                    const want_ok = (
+                        - is_tup
+                        - and not_root
+                        - and not_reused
+                        - and not_mut
+                    )
+
+                    if (want_ok) {
+                        const tref: u64 = unwrapScopes({
+                            table: source.expressions,
+                            start: source.expressions.lhs[peeled],
+                            empty_only: true
+                        })
+                        const is_tref = (
+                            - tref < kinds.length
+                            - and kinds[tref] == ExpressionKind.Reference
+                        )
+
+                        if (is_tref) {
+                            const tsym = source.expressions.lhs[tref]
+
+                            if (!state.want_syms.includes(tsym)) {
+                                state.want_syms = state.want_syms.push(tsym).value
+                            }
+                        }
+                    }
                 }
             }
 
             state.index += 1
         },
-        return: state => state.found
+        return: state => ({ found: state.found, want_syms: state.want_syms })
     })
 
-    if (!candidate) {
+    if (!candidate.found) {
         return {
             borrowed: [],
             alias_sources: [],
@@ -95,12 +141,18 @@ export default function (in: Input): Output {
         }
     }
 
+    const empty_rows: TupleScopeRow[] = []
+    const empty_tuple_index: TupleScopeIndex = { valid: false, rows: empty_rows }
+
+    const tuple_index = match {
+        candidate.want_syms.is_not_empty =>
+            buildTupleScopeIndex(source.expressions, candidate.want_syms),
+        _ => empty_tuple_index
+    }
+
     const empty_names: u8[][] = []
 
-    const copied_names = loop({
-        index: 0,
-        items: empty_names
-    }, {
+    const copied_names = loop({ index: 0, items: empty_names }, {
         while: state => state.index < source.names.length,
         next: state => {
             state.items = state.items.push(source.names[state.index]).value
@@ -123,8 +175,10 @@ export default function (in: Input): Output {
             const picked = candidateAlias({
                 source,
                 aliases,
+                roots: in.roots,
                 names: state.names,
                 borrowed_symbols: state.borrowed_symbols,
+                tuple_index,
                 pos: state.index
             })
 
@@ -175,5 +229,75 @@ export default function (in: Input): Output {
                 restore: state.restore.reverse().value
             }
         }
+    })
+}
+
+function buildTupleScopeIndex(
+    expressions: Expressions,
+    want_syms: u32[]
+): TupleScopeIndex {
+    const expr_count = expressions.kinds.length
+    const extra_len = expressions.extra.length
+    const single_want = want_syms.is_single
+    const empty_rows: TupleScopeRow[] = []
+
+    return loop({ idx: 0, valid: true, rows: empty_rows }, {
+        while: st => st.valid && st.idx < expr_count,
+        next: st => {
+            if (expressions.kinds[st.idx] == ExpressionKind.Scope) {
+                const offset: u64 = expressions.lhs[st.idx]
+                const sc: u64 = expressions.rhs[st.idx]
+
+                if (offset + 1 + 2 * sc > extra_len) {
+                    st.valid = false
+                } else if (sc.is_not_zero) {
+                    const inner = loop({ j: 0, valid: true, rows: st.rows }, {
+                        while: bs => bs.valid && bs.j < sc,
+                        next: bs => {
+                            const bound = decodeOptional(
+                                expressions.extra[offset + 1 + bs.j]
+                            )
+                            const hit_want = (
+                                - bound.is_not_null
+                                - and want_syms.includes(bound)
+                            )
+
+                            if (bound.is_not_null && hit_want) {
+                                const raw_init = expressions
+                                    .extra[offset + 1 + sc + bs.j]
+                                const init_expr = unwrapScopes({
+                                    table: expressions,
+                                    start: raw_init,
+                                    empty_only: true
+                                })
+                                const is_tup_kind = match {
+                                    init_expr < expr_count =>
+                                        expressions.kinds[init_expr] ==
+                                        ExpressionKind.Tuple,
+                                    _ => false
+                                }
+
+                                if (single_want && !is_tup_kind) {
+                                    bs.valid = false
+                                } else {
+                                    bs.rows = bs.rows
+                                        .push({ sym: bound, init_expr })
+                                        .value
+                                }
+                            }
+
+                            bs.j += 1
+                        },
+                        return: bs => ({ valid: bs.valid, rows: bs.rows })
+                    })
+
+                    st.valid = inner.valid
+                    st.rows = inner.rows
+                }
+            }
+
+            st.idx += 1
+        },
+        return: st => ({ valid: st.valid, rows: st.rows })
     })
 }

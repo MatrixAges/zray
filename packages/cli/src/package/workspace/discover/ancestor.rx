@@ -8,10 +8,7 @@
 
     <Call
         fn="workspace_path"
-        in={{
-            nearest: $in.nearest,
-            workspace_path: $in.candidate.path
-        }}
+        in={{ nearest: $in.nearest, workspace_path: $in.candidate.path }}
     />
 
     <Call
@@ -28,9 +25,7 @@
 
     <If on={$ctx.run.diagnostic.is_not_null}>
         <Return
-            value={{
-                diagnostic: $ctx.run.diagnostic
-            }}
+            value={{ diagnostic: $ctx.run.diagnostic }}
         />
     </If>
 
@@ -40,10 +35,7 @@
         <If on={$ctx.parent.is_not_null}>
             <Call
                 fn="@/standard/path/relative_from"
-                in={[
-                    $in.root,
-                    $ctx.parent
-                ]}
+                in={[$in.root, $ctx.parent]}
             />
 
             <Call

@@ -23,11 +23,7 @@ export default function (in: Input): Output {
         layout.location_width
     )
 
-    const node_offset = readU64({
-        source: node_loc,
-        offset: 0,
-        little_endian
-    })
+    const node_offset = readU64({ source: node_loc, offset: 0, little_endian })
 
     const kind = match name {
         "Dispatch" => SyntheticKind.Dispatch,
@@ -74,10 +70,13 @@ export default function (in: Input): Output {
         }
     }
 
+    const scope = readAttr(in, "__scope")
+    const ref_attr = readAttr(in, "ref")
     const context = readAttr(in, "context")
     const value = readAttr(in, "value")
     const capability = readAttr(in, "capability")
     const with_attr = readAttr(in, "with")
+    const args = readAttr(in, "args")
     const state = readAttr(in, "state")
 
     return {
@@ -86,6 +85,10 @@ export default function (in: Input): Output {
         node_offset,
         payload_is_string: false,
         payload_value: "",
+        scope,
+        scope_value: scope.is_not_null ? scope.value : null,
+        ref_attr,
+        ref_value: ref_attr.is_not_null ? ref_attr.value : null,
         value,
         value_is_string: value.is_not_null ? value.is_string : false,
         value_text: value.is_not_null ? value.value : "",
@@ -96,6 +99,7 @@ export default function (in: Input): Output {
         with_attr,
         with_loc_offset: with_attr.is_not_null ? with_attr.loc_offset : null,
         with_val_offset: with_attr.is_not_null ? with_attr.val_offset : null,
+        args,
         state,
         state_value: state.is_not_null ? state.value : null
     }
@@ -110,11 +114,7 @@ function readAttr(req: Input, key: string): OpenedAttr? {
         return null
     }
 
-    const val = columns.readBorrowedRowText(
-        row,
-        layout.attribute_value,
-        false
-    ).or_empty
+    const val = columns.readBorrowedRowText(row, layout.attribute_value, false).or_empty
 
     const loc = memory.borrowU8Range(
         row,

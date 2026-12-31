@@ -1,0 +1,266 @@
+import encoding from "std:encoding"
+
+import { ImportKind } from "@frontend/parser/imports"
+
+import type { Span } from "@frontend/lexer"
+import type { Import } from "@frontend/parser/imports"
+import type {
+    Declarations,
+    GenImportBinding,
+    GenSkip,
+    SpecialEntry,
+    SpecialStepOut,
+    StateDefMatch
+} from "./model"
+
+export type Input = { entry: SpecialEntry, decl: Import, decls: Declarations }
+
+export type Output = SpecialStepOut
+
+export default function (in: Input): Output {
+    const { entry, decl, decls } = in
+
+    if (entry.gen_export_modules.is_not_empty) {
+        return handleBarrelGenerators(entry, decl, decls)
+    }
+
+    return handleGeneratorModule(entry, decl, decls)
+}
+
+function handleGeneratorModule(
+    entry: SpecialEntry,
+    decl: Import,
+    decls: Declarations
+): SpecialStepOut {
+    const is_fn = decl.kind == ImportKind.Function
+
+    if (decl.exported && is_fn) {
+        return fail("re-exporting a generator function is not supported")
+    }
+
+    if (decl.exported && decl.kind == ImportKind.Enumeration) {
+        if (decl.wildcard) {
+            return emptyStep()
+        }
+
+        const collected = collectDefaultReexports(entry, decl, decls)
+
+        if (collected.bare_default) {
+            return fail("re-exporting a generator function is not supported")
+        }
+
+        return {
+            matches: [],
+            gens: [],
+            gen_exports: collected.gens,
+            skips: collected.skips,
+            message: null
+        }
+    }
+
+    if (!is_fn) {
+        return emptyStep()
+    }
+
+    if (decl.wildcard) {
+        return fail("namespace import of a generator module is not supported")
+    }
+
+    if (decl.count != 1) {
+        return fail("default generator import requires one binding")
+    }
+
+    const name = sliceSpan(decls.source, decls.names[decl.first])
+
+    return {
+        matches: [],
+        gens: [{ name, module_idx: entry.target_idx }],
+        gen_exports: [],
+        skips: [],
+        message: null
+    }
+}
+
+function handleBarrelGenerators(
+    entry: SpecialEntry,
+    decl: Import,
+    decls: Declarations
+): SpecialStepOut {
+    if (decl.kind == ImportKind.TypeOnly) {
+        return emptyStep()
+    }
+
+    if (decl.exported && decl.wildcard) {
+        return {
+            matches: [],
+            gens: [],
+            gen_exports: collectAllExports(entry),
+            skips: [],
+            message: null
+        }
+    }
+
+    if (decl.kind != ImportKind.Enumeration || decl.wildcard) {
+        return emptyStep()
+    }
+
+    const collected = collectNamedExports(entry, decl, decls)
+
+    if (decl.exported) {
+        return {
+            matches: [],
+            gens: [],
+            gen_exports: collected.gens,
+            skips: collected.skips,
+            message: null
+        }
+    }
+
+    return {
+        matches: [],
+        gens: collected.gens,
+        gen_exports: [],
+        skips: collected.skips,
+        message: null
+    }
+}
+
+function collectDefaultReexports(
+    entry: SpecialEntry,
+    decl: Import,
+    decls: Declarations
+): { gens: GenImportBinding[], skips: GenSkip[], bare_default: bool } {
+    const empty_gens: GenImportBinding[] = []
+    const empty_skips: GenSkip[] = []
+
+    return loop({
+        pos: 0,
+        gens: empty_gens,
+        skips: empty_skips,
+        bare_default: false
+    }, {
+        while: st => !st.bare_default && st.pos < decl.count,
+        next: st => {
+            const idx = decl.first + st.pos
+            const orig = sliceSpan(decls.source, decls.originals[idx])
+
+            if (orig == "default") {
+                const local = sliceSpan(decls.source, decls.names[idx])
+
+                if (local == "default") {
+                    st.bare_default = true
+                } else {
+                    st.gens = st.gens.push({
+                        name: local,
+                        module_idx: entry.target_idx
+                    }).value
+                    st.skips = st.skips.push({ row: entry.row, name: orig }).value
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.pick("gens", "skips", "bare_default")
+    })
+}
+
+function collectAllExports(entry: SpecialEntry): GenImportBinding[] {
+    const empty_gens: GenImportBinding[] = []
+    const mod_len = entry.gen_export_modules.length
+    const name_len = entry.gen_export_names.length
+    const limit = mod_len < name_len ? mod_len : name_len
+
+    return loop({ pos: 0, gens: empty_gens }, {
+        while: st => st.pos < limit,
+        next: st => {
+            st.gens = st.gens.push({
+                name: entry.gen_export_names[st.pos],
+                module_idx: entry.gen_export_modules[st.pos]
+            }).value
+            st.pos += 1
+        },
+        return: st => st.gens
+    })
+}
+
+function collectNamedExports(
+    entry: SpecialEntry,
+    decl: Import,
+    decls: Declarations
+): { gens: GenImportBinding[], skips: GenSkip[] } {
+    const empty_gens: GenImportBinding[] = []
+    const empty_skips: GenSkip[] = []
+    const mod_len = entry.gen_export_modules.length
+    const name_len = entry.gen_export_names.length
+    const limit = mod_len < name_len ? mod_len : name_len
+
+    return loop({ pos: 0, gens: empty_gens, skips: empty_skips }, {
+        while: st => st.pos < decl.count,
+        next: st => {
+            const idx = decl.first + st.pos
+            const orig = sliceSpan(decls.source, decls.originals[idx])
+            const match_idx = findExportIndex(entry.gen_export_names, limit, orig)
+
+            if (match_idx.is_not_null) {
+                const local = sliceSpan(decls.source, decls.names[idx])
+                st.gens = st.gens.push({
+                    name: local,
+                    module_idx: entry.gen_export_modules[match_idx]
+                }).value
+                st.skips = st.skips.push({ row: entry.row, name: orig }).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.pick("gens", "skips")
+    })
+}
+
+function findExportIndex(names: string[], limit: u64, target: string): u64? {
+    const none: u64? = null
+
+    return loop({ pos: 0, found: none }, {
+        while: st => st.found.is_null && st.pos < limit,
+        next: st => {
+            if (names[st.pos] == target) {
+                st.found = st.pos
+            }
+
+            st.pos += 1
+        },
+        return: st => st.found
+    })
+}
+
+function emptyStep(): SpecialStepOut {
+    const empty_m: StateDefMatch[] = []
+    const empty_g: GenImportBinding[] = []
+    const empty_s: GenSkip[] = []
+    const no_msg: string? = null
+
+    return {
+        matches: empty_m,
+        gens: empty_g,
+        gen_exports: empty_g,
+        skips: empty_s,
+        message: no_msg
+    }
+}
+
+function fail(message: string): SpecialStepOut {
+    const empty_m: StateDefMatch[] = []
+    const empty_g: GenImportBinding[] = []
+    const empty_s: GenSkip[] = []
+
+    return {
+        matches: empty_m,
+        gens: empty_g,
+        gen_exports: empty_g,
+        skips: empty_s,
+        message
+    }
+}
+
+function sliceSpan(source: string, sp: Span): string {
+    return encoding.sliceBytes(source, sp.start, sp.end)
+}

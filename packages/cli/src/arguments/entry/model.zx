@@ -5,6 +5,44 @@ export type ReportUnreferencedOptions = {
     fail_on_findings: bool
 }
 
+export type MapOptions = {
+    path: string,
+    sig: bool,
+    deps: bool,
+    json_mode: bool
+}
+
+export type ShowOptions = {
+    target: string,
+    callers: bool,
+    root?: string,
+    json_mode: bool
+}
+
+export type ProfileOptions = {
+    entry: string,
+    static_mode: bool,
+    project?: string,
+    compare?: string,
+    out_json?: string,
+    json_mode: bool,
+    std_bundle: bool
+}
+
+export type TestOptions = {
+    path: string,
+    project?: string,
+    changed: string[],
+    since?: string,
+    all_reaching: bool,
+    no_test_cache: bool,
+    classify_only: bool,
+    target?: string,
+    optimize: string,
+    cache_dir?: string,
+    json_mode: bool
+}
+
 export enum Action {
     Compilation,
     Help,
@@ -18,7 +56,11 @@ export enum Action {
     PackageResolve,
     RxEntry,
     RxSources,
-    ReportUnreferenced
+    ReportUnreferenced,
+    Map,
+    Show,
+    Profile,
+    Test
 }
 
 export type Request = {
@@ -28,5 +70,10 @@ export type Request = {
     name?: string,
     range?: string,
     diagnostic?: string,
-    report_unreferenced?: ReportUnreferencedOptions
+    std_bundle?: bool,
+    report_unreferenced?: ReportUnreferencedOptions,
+    map?: MapOptions,
+    show?: ShowOptions,
+    profile?: ProfileOptions,
+    test_opts?: TestOptions
 }

@@ -9,12 +9,12 @@ import {
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { read } from "@/zx/analysis/analyzer/imports"
+import { read } from "^analyzer/imports"
 
 import { find } from "../../calls"
 import { Phase, Action } from "../model"
 
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
+import type { Name } from "^analysis/semantic/resolving/source"
 import type { Work } from "../model"
 
 export type Input = {
@@ -58,10 +58,13 @@ export default function (in: Input): Output {
     const step = find({
         imports: work.imports,
         namespace: null,
-        name: strings.join("", [
-            init ? cursor_start_prefix : cursor_next_prefix,
-            label.slice(cursor_state_prefix.length, end)
-        ])
+        name: strings.join(
+            "",
+            [
+                init ? cursor_start_prefix : cursor_next_prefix,
+                label.slice(cursor_state_prefix.length, end)
+            ]
+        )
     })
 
     if (!step.found) {
@@ -95,10 +98,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const tables = {
-        base: work.state.types.context.base,
-        delta: work.state.types.delta
-    }
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
 
     const target = row({tables, id: input})
     const reply = target.kind == Kind.Tuple

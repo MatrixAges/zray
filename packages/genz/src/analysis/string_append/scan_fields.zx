@@ -4,6 +4,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import matchTemplate from "./match_template"
+import resolveFieldValue from "./resolve_field_value"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
@@ -12,6 +13,9 @@ import type { TemplateMatch } from "./model"
 export type Input = {
     types: TypeTable,
     expressions: Expressions,
+    scope_expr: u32,
+    scope_first: u64,
+    binding_count: u64,
     obj_idx: u64,
     field_base: u64,
     field_count: u64,
@@ -52,41 +56,57 @@ export default function (in: Input): Output {
                 const f_val =
                     in.expressions.extra[obj_first + 1 + in.field_count + f.f_i]
                 const fv_idx: u64 = f_val
-                const passthrough_fld =
-                    in.expressions.kinds[fv_idx] == ExpressionKind.Field &&
-                    in.expressions.rhs[fv_idx] == fld_index
+                const passthrough_fld = (
+                    - in.expressions.kinds[fv_idx] == ExpressionKind.Field
+                    - and in.expressions.rhs[fv_idx] == fld_index
+                )
                 const fv_target: u64 = in.expressions.lhs[fv_idx]
-                const passthrough =
-                    passthrough_fld &&
-                    in.expressions.kinds[fv_target] == ExpressionKind.Reference &&
-                    in.expressions.lhs[fv_target] == in.cur_sym
+                const passthrough = (
+                    - passthrough_fld
+                    - and in.expressions.kinds[fv_target] == ExpressionKind.Reference
+                    - and in.expressions.lhs[fv_target] == in.cur_sym
+                )
 
                 if (passthrough) {
                     f.allowed[fv_idx] = true
                 } else {
                     const ft_idx: u64 = in.types.field_types[in.field_base + f_idx]
-                    const is_str =
-                        kind(in.types.kinds[ft_idx]) == Kind.Scalar &&
-                        in.types.first[ft_idx] == scalar_string
+                    const is_str = (
+                        - kind(in.types.kinds[ft_idx]) == Kind.Scalar
+                        - and in.types.first[ft_idx] == scalar_string
+                    )
 
                     if (is_str) {
-                        const m = matchTemplate({
-                            types: in.types,
+                        const resolved_val = resolveFieldValue({
                             expressions: in.expressions,
-                            expr_id: f_val,
-                            symbol_id: in.cur_sym,
-                            field_index: fld_index
+                            scope_expr: in.scope_expr,
+                            scope_first: in.scope_first,
+                            binding_count: in.binding_count,
+                            val_expr: f_val,
+                            count_refs: true
                         })
 
-                        if (m.matched) {
-                            f.allowed[m.prefix_expr] = true
-                            f.used[f_idx] = true
-                            f.raw_matches = f.raw_matches.push({
-                                template_expr: f_val,
-                                field_index: fld_index,
-                                buf_slot: 0,
-                                first_non_empty: m.first_non_empty
-                            }).value
+                        if (resolved_val.is_not_null) {
+                            const m = matchTemplate({
+                                types: in.types,
+                                expressions: in.expressions,
+                                expr_id: resolved_val,
+                                symbol_id: in.cur_sym,
+                                field_index: fld_index
+                            })
+
+                            if (m.matched) {
+                                f.allowed[m.prefix_expr] = true
+                                f.used[f_idx] = true
+                                f.raw_matches = f.raw_matches.push({
+                                    template_expr: resolved_val,
+                                    field_index: fld_index,
+                                    buf_slot: 0,
+                                    first_non_empty: m.first_non_empty
+                                }).value
+                            } else {
+                                f.disqualified[f_idx] = true
+                            }
                         } else {
                             f.disqualified[f_idx] = true
                         }

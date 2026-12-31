@@ -1,0 +1,11 @@
+import type { Matrix } from "./model"
+
+export default function rowSlice(m: Matrix, row: u64): f64[] {
+    if (row >= m.rows) {
+        return []
+    }
+
+    const start = row * m.cols
+
+    return m.data.slice(start, start + m.cols)
+}

@@ -13,6 +13,7 @@
                 context: $ctx.context,
                 plan: $in.plan,
                 version: $in.version,
+                shard_functions: $in.shard_functions,
                 file: $in.file
             }}
         />
@@ -26,9 +27,12 @@
                     "file",
                     "index",
                     "names",
+                    "shard_functions",
                     "unit"
                 ),
-                digest: $ctx.entry
+                digest: $ctx.entry.digest,
+                interface_digest: $ctx.entry.interface_digest,
+                body_digest: $ctx.entry.body_digest
             }}
         />
 
@@ -40,14 +44,18 @@
         in={{
             header: {
                 unit: $in.unit,
-                version: $in.version
+                version: $in.version,
+                shard_functions: $in.shard_functions
             },
             prefix: $in.prefix,
             table: $in.table,
             modules: $in.modules,
-            functions: $in.functions
+            functions: $in.functions,
+            state: $in.types_state
         }}
     />
+
+    <Call fn="../types_body_digest" in={$in.unit} />
 
     <Call
         fn="identity"
@@ -56,9 +64,12 @@
                 "file",
                 "index",
                 "names",
+                "shard_functions",
                 "unit"
             ),
-            digest: $ctx.build
+            digest: $ctx.build,
+            interface_digest: $ctx.build,
+            body_digest: $ctx.types_body_digest
         }}
     />
 

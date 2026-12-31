@@ -2,10 +2,7 @@ import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "./model"
 
-export type Input = {
-    control: Control,
-    row: u64
-}
+export type Input = { control: Control, row: u64 }
 
 export type Output = u32?
 
@@ -14,6 +11,7 @@ export default function (in: Input): Output {
 
     return match in.control.statement_kinds[in.row] {
         StatementKind.Constant => in.control.constant_values[payload],
+        StatementKind.MutBind => in.control.mut_bind_values[payload],
         StatementKind.Evaluate => in.control.evaluations[payload],
         _ => null
     }

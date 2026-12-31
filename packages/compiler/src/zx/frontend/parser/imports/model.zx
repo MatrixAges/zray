@@ -3,6 +3,7 @@ import type { Diagnostic, Span, Token } from "../../lexer"
 export enum Phase {
     Start,
     Binding,
+    PrefixCandidate,
     Name,
     Separator,
     Alias,
@@ -28,6 +29,8 @@ export type Import = {
     count: u64
 }
 
+export type Prefix = { name: Span, path: Span, span: Span }
+
 export type Control = {
     phase: Phase,
     index: u64,
@@ -44,17 +47,17 @@ export type Control = {
     aliased: bool,
     default_binding: bool,
     type_only: bool,
+    is_prefix: bool,
+    prefix_name: Span,
     diagnostic: Diagnostic
 }
 
 export type State = {
     imports: Import[],
+    prefixes: Prefix[],
     names: Span[],
     sources: Span[],
     control: Control
 }
 
-export type Session = {
-    tokens: Token[],
-    state: State
-}
+export type Session = { tokens: Token[], state: State }

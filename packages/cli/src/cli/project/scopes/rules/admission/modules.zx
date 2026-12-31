@@ -12,17 +12,9 @@ import type { Result as Output } from "./model"
 export type Input = YamlNativeModule[]
 
 export default function (in: Input): Output {
-    const empty: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const empty: Index = { keys: [], values: [], buckets: [] }
 
-    return loop({
-        row: 0,
-        status: Status.Valid,
-        index: empty
-    }, {
+    return loop({ row: 0, status: Status.Valid, index: empty }, {
         while: state => state.row < in.length && state.status == Status.Valid,
         next: state => {
             const module = in[state.row]

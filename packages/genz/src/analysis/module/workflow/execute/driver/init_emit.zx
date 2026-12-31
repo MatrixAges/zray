@@ -1,0 +1,91 @@
+import encoding from "std:encoding"
+
+import buildCallerIndex from "@/analysis/bounds/caller_index"
+import { emptyFlags, initLowerState } from "@/analysis/lower_state"
+import { emptyLog } from "@/ast/log"
+import { initTypeCache } from "@ast/builder/types"
+
+import type { CallerIndex } from "@/analysis/bounds/caller_index"
+import type { ProgramContext, ProgramExtra } from "@/analysis/lower_state"
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    program: ProgramContext,
+    function_count: u64,
+    build_caller_index: bool,
+    caller_target?: u32,
+    include_mut_env?: bool
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const program = in.program
+    const plan = program.state_plan
+
+    const cache = initTypeCache({
+        types: program.types,
+        names: program.type_names,
+        selected: plan.selected,
+        borrowed: plan.borrowed,
+        element_storage: plan.element_storage,
+        state_elements: plan.state_elements,
+        unboxed: plan.unboxed,
+        val_aliases_abi: plan.val_aliases_abi,
+        view_aliases_abi: plan.view_aliases_abi,
+        keys: plan.keys
+    })
+
+    const base_flags = emptyFlags({})
+    const no_caller_index: CallerIndex? = null
+    const no_target: u32? = null
+    const has_shared = program.caller_offsets.is_not_empty
+
+    const shared_index: CallerIndex = {
+        single_target: no_target,
+        entry_calls: program.caller_entry_calls,
+        offsets: program.caller_offsets,
+        callers: program.caller_ids
+    }
+
+    const caller_index: CallerIndex? = match {
+        !in.build_caller_index => no_caller_index,
+        has_shared => shared_index,
+        _ => buildCallerIndex({
+            functions: program.functions,
+            entry_expressions: program.entry_expressions,
+            internal_functions: program.internal_functions,
+            target: in.caller_target
+        })
+    }
+
+    const mut_env = in.include_mut_env.or_false
+    const empty_extra: ProgramExtra[] = []
+
+    const extra: ProgramExtra[] = match mut_env {
+        true => [{
+            functions: program.functions,
+            active_control: null,
+            active_function: null,
+            internal_functions: program.internal_functions,
+            entry_expressions: program.entry_expressions,
+            entry_control: program.entry_control
+        }],
+        _ => empty_extra
+    }
+
+    const lower = initLowerState({
+        function_count: in.function_count,
+        pending_name: encoding.decodeUtf8(program.pending_name),
+        env: {
+            queries: plan.queries,
+            expression_types: program.entry_expressions.types,
+            has_construct: true,
+            caller_index,
+            extra
+        },
+        flags: { ...base_flags, shared_types: program.shared_types }
+    })
+
+    return { log: emptyLog({}), cache, lower }
+}

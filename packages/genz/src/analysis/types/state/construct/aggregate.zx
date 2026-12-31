@@ -19,8 +19,10 @@ export default function (in: Input): Output {
     const first = source.types.first[index]
     const second = source.types.second[index]
 
-    const pruned =
-        index < source.element_storage.length && source.element_storage[index]
+    const pruned = (
+        - index < source.element_storage.length
+        - and source.element_storage[index]
+    )
 
     const has_origin = !in.view && !pruned
 
@@ -44,9 +46,7 @@ export default function (in: Input): Output {
         const field_total = has_origin ? second + 1 : second
 
         const [struct_type_start, struct_off] = nullable.struct_type_start.append(
-            integers.narrow(
-                source.field_base + nullable.field_count
-            )
+            integers.narrow(source.field_base + nullable.field_count)
         )
 
         return {

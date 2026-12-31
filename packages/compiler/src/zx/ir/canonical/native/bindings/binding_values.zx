@@ -14,7 +14,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.modules.specifiers.length,
+            (
+                - current.valid
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const bindings = loop({
                 names: current.modules.type_names[current.index],
@@ -24,13 +27,15 @@ export default function (in: Input): Output {
                 valid: true
             }, {
                 while: binding =>
-                    binding.valid && binding.index < binding.names.length,
+                    (
+                        - binding.valid
+                        - and binding.index < binding.names.length
+                    ),
                 next: binding => {
-                    binding.valid =
-                        binding.ids[binding.index] < binding.type_count &&
-                        text(
-                            binding.names[binding.index]
-                        )
+                    binding.valid = (
+                        - binding.ids[binding.index] < binding.type_count
+                        - and text(binding.names[binding.index])
+                    )
                     binding.index += 1
                 }
             })

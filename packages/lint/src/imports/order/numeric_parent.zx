@@ -1,0 +1,54 @@
+export type NumericParent = { n: u64, tail_start: u64 }
+
+export type Input = u8[]
+
+export type Output = NumericParent?
+
+export default function (in: Input): Output {
+    if (in.length < 4) {
+        return null
+    }
+
+    if (in[0] != '.' || in[1] != '.') {
+        return null
+    }
+
+    if (in[2] < '1' || in[2] > '9') {
+        return null
+    }
+
+    const parsed = loop({
+        pos: 2,
+        n: 0,
+        slash: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.slash.is_zero && state.pos < in.length,
+        next: state => {
+            const ch = in[state.pos]
+
+            if (ch == '/') {
+                state.slash = state.pos
+            } else if (ch >= '0' && ch <= '9') {
+                const digit: u64 = ch - '0'
+
+                if (state.n > (u64.max - digit) / 10) {
+                    state.valid = false
+                } else {
+                    state.n = state.n * 10 + digit
+                }
+            } else {
+                state.valid = false
+            }
+
+            state.pos += 1
+        },
+        return: state => state
+    })
+
+    if (!parsed.valid || parsed.slash.is_zero) {
+        return null
+    }
+
+    return { n: parsed.n, tail_start: parsed.slash + 1 }
+}

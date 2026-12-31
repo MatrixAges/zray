@@ -1,0 +1,197 @@
+import {
+    kind_enumeration,
+    kind_error_set,
+    kind_fixed_array,
+    kind_object,
+    kind_optional,
+    kind_scalar,
+    kind_tagged_union,
+    kind_tuple,
+    kind_vector,
+    scalar_string
+} from "core/type_table/const"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = { types: Table, id: u32, allow_string?: bool }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { types, id } = in
+
+    const allow_str = in.allow_string.or_false
+
+    const root: u64 = id
+
+    if (root >= types.kinds.length) {
+        return false
+    }
+
+    const root_kind = types.kinds[root]
+
+    if (root_kind == kind_scalar) {
+        return allow_str || types.first[root] != scalar_string
+    }
+
+    const leaf_free = (
+        - root_kind == kind_enumeration
+        - or root_kind == kind_error_set
+        - or root_kind == kind_vector
+    )
+
+    if (leaf_free) {
+        return true
+    }
+
+    const needs_walk = (
+        - root_kind == kind_optional
+        - or root_kind == kind_fixed_array
+        - or root_kind == kind_tuple
+        - or root_kind == kind_object
+        - or root_kind == kind_tagged_union
+    )
+
+    if (!needs_walk) {
+        return false
+    }
+
+    const init_stack: FixedArray<u32, 32> = FixedArray.filled(0)
+    const seeded = pushOne(init_stack, 0, id)
+
+    return loop({ stack: seeded.stack, len: 1, free: true }, {
+        while: s => s.free && s.len.is_positive,
+        next: s => {
+            s.len -= 1
+            const row: u64 = s.stack[s.len]
+
+            if (row >= types.kinds.length) {
+                s.free = false
+            } else {
+                const kind = types.kinds[row]
+                const first: u64 = types.first[row]
+                const second: u64 = types.second[row]
+
+                switch (kind) {
+                    case kind_scalar:
+                        if (!allow_str && types.first[row] == scalar_string) {
+                            s.free = false
+                        }
+                    case kind_enumeration:
+                        s.free = s.free
+                    case kind_error_set:
+                        s.free = s.free
+                    case kind_vector:
+                        s.free = s.free
+                    case kind_optional:
+                        const opt_next = pushOne(s.stack, s.len, types.first[row])
+                        s.stack = opt_next.stack
+                        s.len = opt_next.len
+                        s.free = opt_next.ok
+                    case kind_fixed_array:
+                        const arr_next = pushOne(s.stack, s.len, types.first[row])
+                        s.stack = arr_next.stack
+                        s.len = arr_next.len
+                        s.free = arr_next.ok
+                    case kind_tuple:
+                        const tup_next = pushSlice({
+                            stack: s.stack,
+                            len: s.len,
+                            items: types.children,
+                            first,
+                            count: second,
+                            skip_zero: false
+                        })
+                        s.stack = tup_next.stack
+                        s.len = tup_next.len
+                        s.free = tup_next.ok
+                    case kind_object:
+                        const obj_next = pushSlice({
+                            stack: s.stack,
+                            len: s.len,
+                            items: types.field_types,
+                            first,
+                            count: second,
+                            skip_zero: false
+                        })
+                        s.stack = obj_next.stack
+                        s.len = obj_next.len
+                        s.free = obj_next.ok
+                    case kind_tagged_union:
+                        const un_next = pushSlice({
+                            stack: s.stack,
+                            len: s.len,
+                            items: types.field_types,
+                            first,
+                            count: second,
+                            skip_zero: true
+                        })
+                        s.stack = un_next.stack
+                        s.len = un_next.len
+                        s.free = un_next.ok
+                    default:
+                        s.free = false
+                }
+            }
+        },
+        return: s => s.free
+    })
+}
+
+function pushOne(
+    stack: FixedArray<u32, 32>,
+    len: u64,
+    item: u32
+): { stack: FixedArray<u32, 32>, len: u64, ok: bool } {
+    if (len >= 32) {
+        return { stack, len, ok: false }
+    }
+
+    return loop({ stack, pos: len, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            s.stack[s.pos] = item
+            s.done = true
+        },
+        return: s => ({ stack: s.stack, len: len + 1, ok: true })
+    })
+}
+
+function pushSlice(arg: {
+    stack: FixedArray<u32, 32>,
+    len: u64,
+    items: u32[],
+    first: u64,
+    count: u64,
+    skip_zero: bool
+}): { stack: FixedArray<u32, 32>, len: u64, ok: bool } {
+    const { stack, len, items, first, count, skip_zero } = arg
+
+    if (first > items.length || count > items.length - first) {
+        return { stack, len, ok: false }
+    }
+
+    return loop({
+        i: 0,
+        stack,
+        len,
+        ok: true
+    }, {
+        while: s => s.ok && s.i < count,
+        next: s => {
+            const cid = items[first + s.i]
+
+            if (!skip_zero || cid.is_not_zero) {
+                if (s.len >= 32) {
+                    s.ok = false
+                } else {
+                    s.stack[s.len] = cid
+                    s.len += 1
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ stack: s.stack, len: s.len, ok: s.ok })
+    })
+}

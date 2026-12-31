@@ -2,10 +2,7 @@ import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
 
-export type Input = {
-    control: Control,
-    block?: u32
-}
+export type Input = { control: Control, block?: u32 }
 
 export type Output = bool
 
@@ -33,10 +30,16 @@ export default function blockTerminates(in: Input): Output {
     }
 
     if (kind == StatementKind.Branch) {
-        return blockTerminates({
+        const yes_term = blockTerminates({
             control,
             block: control.branch_yes[payload]
-        }) && blockTerminates({
+        })
+
+        if (!yes_term) {
+            return false
+        }
+
+        return blockTerminates({
             control,
             block: control.branch_no[payload]
         })
@@ -53,10 +56,7 @@ export default function blockTerminates(in: Input): Output {
     const start: u64 = control.selection_first[payload]
     const end = start + control.selection_count[payload]
 
-    return loop({
-        index: start,
-        terminated: true
-    }, {
+    return loop({ index: start, terminated: true }, {
         while: state => state.terminated && state.index < end,
         next: state => {
             state.terminated = blockTerminates({

@@ -8,7 +8,8 @@
     <If on={$ctx.step.child.is_not_null}>
         <Return
             value={{
-                ...$in,
+                ...$in.omit("emit"),
+                emit: $ctx.step.emit,
                 child: $ctx.step.child,
                 target: $ctx.step.target,
                 position: null
@@ -19,15 +20,13 @@
     <If on={$ctx.step.value.is_not_null}>
         <Call
             module="publish_row"
-            in={{
-                cursor: $in,
-                step: $ctx.step,
-                value: $ctx.step.value
-            }}
+            in={{ cursor: $in.omit("emit"), step: $ctx.step, value: $ctx.step.value }}
         />
 
         <Return value={$ctx.publish_row} />
     </If>
 
-    <Return value={$in} />
+    <Return
+        value={{ ...$in.omit("emit"), emit: $ctx.step.emit }}
+    />
 </Module>

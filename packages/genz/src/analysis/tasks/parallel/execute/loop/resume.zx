@@ -6,10 +6,7 @@ import type {
 } from "@/analysis/iteration/workflow/execute"
 import type { Pending } from "./model"
 
-export type Input = {
-    pending?: Pending,
-    reply?: HostReply
-}
+export type Input = { pending?: Pending, reply?: HostReply }
 
 export type Output = {
     pending: Pending,
@@ -35,16 +32,11 @@ export default function (in: Input): Output {
     const r = in.reply
 
     if (r.is_null) {
-        return {
-            pending: current
-        }
+        return { pending: current }
     }
 
     return match r {
-        HostReply.LoopDereferenced(value) => {
-            pending: current,
-            dereferenced: value
-        },
+        HostReply.LoopDereferenced(value) => { pending: current, dereferenced: value },
         HostReply.Loop(host) => {
             pending: {
                 ...current,
@@ -53,8 +45,6 @@ export default function (in: Input): Output {
             continuation: current.continuation,
             receipt: host.reply
         },
-        _ => {
-            pending: current
-        }
+        _ => { pending: current }
     }
 }

@@ -4,8 +4,9 @@ import {
 import { requireAllocation } from "memory"
 
 import { builtin, field, initialize, subscript } from "@/ast/context"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { failure } from "../../intrinsics/guard"
 import {
@@ -16,23 +17,21 @@ import {
     value as indexValue
 } from "../../intrinsics/index"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     values: u32,
     position: u32,
     proven?: bool
 }
 
-export type Output = u32
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
-    const { writer, values, position } = in
+    const { emit, values, position } = in
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     if (in.proven == true) {
         const ptr = field({
@@ -47,30 +46,23 @@ export default function (in: Input): Output {
             arguments: [position]
         })
 
-        const indexed = subscript({
-            state: cast.state,
-            target: ptr.id,
-            index: cast.id
-        })
+        const indexed = subscript({ state: cast.state, target: ptr.id, index: cast.id })
 
         requireAllocation(indexed.state.valid)
 
-        const published = publishAstRows([
-            writer,
-            {
-                effects: effects([
-                    indexed.state.serial,
-                    false
-                ]),
+        const published = emitPublish({
+            state: emit,
+            publication: {
+                effects: effects([indexed.state.serial, false]),
                 expression: {
                     source: indexed.state.expressions,
                     forms: indexed.state.forms,
                     ownership: AstPayloadOwnership.Owned
                 }
             }
-        ])
+        })
 
-        return indexed.id
+        return { emit: published.state, value: indexed.id }
     }
 
     const bound = bind({
@@ -84,44 +76,35 @@ export default function (in: Input): Output {
 
     const checked = check(bound)
 
-    const failed = failure({
-        context: checked.context,
-        name: checked.error_name
-    })
+    const failed = failure({ context: checked.context, name: checked.error_name })
 
-    const indexed = indexValue({
-        state: checked,
-        failure: failed
-    })
+    const indexed = indexValue({ state: checked, failure: failed })
 
     const output = finish(indexed)
 
     requireAllocation(output.valid)
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
+    const published_expressions = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    const published_statements = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                output.serial,
-                false
-            ]),
+    const published_statements = emitPublish({
+        state: published_expressions.state,
+        publication: {
+            effects: effects([output.serial, false]),
             statement: {
                 source: output.statements,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    return output.root
+    return { emit: published_statements.state, value: output.root }
 }

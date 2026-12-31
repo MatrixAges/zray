@@ -1,0 +1,84 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binding, branch, integer, result, variable, whileLoop } from "@/ast/emit"
+import { addFn } from "@runtime_ast/mut"
+
+import { memsetZero } from "./ast"
+import { phase1, phase2, phase3, probe } from "./ips64_parts"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function ips64Step(mut s: RuntimeState, syms: Symbols): void {
+    const n_65 = integer(s.context, 65)
+    const sample = probe(s, syms)
+    const buckets = phase1(s, syms)
+    const permute = phase2(s, syms)
+    const remainder = phase3(s, syms)
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "k0", type_expr: syms.u64_prim, value: sample.k0 })
+    binding(s.context, { name: "d0", type_expr: syms.usize_prim, value: sample.d0 })
+
+    variable(
+        s.context,
+        { name: "same_probe", type_expr: syms.bool_prim, value: syms.yes }
+    )
+
+    variable(s.context, { name: "pi", type_expr: syms.usize_prim, value: syms.one })
+    whileLoop(s.context, sample.scan)
+    branch(s.context, sample.same)
+
+    variable(s.context, { name: "fill", type_expr: syms.u8_64, value: syms.undef_val })
+    memsetZero(s, buckets.fill_id, syms.zero)
+    variable(s.context, { name: "cur", type_expr: syms.usize_64, value: syms.undef_val })
+    memsetZero(s, buckets.cur_id, syms.zero)
+    variable(s.context, { name: "wblk", type_expr: syms.usize_prim, value: syms.zero })
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, buckets.classify)
+
+    variable(s.context, { name: "bend", type_expr: syms.usize_64, value: syms.undef_val })
+
+    variable(
+        s.context,
+        { name: "total_blk", type_expr: syms.usize_prim, value: syms.zero }
+    )
+
+    variable(s.context, { name: "b", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, buckets.prefix)
+
+    variable(s.context, { name: "swap", type_expr: syms.t_64, value: syms.undef_val })
+    variable(s.context, { name: "bk", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, permute)
+
+    variable(
+        s.context,
+        { name: "shift_n", type_expr: syms.usize_prim, value: remainder.shift }
+    )
+
+    variable(
+        s.context,
+        { name: "bb", type_expr: syms.usize_prim, value: syms.sixty_four }
+    )
+
+    whileLoop(s.context, remainder.buckets)
+
+    result(s.context, n_65)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "ips64Step",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "shift", value: syms.u6_prim },
+            { name: "tmp_buf", value: syms.t_4k_ptr },
+            { name: "out_end", value: syms.usize_64_ptr }
+        ],
+        return_type: syms.u8_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

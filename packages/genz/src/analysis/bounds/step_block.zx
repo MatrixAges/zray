@@ -172,8 +172,12 @@ export default function (in: Input): Output {
                 const b_end = b_first + s.control.block_count[body]
                 const val = s.control.case_values[item]
 
+                if (b_first < b_end || val.is_not_null) {
+                    s.frames = s.frames.push(checkpoint).value
+                }
+
                 if (b_first < b_end) {
-                    s.frames = s.frames.push(checkpoint).value.push({
+                    s.frames = s.frames.push({
                         kind: FrameKind.BlockStmt,
                         a: b_first,
                         b: b_end,

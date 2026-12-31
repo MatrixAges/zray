@@ -1,0 +1,21 @@
+import { none_node } from "./model"
+
+import type { TrieMap, TrieMapNode } from "./model"
+
+export default function empty<V>(): TrieMap<V> {
+    const root: TrieMapNode = {
+        edge_start: 0,
+        edge_len: 0,
+        first_child: none_node,
+        next_sibling: none_node,
+        val_slot: none_node
+    }
+
+    return {
+        nodes: [root],
+        edge_bytes: [],
+        values: [],
+        free_vals: [],
+        size: 0
+    }
+}

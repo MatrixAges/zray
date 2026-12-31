@@ -1,0 +1,24 @@
+import type { ExploreState, Violation } from "./model"
+
+export type Input = {
+    state: ExploreState,
+    state_key: string,
+    trace: string,
+    invariant: string
+}
+
+export type Output = ExploreState
+
+export default function recordViolation(in: Input): Output {
+    if (in.state.violation.is_not_null) {
+        return in.state
+    }
+
+    const violation: Violation = {
+        state_key: in.state_key,
+        trace: in.trace,
+        invariant: in.invariant
+    }
+
+    return { ...in.state, violation }
+}

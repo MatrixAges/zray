@@ -17,6 +17,8 @@ test "decoded type artifact owns strings after encoded bytes are destroyed" {
     defer decoded.result.deinit();
 
     try std.testing.expectEqualSlices(u8, &f.context, &decoded.context_digest);
+    try std.testing.expect(!std.mem.allEqual(u8, &decoded.result.value.interface_digest, 0));
+    try std.testing.expect(!std.mem.allEqual(u8, &decoded.result.value.body_digest, 0));
     try std.testing.expectEqualStrings("/project/shared.zx", decoded.result.value.path);
     try std.testing.expectEqual(@as(usize, 2), decoded.result.value.exports.len);
     try std.testing.expectEqualStrings("Mode", decoded.result.value.nominal_types.at(0).name);
@@ -55,6 +57,10 @@ test "all decoded artifacts relink after original analysis and encoded bytes are
             count += 1;
 
             try std.testing.expectEqualSlices(u8, &artifact.value.source_digest, &item.result.value.source_digest);
+            try std.testing.expectEqualSlices(u8, &artifact.value.interface_digest, &item.result.value.interface_digest);
+            try std.testing.expectEqualSlices(u8, &artifact.value.body_digest, &item.result.value.body_digest);
+            try std.testing.expect(!std.mem.allEqual(u8, &item.result.value.interface_digest, 0));
+            try std.testing.expect(!std.mem.allEqual(u8, &item.result.value.body_digest, 0));
         }
     }
 

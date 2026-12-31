@@ -16,23 +16,12 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ordered = loop({
-        index: 0,
-        equal: true
-    }, {
+    const ordered = loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < count,
         next: state => {
-            const before = read({
-                source: left,
-                row: previous,
-                index: state.index
-            })
+            const before = read({ source: left, row: previous, index: state.index })
 
-            const after = read({
-                source: right,
-                row: current,
-                index: state.index
-            })
+            const after = read({ source: right, row: current, index: state.index })
 
             state.equal = before.key == after.key && before.want == after.want
             state.index += 1
@@ -44,22 +33,10 @@ export default function (in: Input): Output {
         return true
     }
 
-    const before = sort({
-        source: left,
-        row: previous,
-        count
-    })
+    const before = sort({ source: left, row: previous, count })
+    const after = sort({ source: right, row: current, count })
 
-    const after = sort({
-        source: right,
-        row: current,
-        count
-    })
-
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < count,
         next: state => {
             const a = before[state.index]

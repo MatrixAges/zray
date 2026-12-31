@@ -1,0 +1,21 @@
+import type { LowerState } from "@/analysis/lower_state"
+import type { SavedSymbols } from "./model"
+
+export type Input = LowerState
+
+export type Output = SavedSymbols
+
+export default function (in: Input): Output {
+    return {
+        state_symbols: {
+            ...in.symbols.state_symbols,
+            keys: copy(in.symbols.state_symbols.keys),
+            buckets: copy(in.symbols.state_symbols.buckets)
+        },
+        stack_symbols: {
+            ...in.symbols.stack_symbols,
+            keys: copy(in.symbols.stack_symbols.keys),
+            buckets: copy(in.symbols.stack_symbols.buckets)
+        }
+    }
+}

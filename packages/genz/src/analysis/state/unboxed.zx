@@ -116,10 +116,13 @@ export default function (in: Input): Output {
                 - and !state.public_outputs[index]
             )
 
-            const value = eligible && scalarWrapper({
-                types: state.types,
-                id: integers.narrow(index)
-            }).is_not_null
+            const value = match eligible {
+                true => scalarWrapper({
+                    types: state.types,
+                    id: integers.narrow(index)
+                }).is_not_null,
+                _ => false
+            }
 
             state.unboxed = state.unboxed.push(value).value
             state.index += 1

@@ -14,11 +14,7 @@ import type { Paths, Request } from "./model"
 
 export type Input = Request.Pick("cache", "expected")
 
-export type Output = {
-    status: Status,
-    paths: Paths,
-    package?: string
-}
+export type Output = { status: Status, paths: Paths, package?: string }
 
 export default function (in: Input): Output {
     const empty: Paths = {
@@ -29,33 +25,19 @@ export default function (in: Input): Output {
     }
 
     if (!isAbsolute(in.cache)) {
-        return {
-            status: Status.InvalidPackageCacheDirectory,
-            paths: empty
-        }
+        return { status: Status.InvalidPackageCacheDirectory, paths: empty }
     }
 
     if (in.expected.length != digest_width) {
-        return {
-            status: Status.InvalidArchiveDigest,
-            paths: empty
-        }
+        return { status: Status.InvalidArchiveDigest, paths: empty }
     }
 
     const digest = encoding.decodeHex(in.expected)
     const hex = encoding.encodeHex(digest)
 
-    const root = join([
-        in.cache,
-        cache_directory,
-        cache_version
-    ])
+    const root = join([in.cache, cache_directory, cache_version])
 
-    const destination = join([
-        root,
-        content_directory,
-        hex
-    ])
+    const destination = join([root, content_directory, hex])
 
     return {
         status: Status.Ready,
@@ -65,9 +47,6 @@ export default function (in: Input): Output {
             hex,
             digest
         },
-        package: join([
-            destination,
-            package_directory
-        ])
+        package: join([destination, package_directory])
     }
 }

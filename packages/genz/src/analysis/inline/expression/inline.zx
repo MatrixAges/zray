@@ -25,10 +25,7 @@ export default function (in: Input): Output {
     const base = state.ids.length
     const child = state.mappings.units.length
 
-    const extended = symbols({
-        state,
-        unit: callee
-    })
+    const extended = symbols({ state, unit: callee })
 
     const root = functions.roots[callee]
 
@@ -76,9 +73,6 @@ export default function (in: Input): Output {
         ...extended,
         ids,
         mappings,
-        frames: extended.frames.concat([
-            done,
-            start
-        ]).value
+        frames: extended.frames.concat([done, start]).value
     }
 }

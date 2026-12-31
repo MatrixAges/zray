@@ -1,0 +1,248 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    builtin,
+    identifier,
+    integer,
+    result,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+import { addConst, addFn } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function formatIntHelpers(mut s: RuntimeState, syms: Symbols): void {
+    const digits2_lut: string =
+        "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
+
+    const lut_str = text(s.context, ExpressionsKind.String, digits2_lut.bytes)
+
+    addConst(s, { name: "digits2", value: lut_str, exported: false })
+
+    emitSwar4(s, syms, false)
+    emitSwarPack8(s, syms)
+    emitSwar4(s, syms, true)
+}
+
+function emitSwar4(mut s: RuntimeState, syms: Symbols, is_vec4: bool): void {
+    const vec4_ty = builtin(s.context, Fn.Vector, [syms.four, syms.u32_prim])
+    const val_ty = is_vec4 ? vec4_ty : syms.u32_prim
+    const v_id = identifier(s.context, "v".bytes)
+    const body_start = stmtPos(s)
+    const opt_vec4: u32? = is_vec4 ? vec4_ty : null
+
+    emitSwarSteps(
+        s,
+        syms,
+        v_id,
+        opt_vec4,
+        null
+    )
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: is_vec4 ? "swarPack4x4" : "swarPack4",
+        params: [{ name: "v", value: val_ty }],
+        return_type: val_ty,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}
+
+function emitSwarPack8(mut s: RuntimeState, syms: Symbols): void {
+    const v_id = identifier(s.context, "v".bytes)
+    const hi_id = identifier(s.context, "hi".bytes)
+    const lo_id = identifier(s.context, "lo".bytes)
+    const q_id = identifier(s.context, "q".bytes)
+    const k10k = integer(s.context, 10000)
+    const c_mask = integer(s.context, 0x007f_0000_007f)
+
+    const hi_expr = binary(
+        s.context,
+        Op.Divide,
+        v_id,
+        k10k
+    )
+
+    const lo_expr = binary(
+        s.context,
+        Op.Subtract,
+        v_id,
+        binary(
+            s.context,
+            Op.Multiply,
+            hi_id,
+            k10k
+        )
+    )
+
+    const hi_u64 = builtin(s.context, Fn.As, [syms.u64_prim, hi_id])
+    const lo_u64 = builtin(s.context, Fn.As, [syms.u64_prim, lo_id])
+
+    const lo_shifted = binary(
+        s.context,
+        Op.ShiftLeft,
+        lo_u64,
+        syms.thirty_two
+    )
+
+    const q_expr = binary(
+        s.context,
+        Op.BitOr,
+        hi_u64,
+        lo_shifted
+    )
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "hi", value: hi_expr })
+    binding(s.context, { name: "lo", value: lo_expr })
+    binding(s.context, { name: "q", type_expr: syms.u64_prim, value: q_expr })
+
+    emitSwarSteps(
+        s,
+        syms,
+        q_id,
+        null,
+        c_mask
+    )
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "swarPack8",
+        params: [{ name: "v", value: syms.u32_prim }],
+        return_type: syms.u64_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}
+
+function emitSwarSteps(
+    mut s: RuntimeState,
+    syms: Symbols,
+    in_id: u32,
+    vec4_ty: u32?,
+    c_mask: u32?
+): void {
+    const c_id = identifier(s.context, "c".bytes)
+    const p_id = identifier(s.context, "p".bytes)
+    const t_id = identifier(s.context, "t".bytes)
+    const is_u64 = c_mask.is_not_null
+
+    const k5243 = swarConst(s, vec4_ty, integer(s.context, 5243))
+    const k19 = swarConst(s, vec4_ty, integer(s.context, 19))
+    const k16 = swarConst(s, vec4_ty, syms.sixteen)
+    const k6553599 = swarConst(s, vec4_ty, integer(s.context, 6553599))
+    const k103 = swarConst(s, vec4_ty, integer(s.context, 103))
+    const k10 = swarConst(s, vec4_ty, integer(s.context, 10))
+    const t_mask_val = is_u64 ? 0x000f_000f_000f_000f : 0x000f_000f
+    const t_mask = swarConst(s, vec4_ty, integer(s.context, t_mask_val))
+    const k8 = swarConst(s, vec4_ty, syms.eight)
+    const k2559 = swarConst(s, vec4_ty, integer(s.context, 2559))
+    const ascii_val = is_u64 ? 0x3030_3030_3030_3030 : 0x3030_3030
+    const ascii_30 = swarConst(s, vec4_ty, integer(s.context, ascii_val))
+
+    const c_shift = binary(
+        s.context,
+        Op.ShiftRight,
+        binary(
+            s.context,
+            Op.WrapMul,
+            in_id,
+            k5243
+        ),
+        k19
+    )
+
+    const c_expr = match {
+        c_mask.is_not_null => binary(
+            s.context,
+            Op.BitAnd,
+            c_shift,
+            c_mask
+        ),
+        _ => c_shift
+    }
+
+    const p_expr = binary(
+        s.context,
+        Op.WrapSub,
+        binary(
+            s.context,
+            Op.ShiftLeft,
+            in_id,
+            k16
+        ),
+        binary(
+            s.context,
+            Op.WrapMul,
+            c_id,
+            k6553599
+        )
+    )
+
+    const t_expr = binary(
+        s.context,
+        Op.BitAnd,
+        binary(
+            s.context,
+            Op.ShiftRight,
+            binary(
+                s.context,
+                Op.WrapMul,
+                p_id,
+                k103
+            ),
+            k10
+        ),
+        t_mask
+    )
+
+    const ret_expr = binary(
+        s.context,
+        Op.WrapAdd,
+        binary(
+            s.context,
+            Op.WrapSub,
+            binary(
+                s.context,
+                Op.ShiftLeft,
+                p_id,
+                k8
+            ),
+            binary(
+                s.context,
+                Op.WrapMul,
+                t_id,
+                k2559
+            )
+        ),
+        ascii_30
+    )
+
+    binding(s.context, { name: "c", value: c_expr })
+    binding(s.context, { name: "p", value: p_expr })
+    binding(s.context, { name: "t", value: t_expr })
+    result(s.context, ret_expr)
+}
+
+function swarConst(mut s: RuntimeState, vec4_ty: u32?, scalar: u32): u32 {
+    if (vec4_ty.is_null) {
+        return scalar
+    }
+
+    return builtin(s.context, Fn.As, [vec4_ty, builtin(s.context, Fn.Splat, [scalar])])
+}

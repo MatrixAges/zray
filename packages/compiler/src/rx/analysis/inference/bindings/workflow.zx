@@ -6,31 +6,18 @@ export enum DiagnosticSource {
     Use
 }
 
-export type Diagnostic = {
-    source: DiagnosticSource,
-    row: u64,
-    message: string
-}
+export type Diagnostic = { source: DiagnosticSource, row: u64, message: string }
 
 export type View = Input.Omit("start", "collisions") & {
     collisions: CollisionRows,
     uses: u32[]
 }
 
-export type CollisionRows = Pairs.Omit("final") & {
-    messages: string[]
-}
+export type CollisionRows = Pairs.Omit("final") & { messages: string[] }
 
-export type StepInput = {
-    view: View,
-    final: bool,
-    start: u64
-}
+export type StepInput = { view: View, final: bool, start: u64 }
 
-export type Unify = {
-    row: u64,
-    right: u32
-}
+export type Unify = { row: u64, right: u32 }
 
 export type StepOutcome = {
     done: bool,

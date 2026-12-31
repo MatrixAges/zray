@@ -1,0 +1,60 @@
+import { clear, create, get, iterEntries, remove, set } from "kit/sparse_map"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { SparseMap } from "kit/sparse_map"
+
+export type Input = void
+
+export type Output = u64
+
+export default function sparseMapOps(): Output {
+    const sm0: SparseMap<u64> = create(8192)
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, sm: sm0 }, {
+        while: s => s.i < 200000,
+        next: s => {
+            const r = mix(s.i +% 0xbf58476d1ce4e5b9)
+            const key: u32 = ((r >> 8) & 8191).trunc_u32
+
+            if ((s.i & 16383).is_zero && s.i.is_not_zero) {
+                clear(mut s.sm)
+                s.acc = fold({ acc: s.acc, x: s.i })
+            } else {
+                const op = r & 7
+
+                if (op < 4) {
+                    const replaced = set(mut s.sm, key, r)
+
+                    if (replaced) {
+                        s.acc = fold({ acc: s.acc, x: key })
+                    }
+                } else if (op < 7) {
+                    const v = get(s.sm, key)
+
+                    if (v.is_not_null) {
+                        s.acc = fold({ acc: s.acc, x: v })
+                    }
+                } else {
+                    const rem = remove(mut s.sm, key)
+
+                    if (rem.is_not_null) {
+                        s.acc = fold({ acc: s.acc, x: rem })
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, sm: s.sm })
+    })
+
+    const acc_items = iterEntries(done.sm).reduce(
+        (acc, pair) => fold({ acc, x: pair.value ^ pair.part }),
+        done.acc
+    )
+
+    return fold({ acc: acc_items, x: done.sm.count })
+}

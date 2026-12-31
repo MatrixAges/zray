@@ -9,20 +9,13 @@ export default function (in: Input): Output {
     const id: u64 = in.loop.state_type
 
     if (kind(in.types.kinds[id]) != Kind.Object || in.loop.field_count < 2) {
-        return {
-            values: [],
-            any: false
-        }
+        return { values: [], any: false }
     }
 
     const first: u64 = in.types.first[id]
     const values: bool[] = []
 
-    return loop({
-        values,
-        any: false,
-        index: 0
-    }, {
+    return loop({ values, any: false, index: 0 }, {
         while: current => current.index < in.loop.field_count,
         next: current => {
             const value = worthwhile({

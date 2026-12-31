@@ -15,19 +15,11 @@ export default function isMatch(in: Input): Output {
     const r = in.regex
 
     if (r.kind == EngineKind.Literal) {
-        return findNext({
-            pf: r.prefilter,
-            haystack: in.text,
-            start: 0
-        }).is_not_null
+        return findNext({ pf: r.prefilter, haystack: in.text, start: 0 }).is_not_null
     }
 
     if (r.kind == EngineKind.DenseDfa && r.dfa.is_not_null) {
-        return dfaIsMatch({
-            dfa: r.dfa,
-            pf: r.prefilter,
-            text: in.text
-        })
+        return dfaIsMatch({ dfa: r.dfa, pf: r.prefilter, text: in.text })
     }
 
     if (r.kind == EngineKind.LimEx64 || r.kind == EngineKind.LimEx128) {
@@ -82,11 +74,7 @@ function isMatchLimExStartOnly(r: CompiledRegex, text: u8[]): bool {
     }, {
         while: s => s.pos < text.length && !s.matched && !s.done,
         next: s => {
-            const cand = findNext({
-                pf: r.prefilter,
-                haystack: text,
-                start: s.pos
-            })
+            const cand = findNext({ pf: r.prefilter, haystack: text, start: s.pos })
 
             if (cand.is_null) {
                 s.done = true

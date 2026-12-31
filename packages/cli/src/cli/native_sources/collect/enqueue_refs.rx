@@ -17,19 +17,14 @@
 
     <If on={$ctx.resolve.issue.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                issue: $ctx.resolve.issue,
-                running: false
-            }}
+            value={{ ...$in, issue: $ctx.resolve.issue, running: false }}
         />
     </If>
 
     <Call
-        fn="enqueue_one"
+        fn="enqueue_batch"
         in={{
-            queue: $state.collection.queue,
-            path: $ctx.resolve.path,
+            paths: [$ctx.resolve.path],
             source: $in.ref_sources[$in.index],
             from_present: true,
             from_path: $in.relative

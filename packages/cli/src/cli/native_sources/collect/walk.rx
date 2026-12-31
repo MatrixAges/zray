@@ -11,7 +11,6 @@
         <Return
             value={{
                 ...$in,
-                index: $in.index + 1,
                 flags: $ctx.finish_item,
                 request: null,
                 loaded: null,
@@ -20,20 +19,11 @@
         />
     </If>
 
-    <Call
-        fn="next_queued"
-        in={{
-            queue: $state.collection.queue,
-            index: $in.index
-        }}
-    />
+    <Call fn="next_queued" />
 
     <If on={!$ctx.next_queued.found}>
         <Return
-            value={{
-                ...$in,
-                running: false
-            }}
+            value={{ ...$in, running: false }}
         />
     </If>
 
@@ -55,20 +45,11 @@
 
     <If on={$ctx.item.request.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                request: $ctx.item.request,
-                running: false
-            }}
+            value={{ ...$in, request: $ctx.item.request, running: false }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            index: $in.index + 1,
-            flags: $ctx.item.flags,
-            running: $ctx.item.flags.valid
-        }}
+        value={{ ...$in, flags: $ctx.item.flags, running: $ctx.item.flags.valid }}
     />
 </Module>

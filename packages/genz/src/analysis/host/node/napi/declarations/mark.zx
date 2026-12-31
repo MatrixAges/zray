@@ -17,10 +17,7 @@ export default function mark(in: Input): Output {
     const target = kind(types.kinds[index])
 
     if (isUnsupported(target)) {
-        return {
-            ...claimed,
-            supported: false
-        }
+        return { ...claimed, supported: false }
     }
 
     const single_child = target == Kind.Optional || target == Kind.List
@@ -37,10 +34,7 @@ export default function mark(in: Input): Output {
     const count: u64 = types.second[index]
 
     if (target == Kind.Tuple) {
-        return loop({
-            state: claimed,
-            pos: 0
-        }, {
+        return loop({ state: claimed, pos: 0 }, {
             while: cur => cur.state.supported && cur.pos < count,
             next: cur => {
                 cur.state = mark({
@@ -60,10 +54,7 @@ export default function mark(in: Input): Output {
         return claimed
     }
 
-    return loop({
-        state: claimed,
-        pos: 0
-    }, {
+    return loop({ state: claimed, pos: 0 }, {
         while: cur => cur.state.supported && cur.pos < count,
         next: cur => {
             cur.state = mark({
@@ -78,10 +69,7 @@ export default function mark(in: Input): Output {
 }
 
 function claimSeen(state: Output, index: u64): Output {
-    return loop({
-        value: state,
-        pending: true
-    }, {
+    return loop({ value: state, pending: true }, {
         while: cur => cur.pending,
         next: cur => {
             cur.value.seen[index] = true

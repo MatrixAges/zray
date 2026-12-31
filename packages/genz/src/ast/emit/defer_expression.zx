@@ -1,0 +1,15 @@
+import { StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { Context } from "./model"
+
+export default function deferExpression(mut ctx: Context, value: u32): void {
+    const offset = ctx.statements.defer_expression.length
+
+    if (!stmtHeader(ctx, StatementsKind.DeferExpression, offset)) {
+        return
+    }
+
+    ctx.statements.defer_expression =
+        ctx.statements.defer_expression.push(value).value
+}

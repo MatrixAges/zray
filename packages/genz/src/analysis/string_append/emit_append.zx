@@ -1,5 +1,6 @@
 import { fresh } from "../../ast"
 import { block, initialize, method } from "../../ast/context"
+import { call_list_view } from "../../printer/model"
 import emitCopy from "./emit_copy"
 import emitInit from "./emit_init"
 
@@ -32,16 +33,10 @@ export type Output = {
 export default function (in: Input): Output {
     const start = initialize(in.origin)
 
-    const block_label = fresh({
-        serial: start.serial,
-        prefix: "zx_str_append_"
-    })
+    const block_label = fresh({ serial: start.serial, prefix: "zx_str_append_" })
 
     const init = emitInit({
-        state: {
-            ...start,
-            serial: block_label.serial
-        },
+        state: { ...start, serial: block_label.serial },
         shared_types: in.shared_types,
         buf_name: in.buf_name,
         init_name: in.init_name,
@@ -63,10 +58,12 @@ export default function (in: Input): Output {
         state: copied,
         target: init.buf_ident,
         path: ["view"],
+        call_kind: call_list_view,
         arguments: []
     })
 
     const wrapped = block({
+        synthetic: true,
         state: view_call.state,
         label: block_label.name,
         first: init.stmt_start,

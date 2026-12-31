@@ -5,10 +5,7 @@ import type { DirectoryRows } from "snapshot_host"
 
 export type Input = string
 
-export type Output = {
-    entries?: DirectoryRows,
-    failed: bool
-}
+export type Output = { entries?: DirectoryRows, failed: bool }
 
 export default function (in: Input): Output {
     const no_entries: DirectoryRows? = null
@@ -16,10 +13,7 @@ export default function (in: Input): Output {
     const [err, rows] = try fs.readdirMetadata(in)
 
     if (err.is_not_null) {
-        return {
-            entries: no_entries,
-            failed: true
-        }
+        return { entries: no_entries, failed: true }
     }
 
     const empty_names: string[] = []
@@ -28,11 +22,7 @@ export default function (in: Input): Output {
     const file_tag: u8 = 5
     const other_tag: u8 = 0
 
-    const collected = loop({
-        idx: 0,
-        names: empty_names,
-        tags: empty_tags
-    }, {
+    const collected = loop({ idx: 0, names: empty_names, tags: empty_tags }, {
         while: s => s.idx < rows.length,
         next: s => {
             const row = rows[s.idx]
@@ -46,18 +36,11 @@ export default function (in: Input): Output {
             s.tags = s.tags.push(tag).value
             s.idx += 1
         },
-        return: s => ({
-            names: s.names,
-            tags: s.tags
-        })
+        return: s => ({ names: s.names, tags: s.tags })
     })
 
     return {
-        entries: {
-            names: collected.names,
-            tags: collected.tags,
-            directory_tag: dir_tag
-        },
+        entries: { names: collected.names, tags: collected.tags, directory_tag: dir_tag },
         failed: false
     }
 }

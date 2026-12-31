@@ -1,16 +1,9 @@
 import strings from "std:string"
 import { ascii_line_feed } from "core/ascii/const"
 
-export type Span = {
-    start: u64,
-    end: u64
-}
+export type Span = { start: u64, end: u64 }
 
-export type Finding = {
-    start: u64,
-    end: u64,
-    message: string
-}
+export type Finding = { start: u64, end: u64, message: string }
 
 export type Input = {
     path: string,
@@ -22,11 +15,7 @@ export type Input = {
     collect_spans: bool
 }
 
-export type Output = {
-    text: string,
-    spans: Span[],
-    count: u64
-}
+export type Output = { text: string, spans: Span[], count: u64 }
 
 export default function (in: Input): Output {
     const { path, source, tag, severity, items, seen, collect_spans } = in
@@ -34,11 +23,7 @@ export default function (in: Input): Output {
     const lines: string[] = []
     const spans: Span[] = []
 
-    return loop({
-        index: 0,
-        lines,
-        spans
-    }, {
+    return loop({ index: 0, lines, spans }, {
         while: s => s.index < items.length,
         next: s => {
             const item = items[s.index]
@@ -46,11 +31,7 @@ export default function (in: Input): Output {
             const duplicate = seen.some(span => span.start == start && span.end == end)
 
             if (!duplicate) {
-                const pos = loop({
-                    offset: 0,
-                    line: 1,
-                    column: 1
-                }, {
+                const pos = loop({ offset: 0, line: 1, column: 1 }, {
                     while: p => p.offset < start && p.offset < source.length,
                     next: p => {
                         if (source[p.offset] == ascii_line_feed) {
@@ -71,10 +52,7 @@ export default function (in: Input): Output {
                 s.lines = s.lines.push(text).value
 
                 if (collect_spans) {
-                    s.spans = s.spans.push({
-                        start,
-                        end
-                    }).value
+                    s.spans = s.spans.push({ start, end }).value
                 }
             }
 

@@ -1,4 +1,4 @@
-import { alias as findAlias, aliasId, aliasName } from "@/zx/analysis/semantic/resolving"
+import { alias as findAlias, aliasId, aliasName } from "^analysis/semantic/resolving"
 
 import declared from "./declared"
 import { DeclarationKind } from "./model"
@@ -14,37 +14,30 @@ export default function (in: Input): Output {
 
     const count = aliases.row_count + aliases.names.length
 
-    return loop({
-        input: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ input: in, index: 0, valid: true }, {
         while: current =>
-            current.valid && current.index < count,
+            (
+                - current.valid
+                - and current.index < count
+            ),
         next: current => {
-            const row = {
-                aliases,
-                row: current.index
-            }
+            const row = { aliases, row: current.index }
             const name = aliasName(row)
             const id: u64 = aliasId(row)
 
-            current.valid =
-                id < current.input.table.kinds.length &&
-                declared({
-                    source_text: current.input.source_text,
-                    native: current.input.native,
-                    syntax: current.input.syntax,
-                    name,
-                    kind: DeclarationKind.Alias
-                })
+            const id_valid = id < current.input.table.kinds.length
+            const is_declared = declared({
+                source_text: current.input.source_text,
+                native: current.input.native,
+                syntax: current.input.syntax,
+                name,
+                kind: DeclarationKind.Alias
+            })
+
+            current.valid = id_valid && is_declared
 
             if (current.valid) {
-                current.valid = findAlias({
-                    aliases,
-                    name,
-                    end: current.index
-                }).is_null
+                current.valid = findAlias({ aliases, name, end: current.index }).is_null
             }
 
             current.index += 1

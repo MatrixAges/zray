@@ -20,16 +20,16 @@ orders/create.rx
 
 In `checkout.rx`:
 
-```xml
+```rx
 <Module>
-  <Call module="users/load" in={$in.user_id} />
+    <Call module="users/load" in={$in.user_id} />
 
-  <Call
-    module="orders/create"
-    in={{user:$ctx.load,items:$in.items}}
-  />
+    <Call
+        module="orders/create"
+        in={{user:$ctx.load,items:$in.items}}
+    />
 
-  <Return value={$ctx.create} />
+    <Return value={$ctx.create} />
 </Module>
 ```
 

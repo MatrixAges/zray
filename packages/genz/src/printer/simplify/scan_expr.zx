@@ -1,0 +1,286 @@
+import encoding from "std:encoding"
+
+import {
+    call_list_view,
+    call_regular,
+    ExpressionsBinaryOperator as Binary,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as E,
+    ExpressionsUnaryOperator as Unary,
+    StatementsKind as S
+} from "../model"
+import children from "./children"
+import firstBit from "./first_bit"
+import mutationRoot from "./mutation_root"
+import register from "./register"
+
+import type { Ast, Breaks } from "../model"
+import type { Scan } from "./model"
+
+export type Input = {
+    ast: Ast[],
+    stmt: u32,
+    in_defer: bool,
+    mut_tick: u32,
+    compact: bool,
+    labels: Breaks.Omit("jumps"),
+    track_discard_uses: bool,
+    scan: Scan
+}
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    const { ast, stmt, labels } = in
+
+    const tag = labels.tags[stmt]
+    const tree = ast[0].expressions
+    const zero: u32 = 0
+    const track_purity = tag == S.Constant || tag == S.BreakValue
+
+    const initial = { weight: 0, clean: track_purity, ordered: true }
+
+    return loop({ ...in.scan, ...initial }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const node = s.stack[s.stack.length - 1]
+            s.stack = s.stack.pop().value
+
+            if (node.barrier) {
+                s.ordered = false
+            } else {
+                const id = node.id
+                const kind = tree.tags[id]
+                const row = tree.offsets[id]
+
+                s.weight += 1
+
+                if (kind == E.Identifier) {
+                    const raw_ident = tree.identifier[row]
+                    const want_synth = (
+                        - s.synthetics.is_not_empty
+                        - and raw_ident.is_not_empty
+                        - and (s.synth_first_mask & firstBit(raw_ident[0])).is_not_zero
+                    )
+
+                    if (in.track_discard_uses || want_synth) {
+                        const name = try! encoding.decodeUtf8(raw_ident)
+
+                        if (in.track_discard_uses) {
+                            if (tag == S.Discard) {
+                                s.discarded = s.discarded.add(name).value
+                            } else {
+                                const count = s.outside_discard_uses.get(name).or_zero
+
+                                s.outside_discard_uses =
+                                    s.outside_discard_uses.set(name, count + 1).value
+                            }
+                        }
+
+                        if (want_synth && s.synthetics.has(name)) {
+                            const prev = s.uses.get(name)
+                            const count: u32 = prev.is_null ? 1 : prev.count + 1
+                            const order = prev.is_null ? s.weight : prev.order
+                            const blocked = (
+                                - node.blocked
+                                - or (prev.is_not_null && prev.blocked)
+                            )
+                            const ordered = s.ordered && (prev.is_null || prev.ordered)
+                            const conditional = (
+                                - node.conditional
+                                - or (prev.is_not_null && prev.conditional)
+                            )
+
+                            s.uses = s.uses.set(name, {
+                                stmt,
+                                id,
+                                count,
+                                order,
+                                blocked,
+                                ordered,
+                                conditional
+                            }).value
+                        }
+                    }
+                } else if (kind == E.AddressOf || kind == E.Call) {
+                    const target: u32? = match {
+                        kind == E.AddressOf => tree.address_of[row],
+                        tree.call_kind[row] != call_regular => null,
+                        tree.tags[tree.call_callee[row]] == E.Field =>
+                            tree.field_target[tree.offsets[tree.call_callee[row]]],
+                        _ => null
+                    }
+
+                    if (target.is_not_null) {
+                        const breaks = { ...labels, jumps: s.jumps }
+                        const key = mutationRoot(tree, breaks, target)
+
+                        const local = key.is_not_null && s.bindings.has(key)
+                        const borrow = kind == E.AddressOf || local
+
+                        if (key.is_not_null && borrow) {
+                            s.mutated = s.mutated.add(key).value
+                            s.written = s.written.add(key).value
+
+                            if (s.last_mutated.get(key).or_zero < in.mut_tick) {
+                                s.last_mutated =
+                                    s.last_mutated.set(key, in.mut_tick).value
+                            }
+                        }
+                    }
+                } else if (kind == E.Block) {
+                    const label = tree.block_label[row]
+
+                    s.label_defs = register(s.label_defs, label)
+                    const synthetic = in.compact && tree.block_synthetic[row]
+
+                    if (synthetic && label.is_not_empty) {
+                        const name = try! encoding.decodeUtf8(label)
+                        s.candidates = s.candidates.push({ name, prefix: 'l' }).value
+                    }
+
+                    s.ranges = s.ranges.push({
+                        first: tree.block_statements_start[row],
+                        count: tree.block_statements_len[row],
+                        in_defer: in.in_defer
+                    }).value
+                    s.ordered = false
+                } else if (kind == E.CatchScope) {
+                    s.bindings = register(s.bindings, tree.catch_scope_capture[row])
+                    s.ranges = s.ranges.push({
+                        first: tree.catch_scope_body_start[row],
+                        count: tree.catch_scope_body_len[row],
+                        in_defer: in.in_defer
+                    }).value
+                } else if (kind == E.CatchValue) {
+                    s.bindings = register(s.bindings, tree.catch_value_capture[row])
+                    const label = tree.catch_value_label[row]
+                    s.jumps = register(s.jumps, label)
+
+                    if (in.compact && label.is_not_empty) {
+                        const name = try! encoding.decodeUtf8(label)
+                        s.fixed_labels = s.fixed_labels.add(name).value
+                    }
+                } else if (kind == E.Conditional) {
+                    s.bindings = register(s.bindings, tree.conditional_capture[row])
+                    s.bindings =
+                        register(s.bindings, tree.conditional_error_capture[row])
+                } else if (kind == E.Selection) {
+                    s.bindings = loop({ i: zero, names: s.bindings }, {
+                        while: a => a.i < tree.selection_arms_len[row],
+                        next: a => {
+                            const arm = tree.selection_arms_start[row] + a.i
+
+                            a.names = register(a.names, ast[0].arms.capture[arm])
+                            a.i += 1
+                        },
+                        return: a => a.names
+                    })
+                }
+
+                const leaf = match kind {
+                    E.Identifier => true,
+                    E.Integer => true,
+                    E.Float => true,
+                    E.String => true,
+                    E.EnumLiteral => true,
+                    E.Boolean => true,
+                    E.Primitive => true,
+                    _ => false
+                }
+
+                if (!leaf) {
+                    const container = kind == E.NamespaceType || kind == E.ContainerType
+                    const simple = match kind {
+                        E.Call => tree.call_kind[row] == call_list_view,
+                        E.Unary => isSimpleUnary(tree.unary_operator[row]),
+                        E.Binary => isSimpleBinary(tree.binary_operator[row]),
+                        E.ErrorValue => true,
+                        E.NullValue => true,
+                        E.Unit => true,
+                        E.UndefinedValue => true,
+                        E.Pointer => true,
+                        E.ConstPointer => true,
+                        E.ConstSlice => true,
+                        E.AlignedConstSlice => true,
+                        E.MutableSlice => true,
+                        E.ManyPointer => true,
+                        E.OptionalType => true,
+                        E.FixedArrayType => true,
+                        E.Field => match tree.tags[tree.field_target[row]] {
+                            E.Identifier => true,
+                            E.Field => true,
+                            E.Call =>
+                                tree.call_kind[tree.offsets[tree.field_target[row]]] ==
+                                call_list_view,
+                            _ => false
+                        },
+                        E.Tuple => true,
+                        E.Object => true,
+                        E.Builtin => tree.builtin_name[row] == B.As,
+                        _ => false
+                    }
+
+                    if (s.read_only) {
+                        s.read_only = match kind {
+                            E.Field => true,
+                            E.Binary => true,
+                            E.Unary => true,
+                            E.Index => true,
+                            E.Tuple => true,
+                            E.Object => true,
+                            E.NullValue => true,
+                            E.ErrorValue => true,
+                            E.Builtin => tree.builtin_name[row] == B.As,
+                            _ => false
+                        }
+                    }
+
+                    s.complete = s.complete && !container
+                    s.clean = s.clean && simple
+
+                    if (kind == E.AddressOf || kind == E.ComptimeValue) {
+                        s.ordered = false
+                    }
+
+                    s.stack = children({
+                        ast,
+                        node,
+                        simple,
+                        stack: s.stack,
+                        breaks: { ...labels, jumps: s.jumps }
+                    })
+                }
+            }
+
+            if (s.clean && s.stack.is_empty) {
+                s.pure = s.pure.set(stmt, s.weight).value
+            }
+        },
+        return: s => s.omit("weight", "clean", "ordered")
+    })
+}
+
+function isSimpleUnary(op: Unary): bool {
+    return op == Unary.Not || op == Unary.BitNot
+}
+
+function isSimpleBinary(op: Binary): bool {
+    return match op {
+        Binary.Equal => true,
+        Binary.NotEqual => true,
+        Binary.Less => true,
+        Binary.LessEqual => true,
+        Binary.Greater => true,
+        Binary.GreaterEqual => true,
+        Binary.BitAnd => true,
+        Binary.BitOr => true,
+        Binary.BitXor => true,
+        Binary.WrapAdd => true,
+        Binary.WrapSub => true,
+        Binary.WrapMul => true,
+        Binary.SaturatingAdd => true,
+        Binary.SaturatingSubtract => true,
+        _ => false
+    }
+}

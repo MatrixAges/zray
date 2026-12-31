@@ -151,8 +151,10 @@ export default function (in: Input): Output {
             return element == type_id_u8
         }
 
-        return kind(table.kinds[arg_type]) == Kind.Vector &&
-            table.first[arg_type] == element
+        return (
+            - kind(table.kinds[arg_type]) == Kind.Vector
+            - and table.first[arg_type] == element
+        )
     }
 
     const type_index: u64 = in.type_id
@@ -217,8 +219,10 @@ export default function (in: Input): Output {
                 type_id: hint
             })
 
-            const string_concat = current.operation == CollectionKind.Concat &&
-                current.element == type_id_u8
+            const string_concat = (
+                - current.operation == CollectionKind.Concat
+                - and current.element == type_id_u8
+            )
 
             current.valid = match {
                 valid_argument => true,
@@ -240,17 +244,17 @@ export default function (in: Input): Output {
     }
 
     const business = table.children[first + 1]
+    const sortable = numeric(element) != Numeric.Other || element == type_id_string
 
     return match operation {
         CollectionKind.Pop =>
-            kind(table.kinds[business]) == Kind.Optional &&
-            table.first[business] == element,
+            (
+                - kind(table.kinds[business]) == Kind.Optional
+                - and table.first[business] == element
+            ),
         CollectionKind.Splice => business == source_id,
         CollectionKind.Append => business == type_id_u32,
-        CollectionKind.Sort =>
-            business == type_id_void && (
-                numeric(element) != Numeric.Other || element == type_id_string
-            ),
+        CollectionKind.Sort => business == type_id_void && sortable,
         _ => business == type_id_void
     }
 }

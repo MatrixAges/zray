@@ -11,59 +11,36 @@ import {
 
 import type { Aliases, State } from "../model"
 
-export type Input = {
-    state: State,
-    index: u64,
-    aliases: Aliases
-}
+export type Input = { state: State, index: u64, aliases: Aliases }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const { aliases } = in
 
-    const name = nameAt({
-        aliases,
-        row: in.index
-    })
+    const name = nameAt({ aliases, row: in.index })
 
     if (builtin(name).is_not_zero || name == "Array") {
         return fail({
             state: in.state,
             code: "name",
             message: "an imported type cannot replace a built-in type",
-            name: {
-                text: name,
-                start: 0,
-                end: 0
-            }
+            name: { text: name, start: 0, end: 0 }
         })
     }
 
-    if (findAlias({
-        aliases,
-        name,
-        end: in.index
-    }).is_not_null) {
+    if (findAlias({ aliases, name, end: in.index }).is_not_null) {
         return fail({
             state: in.state,
             code: "name",
             message: "duplicate imported type name",
-            name: {
-                text: name,
-                start: 0,
-                end: 0
-            }
+            name: { text: name, start: 0, end: 0 }
         })
     }
 
     const index = in.state.declaration_index ?? declarations(in.state.context.source)
 
-    const found = indexed([
-        index,
-        name,
-        count(in.state.context.source)
-    ])
+    const found = indexed([index, name, count(in.state.context.source)])
 
     if (found.found) {
         const selected = declaration({

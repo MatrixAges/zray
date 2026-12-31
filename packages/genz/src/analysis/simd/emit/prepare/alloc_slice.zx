@@ -15,11 +15,7 @@ export type Input = {
     capture?: Capture
 }
 
-export type Output = {
-    table: Columns,
-    id: u32,
-    valid: bool
-}
+export type Output = { table: Columns, id: u32, valid: bool }
 
 export default function (in: Input): Output {
     const allocator = identifier({
@@ -40,10 +36,7 @@ export default function (in: Input): Output {
         table: member.table,
         base: in.expression_base,
         callee: member.id,
-        arguments: [
-            in.element_type,
-            in.length
-        ]
+        arguments: [in.element_type, in.length]
     })
 
     const checked = fallible({

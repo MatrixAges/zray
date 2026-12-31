@@ -1,14 +1,6 @@
-import type { View } from "../syntax/input"
-import type { Input as Output } from "../syntax/style/walk"
+import type { View } from "../syntax"
+import type { Input as WalkInput } from "../syntax/style/walk"
 
-export type Input = [u8[], View]
-
-export default function (in: Input): Output {
-    const [source, view] = in
-
-    return {
-        source,
-        body: view.tree,
-        header: view.header
-    }
+export default function styleInput(source: u8[], view: View): WalkInput {
+    return { source, body: view.tree, header: view.header }
 }

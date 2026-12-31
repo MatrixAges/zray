@@ -1,44 +1,44 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
-
+import { cap_field } from "@/analysis/types/state"
 import { conditional, field, initialize, nullValue } from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
-import { astExpressionCount, astFieldCount } from "@/ast/rows"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize } from "@lower_state/emit"
 
-import { cap_field } from "../../../types/state"
 import construct from "../construct"
 import publishAst from "./publish_ast"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 import type { Node } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+import type { Published } from "./execute_model"
 
 export type Input = {
-    lower: Lowering,
-    writer: AstWriter,
+    state: EmitState,
     type_id: u32,
     selected: bool,
     value: u32,
     owned?: bool,
-    reuse?: {
-        source: u32,
-        allowed: u32
-    }
+    reuse?: { source: u32, allowed: u32 }
 }
 
-export type Output = u32
+export type Output = Published
 
 export default function (in: Input): Output {
     if (!in.selected) {
-        return in.value
+        return { state: in.state, root: in.value }
     }
 
-    const layout = host.materializeType(in.lower, in.type_id, StoredType.StateType)
-    const field_base = astFieldCount(in.writer)
+    const materialized = emitMaterialize({
+        state: in.state,
+        type_id: in.type_id,
+        representation: Representation.StateType
+    })
+
+    const next_state = materialized.state
+    const field_base = next_state.log.field_count
 
     const context = initialize({
         capture: null,
-        expression_base: astExpressionCount(in.writer),
+        expression_base: next_state.log.expr_count,
         statement_base: 0,
         field_base,
         serial: 0
@@ -50,10 +50,7 @@ export default function (in: Input): Output {
             target: in.reuse.source,
             name: cap_field.bytes
         }),
-        _ => ({
-            state: context,
-            id: 0
-        })
+        _ => ({ state: context, id: 0 })
     }
 
     const cap_id = capacity.id
@@ -73,14 +70,14 @@ export default function (in: Input): Output {
         context: retained.state,
         fields: emptyFields({}),
         first: field_base,
-        layout,
+        layout: materialized.id,
         value: in.value,
         owned: in.owned.or_true,
         capacity: retained.id
     })
 
     return publishAst({
-        writer: in.writer,
+        state: next_state,
         output: {
             expressions: constructed.context.expressions,
             forms: constructed.context.forms,

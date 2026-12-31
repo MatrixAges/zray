@@ -1,19 +1,11 @@
 import type { NativeState, Phase } from "./model"
 
-export type Input = {
-    state: NativeState,
-    phase: Phase,
-    count: u64
-}
+export type Input = { state: NativeState, phase: Phase, count: u64 }
 
 export type Output = NativeState
 
 export default function (in: Input): Output {
     const index = in.state.control.index + in.count
 
-    return {
-        ...in.state,
-        control.phase: in.phase,
-        control.index: index
-    }
+    return { ...in.state, control.phase: in.phase, control.index: index }
 }

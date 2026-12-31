@@ -1,0 +1,65 @@
+import { add, fromData, mul, scale, trace, transpose } from "kit/matrix"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function matrixIkjMul(): Output {
+    const n: u64 = 160
+    const total: u64 = 25600
+    const init_acc: u64 = 0xcbf29ce484222325
+    const a0: f64[] = Array.withCapacity(total)
+    const b0: f64[] = Array.withCapacity(total)
+
+    const mats = loop({ idx: 0, a: a0, b: b0 }, {
+        while: s => s.idx < total,
+        next: s => {
+            const ra =
+                ((mix(s.idx +% 0x9e3779b97f4a7c15) & 15).try_i64.or_zero - 8).to_f64
+            const rb =
+                ((mix(s.idx +% 0x517cc1b727220a95) & 15).try_i64.or_zero - 8).to_f64
+
+            s.a = s.a.appendAssumeCapacity(ra * 0.25)
+            s.b = s.b.appendAssumeCapacity(rb * 0.25)
+            s.idx += 1
+        },
+        return: s => ({ a: s.a, b: s.b })
+    })
+
+    const a = fromData(n, n, mats.a)
+    const b = fromData(n, n, mats.b)
+    const bt = transpose(b)
+    const c = mul(a, bt)
+    const d = add(c, scale(a, 0.5))
+    const tr = trace(d)
+
+    const acc = loop({ k: 0, acc: init_acc }, {
+        while: s => s.k < total,
+        next: s => {
+            const scaled = (d.data[s.k] * 16.0).round.try_i64.or_zero
+
+            s.acc = fold({ acc: s.acc, x: signedToU64(scaled) })
+            s.k += 1
+        },
+        return: s => s.acc
+    })
+
+    return fold({ acc, x: signedToU64((tr * 16.0).round.try_i64.or_zero) })
+}
+
+function signedToU64(x: i64): u64 {
+    if (x.is_non_negative) {
+        return x.try_u64.or_zero
+    }
+
+    if (x == i64.min) {
+        return 0x8000000000000000
+    }
+
+    const mag: u64 = (-x).try_u64.or_zero
+
+    return 0 -% mag
+}

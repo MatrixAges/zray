@@ -83,6 +83,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
                     if (!is_state) {
                         _ = try @import("../shortcuts.zig").reportGeneratorFile(allocator, input.input_path, input.source, context.stderr);
+                        _ = try @import("../shortcuts.zig").reportPitfallFile(allocator, input.input_path, input.source, context.stderr);
                         const shortcut_spans = try @import("../shortcuts.zig").reportFile(allocator, input.input_path, input.source, true, context.stderr);
                         shortcut_count = shortcut_spans.len;
                     }
@@ -91,6 +92,14 @@ pub fn run(context: Compile.Context) !Compile.Status {
                 }
 
                 return .success;
+            }
+
+            if (context.options.linting) {
+                if (outcome.diagnostic) |message| {
+                    if (std.mem.indexOf(u8, message, "run zxc format") != null or std.mem.indexOf(u8, message, lint.source.formatting_required) != null) {
+                        _ = try reportPolicyChecks(allocator, context.io, input.input_path, input.source, context.stderr);
+                    }
+                }
             }
 
             return .failed;
@@ -167,7 +176,7 @@ pub const Syntax = struct {
             },
             .ValidateRx => {
                 const node = rx.document.schemaRoot(&self.parsed.?);
-                var checked = try rx.validateView(allocator, input.input_path, node);
+                var checked = try rx.validateSyntaxView(allocator, input.input_path, node);
 
                 defer checked.deinit();
 
@@ -196,11 +205,28 @@ pub const Syntax = struct {
                     return;
                 }
 
-                switch (try compiler.lintAndFormatSource(allocator, input.source, input.input_path)) {
-                    .diagnostic => |issue| {
-                        defer issue.deinit();
+                input.extra_issues = null;
 
-                        input.issue = try sourceIssue(allocator, input.source, issue);
+                switch (try compiler.lintAndFormatAll(allocator, input.source, input.input_path)) {
+                    .diagnostics => |issues| {
+                        defer {
+                            for (issues) |issue| issue.deinit();
+
+                            allocator.free(issues);
+                        }
+
+                        input.issue = try sourceIssue(allocator, input.source, issues[0]);
+
+                        if (issues.len > 1) {
+                            const ExtraSlice = @typeInfo(@FieldType(@TypeOf(input.*), "extra_issues")).optional.child;
+                            const extras = try allocator.alloc(std.meta.Elem(ExtraSlice), issues.len - 1);
+
+                            for (issues[1..], extras) |issue, *slot| {
+                                slot.* = try sourceIssue(allocator, input.source, issue);
+                            }
+
+                            input.extra_issues = extras;
+                        }
                     },
                     .source => |formatted| self.formatted_zx = formatted,
                 }

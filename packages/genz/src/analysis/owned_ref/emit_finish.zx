@@ -1,0 +1,152 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { blockScope, conditional, identifier, unit } from "@/ast/emit"
+import { packSpan } from "@/ast/log"
+import { empty as emptyStatements } from "@/ast/statements"
+import { StatementsKind } from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
+import {
+    branch,
+    close,
+    publish as publishStatements
+} from "@ast/statements/builder"
+import { emitPublish } from "@lower_state/emit"
+
+import type { State as AstState } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+import type { DeferMode, DisposeBuf } from "./model"
+
+export type Input = { emit: EmitState, buf: DisposeBuf, mode?: DeferMode }
+
+export type Output = { emit: EmitState, span: u64, uses_allocator: bool }
+
+export default function (in: Input): Output {
+    const init_buf = copy(in.buf)
+
+    mut buf = init_buf
+
+    const single = (
+        - buf.stmts.root_tags.is_single
+        - and buf.stmts.root_tags[0] == StatementsKind.Expression
+    )
+
+    const mode = in.mode
+    const is_defer = mode.is_not_null
+    const is_err = mode.is_not_null && mode.on_error_only
+    const guard: u8[]? = mode.is_not_null ? mode.guard_name : null
+    const single_defer = is_defer && single
+    const can_unwrap = single_defer && (is_err || guard.is_null)
+
+    const expr_id: u32? = match {
+        can_unwrap => buf.stmts.expression[buf.stmts.root_offsets[0]],
+        _ => null
+    }
+
+    const guard_scope = is_defer && !is_err && guard.is_not_null
+
+    if (expr_id.is_not_null) {
+        buf.stmts.root_tags = []
+        buf.stmts.root_offsets = []
+        buf.stmts.expression = []
+    } else if (guard_scope) {
+        buf.stmts = branch({
+            scope: { state: buf.stmts, parent_tags: [], parent_offsets: [] },
+            condition: identifier(mut buf.ctx, guard)
+        })
+    }
+
+    const closed = close(buf.stmts)
+    const built = publishStatements(closed.state)
+
+    requireAllocation(buf.ctx.valid && built.valid)
+
+    const init_stmts = { ...emptyStatements({}), ...built.statements, ...buf.fors }
+
+    mut final_stmts = init_stmts
+
+    const span = match {
+        is_defer => packSpan({
+            start: (
+                - in.emit.log.stmt_count
+                - add integers.narrow(built.statements.tags.length)
+            ),
+            len: 1
+        }),
+        _ => packSpan({ start: closed.first, len: closed.count })
+    }
+
+    if (is_defer) {
+        final_stmts.offsets = final_stmts.offsets.push(0).value
+
+        if (!is_err && expr_id.is_null) {
+            final_stmts.tags = final_stmts.tags.push(StatementsKind.DeferScope).value
+            final_stmts.defer_scope_start = [closed.first]
+            final_stmts.defer_scope_len = [closed.count]
+        } else {
+            const raw = expr_id ?? blockScope(
+                mut buf.ctx,
+                {
+                    label: freshDropLabel(mut buf.ctx),
+                    start: closed.first,
+                    count: closed.count
+                }
+            )
+
+            const body = match {
+                guard.is_not_null => conditional(
+                    mut buf.ctx,
+                    {
+                        condition: identifier(mut buf.ctx, guard),
+                        yes: raw,
+                        no: unit(mut buf.ctx)
+                    }
+                ),
+                _ => raw
+            }
+
+            if (is_err) {
+                final_stmts.tags =
+                    final_stmts.tags.push(StatementsKind.ErrdeferExpression).value
+
+                final_stmts.errdefer_expression = [body]
+            } else {
+                final_stmts.tags =
+                    final_stmts.tags.push(StatementsKind.DeferExpression).value
+
+                final_stmts.defer_expression = [body]
+            }
+        }
+    }
+
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
+            expression: {
+                source: init_buf.ctx.expressions,
+                forms: init_buf.ctx.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: init_stmts,
+                variables: built.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return {
+        emit: { ...published.state, log.serial: init_buf.ctx.serial },
+        span,
+        uses_allocator: init_buf.uses_allocator
+    }
+}
+
+function freshDropLabel(mut ctx: AstState): u8[] {
+    const id = ctx.serial
+
+    ctx.serial += 1
+
+    return copy("__zx_drop_".bytes).concat(decimal({ output: [], value: id })).value
+}

@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import decodeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -34,6 +35,43 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Length) {
         const target_id = in.lhs[idx]
+        const target_idx: u64 = target_id
+
+        const is_unary = (
+            - target_idx < in.kinds.length
+            - and in.kinds[target_idx] == ExpressionKind.Unary
+        )
+
+        if (is_unary) {
+            const uop = decodeUnaryOperator(in.rhs[target_idx])
+
+            const is_collection_view = match uop {
+                UnaryOperator.MapValues => true,
+                UnaryOperator.MapKeys => true,
+                UnaryOperator.SetValues => true,
+                _ => false
+            }
+
+            if (is_collection_view) {
+                const inner_id = in.lhs[target_idx]
+                const inner_type: u64 = in.expr_types[inner_id]
+
+                if (inner_type < in.type_kinds.length) {
+                    const inner_kind = decodeKind(in.type_kinds[inner_type])
+
+                    if (inner_kind == Kind.Map || inner_kind == Kind.Set) {
+                        return {
+                            is_literal: false,
+                            op: MapOp.Length,
+                            target_id: inner_id,
+                            first: 0,
+                            count: 0
+                        }
+                    }
+                }
+            }
+        }
+
         const target_type: u64 = in.expr_types[target_id]
 
         if (target_type >= in.type_kinds.length) {

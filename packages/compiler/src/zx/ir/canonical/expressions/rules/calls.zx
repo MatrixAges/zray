@@ -1,6 +1,12 @@
-import call from "../../stores/call"
+import bytes from "std:bytes"
+import { kind_type_param } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { call } from "../../stores"
 import typed from "./typed"
 
+import type { Table } from "core/type_table/model"
 import type { Check } from "./model"
 
 export type Input = Check
@@ -20,19 +26,26 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (in.type_id != context.functions.output_types[function_index]) {
-        return false
-    }
+    const arg_id = expressions.extra[first + 1]
+    const fn_in = context.functions.input_types[function_index]
+    const fn_out = context.functions.output_types[function_index]
+    const out_ok = in.type_id == fn_out
 
-    const argument_valid = typed({
+    const arg_ok = typed({
         expressions,
         index: context.index,
-        id: expressions.extra[first + 1],
-        type_id: context.functions.input_types[function_index]
+        id: arg_id,
+        type_id: fn_in
     })
 
-    if (!argument_valid) {
-        return false
+    if (!out_ok || !arg_ok) {
+        const arg_idx: u64 = arg_id
+
+        const is_generic = isGenericCallee(context.table, fn_in, fn_out)
+
+        if (!is_generic || arg_idx >= context.index) {
+            return false
+        }
     }
 
     return call({
@@ -42,5 +55,103 @@ export default function (in: Input): Output {
         first: first + 2,
         count: expressions.rhs[in.payload],
         orchestration: context.orchestration
+    })
+}
+
+function isGenericCallee(table: Table, fn_in: u32, fn_out: u32): bool {
+    if (bytes.indexOfScalar(table.kinds, 0, kind_type_param).is_null) {
+        return false
+    }
+
+    return hasTypeParam(table, fn_in) || hasTypeParam(table, fn_out)
+}
+
+function hasTypeParam(table: Table, root: u32): bool {
+    const tables = { base: table, delta: table }
+    const total = table.kinds.length
+    const empty_u32: u32[] = []
+
+    return loop({ stack: [root], seen: empty_u32, found: false }, {
+        while: st => !st.found && st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, cur] = st.stack.pop()
+
+            st.stack = next_stack
+
+            if (cur.is_not_null) {
+                const cid: u64 = cur
+
+                if (cid < total && !st.seen.includes(cur)) {
+                    st.seen = st.seen.push(cur).value
+                    const r = row({ tables, id: cur })
+
+                    if (r.kind == Kind.TypeParam) {
+                        st.found = true
+                    } else {
+                        st.stack = pushChildren(
+                            table,
+                            r.kind,
+                            r.first,
+                            r.second,
+                            st.stack
+                        )
+                    }
+                }
+            }
+        },
+        return: st => st.found
+    })
+}
+
+function pushChildren(
+    table: Table,
+    k: Kind,
+    first: u32,
+    second: u32,
+    stack: u32[]
+): u32[] {
+    const unary = match k {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
+        _ => k == Kind.FixedArray
+    }
+
+    if (unary) {
+        return stack.push(first).value
+    }
+
+    if (k == Kind.Map || k == Kind.Task) {
+        return stack.push(first).value.push(second).value
+    }
+
+    const is_tuple = k == Kind.Tuple
+    const is_fields = k == Kind.Object || k == Kind.TaggedUnion
+
+    if (!is_tuple && !is_fields) {
+        return stack
+    }
+
+    const start: u64 = first
+    const count: u64 = second
+
+    return loop({ pos: 0, out: stack }, {
+        while: st => st.pos < count,
+        next: st => {
+            const cid = match {
+                is_tuple => table.children[start + st.pos],
+                _ => table.field_types[start + st.pos]
+            }
+
+            if (k != Kind.TaggedUnion || cid.is_not_zero) {
+                st.out = st.out.push(cid).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
     })
 }

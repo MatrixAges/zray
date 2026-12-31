@@ -1,6 +1,6 @@
 import { max_u32 } from "core/const"
 
-import { ExpressionsKind } from "../../printer/model"
+import { call_regular, ExpressionsKind } from "../../printer/model"
 
 import type { Capture } from "../../ast/expressions"
 import type { Nodes } from "./model"
@@ -13,17 +13,14 @@ export type Input = {
     capture?: Capture
 }
 
-export type Output = {
-    nodes: Nodes,
-    root: u32,
-    valid: bool
-}
+export type Output = { nodes: Nodes, root: u32, valid: bool }
 
 export default function (in: Input): Output {
     const nodes: Nodes = {
         tags: [ExpressionsKind.Call],
         offsets: [0],
         call_callee: [in.callee],
+        call_kind: [call_regular],
         call_arguments: [in.arguments],
         try_value: [],
         catch_value_value: [],
@@ -46,14 +43,8 @@ export default function (in: Input): Output {
         return {
             nodes: {
                 ...nodes,
-                tags: [
-                    ExpressionsKind.Call,
-                    ExpressionsKind.TryValue
-                ],
-                offsets: [
-                    0,
-                    0
-                ],
+                tags: [ExpressionsKind.Call, ExpressionsKind.TryValue],
+                offsets: [0, 0],
                 try_value: [in.expression_base]
             },
             root: in.expression_base + 1,
@@ -64,14 +55,8 @@ export default function (in: Input): Output {
     return {
         nodes: {
             ...nodes,
-            tags: [
-                ExpressionsKind.Call,
-                ExpressionsKind.CatchValue
-            ],
-            offsets: [
-                0,
-                0
-            ],
+            tags: [ExpressionsKind.Call, ExpressionsKind.CatchValue],
+            offsets: [0, 0],
             catch_value_value: [in.expression_base],
             catch_value_capture: [capture.name],
             catch_value_label: [capture.label],

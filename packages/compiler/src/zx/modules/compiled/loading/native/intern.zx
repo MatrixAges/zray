@@ -24,19 +24,11 @@ export default function (in: Input): Output {
     const delta = in.state.delta
     const count = base_count + delta.specifiers.length
 
-    const base = find({
-        modules: in.base,
-        name,
-        import_name: in.value.import_name
-    })
+    const base = find({ modules: in.base, name, import_name: in.value.import_name })
 
     const existing = match {
         base.is_not_null => base,
-        _ => find({
-            modules: delta,
-            name,
-            import_name: in.value.import_name
-        })
+        _ => find({ modules: delta, name, import_name: in.value.import_name })
     }
 
     if (existing.is_not_null) {
@@ -60,10 +52,7 @@ export default function (in: Input): Output {
     }
 
     if (count >= in.maximum) {
-        return {
-            ...in.state,
-            status: Status.OutOfMemory
-        }
+        return { ...in.state, status: Status.OutOfMemory }
     }
 
     const value = in.value

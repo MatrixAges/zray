@@ -1,0 +1,68 @@
+import isUnary from "core/type_table/is_unary"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = { table: Table, roots: u32[] }
+
+export type Output = u32[]
+
+export type Frame = { id: u32, finish: bool }
+
+export default function (in: Input): Output {
+    const seen: bool[] = Array.filled(in.table.kinds.length, false)
+    const order: u32[] = []
+    const stack: Frame[] = in.roots.map(id => ({ id, finish: false })).value
+
+    return loop({ stack, seen, order }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [rest, frame] = s.stack.pop()
+
+            s.stack = rest
+
+            if (frame.is_not_null) {
+                const id = frame.id
+
+                if (frame.finish) {
+                    s.order = s.order.push(id).value
+                } else if (!s.seen[id]) {
+                    const kind = typeKind(in.table.kinds[id])
+                    const first = in.table.first[id]
+                    const second = in.table.second[id]
+                    const pair = kind == Kind.Task || kind == Kind.Map
+                    const fields = kind == Kind.Object || kind == Kind.TaggedUnion
+
+                    s.seen[id] = true
+                    s.stack = s.stack.push({ id, finish: true }).value
+
+                    if (pair || isUnary(kind)) {
+                        s.stack = s.stack.push({ id: first, finish: false }).value
+
+                        if (pair) {
+                            s.stack = s.stack.push({ id: second, finish: false }).value
+                        }
+                    } else if (fields || kind == Kind.Tuple) {
+                        const ids = fields ? in.table.field_types : in.table.children
+                        const start: u64 = first
+                        const end = start + second
+
+                        s.stack = loop({ stack: s.stack, pos: start }, {
+                            while: cur => cur.pos < end,
+                            next: cur => {
+                                cur.stack = cur.stack.push({
+                                    id: ids[cur.pos],
+                                    finish: false
+                                }).value
+                                cur.pos += 1
+                            },
+                            return: cur => cur.stack
+                        })
+                    }
+                }
+            }
+        },
+        return: s => s.order
+    })
+}

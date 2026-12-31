@@ -5,8 +5,8 @@ import {
     method,
     standard
 } from "@/ast/context"
-import { binding, header, open } from "@/ast/statements/builder"
 import { StatementsKind as S } from "@/printer/model"
+import { binding, header, open } from "@ast/statements/builder"
 
 import {
     allocating_name,
@@ -41,10 +41,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const writer = identifier({
-        state: created.state,
-        name: response_writer_name.bytes
-    })
+    const writer = identifier({ state: created.state, name: response_writer_name.bytes })
 
     const declared = binding({
         state: in.statements,
@@ -72,10 +69,7 @@ export default function (in: Input): Output {
         path: [writer_name]
     })
 
-    const destination = address({
-        state: interface.state,
-        value: interface.id
-    })
+    const destination = address({ state: interface.state, value: interface.id })
 
     const scope = open(deferred)
 

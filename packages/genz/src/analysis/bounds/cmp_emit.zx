@@ -1,0 +1,236 @@
+import { max_u64 } from "core/const"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import minimum from "./minimum"
+import { FactKind } from "./model"
+import offset from "./offset"
+import source from "./source"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Input as Minimum } from "./minimum"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type CmpInput = {
+    expressions: Expressions,
+    aliases: Alias[],
+    outer: Fact[],
+    outer_index?: FactIndex,
+    local: Fact[],
+    lhs: u32,
+    rhs: u32,
+    op: BinaryOperator,
+    negated: bool
+}
+
+export type PreparedCmp = {
+    right: u32,
+    strict: bool,
+    lower: { key: PathKey, value: u32 },
+    upper: { key: PathKey, value: u32 },
+    add?: { base: u32, amount: u64 }
+}
+
+export type BoundSpec = {
+    idx: PathKey,
+    rhs?: PathKey,
+    amount: u64,
+    gap: u64,
+    upper: { key: PathKey, value: u32 },
+    sum_bound: bool
+}
+
+export enum CmpEmitAction {
+    Prepare(CmpInput),
+    Emit({ input: CmpInput, bound: BoundSpec })
+}
+
+export type Input = CmpEmitAction
+
+export type Output = { prep?: PreparedCmp, fact?: Fact }
+
+export default function (in: Input): Output {
+    const no_prep: PreparedCmp? = null
+    const no_fact: Fact? = null
+
+    return match in {
+        CmpEmitAction.Prepare(req) => { prep: prepareCmp(req), fact: no_fact },
+        CmpEmitAction.Emit(req) => {
+            prep: no_prep,
+            fact: emitCmpFact(req.input, req.bound)
+        }
+    }
+}
+
+function prepareCmp(req: CmpInput): PreparedCmp? {
+    const { expressions, aliases, lhs, rhs, op, negated } = req
+
+    const direct = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
+    const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
+
+    if (!direct && !reverse) {
+        return null
+    }
+
+    const swap = reverse != negated
+    const left = swap ? rhs : lhs
+    const right = swap ? lhs : rhs
+    const open = op == BinaryOperator.Less || op == BinaryOperator.Greater
+    const strict = open != negated
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return null
+    }
+
+    const lower = source({ expressions, aliases, id: left })
+    const upper = source({ expressions, aliases, id: right })
+    const add = offset({ subtract: false, expressions, id: lower.value })
+
+    return {
+        right,
+        strict,
+        lower,
+        upper,
+        add
+    }
+}
+
+function emitCmpFact(req: CmpInput, bound_spec: BoundSpec): Fact? {
+    const { expressions, aliases } = req
+    const { idx, amount, gap, upper, sum_bound } = bound_spec
+
+    const empty_key: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    const end = upper.value
+
+    if (!sum_bound) {
+        const limit = literal({ expressions, id: end })
+
+        if (limit.is_not_null) {
+            const is_strict = gap > amount
+            const bad_limit = !is_strict && limit == max_u64
+
+            if (bad_limit || amount > limit) {
+                return null
+            }
+
+            const bound: u64 = is_strict ? limit : limit + 1
+
+            return {
+                kind: FactKind.LessConst,
+                idx,
+                rhs: empty_key,
+                arr: idx,
+                len: bound - amount
+            }
+        }
+    }
+
+    const sub = offset({ subtract: true, expressions, id: end })
+
+    const bound = match {
+        sub.is_not_null => source({ expressions, aliases, id: sub.base }),
+        _ => upper
+    }
+
+    const margin: u64 = sub.is_not_null ? sub.amount : 0
+
+    if (margin > max_u64 - gap) {
+        return null
+    }
+
+    if (expressions.kinds[bound.value] == ExpressionKind.Length) {
+        const arr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[bound.value]
+        })
+
+        if (!arr.valid) {
+            return null
+        }
+
+        if (!hasMinimum(
+            req,
+            arr,
+            true,
+            margin
+        )) {
+            return null
+        }
+
+        const kind = match {
+            sum_bound => FactKind.SumBound,
+            (gap + margin).is_positive => FactKind.UpperBound,
+            _ => FactKind.LessEqLen
+        }
+
+        return {
+            kind,
+            idx,
+            rhs: bound_spec.rhs ?? empty_key,
+            arr,
+            len: gap + margin
+        }
+    }
+
+    if (sum_bound || !bound.key.valid) {
+        return null
+    }
+
+    if (!hasMinimum(
+        req,
+        bound.key,
+        false,
+        margin
+    )) {
+        return null
+    }
+
+    return {
+        kind: FactKind.LessVar,
+        idx,
+        rhs: empty_key,
+        arr: bound.key,
+        len: gap + margin
+    }
+}
+
+function hasMinimum(
+    condition: CmpInput,
+    key: PathKey,
+    length: bool,
+    margin: u64
+): bool {
+    if (margin.is_zero) {
+        return true
+    }
+
+    const request: Minimum = {
+        facts: condition.outer,
+        index: condition.outer_index,
+        key,
+        length,
+        amount: margin
+    }
+
+    if (minimum(request)) {
+        return true
+    }
+
+    return minimum({
+        facts: condition.local,
+        key,
+        length,
+        amount: margin
+    })
+}

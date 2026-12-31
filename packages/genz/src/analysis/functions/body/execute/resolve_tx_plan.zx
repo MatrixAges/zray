@@ -1,10 +1,7 @@
 import type { CommitApply } from "@/analysis/store/transaction"
 import type { TransactionPlan } from "./phase"
 
-export type Input = {
-    plan: TransactionPlan,
-    names?: string[]
-}
+export type Input = { plan: TransactionPlan, names?: string[] }
 
 export type Output = TransactionPlan
 
@@ -13,16 +10,10 @@ export default function (in: Input): Output {
         return in.plan
     }
 
-    return bindTxnName({
-        plan: in.plan,
-        names: in.names
-    })
+    return bindTxnName({ plan: in.plan, names: in.names })
 }
 
-function bindTxnName(req: {
-    plan: TransactionPlan,
-    names: string[]
-}): TransactionPlan {
+function bindTxnName(req: { plan: TransactionPlan, names: string[] }): TransactionPlan {
     const plan = req.plan
 
     if (plan.commit_apply.is_null || plan.txn_sym.is_null) {
@@ -40,8 +31,5 @@ function bindTxnName(req: {
         txn_name: req.names[plan.txn_sym].bytes
     }
 
-    return {
-        ...plan,
-        commit_apply: updated
-    }
+    return { ...plan, commit_apply: updated }
 }

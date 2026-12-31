@@ -1,0 +1,188 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    expressionStatement,
+    field,
+    identifier,
+    result,
+    slice
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { methodCall } from "@runtime_ast/mut"
+
+import { nodeFromPayload } from "../large_node"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../../model"
+import type { BaseExprs } from "./base_exprs"
+
+export type LargeRemap = { start: u32, count: u32 }
+
+export default function largeRemap(
+    mut s: RuntimeState,
+    sym: Symbols,
+    spec: { base: BaseExprs, null_start: u32, null_count: u32 }
+): LargeRemap {
+    const b = spec.base
+
+    const maybe_new_raw_id = identifier(s.context, "maybe_new_raw")
+    const new_raw_id = identifier(s.context, "new_raw")
+    const new_payload_id = identifier(s.context, "new_payload")
+    const new_node_id = identifier(s.context, "new_node")
+
+    const self_child = field(s.context, sym.self_id, "child")
+
+    const alloc_slice = slice(
+        s.context,
+        { target: b.alloc_ptr_id, start: sym.zero, end: b.alloc_len_id }
+    )
+
+    const raw_remap = methodCall(
+        s.context,
+        self_child,
+        "rawRemap",
+        [
+            alloc_slice,
+            b.alloc_align_id,
+            b.new_total_id,
+            b.ret_addr_id
+        ]
+    )
+
+    const new_payload_expr = binary(
+        s.context,
+        O.Add,
+        new_raw_id,
+        b.hdr_off_id
+    )
+
+    const new_node_expr = nodeFromPayload(s.context, sym, new_payload_id)
+
+    const prepend_hit = methodCall(
+        s.context,
+        sym.self_id,
+        "prependNode",
+        [
+            new_node_id,
+            new_raw_id,
+            b.new_total_id,
+            b.alloc_align_id
+        ]
+    )
+
+    const prepend_miss = methodCall(
+        s.context,
+        sym.self_id,
+        "prependNode",
+        [
+            b.node_id,
+            b.alloc_ptr_id,
+            b.alloc_len_id,
+            b.alloc_align_id
+        ]
+    )
+
+    const unlink_call = methodCall(
+        s.context,
+        sym.self_id,
+        "unlinkNode",
+        [b.node_id]
+    )
+
+    const remap_hit_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "new_payload", type_expr: sym.u8_many_ptr, value: new_payload_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "new_node", type_expr: sym.large_node_ptr, value: new_node_expr }
+    )
+
+    expressionStatement(s.context, prepend_hit)
+    result(s.context, new_payload_id)
+
+    const remap_hit_count = stmtPos(s) - remap_hit_start
+    const remap_miss_start = stmtPos(s)
+
+    expressionStatement(s.context, prepend_miss)
+    result(s.context, sym.null_val)
+
+    const remap_miss_count = stmtPos(s) - remap_miss_start
+    const fits_start = stmtPos(s)
+
+    result(s.context, b.mem_ptr)
+
+    const fits_count = stmtPos(s) - fits_start
+    const start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "node", type_expr: sym.large_node_ptr, value: b.node_expr }
+    )
+
+    binding(s.context, { name: "alloc_ptr", value: b.node_alloc_ptr })
+    binding(s.context, { name: "alloc_len", value: b.node_alloc_len })
+    binding(s.context, { name: "alloc_align", value: b.node_alloc_align })
+
+    binding(
+        s.context,
+        { name: "hdr_off", type_expr: sym.usize_prim, value: b.hdr_off_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "max_usize", type_expr: sym.usize_prim, value: b.max_usize_expr }
+    )
+
+    branch(s.context, {
+        condition: b.overflow_cond,
+        yes_start: spec.null_start,
+        yes_count: spec.null_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(
+        s.context,
+        { name: "new_total", type_expr: sym.usize_prim, value: b.new_total_expr }
+    )
+
+    branch(s.context, {
+        condition: b.fits_slab,
+        yes_start: fits_start,
+        yes_count: fits_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: b.in_slab_range,
+        yes_start: spec.null_start,
+        yes_count: spec.null_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    expressionStatement(s.context, unlink_call)
+
+    binding(
+        s.context,
+        { name: "maybe_new_raw", type_expr: sym.opt_u8_many_ptr, value: raw_remap }
+    )
+
+    branch(s.context, {
+        condition: maybe_new_raw_id,
+        yes_start: remap_hit_start,
+        yes_count: remap_hit_count,
+        no_start: remap_miss_start,
+        no_count: remap_miss_count,
+        capture: "new_raw".bytes
+    })
+
+    return { start, count: stmtPos(s) - start }
+}

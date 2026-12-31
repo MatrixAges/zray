@@ -1,0 +1,252 @@
+import integers from "std:integer"
+import { type_id_void } from "core/const"
+import { pctx_defer_handle } from "core/store_table/const"
+import { kind_tuple } from "core/type_table/const"
+
+import { effectWrapperIr } from "../state_hooks"
+import buildPctxBridge from "./build_pctx_bridge"
+import internCapType from "./intern_cap_type"
+import storeSlots from "./pctx_store_slots"
+
+import type { Stores } from "core/store_table/model"
+import type { Table } from "core/type_table/model"
+import type { Output as PctxBridgeIr } from "./build_pctx_bridge"
+import type {
+    CapClone,
+    CapEmitEntry,
+    CapSynthFn,
+    Input as PlanInput,
+    PctxContextMeta
+} from "./cap_rewrite_model"
+
+export type FnInfo = {
+    stores: Stores,
+    input_type: u32,
+    output_type: u32,
+    file_name: string
+}
+
+export type EmitState = {
+    ok: bool,
+    error_message: string,
+    delta: Table,
+    entries: CapEmitEntry[],
+    cache_keys: u32[],
+    cache_vals: u32[]
+}
+
+export type DeferReq = {
+    cl: CapClone,
+    eff_target_id: u32,
+    eff_in_type: u32,
+    orig_eff_stores: Stores,
+    clean_stores: Stores,
+    clean_slots: u32[]
+}
+
+export type EntryReq = { fn_id: u32, info: FnInfo, register_context: bool }
+
+export type BridgeReq = { src: PlanInput, defer?: DeferReq, entry?: EntryReq }
+
+export default function emitPctxBridge(mut st: EmitState, req: BridgeReq): u32 {
+    if (req.defer.is_not_null) {
+        return lowerDeferClone(st, req.src, req.defer)
+    }
+
+    if (req.entry.is_not_null) {
+        return resolveCachedBridge(st, req.src, req.entry)
+    }
+
+    return 0
+}
+
+function lowerDeferClone(mut st: EmitState, src: PlanInput, req: DeferReq): u32 {
+    const { cl, eff_target_id, eff_in_type, clean_stores, clean_slots } = req
+
+    const src_file = src.fn_files[cl.orig_fn_id]
+    const clean_id: u32 = integers.narrow(src.fn_files.length + st.entries.length)
+
+    const clean_ir = effectWrapperIr({
+        is_defer: true,
+        input_type: eff_in_type,
+        input_void: eff_in_type == type_id_void,
+        orig_output_type: type_id_void,
+        orig_output_void: true,
+        has_env: false,
+        env_type: type_id_void,
+        inner_fn_id: eff_target_id,
+        inner_output_type: type_id_void,
+        inner_slots: [],
+        target_fn_id: eff_target_id,
+        defer_slots: clean_slots,
+        out_field_idx: 0,
+        env_field_idx: 0
+    })
+
+    const clean_entry: CapEmitEntry = {
+        clone: null,
+        synth: deferSynth(
+            clean_id,
+            `${src_file}::__zx_eff_defer_clean_${clean_id}`,
+            { in_type: eff_in_type, stores: clean_stores, ir: clean_ir }
+        )
+    }
+
+    st.entries = st.entries.push(clean_entry).value
+
+    const pctx_mapped = storeSlots({
+        stores: req.orig_eff_stores,
+        st_paths: cl.stores.paths,
+        only_pctx: true
+    }).mapped
+
+    const non_pctx_mapped = storeSlots({
+        stores: clean_stores,
+        st_paths: cl.stores.paths,
+        only_pctx: false
+    }).mapped
+
+    if (!pctx_mapped.ok || !non_pctx_mapped.ok) {
+        st.ok = false
+        st.error_message = "missing defer store slot during capability lowering"
+
+        return 0
+    }
+
+    const orig_in = src.fn_inputs[cl.orig_fn_id]
+
+    const pack_ir = buildPctxBridge({
+        pack_mode: true,
+        fn_id: clean_id,
+        orig_input_type: orig_in,
+        orig_output_type: type_id_void,
+        orig_input_void: orig_in == type_id_void,
+        orig_output_void: true,
+        bridge_input_type: eff_in_type,
+        pctx_slot_indices: pctx_mapped.slots,
+        pctx_types: pctx_mapped.types,
+        non_pctx_slots: non_pctx_mapped.slots
+    })
+
+    const sync_id: u32 = integers.narrow(src.fn_files.length + st.entries.length)
+    const sync_handles = copy(cl.stores.handles).with(0, pctx_defer_handle)
+
+    const sync_entry: CapEmitEntry = {
+        clone: null,
+        synth: deferSynth(
+            sync_id,
+            `${src_file}::__zx_pctx_defer_${sync_id}`,
+            {
+                in_type: orig_in,
+                stores: { ...cl.stores, handles: sync_handles },
+                ir: pack_ir
+            }
+        )
+    }
+
+    st.entries = st.entries.push(sync_entry).value
+
+    return sync_id
+}
+
+function deferSynth(
+    new_fn_id: u32,
+    file_name: string,
+    spec: { in_type: u32, stores: Stores, ir: PctxBridgeIr }
+): CapSynthFn {
+    return {
+        new_fn_id,
+        file_name,
+        input_type: spec.in_type,
+        output_type: type_id_void,
+        orchestration: true,
+        stores: spec.stores,
+        symbols: spec.ir.symbols,
+        expressions: spec.ir.expressions,
+        control: spec.ir.control,
+        root: spec.ir.root,
+        context_meta: null
+    }
+}
+
+function resolveCachedBridge(mut st: EmitState, src: PlanInput, entry: EntryReq): u32 {
+    const { fn_id, info, register_context } = entry
+
+    const hit_idx = st.cache_keys.indexOf(fn_id)
+
+    if (hit_idx.is_not_null) {
+        return st.cache_vals[hit_idx]
+    }
+
+    const part = storeSlots({ stores: info.stores }).partitioned
+    const orig_in = info.input_type
+    const orig_out = info.output_type
+    const orig_in_void = orig_in == type_id_void
+    const direct_wrap = orig_in_void && part.pctx_types.is_single
+    const head: u32[] = [orig_in]
+    const elems = orig_in_void ? part.pctx_types : head.concat(part.pctx_types).value
+
+    const bridge_type_id: u32 = match {
+        direct_wrap => part.pctx_types[0],
+        _ => internCapType(
+            st.delta,
+            src.types,
+            {
+                code: kind_tuple,
+                label: "",
+                first: 0,
+                second: integers.narrow(elems.length),
+                ids: elems,
+                names: []
+            }
+        )
+    }
+
+    const bridge_ir = buildPctxBridge({
+        pack_mode: false,
+        fn_id,
+        orig_input_type: orig_in,
+        orig_output_type: orig_out,
+        orig_input_void: orig_in_void,
+        orig_output_void: orig_out == type_id_void,
+        bridge_input_type: bridge_type_id,
+        pctx_slot_indices: part.pctx_indices,
+        pctx_types: part.pctx_types,
+        non_pctx_slots: part.non_pctx_indices
+    })
+
+    const context_meta: PctxContextMeta? = match {
+        register_context => {
+            paths: part.pctx_paths,
+            types: part.pctx_types,
+            orig_input_type: orig_in,
+            direct_wrap
+        },
+        _ => null
+    }
+
+    const new_id: u32 = integers.narrow(src.fn_files.length + st.entries.length)
+
+    const synth_entry: CapEmitEntry = {
+        clone: null,
+        synth: {
+            new_fn_id: new_id,
+            file_name: `${info.file_name}::__zx_pctx_bind_${new_id}`,
+            input_type: bridge_type_id,
+            output_type: orig_out,
+            orchestration: part.non_pctx_indices.is_not_empty,
+            stores: part.non_pctx_stores,
+            symbols: bridge_ir.symbols,
+            expressions: bridge_ir.expressions,
+            control: bridge_ir.control,
+            root: bridge_ir.root,
+            context_meta
+        }
+    }
+
+    st.entries = st.entries.push(synth_entry).value
+    st.cache_keys = st.cache_keys.push(fn_id).value
+    st.cache_vals = st.cache_vals.push(new_id).value
+
+    return new_id
+}

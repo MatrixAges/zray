@@ -5,12 +5,12 @@ import unionValue from "core/expression_table/append/union_value"
 import {
     object as buildObject,
     reference
-} from "@/zx/analysis/analyzer/collections/building"
+} from "^analyzer/collections/building"
 
 import { Op } from "./model"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Result } from "../../model"
 import type { Layout } from "./model"
 
@@ -36,22 +36,16 @@ export default function (in: Input): Output {
         next: s => {
             const slot = slots[s.i]
             const id = outputs[slot]
-            const ref = reference(
-                {
-                    state: s.state,
-                    symbol: in.constructor ? 0 : id,
-                    span
-                }
-            )
+            const ref = reference({
+                state: s.state,
+                symbol: in.constructor ? 0 : id,
+                span
+            })
 
             if (in.constructor && !outputs.is_single) {
                 const field = project({
                     table: ref.state.local.expressions,
-                    metadata: {
-                        type_id: id,
-                        span_start: span.start,
-                        span_end: span.end
-                    },
+                    metadata: { type_id: id, span_start: span.start, span_end: span.end },
                     target: ref.value,
                     tuple: true,
                     index: integers.narrow(slot)
@@ -70,17 +64,21 @@ export default function (in: Input): Output {
 
     const payload: Result = match {
         slots.is_empty => {state: fields.state, value: 0},
-        _ => buildObject(
-            {
-                state: fields.state,
-                fields: {names: layout.names[index], values: fields.values},
-                span
-            }
-        )
+        _ => buildObject({
+            state: fields.state,
+            fields: {
+                names: layout.names[index],
+                values: fields.values
+            },
+            span
+        })
     }
 
-    const resume = layout.has_reply && !in.constructor &&
-        layout.arms[index].op == Op.Resume
+    const resume = (
+        - layout.has_reply
+        - and !in.constructor
+        - and layout.arms[index].op == Op.Resume
+    )
 
     const type_id = match {
         in.constructor && layout.has_reply => layout.init_cursor.or_zero,
@@ -96,11 +94,7 @@ export default function (in: Input): Output {
 
     const value = unionValue({
         table: payload.state.local.expressions,
-        metadata: {
-            type_id,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id, span_start: span.start, span_end: span.end },
         variant: integers.narrow(variant),
         payload: slots.is_empty ? null : payload.value
     })

@@ -1,20 +1,16 @@
 import integers from "std:integer"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import { field, identifier, nullValue, object } from "@/ast/context"
 import { append } from "@/ast/fields"
 
-import retainSlotName from "../retain_slot_name"
+import slotName from "../slot_name"
 import { changes_name } from "./const"
 
 import type { Readable as Input, Patched as Output } from "./model"
 
 export default function (in: Input): Output {
-    const writer = in.state.source.writer
-
-    const pending = identifier({
-        state: in.state.context,
-        name: changes_name.bytes
-    })
+    const pending = identifier({ state: in.state.context, name: changes_name.bytes })
 
     const first = in.state.fields.name.length
 
@@ -30,10 +26,7 @@ export default function (in: Input): Output {
             current.context = value.state
             current.fields = append({
                 table: current.fields,
-                name: retainSlotName([
-                    writer,
-                    current.index
-                ]),
+                name: slotName(current.index),
                 value: value.id,
                 default_value: null,
                 comptime_parameter: false
@@ -50,19 +43,21 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < in.state.source.mapping.length,
         next: current => {
-            const value = field({
-                state: current.context,
-                target: pending.id,
-                name: retainSlotName([
-                    writer,
-                    current.index
-                ])
-            })
+            const raw = in.state.source.mapping[current.index]
 
-            const slot = first + in.state.source.mapping[current.index]
+            if ((raw & pctx_local_slot_mask).is_zero) {
+                const value = field({
+                    state: current.context,
+                    target: pending.id,
+                    name: slotName(current.index)
+                })
 
-            current.context = value.state
-            current.fields.value[slot] = value.id
+                const slot = first + raw
+
+                current.context = value.state
+                current.fields.value[slot] = value.id
+            }
+
             current.index += 1
         }
     })
@@ -75,18 +70,12 @@ export default function (in: Input): Output {
     const patch = object({
         state: type_node.state,
         type_expr: type_node.id,
-        first: integers.narrow(
-            in.state.source.bases.field_base + first
-        ),
+        first: integers.narrow(in.state.source.bases.field_base + first),
         count: integers.narrow(in.state.source.store_count)
     })
 
     return {
-        readable: {
-            ...in,
-            state.context: patch.state,
-            state.fields: mapped.fields
-        },
+        readable: { ...in, state.context: patch.state, state.fields: mapped.fields },
         patch: patch.id
     }
 }

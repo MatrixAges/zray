@@ -1,0 +1,63 @@
+export const none_id: u32 = u32.max
+
+export enum GraphMode {
+    Directed,
+    Undirected,
+    Mixed
+}
+
+export type EdgeRecord = {
+    from: u32,
+    to: u32,
+    weight: f64,
+    directed: bool,
+    active: bool,
+    prev_out: u32,
+    next_out: u32,
+    prev_in: u32,
+    next_in: u32
+}
+
+export type Graph<K, N, E> = {
+    mode: GraphMode,
+    allow_multi: bool,
+    allow_self_loops: bool,
+    key_to_id: Map<K, u32>,
+    node_keys: K?[],
+    node_attrs: N?[],
+    node_active: bool[],
+    out_head: u32[],
+    out_tail: u32[],
+    in_head: u32[],
+    in_tail: u32[],
+    free_nodes: u32[],
+    node_count: u64,
+    edges: EdgeRecord[],
+    edge_attrs: E?[],
+    free_edges: u32[],
+    edge_count: u64
+}
+
+export type CsrGraph = {
+    node_count: u32,
+    directed: bool,
+    offsets: u32[],
+    targets: u32[],
+    weights: f64[]
+}
+
+export type PathResult = { found: bool, cost: f64, nodes: u32[] }
+
+export type TopoResult = { is_dag: bool, order: u32[] }
+
+export type SccResult = { count: u32, comp_of: u32[] }
+
+export type BipartiteResult = { is_bipartite: bool, color: u8[] }
+
+export type ComponentsResult = { count: u32, comp_of: u32[] }
+
+export type DijkstraResult = { dist: f64[], prev: u32[] }
+
+export type BellmanFordResult = { has_neg_cycle: bool, dist: f64[], prev: u32[] }
+
+export type LouvainResult = { communities: u32, comm_of: u32[], modularity: f64 }

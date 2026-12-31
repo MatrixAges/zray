@@ -1,13 +1,14 @@
 import append from "core/expression_table/append/task"
 import { Kind } from "core/type_table/model"
 
-import concurrency from "@/zx/ir/canonical/functions/analyze"
+import concurrency from "@zx_ir/canonical/functions/analyze"
 
 import { construct } from "../../types"
 import errors from "../errors"
 import captures from "./captures"
 
-import type { Span } from "@/zx/frontend/lexer"
+import type { Complete } from "core/function_table/complete"
+import type { Span } from "@frontend/lexer"
 import type { Functions } from "../../functions"
 import type { Prepared } from "../../model"
 import type { Result } from "../model"
@@ -15,6 +16,7 @@ import type { Result } from "../model"
 export type Input = {
     state: Prepared,
     functions: Functions,
+    extra_functions?: Complete,
     first: u64,
     symbol_count: u64,
     body: u32,
@@ -24,7 +26,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const concurrent = concurrency({
+    const base_concurrent = concurrency({
         functions: {
             externals: in.functions.externals,
             external: in.functions.external,
@@ -33,6 +35,24 @@ export default function (in: Input): Output {
         },
         concurrent: true
     })
+
+    const concurrent = match {
+        (
+            - in.extra_functions.is_not_null
+            - and in.extra_functions.externals.is_not_empty
+        ) =>
+            base_concurrent.concat(concurrency({
+                functions: {
+                    externals: in.extra_functions.externals,
+                    external: in.extra_functions.external,
+                    stores: in.extra_functions.stores,
+                    expressions: in.extra_functions.expressions
+                },
+                prefix: base_concurrent,
+                concurrent: true
+            })).value,
+        _ => base_concurrent
+    }
 
     const captured = captures({
         state: in.state,
@@ -43,15 +63,13 @@ export default function (in: Input): Output {
     })
 
     if (captured.state.diagnostic.message.is_not_empty) {
-        return {
-            state: captured.state,
-            value: 0
-        }
+        return { state: captured.state, value: 0 }
     }
 
     const members = errors({
         state: captured.state,
         functions: in.functions,
+        extra_functions: in.extra_functions,
         value: in.body
     })
 
@@ -78,10 +96,7 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: members
         },
         span: in.span
@@ -96,38 +111,22 @@ export default function (in: Input): Output {
             second: error_type.id,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span: in.span
     })
 
     if (task.state.diagnostic.message.is_not_empty) {
-        return {
-            state: task.state,
-            value: 0
-        }
+        return { state: task.state, value: 0 }
     }
 
     const result = append({
         table: task.state.local.expressions,
-        metadata: {
-            type_id: task.id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: task.id, span_start: in.span.start, span_end: in.span.end },
         body: in.body,
         captures: captured.captures
     })
 
-    return {
-        state: {
-            ...task.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...task.state, local.expressions: result.table }, value: result.id }
 }

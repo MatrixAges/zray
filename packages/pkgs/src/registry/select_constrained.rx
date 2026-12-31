@@ -4,15 +4,13 @@
     <Args in={Index.ConstrainedQuery} out={Index.SelectedRelease} />
 
     <Call
-        fn="validation/find"
+        fn="validation.find"
         in={$in.pick("name", "rows")}
     />
 
     <If on={$ctx.find.is_null}>
         <Return
-            value={{
-                status: Index.Status.Valid
-            }}
+            value={{ status: Index.Status.Valid }}
         />
     </If>
 
@@ -27,11 +25,13 @@
     />
 
     <If
-        on={$ctx.highest_constrained.status == Index.Status.Valid &&
-            $ctx.highest_constrained.found}
+        on={(
+            - $ctx.highest_constrained.status == Index.Status.Valid
+            - and $ctx.highest_constrained.found
+        )}
     >
         <Call
-            fn="validation/release"
+            fn="validation.release"
             in={[
                 $in.rows,
                 $ctx.highest_constrained.package,
@@ -40,16 +40,11 @@
         />
 
         <Return
-            value={{
-                status: Index.Status.Valid,
-                value: $ctx.release
-            }}
+            value={{ status: Index.Status.Valid, value: $ctx.release }}
         />
     </If>
 
     <Return
-        value={{
-            status: $ctx.highest_constrained.status
-        }}
+        value={{ status: $ctx.highest_constrained.status }}
     />
 </Module>

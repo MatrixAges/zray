@@ -5,11 +5,7 @@ import reference from "./reference"
 import type { Entry } from "../entries"
 import type { Mapping } from "./model"
 
-export type Input = {
-    source: Entry,
-    target: Entry,
-    mapping: Mapping
-}
+export type Input = { source: Entry, target: Entry, mapping: Mapping }
 
 export type Output = bool
 
@@ -29,6 +25,24 @@ export default function (in: Input): Output {
         return true
     }
 
+    if (source.kind == Kind.TypeParam) {
+        return (
+            - source.first == target.first
+            - and source.second == target.second
+            - and source.label == target.label
+        )
+    }
+
+    if (source.kind == Kind.TypeTemplate) {
+        const first = reference({ mapping: in.mapping, id: source.first }) == target.first
+
+        return (
+            - first
+            - and source.second == target.second
+            - and source.label == target.label
+        )
+    }
+
     const condition = (
         match source.kind {
             Kind.Optional => true,
@@ -45,31 +59,47 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        const first = reference({
-            mapping: in.mapping,
-            id: source.first
-        }) == target.first
+        const first = reference({ mapping: in.mapping, id: source.first }) == target.first
 
-        const has_second =
-            source.kind == Kind.Vector ||
-            source.kind == Kind.AlignedSlice ||
-            source.kind == Kind.FixedArray
+        const has_second = (
+            - source.kind == Kind.Vector
+            - or source.kind == Kind.AlignedSlice
+            - or source.kind == Kind.FixedArray
+        )
 
         if (has_second) {
             return first && source.second == target.second
         }
 
-        const two_children =
-            source.kind == Kind.Task || source.kind == Kind.Map
+        const two_children = (
+            - source.kind == Kind.Task
+            - or source.kind == Kind.Map
+        )
 
-        return first && (!two_children || reference({
-            mapping: in.mapping,
-            id: source.second
-        }) == target.second)
+        const second_matches = match {
+            !two_children => true,
+            _ =>
+                reference({ mapping: in.mapping, id: source.second }) ==
+                target.second
+        }
+
+        return first && second_matches
     }
 
     if (source.kind == Kind.NativeReference) {
-        return source.label == target.label && source.first == target.first
+        if (source.label != target.label || source.second != target.second) {
+            return false
+        }
+
+        if ((source.second & 1).is_not_zero) {
+            return (
+                - source.count == 1
+                - and target.count == 1
+                - and source.names[source.offset] == target.names[target.offset]
+            )
+        }
+
+        return source.first == target.first
     }
 
     const labeled = match source.kind {
@@ -98,29 +128,31 @@ export default function (in: Input): Output {
         next: current => {
             const a = current.source.offset + current.index
             const b = current.target.offset + current.index
-            const equal = match current.source.kind {
-                Kind.Object =>
-                    current.source.field_names[a] ==
-                    current.target.field_names[b] &&
-                    reference({
+            const is_field_kind = (
+                - current.source.kind == Kind.Object
+                - or current.source.kind == Kind.TaggedUnion
+            )
+
+            if (is_field_kind) {
+                const same_name =
+                    current.source.field_names[a] == current.target.field_names[b]
+
+                current.equal = match {
+                    !same_name => false,
+                    _ => reference({
                         mapping: current.mapping,
                         id: current.source.field_types[a]
-                    }) == current.target.field_types[b],
-                Kind.TaggedUnion =>
-                    current.source.field_names[a] ==
-                    current.target.field_names[b] &&
-                    reference({
-                        mapping: current.mapping,
-                        id: current.source.field_types[a]
-                    }) == current.target.field_types[b],
-                Kind.Tuple => reference({
+                    }) == current.target.field_types[b]
+                }
+            } else if (current.source.kind == Kind.Tuple) {
+                current.equal = reference({
                     mapping: current.mapping,
                     id: current.source.children[a]
-                }) == current.target.children[b],
-                _ => current.source.names[a] == current.target.names[b]
+                }) == current.target.children[b]
+            } else {
+                current.equal = current.source.names[a] == current.target.names[b]
             }
 
-            current.equal = equal
             current.index += 1
         },
         return: state => state.equal

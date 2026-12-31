@@ -1,6 +1,6 @@
 import strings from "std:string"
 
-import type { Published } from "@/zx/modules/artifact/surface"
+import type { Published } from "@zx_modules/artifact/surface"
 import type { Registration } from "./listener_registrations"
 
 export enum Scope {
@@ -61,8 +61,10 @@ function retain(req: Input, row: Published): bool {
         Scope.Hooks => tag < req.first_hook || tag > req.last_hook,
         Scope.Probe => name != "__zx_apply_fn",
         Scope.Apply => !strings.startsWith(name, "__zx_") || req.aliases.includes(name),
-        _ => name != "__zx_apply_fn" &&
-            !strings.startsWith(name, "__zx_sh_") &&
-            !strings.startsWith(name, "__zx_lst_")
+        _ => (
+            - name != "__zx_apply_fn"
+            - and !strings.startsWith(name, "__zx_sh_")
+            - and !strings.startsWith(name, "__zx_lst_")
+        )
     }
 }

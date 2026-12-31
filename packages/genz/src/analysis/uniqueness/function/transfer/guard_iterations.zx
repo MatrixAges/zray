@@ -2,15 +2,12 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { bits_per_word } from "../../flow/body"
+import findIteration from "../../sites/find_iteration"
 import { usage } from "../levels"
 
 import type { Body } from "../levels"
 
-export type Input = {
-    body: Body,
-    repeated: u32[],
-    transfers: u64[]
-}
+export type Input = { body: Body, repeated: u32[], transfers: u64[] }
 
 export type Output = u64[]
 
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
         repeated: in.repeated
     }
 
-    return loop({
-        transfers: in.transfers,
-        index: 0
-    }, {
+    return loop({ transfers: in.transfers, index: 0 }, {
         while: state => state.index < scope.repeated.length,
         next: state => {
             const node: u64 = scope.repeated[state.index]
@@ -51,10 +45,7 @@ export default function (in: Input): Output {
                         arg_base
                     }
 
-                    state.transfers = loop({
-                        transfers: state.transfers,
-                        slot: 0
-                    }, {
+                    state.transfers = loop({ transfers: state.transfers, slot: 0 }, {
                         while: s => s.slot < slot_scope.count,
                         next: s => {
                             const bit = slot_scope.arg_base + s.slot
@@ -63,17 +54,18 @@ export default function (in: Input): Output {
                             const set =
                                 integers.andBits(s.transfers[word], mask).is_not_zero
 
-                            if (
-                                set &&
-                                    !usage({
-                                        body: slot_scope.body,
-                                        root: slot_scope.cond_sym,
-                                        slot: integers.narrow(s.slot),
-                                        observe: true
-                                    })
-                            ) {
-                                s.transfers[word] =
-                                    integers.xorBits(s.transfers[word], mask)
+                            if (set) {
+                                const cond_used = usage({
+                                    body: slot_scope.body,
+                                    root: slot_scope.cond_sym,
+                                    slot: integers.narrow(s.slot),
+                                    observe: true
+                                })
+
+                                if (!cond_used) {
+                                    s.transfers[word] =
+                                        integers.xorBits(s.transfers[word], mask)
+                                }
                             }
 
                             s.slot += 1
@@ -82,11 +74,16 @@ export default function (in: Input): Output {
                     })
                 }
 
+                const iter_pos = findIteration({
+                    nodes: scope.iterations.nodes,
+                    target: scope.repeated[state.index]
+                })
+
                 if (
-                    node < scope.iterations.length.length &&
-                        scope.iterations.length[node].is_not_zero
+                    - iter_pos < scope.iterations.nodes.length
+                    - and scope.iterations.length[iter_pos].is_not_zero
                 ) {
-                    const iter_count: u64 = scope.iterations.length[node]
+                    const iter_count: u64 = scope.iterations.length[iter_pos]
                     const initial_node: u64 = scope.expressions.extra[lhs]
                     const init_base = scope.first[scope.symbols + initial_node]
                     const init_end =
@@ -94,7 +91,7 @@ export default function (in: Input): Output {
                     const init_count: u64 = init_end - init_base
 
                     if (init_count.is_not_zero && init_count == iter_count) {
-                        const iter_offset: u64 = scope.iterations.offset[node]
+                        const iter_offset: u64 = scope.iterations.offset[iter_pos]
                         const init_arg_base: u64 = init_base - scope.base_first
 
                         const init_scope = {
@@ -104,10 +101,7 @@ export default function (in: Input): Output {
                             arg_base: init_arg_base
                         }
 
-                        state.transfers = loop({
-                            transfers: state.transfers,
-                            slot: 0
-                        }, {
+                        state.transfers = loop({ transfers: state.transfers, slot: 0 }, {
                             while: s => s.slot < init_scope.count,
                             next: s => {
                                 if (
@@ -121,9 +115,7 @@ export default function (in: Input): Output {
 
                                     s.transfers[word] = integers.orBits(
                                         s.transfers[word],
-                                        integers.bitMask(
-                                            bit % bits_per_word
-                                        )
+                                        integers.bitMask(bit % bits_per_word)
                                     )
                                 }
 

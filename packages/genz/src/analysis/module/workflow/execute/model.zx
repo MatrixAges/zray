@@ -1,13 +1,12 @@
-import type { AstWriter } from "ast_rows"
 import type { Rows } from "core/constant/rows"
 import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
 import type { NativeSignatures as Signatures } from "@/analysis/external"
 import type { Argument as AdapterArgument } from "@/analysis/functions/adapter/model"
 import type { Input as PublicExportsSource } from "@/analysis/public_exports/model"
 import type { Source as Shape } from "@/analysis/shape/model"
-import type { Query } from "@/analysis/state/queries"
+import type { EmitState } from "@lower_state/emit"
+import type { Query } from "@state_analysis/queries"
 import type { Rows as Exports } from "../../exports/source"
 import type { CExports, EmittedSignature } from "./c_exports/model"
 import type { ForwardFacts, Facts as PublicFacts } from "./public_model"
@@ -27,23 +26,17 @@ export type Entry = {
     process: bool,
     constants: Rows,
     exports: Exports,
-    writer: AstWriter,
-    frame: Lowering,
-    shape: Shape.Omit("writer"),
+    emit: EmitState,
+    shape: Shape.Omit("emit"),
     public: PublicFacts,
     forward: ForwardFacts,
-    public_exports?: PublicExportsSource.Omit("writer"),
+    public_exports?: PublicExportsSource.Omit("emit"),
     c_exports?: CExports
 }
 
-export type Target = {
-    frame: Lowering,
-    writer: AstWriter
-}
+export type Target = { emit: EmitState }
 
-export type Finish = Target & {
-    function_file: bool
-}
+export type Finish = Target & { function_file: bool }
 
 export type Function = Target & {
     value_function: bool,
@@ -78,7 +71,4 @@ export type Comparisons = Target & {
     shared?: bool
 }
 
-export type Comparison = Comparisons & {
-    index: u64,
-    running: bool
-}
+export type Comparison = Comparisons & { index: u64, running: bool }

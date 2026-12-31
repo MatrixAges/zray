@@ -1,7 +1,7 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 
-import { directory_separator } from "@/zx/modules/path"
+import { directory_separator } from "@zx_modules/path"
 
 import { sort_equal, sort_greater, sort_less } from "../../collection"
 import parentPath from "../../collection/directory/parent_path"
@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     const facts = in.facts.sort(
         (left, right) => match {
             left.path == right.path => sort_equal,
-            bytes.lessThan(
-                left.path.bytes,
-                right.path.bytes
-            ) =>
+            bytes.lessThan(left.path.bytes, right.path.bytes) =>
                 sort_less,
             _ => sort_greater
         }
@@ -42,15 +39,8 @@ export default function (in: Input): Output {
 
     const path = match {
         in.cache.is_empty => relative,
-        _ => parentPath({
-            root: in.cache,
-            relative
-        })
+        _ => parentPath({ root: in.cache, relative })
     }
 
-    return {
-        path,
-        context,
-        facts
-    }
+    return { path, context, facts }
 }

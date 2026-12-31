@@ -1,0 +1,61 @@
+import integers from "std:integer"
+
+import factScan from "./fact_scan"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { no_fact } from "./witness_model"
+
+import type { FactIndex } from "./fact_index"
+import type { Fact, PathKey } from "./model"
+
+export type Input = {
+    facts: Fact[],
+    index?: FactIndex,
+    key: PathKey,
+    amount?: u64
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { facts, index, key } = in
+
+    if (!key.valid) {
+        return no_fact
+    }
+
+    const req_amount: u64 = in.amount ?? 1
+
+    const scan = factScan({
+        index,
+        count: facts.length,
+        symbol: key.symbol,
+        by_array: true
+    })
+
+    return loop({ slot: scan.start, found: no_fact }, {
+        while: s => s.found == no_fact && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+            const fact = facts[pos]
+
+            s.slot = scan.prev.is_not_null ? scan.prev[pos] : pos
+
+            const is_min = (
+                - fact.kind == FactKind.Positive
+                - or fact.kind == FactKind.LessVar
+            )
+
+            const ok = (
+                - is_min
+                - and fact.len >= req_amount
+                - and sameKey({ a: fact.arr, b: key })
+            )
+
+            if (ok) {
+                s.found = integers.narrow(pos)
+            }
+        },
+        return: s => s.found
+    })
+}

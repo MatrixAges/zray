@@ -8,44 +8,37 @@
         <Call fn="ops.ownText" in={$in.diagnostic} />
 
         <Return
-            value={{
-                diagnostic: $ctx.ownText,
-                scopes: [],
-                manifests: []
-            }}
+            value={{ diagnostic: $ctx.ownText, scopes: [], manifests: [] }}
         />
     </If>
 
     <If
-        on={$in.owner.is_not_null && $in.bindings.is_not_null &&
-            $in.manifests.is_not_null}
+        on={(
+            - $in.owner.is_not_null
+            - and $in.bindings.is_not_null
+            - and $in.manifests.is_not_null
+        )}
     >
-        <If on={$in.entry.is_not_null}>
+        <If on={$in.entry.is_not_null && $in.policies.is_not_null}>
             <Call
                 fn="../package/project/scope/own"
                 in={{
                     surfaces: $in.bindings.surfaces,
                     plans: $in.bindings.plans,
-                    manifests: $in.manifests
+                    manifests: $in.manifests,
+                    policies: $in.policies
                 }}
             />
 
             <Call fn="ops.ownText" in={$in.entry} />
 
             <Return
-                value={{
-                    ...$ctx.own,
-                    entry: $ctx.ownText,
-                    owner: $in.owner
-                }}
+                value={{ ...$ctx.own, entry: $ctx.ownText, owner: $in.owner }}
             />
         </If>
     </If>
 
     <Return
-        value={{
-            scopes: [],
-            manifests: []
-        }}
+        value={{ scopes: [], manifests: [] }}
     />
 </Module>

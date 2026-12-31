@@ -1,0 +1,64 @@
+import bytes from "std:bytes"
+
+import { decodeFunction } from "../../semantic_cache/binary"
+import openFrame from "./open_frame"
+
+import type { Owned as FunctionOwned } from "../../artifact/materializing"
+
+export type Input = {
+    source: u8[],
+    bodies_start: u64,
+    offsets: u64[],
+    lens: u32[],
+    indices: u64[],
+    ir_version: u32,
+    architecture: u32
+}
+
+export type Output = { ok: bool, functions: FunctionOwned[] }
+
+export default function (in: Input): Output {
+    const empty_fns: FunctionOwned[] = []
+
+    return loop({ i: 0, ok: true, functions: empty_fns }, {
+        while: state => state.ok && state.i < in.indices.length,
+        next: state => {
+            const fn_idx = in.indices[state.i]
+            const start = in.bodies_start + in.offsets[fn_idx]
+            const len: u64 = in.lens[fn_idx]
+            const frame = bytes.slice(in.source, start, start + len)
+
+            const opened = openFrame({
+                frame,
+                ir_version: in.ir_version,
+                architecture: in.architecture
+            })
+
+            if (!opened.ok) {
+                state.ok = false
+            } else {
+                const decoded = decodeFunction(opened.stream)
+                const fn_val = decoded.fn_value
+                const s = decoded.stream
+
+                const meta_ok = s.meta_pos == s.metadata.length
+                const str_ok = s.str_pos == s.strings.length
+                const col_ok = s.col_pos == opened.col_count
+                const finished = (
+                    - s.valid
+                    - and meta_ok
+                    - and str_ok
+                    - and col_ok
+                )
+
+                if (!finished || fn_val.is_null) {
+                    state.ok = false
+                } else {
+                    state.functions = state.functions.push(fn_val).value
+                    state.i += 1
+                }
+            }
+        },
+        return: state => ({ ok: state.ok, functions: state.functions })
+    })
+}

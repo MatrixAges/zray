@@ -1,0 +1,57 @@
+import { fresh } from "@/ast"
+import { assignment, block, identifier, initialize } from "@/ast/context"
+import { boolean } from "@/ast/context"
+import { emitOrigin, publishContext } from "@lower_state/emit"
+
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    expr_id: u32,
+    symbol: u32,
+    value: u32
+}
+
+export type Output = { emit: EmitState, value: u32 }
+
+export default function (in: Input): Output {
+    const plan = in.emit.lower.owned_ref
+
+    if (!plan.active) {
+        return { emit: in.emit, value: in.value }
+    }
+
+    const expr_row: u64 = in.expr_id
+    const sym_row: u64 = in.symbol
+
+    if (expr_row >= plan.move_exprs.length || !plan.move_exprs[expr_row]) {
+        return { emit: in.emit, value: in.value }
+    }
+
+    if (sym_row >= plan.guard_names.length || plan.guard_names[sym_row].is_empty) {
+        return { emit: in.emit, value: in.value }
+    }
+
+    const guard_name = plan.guard_names[sym_row]
+    const ctx0 = initialize(emitOrigin(in.emit))
+    const tag = fresh({ serial: ctx0.serial, prefix: "__zx_mv_" })
+    const ctx1 = { ...ctx0, serial: tag.serial }
+    const target = identifier({ state: ctx1, name: guard_name })
+    const false_val = boolean({ state: target.state, value: false })
+
+    const cleared = assignment({
+        state: false_val.state,
+        target: target.id,
+        value: false_val.id
+    })
+
+    const blk = block({
+        synthetic: true,
+        state: cleared,
+        label: tag.name,
+        first: 0,
+        value: in.value
+    })
+
+    return { emit: publishContext({ emit: in.emit, context: blk.state }), value: blk.id }
+}

@@ -1,4 +1,4 @@
-import parallelOk from "../stores/parallel_ok"
+import { parallelOk } from "../stores"
 import calls from "./calls"
 
 import type { Functions } from "./model"
@@ -8,7 +8,8 @@ export type Input = {
     prefix?: bool[],
     concurrent: bool,
     readonly_stores?: bool,
-    allow_state_writes?: bool
+    allow_state_writes?: bool,
+    allowed_ext_ids?: u32[]
 }
 
 export type Output = bool[]
@@ -18,6 +19,8 @@ export default function (in: Input): Output {
     const first = prefix.is_null ? 0 : prefix.length
     const allow_stores = in.readonly_stores.or_false
     const allow_state_writes = in.allow_state_writes.or_false
+    const empty_ext: u32[] = []
+    const allowed_ext = in.allowed_ext_ids ?? empty_ext
     const values: bool[] = in.functions.externals.map(value => false).value
 
     return loop({
@@ -25,6 +28,7 @@ export default function (in: Input): Output {
         concurrent: in.concurrent,
         allow_stores,
         allow_state_writes,
+        allowed_ext,
         values,
         index: 0
     }, {
@@ -41,26 +45,41 @@ export default function (in: Input): Output {
             }
 
             const ext_id = current.functions.externals[current.index]
-            const allowed =
-                stores_ok &&
-                (match {
-                    ext_id.is_not_null =>
-                        current.concurrent &&
-                        current.functions.external.concurrent[ext_id],
-                    _ => calls({
-                        expressions: current.functions.expressions[current.index],
-                        allowed: prefix ?? current.values,
-                        suffix: prefix.is_null ? null : current.values,
-                        self_function: first + current.index,
-                        limit: first + current.index,
-                        concurrent: current.concurrent,
-                        readonly_stores: current.allow_stores
-                    })
+            const allowed = match {
+                !stores_ok => false,
+                ext_id.is_not_null => isExternalAllowed({
+                    concurrent: current.concurrent,
+                    concurrent_ext: current.functions.external.concurrent,
+                    allowed_ext: current.allowed_ext,
+                    id: ext_id
+                }),
+                _ => calls({
+                    expressions: current.functions.expressions[current.index],
+                    allowed: prefix ?? current.values,
+                    suffix: prefix.is_null ? null : current.values,
+                    self_function: first + current.index,
+                    limit: first + current.index,
+                    concurrent: current.concurrent,
+                    readonly_stores: current.allow_stores
                 })
+            }
 
             current.values[current.index] = allowed
             current.index += 1
         },
         return: state => state.values
     })
+}
+
+function isExternalAllowed(req: {
+    concurrent: bool,
+    concurrent_ext: bool[],
+    allowed_ext: u32[],
+    id: u32
+}): bool {
+    if (!req.concurrent) {
+        return false
+    }
+
+    return req.concurrent_ext[req.id] || req.allowed_ext.includes(req.id)
 }

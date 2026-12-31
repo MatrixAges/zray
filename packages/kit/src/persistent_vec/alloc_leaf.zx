@@ -1,0 +1,30 @@
+import type { VecTriePool } from "./model"
+
+export default function allocLeaf<T>(mut pool: VecTriePool<T>, tx: u32): u32 {
+    if (pool.free_leaves.is_not_empty) {
+        const [next_free, recycled] = pool.free_leaves.pop()
+
+        pool.free_leaves = next_free
+
+        if (recycled.is_not_null) {
+            pool.leaf_rc[recycled] = 1
+            pool.leaf_tx[recycled] = tx
+            pool.live_leaves += 1
+
+            return recycled
+        }
+    }
+
+    const [next_rc, id] = pool.leaf_rc.append(1)
+
+    const stride: u64 = 32
+    const empty_val: T? = null
+    const empty_slots: T?[] = Array.filled(stride, empty_val)
+
+    pool.leaf_rc = next_rc
+    pool.leaf_tx = pool.leaf_tx.push(tx).value
+    pool.leaf_vals = pool.leaf_vals.concat(empty_slots).value
+    pool.live_leaves += 1
+
+    return id
+}

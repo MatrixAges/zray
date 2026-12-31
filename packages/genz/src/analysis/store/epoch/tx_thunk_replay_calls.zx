@@ -14,11 +14,7 @@ import { apply_mapped_step_name } from "../storage/const"
 
 import type { State as Context } from "@/ast/context"
 
-export type Input = {
-    context: Context,
-    p_ids: u32[],
-    txn_t: u32
-}
+export type Input = { context: Context, p_ids: u32[], txn_t: u32 }
 
 export type Output = {
     context: Context,
@@ -43,10 +39,7 @@ export default function (in: Input): Output {
         arguments: [bndl_align.id]
     })
 
-    const bndl_id = identifier({
-        state: bndl_cast.state,
-        name: "bundle"
-    })
+    const bndl_id = identifier({ state: bndl_cast.state, name: "bundle" })
 
     const bndl_conf = field({
         state: bndl_id.state,
@@ -54,31 +47,12 @@ export default function (in: Input): Output {
         name: "conflicts"
     })
 
-    const bndl_txn = field({
-        state: bndl_conf.state,
-        target: bndl_id.id,
-        name: "txn"
-    })
+    const bndl_txn = field({ state: bndl_conf.state, target: bndl_id.id, name: "txn" })
 
-    const map_arg = identifier({
-        state: bndl_txn.state,
-        name: "mapping"
-    })
-
-    const la_arg = identifier({
-        state: map_arg.state,
-        name: "local_apply"
-    })
-
-    const zero = integer({
-        state: la_arg.state,
-        value: 0
-    })
-
-    const cmc_fn = identifier({
-        state: zero.state,
-        name: "checkMappedConflicts"
-    })
+    const map_arg = identifier({ state: bndl_txn.state, name: "mapping" })
+    const la_arg = identifier({ state: map_arg.state, name: "local_apply" })
+    const zero = integer({ state: la_arg.state, value: 0 })
+    const cmc_fn = identifier({ state: zero.state, name: "checkMappedConflicts" })
 
     const cmc_call = checked(call({
         state: cmc_fn.state,
@@ -102,10 +76,7 @@ export default function (in: Input): Output {
 
     const nil = nullValue(scr_alloc.state)
 
-    const prom_fn = identifier({
-        state: nil.state,
-        name: "promote"
-    })
+    const prom_fn = identifier({ state: nil.state, name: "promote" })
 
     const prom_call = checked(call({
         state: prom_fn.state,
@@ -123,15 +94,9 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const pt_id = identifier({
-        state: prom_call.state,
-        name: "promoted_txn"
-    })
+    const pt_id = identifier({ state: prom_call.state, name: "promoted_txn" })
 
-    const ams_fn = identifier({
-        state: pt_id.state,
-        name: apply_mapped_step_name.bytes
-    })
+    const ams_fn = identifier({ state: pt_id.state, name: apply_mapped_step_name.bytes })
 
     const ams_call = checked(call({
         state: ams_fn.state,

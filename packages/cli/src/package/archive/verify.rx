@@ -3,19 +3,13 @@
     <Type from="tar/model" as="Tar" />
 
     <Args
-        in={{
-            gzip: Gzip.Metadata,
-            tar: Tar.Request
-        }}
+        in={{ gzip: Gzip.Metadata, tar: Tar.Request }}
         out={Tar.Status}
     />
 
     <Call
         fn="envelope"
-        in={{
-            ...$in.gzip,
-            actual_size: $in.tar.source.length
-        }}
+        in={{ ...$in.gzip, actual_size: $in.tar.source.length }}
     />
 
     <If on={$ctx.envelope != Tar.Status.Valid}>

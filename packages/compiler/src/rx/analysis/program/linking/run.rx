@@ -18,28 +18,18 @@
 
     <If on={$ctx.admission != Admission.Output.Ready}>
         <Return
-            value={{
-                rejected: $ctx.admission
-            }}
+            value={{ rejected: $ctx.admission }}
         />
     </If>
 
     <Call
         fn="scope"
-        in={[
-            $in.source,
-            $in.scope,
-            $ctx.body.count
-        ]}
+        in={[$in.source, $in.scope, $ctx.body.count]}
     />
 
     <Call
         fn="plan_input"
-        in={[
-            $in,
-            $ctx.body,
-            $ctx.scope
-        ]}
+        in={[$in, $ctx.body, $ctx.scope]}
     />
 
     <Call module="plan" />
@@ -49,37 +39,25 @@
     <If on={$ctx.initial_result.initial.is_not_null}>
         <Call
             fn="symbols/suffix"
-            in={[
-                $in.source,
-                $ctx.initial_result.initial.bindings.length + 1
-            ]}
+            in={[$in.source, $ctx.initial_result.initial.bindings.length + 1]}
         />
 
         <Call module="symbols/publish" />
 
         <Call
             fn="link_rows"
-            in={[
-                $in,
-                $ctx.initial_result.initial
-            ]}
+            in={[$in, $ctx.initial_result.initial]}
         />
 
         <If on={$ctx.link_rows.is_null}>
             <Return
-                value={{
-                    rejected: Admission.Output.InvalidModule
-                }}
+                value={{ rejected: Admission.Output.InvalidModule }}
             />
         </If>
 
         <Call
             fn="linked_result"
-            in={[
-                $ctx.initial_result.initial,
-                $ctx.publish,
-                $ctx.link_rows
-            ]}
+            in={[$ctx.initial_result.initial, $ctx.publish, $ctx.link_rows]}
         />
 
         <Return value={$ctx.linked_result} />

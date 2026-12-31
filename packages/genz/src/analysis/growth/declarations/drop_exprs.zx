@@ -1,0 +1,260 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    nullValue,
+    subscript,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import {
+    drop_fields_name,
+    drop_name,
+    drop_union_name,
+    is_plain_data_name
+} from "../const"
+import { value_name } from "./const"
+import wrapper from "./wrapper"
+
+import type { GrowthState, Symbols } from "./model"
+
+export type Output = {
+    t_id: u32,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    c_plain: u32,
+    c_opt: u32,
+    call_opt: u32,
+    c_arr: u32,
+    c_arr_nonplain: u32,
+    arr_idx_id: u32,
+    arr_lt: u32,
+    arr_call: u32,
+    arr_next: u32,
+    c_union: u32,
+    call_union: u32,
+    c_ptr_slice: u32,
+    ptr_info_id: u32,
+    c_struct: u32,
+    call_fields: u32,
+    u8_many_ptr: u32
+}
+
+export default function dropExprs(mut s: GrowthState, syms: Symbols): Output {
+    const t_id = syms.element
+    const val = identifier(s.context, value_name.bytes)
+    const inner = identifier(s.context, "inner")
+    const arr_idx = identifier(s.context, "arr_idx")
+    const drop_fn = identifier(s.context, drop_name.bytes)
+    const plain_fn = identifier(s.context, is_plain_data_name.bytes)
+    const fields_fn = identifier(s.context, drop_fields_name.bytes)
+    const union_fn = identifier(s.context, drop_union_name.bytes)
+
+    const is_plain = call(
+        s.context,
+        plain_fn,
+        [t_id],
+        false
+    )
+
+    const c_plain = comptimeExpr(s.context, is_plain)
+
+    const ti = builtin(s.context, F.TypeInfo, [t_id])
+    const opt_lit = text(s.context, K.EnumLiteral, "optional")
+    const arr_lit = text(s.context, K.EnumLiteral, "array")
+    const union_lit = text(s.context, K.EnumLiteral, "union")
+    const struct_lit = text(s.context, K.EnumLiteral, "struct")
+    const ptr_lit = text(s.context, K.EnumLiteral, "pointer")
+    const slice_lit = text(s.context, K.EnumLiteral, "slice")
+
+    const is_opt = binary(
+        s.context,
+        B.Equal,
+        ti,
+        opt_lit
+    )
+
+    const c_opt = comptimeExpr(s.context, is_opt)
+
+    const inner_ty = builtin(s.context, F.TypeOf, [inner])
+
+    const call_opt = call(
+        s.context,
+        drop_fn,
+        [inner_ty, syms.allocator, inner],
+        false
+    )
+
+    const is_arr = binary(
+        s.context,
+        B.Equal,
+        ti,
+        arr_lit
+    )
+
+    const c_arr = comptimeExpr(s.context, is_arr)
+
+    const arr_info = field(s.context, ti, "array")
+    const arr_len = field(s.context, arr_info, "len")
+    const arr_child = field(s.context, arr_info, "child")
+
+    const arr_plain = call(
+        s.context,
+        plain_fn,
+        [arr_child],
+        false
+    )
+
+    const arr_nonplain = binary(
+        s.context,
+        B.Equal,
+        arr_plain,
+        syms.no
+    )
+
+    const c_arr_nonplain = comptimeExpr(s.context, arr_nonplain)
+
+    const arr_lt = binary(
+        s.context,
+        B.Less,
+        arr_idx,
+        arr_len
+    )
+
+    const arr_elem = subscript(s.context, val, arr_idx)
+
+    const arr_call = call(
+        s.context,
+        drop_fn,
+        [arr_child, syms.allocator, arr_elem],
+        false
+    )
+
+    const arr_next = binary(
+        s.context,
+        B.Add,
+        arr_idx,
+        syms.one
+    )
+
+    const is_union = binary(
+        s.context,
+        B.Equal,
+        ti,
+        union_lit
+    )
+
+    const union_info = field(s.context, ti, "union")
+    const tag_ty = field(s.context, union_info, "tag_type")
+
+    const null_val = nullValue(s.context)
+
+    const has_tag = binary(
+        s.context,
+        B.NotEqual,
+        tag_ty,
+        null_val
+    )
+
+    const union_and = binary(
+        s.context,
+        B.LogicalAnd,
+        is_union,
+        has_tag
+    )
+
+    const c_union = comptimeExpr(s.context, union_and)
+
+    const call_union = call(
+        s.context,
+        union_fn,
+        [
+            t_id,
+            syms.zero,
+            syms.allocator,
+            val
+        ],
+        false
+    )
+
+    const is_ptr = binary(
+        s.context,
+        B.Equal,
+        ti,
+        ptr_lit
+    )
+
+    const ptr_info = field(s.context, ti, "pointer")
+    const ptr_size = field(s.context, ptr_info, "size")
+
+    const is_ptr_slice = binary(
+        s.context,
+        B.Equal,
+        ptr_size,
+        slice_lit
+    )
+
+    const ptr_slice_and = binary(
+        s.context,
+        B.LogicalAnd,
+        is_ptr,
+        is_ptr_slice
+    )
+
+    const c_ptr_slice = comptimeExpr(s.context, ptr_slice_and)
+
+    const is_struct = binary(
+        s.context,
+        B.Equal,
+        ti,
+        struct_lit
+    )
+
+    const c_struct = comptimeExpr(s.context, is_struct)
+
+    const call_fields = call(
+        s.context,
+        fields_fn,
+        [
+            t_id,
+            syms.zero,
+            syms.allocator,
+            val
+        ],
+        false
+    )
+
+    const u8_many = wrapper(s, K.ManyPointer, syms.byte_type)
+
+    return {
+        t_id,
+        val_id: val,
+        drop_fn,
+        plain_fn,
+        c_plain,
+        c_opt,
+        call_opt,
+        c_arr,
+        c_arr_nonplain,
+        arr_idx_id: arr_idx,
+        arr_lt,
+        arr_call,
+        arr_next,
+        c_union,
+        call_union,
+        c_ptr_slice,
+        ptr_info_id: ptr_info,
+        c_struct,
+        call_fields,
+        u8_many_ptr: u8_many
+    }
+}

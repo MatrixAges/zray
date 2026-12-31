@@ -1,10 +1,38 @@
 import bytes from "std:bytes"
 
+import numericParent from "./numeric_parent"
+
 import type { Input } from "./model"
 
 export type Output = bool
 
 export default function (in: Input): Output {
+    if (in.left.prefix && in.right.prefix) {
+        if (bytes.equals(in.left.name, in.right.name)) {
+            return in.left.start < in.right.start
+        }
+
+        return bytes.lessThan(in.left.name, in.right.name)
+    }
+
+    const left_np = numericParent(in.left.path)
+    const right_np = numericParent(in.right.path)
+
+    if (left_np.is_not_null && right_np.is_not_null) {
+        if (left_np.n != right_np.n) {
+            return left_np.n > right_np.n
+        }
+
+        const left_tail = in.left.path.slice(left_np.tail_start, in.left.path.length)
+        const right_tail = in.right.path.slice(right_np.tail_start, in.right.path.length)
+
+        if (!bytes.equals(left_tail, right_tail)) {
+            return bytes.lessThan(left_tail, right_tail)
+        }
+
+        return in.left.start < in.right.start
+    }
+
     if (bytes.equals(in.left.path, in.right.path)) {
         return in.left.start < in.right.start
     }

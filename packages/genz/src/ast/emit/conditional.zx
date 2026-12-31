@@ -1,0 +1,27 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { ConditionalSpec, Context } from "./model"
+
+export default function conditional(mut ctx: Context, spec: ConditionalSpec): u32 {
+    const offset = ctx.forms.conditional_condition.length
+    const id = exprHeader(ctx, ExpressionsKind.Conditional, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.conditional_condition =
+        ctx.forms.conditional_condition.push(spec.condition).value
+
+    ctx.forms.conditional_yes = ctx.forms.conditional_yes.push(spec.yes).value
+    ctx.forms.conditional_no = ctx.forms.conditional_no.push(spec.no).value
+
+    ctx.forms.conditional_capture =
+        ctx.forms.conditional_capture.push(spec.capture).value
+
+    ctx.forms.conditional_error_capture =
+        ctx.forms.conditional_error_capture.push(spec.error_capture).value
+
+    return id
+}

@@ -3,7 +3,7 @@ import readRowName from "core/named_rows/name"
 
 import { id as remap } from "../remapping"
 
-import type { Rows } from "@/zx/ir/canonical/validation/names"
+import type { Rows } from "@zx_ir/canonical/validation/names"
 import type { Mapping } from "../remapping"
 
 export type Request = {
@@ -13,9 +13,7 @@ export type Request = {
     imported: bool
 }
 
-export type Input = Request & {
-    row: u64
-}
+export type Input = Request & { row: u64 }
 
 export type Output = {
     name: string,
@@ -29,22 +27,13 @@ export default function (in: Input): Output {
 
     const raw_id = match {
         override.is_not_null => override[row],
-        _ => readRowId({
-            rows: source.rows,
-            index: row
-        })
+        _ => readRowId({ rows: source.rows, index: row })
     }
 
-    const id = remap({
-        id: raw_id,
-        mapping: types
-    })
+    const id = remap({ id: raw_id, mapping: types })
 
     return {
-        name: readRowName({
-            rows: source.rows,
-            index: row
-        }),
+        name: readRowName({ rows: source.rows, index: row }),
         id,
         row,
         imported

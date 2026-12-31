@@ -7,21 +7,14 @@ import type { Replay } from "./workflow"
 
 export type Input = Replay
 
-export type Candidate = {
-    site: Site,
-    target: u32,
-    value: u32
-}
+export type Candidate = { site: Site, target: u32, value: u32 }
 
 export type Output = Candidate?
 
 export default function (in: Input): Output {
     const missing: u64? = null
 
-    const row = loop({
-        index: 0,
-        pending: missing
-    }, {
+    const row = loop({ index: 0, pending: missing }, {
         while: state => state.index < in.targets.length && state.pending.is_null,
         next: state => {
             if (!in.resolved[state.index]) {
@@ -45,10 +38,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        site: site([
-            in.spans,
-            row
-        ]),
+        site: site([in.spans, row]),
         target: in.targets[row],
         value: in.values[row]
     }

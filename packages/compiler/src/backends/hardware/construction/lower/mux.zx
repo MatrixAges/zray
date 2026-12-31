@@ -32,26 +32,20 @@ export default function (in: Input): Output {
 
     const empty_elems: u32[] = []
 
-    const init_stack: Frame[] = [
-        {
-            yes_id: in.yes_id,
-            no_id: in.no_id,
-            entered: false,
-            y_first: 0,
-            n_first: 0,
-            count: 0,
-            next: 0,
-            elems: empty_elems
-        }
-    ]
+    const init_stack: Frame[] = [{
+        yes_id: in.yes_id,
+        no_id: in.no_id,
+        entered: false,
+        y_first: 0,
+        n_first: 0,
+        count: 0,
+        next: 0,
+        elems: empty_elems
+    }]
 
     const init_res: u32[] = []
 
-    const walk = loop({
-        st: in.state,
-        stack: init_stack,
-        results: init_res
-    }, {
+    const walk = loop({ st: in.state, stack: init_stack, results: init_res }, {
         while: s => s.st.valid && s.stack.is_not_empty,
         next: s => {
             const top = s.stack.length - 1
@@ -71,10 +65,7 @@ export default function (in: Input): Output {
                         count: 0
                     })
 
-                    s.st = {
-                        ...s.st,
-                        values
-                    }
+                    s.st = { ...s.st, values }
                     s.results = s.results.push(vid).value
                 } else if (yv.kind == ValueKind.Scalar) {
                     s.stack = s.stack.pop().value
@@ -100,11 +91,7 @@ export default function (in: Input): Output {
                             count: 0
                         })
 
-                        s.st = {
-                            ...s.st,
-                            builder: sel.builder,
-                            values
-                        }
+                        s.st = { ...s.st, builder: sel.builder, values }
                         s.results = s.results.push(vid).value
                     }
                 } else if (nv.kind != ValueKind.Aggregate || yv.count != nv.count) {
@@ -137,11 +124,7 @@ export default function (in: Input): Output {
                     const yc = s.st.children[frame.y_first + frame.next]
                     const nc = s.st.children[frame.n_first + frame.next]
 
-                    s.stack[top] = {
-                        ...frame,
-                        next: frame.next + 1,
-                        elems
-                    }
+                    s.stack[top] = { ...frame, next: frame.next + 1, elems }
                     s.stack = s.stack.push({
                         yes_id: yc,
                         no_id: nc,
@@ -155,10 +138,7 @@ export default function (in: Input): Output {
                 } else {
                     s.stack = s.stack.pop().value
                     const first = integers.narrow(s.st.children.length)
-                    const children = loop({
-                        i: 0,
-                        arr: s.st.children
-                    }, {
+                    const children = loop({ i: 0, arr: s.st.children }, {
                         while: p => p.i < elems.length,
                         next: p => {
                             p.arr = p.arr.push(elems[p.i]).value
@@ -173,11 +153,7 @@ export default function (in: Input): Output {
                         count: integers.narrow(elems.length)
                     })
 
-                    s.st = {
-                        ...s.st,
-                        children,
-                        values
-                    }
+                    s.st = { ...s.st, children, values }
                     s.results = s.results.push(vid).value
                 }
             }
@@ -186,10 +162,7 @@ export default function (in: Input): Output {
     })
 
     if (!walk.st.valid || walk.results.is_empty) {
-        return {
-            state: walk.st,
-            value: 0
-        }
+        return { state: walk.st, value: 0 }
     }
 
     return {

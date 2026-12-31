@@ -1,16 +1,12 @@
 import bytes from "std:bytes"
 
-import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
+import { Keyword, Kind, Symbol } from "@frontend/lexer"
 
 import parseRootSlices from "./parse_root_slices"
 
-import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
+import type { Diagnostic, Span, Token } from "@frontend/lexer"
 
-export type Input = {
-    source: u8[],
-    tokens: Token[],
-    start: u64
-}
+export type Input = { source: u8[], tokens: Token[], start: u64 }
 
 export type Output = {
     pos: u64,
@@ -90,10 +86,13 @@ export default function (in: Input): Output {
                         c.diag = arr.diag
                     }
                 } else if (bytes.equals(key, "middleware")) {
-                    const is_empty_arr =
-                        tokenAt(tokens, val_idx).symbol == Symbol.OpenBracket &&
-                        tokenAt(tokens, val_idx + 1).symbol ==
-                        Symbol.CloseBracket
+                    const val0 = tokenAt(tokens, val_idx)
+                    const val1 = tokenAt(tokens, val_idx + 1)
+
+                    const is_empty_arr = (
+                        - val0.symbol == Symbol.OpenBracket
+                        - and val1.symbol == Symbol.CloseBracket
+                    )
 
                     if (c.has_mw) {
                         c.diag = makeDiag(

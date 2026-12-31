@@ -1,0 +1,92 @@
+import { none_node } from "./model"
+
+import type { KdNeighbor, KdTree2d } from "./model"
+
+export default function nearest2d<T>(
+    tree: KdTree2d<T>,
+    qx: f64,
+    qy: f64
+): KdNeighbor<T>? {
+    if (tree.root == none_node) {
+        return null
+    }
+
+    const init_stack: { node: u32, min_sq: f64 }[] = [{ node: tree.root, min_sq: 0.0 }]
+
+    return loop({
+        stack: init_stack,
+        best_node: none_node,
+        best_orig: u32.max,
+        best_sq: 0.0
+    }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, frame] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (frame.is_not_null) {
+                const has_best = s.best_node != none_node
+
+                if (!has_best || frame.min_sq <= s.best_sq) {
+                    const n = frame.node
+                    const dx = qx - tree.xs[n]
+                    const dy = qy - tree.ys[n]
+                    const dist_sq = dx * dx + dy * dy
+                    const orig = tree.orig_indices[n]
+
+                    if (isBetter(
+                        has_best,
+                        dist_sq,
+                        orig,
+                        s.best_sq,
+                        s.best_orig
+                    )) {
+                        s.best_node = n
+                        s.best_orig = orig
+                        s.best_sq = dist_sq
+                    }
+
+                    const diff = tree.axes[n].is_zero ? dx : dy
+                    const plane_sq = diff * diff
+                    const near_child = diff <= 0.0 ? tree.lefts[n] : tree.rights[n]
+                    const far_child = diff <= 0.0 ? tree.rights[n] : tree.lefts[n]
+                    const need_far = s.best_node == none_node || plane_sq <= s.best_sq
+
+                    if (far_child != none_node && need_far) {
+                        s.stack = s.stack.push({
+                            node: far_child,
+                            min_sq: plane_sq
+                        }).value
+                    }
+
+                    if (near_child != none_node) {
+                        s.stack = s.stack.push({ node: near_child, min_sq: 0.0 }).value
+                    }
+                }
+            }
+        },
+        return: s => match s.best_node == none_node {
+            true => null,
+            _ => {
+                index: s.best_orig,
+                dist_sq: s.best_sq,
+                value: tree.values[s.best_node]
+            }
+        }
+    })
+}
+
+function isBetter(
+    has_best: bool,
+    cand_sq: f64,
+    cand_orig: u32,
+    best_sq: f64,
+    best_orig: u32
+): bool {
+    if (!has_best || cand_sq < best_sq) {
+        return true
+    }
+
+    return cand_sq == best_sq && cand_orig < best_orig
+}

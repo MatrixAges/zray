@@ -1,0 +1,277 @@
+import {
+    address,
+    assignment,
+    binary,
+    dereference,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    errBlock,
+    ifStmt,
+    stmtPos
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
+import buildUnionArms from "./decode_tagged_union_arms"
+import keyScanBody from "./key_scan_body"
+import keyScanPair from "./key_scan_pair"
+import { typeFnName } from "./names"
+import strUnitCheck from "./str_unit_check"
+
+import type { State, Symbols } from "../model"
+import type { KeyEntry } from "./word_match"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const types = s.source.types
+    const idx: u64 = type_id
+    const ty_expr = s.source.abi_types[idx]
+    const first: u64 = types.first[idx]
+    const count: u64 = types.second[idx]
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const p_id = syms.p_id
+    const p_addr = address(s.rt.context, p_id)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+    const init_keys: KeyEntry[] = []
+
+    const all_keys = loop({ i: 0, out: init_keys }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            cur.out = cur.out.push({
+                key: types.field_names[first + cur.i].bytes,
+                slot: cur.i
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur.out
+    })
+
+    const key_scan = keyScanPair(
+        s,
+        syms,
+        { keys: all_keys, miss_val: count, err_not_str: "UnexpectedToken" }
+    )
+
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
+    const arms = buildUnionArms(s, syms, { type_id, key_scan })
+    const res_id = identifier(s.rt.context, "j_res".bytes)
+    const hit_id = identifier(s.rt.context, "j_hit".bytes)
+    const str_branch = stmtPos(s.rt.context)
+
+    keyScanBody(s, syms, { plan: key_scan, p_addr })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            hit_id,
+            integer(s.rt.context, count)
+        ),
+        yes_start: arms.tok_err,
+        yes_count: 1
+    })
+
+    strUnitCheck(s, {
+        first,
+        count,
+        hit_id,
+        type_err: arms.type_err
+    })
+
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, arms.str_sel)
+
+    const str_count = stmtPos(s.rt.context) - str_branch
+    const body_start = stmtPos(s.rt.context)
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            p_id,
+            bytes_len
+        ),
+        yes_start: key_scan.eof,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            p_byte,
+            integer(s.rt.context, 34)
+        ),
+        yes_start: str_branch,
+        yes_count: str_count
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            syms.depth_id,
+            integer(s.rt.context, 128)
+        ),
+        yes_start: depth_err,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 123)
+        ),
+        yes_start: arms.type_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            p_id,
+            bytes_len
+        ),
+        yes_start: key_scan.eof,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 34)
+        ),
+        yes_start: arms.tok_err,
+        yes_count: 1
+    })
+
+    keyScanBody(s, syms, { plan: key_scan, p_addr })
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            p_id,
+            bytes_len
+        ),
+        yes_start: key_scan.eof,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 58)
+        ),
+        yes_start: arms.tok_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
+        syms.bytes_id,
+        binary(
+            s.rt.context,
+            O.Add,
+            p_id,
+            syms.one
+        )
+    ]))
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            hit_id,
+            integer(s.rt.context, count)
+        ),
+        yes_start: arms.tok_err,
+        yes_count: 1
+    })
+
+    bindConst(s.rt.context, { name: "j_res", value: arms.obj_sel })
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.GreaterEqual,
+            p_id,
+            bytes_len
+        ),
+        yes_start: key_scan.eof,
+        yes_count: 1
+    })
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.NotEqual,
+            p_byte,
+            integer(s.rt.context, 125)
+        ),
+        yes_start: arms.tok_err,
+        yes_count: 1
+    })
+
+    assignment(s.rt.context, at_deref, binary(
+        s.rt.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    result(s.rt.context, res_id)
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
+        name: typeFnName({ prefix: "dec", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: codecErrUnion(s, ty_expr, true),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

@@ -322,6 +322,8 @@ pub fn patchApplyHandlesPub(temp: std.mem.Allocator, ir_prog: *zx.ir.Program, us
     var slot: usize = 0;
 
     for (used_slices, 0..) |u, i| if (u.has_read or u.has_write) {
+        while (slot < ir_prog.stores.paths.len and std.mem.startsWith(u8, ir_prog.stores.paths[slot], zx.ir.StoreTable.pctx_prefix)) slot += 1;
+
         handles[slot] = try std.fmt.allocPrint(temp, "__zx_apply:{d}{d}", .{ @intFromBool(u.has_write), @intFromBool(apply_conflicts[i]) });
         slot += 1;
     };
@@ -340,8 +342,8 @@ pub fn registerContextMetaPub(state: *State, destination: State.Finished.Destina
 
     const fn_id = destination.value.function.* orelse return;
 
-    try state.fn_contexts.put(state.allocator, fn_id, reqs);
-    try state.fn_context_meta.put(state.allocator, fn_id, .{ .orig_input = orig_input_type, .wrap_kind = .struct_wrap });
+    try state.fn_contexts.put(state.backing, fn_id, reqs);
+    try state.fn_context_meta.put(state.backing, fn_id, .{ .orig_input = orig_input_type, .wrap_kind = .struct_wrap });
 }
 
 pub const joinSourcePub = joinSource;

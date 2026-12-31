@@ -165,11 +165,7 @@ function walkSwitch(
             if (exclusive && sw.c != scan.only_c) {
                 sw.mark_blocks = sw.mark_blocks.push(body).value
             } else {
-                sw.active_blocks = pushIf(
-                    sw.active_blocks,
-                    req.has_op_block,
-                    body
-                )
+                sw.active_blocks = pushIf(sw.active_blocks, req.has_op_block, body)
             }
 
             sw.c += 1
@@ -178,14 +174,16 @@ function walkSwitch(
     })
 
     const tail = match {
-        exclusive && flag(req.terminates, control.case_bodies[scan.only_c]) =>
-            pushBlockStatements({
-                control,
-                start: st.pos + 1,
-                end: req.end,
-                exprs: st.mark_exprs,
-                blocks: sw_out.mark_blocks
-            }),
+        (
+            - exclusive
+            - and flag(req.terminates, control.case_bodies[scan.only_c])
+        ) => pushBlockStatements({
+            control,
+            start: st.pos + 1,
+            end: req.end,
+            exprs: st.mark_exprs,
+            blocks: sw_out.mark_blocks
+        }),
         _ => { exprs: st.mark_exprs, blocks: sw_out.mark_blocks }
     }
 
