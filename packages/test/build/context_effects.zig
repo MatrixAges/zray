@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-context-effects", "Validate explicit collection context evaluation order and failures");
@@ -31,10 +32,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             const module = b.createModule(.{ .root_source_file = b.path("tests/collections/context_effects/root.zig"), .target = target, .optimize = optimize, .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "host", .module = host } } });
 
             module.addOptions("options", options);
-
-            const tests = b.addTest(.{ .root_module = module });
-
-            step.dependOn(&b.addRunArtifact(tests).step);
+            step.dependOn(consolidate.addTestRun(b, b.fmt("context-effects-{s}-{s}", .{ method, if (used) "used" else "ignored" }), optimize, module));
         }
     }
 

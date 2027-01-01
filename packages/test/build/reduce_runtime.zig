@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-reduce-runtime", "Execute owned reduce append and fallback paths with memory boundaries");
@@ -24,10 +25,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, target: std.Build.Resolved
 
         module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         module.addOptions("options", options);
-
-        const tests = b.addTest(.{ .name = b.fmt("reduce-{s}", .{mode}), .root_module = module });
-
-        step.dependOn(&b.addRunArtifact(tests).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("reduce-{s}", .{mode}), optimize, module));
     }
 
     return step;

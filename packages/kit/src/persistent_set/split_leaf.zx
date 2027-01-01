@@ -1,5 +1,6 @@
 import allocBlock from "./alloc_block"
 import allocInternal from "./alloc_internal"
+import chunkAt from "./chunk_at"
 import rebuildPath from "./rebuild_path"
 import writeChild from "./write_child"
 
@@ -119,11 +120,4 @@ function findSplitDepth(old_hash: u64, new_hash: u64, start: u32): u32 {
         },
         return: st => st.d
     })
-}
-
-function chunkAt(hash: u64, depth: u32): u32 {
-    const shift: u32 = depth * 5
-    const mask: u64 = 31
-
-    return ((hash >> shift) & mask).try_u32.or_zero
 }

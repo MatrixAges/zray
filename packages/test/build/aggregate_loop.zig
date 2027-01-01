@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-aggregate-loop", "Validate aggregate loop snapshots ownership native consumers and fallbacks");
@@ -47,7 +48,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
             if (host) |native| module.addImport("choose", native);
 
-            step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = b.fmt("aggregate-loop-{s}-{s}", .{ mode, route }), .root_module = module })).step);
+            step.dependOn(consolidate.addTestRun(b, b.fmt("aggregate-loop-{s}-{s}", .{ mode, route }), optimize, module));
         }
     }
 

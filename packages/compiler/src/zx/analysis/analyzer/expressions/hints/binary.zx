@@ -60,10 +60,19 @@ export default function (in: Input): Output {
         return right
     }
 
-    const expected: u32? = match {
+    const raw_expected: u32? = match {
         flags.comparison => null,
         _ => payload({ types: in.context.state.types, expected: in.expected })
     }
+
+    const integer_expected = (
+        - raw_expected.is_not_null
+        - and raw_expected >= scalar_u8
+        - and raw_expected <= scalar_i64
+    )
+
+    const untyped_left = untypedNumber({ tree, node: node.first })
+    const expected: u32? = integer_expected && !untyped_left ? null : raw_expected
 
     return match {
         expected.is_not_null => expected,

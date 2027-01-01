@@ -14,13 +14,22 @@
     </If>
 
     <If on={$ctx.walk.phase == Statements.Phase.Expression}>
-        <Call module="../../expressions/traversal/advance" in={$ctx.walk.expression} />
+        <Call
+            module="../../expressions/traversal/advance"
+            in={{
+                ...$ctx.walk.expression,
+                pending_constants: {
+                    symbols: $ctx.walk.blocks.pending.constant_symbols,
+                    values: $ctx.walk.blocks.pending.constant_values
+                }
+            }}
+        />
 
         <Return
             value={{
                 body: {
                     ...$ctx.walk,
-                    expression: $ctx.advance,
+                    expression: { ...$ctx.advance, pending_constants: null },
                     phase: Statements.Phase.Resume
                 },
                 running: true

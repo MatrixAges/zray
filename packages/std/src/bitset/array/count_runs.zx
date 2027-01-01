@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 export type Input = u16[]
 
 export type Output = u32
@@ -22,6 +24,6 @@ export default function arrayCountRuns(in: Input): Output {
             s.prev = v
             s.i += 1
         },
-        return: s => s.runs.try_u32.or_zero
+        return: s => integers.narrow(s.runs)
     })
 }

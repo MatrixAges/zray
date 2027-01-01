@@ -1,9 +1,11 @@
+import integers from "std:integer"
+
 import siftUp from "./sift_up"
 
 import type { HeapEntry, IndexedHeap } from "./model"
 
 export default function push<T>(mut heap: IndexedHeap<T>, priority: f64, value: T): u32 {
-    const pos = heap.entries.length.try_u32.or_zero
+    const pos = integers.narrow(heap.entries.length)
     const slot = allocateSlot(heap, pos, value)
     const entry: HeapEntry = { priority, slot }
 

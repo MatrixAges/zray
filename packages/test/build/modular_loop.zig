@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-modular-loop", "Validate modular aggregate loop calls branches ownership and effects");
@@ -46,7 +47,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             module.addOptions("options", options);
             module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
             module.addImport("probe", host);
-            step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = b.fmt("modular-loop-{s}-{s}", .{ mode, route }), .root_module = module })).step);
+            step.dependOn(consolidate.addTestRun(b, b.fmt("modular-loop-{s}-{s}", .{ mode, route }), optimize, module));
         }
     }
 
@@ -65,7 +66,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     });
 
     generation.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-    step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "modular-loop-generation", .root_module = generation })).step);
+    step.dependOn(consolidate.addTestRun(b, "modular-loop-generation", optimize, generation));
 
     return step;
 }

@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 export type Input = { words: u64[], idx: u32 }
 
 export type Output = u16
@@ -13,7 +15,7 @@ export default function select(in: Input): Output {
             const p: u64 = w.ones_count
 
             if (s.rem < p) {
-                s.found = ((s.wi << 6) | nthSetBit(w, s.rem)).try_u16.or_zero
+                s.found = integers.narrowShort((s.wi << 6) | nthSetBit(w, s.rem))
             } else {
                 s.rem -= p
                 s.wi += 1

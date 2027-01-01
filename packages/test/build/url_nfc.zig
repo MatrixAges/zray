@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, url_zx: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-url-nfc", "Validate Unicode18 NFC official conformance and allocation cleanup");
@@ -13,12 +14,12 @@ pub fn add(b: *std.Build, url_zx: *std.Build.Module, target: std.Build.ResolvedT
     });
 
     for ([_][]const u8{ "nfc", "nfc_identity", "nfc_resource" }) |name| {
-        const tests = b.addTest(.{ .root_module = b.createModule(.{
+        const tests = consolidate.addTestExecutable(b, b.fmt("url-{s}", .{name}), optimize, b.createModule(.{
             .root_source_file = b.path(b.fmt("tests/standard/resources/url/idna/{s}_test.zig", .{name})),
             .target = target,
             .optimize = optimize,
             .imports = &.{ .{ .name = "implementation", .module = url_zx }, .{ .name = "normalization_data", .module = data } },
-        }) });
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         step.dependOn(&b.addRunArtifact(tests).step);

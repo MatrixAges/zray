@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Run } from "../model"
 
 export type Input = { runs: Run[], start: u16, end: u16 }
@@ -48,11 +50,15 @@ export default function runRemoveRange(in: Input): Output {
 function appendSplit(out: Run[], r: Run, span: { s32: u32, e32: u32 }): Run[] {
     const fs32: u32 = r.start
     const fe32 = fs32 + r.length
-    const left: Run = { start: r.start, length: (span.s32 - fs32 - 1).try_u16.or_zero }
+
+    const left: Run = {
+        start: r.start,
+        length: integers.narrowShort(span.s32 - fs32 - 1)
+    }
 
     const right: Run = {
-        start: (span.e32 + 1).try_u16.or_zero,
-        length: (fe32 - span.e32 - 1).try_u16.or_zero
+        start: integers.narrowShort(span.e32 + 1),
+        length: integers.narrowShort(fe32 - span.e32 - 1)
     }
 
     return out.appendAssumeCapacity(left).appendAssumeCapacity(right)
@@ -67,15 +73,15 @@ function appendTrimmed(
     const with_left = match {
         fs32 < span.s32 => acc.out.appendAssumeCapacity({
             start: acc.first_r.start,
-            length: (span.s32 - fs32 - 1).try_u16.or_zero
+            length: integers.narrowShort(span.s32 - fs32 - 1)
         }),
         _ => acc.out
     }
 
     if (acc.last_e32 > span.e32) {
         return with_left.appendAssumeCapacity({
-            start: (span.e32 + 1).try_u16.or_zero,
-            length: (acc.last_e32 - span.e32 - 1).try_u16.or_zero
+            start: integers.narrowShort(span.e32 + 1),
+            length: integers.narrowShort(acc.last_e32 - span.e32 - 1)
         })
     }
 

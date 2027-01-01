@@ -124,3 +124,28 @@ test "positive analyze: Map.values.length released before mut map projection" {
         \\}
     , null);
 }
+
+test "positive analyze: bounded unsigned narrowing proofs" {
+    try h.analyzeCase(
+        \\export type Input = { hash: u64, shift: u32, limit_u32: u32, val_u32: u32, u8_a: u8, u8_b: u8, u16_start: u16, u16_end: u16, cond: bool, x: u64, y: u64 }
+        \\export type Output = { chunk32: u32, chunk8: u8, ring: u32, hi16: u16, lo16: u16, or8: u8, diff16: u16, branch8: u8 }
+        \\export default function (in: Input): Output {
+        \\  const h64: u64 = in.limit_u32
+        \\  const max64: u64 = in.limit_u32
+        \\  const chunk32: u32 = (in.hash >> in.shift) & 31
+        \\  const chunk8: u8 = (in.hash >> in.shift) & 31
+        \\  const ring: u32 = (h64 + 1) % max64
+        \\  const hi16: u16 = in.val_u32 >> 16
+        \\  const lo16: u16 = in.val_u32 & 65535
+        \\  const a32: u32 = in.u8_a
+        \\  const b32: u32 = in.u8_b
+        \\  const or8: u8 = a32 | b32
+        \\  const s32: u32 = in.u16_start
+        \\  const e32: u32 = in.u16_end
+        \\  const diff16: u16 = e32 - s32
+        \\  const branch_tmp = in.cond ? (in.x & 7) : (in.y & 15)
+        \\  const branch8: u8 = branch_tmp
+        \\  return { chunk32, chunk8, ring, hi16, lo16, or8, diff16, branch8 }
+        \\}
+    , null);
+}

@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 const source_inputs = @import("source_inputs.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
@@ -28,11 +29,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     if (generated_objects) |objects| parity_mod.addImport("zxc_generated_objects", objects);
 
-    const parity_test = b.addTest(.{
-        .name = "compaction-lexer-parity",
-        .root_module = parity_mod,
-    });
-
+    const parity_test = consolidate.addTestExecutable(b, "compaction-lexer-parity", optimize, parity_mod);
     const run_parity = b.addRunArtifact(parity_test);
 
     run_parity.setCwd(b.path("."));

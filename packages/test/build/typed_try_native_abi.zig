@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-typed-try-native-abi", "Validate finite errors against statically linked native implementations");
@@ -33,12 +34,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .imports = &.{ .{ .name = "zxc_abi", .module = abi }, .{ .name = "host", .module = host } },
         });
 
-        const tests = b.addTest(.{ .name = b.fmt("typed-try-abi-{s}", .{name}), .root_module = b.createModule(.{
+        const tests = consolidate.addTestExecutable(b, b.fmt("typed-try-abi-{s}", .{name}), optimize, b.createModule(.{
             .root_source_file = b.path(directory ++ "/execution_test.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "host", .module = host } },
-        }) });
+        }));
 
         if (std.mem.eql(u8, name, "exact") or std.mem.eql(u8, name, "subset") or std.mem.eql(u8, name, "infallible")) {
             step.dependOn(&b.addRunArtifact(tests).step);

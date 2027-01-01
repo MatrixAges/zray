@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import runCardinality from "./cardinality"
 
 import type { Run } from "../model"
@@ -25,7 +27,7 @@ export default function runToArray(in: Input): Output {
             s.out = loop({ v: s32, out: s.out }, {
                 while: w => w.v <= e32,
                 next: w => {
-                    w.out = w.out.appendAssumeCapacity(w.v.try_u16.or_zero)
+                    w.out = w.out.appendAssumeCapacity(integers.narrowShort(w.v))
                     w.v += 1
                 },
                 return: w => w.out

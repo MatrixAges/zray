@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-state-threading", "Validate cross-call in-place state threading across loop.next boundaries");
@@ -44,22 +45,15 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .optimize = optimize,
         });
 
-        step.dependOn(&b.addRunArtifact(b.addTest(.{
-            .name = b.fmt("state-threading-{s}", .{route}),
-            .root_module = module,
-        })).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("state-threading-{s}", .{route}), optimize, module));
     }
 
-    const shape_tests = b.addTest(.{
-        .name = "state-threading-shape",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/collections/state_threading/shape_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .strip = if (optimize == .safe or optimize == .fast) true else null,
-            .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-        }),
-    });
+    const shape_tests = consolidate.addTestExecutable(b, "state-threading-shape", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/collections/state_threading/shape_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
+    }));
 
     if (generated_objects) |objects| shape_tests.root_module.addImport("zxc_generated_objects", objects);
 

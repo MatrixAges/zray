@@ -14,14 +14,14 @@ export default function contains(in: Input): Output {
         return false
     }
 
-    const key: u16 = (in.value >> 16).try_u16.or_zero
+    const key: u16 = in.value >> 16
     const idx = lowerBoundKey(entries, key)
 
     if (idx >= entries.length || entries[idx].key != key) {
         return false
     }
 
-    const lo: u16 = (in.value & max_u16).try_u16.or_zero
+    const lo: u16 = in.value & max_u16
 
     return containerContains({
         container: entries[idx].container,

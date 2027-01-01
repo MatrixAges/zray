@@ -111,6 +111,8 @@ export default function (in: Input): Output {
                 can_discard || is_gen_loop => { state: work.state, value: work.value },
                 _ => coerce({
                     state: work.state,
+                    scope_bindings: work.scopes.bindings,
+                    pending_constants: work.pending_constants,
                     value: work.value,
                     expected: 0,
                     span: work.source.tree.nodes[statement.first].span

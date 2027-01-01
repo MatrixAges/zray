@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import cardinality from "./cardinality"
 import { bitmap_words } from "./const"
 import { Container } from "./model"
@@ -60,7 +62,7 @@ function appendBitmap(out: u32[], prefix: u32, bmp: BitmapData): u32[] {
             const word = bmp.words[s.wi]
 
             if (word.is_not_zero) {
-                const word_base = prefix | ((s.wi << 6).try_u32.or_zero)
+                const word_base = prefix | integers.narrow(s.wi << 6)
 
                 s.out = loop({ word, out: s.out }, {
                     while: w => w.word.is_not_zero,

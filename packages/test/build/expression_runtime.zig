@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-expression-runtime", "Execute standalone bound expression programs");
@@ -29,16 +30,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .imports = &.{.{ .name = "zxc_abi", .module = abi }},
         });
 
-        const tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/expressions/runtime/{s}_test.zig", .{mode})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "program", .module = program }},
-            }),
-        });
-
-        step.dependOn(&b.addRunArtifact(tests).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("expression-runtime-{s}", .{mode}), optimize, b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/expressions/runtime/{s}_test.zig", .{mode})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "program", .module = program }},
+        })));
     }
 
     return step;

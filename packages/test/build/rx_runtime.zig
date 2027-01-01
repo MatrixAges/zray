@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, store_batch: *std.Build.Step) *std.Build.Step {
     const step = b.step("test-rx-runtime", "Execute sequential RX programs through generated Zig");
@@ -80,17 +81,15 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
         const test_name = if (is_store) "store/calls" else if (std.mem.eql(u8, mode, "selection_number")) "control/number" else if (std.mem.eql(u8, mode, "selection_text")) "control/text" else if (std.mem.eql(u8, mode, "control_error")) "control/error" else if (std.mem.eql(u8, mode, "control_owned")) "control/owned" else if (is_control) "control/flow" else if (is_diamond) "diamond" else if (std.mem.startsWith(u8, mode, "project_")) "project" else if (std.mem.startsWith(u8, mode, "imports_")) "imports" else mode;
 
-        const tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/rx/runtime/{s}_test.zig", .{test_name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = if (initial) |module| &.{
-                    .{ .name = "program", .module = program },
-                    .{ .name = "initial", .module = module },
-                } else &.{.{ .name = "program", .module = program }},
-            }),
-        });
+        const tests = consolidate.addTestExecutable(b, b.fmt("rx-runtime-{s}", .{mode}), optimize, b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/rx/runtime/{s}_test.zig", .{test_name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = if (initial) |module| &.{
+                .{ .name = "program", .module = program },
+                .{ .name = "initial", .module = module },
+            } else &.{.{ .name = "program", .module = program }},
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
 

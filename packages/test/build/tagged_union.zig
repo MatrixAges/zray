@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-tagged-union", "Validate tagged union syntax, analysis, exhaustiveness, codegen, and execution");
@@ -31,30 +32,21 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .imports = &.{ .{ .name = "zxc_abi", .module = abi }, .{ .name = "zxc_standard", .module = compiler.module("standard") } },
         });
 
-        const tests = b.addTest(.{
-            .name = b.fmt("tagged-union-{s}", .{route}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("tests/language/types/tagged_union/execution_test.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "program", .module = program }},
-            }),
-        });
-
-        step.dependOn(&b.addRunArtifact(tests).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("tagged-union-{s}", .{route}), optimize, b.createModule(.{
+            .root_source_file = b.path("tests/language/types/tagged_union/execution_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "program", .module = program }},
+        })));
     }
 
     for ([_][]const u8{ "analysis", "codegen" }) |name| {
-        const tests = b.addTest(.{
-            .name = b.fmt("tagged-union-{s}", .{name}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/language/types/tagged_union/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .strip = if (optimize == .safe or optimize == .fast) true else null,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
+        const tests = consolidate.addTestExecutable(b, b.fmt("tagged-union-{s}", .{name}), optimize, b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/language/types/tagged_union/{s}_test.zig", .{name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
+        }));
 
         if (generated_objects) |objects| tests.root_module.addImport("zxc_generated_objects", objects);
 

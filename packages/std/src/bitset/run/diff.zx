@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { Container } from "../model"
 import normalizeRun from "./normalize"
 
@@ -54,8 +56,8 @@ export default function runDiff(in: Input): Output {
 
                         if (bs32 > w.cur_start) {
                             w.out = w.out.appendAssumeCapacity({
-                                start: w.cur_start.try_u16.or_zero,
-                                length: (bs32 - w.cur_start - 1).try_u16.or_zero
+                                start: integers.narrowShort(w.cur_start),
+                                length: integers.narrowShort(bs32 - w.cur_start - 1)
                             })
                         }
 
@@ -74,8 +76,8 @@ export default function runDiff(in: Input): Output {
 
             if (inner.cur_start <= ae32) {
                 s.out = inner.out.appendAssumeCapacity({
-                    start: inner.cur_start.try_u16.or_zero,
-                    length: (ae32 - inner.cur_start).try_u16.or_zero
+                    start: integers.narrowShort(inner.cur_start),
+                    length: integers.narrowShort(ae32 - inner.cur_start)
                 })
             } else {
                 s.out = inner.out

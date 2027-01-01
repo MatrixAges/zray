@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, rx: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, suites: []const []const u8) *std.Build.Step {
     const step = b.step("test-module-graphs", "Validate synthetic RX module graphs");
@@ -21,19 +22,12 @@ pub fn add(b: *std.Build, rx: *std.Build.Dependency, target: std.Build.ResolvedT
 
     support.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
 
-    const tests = b.addTest(.{
-        .name = "conformance-module-graphs",
-        .root_module = b.createModule(.{
-            .root_source_file = source,
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "support", .module = support }},
-        }),
-    });
-
-    const run = b.addRunArtifact(tests);
-
-    step.dependOn(&run.step);
+    step.dependOn(consolidate.addTestRun(b, "conformance-module-graphs", optimize, b.createModule(.{
+        .root_source_file = source,
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "support", .module = support }},
+    })));
 
     return step;
 }

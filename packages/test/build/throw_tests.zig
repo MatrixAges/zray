@@ -1,16 +1,16 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 const directory = "tests/language/statements/throw";
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-throw", "Check typed throw diagnostics and execute generated ZX and RX programs");
 
-    const analysis = b.addTest(.{ .root_module = b.createModule(.{
+    const analysis = consolidate.addTestExecutable(b, "throw-analysis", optimize, b.createModule(.{
         .root_source_file = b.path(directory ++ "/rejection_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-    }) });
+    }));
 
     const tool = b.addExecutable(.{ .name = "compile-throw", .root_module = b.createModule(.{
         .root_source_file = b.path(directory ++ "/compile.zig"),
@@ -33,11 +33,11 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const generate = b.addRunArtifact(tool);
 
-    const runtime = b.addTest(.{ .root_module = b.createModule(.{
+    const runtime = consolidate.addTestExecutable(b, "throw-runtime", optimize, b.createModule(.{
         .root_source_file = b.path(directory ++ "/execution_test.zig"),
         .target = target,
         .optimize = optimize,
-    }) });
+    }));
 
     runtime.root_module.addAnonymousImport("allocation_testing", .{
         .root_source_file = b.path("tests/support/allocation_testing.zig"),

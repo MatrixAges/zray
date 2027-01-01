@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { bitmap_words } from "../const"
 
 import type { BitmapData } from "../model"
@@ -19,7 +21,7 @@ export default function toArray(in: Input): Output {
             const word = in.words[s.wi]
 
             if (word.is_not_zero) {
-                const base: u16 = (s.wi << 6).try_u16.or_zero
+                const base: u16 = integers.narrowShort(s.wi << 6)
 
                 s.out = loop({ word, out: s.out }, {
                     while: w => w.word.is_not_zero,

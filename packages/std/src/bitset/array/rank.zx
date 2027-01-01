@@ -1,9 +1,11 @@
+import integers from "std:integer"
+
 export type Input = { items: u16[], value: u16 }
 
 export type Output = u32
 
 export default function arrayRank(in: Input): Output {
-    return upperBound(in.items, in.value).try_u32.or_zero
+    return integers.narrow(upperBound(in.items, in.value))
 }
 
 function upperBound(items: u16[], target: u16): u64 {

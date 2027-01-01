@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-reduce-initial", "Validate reduce initialization through source and compiled consumers");
@@ -54,14 +55,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     const singleton_source = generate_singleton.addOutputFileArg("singleton.zig");
     const singleton = b.createModule(.{ .root_source_file = singleton_source, .target = target, .optimize = optimize });
 
-    const singleton_tests = b.addTest(.{ .root_module = b.createModule(.{
+    step.dependOn(consolidate.addTestRun(b, "reduce-initial-singleton", optimize, b.createModule(.{
         .root_source_file = b.path("tests/collections/reduce_initial/pure_case_test.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "program", .module = singleton }},
-    }) });
-
-    step.dependOn(&b.addRunArtifact(singleton_tests).step);
+    })));
 
     return step;
 }

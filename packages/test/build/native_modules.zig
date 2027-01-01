@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-native-module-checks", "Validate generated native module and export column boundaries");
@@ -13,12 +14,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     while (imports.next()) |entry| checks.addImport(entry.key_ptr.*, entry.value_ptr.*);
 
     for ([_][]const u8{ "structure", "declarations", "bindings", "exports" }) |name| {
-        const tests = b.addTest(.{ .name = b.fmt("native-modules-{s}", .{name}), .root_module = b.createModule(.{
+        const tests = consolidate.addTestExecutable(b, b.fmt("native-modules-{s}", .{name}), optimize, b.createModule(.{
             .root_source_file = b.path(b.fmt("tests/native/modules/{s}_test.zig", .{name})),
             .target = target,
             .optimize = optimize,
             .imports = &.{ .{ .name = "checks", .module = checks }, .{ .name = "compiler", .module = compiler.module("compiler") } },
-        }) });
+        }));
 
         tests.root_module.addAnonymousImport("reference_fixture", .{
             .root_source_file = b.path("tests/native/references/ir/fixture.zig"),

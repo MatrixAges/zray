@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-value-return", "Execute pure object-state return calls and bounded reduce allocation");
@@ -41,7 +42,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             if (native_host) |host| module.addImport("native_scalar", host);
 
             module.addOptions("options", options);
-            step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = b.fmt("value-return-{s}-{s}", .{ mode, route }), .root_module = module })).step);
+            step.dependOn(consolidate.addTestRun(b, b.fmt("value-return-{s}-{s}", .{ mode, route }), optimize, module));
         }
     }
 

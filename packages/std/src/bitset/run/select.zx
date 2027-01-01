@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Run } from "../model"
 
 export type Input = { runs: Run[], idx: u32 }
@@ -16,7 +18,7 @@ export default function runSelect(in: Input): Output {
             const c32: u32 = len32 + 1
 
             if (s.rem < c32) {
-                s.found = (s32 + s.rem).try_u16.or_zero
+                s.found = integers.narrowShort(s32 + s.rem)
             } else {
                 s.rem -= c32
                 s.i += 1

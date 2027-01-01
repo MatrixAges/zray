@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { Container } from "../model"
 import { runCardinality } from "../run"
 
@@ -7,7 +9,7 @@ export type Output = u32
 
 export default function containerCardinality(in: Input): Output {
     return match in {
-        Container.Array(items) => items.length.try_u32.or_zero,
+        Container.Array(items) => integers.narrow(items.length),
         Container.Bitmap(bmp) => bmp.card,
         Container.Run(runs) => runCardinality(runs)
     }

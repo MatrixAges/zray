@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { bitmap_words } from "../const"
 
 import type { BitmapData } from "../model"
@@ -27,5 +29,5 @@ export default function arrayToBitmap(in: Input): Output {
         }
     })
 
-    return { words: res.words, card: res.card.try_u32.or_zero }
+    return { words: res.words, card: integers.narrow(res.card) }
 }

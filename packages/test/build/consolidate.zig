@@ -5,13 +5,17 @@ pub const SuiteEntry = struct {
     module: *std.Build.Module,
 };
 
-pub fn addTestRun(
+pub fn applyStrip(optimize: std.builtin.OptimizeMode, module: *std.Build.Module) void {
+    if ((optimize == .safe or optimize == .fast) and module.strip == null) module.strip = true;
+}
+
+pub fn addTestExecutable(
     b: *std.Build,
     name: []const u8,
     optimize: std.builtin.OptimizeMode,
     module: *std.Build.Module,
-) *std.Build.Step {
-    if ((optimize == .safe or optimize == .fast) and module.strip == null) module.strip = true;
+) *std.Build.Step.Compile {
+    applyStrip(optimize, module);
 
     const clean_name = b.allocator.dupe(u8, name) catch @panic("out of memory");
 
@@ -19,9 +23,16 @@ pub fn addTestRun(
         if (c.* == '/' or c.* == '\\') c.* = '-';
     }
 
-    const tests = b.addTest(.{ .name = clean_name, .root_module = module });
+    return b.addTest(.{ .name = clean_name, .root_module = module });
+}
 
-    return &b.addRunArtifact(tests).step;
+pub fn addTestRun(
+    b: *std.Build,
+    name: []const u8,
+    optimize: std.builtin.OptimizeMode,
+    module: *std.Build.Module,
+) *std.Build.Step {
+    return &b.addRunArtifact(addTestExecutable(b, name, optimize, module)).step;
 }
 
 pub fn addMultiTestRun(

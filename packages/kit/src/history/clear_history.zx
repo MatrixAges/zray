@@ -10,7 +10,7 @@ export default function clearHistory<S>(mut h: History<S>): S[] {
     const after_past = loop({ i: zero_u32, out: evicted_start }, {
         while: st => st.i < h.count,
         next: st => {
-            const idx = ((h64 + st.i) % max64).try_u32.or_zero
+            const idx = (h64 + st.i) % max64
 
             st.out = st.out.push(h.past[idx]).value
             st.i += 1

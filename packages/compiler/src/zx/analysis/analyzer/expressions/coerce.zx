@@ -13,13 +13,17 @@ import append from "@expr_append/value"
 import { contains as containsCapability } from "../capability"
 import { isDiverging, retypeDiverging } from "./divergence"
 import mismatchDetail from "./mismatch_detail"
+import proveUnsignedNarrow from "./prove_unsigned_narrow"
 
 import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 import type { Result } from "./model"
+import type { PendingConstants, ScopeBindings } from "./prove_unsigned_narrow"
 
 export type Input = {
     state: Prepared,
+    scope_bindings?: ScopeBindings,
+    pending_constants?: PendingConstants,
     value: u32,
     expected: u32,
     span: Span
@@ -83,6 +87,19 @@ export default function (in: Input): Output {
                 current.widened = true
                 current.widen_target = current.expected
                 current.widen_op = UnaryOperator.Widen
+            } else if (
+                proveUnsignedNarrow({
+                    local: in.state.local,
+                    scope_bindings: in.scope_bindings,
+                    pending_constants: in.pending_constants,
+                    value: in.value,
+                    actual: current.actual,
+                    expected: current.expected
+                })
+            ) {
+                current.widened = true
+                current.widen_target = current.expected
+                current.widen_op = UnaryOperator.IntTrunc
             } else {
                 current.failed = true
             }

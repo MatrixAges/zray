@@ -1,0 +1,88 @@
+import type { Local } from "../local"
+
+export type ScopeBindings = { symbols: u32?[], values: u32[], borrows: bool[] }
+
+export type PendingConstants = { symbols: u32[], values: u32[] }
+
+export type Input = {
+    local: Local,
+    scope_bindings?: ScopeBindings,
+    pending_constants?: PendingConstants,
+    value: u32,
+    actual: u32,
+    expected: u32
+}
+
+export type EvalStack = {
+    nodes: FixedArray<u32, 32>,
+    depths: FixedArray<u32, 32>,
+    stages: FixedArray<u8, 32>,
+    firsts: FixedArray<u64, 32>,
+    len: u64,
+    res: u64
+}
+
+export default function lookupConstSymbol(req: Input, sym: u32): u32? {
+    const sym_idx: u64 = sym
+
+    if (sym_idx < req.local.mut_symbols.length && req.local.mut_symbols[sym_idx]) {
+        return null
+    }
+
+    const sb = req.scope_bindings
+    const empty: u32? = null
+
+    if (sb.is_not_null) {
+        const found = loop({ i: sb.symbols.length, hit: empty }, {
+            while: s => s.hit.is_null && s.i.is_positive,
+            next: s => {
+                s.i -= 1
+
+                const entry = sb.symbols[s.i]
+
+                if (entry.is_not_null && entry == sym) {
+                    s.hit = sb.values[s.i]
+                }
+            },
+            return: s => s.hit
+        })
+
+        if (found.is_not_null) {
+            return found
+        }
+    }
+
+    const pc = req.pending_constants
+
+    if (pc.is_not_null) {
+        const found_pc = loop({ i: pc.symbols.length, hit: empty }, {
+            while: s => s.hit.is_null && s.i.is_positive,
+            next: s => {
+                s.i -= 1
+
+                if (pc.symbols[s.i] == sym) {
+                    s.hit = pc.values[s.i]
+                }
+            },
+            return: s => s.hit
+        })
+
+        if (found_pc.is_not_null) {
+            return found_pc
+        }
+    }
+
+    const ctrl = req.local.control
+
+    return loop({ i: ctrl.constant_symbols.length, hit: empty }, {
+        while: s => s.hit.is_null && s.i.is_positive,
+        next: s => {
+            s.i -= 1
+
+            if (ctrl.constant_symbols[s.i] == sym) {
+                s.hit = ctrl.constant_values[s.i]
+            }
+        },
+        return: s => s.hit
+    })
+}

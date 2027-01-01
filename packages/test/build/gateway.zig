@@ -1,28 +1,27 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const reactor_step = b.step("test-gateway-reactor", "Validate cross-platform gateway Reactor and HTTP/1.1 protocol handler");
 
-    const reactor_tests = b.addTest(.{ .root_module = b.createModule(.{
+    reactor_step.dependOn(consolidate.addTestRun(b, "gateway-reactor", optimize, b.createModule(.{
         .root_source_file = b.path("tests/standard/gateway/reactor_test.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "standard", .module = compiler.module("standard") }},
-    }) });
-
-    reactor_step.dependOn(&b.addRunArtifact(reactor_tests).step);
+    })));
 
     const step = b.step("test-gateway", "Validate Gateway routes HTTP boundaries and shared application state");
 
     step.dependOn(reactor_step);
 
     for ([_][]const u8{ "routes", "validation", "allocations" }) |name| {
-        const tests = b.addTest(.{ .root_module = b.createModule(.{
+        const tests = consolidate.addTestExecutable(b, b.fmt("gateway-{s}", .{name}), optimize, b.createModule(.{
             .root_source_file = b.path(b.fmt("tests/rx/inference/gateway/{s}.zig", .{name})),
             .target = target,
             .optimize = optimize,
             .imports = &.{ .{ .name = "rx", .module = compiler.module("rx") }, .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") } },
-        }) });
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         step.dependOn(&b.addRunArtifact(tests).step);

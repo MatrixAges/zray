@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 fn createGeneratedProgramModule(
     b: *std.Build,
@@ -84,17 +85,14 @@ pub fn add(
         .optimize = bench_opt,
     });
 
-    const tests = b.addTest(.{
-        .name = "standard-csv",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/csv/execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "program", .module = program },
-            },
-        }),
-    });
+    const tests = consolidate.addTestExecutable(b, "standard-csv", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/csv/execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "program", .module = program },
+        },
+    }));
 
     tests.root_module.addAnonymousImport("zsimd", .{
         .root_source_file = b.path("../../skills/simd-toolchain-benchmark/zsimd/src/root.zig"),
@@ -116,17 +114,14 @@ pub fn add(
 
     step.dependOn(&run_tests.step);
 
-    const rx_tests = b.addTest(.{
-        .name = "standard-csv-rx",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/csv/rx_execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "csv_rx", .module = csv_rx },
-            },
-        }),
-    });
+    const rx_tests = consolidate.addTestExecutable(b, "standard-csv-rx", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/csv/rx_execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "csv_rx", .module = csv_rx },
+        },
+    }));
 
     rx_tests.root_module.addAnonymousImport("zsimd", .{
         .root_source_file = b.path("../../skills/simd-toolchain-benchmark/zsimd/src/root.zig"),

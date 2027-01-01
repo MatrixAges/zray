@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-rx-parallel-runtime", "Execute native RX parallel calls and Tasks with observed worker threads");
@@ -135,14 +136,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         options.addOption(bool, "allocation_first", std.mem.endsWith(u8, mode, "allocation_first"));
         options.addOption(bool, "nested", std.mem.eql(u8, mode, "thread_nested"));
 
-        const tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/rx/runtime/parallel/{s}_test.zig", .{case.test_name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "program", .module = program }},
-            }),
-        });
+        const tests = consolidate.addTestExecutable(b, b.fmt("rx-parallel-{s}-{s}", .{ mode, route }), optimize, b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/rx/runtime/parallel/{s}_test.zig", .{case.test_name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "program", .module = program }},
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         tests.root_module.addOptions("options", options);

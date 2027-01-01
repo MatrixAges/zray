@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 pub const addLoop = @import("../tests/stores/loop/build.zig").add;
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, store_batch: *std.Build.Step) *std.Build.Step {
@@ -38,18 +39,16 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             });
         }
 
-        const tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/rx/runtime/store/dual/{s}_test.zig", .{if (std.mem.startsWith(u8, mode, "nested")) "nested" else mode})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{
-                    .{ .name = "program", .module = modules[0] },
-                    .{ .name = "left", .module = modules[1] },
-                    .{ .name = "right", .module = modules[2] },
-                },
-            }),
-        });
+        const tests = consolidate.addTestExecutable(b, b.fmt("rx-store-{s}", .{mode}), optimize, b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/rx/runtime/store/dual/{s}_test.zig", .{if (std.mem.startsWith(u8, mode, "nested")) "nested" else mode})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "program", .module = modules[0] },
+                .{ .name = "left", .module = modules[1] },
+                .{ .name = "right", .module = modules[2] },
+            },
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         step.dependOn(&b.addRunArtifact(tests).step);

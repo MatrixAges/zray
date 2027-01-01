@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { bitmap_words, max_u16 } from "../const"
 import countRuns from "./count_runs"
 
@@ -38,8 +40,8 @@ export default function toRuns(in: Input): Output {
                     const len = w_base - 1 - s.run_start
 
                     s.out = s.out.appendAssumeCapacity({
-                        start: s.run_start.try_u16.or_zero,
-                        length: len.try_u16.or_zero
+                        start: integers.narrowShort(s.run_start),
+                        length: integers.narrowShort(len)
                     })
                     s.in_run = false
                 }
@@ -70,8 +72,8 @@ export default function toRuns(in: Input): Output {
         const len = max_u16 - scanned.run_start
 
         return scanned.out.appendAssumeCapacity({
-            start: scanned.run_start.try_u16.or_zero,
-            length: len.try_u16.or_zero
+            start: integers.narrowShort(scanned.run_start),
+            length: integers.narrowShort(len)
         })
     }
 
@@ -113,8 +115,8 @@ function scanMixedWord(arg: {
                 s.w = 0
             } else {
                 s.out = s.out.appendAssumeCapacity({
-                    start: (arg.w_base + bit).try_u16.or_zero,
-                    length: (ones - 1).try_u16.or_zero
+                    start: integers.narrowShort(arg.w_base + bit),
+                    length: ones - 1
                 })
                 s.w = shifted >> ones
                 s.bit = bit + ones
@@ -156,8 +158,8 @@ function consumeCarryRun(arg: {
             w: arg.w,
             bit: 0,
             out: arg.out.appendAssumeCapacity({
-                start: arg.run_start.try_u16.or_zero,
-                length: len.try_u16.or_zero
+                start: integers.narrowShort(arg.run_start),
+                length: integers.narrowShort(len)
             }),
             in_run: false,
             run_start: arg.run_start
@@ -171,8 +173,8 @@ function consumeCarryRun(arg: {
         w: arg.w >> ones,
         bit: ones,
         out: arg.out.appendAssumeCapacity({
-            start: arg.run_start.try_u16.or_zero,
-            length: len.try_u16.or_zero
+            start: integers.narrowShort(arg.run_start),
+            length: integers.narrowShort(len)
         }),
         in_run: false,
         run_start: arg.run_start

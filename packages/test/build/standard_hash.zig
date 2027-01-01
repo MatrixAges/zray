@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-hash", "Check std:hash rapidhash conformance and application execution");
@@ -39,15 +40,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         .imports = &.{ .{ .name = "zxc_abi", .module = abi }, .{ .name = "zxc_standard", .module = standard } },
     });
 
-    const tests = b.addTest(.{
-        .name = "standard-hash",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/hash/execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "program", .module = program }},
-        }),
-    });
+    const tests = consolidate.addTestExecutable(b, "standard-hash", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/hash/execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "program", .module = program }},
+    }));
 
     tests.root_module.addAnonymousImport("allocation_testing", .{
         .root_source_file = b.path("tests/support/allocation_testing.zig"),

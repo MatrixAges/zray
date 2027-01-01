@@ -1,12 +1,75 @@
+import { StateValueMode } from "ast_rows"
+
+import { convertStateValue } from "@state_analysis/conversion"
+import { Property, read as readQuery } from "@state_analysis/queries"
+
 import assignment from "../basic/assignment"
-import { publishBasic } from "../rows"
+import { collectAstSpans, publishBasic } from "../rows"
 
 import type { EmitState } from "@lower_state/emit"
 import type { SpanOutput as Output } from "../rows"
+import type { Input as Statement } from "./model"
 
-export type Input = { emit: EmitState, target: u32, value: u32 }
+export type Input = {
+    emit: EmitState,
+    target: u32,
+    value: u32,
+    statement?: Statement
+}
 
 export default function (in: Input): Output {
+    const stmt = in.statement
+
+    if (stmt.is_not_null && in.emit.lower.flags.state_active) {
+        const ctrl = stmt.context.control
+        const pl: u64 = ctrl.statement_payloads[stmt.statement]
+        const val_expr = ctrl.setter_values[pl]
+        const type_id = stmt.context.expressions.types[val_expr]
+        const tid: u64 = type_id
+        const queries = in.emit.lower.env.queries
+
+        const needs_layout = match {
+            tid < queries.length => readQuery({
+                value: queries[tid],
+                property: Property.Represented
+            }),
+            _ => false
+        }
+
+        if (needs_layout) {
+            const converted = convertStateValue({
+                state: in.emit,
+                type_id,
+                value: in.value,
+                mode: StateValueMode.Layout,
+                bind: true,
+                ownership: null
+            })
+
+            const assigned = publishBasic({
+                emit: converted.state,
+                basic: assignment({
+                    target: in.target,
+                    value: converted.conversion.root
+                })
+            })
+
+            const parts = copy(converted.conversion.parts)
+                .push(converted.conversion.last).value
+                .push(assigned.span).value
+
+            return collectAstSpans({
+                emit: assigned.emit,
+                starts: [],
+                counts: [],
+                parts,
+                last: 0,
+                at_tail: true,
+                declarations: false
+            })
+        }
+    }
+
     return publishBasic({
         emit: in.emit,
         basic: assignment({ target: in.target, value: in.value })

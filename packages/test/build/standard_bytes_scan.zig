@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-bytes-scan", "Check byte scanning, ASCII conversion and source locations");
@@ -39,15 +40,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         .imports = &.{ .{ .name = "zxc_abi", .module = abi }, .{ .name = "zxc_standard", .module = standard } },
     });
 
-    const tests = b.addTest(.{
-        .name = "standard-bytes-scan",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/bytes_scan/execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "program", .module = program }},
-        }),
-    });
+    const tests = consolidate.addTestExecutable(b, "standard-bytes-scan", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/bytes_scan/execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "program", .module = program }},
+    }));
 
     tests.root_module.addAnonymousImport("allocation_testing", .{
         .root_source_file = b.path("tests/support/allocation_testing.zig"),
@@ -78,20 +76,15 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     const bytes_zx = @import("bytes_zx_impl.zig").create(b, compiler, target, optimize);
 
-    const native = b.addTest(.{
-        .name = "native-bytes-scan",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/bytes_scan/native_bytes_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "bytes_zx", .module = bytes_zx },
-                .{ .name = "core_source", .module = core_source },
-            },
-        }),
-    });
-
-    step.dependOn(&b.addRunArtifact(native).step);
+    step.dependOn(consolidate.addTestRun(b, "native-bytes-scan", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/bytes_scan/native_bytes_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "bytes_zx", .module = bytes_zx },
+            .{ .name = "core_source", .module = core_source },
+        },
+    })));
 
     const app = b.step("test-standard-bytes-scan-app", "Build and execute std:bytes/scan through an RX application");
     const build_app = @import("zxc.zig").run(b, cli);

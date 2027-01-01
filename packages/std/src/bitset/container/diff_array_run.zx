@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { array_max_cardinality, run_max_count } from "../const"
 import { Container } from "../model"
 import { runCardinality, runToArray, runToBitmap } from "../run"
@@ -73,8 +75,8 @@ function runDiffArray(runs: Run[], arr: u16[]): Container? {
 
                     if (v32 > w.cur_start) {
                         w.out = w.out.appendAssumeCapacity({
-                            start: w.cur_start.try_u16.or_zero,
-                            length: (v32 - w.cur_start - 1).try_u16.or_zero
+                            start: integers.narrowShort(w.cur_start),
+                            length: integers.narrowShort(v32 - w.cur_start - 1)
                         })
                     }
 
@@ -87,8 +89,8 @@ function runDiffArray(runs: Run[], arr: u16[]): Container? {
 
             if (inner.cur_start <= e32) {
                 s.out = inner.out.appendAssumeCapacity({
-                    start: inner.cur_start.try_u16.or_zero,
-                    length: (e32 - inner.cur_start).try_u16.or_zero
+                    start: integers.narrowShort(inner.cur_start),
+                    length: integers.narrowShort(e32 - inner.cur_start)
                 })
             } else {
                 s.out = inner.out

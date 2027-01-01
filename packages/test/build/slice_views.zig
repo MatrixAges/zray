@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-slice-views", "Validate zero-copy array.slice, UTF-8 string.slice, and COW alias safety");
@@ -42,17 +43,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .imports = &.{ .{ .name = "zxc_abi", .module = abi }, .{ .name = "zxc_standard", .module = standard } },
         });
 
-        const tests = b.addTest(.{
-            .name = b.fmt("slice-views-{s}", .{route}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("tests/language/types/slice_views/execution_test.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "zero_copy", .module = zero_copy_prog } },
-            }),
-        });
-
-        step.dependOn(&b.addRunArtifact(tests).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("slice-views-{s}", .{route}), optimize, b.createModule(.{
+            .root_source_file = b.path("tests/language/types/slice_views/execution_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "zero_copy", .module = zero_copy_prog } },
+        })));
     }
 
     return step;

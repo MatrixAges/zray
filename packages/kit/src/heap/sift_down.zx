@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { HeapEntry, IndexedHeap } from "./model"
 
 export default function siftDown<T>(mut heap: IndexedHeap<T>, start_pos: u32): void {
@@ -36,13 +38,13 @@ export default function siftDown<T>(mut heap: IndexedHeap<T>, start_pos: u32): v
 
 function findBestChildPos(entries: HeapEntry[], is_max: bool, base: u64): u32 {
     const len = entries.length
-    const first_pos = base.try_u32.or_zero
+    const first_pos = integers.narrow(base)
     const first_entry = entries[first_pos]
 
     return loop({ offset: 1, best_pos: first_pos, best_entry: first_entry }, {
         while: s => s.offset < 4 && base + s.offset < len,
         next: s => {
-            const idx = (base + s.offset).try_u32.or_zero
+            const idx = integers.narrow(base + s.offset)
             const cand = entries[idx]
 
             if (comesBefore(is_max, cand, s.best_entry)) {

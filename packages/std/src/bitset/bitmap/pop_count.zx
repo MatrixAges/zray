@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import simd from "std:simd"
 
 import { bitmap_words } from "../const"
@@ -16,7 +17,7 @@ export default function bitmapPopCount(in: Input): Output {
                 s.total += in[s.i].ones_count
                 s.i += 1
             },
-            return: s => s.total.try_u32.or_zero
+            return: s => integers.narrow(s.total)
         })
     }
 
@@ -55,7 +56,7 @@ export default function bitmapPopCount(in: Input): Output {
         return: s => s.sum
     })
 
-    const total: u64 = sum.reduce_add
+    const total: u32 = sum.reduce_add
 
-    return total.try_u32.or_zero
+    return total
 }

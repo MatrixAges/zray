@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { Container } from "../model"
 import normalizeRun from "./normalize"
 
@@ -31,8 +33,8 @@ export default function runIntersect(in: Input): Output {
 
             if (lo <= hi) {
                 s.out = s.out.appendAssumeCapacity({
-                    start: lo.try_u16.or_zero,
-                    length: (hi - lo).try_u16.or_zero
+                    start: lo,
+                    length: integers.narrowShort(hi - lo)
                 })
             }
 

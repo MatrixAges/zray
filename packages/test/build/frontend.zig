@@ -34,16 +34,19 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const source = generate.addOutputFileArg("cases.zig");
 
+    const tests_mod = b.createModule(.{
+        .root_source_file = source,
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "support", .module = support }},
+    });
+
+    consolidate.applyStrip(optimize, tests_mod);
+
     const tests = b.addTest(.{
         .name = "conformance-frontend",
         .filters = if (filter) |name| &.{name} else &.{},
-        .root_module = b.createModule(.{
-            .root_source_file = source,
-            .target = target,
-            .optimize = optimize,
-            .strip = if (optimize == .safe or optimize == .fast) true else null,
-            .imports = &.{.{ .name = "support", .module = support }},
-        }),
+        .root_module = tests_mod,
     });
 
     const run = b.addRunArtifact(tests);

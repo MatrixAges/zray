@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 const dir = "tests/expressions/sj3_stage1_pilot/";
 const Target = std.Build.ResolvedTarget;
 const Mode = std.builtin.OptimizeMode;
@@ -47,6 +48,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: Target, optim
 
         if (compile_only) {
             inline for (.{ root, stage1 }, .{ "writable-buffers-no-llvm", "sj3-stage1-no-llvm" }) |module, name| {
+                consolidate.applyStrip(mode, module);
+
                 const bin = b.addTest(.{ .name = name, .root_module = module, .use_llvm = false });
 
                 _ = bin.getEmittedBin();
@@ -66,13 +69,13 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: Target, optim
                 scalar.dependOn(&obj.step);
             }
         } else {
-            var previous = runTest(b, "writable-buffers", root, llvm, null);
+            var previous = runTest(b, "writable-buffers", mode, root, llvm, null);
 
-            if (llvm) previous = runTest(b, "writable-buffers-checks", checks, llvm, previous);
+            if (llvm) previous = runTest(b, "writable-buffers-checks", optimize, checks, llvm, previous);
 
             const owner = if (llvm) tests else scalar;
 
-            owner.dependOn(runTest(b, "sj3-stage1", stage1, llvm, previous));
+            owner.dependOn(runTest(b, "sj3-stage1", mode, stage1, llvm, previous));
         }
     }
 
@@ -112,7 +115,9 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: Target, optim
     return tests;
 }
 
-fn runTest(b: *std.Build, name: []const u8, root: *std.Build.Module, llvm: bool, previous: ?*std.Build.Step) *std.Build.Step {
+fn runTest(b: *std.Build, name: []const u8, optimize: Mode, root: *std.Build.Module, llvm: bool, previous: ?*std.Build.Step) *std.Build.Step {
+    consolidate.applyStrip(optimize, root);
+
     const binary = b.addTest(.{ .name = name, .root_module = root, .use_llvm = llvm });
 
     if (previous) |step| binary.step.dependOn(step);

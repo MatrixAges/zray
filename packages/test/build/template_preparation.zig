@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-template-preparation", "Validate generated template preparation semantics and resources");
@@ -18,17 +19,17 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
     for ([_][]const u8{ "direct", "module" }) |route| {
         const program = programs.byteInput(b, b.fmt("template_{s}", .{route}));
 
-        const tests = b.addTest(.{ .root_module = b.createModule(.{
+        const tests = consolidate.addTestExecutable(b, b.fmt("template-preparation-resources-{s}", .{route}), optimize, b.createModule(.{
             .root_source_file = b.path("tests/bootstrap/template_preparation/resources_test.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{.{ .name = "program", .module = program }},
-        }) });
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         resources_step.dependOn(&b.addRunArtifact(tests).step);
 
-        const semantics = b.addTest(.{ .root_module = b.createModule(.{
+        const semantics = consolidate.addTestExecutable(b, b.fmt("template-preparation-semantics-{s}", .{route}), optimize, b.createModule(.{
             .root_source_file = b.path("tests/bootstrap/template_preparation/semantics_test.zig"),
             .target = target,
             .optimize = optimize,
@@ -38,7 +39,7 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
                 .{ .name = "lexer", .module = @import("lexer.zig").module(b, frontend, target, optimize) },
                 .{ .name = "native_template", .module = native_template },
             },
-        }) });
+        }));
 
         if (generated_objects) |objects| semantics.root_module.addImport("zxc_generated_objects", objects);
 

@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-scalar-wrapper", "Validate zero-cost single-scalar-field wrapper unboxing, isolation, and codegen");
@@ -31,30 +32,21 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .imports = &.{.{ .name = "zxc_abi", .module = abi }},
         });
 
-        const tests = b.addTest(.{
-            .name = b.fmt("scalar-wrapper-{s}", .{route}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("tests/language/types/scalar_wrapper/execution_test.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "program", .module = program }},
-            }),
-        });
-
-        step.dependOn(&b.addRunArtifact(tests).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("scalar-wrapper-{s}", .{route}), optimize, b.createModule(.{
+            .root_source_file = b.path("tests/language/types/scalar_wrapper/execution_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "program", .module = program }},
+        })));
     }
 
     for ([_][]const u8{ "codegen", "isolation" }) |name| {
-        const tests = b.addTest(.{
-            .name = b.fmt("scalar-wrapper-{s}", .{name}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/language/types/scalar_wrapper/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .strip = if (optimize == .safe or optimize == .fast) true else null,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
+        const tests = consolidate.addTestExecutable(b, b.fmt("scalar-wrapper-{s}", .{name}), optimize, b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/language/types/scalar_wrapper/{s}_test.zig", .{name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
+        }));
 
         if (generated_objects) |objects| tests.root_module.addImport("zxc_generated_objects", objects);
 

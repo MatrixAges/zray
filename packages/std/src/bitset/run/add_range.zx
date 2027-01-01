@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Run } from "../model"
 
 export type Input = { runs: Run[], start: u16, end: u16 }
@@ -13,7 +15,7 @@ export default function runAddRange(in: Input): Output {
     }
 
     if (in.runs.is_empty) {
-        return [{ start: in.start, length: (e32 - s32).try_u16.or_zero }]
+        return [{ start: in.start, length: e32 - s32 }]
     }
 
     const lo = findLo(in.runs, s32)
@@ -29,7 +31,7 @@ export default function runAddRange(in: Input): Output {
 
     const merged: Run = {
         start: merged_start,
-        length: (merged_e32 - ms32).try_u16.or_zero
+        length: integers.narrowShort(merged_e32 - ms32)
     }
 
     const out_len = in.runs.length - (hi - lo) + 1

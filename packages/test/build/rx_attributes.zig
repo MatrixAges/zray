@@ -14,12 +14,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     step.dependOn(&check.step);
 
     for ([_][]const u8{ "parsing", "schema" }) |name| {
-        const tests = b.addTest(.{ .root_module = b.createModule(.{
+        const tests = consolidate.addTestExecutable(b, b.fmt("rx-attributes-{s}", .{name}), optimize, b.createModule(.{
             .root_source_file = b.path(b.fmt("tests/rx/attributes/{s}_test.zig", .{name})),
             .target = target,
             .optimize = optimize,
             .imports = &.{.{ .name = "rx", .module = compiler.module("rx") }},
-        }) });
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         step.dependOn(&b.addRunArtifact(tests).step);

@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-bytes-index", "Validate pure-value BytesIndex interning, resizing, zero-copy lookups, and allocation safety");
@@ -48,10 +49,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .optimize = optimize,
     });
 
-    step.dependOn(&b.addRunArtifact(b.addTest(.{
-        .name = "core-bytes-index",
-        .root_module = module,
-    })).step);
+    step.dependOn(consolidate.addTestRun(b, "core-bytes-index", optimize, module));
 
     return step;
 }

@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-cli", "Validate pure-ZX std:cli Brocli parsing, rules, help, and RX integration");
@@ -48,17 +49,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             },
         });
 
-        const tests = b.addTest(.{
-            .name = b.fmt("standard-cli-{s}", .{route}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("tests/standard/cli/execution_test.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "program", .module = program }},
-            }),
-        });
-
-        step.dependOn(&b.addRunArtifact(tests).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("standard-cli-{s}", .{route}), optimize, b.createModule(.{
+            .root_source_file = b.path("tests/standard/cli/execution_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "program", .module = program }},
+        })));
     }
 
     return step;

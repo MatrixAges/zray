@@ -104,7 +104,8 @@ function stepWorkItem(
     }
 
     const k = kind(types.kinds[tid])
-    const first: u64 = types.first[tid]
+    const first_id = types.first[tid]
+    const first: u64 = first_id
     const second: u64 = types.second[tid]
 
     if (k == Kind.NativeReference && (second & 1).is_not_zero) {
@@ -114,7 +115,7 @@ function stepWorkItem(
     }
 
     if (k == Kind.Optional && isOwnedRefType(types, first)) {
-        const one = emitOptionalNativeOverwrite(emit, item, first.try_u32.or_zero)
+        const one = emitOptionalNativeOverwrite(emit, item, first_id)
 
         return { emit: one.emit, stack, span: one.span }
     }

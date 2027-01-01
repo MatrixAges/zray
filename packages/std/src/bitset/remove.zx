@@ -17,8 +17,8 @@ export default function remove(in: Input): Output {
         return in.bitmap
     }
 
-    const key: u16 = (in.value >> 16).try_u16.or_zero
-    const lo: u16 = (in.value & max_u16).try_u16.or_zero
+    const key: u16 = in.value >> 16
+    const lo: u16 = in.value & max_u16
     const idx = lowerBoundKey(entries, key)
 
     if (idx >= entries.length || entries[idx].key != key) {

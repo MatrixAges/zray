@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Dependency, pkgs: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-package-manifest-resources", "Validate manifest exports ownership and allocation failures");
@@ -43,13 +44,12 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
 
     const library = b.addLibrary(.{ .name = "manifest-test-yaml", .linkage = .static, .root_module = yaml_module });
 
-    const tests = b.addTest(.{ .root_module = b.createModule(.{
+    const tests = consolidate.addTestExecutable(b, "manifest-resources", optimize, b.createModule(.{
         .root_source_file = b.path("tests/package_manifest/resources/exports_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "manifest", .module = manifest }},
-    }) });
+    }));
 
     tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
     tests.root_module.linkLibrary(library);

@@ -1,14 +1,15 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-iterate-calls", "Validate aggregate aliases and ABI views through source and archived iteration programs");
 
-    const analysis = b.addTest(.{ .root_module = b.createModule(.{
+    const analysis = consolidate.addTestExecutable(b, "iterate-calls-analysis", optimize, b.createModule(.{
         .root_source_file = b.path("tests/collections/iterate_calls/analysis_test.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-    }) });
+    }));
 
     analysis.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
     step.dependOn(&b.addRunArtifact(analysis).step);
@@ -39,7 +40,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
             module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
             module.addOptions("options", options);
-            step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = b.fmt("iterate-calls-{s}-{s}", .{ mode, route }), .root_module = module })).step);
+            step.dependOn(consolidate.addTestRun(b, b.fmt("iterate-calls-{s}-{s}", .{ mode, route }), optimize, module));
         }
     }
 

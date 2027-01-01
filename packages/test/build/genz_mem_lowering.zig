@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 const GeneratedBundle = struct {
     abi: *std.Build.Module,
@@ -92,18 +93,15 @@ pub fn add(
         .optimize = bench_opt,
     });
 
-    const tests = b.addTest(.{
-        .name = "genz-mem-lowering",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/midend/mem_lowering/execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "program", .module = prog_bundle.program },
-                .{ .name = "program_abi", .module = prog_bundle.abi },
-            },
-        }),
-    });
+    const tests = consolidate.addTestExecutable(b, "genz-mem-lowering", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/midend/mem_lowering/execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "program", .module = prog_bundle.program },
+            .{ .name = "program_abi", .module = prog_bundle.abi },
+        },
+    }));
 
     tests.root_module.addAnonymousImport("allocation_testing", .{
         .root_source_file = b.path("tests/support/allocation_testing.zig"),

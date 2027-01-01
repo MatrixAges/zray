@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(
     b: *std.Build,
@@ -27,9 +28,7 @@ pub fn add(
         },
     });
 
-    const tests = b.addTest(.{ .name = "rt-debug-budgets", .root_module = root });
-
-    step.dependOn(&b.addRunArtifact(tests).step);
+    step.dependOn(consolidate.addTestRun(b, "rt-debug-budgets", .debug, root));
 
     const probe = b.addExecutable(.{ .name = "rt-debug-probe", .root_module = root });
     const run = b.addSystemCommand(&.{"node"});

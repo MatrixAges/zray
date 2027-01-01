@@ -15,17 +15,17 @@ export default function removeRange(in: Input): Output {
     }
 
     const max_inc = in.max - 1
-    const key_lo: u16 = (in.min >> 16).try_u16.or_zero
-    const key_hi: u16 = (max_inc >> 16).try_u16.or_zero
+    const key_lo: u16 = in.min >> 16
+    const key_hi: u16 = max_inc >> 16
     const start_idx = lowerBoundKey(entries, key_lo)
 
     if (start_idx >= entries.length || entries[start_idx].key > key_hi) {
         return in.bitmap
     }
 
-    const low_min: u16 = (in.min & max_u16).try_u16.or_zero
-    const low_max: u16 = (max_inc & max_u16).try_u16.or_zero
-    const max16: u16 = max_u16.try_u16.or_zero
+    const low_min: u16 = in.min & max_u16
+    const low_max: u16 = max_inc & max_u16
+    const max16: u16 = max_u16
     const base: Entry[] = Array.withCapacity(entries.length)
 
     const with_head = match {

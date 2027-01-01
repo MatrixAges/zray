@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import simd from "std:simd"
 
 import gallopFind from "./gallop"
@@ -17,10 +18,10 @@ export default function arrayAndCard(in: Input): Output {
     }
 
     if (long.length >= short.length * 64) {
-        return gallopCount(short, long).try_u32.or_zero
+        return integers.narrow(gallopCount(short, long))
     }
 
-    return mergeCount(short, long).try_u32.or_zero
+    return integers.narrow(mergeCount(short, long))
 }
 
 function gallopCount(short: u16[], long: u16[]): u64 {

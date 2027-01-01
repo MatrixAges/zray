@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>zray 性能看板 · W710</title>
+        <title>zray 性能看板 · W728</title>
         <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
         <style>
             html {
@@ -112,11 +112,11 @@
                 <div class="space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <h1 class="text-base sm:text-lg font-semibold tracking-tight text-zinc-100">
-                            zray 性能看板 · W710
+                            zray 性能看板 · W728
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-30 22:04–23:04</span
+                            >本周期 12-31 18:04–19:04</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-30 23:04 · HEAD <code class="text-blue-300">6abccdc7b</code> · 历史共 404 波 ·
+                        生成于 12-31 19:04 · HEAD <code class="text-blue-300">1579466ed</code> · 历史共 421 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -156,18 +156,18 @@ docs/自举执行计划/waves/wave-*.md"
                     </div>
                 </div>
             </header>
-            <section class="bg-[#111216] border border-red-400/45 rounded-xl px-4 py-4 flex flex-col gap-3.5">
+            <section class="bg-[#111216] border border-emerald-400/35 rounded-xl px-4 py-4 flex flex-col gap-3.5">
                 <div class="flex flex-col gap-2">
                     <div class="flex flex-wrap items-center gap-2.5">
                         <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[13px] font-semibold bg-red-400/15 border border-red-400/40 text-red-400 whitespace-nowrap"
-                            >⚠ 跑偏，已纠偏</span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-[13px] font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
+                            >✓ 正常</span
                         ><span class="text-[13px] text-zinc-400" title="6c62c18b"
                             >会话 <code class="text-blue-300">6c62c18b</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-30 23:04</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-31 19:04</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        6c62c18b 已交 W710，正按诊断做 W711 压 emit，待验证回落。
+                        6c62c18b 完成 w727/w728 并推进 plan-729（等待测试），主线进展正常。
                     </div>
                 </div>
                 <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
@@ -177,22 +177,17 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                w710 自编译 emit 为 8944ms，较 w707 仍高 14.3%，同期模块仅增 0.16%，待 W711 压回。
+                                DX-135 生效后 smoke 峰值内存由 296MB 降至 291MB，仍比 15 波低点 272MB 高 19MB。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                w711 在途 place.zx:95 每次新建空 BodyMemo，未跨索引位点共享，函数级摘要去重未生效。
+                                DX-110 将 76 处位图/kit 窄化改为抛错版 integers.narrow，热循环多了溢出分支。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                w710 峰值内存从 273MB 升至 276MB（+0.9%），37 项基准内存超标清零，缓存降至 7.4G。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                w711 将程序级调用表三列留到分析全程，验收时需盯紧 smoke 峰值内存。
+                                在途 store_boxed.zx 存在循环 concat 与按值 BFS 拷贝，收口时应改为 mut 原地更新。
                             </li>
                         </ul>
                     </div>
@@ -202,12 +197,12 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                更新行为健康诊断并刷新 AGENTS 日期，提醒把 BodyMemo 上移跨位点共享。
+                                排入 DX-137：补前端循环归纳变量上界窄化证明，合并重复 minU64/typeCap/chunk_at。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                记录本轮巡检结果到监控日志，提醒提交前核查误删的 4 条字段注释。
+                                排入 DX-138：store_boxed.zx 改为 mut 原地累积并消除循环 concat 与按值 BFS。
                             </li>
                         </ul>
                     </div>
@@ -216,7 +211,7 @@ docs/自举执行计划/waves/wave-*.md"
             <section class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3">
                 <div class="bg-[#111216] border border-[#1e212c] rounded-xl px-3.5 py-3 flex flex-col gap-2">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold text-zinc-400">编译到 .zig · W710</span
+                        <span class="text-xs font-semibold text-zinc-400">编译到 .zig · W728</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             >12s 红线 · RSS 看历史曲线 (~330MB 基线)</span
@@ -234,7 +229,7 @@ docs/自举执行计划/waves/wave-*.md"
                         <span class="text-xs font-semibold text-zinc-400">编译用户程序 calc.zx</span
                         ><span
                             class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-400/15 border border-amber-400/35 text-amber-400"
-                            >已 146 波没测 · 下为 W500</span
+                            >已 163 波没测 · 下为 W500</span
                         >
                     </div>
                     <ul class="list-none m-0 p-0 flex flex-col gap-1.5">
@@ -275,7 +270,7 @@ docs/自举执行计划/waves/wave-*.md"
                         <span class="text-xs font-semibold text-zinc-400">编译器自举</span
                         ><span
                             class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-400/15 border border-amber-400/35 text-amber-400"
-                            >已 146 波没测 · 下为 W500</span
+                            >已 163 波没测 · 下为 W500</span
                         >
                     </div>
                     <ul class="list-none m-0 p-0 flex flex-col gap-1.5">
@@ -325,13 +320,13 @@ docs/自举执行计划/waves/wave-*.md"
                                 ><span class="w-1.5 h-1.5 rounded-full shrink-0 bg-teal-400"></span>zxc-bootstrap</span
                             >
                             <div class="pi">
-                                <span class="mv">15.78MB</span
-                                ><span class="d-prev dp dp-f" title="W709 时为 15.78MB"
-                                    ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true"><use href="#af" /></svg
-                                    ><span>0.0%</span></span
+                                <span class="mv">16.17MB</span
+                                ><span class="d-prev dp dp-u" title="W727 时为 16.14MB"
+                                    ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true"><use href="#au" /></svg
+                                    ><span>0.2%</span></span
                                 ><span class="d-base dp dp-u" title="W186 时为 11.38 MB"
                                     ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true"><use href="#au" /></svg
-                                    ><span>38.7%</span></span
+                                    ><span>42.1%</span></span
                                 >
                             </div>
                         </li>
@@ -354,22 +349,20 @@ docs/自举执行计划/waves/wave-*.md"
             <div id="waveList" class="flex flex-col gap-3">
                 <article
                     class="bg-[#111216] border border-[#1e212c] rounded-xl px-4 py-3.5 flex flex-col gap-3"
-                    data-id="710"
+                    data-id="728"
                     data-p0="0"
                     data-miss="1"
                     data-r5="1"
                 >
                     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                         <div class="flex flex-wrap items-center gap-2 min-w-0">
-                            <span class="font-mono font-bold text-[13px] text-zinc-100">W710</span
+                            <span class="font-mono font-bold text-[13px] text-zinc-100">W728</span
                             ><span
                                 class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                                 >常规</span
-                            ><span class="text-xs text-zinc-500 font-mono">12-30 22:42</span
+                            ><span class="text-xs text-zinc-500 font-mono">12-31 18:18</span
                             ><span class="text-[13px] font-medium text-zinc-100"
-                                >KIT-6I: Multi-Field Exclusive-mut Paths &amp; Destructuring Peeling, 256-Slot Exact
-                                Stack Arrays &amp; Non-Escaping Growing List Seeds, and Unboxed Multi-Capture
-                                Loops</span
+                                >[x] DX-135, DX-136, DX-96, DX-103</span
                             >
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
@@ -399,15 +392,15 @@ docs/自举执行计划/waves/wave-*.md"
                                         class="list-none m-0 p-0 flex flex-row flex-wrap justify-end gap-x-3.5 gap-y-0.5"
                                     >
                                         <li class="pi">
-                                            <span class="mv">15.78MB</span
-                                            ><span class="d-prev dp dp-f" title="W709 时为 15.78MB"
+                                            <span class="mv">16.17MB</span
+                                            ><span class="d-prev dp dp-u" title="W727 时为 16.14MB"
                                                 ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true">
-                                                    <use href="#af" /></svg
-                                                ><span>0.0%</span></span
+                                                    <use href="#au" /></svg
+                                                ><span>0.2%</span></span
                                             ><span class="d-base dp dp-u" title="W186 时为 11.38 MB"
                                                 ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true">
                                                     <use href="#au" /></svg
-                                                ><span>38.7%</span></span
+                                                ><span>42.1%</span></span
                                             >
                                         </li>
                                     </ul>

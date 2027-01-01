@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 const dir = "tests/expressions/sj1_number_pilot/";
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
@@ -19,7 +20,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .root_source_file = b.path(dir ++ "compiler_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe or optimize == .fast) true else null,
     });
 
     for ([_]*std.Build.Module{ tool.root_module, checks }) |mod| {
@@ -43,12 +43,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     });
 
     ops.addImport("ops_program", operators.module(b, target, optimize));
-
-    const tests = b.addTest(.{ .name = "bitwise-wrapping", .root_module = ops });
-    const check_tests = b.addTest(.{ .name = "bitwise-wrapping-checks", .root_module = checks });
-
-    step.dependOn(&b.addRunArtifact(tests).step);
-    step.dependOn(&b.addRunArtifact(check_tests).step);
+    step.dependOn(consolidate.addTestRun(b, "bitwise-wrapping", optimize, ops));
+    step.dependOn(consolidate.addTestRun(b, "bitwise-wrapping-checks", optimize, checks));
 
     inline for (.{ false, true }) |bench| {
         const mode = if (bench) .fast else optimize;
@@ -67,15 +63,13 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .optimize = mode,
         });
 
-        const binary = if (bench)
-            b.addExecutable(.{ .name = "bench-sj1-number-pilot", .root_module = root })
+        if (bench) {
+            const binary = b.addExecutable(.{ .name = "bench-sj1-number-pilot", .root_module = root });
 
-        else
-            b.addTest(.{ .name = "sj1-number", .root_module = root });
-
-        const owner = if (bench) bench_step else step;
-
-        owner.dependOn(&b.addRunArtifact(binary).step);
+            bench_step.dependOn(&b.addRunArtifact(binary).step);
+        } else {
+            step.dependOn(consolidate.addTestRun(b, "sj1-number", mode, root));
+        }
     }
 
     return step;

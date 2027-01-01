@@ -1,0 +1,131 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { children } from "../types"
+import scanTable from "./grown_table"
+
+import type { Program } from "../model"
+
+export type Input = { program: Program, boxed: bool[], has_list: bool[] }
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const empty_roots: u32[] = []
+    const base_roots = empty_roots.concat(in.program.stores.types).value
+
+    const store_roots = loop({
+        stores: in.program.functions.stores,
+        index: 0,
+        roots: base_roots
+    }, {
+        while: state => state.index < state.stores.length,
+        next: state => {
+            const fn_types = state.stores[state.index].types
+
+            if (fn_types.is_not_empty) {
+                state.roots = state.roots.concat(fn_types).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+
+    if (store_roots.is_empty) {
+        return in.boxed
+    }
+
+    const types = in.program.types
+    const empty_mut_owned: bool[] = Array.filled(types.kinds.length, false)
+
+    const tables = [in.program.expressions]
+        .concat(in.program.contracts.expressions).value
+        .concat(in.program.functions.expressions).value
+
+    const mut_owned = loop({ tables, mut_owned: empty_mut_owned, index: 0 }, {
+        while: state => state.index < state.tables.length,
+        next: state => {
+            state.mut_owned = scanTable({
+                expressions: state.tables[state.index],
+                grown: state.mut_owned,
+                include_iterations: false,
+                mut_only: true
+            })
+            state.index += 1
+        },
+        return: state => state.mut_owned
+    })
+
+    const visited_init: bool[] = Array.filled(types.kinds.length, false)
+    const queue_init: u32[] = []
+
+    const seeded = loop({
+        roots: store_roots,
+        index: 0,
+        visited: visited_init,
+        queue: queue_init
+    }, {
+        while: state => state.index < state.roots.length,
+        next: state => {
+            const id = state.roots[state.index]
+            const idx: u64 = id
+
+            if (!state.visited[idx]) {
+                state.visited[idx] = true
+                state.queue = state.queue.push(id).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.pick("visited", "queue")
+    })
+
+    return loop({
+        boxed: in.boxed.slice(),
+        visited: seeded.visited,
+        queue: seeded.queue,
+        pos: 0
+    }, {
+        while: state => state.pos < state.queue.length,
+        next: state => {
+            const id = state.queue[state.pos]
+            const idx: u64 = id
+            const target = kind(types.kinds[idx])
+            const aggregate = target == Kind.Object || target == Kind.Tuple
+            const keep_val = aggregate && in.has_list[idx] && mut_owned[idx]
+
+            if (!keep_val && !state.boxed[idx]) {
+                state.boxed[idx] = true
+            }
+
+            const reached = children({ types, id, deep: true })
+
+            const pushed = loop({
+                visited: state.visited,
+                queue: state.queue,
+                items: reached,
+                i: 0
+            }, {
+                while: pending => pending.i < pending.items.length,
+                next: pending => {
+                    const child = pending.items[pending.i]
+                    const cidx: u64 = child
+
+                    if (!pending.visited[cidx]) {
+                        pending.visited[cidx] = true
+                        pending.queue = pending.queue.push(child).value
+                    }
+
+                    pending.i += 1
+                },
+                return: pending => pending.pick("visited", "queue")
+            })
+
+            state.visited = pushed.visited
+            state.queue = pushed.queue
+            state.pos += 1
+        },
+        return: state => state.boxed
+    })
+}

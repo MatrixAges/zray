@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { arrayAndCard } from "../array"
 import { bitmapAndCard, contains as bitmapContains } from "../bitmap"
 import { bitmap_words } from "../const"
@@ -90,7 +92,7 @@ function bitmapRunAndCard(bmp: BitmapData, runs: Run[]): u32 {
             s.count += countRunWords(bmp.words, s32, e32)
             s.ri += 1
         },
-        return: s => s.count.try_u32.or_zero
+        return: s => integers.narrow(s.count)
     })
 }
 

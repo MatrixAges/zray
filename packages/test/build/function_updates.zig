@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-function-updates", "Execute function element updates loops stale captures and duplicate aliases");
@@ -82,10 +83,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             options.addOption([]const u8, "mode", mode);
             module.addOptions("options", options);
             module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-
-            const run = b.addRunArtifact(b.addTest(.{ .name = b.fmt("function-updates-{s}-{s}", .{ mode, route }), .root_module = module }));
-
-            step.dependOn(&run.step);
+            step.dependOn(consolidate.addTestRun(b, b.fmt("function-updates-{s}-{s}", .{ mode, route }), optimize, module));
         }
     }
 

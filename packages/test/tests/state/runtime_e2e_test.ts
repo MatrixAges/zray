@@ -8410,3 +8410,350 @@ test "SR-3 runtime SCRUB+GUARD 25-iteration zero-leak and FailingAllocator OOM u
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('DX-126: createState<Deque<T>> root and nested struct support mut indexed list writes', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-dx126-deque-'))
+    const project = join(directory, 'project')
+    const addon_path = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'deque/model.zx': `export type Deque<T> = { items: T?[], head: u64, count: u64 }
+`,
+            'deque/empty.zx': `import type { Deque } from "./model"
+
+export default function empty<T>(): Deque<T> {
+    return { items: [], head: 0, count: 0 }
+}
+`,
+            'deque/ensure_capacity.zx': `import type { Deque } from "./model"
+
+export default function ensureCapacity<T>(mut dq: Deque<T>): void {
+    const empty_item: T? = null
+
+    if (dq.items.is_empty) {
+        const buf: T?[] = Array.filled(8, empty_item)
+
+        dq.items = buf
+        dq.head = 0
+
+        return
+    }
+
+    const old_cap = dq.items.length
+
+    if (dq.count < old_cap) {
+        return
+    }
+
+    const old_mask = old_cap - 1
+    const new_cap = old_cap * 2
+    const head = dq.head
+    const count = dq.count
+    const old_items = dq.items
+    const next_items: T?[] = Array.filled(new_cap, empty_item)
+
+    dq.items = loop({ i: 0, buf: next_items }, {
+        while: s => s.i < count,
+        next: s => {
+            s.buf[s.i] = old_items[(head + s.i) & old_mask]
+            s.i += 1
+        },
+        return: s => s.buf
+    })
+
+    dq.head = 0
+}
+`,
+            'deque/push_back.zx': `import ensureCapacity from "./ensure_capacity"
+
+import type { Deque } from "./model"
+
+export default function pushBack<T>(mut dq: Deque<T>, item: T): void {
+    ensureCapacity(dq)
+
+    const mask = dq.items.length - 1
+    const tail_idx = (dq.head + dq.count) & mask
+
+    dq.items[tail_idx] = item
+    dq.count += 1
+}
+`,
+            'deque/push_front.zx': `import ensureCapacity from "./ensure_capacity"
+
+import type { Deque } from "./model"
+
+export default function pushFront<T>(mut dq: Deque<T>, item: T): void {
+    ensureCapacity(dq)
+
+    const mask = dq.items.length - 1
+    const new_head = (dq.head -% 1) & mask
+
+    dq.items[new_head] = item
+    dq.head = new_head
+    dq.count += 1
+}
+`,
+            'deque/pop_front.zx': `import type { Deque } from "./model"
+
+export default function popFront<T>(mut dq: Deque<T>): T? {
+    if (dq.count.is_zero) {
+        return null
+    }
+
+    const head = dq.head
+    const mask = dq.items.length - 1
+    const val = dq.items[head]
+
+    dq.items[head] = null
+    dq.head = (head + 1) & mask
+    dq.count -= 1
+
+    return val
+}
+`,
+            'deque/clear.zx': `import type { Deque } from "./model"
+
+export default function clear<T>(mut dq: Deque<T>): void {
+    if (dq.count.is_zero) {
+        dq.head = 0
+
+        return
+    }
+
+    const mask = dq.items.length - 1
+    const head = dq.head
+    const count = dq.count
+
+    loop({ i: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            dq.items[(head + s.i) & mask] = null
+            s.i += 1
+        }
+    })
+
+    dq.head = 0
+    dq.count = 0
+}
+`,
+            'deque/index.zx': `export { default as clear } from "./clear"
+export { default as empty } from "./empty"
+export { default as popFront } from "./pop_front"
+export { default as pushBack } from "./push_back"
+export { default as pushFront } from "./push_front"
+
+export type { Deque } from "./model"
+`,
+            'states.state.zx': `import { createState } from "std:state"
+
+import type { Deque } from "./deque"
+
+export type QueueEntry = { id: u64, weight: u64 }
+
+export type WrappedQueue = { q: Deque<QueueEntry>, processed: u64 }
+
+export const directQueue = createState<Deque<QueueEntry>>({
+    name: "direct_q",
+    initialState: { items: [], head: 0, count: 0 }
+})
+
+export const wrappedQueue = createState<WrappedQueue>({
+    name: "wrapped_q",
+    initialState: { q: { items: [], head: 0, count: 0 }, processed: 0 }
+})
+`,
+            'handler.zx': `import { useState } from "std:state"
+
+import { clear, popFront, pushBack, pushFront } from "./deque"
+import { directQueue, wrappedQueue } from "./states.state"
+
+import type { Deque } from "./deque"
+import type { QueueEntry } from "./states.state"
+
+export type Input = {
+    mode: u64,
+    count: u64,
+    pop_n: u64,
+    base: u64
+}
+
+export type Output = {
+    direct_popped: u64,
+    direct_rem: u64,
+    wrapped_popped: u64,
+    wrapped_rem: u64,
+    processed: u64
+}
+
+export type StepOut = { weight_sum: u64, popped_count: u64 }
+
+export default function (in: Input): Output {
+    const [direct_snap, set_direct] = useState(directQueue)
+    const [wrapped_snap, set_wrapped] = useState(wrappedQueue)
+
+    const next_q = copy(direct_snap)
+
+    mut q = next_q
+
+    const d_res = runStep(q, in)
+    const direct_rem = next_q.count
+
+    set_direct(next_q)
+
+    const next_w = copy(wrapped_snap)
+
+    mut w = next_w
+
+    const w_res = runStep(w.q, in)
+
+    w.processed += w_res.popped_count
+
+    const wrapped_rem = next_w.q.count
+    const processed = next_w.processed
+
+    set_wrapped(next_w)
+
+    return {
+        direct_popped: d_res.weight_sum,
+        direct_rem,
+        wrapped_popped: w_res.weight_sum,
+        wrapped_rem,
+        processed
+    }
+}
+
+function runStep(mut dq: Deque<QueueEntry>, req: Input): StepOut {
+    if (req.mode == 0) {
+        loop({ i: 0 }, {
+            while: s => s.i < req.count,
+            next: s => {
+                const id = req.base + s.i
+
+                pushBack(dq, { id, weight: id * 10 })
+                s.i += 1
+            }
+        })
+
+        return { weight_sum: 0, popped_count: 0 }
+    }
+
+    if (req.mode == 1) {
+        loop({ i: 0 }, {
+            while: s => s.i < req.count,
+            next: s => {
+                const id = req.base + s.i
+
+                pushFront(dq, { id, weight: id * 100 })
+                s.i += 1
+            }
+        })
+
+        return popMany(dq, req.pop_n)
+    }
+
+    const popped = popMany(dq, req.pop_n)
+
+    clear(dq)
+
+    loop({ i: 0 }, {
+        while: s => s.i < req.count,
+        next: s => {
+            const id = req.base + s.i + 1
+
+            pushBack(dq, { id, weight: id * 10 })
+            s.i += 1
+        }
+    })
+
+    return popped
+}
+
+function popMany(mut dq: Deque<QueueEntry>, count: u64): StepOut {
+    return loop({ i: 0, weight_sum: 0, popped_count: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            const item = popFront(dq)
+
+            if (item.is_not_null) {
+                s.weight_sum += item.weight
+                s.popped_count += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.pick("weight_sum", "popped_count")
+    })
+}
+`,
+            'main.rx': `<Module>
+    <Type from="handler" as="Handler" />
+
+    <Args in={Handler.Input} out={Handler.Output} />
+
+    <State from="states" as="s" />
+
+    <Call fn="handler" in={$in} />
+
+    <Return value={$ctx.handler} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: { mode: bigint; count: bigint; pop_n: bigint; base: bigint }) => {
+                direct_popped: bigint
+                direct_rem: bigint
+                wrapped_popped: bigint
+                wrapped_rem: bigint
+                processed: bigint
+            }
+        }
+
+        assert.deepEqual(loaded.execute({ mode: 0n, count: 12n, pop_n: 0n, base: 1n }), {
+            direct_popped: 0n,
+            direct_rem: 12n,
+            wrapped_popped: 0n,
+            wrapped_rem: 12n,
+            processed: 0n
+        })
+
+        assert.deepEqual(loaded.execute({ mode: 1n, count: 3n, pop_n: 5n, base: 100n }), {
+            direct_popped: 30330n,
+            direct_rem: 10n,
+            wrapped_popped: 30330n,
+            wrapped_rem: 10n,
+            processed: 5n
+        })
+
+        assert.deepEqual(loaded.execute({ mode: 0n, count: 8n, pop_n: 0n, base: 20n }), {
+            direct_popped: 0n,
+            direct_rem: 18n,
+            wrapped_popped: 0n,
+            wrapped_rem: 18n,
+            processed: 5n
+        })
+
+        assert.deepEqual(loaded.execute({ mode: 2n, count: 2n, pop_n: 3n, base: 500n }), {
+            direct_popped: 120n,
+            direct_rem: 2n,
+            wrapped_popped: 120n,
+            wrapped_rem: 2n,
+            processed: 8n
+        })
+
+        assert.deepEqual(loaded.execute({ mode: 1n, count: 1n, pop_n: 3n, base: 700n }), {
+            direct_popped: 80030n,
+            direct_rem: 0n,
+            wrapped_popped: 80030n,
+            wrapped_rem: 0n,
+            processed: 11n
+        })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

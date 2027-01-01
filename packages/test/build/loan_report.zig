@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 const source_inputs = @import("source_inputs.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, stage0: []const u8) *std.Build.Step {
@@ -32,7 +33,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     generated.addImport("zxc_abi", abi);
     generated.addImport("zxc_standard", compiler.module("generated_standard"));
 
-    const tests = b.addTest(.{ .root_module = b.createModule(.{
+    step.dependOn(consolidate.addTestRun(b, "loan-source-report", optimize, b.createModule(.{
         .root_source_file = b.path("tests/ownership/lifetimes/source_test.zig"),
         .target = target,
         .optimize = optimize,
@@ -41,9 +42,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .{ .name = "zx", .module = compiler.module("compiler").import_table.get("zx").? },
             .{ .name = "loan_report", .module = generated },
         },
-    }) });
-
-    step.dependOn(&b.addRunArtifact(tests).step);
+    })));
 
     return step;
 }

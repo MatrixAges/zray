@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-deep-state-updates", "Validate loop.next deep static paths and nested indexed writes across source and library routes");
@@ -44,10 +45,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .optimize = optimize,
         });
 
-        step.dependOn(&b.addRunArtifact(b.addTest(.{
-            .name = b.fmt("deep-state-updates-{s}", .{route}),
-            .root_module = module,
-        })).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("deep-state-updates-{s}", .{route}), optimize, module));
     }
 
     return step;

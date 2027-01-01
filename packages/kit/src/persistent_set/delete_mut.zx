@@ -1,3 +1,4 @@
+import chunkAt from "./chunk_at"
 import mixHash from "./mix_hash"
 import { none_node } from "./model"
 import readChild from "./read_child"
@@ -156,11 +157,4 @@ function findCollapseIndex<K>(
         },
         return: st => st.idx
     })
-}
-
-function chunkAt(hash: u64, depth: u32): u32 {
-    const shift: u32 = depth * 5
-    const mask: u64 = 31
-
-    return ((hash >> shift) & mask).try_u32.or_zero
 }

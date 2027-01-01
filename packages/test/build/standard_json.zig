@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-json", "Validate RFC 8259 std:json parsing, recursive transformation, and stringification");
@@ -53,22 +54,19 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
         const corpus = std.mem.eql(u8, route, "conformance");
 
-        const tests = b.addTest(.{
-            .name = b.fmt("standard-json-{s}", .{route}),
-            .root_module = b.createModule(.{
-                .root_source_file = if (corpus)
-                    b.path("tests/standard/json/conformance_test.zig")
-                else if (std.mem.eql(u8, route, "typed_pilot"))
-                    b.path("tests/standard/json/typed_pilot_test.zig")
-                else if (std.mem.eql(u8, route, "extended"))
-                    b.path("tests/standard/json/extended_test.zig")
-                else
-                    b.path("tests/standard/json/execution_test.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "program", .module = program }},
-            }),
-        });
+        const tests = consolidate.addTestExecutable(b, b.fmt("standard-json-{s}", .{route}), optimize, b.createModule(.{
+            .root_source_file = if (corpus)
+                b.path("tests/standard/json/conformance_test.zig")
+            else if (std.mem.eql(u8, route, "typed_pilot"))
+                b.path("tests/standard/json/typed_pilot_test.zig")
+            else if (std.mem.eql(u8, route, "extended"))
+                b.path("tests/standard/json/extended_test.zig")
+            else
+                b.path("tests/standard/json/execution_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "program", .module = program }},
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{
             .root_source_file = b.path("tests/support/allocation_testing.zig"),

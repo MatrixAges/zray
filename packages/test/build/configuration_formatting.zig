@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-configuration-formatting", "Validate manifest index and lock formatting and read-only lint boundaries");
@@ -22,12 +23,12 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
         step.dependOn(&run.step);
     }
 
-    const tests = b.addTest(.{ .root_module = b.createModule(.{
+    const tests = consolidate.addTestExecutable(b, "configuration-formatting-json", optimize, b.createModule(.{
         .root_source_file = b.path("tests/formatting/configuration/json_test.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "lint", .module = compiler.module("lint") }},
-    }) });
+    }));
 
     tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
 

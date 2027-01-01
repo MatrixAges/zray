@@ -1,18 +1,15 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-list-predicates", "Execute native every and some callbacks through source and compiled consumers");
 
-    const analysis = b.addTest(.{ .name = "list-predicates-analysis", .root_module = b.createModule(.{
+    step.dependOn(consolidate.addTestRun(b, "list-predicates-analysis", optimize, b.createModule(.{
         .root_source_file = b.path("tests/collections/predicates/analysis_test.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? } },
-    }) });
-
-    const analysis_run = b.addRunArtifact(analysis);
-
-    step.dependOn(&analysis_run.step);
+    })));
 
     const tool_module = b.createModule(.{
         .root_source_file = b.path("tests/collections/predicates/compile.zig"),

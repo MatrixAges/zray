@@ -174,3 +174,41 @@ test "negative analyze: live Map.values view conflicts with mut map projection" 
         \\}
     , .ownership);
 }
+
+test "negative analyze: unproven u64 to u32 direct rejected" {
+    try h.analyzeCase("export type Input = { x: u64 }\n export type Output = u32\n export default function (in: Input): Output { return in.x }", .type_mismatch);
+}
+
+test "negative analyze: unproven u64 shift right 16 to u32 rejected" {
+    try h.analyzeCase("export type Input = { x: u64 }\n export type Output = u32\n export default function (in: Input): Output { return in.x >> 16 }", .type_mismatch);
+}
+
+test "negative analyze: unproven u64 remainder by u64 to u32 rejected" {
+    try h.analyzeCase("export type Input = { x: u64, y_u64: u64 }\n export type Output = u32\n export default function (in: Input): Output { return in.x % in.y_u64 }", .type_mismatch);
+}
+
+test "negative analyze: mutable u64 binding reassigned cannot narrow to u8" {
+    try h.analyzeCase(
+        \\export type Input = { big: u64 }
+        \\export type Output = u8
+        \\export default function (in: Input): Output {
+        \\  const box = { v: 31 }
+        \\  mut m = box.v
+        \\  m = in.big
+        \\  const res: u8 = m
+        \\  return res
+        \\}
+    , .type_mismatch);
+}
+
+test "negative analyze: wrapping subtract cannot prove bounded unsigned narrowing" {
+    try h.analyzeCase(
+        \\export type Input = { u16_a: u16, u16_b: u16 }
+        \\export type Output = u16
+        \\export default function (in: Input): Output {
+        \\  const a32: u32 = in.u16_a
+        \\  const b32: u32 = in.u16_b
+        \\  return a32 -% b32
+        \\}
+    , .type_mismatch);
+}

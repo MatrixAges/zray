@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { arrayUnion } from "../array"
 import { bitmapOr, bitmapPopCount } from "../bitmap"
 import { array_max_cardinality, max_u16, run_max_count } from "../const"
@@ -24,7 +26,7 @@ export default function containerUnion(in: Input): Output {
             },
             Container.Run(br) => match {
                 isFullRun(in.b) =>
-                    Container.Run([{ start: 0, length: max_u16.try_u16.or_zero }]),
+                    Container.Run([{ start: 0, length: max_u16 }]),
                 aa.is_empty => normalizeContainer(in.b),
                 br.is_empty => normalizeContainer(in.a),
                 _ => runUnionArray(br, aa)
@@ -43,7 +45,7 @@ export default function containerUnion(in: Input): Output {
             },
             Container.Run(br) => match {
                 isFullRun(in.b) =>
-                    Container.Run([{ start: 0, length: max_u16.try_u16.or_zero }]),
+                    Container.Run([{ start: 0, length: max_u16 }]),
                 ab.card.is_zero => normalizeContainer(in.b),
                 br.is_empty => normalizeContainer(in.a),
                 _ => Container.Bitmap(bitmapUnionRun(ab, br))
@@ -51,7 +53,7 @@ export default function containerUnion(in: Input): Output {
         },
         Container.Run(ar) => match {
             isFullRun(in.a) || isFullRun(in.b) =>
-                Container.Run([{ start: 0, length: max_u16.try_u16.or_zero }]),
+                Container.Run([{ start: 0, length: max_u16 }]),
             ar.is_empty => normalizeContainer(in.b),
             _ => match in.b {
                 Container.Array(ba) => match {
@@ -209,7 +211,7 @@ function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
             if (end32 > last_e32) {
                 return out.with(
                     last_idx,
-                    { start: last.start, length: (end32 - last_s32).try_u16.or_zero }
+                    { start: last.start, length: integers.narrowShort(end32 - last_s32) }
                 )
             }
 
@@ -217,5 +219,5 @@ function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
         }
     }
 
-    return out.appendAssumeCapacity({ start, length: (end32 - s32).try_u16.or_zero })
+    return out.appendAssumeCapacity({ start, length: integers.narrowShort(end32 - s32) })
 }

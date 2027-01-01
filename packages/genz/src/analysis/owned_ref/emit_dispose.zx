@@ -206,13 +206,15 @@ function pushChildren(mut buf: DisposeBuf, stack: EmitOp[], spec: VisitSpec): Em
         return stack
     }
 
-    const first: u64 = types.first[idx]
-    const second: u64 = types.second[idx]
+    const first_id = types.first[idx]
+    const second_id = types.second[idx]
+    const first: u64 = first_id
+    const second: u64 = second_id
     const target = spec.target
     const is_seq = k == Kind.List || k == Kind.FixedArray || k == Kind.AlignedSlice
 
     if (k == Kind.Optional || is_seq) {
-        const child = first.try_u32.or_zero
+        const child = first_id
 
         if (!contains({ types, id: child })) {
             return stack
@@ -231,12 +233,12 @@ function pushChildren(mut buf: DisposeBuf, stack: EmitOp[], spec: VisitSpec): Em
 
     if (k == Kind.Map || k == Kind.Set) {
         const is_map = k == Kind.Map
-        const val_id = is_map ? second.try_u32.or_zero : first.try_u32.or_zero
+        const val_id = is_map ? second_id : first_id
 
         const slices = match {
             is_map => [
                 { name: "valuesSlice", id: val_id },
-                { name: "keysDirectSlice", id: first.try_u32.or_zero }
+                { name: "keysDirectSlice", id: first_id }
             ],
             _ => [{ name: "valuesSlice", id: val_id }]
         }

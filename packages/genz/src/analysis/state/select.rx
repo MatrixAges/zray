@@ -13,7 +13,7 @@
         out={Keys.Output}
     />
 
-    <Call fn="../types/unmarked" in={$in.program.types} />
+    <Call fn="../types.unmarked" in={$in.program.types} />
     <Call fn="records" in={$in.program.types} />
 
     <Call
@@ -63,8 +63,13 @@
     />
 
     <Call
-        fn="../types/closure"
+        fn="../types.closure"
         in={{ types: $in.program.types, boxed: $ctx.unmarked, roots: $ctx.roots }}
+    />
+
+    <Call
+        fn="store_boxed"
+        in={{ program: $in.program, boxed: $ctx.closure, has_list: $ctx.has_list }}
     />
 
     <Call
@@ -76,7 +81,7 @@
         fn="duplicates"
         in={{
             program: $in.program,
-            boxed: $ctx.closure,
+            boxed: $ctx.store_boxed,
             visible: $ctx.visible,
             small: $ctx.small_value
         }}

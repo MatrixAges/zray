@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-utf", "Check UTF validation, transcoding, Base64 and Hex");
@@ -45,15 +46,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         .imports = &.{ .{ .name = "zxc_abi", .module = abi }, .{ .name = "zxc_standard", .module = standard } },
     });
 
-    const tests = b.addTest(.{
-        .name = "standard-utf",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/utf/execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "program", .module = program }},
-        }),
-    });
+    const tests = consolidate.addTestExecutable(b, "standard-utf", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/utf/execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "program", .module = program }},
+    }));
 
     tests.root_module.addOptions("config", options);
 

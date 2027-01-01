@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-field-facts", "Validate mixed product ownership and loop fixed points");
@@ -10,12 +11,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     });
 
-    const analysis = b.addTest(.{ .root_module = b.createModule(.{
+    const analysis = consolidate.addTestExecutable(b, "field-facts-analysis", optimize, b.createModule(.{
         .root_source_file = b.path("tests/ownership/field_facts/root.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "ownership_case", .module = case } },
-    }) });
+    }));
 
     analysis.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
     step.dependOn(&b.addRunArtifact(analysis).step);

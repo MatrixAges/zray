@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-recursive-types", "Validate compilation and execution of slice-guarded nominal recursive data types");
@@ -31,17 +32,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .imports = &.{ .{ .name = "zxc_abi", .module = abi }, .{ .name = "zxc_standard", .module = compiler.module("standard") } },
         });
 
-        const tests = b.addTest(.{
-            .name = b.fmt("recursive-types-{s}", .{route}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("tests/language/types/recursive/execution_test.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "program", .module = program }},
-            }),
-        });
-
-        step.dependOn(&b.addRunArtifact(tests).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("recursive-types-{s}", .{route}), optimize, b.createModule(.{
+            .root_source_file = b.path("tests/language/types/recursive/execution_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "program", .module = program }},
+        })));
     }
 
     return step;

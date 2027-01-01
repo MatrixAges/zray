@@ -1,0 +1,357 @@
+import { max_u16, max_u32, max_u64, max_u8 } from "core/const"
+import { binaryOperator, unaryOperator } from "core/expression_table/decode"
+import decodeU64 from "core/expression_table/decode/u64"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { scalar_u16, scalar_u32, scalar_u64, scalar_u8 } from "core/type_table/const"
+
+import combineBinary from "./unsigned_narrow_binary"
+import lookupConstSymbol from "./unsigned_narrow_lookup"
+
+import type { EvalStack, Input, ScopeBindings } from "./unsigned_narrow_lookup"
+
+export type {
+    Input,
+    PendingConstants,
+    ScopeBindings
+} from "./unsigned_narrow_lookup"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const valid = (
+        - in.expected >= scalar_u8
+        - and in.expected < in.actual
+        - and in.actual <= scalar_u64
+    )
+
+    if (!valid) {
+        return false
+    }
+
+    return upperBound(in, in.value) <= typeCap(in.expected)
+}
+
+function upperBound(req: Input, root_node: u32): u64 {
+    const zero_u32: u32 = 0
+    const zero_u8: u8 = 0
+    const zero_u64: u64 = 0
+
+    const init: EvalStack = {
+        nodes: FixedArray.filled(zero_u32),
+        depths: FixedArray.filled(zero_u32),
+        stages: FixedArray.filled(zero_u8),
+        firsts: FixedArray.filled(zero_u64),
+        len: 1,
+        res: max_u64
+    }
+
+    mut st = init
+
+    st.nodes[0] = root_node
+    st.depths[0] = 10
+
+    loop({ steps: zero_u32, done: false }, {
+        while: c => !c.done && c.steps < 96,
+        next: c => {
+            stepEval(req, mut st)
+            c.steps += 1
+            c.done = st.len.is_zero
+        }
+    })
+
+    if (st.len.is_positive) {
+        return max_u64
+    }
+
+    return st.res
+}
+
+function stepEval(req: Input, mut st: EvalStack): void {
+    const exprs = req.local.expressions
+    const top = st.len - 1
+    const node = st.nodes[top]
+    const depth = st.depths[top]
+    const stage = st.stages[top]
+    const expr_type = exprs.types[node]
+
+    if (expr_type < scalar_u8 || expr_type > scalar_u64) {
+        st.res = max_u64
+        st.len = top
+
+        return
+    }
+
+    const t_cap = typeCap(expr_type)
+
+    if (stage == 1) {
+        st.res = minU64(t_cap, st.res)
+        st.len = top
+
+        return
+    }
+
+    if (stage == 2) {
+        const base: u64 = exprs.lhs[node]
+
+        st.firsts[top] = st.res
+        st.stages[top] = 5
+
+        pushChild(
+            st,
+            exprs.extra[base + 1],
+            depth - 1,
+            t_cap
+        )
+
+        return
+    }
+
+    if (stage == 5) {
+        const ub_y = st.firsts[top]
+
+        st.res = minU64(t_cap, ub_y > st.res ? ub_y : st.res)
+        st.len = top
+
+        return
+    }
+
+    if (stage == 3) {
+        st.res = combineBinary({
+            req,
+            node,
+            t_cap,
+            next: depth - 1,
+            ub_l: st.res
+        })
+
+        st.len = top
+
+        return
+    }
+
+    if (stage == 4) {
+        const base: u64 = exprs.lhs[node]
+
+        st.firsts[top] = st.res
+        st.stages[top] = 6
+
+        pushChild(
+            st,
+            exprs.extra[base + 1],
+            depth - 1,
+            t_cap
+        )
+
+        return
+    }
+
+    if (stage == 6) {
+        st.res = combineBinary({
+            req,
+            node,
+            t_cap,
+            next: depth - 1,
+            ub_l: st.firsts[top],
+            ub_r: st.res
+        })
+
+        st.len = top
+
+        return
+    }
+
+    if (depth.is_zero) {
+        st.res = t_cap
+        st.len = top
+
+        return
+    }
+
+    enterNode(
+        req,
+        st,
+        node,
+        depth,
+        t_cap
+    )
+}
+
+function enterNode(
+    req: Input,
+    mut st: EvalStack,
+    node: u32,
+    depth: u32,
+    t_cap: u64
+): void {
+    const exprs = req.local.expressions
+    const top = st.len - 1
+    const next = depth - 1
+    const kind = exprs.kinds[node]
+
+    if (kind == ExpressionKind.Integer) {
+        st.res = minU64(t_cap, decodeU64({
+            lo: exprs.lhs[node],
+            hi: exprs.rhs[node]
+        }))
+
+        st.len = top
+
+        return
+    }
+
+    if (kind == ExpressionKind.Unary) {
+        const op = unaryOperator(exprs.rhs[node])
+
+        if (op == UnaryOperator.Widen || op == UnaryOperator.IntTrunc) {
+            st.stages[top] = 1
+
+            pushChild(
+                st,
+                exprs.lhs[node],
+                next,
+                t_cap
+            )
+
+            return
+        }
+
+        const fixed_ub = match op {
+            UnaryOperator.BoolToInt => 1,
+            UnaryOperator.IntClz => 64,
+            UnaryOperator.IntCtz => 64,
+            UnaryOperator.IntPopCount => 64,
+            _ => t_cap
+        }
+
+        st.res = minU64(t_cap, fixed_ub)
+        st.len = top
+
+        return
+    }
+
+    if (kind == ExpressionKind.Reference) {
+        const rhs_id = lookupConstSymbol(req, exprs.lhs[node])
+
+        if (rhs_id.is_null || rhs_id == node) {
+            st.res = t_cap
+            st.len = top
+
+            return
+        }
+
+        st.stages[top] = 1
+
+        pushChild(
+            st,
+            rhs_id,
+            next,
+            t_cap
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        st.stages[top] = 1
+
+        pushChild(
+            st,
+            exprs.extra[exprs.lhs[node]],
+            next,
+            t_cap
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const base: u64 = exprs.lhs[node]
+
+        st.stages[top] = 2
+
+        pushChild(
+            st,
+            exprs.extra[base],
+            next,
+            t_cap
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const base: u64 = exprs.lhs[node]
+        const left = exprs.extra[base]
+        const op = binaryOperator(exprs.rhs[node])
+
+        const bin_stage: u8 = match op {
+            BinaryOperator.Subtract => 3,
+            BinaryOperator.SatSub => 3,
+            BinaryOperator.ShiftRight => 3,
+            BinaryOperator.Divide => 3,
+            BinaryOperator.ShiftLeft => 3,
+            BinaryOperator.BitAnd => 4,
+            BinaryOperator.Remainder => 4,
+            BinaryOperator.BitOr => 4,
+            BinaryOperator.BitXor => 4,
+            BinaryOperator.Add => 4,
+            BinaryOperator.Multiply => 4,
+            _ => 0
+        }
+
+        if (bin_stage.is_not_zero) {
+            st.stages[top] = bin_stage
+
+            pushChild(
+                st,
+                left,
+                next,
+                t_cap
+            )
+
+            return
+        }
+    }
+
+    st.res = t_cap
+    st.len = top
+}
+
+function pushChild(
+    mut st: EvalStack,
+    child: u32,
+    depth: u32,
+    fallback: u64
+): void {
+    if (st.len >= 32) {
+        st.res = fallback
+        st.len -= 1
+
+        return
+    }
+
+    const slot = st.len
+
+    st.nodes[slot] = child
+    st.depths[slot] = depth
+    st.stages[slot] = 0
+    st.firsts[slot] = 0
+    st.len = slot + 1
+}
+
+function minU64(a: u64, b: u64): u64 {
+    return a < b ? a : b
+}
+
+function typeCap(id: u32): u64 {
+    return match id {
+        scalar_u8 => max_u8,
+        scalar_u16 => max_u16,
+        scalar_u32 => max_u32,
+        _ => max_u64
+    }
+}

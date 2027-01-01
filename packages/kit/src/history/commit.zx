@@ -48,7 +48,7 @@ export default function commit<S>(mut h: History<S>, next: S): S[] {
     const h64: u64 = h.head
     const max64: u64 = h.max_history
 
-    h.head = ((h64 + 1) % max64).try_u32.or_zero
+    h.head = (h64 + 1) % max64
     h.present = next
 
     return evicted

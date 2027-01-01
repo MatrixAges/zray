@@ -1,9 +1,10 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-rx-task-output", "Validate Task output expressions and target-derived Call results");
 
-    const tests = b.addTest(.{ .root_module = b.createModule(.{
+    const tests = consolidate.addTestExecutable(b, "rx-task-output", optimize, b.createModule(.{
         .root_source_file = b.path("tests/rx/task_output/root.zig"),
         .target = target,
         .optimize = optimize,
@@ -12,7 +13,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
             .{ .name = "compiler", .module = compiler.module("compiler") },
         },
-    }) });
+    }));
 
     tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
     step.dependOn(&b.addRunArtifact(tests).step);

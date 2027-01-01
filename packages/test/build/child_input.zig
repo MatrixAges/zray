@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-child-input", "Validate concurrent child process stdin and cleanup");
@@ -26,7 +27,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         module.addOptions("options", options);
 
-        const tests = b.addTest(.{ .root_module = module });
+        const tests = consolidate.addTestExecutable(b, b.fmt("child-input-{s}", .{name}), optimize, module);
         const run = b.addRunArtifact(tests);
 
         run.setEnvironmentVariable("ZXC_CHILD_INPUT_VALUE", "inherited-test-value");
@@ -76,7 +77,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
         module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         module.addOptions("options", options);
-        step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module })).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("child-input-generated-{s}", .{route}), optimize, module));
     }
 
     return step;

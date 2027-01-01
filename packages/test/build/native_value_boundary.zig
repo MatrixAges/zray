@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-native-value-boundary", "Validate native borrowing and transitive value call classification");
@@ -18,18 +19,15 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     while (imports.next()) |entry| checks.addImport(entry.key_ptr.*, entry.value_ptr.*);
 
     for ([_][]const u8{ "borrowing", "guards", "allocation" }) |name| {
-        const tests = b.addTest(.{
-            .name = b.fmt("native-value-boundary-{s}", .{name}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/native/value_boundary/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{
-                    .{ .name = "compiler", .module = compiler.module("compiler") },
-                    .{ .name = "native_value_checks", .module = checks },
-                },
-            }),
-        });
+        const tests = consolidate.addTestExecutable(b, b.fmt("native-value-boundary-{s}", .{name}), optimize, b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/native/value_boundary/{s}_test.zig", .{name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "compiler", .module = compiler.module("compiler") },
+                .{ .name = "native_value_checks", .module = checks },
+            },
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
 

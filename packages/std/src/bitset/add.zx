@@ -12,8 +12,8 @@ export type Input = ValueInput
 export type Output = RoaringBitmap
 
 export default function add(in: Input): Output {
-    const key: u16 = (in.value >> 16).try_u16.or_zero
-    const lo: u16 = (in.value & max_u16).try_u16.or_zero
+    const key: u16 = in.value >> 16
+    const lo: u16 = in.value & max_u16
     const entries = in.bitmap.entries
     const idx = lowerBoundKey(entries, key)
 

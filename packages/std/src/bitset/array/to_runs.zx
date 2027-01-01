@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import countRuns from "./count_runs"
 
 import type { Run } from "../model"
@@ -33,7 +35,7 @@ export default function arrayToRuns(in: Input): Output {
 
                 s.out = s.out.appendAssumeCapacity({
                     start: s.start,
-                    length: (s.prev - start64).try_u16.or_zero
+                    length: integers.narrowShort(s.prev - start64)
                 })
                 s.start = cur
                 s.prev = v
@@ -47,6 +49,6 @@ export default function arrayToRuns(in: Input): Output {
 
     return built.out.appendAssumeCapacity({
         start: built.start,
-        length: (built.prev - last_start).try_u16.or_zero
+        length: integers.narrowShort(built.prev - last_start)
     })
 }

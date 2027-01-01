@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-rx-io-runtime", "Execute generated IO calls, discarded results and sequential filesystem failures");
@@ -134,14 +135,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
         options.addOption(bool, "service", std.mem.eql(u8, case.mode, "void_service"));
 
-        const tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/rx/runtime/io/{s}_test.zig", .{if (pure) "pure" else case.test_name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "fixture", .module = fixture } },
-            }),
-        });
+        const tests = consolidate.addTestExecutable(b, b.fmt("rx-io-{s}-{s}", .{ case.mode, @tagName(route) }), optimize, b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/rx/runtime/io/{s}_test.zig", .{if (pure) "pure" else case.test_name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "fixture", .module = fixture } },
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         tests.root_module.addOptions("options", options);

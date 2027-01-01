@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-loop-initial-ownership", "Verify fresh map filter initial transfer and shared repeated region copies");
@@ -27,7 +28,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             options.addOption([]const u8, "mode", mode);
             tests.addOptions("options", options);
             tests.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-            step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = b.fmt("loop-initial-{s}-{s}", .{ mode, route }), .root_module = tests })).step);
+            step.dependOn(consolidate.addTestRun(b, b.fmt("loop-initial-{s}-{s}", .{ mode, route }), optimize, tests));
         }
     }
 

@@ -62,9 +62,9 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    const program = containers.concat(in.program.stores.types).value.concat(
-        comparisons(in.program.expressions)
-    ).value.concat(contractComparisons(in.program.contracts)).value.concat(
+    const program = containers.concat(comparisons(in.program.expressions)).value.concat(
+        contractComparisons(in.program.contracts)
+    ).value.concat(
         captures({
             tables:
                 [in.program.expressions].concat(in.program.contracts.expressions).value,
@@ -108,8 +108,6 @@ export default function (in: Input): Output {
                     contractComparisons(
                         current.functions.contracts[position]
                     )
-                ).value.concat(
-                    current.functions.stores[position].types
                 ).value.concat(captures({
                     tables: [current.functions.expressions[position]].concat(
                         current.functions.contracts[position].expressions

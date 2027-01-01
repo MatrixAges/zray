@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 fn createGeneratedProgramModule(
     b: *std.Build,
@@ -94,17 +95,14 @@ pub fn add(
     const test_std_dep = if (test_opt == optimize) std_dep else b.dependency("zxc_std", .{ .target = target, .optimize = test_opt });
     const test_program = if (test_opt == optimize) program else createGeneratedProgramModule(b, test_std_dep, source, types, target, test_opt);
 
-    const tests = b.addTest(.{
-        .name = "standard-bitset",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/bitset/execution_test.zig"),
-            .target = target,
-            .optimize = test_opt,
-            .imports = &.{
-                .{ .name = "program", .module = test_program },
-            },
-        }),
-    });
+    const tests = consolidate.addTestExecutable(b, "standard-bitset", test_opt, b.createModule(.{
+        .root_source_file = b.path("tests/standard/bitset/execution_test.zig"),
+        .target = target,
+        .optimize = test_opt,
+        .imports = &.{
+            .{ .name = "program", .module = test_program },
+        },
+    }));
 
     tests.root_module.addAnonymousImport("zsimd", .{
         .root_source_file = b.path("../../skills/simd-toolchain-benchmark/zsimd/src/root.zig"),
@@ -132,17 +130,14 @@ pub fn add(
 
     step.dependOn(&run_tests.step);
 
-    const rx_tests = b.addTest(.{
-        .name = "standard-bitset-rx",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/bitset/rx_execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "bitset_rx", .module = bitset_rx },
-            },
-        }),
-    });
+    const rx_tests = consolidate.addTestExecutable(b, "standard-bitset-rx", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/bitset/rx_execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "bitset_rx", .module = bitset_rx },
+        },
+    }));
 
     rx_tests.root_module.addAnonymousImport("zsimd", .{
         .root_source_file = b.path("../../skills/simd-toolchain-benchmark/zsimd/src/root.zig"),

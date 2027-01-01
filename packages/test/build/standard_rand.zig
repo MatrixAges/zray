@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-rand", "Check std:rand Xoshiro256++, std:os CPU detection, and FMV dispatch");
@@ -65,18 +66,15 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         .imports = &.{ .{ .name = "zxc_abi", .module = rx_abi }, .{ .name = "zxc_standard", .module = rx_standard } },
     });
 
-    const tests = b.addTest(.{
-        .name = "standard-rand",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/rand/execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "program", .module = program },
-                .{ .name = "standard", .module = standard },
-            },
-        }),
-    });
+    const tests = consolidate.addTestExecutable(b, "standard-rand", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/rand/execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "program", .module = program },
+            .{ .name = "standard", .module = standard },
+        },
+    }));
 
     tests.root_module.addAnonymousImport("allocation_testing", .{
         .root_source_file = b.path("tests/support/allocation_testing.zig"),
@@ -104,18 +102,15 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     step.dependOn(&run_tests.step);
 
-    const rx_tests = b.addTest(.{
-        .name = "standard-rand-rx",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/rand/rx_execution_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "fmv_rx", .module = fmv_rx },
-                .{ .name = "rx_standard", .module = rx_standard },
-            },
-        }),
-    });
+    const rx_tests = consolidate.addTestExecutable(b, "standard-rand-rx", optimize, b.createModule(.{
+        .root_source_file = b.path("tests/standard/rand/rx_execution_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "fmv_rx", .module = fmv_rx },
+            .{ .name = "rx_standard", .module = rx_standard },
+        },
+    }));
 
     rx_tests.root_module.addAnonymousImport("reference", .{
         .root_source_file = b.path("../../skills/simd-toolchain-benchmark/zsimd/src/prng.zig"),

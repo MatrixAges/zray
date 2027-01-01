@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-url-querystring", "Validate pure-ZX std:querystring and std:url/search_params allocation cleanup and UTF-16 sort bounds");
@@ -50,20 +51,15 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             },
         });
 
-        const tests = b.addTest(.{
-            .name = b.fmt("standard-url-querystring-{s}", .{route}),
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("tests/standard/url_querystring/execution_test.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{
-                    .{ .name = "program", .module = program },
-                    .{ .name = "allocation_testing", .module = allocation_testing },
-                },
-            }),
-        });
-
-        step.dependOn(&b.addRunArtifact(tests).step);
+        step.dependOn(consolidate.addTestRun(b, b.fmt("standard-url-querystring-{s}", .{route}), optimize, b.createModule(.{
+            .root_source_file = b.path("tests/standard/url_querystring/execution_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "program", .module = program },
+                .{ .name = "allocation_testing", .module = allocation_testing },
+            },
+        })));
     }
 
     return step;

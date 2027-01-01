@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-process-stdio", "Validate standard stream boundaries and failure cleanup");
@@ -50,7 +51,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     });
 
     for ([_][]const u8{ "read", "write" }) |name| {
-        const tests = b.addTest(.{ .root_module = b.createModule(.{
+        const tests = consolidate.addTestExecutable(b, b.fmt("process-stdio-{s}", .{name}), optimize, b.createModule(.{
             .root_source_file = b.path(b.fmt("tests/standard/resources/stdio/{s}.zig", .{name})),
             .target = target,
             .optimize = optimize,
@@ -58,7 +59,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
                 .{ .name = "stdio_zx", .module = stdio_zx },
                 .{ .name = "standard", .module = stdio_standard },
             },
-        }) });
+        }));
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         step.dependOn(&b.addRunArtifact(tests).step);
