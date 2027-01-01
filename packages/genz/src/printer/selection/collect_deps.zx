@@ -1,0 +1,136 @@
+import { ExpressionsBuiltinName, ExpressionsKind } from "../model"
+
+import type { Ast, Expressions } from "../model"
+import type { ChunkBatch } from "./model"
+
+export type Input = { ast: Ast[], include_calls: bool }
+
+export type Output = ChunkBatch
+
+export default function (in: Input): Output {
+    if (in.ast.is_empty) {
+        return {
+            chunks: [],
+            size: 0,
+            regular_calls: [],
+            referenced_imports: []
+        }
+    }
+
+    const expr = in.ast[0].expressions
+    const empty_calls_seen: Set<u8[]> = Set.empty()
+    const empty_imps_seen: Set<u8[]> = Set.empty()
+    const empty_calls: u8[][] = []
+    const empty_imps: u8[][] = []
+
+    return loop({
+        row: 0,
+        calls_seen: empty_calls_seen,
+        imps_seen: empty_imps_seen,
+        calls: empty_calls,
+        imps: empty_imps
+    }, {
+        while: s => s.row < expr.tags.length,
+        next: s => {
+            const tag = expr.tags[s.row]
+            const offset = expr.offsets[s.row]
+
+            const is_call = (
+                - in.include_calls
+                - and tag == ExpressionsKind.Field
+                - and expr.field_name[offset] == "call".bytes
+            )
+
+            if (is_call) {
+                const path = regularModule(expr, expr.field_target[offset])
+
+                if (path.is_not_null) {
+                    const has_zig = (
+                        - path.length >= 4
+                        - and path.slice(path.length - 4, path.length) == ".zig".bytes
+                    )
+
+                    const name = has_zig ? path.slice(0, path.length - 4) : path
+
+                    const [next_seen, added] = s.calls_seen.add(name)
+
+                    s.calls_seen = next_seen
+
+                    if (added) {
+                        s.calls = s.calls.push(name).value
+                    }
+                }
+            } else {
+                const imp = importName(expr, s.row)
+
+                if (imp.is_not_null) {
+                    const keep_imp = (
+                        - imp != "types.zig".bytes
+                        - and imp != "functions.zig".bytes
+                    )
+
+                    if (keep_imp) {
+                        const [next_imps, added] = s.imps_seen.add(imp)
+
+                        s.imps_seen = next_imps
+
+                        if (added) {
+                            s.imps = s.imps.push(imp).value
+                        }
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => ({
+            chunks: [],
+            size: 0,
+            regular_calls: s.calls,
+            referenced_imports: s.imps
+        })
+    })
+}
+
+function regularModule(expr: Expressions, row: u32): u8[]? {
+    if (expr.tags[row] != ExpressionsKind.Field) {
+        return importName(expr, row)
+    }
+
+    const offset = expr.offsets[row]
+    const base = expr.field_target[offset]
+
+    if (expr.tags[base] == ExpressionsKind.Identifier) {
+        if (expr.identifier[expr.offsets[base]] != "zx_fns".bytes) {
+            return null
+        }
+    } else {
+        const path = importName(expr, base)
+
+        if (path.is_null || path != "functions.zig".bytes) {
+            return null
+        }
+    }
+
+    return expr.field_name[offset]
+}
+
+function importName(expr: Expressions, row: u64): u8[]? {
+    if (expr.tags[row] != ExpressionsKind.Builtin) {
+        return null
+    }
+
+    const offset = expr.offsets[row]
+
+    if (expr.builtin_name[offset] != ExpressionsBuiltinName.Import) {
+        return null
+    }
+
+    const args = expr.builtin_arguments[offset]
+
+    if (!args.is_single || expr.tags[args[0]] != ExpressionsKind.String) {
+        return null
+    }
+
+    return expr.string[expr.offsets[args[0]]]
+}

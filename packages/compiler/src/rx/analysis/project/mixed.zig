@@ -222,7 +222,7 @@ const Transaction = struct {
             std.debug.print("[profile] 03e_detail ahead_arenas={d}MB zx_scratch={d}MB chk_scratch={d}MB bindings={d}MB types={d} funcs={d} jump=+{d}MB({s}:{s}->{d}MB) top_zx={d}KB({s})\n", .{
                 self.ahead.peak_arenas / mb, self.ahead.peak_zx_scratches / mb, self.ahead.peak_check_scratches / mb, self.ahead.peak_bindings / mb,
                 state.types.items.count(),   state.functions.count(),           peak.best_jump,                       peak.best_tag,
-                peak.path,                   peak.best_max,                       self.ahead.top_zx_bytes / 1024,       self.ahead.top_zx_path,
+                peak.path,                   peak.best_max,                     self.ahead.top_zx_bytes / 1024,       self.ahead.top_zx_path,
             });
         }
 
@@ -497,22 +497,7 @@ const Transaction = struct {
             try roots.appendSlice(temp, &.{ @backingInt(dispatcher.dispatch_fn_id), @backingInt(dispatcher.defer_fn_id) });
         }
 
-        if (state.graph.entry < state.graph.sources.zx_count) {
-            for (state.definitions) |def| {
-                for (def.refs) |rf| {
-                    if (rf.has_global_init) continue;
-
-                    for (self.output.program.stores.paths) |spath| {
-                        if (std.mem.eql(u8, spath, rf.identity)) {
-                            const msg = try std.fmt.allocPrint(state.allocator, "scoped ref '{s}' requires an enclosing <Provider ref=\"...\">", .{rf.name});
-                            state.issue = .{ .path = state.graph.modules.items(.path)[state.graph.entry], .location = .{ .offset = 0, .line = 1, .column = 1 }, .code = "capability", .message = msg };
-
-                            return error.InvalidSourceGraph;
-                        }
-                    }
-                }
-            }
-        }
+        if (state.graph.entry < state.graph.sources.zx_count) try @import("mixed/cap_rewrite.zig").checkZxEntry(state, temp, id);
 
         if (try frontend.project.capability_firewall.check(state.allocator, state.scratch.child_allocator, state.functions.view(), state.types.items.view(), state.native_modules.view(), &self.output.program, roots.items, state.options.package_scopes)) |violation| {
             state.issue = .{ .path = violation.path, .location = .{ .offset = 0, .line = 1, .column = 1 }, .code = "capability", .message = violation.message };

@@ -1,4 +1,3 @@
-import strings from "std:string"
 import { childSlice, isUnary, Kind } from "core/type_table"
 import decodeKind from "core/type_table/kind"
 
@@ -15,7 +14,7 @@ export type Input = {
     types: TypeTable,
     fn_stores: Stores[],
     fn_inputs: u32[],
-    fn_files: string[]
+    effect_fn_ids: u32[]
 }
 
 export type Output = { ok: bool, error_code: string, error_message: string }
@@ -41,7 +40,7 @@ export default function (in: Input): Output {
             types: in.types,
             fn_stores: in.fn_stores,
             fn_inputs: in.fn_inputs,
-            fn_files: in.fn_files
+            effect_fn_ids: in.effect_fn_ids
         })
 
         if (eff_err.is_not_null) {
@@ -101,7 +100,7 @@ function checkEffectCapture(args: {
     types: TypeTable,
     fn_stores: Stores[],
     fn_inputs: u32[],
-    fn_files: string[]
+    effect_fn_ids: u32[]
 }): string? {
     const none_msg: string? = null
 
@@ -109,15 +108,9 @@ function checkEffectCapture(args: {
         while: c => c.fi < args.reachable.length && c.msg.is_null,
         next: c => {
             const fid = args.reachable[c.fi]
-            const file = args.fn_files[fid]
 
-            const is_eff = (
-                - strings.endsWith(file, "::__zx_effects")
-                - or strings.endsWith(file, "::__zx_effects_tx")
-            )
-
-            if (is_eff) {
-                c.msg = checkOneEffectFn(fid, args)
+            if (args.effect_fn_ids.includes(fid)) {
+                c.msg = checkOneEffectFn(fid, args.omit("effect_fn_ids"))
             }
 
             c.fi += 1
@@ -133,8 +126,7 @@ function checkOneEffectFn(
         eff_refs: ActiveRefProvider[],
         types: TypeTable,
         fn_stores: Stores[],
-        fn_inputs: u32[],
-        fn_files: string[]
+        fn_inputs: u32[]
     }
 ): string? {
     const none_msg: string? = null

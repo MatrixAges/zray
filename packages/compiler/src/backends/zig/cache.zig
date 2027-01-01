@@ -237,7 +237,7 @@ pub fn adoptArenas(self: *Self, arenas: []zx.Arena) std.mem.Allocator.Error!void
 
 /// Keep the full allocation for persistence and retirement, and expose only Zig to source readers.
 pub fn putRendered(self: *Self, name: []const u8, key: [32]u8, data: []u8, owner: Owner) HostError!void {
-    const start = sourceStart(data, null) orelse unreachable;
+    const start = sourceStart(data) orelse unreachable;
 
     try self.storeAt(self.entries.position(name), name, .{ .key = key, .data = data, .source = data[start..], .owner = owner }, true);
 }
@@ -246,7 +246,7 @@ pub fn fetchRendered(self: *const Self, name: []const u8, key: [32]u8, scratch: 
     var fetched = try self.fetchWithScratch(name, key, .shared, scratch);
     const data = fetched.source orelse return fetched;
 
-    fetched.source_start = sourceStart(data, null) orelse {
+    fetched.source_start = sourceStart(data) orelse {
         self.releaseFetched(fetched);
 
         return .{ .kind = .invalid };
@@ -255,12 +255,14 @@ pub fn fetchRendered(self: *const Self, name: []const u8, key: [32]u8, scratch: 
     return fetched;
 }
 
-/// Validate lengths before allocating a call list from a disk record.
-pub fn sourceStart(data: []const u8, calls: ?[][]const u8) ?usize {
-    if (data.len < 5 or data[0] > 1) return null;
+/// Validate lengths before allocating a string list from a disk record.
+pub fn listEnd(data: []const u8, start: usize, out: ?[][]const u8) ?usize {
+    if (start > data.len or data.len - start < 4) return null;
 
-    const count = std.mem.readInt(u32, data[1..5], .little);
-    var cursor: usize = 5;
+    const count = std.mem.readInt(u32, data[start..][0..4], .little);
+    var cursor: usize = start + 4;
+
+    if (out) |list| if (list.len < count) return null;
 
     for (0..count) |i| {
         if (data.len - cursor < 4) return null;
@@ -270,12 +272,16 @@ pub fn sourceStart(data: []const u8, calls: ?[][]const u8) ?usize {
         cursor += 4;
 
         if (len > data.len - cursor) return null;
-        if (calls) |list| list[i] = data[cursor..][0..len];
+        if (out) |list| list[i] = data[cursor..][0..len];
 
         cursor += len;
     }
 
     return cursor;
+}
+
+pub fn sourceStart(data: []const u8) ?usize {
+    return listEnd(data, listEnd(data, 0, null) orelse return null, null);
 }
 
 /// Writes the sources put so far to storage on another thread, or here when no thread starts.

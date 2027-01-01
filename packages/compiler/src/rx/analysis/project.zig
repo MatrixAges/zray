@@ -647,7 +647,7 @@ pub const Derivation = struct {
 
                         break :blk ((try resolve(ctx_ptr, project_state, paths[row])) orelse continue).exports;
                     },
-                    .compiled => continue,
+                    .compiled => |compiled_target| (try project_state.loadCompiled(path, compiled_target, .{ .start = @intCast(dep.span_start), .end = @intCast(dep.span_end) })).exports,
                 };
 
                 for (0..@intCast(dep.slot_count)) |i| {
@@ -690,6 +690,10 @@ pub const Derivation = struct {
 
         defer state_native_specs.deinit(self.backing);
 
+        var state_compiled_targets: std.ArrayList(frontend.project.compiled.Target) = .empty;
+
+        defer state_compiled_targets.deinit(self.backing);
+
         if (self.app_states.len != 0) {
             resolver.exports = try self.backing.alloc(?[]const zx.ir.Export, self.app_states.len);
 
@@ -704,11 +708,14 @@ pub const Derivation = struct {
                 for (state_edges) |edge| {
                     if (edge.target == .native and !std.mem.eql(u8, edge.target.native, "std:state")) {
                         try state_native_specs.append(self.backing, edge.target.native);
+                    } else if (edge.target == .compiled) {
+                        try state_compiled_targets.append(self.backing, edge.target.compiled);
                     }
                 }
             }
 
             options.app_state_native_specifiers = state_native_specs.items;
+            options.app_state_compiled_targets = state_compiled_targets.items;
         }
 
         const result = try frontend.project.analyzePrefetchedSignatures(self.allocator, self.prefetched, self.entries, options, &self.paths);
@@ -775,7 +782,7 @@ pub const Derivation = struct {
         const registry = @import("store/registry.zig");
         const dependencies = &self.dependencies.?;
         const edges = dependencies.modules.items(.dependencies)[dependencies.sources.rx_end..];
-        const result = try registry.loadSignaturesWithStates(self.allocator, self.backing, self.options.stores, self.app_states, self.project_options.context, edges, self.indexed.?, self.signatures_data.?.functions, self.project_options);
+        const result = try registry.loadSignaturesWithStates(self.allocator, self.backing, self.options.stores, self.app_states, self.project_options.context, edges, self.indexed.?, self.signatures_data.?.functions, self.project_options, &self.signatures_data.?.libraries);
 
         if (result == .diagnostic) {
             self.issue.* = result.diagnostic;

@@ -60,21 +60,20 @@ pub fn appendImportIfNeeded(owned: std.mem.Allocator, imps: []const []const u8, 
     return updated;
 }
 
-pub fn appendReferencedNativeImports(owned: std.mem.Allocator, imps: []const []const u8, source: []const u8, native_names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
-    var current = imps;
-    var buf: [256]u8 = undefined;
+fn hasName(list: []const []const u8, target: []const u8) bool {
+    for (list) |item| if (std.mem.eql(u8, item, target)) return true;
 
-    for (native_names) |name| {
-        const needle = if (name.len + 11 <= buf.len)
-            std.fmt.bufPrint(&buf, "@import(\"{s}\")", .{name}) catch unreachable
+    return false;
+}
 
-        else
-            try std.fmt.allocPrint(owned, "@import(\"{s}\")", .{name});
+pub fn appendReferencedImports(owned: std.mem.Allocator, imps: []const []const u8, referenced: []const []const u8, native_names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    if (referenced.len == 0) return imps;
 
-        const present = std.mem.indexOf(u8, source, needle) != null;
+    defer generating.Rendered.freeList(owned, referenced);
 
-        current = try appendImportIfNeeded(owned, current, name, present);
-    }
+    var current = try appendImportIfNeeded(owned, imps, "zxc_standard", hasName(referenced, "zxc_standard"));
+
+    for (native_names) |name| current = try appendImportIfNeeded(owned, current, name, hasName(referenced, name));
 
     return current;
 }
@@ -84,24 +83,16 @@ pub const RenderCache = struct {
     pub fn key(digest: [32]u8) [32]u8 {
         var result: [32]u8 = undefined;
 
-        zx.Sha256.hash(&("rendered-v2".* ++ digest), &result, .{});
+        zx.Sha256.hash(&("rendered-v3".* ++ digest), &result, .{});
 
         return result;
     }
+    fn writeList(data: []u8, start: usize, items: []const []const u8) usize {
+        std.mem.writeInt(u32, data[start..][0..4], @intCast(items.len), .little);
 
-    pub fn encode(allocator: std.mem.Allocator, rendered: generating.Rendered) generating.Error![]u8 {
-        var size: usize = 5 + rendered.source.len;
+        var cursor: usize = start + 4;
 
-        for (rendered.regular_calls) |name| size += 4 + name.len;
-
-        const data = try allocator.alloc(u8, size);
-        var cursor: usize = 5;
-
-        data[0] = @intFromBool(rendered.uses_standard);
-
-        std.mem.writeInt(u32, data[1..5], @intCast(rendered.regular_calls.len), .little);
-
-        for (rendered.regular_calls) |name| {
+        for (items) |name| {
             std.mem.writeInt(u32, data[cursor..][0..4], @intCast(name.len), .little);
 
             cursor += 4;
@@ -111,29 +102,53 @@ pub const RenderCache = struct {
             cursor += name.len;
         }
 
+        return cursor;
+    }
+
+    pub fn encode(allocator: std.mem.Allocator, rendered: generating.Rendered) generating.Error![]u8 {
+        var size: usize = 8 + rendered.source.len;
+
+        for (rendered.regular_calls) |name| size += 4 + name.len;
+        for (rendered.referenced_imports) |name| size += 4 + name.len;
+
+        const data = try allocator.alloc(u8, size);
+        const cursor = writeList(data, writeList(data, 0, rendered.regular_calls), rendered.referenced_imports);
+
         @memcpy(data[cursor..], rendered.source);
 
         return data;
     }
 
-    pub const View = struct { source: []const u8, regular_calls: []const []const u8 };
+    pub const View = struct { source: []const u8, regular_calls: []const []const u8, referenced_imports: []const []const u8 };
 
     pub fn view(allocator: std.mem.Allocator, data: []const u8) generating.Error!View {
-        const calls = try allocator.alloc([]const u8, std.mem.readInt(u32, data[1..5], .little));
-        const start = Cache.sourceStart(data, calls) orelse unreachable;
+        const calls = try allocator.alloc([]const u8, std.mem.readInt(u32, data[0..4], .little));
 
-        return .{ .source = data[start..], .regular_calls = calls };
+        errdefer allocator.free(calls);
+
+        const after_calls = Cache.listEnd(data, 0, calls) orelse unreachable;
+        const imports = try allocator.alloc([]const u8, std.mem.readInt(u32, data[after_calls..][0..4], .little));
+        const start = Cache.listEnd(data, after_calls, imports) orelse unreachable;
+
+        return .{ .source = data[start..], .regular_calls = calls, .referenced_imports = imports };
     }
     pub fn read(owned: std.mem.Allocator, data: []const u8) generating.Error!generating.Rendered {
         const decoded = try view(owned, data);
 
         defer owned.free(decoded.regular_calls);
+        defer owned.free(decoded.referenced_imports);
 
         const source = try owned.dupe(u8, decoded.source);
 
         errdefer owned.free(source);
 
-        return .{ .source = source, .uses_standard = data[0] == 1, .regular_calls = try generating.Rendered.dupeCalls(owned, decoded.regular_calls) };
+        const regular_calls = try generating.Rendered.dupeCalls(owned, decoded.regular_calls);
+
+        errdefer generating.Rendered.freeList(owned, regular_calls);
+
+        const referenced_imports = try generating.Rendered.dupeCalls(owned, decoded.referenced_imports);
+
+        return .{ .source = source, .regular_calls = regular_calls, .referenced_imports = referenced_imports };
     }
 
     pub fn put(store: *Cache, name: []const u8, digest: [32]u8, rendered: generating.Rendered) generating.Error!void {

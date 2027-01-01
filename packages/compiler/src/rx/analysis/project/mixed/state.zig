@@ -64,6 +64,7 @@ ref_init_fns: zx.simd.SimdMap([]const u8, u32, zx.bytes.Context) = .empty,
 listener_dispatchers: zx.simd.SimdMap([]const u8, ListenerDispatcher, zx.bytes.Context) = .empty,
 listener_keys: std.ArrayList([]const u8) = .empty,
 listeners_ready: bool = false,
+effect_fn_ids: std.ArrayList(u32) = .empty,
 pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: SourceGraph, signatures: frontend.project.signature_project.Data, signature_indices: []const i64, types: ir.TypeTable, options: frontend.project.Options, definitions: []const @import("../../store.zig").Definition) Error!Self {
     var self = Self{
         .allocator = allocator,
@@ -366,6 +367,7 @@ pub fn appendClone(self: *Self, orig_id: u32, new_id: u32, tag: []const u8, expr
 
     if (self.fn_contexts.get(orig_id)) |ctxs| try self.fn_contexts.put(self.backing, new_id, ctxs);
     if (self.fn_context_meta.get(orig_id)) |meta| try self.fn_context_meta.put(self.backing, new_id, meta);
+    if (std.mem.indexOfScalar(u32, self.effect_fn_ids.items, orig_id) != null) try self.effect_fn_ids.append(self.allocator, new_id);
 }
 
 pub fn ensureRootInitializer(self: *Self, base_id: []const u8, scoped_id: []const u8) std.mem.Allocator.Error!void {

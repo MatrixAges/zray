@@ -153,7 +153,7 @@ pub fn createCachedWith(allocator: std.mem.Allocator, analysis: *const Analysis,
     const rendered = try batch.emitWithDeps(owned, default_backing, .entry);
     const imports = try references.imports(owned, allocator, program.expressions, program.contracts, identities.functions, &.{});
     const native_modules = try nativeModules(owned, program);
-    const entry_imports = try support.appendReferencedNativeImports(owned, try support.appendImportIfNeeded(owned, imports, "zxc_standard", rendered.uses_standard), rendered.source, native_modules.import_names);
+    const entry_imports = try support.appendReferencedImports(owned, imports, rendered.referenced_imports, native_modules.import_names);
     const entry = File{ .name = "application", .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = entry_imports };
     const units = try publishFunctionUnits(batch.backing, opened.graph, &.{}, batch.analysis.value.value.values);
 
@@ -173,7 +173,7 @@ pub fn createCachedWith(allocator: std.mem.Allocator, analysis: *const Analysis,
         .types = type_source,
         .modules = modules,
         .type_names = type_names,
-        .native_modules = try @import("library.zig").ensureStandardNativeModule(owned, native_modules, rendered.uses_standard or usesStandard(modules)),
+        .native_modules = try @import("library.zig").ensureStandardNativeModule(owned, native_modules, usesStandard(&.{entry}) or usesStandard(modules)),
         .signature = signature,
     };
 }
@@ -238,7 +238,7 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
     const a = batch.analysis.value;
 
     const result = registration.executeCanonical(scratch.allocator(), .{
-        .registry = .{ .keys = function_names, .ids = zx.columns.pointer(@FieldType(Registry, "ids"), &ids), .sources = sources.text, .regular_calls = sources.calls },
+        .registry = .{ .keys = function_names, .ids = zx.columns.pointer(@FieldType(Registry, "ids"), &ids), .sources = sources.text, .regular_calls = sources.calls, .referenced_imports = sources.imports },
         .functions = .{
             .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions),
             .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts),
@@ -425,7 +425,7 @@ pub const Batch = struct {
 
         const rendered = try self.generateRendered(output, scratch, unit);
 
-        return .{ .source = rendered.source, .calls = rendered.regular_calls };
+        return .{ .source = rendered.source, .calls = rendered.regular_calls, .imports = rendered.referenced_imports };
     }
 
     pub fn generateRendered(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error!generating.Rendered {
@@ -579,7 +579,7 @@ pub const Sources = struct {
         }
     };
 
-    const Columns = struct { text: [][]const u8, calls: []Calls };
+    const Columns = struct { text: [][]const u8, calls: []Calls, imports: []Calls };
 
     fn createJobsWith(owned: std.mem.Allocator, jobs: Jobs, workers: *Workers) generating.Error!Columns {
         var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -590,6 +590,7 @@ pub const Sources = struct {
         const count = jobs.count();
         const sources = try owned.alloc([]const u8, count);
         const calls = try owned.alloc(Calls, count);
+        const imports = try owned.alloc(Calls, count);
         const worker_count = @min(count, workers.arenas.len);
         const arenas = workers.arenas[0..worker_count];
         const scratches: ?[]zx.Arena = if (workers.scratches) |list| list[0..worker_count] else null;
@@ -698,6 +699,7 @@ pub const Sources = struct {
 
                     sources[start + offset_i] = data[cursor..][0..text.len];
                     calls[start + offset_i] = try generating.Rendered.dupeCalls(owned, item.calls);
+                    imports[start + offset_i] = try generating.Rendered.dupeCalls(owned, item.imports);
                     cursor += text.len;
                 }
 
@@ -706,14 +708,15 @@ pub const Sources = struct {
         }
 
         if (jobs.batch.cache != null) {
-            for (sources, calls) |*source, *edges| {
+            for (sources, calls, imports) |*source, *edges, *imps| {
                 const decoded = try RenderCache.view(owned, source.*);
                 source.* = decoded.source;
                 edges.* = decoded.regular_calls;
+                imps.* = decoded.referenced_imports;
             }
         }
 
-        return .{ .text = sources, .calls = calls };
+        return .{ .text = sources, .calls = calls, .imports = imports };
     }
     const CacheWork = struct {
         cache: *Cache,
@@ -951,9 +954,10 @@ pub const Sources = struct {
                 .positions = ready,
             }, &workers);
 
-            for (ready, regenerated.text, regenerated.calls) |pos, text, edges| {
+            for (ready, regenerated.text, regenerated.calls, regenerated.imports) |pos, text, edges, imps| {
                 sources.text[pos] = text;
                 sources.calls[pos] = edges;
+                sources.imports[pos] = imps;
             }
 
             calls.clearRetainingCapacity();
@@ -969,6 +973,7 @@ pub const Sources = struct {
             owned: ?[]u8 = null,
             packed_buf: ?[]u8 = null,
             calls: Calls = &.{},
+            imports: Calls = &.{},
         };
     };
 };
@@ -1111,12 +1116,6 @@ pub const Backend = struct {
     pub const partition = file_ledger.Partition;
     pub const store_initializers = library.store_initializers;
     pub const state = Modules.state;
-    /// The vectorized substring search generated-code scans share.
-    pub const search = struct {
-        pub fn find(haystack: []const u8, start: usize, needle: []const u8) ?usize {
-            return std.mem.indexOfPos(u8, haystack, start, needle);
-        }
-    };
 
     pub fn emitLibrary(allocator: std.mem.Allocator, result: *const @import("../../library/root.zig").Result) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
         return emitLibraryCached(allocator, result, null);

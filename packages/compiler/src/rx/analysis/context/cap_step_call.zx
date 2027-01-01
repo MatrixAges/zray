@@ -172,6 +172,8 @@ export default function stepCapCall(
             fn_callee_ids: src.fn_callee_ids
         })
 
+        const empty_effect_fn_ids: u32[] = []
+
         const safety = checkRefCallSafety({
             reachable,
             eff_refs,
@@ -181,7 +183,7 @@ export default function stepCapCall(
             types: src.types,
             fn_stores: src.fn_stores,
             fn_inputs: src.fn_inputs,
-            fn_files: src.fn_files
+            effect_fn_ids: src.effect_fn_ids ?? empty_effect_fn_ids
         })
 
         if (!safety.ok) {

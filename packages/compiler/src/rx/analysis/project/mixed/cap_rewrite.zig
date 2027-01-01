@@ -67,10 +67,18 @@ fn compileProviderArg(
     return zx.facade.ref(RawArgField, raw_arg);
 }
 
+pub fn checkZxEntry(state: *State, allocator: std.mem.Allocator, entry_fn: ?zx.ir.FunctionId) State.Error!void {
+    if (entry_fn == null or state.definitions.len == 0) return;
+
+    var ids = [_]zx.ir.FunctionId{entry_fn.?};
+
+    _ = try apply(state, allocator, null, &ids, .{}, &.{}, null, true);
+}
+
 pub fn apply(
     state: *State,
     allocator: std.mem.Allocator,
-    module: Prepare.Module,
+    module: ?Prepare.Module,
     ids: []zx.ir.FunctionId,
     module_args: Prepare.CallInputs.Module,
     sources: []const frontend.project.Source,
@@ -89,11 +97,12 @@ pub fn apply(
     defer arena.deinit();
 
     const a = arena.allocator();
-    const cap_in = try Ahead.Preparation.buildCapDecls(state, a, module, Decl, Member);
+    const cap_in = if (module) |m| try Ahead.Preparation.buildCapDecls(state, a, m, Decl, Member) else null;
+    const decls: []Decl = if (cap_in) |ci| ci.decls else &.{};
     var ref_decls: std.ArrayList(RefDecl) = .empty;
 
-    for (0..module.calls.len) |c| {
-        const d = module.calls.items(.dispatch)[c] orelse continue;
+    if (module) |m| for (0..m.calls.len) |c| {
+        const d = m.calls.items(.dispatch)[c] orelse continue;
         const ref_id = d.provider_ref orelse continue;
 
         try ref_decls.append(a, .{
@@ -111,51 +120,39 @@ pub fn apply(
             .args_text = d.provider_arg_text orelse "",
             .sync = d.provider_ref_sync,
         });
-    }
+    };
 
     var scoped_refs: std.ArrayList(ScopedRef) = .empty;
 
-    for (state.definitions) |def| {
-        for (def.refs) |rf| {
-            if (!rf.has_global_init) {
-                try scoped_refs.append(a, .{
-                    .identity = rf.identity,
-                    .name = rf.name,
-                    .value_type = @backingInt(rf.value_type.?),
-                });
-            }
-        }
-    }
+    for (state.definitions) |def| for (def.refs) |rf| if (!rf.has_global_init) {
+        try scoped_refs.append(a, .{ .identity = rf.identity, .name = rf.name, .value_type = @backingInt(rf.value_type.?) });
+    };
 
-    if (cap_in.decls.len == 0 and ref_decls.items.len == 0 and (!is_root or scoped_refs.items.len == 0)) return &.{};
+    if (decls.len == 0 and ref_decls.items.len == 0 and (!is_root or scoped_refs.items.len == 0)) return &.{};
 
-    const compiled_args = try a.alloc(?Expression.Result, cap_in.decls.len);
+    const compiled_args = try a.alloc(?Expression.Result, decls.len);
 
     @memset(compiled_args, null);
     defer for (compiled_args) |*opt| if (opt.*) |*c| c.deinit();
 
-    const expected_res = expected_rule.executeCanonical(a, .{
-        .decls = cap_in.decls,
-    }) catch |err| return Ahead.Preparation.mapFacadeError(@as(anyerror, err));
+    if (decls.len != 0) {
+        const expected_res = expected_rule.executeCanonical(a, .{ .decls = decls }) catch |err| return Ahead.Preparation.mapFacadeError(@as(anyerror, err));
 
-    for (cap_in.decls, expected_res.expected, compiled_args) |*decl, expected_opt, *compiled_slot| {
-        if (!decl.has_args) continue;
+        for (decls, expected_res.expected, compiled_args) |*decl, expected_opt, *compiled_slot| {
+            if (!decl.has_args) continue;
 
-        const expected_ctx = expected_opt orelse continue;
+            const expected_ctx = expected_opt orelse continue;
 
-        decl.raw_arg = try compileProviderArg(@FieldType(Decl, "raw_arg"), a, state, module, module_args, decl.call_idx, expected_ctx, compiled_slot);
+            decl.raw_arg = try compileProviderArg(@FieldType(Decl, "raw_arg"), a, state, module.?, module_args, decl.call_idx, expected_ctx, compiled_slot);
+        }
     }
 
-    const known = try Ahead.Preparation.collectKnownCapabilities(state, a, sources, cache);
+    const known = if (decls.len != 0) try Ahead.Preparation.collectKnownCapabilities(state, a, sources, cache) else null;
 
-    if (known.conflict) |message| {
-        const location = module.calls.items(.node)[cap_in.decls[0].call_idx].location;
-
-        return state.reject(location, "capability", message);
-    }
+    if (known) |k| if (k.conflict) |message| return state.reject(module.?.calls.items(.node)[decls[0].call_idx].location, "capability", message);
 
     const edges = try Ahead.Preparation.collectCallEdges(state, a);
-    const views = try Ahead.Preparation.packPlanViews(a, module.plan, Unit);
+    const views = if (module) |m| try Ahead.Preparation.packPlanViews(a, m.plan, Unit) else null;
     const fn_view = state.functions.view();
     const Funcs = @FieldType(rule.ValueInput, "functions");
     var funcs: Funcs = undefined;
@@ -165,26 +162,26 @@ pub fn apply(
 
     const res = rule.executeCanonical(a, .{
         .owner = @as(u32, @intCast(state.owner)),
-        .root = .{ .first = module.plan.root.first, .count = module.plan.root.count },
-        .kinds = module.plan.kinds,
-        .items = module.plan.items,
-        .task_bodies = views.tasks,
-        .group_bodies = views.groups,
-        .selection_case_starts = views.sel_starts,
-        .selection_case_counts = views.sel_counts,
-        .case_bodies = views.cases,
+        .root = if (module) |m| .{ .first = m.plan.root.first, .count = m.plan.root.count } else .{ .first = 0, .count = 1 },
+        .kinds = if (module) |m| m.plan.kinds else &.{.Call},
+        .items = if (module) |m| m.plan.items else &.{0},
+        .task_bodies = if (views) |v| v.tasks else &.{},
+        .group_bodies = if (views) |v| v.groups else &.{},
+        .selection_case_starts = if (views) |v| v.sel_starts else &.{},
+        .selection_case_counts = if (views) |v| v.sel_counts else &.{},
+        .case_bodies = if (views) |v| v.cases else &.{},
         .call_fn_ids = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(ids)),
-        .call_rewritable = cap_in.rewritable,
-        .call_provider_scopes = cap_in.scopes,
-        .provider_decls = cap_in.decls,
+        .call_rewritable = if (cap_in) |ci| ci.rewritable else &.{true},
+        .call_provider_scopes = if (cap_in) |ci| ci.scopes else &.{0},
+        .provider_decls = decls,
         .ref_decls = ref_decls.items,
         .scoped_refs = scoped_refs.items,
         .is_root = is_root,
-        .known_capabilities = known.caps,
+        .known_capabilities = if (known) |k| k.caps else &.{},
         .extra_known_capabilities = null,
-        .known_capability_methods = known.methods,
+        .known_capability_methods = if (known) |k| k.methods else &.{},
         .extra_known_capability_methods = null,
-        .native_cap_sources = known.native_sources,
+        .native_cap_sources = if (known) |k| k.native_sources else &.{},
         .types = zx.ir.TypeTable.borrow(@FieldType(rule.ValueInput, "types"), state.types.items.view()),
         .functions = funcs,
         .fn_symbols = zx.columns.slice(@FieldType(rule.ValueInput, "fn_symbols"), fn_view.symbols),
@@ -199,10 +196,12 @@ pub fn apply(
         .fn_callee_starts = edges.starts,
         .fn_callee_counts = edges.counts,
         .fn_callee_ids = edges.ids,
+        .effect_fn_ids = state.effect_fn_ids.items,
     }) catch |err| return Ahead.Preparation.mapFacadeError(@as(anyerror, err));
 
-    if (!res.ok) return state.reject(module.calls.items(.node)[res.error_call_idx].location, try state.allocator.dupe(u8, res.error_code), res.error_message);
+    if (!res.ok) return state.reject(if (module) |m| m.calls.items(.node)[res.error_call_idx].location else .{ .offset = 0, .line = 1, .column = 1 }, try state.allocator.dupe(u8, res.error_code), res.error_message);
 
+    const mod = module orelse return &.{};
     const alloc = state.allocator;
     const dupeStrings = @import("listeners.zig").dupeStrings;
     const added = res.added_types;
@@ -292,7 +291,7 @@ pub fn apply(
             po
 
         else blk: {
-            const src = module.calls.items(.dispatch)[ev.call_idx].?.provider_with_source.?;
+            const src = mod.calls.items(.dispatch)[ev.call_idx].?.provider_with_source.?;
 
             break :blk state.graph.modules.items(.path)[src];
         };
@@ -308,7 +307,7 @@ pub fn apply(
     const out_pctx = try alloc.alloc(Compilation.PctxProvider, res.pctx_providers.len);
 
     for (res.pctx_providers, out_pctx) |pp, *dst| {
-        if (module.calls.items(.dispatch)[pp.call_idx].?.provider_ref == null) {
+        if (mod.calls.items(.dispatch)[pp.call_idx].?.provider_ref == null) {
             ids[pp.call_idx] = @fromBackingInt(try Callees.providerIdentityFn(state, @fromBackingInt(pp.value_type)));
         }
 

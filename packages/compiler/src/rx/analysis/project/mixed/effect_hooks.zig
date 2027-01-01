@@ -79,7 +79,7 @@ pub fn compileWithEffects(
     if (inner_outcome == .diagnostic) return StateHooks.reportDiag(state, prepared.source, inner_outcome.diagnostic);
     if (res.apply_program != null) try StateHooks.patchApplyHandlesPub(temp, &inner_outcome.analyzed.result.value.ir, res.used_slices, res.apply_conflicts);
 
-    const inner_loaded = try linkEffectPart(temp, state, inner_outcome.analyzed, res.used_listeners, path, "__zx_eff_inner_tx");
+    const inner_loaded = try linkEffectPart(temp, state, inner_outcome.analyzed, res.used_listeners, path, "__zx_eff_inner_tx", false);
     const inner_fn_id = inner_loaded.function.?;
     const eff_fn_id = eff_loaded.function.?;
     const inner_stores = state.functions.stores.items[@intCast(inner_fn_id)];
@@ -199,22 +199,24 @@ fn compileEffectsFn(
 
     if (outcome == .diagnostic) return StateHooks.reportDiag(state, prepared.source, outcome.diagnostic);
 
-    return linkEffectPart(temp, state, outcome.analyzed, res.effect_used_listeners, path, "__zx_effects_tx");
+    return linkEffectPart(temp, state, outcome.analyzed, res.effect_used_listeners, path, "__zx_effects_tx", true);
 }
 
-fn linkEffectPart(temp: std.mem.Allocator, state: *State, analyzed: Zx.Analyzed, listeners: []const u64, path: []const u8, suffix: []const u8) State.Error!frontend.project.artifact.source_link.Loaded {
+fn linkEffectPart(temp: std.mem.Allocator, state: *State, analyzed: Zx.Analyzed, listeners: []const u64, path: []const u8, suffix: []const u8, is_effect: bool) State.Error!frontend.project.artifact.source_link.Loaded {
     var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
     try Zx.link(state, analyzed, .{ .value = loaded.destination() });
 
     const id = loaded.function.?;
 
+    if (is_effect) try state.effect_fn_ids.append(state.allocator, id);
     if (listeners.len == 0 or !StateHooks.hasWritableSlice(state.functions.stores.items[@intCast(id)])) return loaded;
 
     var wrapped: frontend.project.artifact.source_link.Loaded = undefined;
     const tx_path = try std.fmt.allocPrint(state.allocator, "{s}::{s}", .{ path, suffix });
 
     try StateHooks.wrapTxIfNeededPub(temp, state, tx_path, id, loaded.surface.input_type, loaded.surface.output_type, &.{}, &.{}, .{ .value = wrapped.destination() });
+    if (is_effect) try state.effect_fn_ids.append(state.allocator, wrapped.function.?);
 
     return wrapped;
 }

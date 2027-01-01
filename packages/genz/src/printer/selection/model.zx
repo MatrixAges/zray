@@ -10,7 +10,13 @@ export type SourceSelection = Destination & {
     span?: Range.Pick("first", "count"),
     ranges?: Ranges,
     indices?: u32[],
-    slices?: u32[]
+    slices?: u32[],
+    collect_deps?: bool
 }
 
-export type ChunkBatch = { chunks: u8[][], size: u64 }
+export type ChunkBatch = {
+    chunks: u8[][],
+    size: u64,
+    regular_calls?: u8[][],
+    referenced_imports?: u8[][]
+}

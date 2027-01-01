@@ -121,3 +121,48 @@ test "leaf elements reject children and preserve the extra child position" {
     try std.testing.expectEqual(@as(usize, 0), issue.child_count.?.max);
     try std.testing.expectEqual(@as(usize, 1), issue.child_count.?.actual);
 }
+
+fn loopNode(comptime on: []const u8, children: []const rx.ast.Node) rx.ast.Node {
+    const attrs = comptime [1]rx.ast.Attribute{.{
+        .kind = .expression,
+        .name = "on",
+        .value = on,
+        .location = h.location,
+        .value_location = h.value_location,
+    }};
+
+    return .{ .name = "Loop", .location = h.location, .attributes = &attrs, .children = children };
+}
+
+test "validateSyntaxView allows void-input Call.fn while requiring Loop Call input" {
+    var ok = try rx.validateSyntaxView(std.testing.allocator, "orders.rx", h.module(&.{h.node("Call", .{ .@"fn" = "entries" }, &.{})}));
+
+    defer ok.deinit();
+
+    try std.testing.expect(ok.value == .data);
+
+    var bad_fn = try rx.validateSyntaxView(std.testing.allocator, "orders.rx", h.module(&.{loopNode("$in.ok", &.{h.node("Call", .{ .@"fn" = "step" }, &.{})})}));
+
+    defer bad_fn.deinit();
+
+    try std.testing.expect(bad_fn.value == .diagnostic);
+    try std.testing.expectEqual(.missing_attribute, bad_fn.value.diagnostic.code);
+    try std.testing.expectEqualStrings("in", bad_fn.value.diagnostic.attribute.?);
+
+    var bad_mod = try rx.validateSyntaxView(std.testing.allocator, "orders.rx", h.module(&.{loopNode("$in.ok", &.{h.node("Call", .{ .module = "step" }, &.{})})}));
+
+    defer bad_mod.deinit();
+
+    try std.testing.expect(bad_mod.value == .diagnostic);
+    try std.testing.expectEqual(.missing_attribute, bad_mod.value.diagnostic.code);
+    try std.testing.expectEqualStrings("in", bad_mod.value.diagnostic.attribute.?);
+
+    var seeded = try rx.validateSyntaxView(std.testing.allocator, "orders.rx", h.module(&.{
+        h.node("Call", .{ .@"fn" = "seed", .in = "$in" }, &.{}),
+        loopNode("$in.ok", &.{h.node("Call", .{ .@"fn" = "step" }, &.{})}),
+    }));
+
+    defer seeded.deinit();
+
+    try std.testing.expect(seeded.value == .data);
+}

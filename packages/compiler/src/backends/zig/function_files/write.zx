@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import type { FileList as Output, Write as Input } from "./model"
 
 export default function (in: Input): Output {
@@ -7,47 +5,12 @@ export default function (in: Input): Output {
     const { registry } = source
 
     const body = registry.sources[selected.position]
-    const raw = body.bytes
+    const referenced = registry.referenced_imports[selected.position]
     const natives = source.native_names
     const standard_module = "zxc_standard"
-    const prefix = "@import(\""
-    const empty_found: string[] = []
-
-    const scanned = loop({ pos: 0, has_standard: false, found: empty_found }, {
-        while: s => s.pos < raw.length,
-        next: s => {
-            const hit = bytes.indexOfText(raw, s.pos, prefix)
-
-            if (hit.is_null) {
-                s.pos = raw.length
-            } else {
-                const start = hit + prefix.length
-                const close = bytes.indexOfScalar(raw, start, '"')
-
-                if (close.is_null) {
-                    s.pos = raw.length
-                } else if (close + 1 < raw.length && raw[close + 1] == ')') {
-                    const name = body.slice(start, close)
-
-                    if (name == standard_module) {
-                        s.has_standard = true
-                    } else if (
-                        - natives.includes(name)
-                        - and !s.found.includes(name)
-                    ) {
-                        s.found = s.found.push(name).value
-                    }
-
-                    s.pos = close + 2
-                } else {
-                    s.pos = start
-                }
-            }
-        }
-    })
 
     const needs_standard = (
-        - scanned.has_standard
+        - referenced.includes(standard_module)
         - and !dependencies.includes(standard_module)
     )
 
@@ -56,14 +19,16 @@ export default function (in: Input): Output {
         _ => dependencies
     }
 
-    const imports = match scanned.found.is_empty {
+    const skip_natives = natives.is_empty || referenced.is_empty
+
+    const imports = match skip_natives {
         true => base_imports,
         _ => loop({ cur: base_imports, idx: 0 }, {
             while: s => s.idx < natives.length,
             next: s => {
                 const mod_name = natives[s.idx]
                 const want = (
-                    - scanned.found.includes(mod_name)
+                    - referenced.includes(mod_name)
                     - and !s.cur.includes(mod_name)
                 )
 

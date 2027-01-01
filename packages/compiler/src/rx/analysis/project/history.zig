@@ -173,6 +173,7 @@ pub const Retained = struct {
     types: ir.TypeTable,
     origins: OriginTable,
     functions: ir.FunctionTable,
+    effect_fn_ids: []const u32 = &.{},
 };
 
 /// An RX module's source digest, listed by path.

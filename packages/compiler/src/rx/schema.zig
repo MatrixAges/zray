@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ast = @import("rx_ast");
 
-pub fn validateTree(scratch_allocator: std.mem.Allocator, diag_allocator: std.mem.Allocator, input: anytype, reporter: *ast.Reporter, is_gateway: bool, check_call_input: bool) ast.Error!void {
+pub fn validateTree(scratch_allocator: std.mem.Allocator, diag_allocator: std.mem.Allocator, input: anytype, reporter: *ast.Reporter, is_gateway: bool, check_call_input: bool, allow_void_fn: bool) ast.Error!void {
     _ = diag_allocator;
 
     const node = ast.view(input);
@@ -16,6 +16,7 @@ pub fn validateTree(scratch_allocator: std.mem.Allocator, diag_allocator: std.me
     var rule_input: Rule.ValueInput = undefined;
     rule_input.gateway = is_gateway;
     rule_input.check_call_input = check_call_input;
+    rule_input.allow_void_fn = allow_void_fn;
 
     const finding = (try Tree.invokeRoot(Rule, arena.allocator(), node, &rule_input)) orelse return;
     const target = Tree.at(node, finding);
@@ -36,7 +37,7 @@ pub fn validateTree(scratch_allocator: std.mem.Allocator, diag_allocator: std.me
         target.location();
 
     return reporter.fail(.{
-        .code = @enumFromInt(@intFromEnum(finding.code)),
+        .code = @fromBackingInt(@intCast(@backingInt(finding.code))),
         .location = loc,
         .element = target.name(),
         .attribute = attr_name,
@@ -149,7 +150,7 @@ fn decodeAttributes(allocator: std.mem.Allocator, comptime name: []const u8, com
             } else {
                 const Inner = if (@typeInfo(field_type) == .optional) @typeInfo(field_type).optional.child else field_type;
 
-                @field(result, field_name) = if (@typeInfo(Inner) == .@"enum") @enumFromInt(val) else @intCast(val);
+                @field(result, field_name) = if (@typeInfo(Inner) == .@"enum") @fromBackingInt(@intCast(val)) else @intCast(val);
             }
         } else if (field_attrs.defaultValue(field_type)) |value| {
             @field(result, field_name) = value;

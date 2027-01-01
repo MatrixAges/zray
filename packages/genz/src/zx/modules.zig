@@ -268,7 +268,7 @@ pub const TypeBundle = struct {
         return renderPreparedWith(allocator, backing, program, type_names, state_plan, true, null, false);
     }
     pub fn renderPreparedWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, compact: bool, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error![]u8 {
-        return (try renderWithDepsWith(allocator, backing, program, type_names, state_plan, compact, reachable_functions, prune_types)).source;
+        return (try renderWithDepsWith(allocator, backing, program, type_names, state_plan, compact, reachable_functions, prune_types)).takeSource(allocator);
     }
     pub fn renderWithDepsWithReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, compact: bool, reachable_functions: ?[]const bool, prune_types: bool) Error!Rendered {
         if (names.types.len != program.types.count() or names.functions.len != program.functions.count()) return error.InvalidNames;
@@ -281,8 +281,11 @@ pub const TypeBundle = struct {
         defer arena.deinit();
 
         const bundle = try buildWithReachable(arena.allocator(), backing, program, type_names, state_plan, reachable_functions, prune_types);
+        const source = try printer.renderPureSpansWith(allocator, backing, &bundle, compact);
 
-        return .{ .source = try printer.renderPureSpansWith(allocator, backing, &bundle, compact), .uses_standard = bundle.referencesImport("zxc_standard"), .regular_calls = &.{} };
+        errdefer allocator.free(source);
+
+        return .{ .source = source, .regular_calls = &.{}, .referenced_imports = try bundle.collectImports(allocator) };
     }
     pub fn build(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error!PureAstBundle {
         return buildWithReachable(allocator, backing, program, type_names, state_plan, null, false);

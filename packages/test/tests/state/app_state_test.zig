@@ -926,3 +926,217 @@ test "createAdapter negative cases reject invalid imports, types, fields, and me
         try std.testing.expect(std.mem.indexOf(u8, res.value.diagnostic.message, case.fragment) != null);
     }
 }
+
+test "createState resolves struct type and enum imports from compiled .zxcir library across RX-only and ZX useState consumers" {
+    const allocator = std.testing.allocator;
+
+    const seed_types_zx =
+        \\export enum Mode {
+        \\    Slow,
+        \\    Fast
+        \\}
+        \\
+        \\export type RngSeed = { seed: u64, mode: Mode }
+        \\
+    ;
+
+    var lib_res = try compiler.project.analyze(allocator, &.{.{ .path = "seed_types.zx", .source = seed_types_zx }}, .{
+        .entry = "seed_types.zx",
+        .root_dir = "/seed_lib",
+    });
+
+    defer lib_res.deinit();
+
+    if (lib_res.value == .diagnostic) {
+        std.debug.print(
+            "unexpected seed_types diagnostic ({s}): {s}\n",
+            .{ @tagName(lib_res.value.diagnostic.code), lib_res.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(lib_res.value == .ir);
+
+    var linked = try compiler.library.link(allocator, &.{
+        .{ .name = "seed_types", .analysis = &lib_res },
+    });
+
+    defer linked.deinit();
+
+    const dep = compiler.project.compiled.Library{
+        .instance = "seed_lib@1",
+        .artifact = "seed_lib.zxcir",
+        .program = linked.program,
+        .exports = linked.exports,
+        .nominal_types = linked.nominal_types,
+    };
+
+    const packages = [_]compiler.project.Package{
+        .{
+            .specifier = "seed_lib",
+            .compiled = .{
+                .instance = "seed_lib@1",
+                .artifact = "seed_lib.zxcir",
+                .name = "seed_types",
+            },
+        },
+    };
+    const rng_state_zx =
+        \\import { createState } from "std:state"
+        \\import { Mode } from "seed_lib"
+        \\
+        \\import type { RngSeed } from "seed_lib"
+        \\
+        \\export type RngState = { cfg: RngSeed, mode: Mode, count: u64 }
+        \\
+        \\const initial: RngState = {
+        \\    cfg: { seed: 42, mode: Mode.Fast },
+        \\    mode: Mode.Fast,
+        \\    count: 0
+        \\}
+        \\
+        \\export default createState({ name: "rng", initialState: initial })
+        \\
+    ;
+
+    const read_seed_zx =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in + 1
+        \\}
+        \\
+    ;
+
+    const rx_only_main =
+        \\<Module>
+        \\    <Args in={void} out={u64} />
+        \\    <State from="rng.state" as="rng" />
+        \\
+        \\    <Call fn="./read_seed" in={$state.rng.cfg.seed + $state.rng.count} />
+        \\
+        \\    <Return value={$ctx.read_seed} />
+        \\</Module>
+    ;
+
+    var parsed_rx_only = try rx.parseXml(allocator, rx_only_main);
+
+    defer parsed_rx_only.deinit();
+
+    try std.testing.expect(parsed_rx_only.value == .node);
+
+    var rx_only_res = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_rx_only.value.node }},
+        .sources = &.{
+            .{ .path = "rng.state.zx", .source = rng_state_zx },
+            .{ .path = "read_seed.zx", .source = read_seed_zx },
+        },
+        .project = .{
+            .entry = "main.rx",
+            .packages = &packages,
+            .compiled_libraries = &.{dep},
+        },
+    });
+
+    defer rx_only_res.deinit();
+
+    if (rx_only_res.value == .diagnostic) {
+        std.debug.print(
+            "unexpected rx-only compiled state diagnostic ({s}): {s}\n",
+            .{ rx_only_res.value.diagnostic.code, rx_only_res.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(rx_only_res.value == .contract);
+    try std.testing.expect(try compiler.validateIr(allocator, rx_only_res.value.contract.program) == null);
+
+    const rx_only_inits = try rx_analysis.store.collectInitializers(allocator, rx_only_res.value.contract.store_definitions, &rx_only_res.value.contract.program, &.{});
+
+    defer allocator.free(rx_only_inits);
+
+    try std.testing.expectEqual(@as(usize, 1), rx_only_inits.len);
+
+    const rx_only_zig = try compiler.zig.emitBundle(allocator, rx_only_res.value.contract.program);
+
+    defer rx_only_zig.deinit(allocator);
+
+    try std.testing.expect(rx_only_zig.source.len > 0);
+
+    const step_zx =
+        \\import { useState } from "std:state"
+        \\
+        \\import rng from "./rng.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [snap, set_rng] = useState(rng)
+        \\
+        \\    set_rng(draft => {
+        \\        draft.count += 1
+        \\    })
+        \\
+        \\    return snap.cfg.seed + snap.count
+        \\}
+        \\
+    ;
+
+    const zx_main =
+        \\<Module>
+        \\    <Args in={void} out={u64} />
+        \\    <State from="rng.state" as="rng" />
+        \\
+        \\    <Call fn="./step" />
+        \\
+        \\    <Return value={$ctx.step} />
+        \\</Module>
+    ;
+
+    var parsed_zx = try rx.parseXml(allocator, zx_main);
+
+    defer parsed_zx.deinit();
+
+    try std.testing.expect(parsed_zx.value == .node);
+
+    var zx_res = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_zx.value.node }},
+        .sources = &.{
+            .{ .path = "rng.state.zx", .source = rng_state_zx },
+            .{ .path = "step.zx", .source = step_zx },
+        },
+        .project = .{
+            .entry = "main.rx",
+            .packages = &packages,
+            .compiled_libraries = &.{dep},
+        },
+    });
+
+    defer zx_res.deinit();
+
+    if (zx_res.value == .diagnostic) {
+        std.debug.print(
+            "unexpected zx useState compiled state diagnostic ({s}): {s}\n",
+            .{ zx_res.value.diagnostic.code, zx_res.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(zx_res.value == .contract);
+    try std.testing.expect(try compiler.validateIr(allocator, zx_res.value.contract.program) == null);
+
+    const zx_inits = try rx_analysis.store.collectInitializers(allocator, zx_res.value.contract.store_definitions, &zx_res.value.contract.program, &.{});
+
+    defer allocator.free(zx_inits);
+
+    try std.testing.expectEqual(@as(usize, 1), zx_inits.len);
+
+    const zx_zig = try compiler.zig.emitBundle(allocator, zx_res.value.contract.program);
+
+    defer zx_zig.deinit(allocator);
+
+    try std.testing.expect(zx_zig.source.len > 0);
+}

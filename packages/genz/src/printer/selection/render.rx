@@ -41,6 +41,15 @@
         <Return value={$ctx.slices} />
     </If>
 
+    <If on={$in.collect_deps.is_not_null}>
+        <Call
+            fn="collect_deps"
+            in={{ ast: $in.ast, include_calls: $in.collect_deps }}
+        />
+
+        <Return value={$ctx.collect_deps} />
+    </If>
+
     <Return
         value={{ chunks: [], size: 0 }}
     />

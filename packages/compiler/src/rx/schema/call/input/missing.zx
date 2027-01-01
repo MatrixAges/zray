@@ -11,7 +11,12 @@ import type { Attribute, Node } from "@rx_syntax/document"
 
 export type Document = { source: u8[], nodes: Node[], attributes: Attribute[] }
 
-export type Input = Document & { parent: Node, call: Node, previous: u64 }
+export type Input = Document & {
+    parent: Node,
+    call: Node,
+    previous: u64,
+    in_loop?: bool
+}
 
 export type Output = bool
 
@@ -55,6 +60,10 @@ export default function (in: Input): Output {
                 return false
             }
         }
+    }
+
+    if (in.in_loop.or_false) {
+        return true
     }
 
     return hasAttribute({

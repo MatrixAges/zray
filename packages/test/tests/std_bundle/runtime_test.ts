@@ -614,3 +614,129 @@ export default function (in: Input): Output {
         rmSync(work, { recursive: true, force: true })
     }
 })
+
+test('state.zx importing types from bundled std:rand works identically with std.zxcir and --no-std-bundle', () => {
+    const work = mkdtempSync(join(tmpdir(), 'zxc-std-bundle-state-rand-'))
+
+    try {
+        writeFiles(work, {
+            'pkg.yaml': `name: state_rand_parity
+version: 1.0.0
+entry: main.rx
+`,
+            'rng.state.zx': `import { createState } from "std:state"
+
+import type { RoaringBitmap } from "std:bitset"
+import type { ScalarState } from "std:rand"
+
+export type RngState = { rng?: ScalarState, bitmap?: RoaringBitmap, count: u64 }
+
+const initial: RngState = { rng: null, bitmap: null, count: 0 }
+
+export default createState({ name: "rng", initialState: initial })
+`,
+            'step.zx': `import rand from "std:rand"
+import { useState } from "std:state"
+
+import rng from "./rng.state"
+
+export type Input = void
+
+export type Output = u64
+
+export type AppResult = { value: u64, count: u64 }
+
+export default function (in: Input): Output {
+    const [snap, set_rng] = useState(rng)
+
+    const base = snap.rng ?? rand.initScalar(42)
+    const stepped = rand.nextScalar(base)
+
+    set_rng(draft => {
+        draft.rng = stepped.state
+        draft.count += 1
+    })
+
+    return stepped.value & 0xffff_ffff
+}
+`,
+            'snapshot.zx': `import type { AppResult } from "./step"
+
+export type Input = AppResult
+
+export type Output = AppResult
+
+export default function (in: Input): Output {
+    return in
+}
+`,
+            'main.rx': `<Module>
+    <Type from="step" as="Step" />
+
+    <Args in={void} out={Step.AppResult} />
+
+    <State from="./rng.state" as="rng" />
+
+    <Call fn="./step" />
+    <Call fn="./snapshot" in={{ value: $ctx.step, count: $state.rng.count }} />
+
+    <Return value={$ctx.snapshot} />
+</Module>
+`
+        })
+
+        const checked = runCommand({
+            command: stage.dist_zxc,
+            argv: ['check', 'main.rx'],
+            cwd: work,
+            env: cleanEnv({ ZXC_CACHE_DIR: join(work, 'cache-check') })
+        })
+        assert.equal(checked.status, 0, `${checked.stdout}\n${checked.stderr}`)
+
+        const bundled_exe = join(work, process.platform === 'win32' ? 'state_rand_bundled.exe' : 'state_rand_bundled')
+        const unbundled_exe = join(
+            work,
+            process.platform === 'win32' ? 'state_rand_unbundled.exe' : 'state_rand_unbundled'
+        )
+
+        const build_bundled = runCommand({
+            command: stage.dist_zxc,
+            argv: ['build', 'main.rx', '--mode', 'app', '--out', bundled_exe],
+            cwd: work,
+            env: cleanEnv({ ZXC_CACHE_DIR: join(work, 'cache-bundled') })
+        })
+        assert.equal(build_bundled.status, 0, build_bundled.stderr)
+
+        const build_unbundled = runCommand({
+            command: stage.dist_zxc,
+            argv: ['build', 'main.rx', '--mode', 'app', '--no-std-bundle', '--out', unbundled_exe],
+            cwd: work,
+            env: cleanEnv({ ZXC_CACHE_DIR: join(work, 'cache-unbundled') })
+        })
+        assert.equal(build_unbundled.status, 0, build_unbundled.stderr)
+
+        const run_bundled = runCommand({
+            command: bundled_exe,
+            argv: [],
+            cwd: work,
+            timeout: 10_000
+        })
+        const run_unbundled = runCommand({
+            command: unbundled_exe,
+            argv: [],
+            cwd: work,
+            timeout: 10_000
+        })
+
+        assert.equal(run_bundled.status, 0, run_bundled.stderr)
+        assert.equal(run_unbundled.status, 0, run_unbundled.stderr)
+        assert.equal(run_bundled.stdout, run_unbundled.stdout)
+
+        const parsed = JSON.parse(run_bundled.stdout) as { value: number; count: number }
+
+        assert.equal(parsed.count, 1)
+        assert.ok(parsed.value > 0)
+    } finally {
+        rmSync(work, { recursive: true, force: true })
+    }
+})

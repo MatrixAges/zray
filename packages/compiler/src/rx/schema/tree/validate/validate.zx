@@ -57,7 +57,12 @@ export default function (in: Input): Output {
     }
 
     if (in.check_call_input) {
-        const missing = callInputTree({ tree, first: root_children, count: root_count })
+        const missing = callInputTree({
+            tree,
+            first: root_children,
+            count: root_count,
+            allow_void_fn: in.allow_void_fn
+        })
 
         if (missing.is_not_null) {
             return {

@@ -174,3 +174,38 @@ test "registration rejects non module file kinds and invalid paths" {
         try expectFailure(&.{source(path, &.{})}, 0, null);
     }
 }
+
+fn loopNode(comptime on: []const u8, children: []const rx.ast.Node) rx.ast.Node {
+    const attrs = comptime [1]rx.ast.Attribute{.{
+        .kind = .expression,
+        .name = "on",
+        .value = on,
+        .location = h.location,
+        .value_location = h.value_location,
+    }};
+
+    return .{ .name = "Loop", .location = h.location, .attributes = &attrs, .children = children };
+}
+
+test "validateModules rejects Loop Call without in or preceding output" {
+    var fn_res = try rx.validateModules(std.testing.allocator, &.{source("index.rx", &.{loopNode("$in.ok", &.{h.node("Call", .{ .@"fn" = "step" }, &.{})})})});
+
+    defer fn_res.deinit();
+
+    try std.testing.expect(fn_res.value == .diagnostic);
+    try std.testing.expectEqual(@as(usize, 0), fn_res.value.diagnostic.source_index);
+    try std.testing.expectEqual(.missing_attribute, fn_res.value.diagnostic.issue.code);
+    try std.testing.expectEqualStrings("in", fn_res.value.diagnostic.issue.attribute.?);
+
+    var mod_res = try rx.validateModules(std.testing.allocator, &.{
+        source("index.rx", &.{loopNode("$in.ok", &.{h.node("Call", .{ .module = "step" }, &.{})})}),
+        source("step.rx", &.{h.call()}),
+    });
+
+    defer mod_res.deinit();
+
+    try std.testing.expect(mod_res.value == .diagnostic);
+    try std.testing.expectEqual(@as(usize, 0), mod_res.value.diagnostic.source_index);
+    try std.testing.expectEqual(.missing_attribute, mod_res.value.diagnostic.issue.code);
+    try std.testing.expectEqualStrings("in", mod_res.value.diagnostic.issue.attribute.?);
+}

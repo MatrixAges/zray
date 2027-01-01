@@ -321,6 +321,7 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) @impor
             f.contracts.symbols, f.contracts.expressions = .{ syms, exprs };
 
             try state.functions.append(alloc, f);
+            if (std.mem.indexOfScalar(u32, prev.effect_fn_ids, @intCast(fid)) != null) try state.effect_fn_ids.append(alloc, @intCast(state.functions.count() - 1));
         }
 
         var s = prev.finished.surfaces[idx];
@@ -365,7 +366,7 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) @impor
 pub fn finish(self: *const Self, state: *const State, selected: []const @import("rx").ModuleSource, sources: []const project.Source) void {
     const owner = self.record orelse return;
 
-    owner.next = .{ .frame = owner.frame, .shape = owner.shape, .modules = selected, .sources = sources, .derived = self.derived, .digests = self.digests, .boundaries = self.boundaries, .finished = state.finished, .interface_digests = self.interface_digests, .types = state.types.items.view(), .origins = state.types.origins.items.view(), .functions = state.functions.view() };
+    owner.next = .{ .frame = owner.frame, .shape = owner.shape, .modules = selected, .sources = sources, .derived = self.derived, .digests = self.digests, .boundaries = self.boundaries, .finished = state.finished, .interface_digests = self.interface_digests, .types = state.types.items.view(), .origins = state.types.origins.items.view(), .functions = state.functions.view(), .effect_fn_ids = state.effect_fn_ids.items };
 }
 
 const HistoryReplay = struct {
@@ -492,6 +493,12 @@ const HistoryReplay = struct {
                     if (slot.*) |old_ext| {
                         slot.* = try state.functions.external.append(state.allocator, previous.functions.external.at(old_ext));
                     }
+                }
+
+                const new_fn_count = state.functions.count();
+
+                for (previous.effect_fn_ids) |eid| {
+                    if (eid >= prev_fn_count and eid < new_fn_count) try state.effect_fn_ids.append(state.allocator, eid);
                 }
 
                 for (publication.modules) |module| {

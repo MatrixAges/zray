@@ -2,7 +2,9 @@ import { argument_attribute, function_attribute, output_attribute } from "../../
 import { call_tag, loop_tag, parallel_tag, task_tag } from "../../execution"
 import { attribute, children, name, next } from "../../tree"
 
-import type { Cursor, ModelInput as Input } from "../../tree"
+import type { Cursor, ModelInput as TreeInput } from "../../tree"
+
+export type Input = TreeInput & { allow_void_fn?: bool }
 
 export type Frame = { next: Cursor, sequential: bool, available: bool }
 
@@ -13,6 +15,12 @@ export type Output = Finding?
 export default function (in: Input): Output {
     const { tree } = in
 
+    const allow_void_fn = in.allow_void_fn.or_false
+
+    const loop_msg =
+        "Loop Call.module needs in or a preceding output in the same sequence"
+
+    const call_msg = "Call.fn needs in or a preceding output in the same sequence"
     const parents: Frame[] = []
     const finding: Cursor? = null
 
@@ -20,6 +28,7 @@ export default function (in: Input): Output {
         frame: { next: in.first, sequential: true, available: false },
         parents,
         finding,
+        loop_module_finding: false,
         done: false
     }, {
         while: state => !state.done && state.finding.is_null,
@@ -58,8 +67,13 @@ export default function (in: Input): Output {
                                 key: function_attribute
                             }).is_not_null
 
-                            if (has_fn) {
+                            const missing_fn = has_fn && (is_loop || !allow_void_fn)
+
+                            if (missing_fn) {
                                 state.finding = call
+                            } else if (is_loop && !has_fn) {
+                                state.finding = call
+                                state.loop_module_finding = true
                             }
                         }
                     }
@@ -93,7 +107,7 @@ export default function (in: Input): Output {
         return: state => match {
             state.finding.is_not_null => {
                 ...state.finding,
-                message: "Call.fn needs in or a preceding output in the same sequence"
+                message: state.loop_module_finding ? loop_msg : call_msg
             },
             _ => null
         }

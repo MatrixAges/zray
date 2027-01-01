@@ -92,6 +92,7 @@ pub const Options = struct {
     app_state_resolver: ?*const fn (ctx: *anyopaque, project: *Project, path: []const u8) zx.Error!?Imported = null,
     app_state_ctx: ?*anyopaque = null,
     app_state_native_specifiers: []const []const u8 = &.{},
+    app_state_compiled_targets: []const compiled.Target = &.{},
     context: Analysis.Context = .{},
     pub fn aliasRoot(self: Options, from: []const u8, fallback: []const u8) []const u8 {
         var best: ?[]const u8 = null;
@@ -109,7 +110,7 @@ pub const Options = struct {
         try writer.beginObject();
 
         inline for (@typeInfo(Options).@"struct".field_names) |name| {
-            if (comptime !std.mem.eql(u8, name, "source_index") and !std.mem.eql(u8, name, "internal_modules") and !std.mem.eql(u8, name, "scratch_allocator") and !std.mem.eql(u8, name, "app_state_resolver") and !std.mem.eql(u8, name, "app_state_ctx") and !std.mem.eql(u8, name, "app_state_native_specifiers")) {
+            if (comptime !std.mem.eql(u8, name, "source_index") and !std.mem.eql(u8, name, "internal_modules") and !std.mem.eql(u8, name, "scratch_allocator") and !std.mem.eql(u8, name, "app_state_resolver") and !std.mem.eql(u8, name, "app_state_ctx") and !std.mem.eql(u8, name, "app_state_native_specifiers") and !std.mem.eql(u8, name, "app_state_compiled_targets")) {
                 try writer.objectField(name);
                 try writer.write(@field(self, name));
             }
@@ -560,6 +561,13 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
 
     for (options.app_state_native_specifiers) |spec| {
         _ = project.resolveNativeExports(".", spec, .{ .start = 0, .end = 0 }) catch |err| switch (err) {
+            error.InvalidSource => return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } },
+            else => |e| return e,
+        };
+    }
+
+    for (options.app_state_compiled_targets) |target| {
+        _ = project.loadCompiled(".", target, .{ .start = 0, .end = 0 }) catch |err| switch (err) {
             error.InvalidSource => return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } },
             else => |e| return e,
         };

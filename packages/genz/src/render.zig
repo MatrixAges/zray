@@ -29,60 +29,12 @@ pub const PureAstBundle = struct {
     pub fn fromSource(source: anytype, range_starts: []const u32, range_lens: []const u32) PureAstBundle {
         return .{ .expressions = zx.columns.view(schema.Expressions, source.expressions), .statements = zx.columns.view(schema.Statements, source.statements), .declarations = zx.columns.view(schema.Declarations, source.declarations), .fields = zx.columns.view(schema.Fields, source.fields), .arms = zx.columns.view(schema.Arms, source.arms), .range_starts = range_starts, .range_lens = range_lens };
     }
-    pub fn collectRegularCalls(self: *const PureAstBundle, allocator: std.mem.Allocator) Error![]const []const u8 {
-        const expr = self.expressions;
-        var names: std.StringArrayHashMapUnmanaged(void) = .empty;
+    pub fn collectImports(self: *const PureAstBundle, allocator: std.mem.Allocator) Error![]const []const u8 {
+        var arena = zx.Arena.init(allocator);
 
-        defer names.deinit(allocator);
+        defer arena.deinit();
 
-        for (expr.tags, expr.offsets) |tag, offset| {
-            if (tag != .Field or !std.mem.eql(u8, expr.field_name[offset], "call")) continue;
-
-            const path = self.regularModule(expr.field_target[offset]) orelse continue;
-            const name = if (std.mem.endsWith(u8, path, ".zig")) path[0 .. path.len - 4] else path;
-
-            try names.put(allocator, name, {});
-        }
-
-        return Rendered.dupeCalls(allocator, names.keys());
-    }
-    fn regularModule(self: *const PureAstBundle, row: usize) ?[]const u8 {
-        const expr = self.expressions;
-
-        if (expr.tags[row] != .Field) return self.importName(row);
-
-        const offset = expr.offsets[row];
-        const base = expr.field_target[offset];
-
-        if (expr.tags[base] == .Identifier) {
-            if (!std.mem.eql(u8, expr.identifier[expr.offsets[base]], "zx_fns")) return null;
-        } else {
-            const path = self.importName(base) orelse return null;
-
-            if (!std.mem.eql(u8, path, "functions.zig")) return null;
-        }
-
-        return expr.field_name[offset];
-    }
-    fn importName(self: *const PureAstBundle, row: usize) ?[]const u8 {
-        const expr = self.expressions;
-        const offset = expr.offsets[row];
-
-        if (expr.tags[row] != .Builtin or expr.builtin_name[offset] != .Import) return null;
-
-        const args = expr.builtin_arguments[offset];
-
-        if (args.len != 1 or expr.tags[args[0]] != .String) return null;
-
-        return expr.string[expr.offsets[args[0]]];
-    }
-
-    pub fn referencesImport(self: *const PureAstBundle, module_name: []const u8) bool {
-        for (0..self.expressions.tags.len) |row| if (self.importName(row)) |path| {
-            if (std.mem.eql(u8, path, module_name)) return true;
-        };
-
-        return false;
+        return (try Generated.collectDeps(allocator, arena.allocator(), self, false)).imports;
     }
 
     pub fn Borrowed(comptime Target: type) type {
@@ -129,9 +81,11 @@ pub const renderPureSpansWith = Generated.renderPureSpansWith;
 
 pub const Rendered = struct {
     source: []u8,
-    uses_standard: bool,
     regular_calls: []const []const u8 = &.{},
+    referenced_imports: []const []const u8 = &.{},
     pub fn dupeCalls(allocator: std.mem.Allocator, calls: []const []const u8) Error![]const []const u8 {
+        if (calls.len == 0) return &.{};
+
         const result = try allocator.alloc([]const u8, calls.len);
         var count: usize = 0;
 
@@ -145,10 +99,15 @@ pub const Rendered = struct {
 
         return result;
     }
-    pub fn takeSource(self: Rendered, allocator: std.mem.Allocator) []u8 {
-        for (self.regular_calls) |name| allocator.free(name);
+    pub fn freeList(allocator: std.mem.Allocator, items: []const []const u8) void {
+        for (items) |name| allocator.free(name);
 
-        allocator.free(self.regular_calls);
+        allocator.free(items);
+    }
+
+    pub fn takeSource(self: Rendered, allocator: std.mem.Allocator) []u8 {
+        freeList(allocator, self.regular_calls);
+        freeList(allocator, self.referenced_imports);
 
         return self.source;
     }
@@ -177,7 +136,9 @@ pub fn renderPureOpRenderedWith(allocator: std.mem.Allocator, backing: std.mem.A
 
     errdefer allocator.free(source);
 
-    return .{ .source = source, .uses_standard = pure.referencesImport("zxc_standard"), .regular_calls = try pure.collectRegularCalls(allocator) };
+    const deps = try Generated.collectDeps(allocator, arena.allocator(), &pure, true);
+
+    return .{ .source = source, .regular_calls = deps.calls, .referenced_imports = deps.imports };
 }
 
 /// The rendered chunks are borrowed until copied to the destination allocator.
@@ -310,6 +271,7 @@ pub const Generated = struct {
             .ranges = null,
             .indices = null,
             .slices = null,
+            .collect_deps = null,
         })) orelse return error.OutOfMemory;
     }
     pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle, rows: []const u32) Error![]const []const u8 {
@@ -345,6 +307,7 @@ pub const Generated = struct {
                 .ranges = null,
                 .indices = null,
                 .slices = rows[offset..end],
+                .collect_deps = null,
             })) orelse return error.OutOfMemory;
 
             if (batch.chunks.len != end - offset) return error.OutOfMemory;
@@ -416,6 +379,16 @@ pub const Generated = struct {
 
             offset += step;
         }
+    }
+    pub fn collectDeps(allocator: std.mem.Allocator, scratch: std.mem.Allocator, bundle: *const PureAstBundle, include_calls: bool) Error!struct { calls: []const []const u8, imports: []const []const u8 } {
+        const ast = bundle.asPrinterAst();
+        const ast_item = zx.facade.ref(AstElem, &ast);
+        const batch = (try selectedChunks(scratch, &.{ .ast = &.{ast_item}, .compact = true, .span = null, .ranges = null, .indices = null, .slices = null, .collect_deps = include_calls })) orelse return error.OutOfMemory;
+        const calls = try Rendered.dupeCalls(allocator, batch.regular_calls orelse &.{});
+
+        errdefer Rendered.freeList(allocator, calls);
+
+        return .{ .calls = calls, .imports = try Rendered.dupeCalls(allocator, batch.referenced_imports orelse &.{}) };
     }
     fn selectedChunks(allocator: std.mem.Allocator, input: *const Selection) Error!Batch {
         return zx.columns.invoke(selection.executeValue, allocator, input) catch |err| return failure(err);

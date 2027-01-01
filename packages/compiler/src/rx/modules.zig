@@ -187,7 +187,7 @@ const Decode = struct {
         const seq = source.callSequence();
 
         if (self.modules != null or !source.hasSchema()) {
-            try rx_schema.validateTree(self.schemas, self.allocator, source.node, &self.reporter, false, false);
+            try rx_schema.validateTree(self.schemas, self.allocator, source.node, &self.reporter, false, seq == null or seq.?.missing != null, true);
         }
 
         const extracted = try extractLocalPrefixes(self.schemas, source.node);
