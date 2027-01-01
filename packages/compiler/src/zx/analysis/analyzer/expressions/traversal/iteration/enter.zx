@@ -4,7 +4,7 @@ import { payload } from "^analyzer/types"
 
 import { Phase, Action } from "../model"
 
-import type { IterationFrame } from "^analyzer/iteration"
+import type { IterationFrame, LoopBound } from "^analyzer/iteration"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -58,6 +58,13 @@ export default function (in: Input): Output {
         })
     }
 
+    const empty_bounds: LoopBound[] = []
+
+    const outer_bounds = match in.frames.iterations.is_empty {
+        true => empty_bounds,
+        _ => in.frames.iterations[in.frames.iterations.length - 1].field_bounds
+    }
+
     const frame: IterationFrame = {
         node: in.node,
         initial_node: prepared.initial,
@@ -78,6 +85,8 @@ export default function (in: Input): Output {
         gen_wrapper_type: 0,
         gen_user_type: 0,
         gen_step_symbol: null,
+        base_bounds: outer_bounds,
+        field_bounds: outer_bounds,
         condition_node: prepared.condition,
         step_node: prepared.step,
         result_node: prepared.result_node,

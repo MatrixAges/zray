@@ -1,0 +1,127 @@
+import { Operator } from "@frontend/parser/expressions/prepare"
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { literal, name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
+
+import unwrapPlace from "./loop_step_place"
+
+import type { Statement } from "@frontend/parser/body"
+import type { Source } from "../../request"
+import type { StepTarget } from "./loop_step_place"
+
+export default function checkUpdate(target: StepTarget, stmt: Statement): bool {
+    const nodes = target.source.tree.nodes
+    const place = unwrapPlace(target.source, stmt.first)
+
+    if (place.overflow) {
+        return false
+    }
+
+    if (place.root_name.is_null || place.root_name != target.param_name) {
+        return true
+    }
+
+    if (target.is_scalar) {
+        if (nodes[stmt.first].kind != ExprKind.Identifier) {
+            return false
+        }
+
+        return isMonotonicAdd(target, stmt)
+    }
+
+    if (place.first_field.is_null) {
+        return false
+    }
+
+    if (place.first_field != target.field_name) {
+        return true
+    }
+
+    const t_node = nodes[stmt.first]
+
+    const direct = (
+        - t_node.kind == ExprKind.Field
+        - and nodes[t_node.first].kind == ExprKind.Identifier
+    )
+
+    if (!direct) {
+        return false
+    }
+
+    return isMonotonicAdd(target, stmt)
+}
+
+function isMonotonicAdd(target: StepTarget, stmt: Statement): bool {
+    if (stmt.operator == Operator.Add) {
+        return isLiteralOne(target.source, stmt.second)
+    }
+
+    if (stmt.operator != Operator.None) {
+        return false
+    }
+
+    const n = target.source.tree.nodes[stmt.second]
+
+    if (n.kind != ExprKind.Binary || n.operator != Operator.Add) {
+        return false
+    }
+
+    const left_target = (
+        - isTargetNode(target, n.first)
+        - and isLiteralOne(target.source, n.second)
+    )
+
+    const right_target = (
+        - isLiteralOne(target.source, n.first)
+        - and isTargetNode(target, n.second)
+    )
+
+    return left_target || right_target
+}
+
+function isTargetNode(target: StepTarget, id: u64): bool {
+    const nodes = target.source.tree.nodes
+    const n = nodes[id]
+
+    if (target.is_scalar) {
+        if (n.kind != ExprKind.Identifier) {
+            return false
+        }
+
+        return readName({
+            source: target.source,
+            kind: NameKind.Expression,
+            index: id
+        }).text == target.param_name
+    }
+
+    if (n.kind != ExprKind.Field || nodes[n.first].kind != ExprKind.Identifier) {
+        return false
+    }
+
+    const root_ok = readName({
+        source: target.source,
+        kind: NameKind.Expression,
+        index: n.first
+    }).text == target.param_name
+
+    if (!root_ok) {
+        return false
+    }
+
+    return readName({
+        source: target.source,
+        kind: NameKind.Expression,
+        index: id
+    }).text == target.field_name
+}
+
+function isLiteralOne(source: Source, expr_id: u64): bool {
+    if (source.tree.nodes[expr_id].kind != ExprKind.Number) {
+        return false
+    }
+
+    const lit = literal({ source, index: expr_id, template: false })
+
+    return lit.is_single && lit[0] == '1'
+}

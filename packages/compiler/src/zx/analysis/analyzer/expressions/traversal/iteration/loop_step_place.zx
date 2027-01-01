@@ -1,0 +1,72 @@
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { name as readName } from "^analyzer/source"
+import { NameKind } from "^analyzer/source/state/model"
+
+import type { Source } from "../../request"
+
+export type StepTarget = {
+    source: Source,
+    param_name: string,
+    field_name: string,
+    is_scalar: bool
+}
+
+export type PlaceInfo = { root_name?: string, first_field?: string, overflow: bool }
+
+export default function unwrapPlace(source: Source, start_id: u64): PlaceInfo {
+    const nodes = source.tree.nodes
+    const none_u64: u64? = null
+
+    const walked = loop({
+        cur: start_id,
+        last_field: none_u64,
+        hops: 0,
+        done: false,
+        overflow: false
+    }, {
+        while: w => !w.done && !w.overflow,
+        next: w => {
+            if (w.hops >= 16) {
+                w.overflow = true
+            } else {
+                const n = nodes[w.cur]
+
+                if (n.kind == ExprKind.Field) {
+                    w.last_field = w.cur
+                    w.cur = n.first
+                    w.hops += 1
+                } else if (n.kind == ExprKind.Index) {
+                    w.last_field = none_u64
+                    w.cur = n.first
+                    w.hops += 1
+                } else {
+                    w.done = true
+                }
+            }
+        }
+    })
+
+    if (walked.overflow || nodes[walked.cur].kind != ExprKind.Identifier) {
+        return { root_name: null, first_field: null, overflow: walked.overflow }
+    }
+
+    const root_name = readName({
+        source,
+        kind: NameKind.Expression,
+        index: walked.cur
+    }).text
+
+    const last_field = walked.last_field
+
+    if (last_field.is_null) {
+        return { root_name, first_field: null, overflow: false }
+    }
+
+    const first_field = readName({
+        source,
+        kind: NameKind.Expression,
+        index: last_field
+    }).text
+
+    return { root_name, first_field, overflow: false }
+}

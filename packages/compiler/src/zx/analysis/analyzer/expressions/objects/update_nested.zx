@@ -10,6 +10,11 @@ import splitPath from "./split_path"
 import type { Span } from "@frontend/lexer"
 import type { Name } from "^analysis/semantic/resolving/source"
 import type { Prepared } from "../../model"
+import type {
+    LoopBound,
+    PendingConstants,
+    ScopeBindings
+} from "../prove_unsigned_narrow"
 import type { Entries } from "./model"
 
 export type Input = {
@@ -18,6 +23,9 @@ export type Input = {
     hint?: u32,
     name: Name,
     value: u32,
+    scope_bindings?: ScopeBindings,
+    pending_constants?: PendingConstants,
+    loop_bounds?: LoopBound[],
     span: Span
 }
 
@@ -122,12 +130,18 @@ export default function (in: Input): Output {
     const coerced = match {
         leaf_expected.is_not_null => coerce({
             state: base_state,
+            scope_bindings: in.scope_bindings,
+            pending_constants: in.pending_constants,
+            loop_bounds: in.loop_bounds,
             value: in.value,
             expected: leaf_expected,
             span: in.span
         }),
         row({ tables, id: walked.cur_type }).kind == Kind.Optional => coerce({
             state: base_state,
+            scope_bindings: in.scope_bindings,
+            pending_constants: in.pending_constants,
+            loop_bounds: in.loop_bounds,
             value: in.value,
             expected: walked.cur_type,
             span: in.span

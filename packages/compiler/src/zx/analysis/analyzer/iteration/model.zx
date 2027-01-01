@@ -1,7 +1,9 @@
 import type { Table } from "core/type_table/model"
 import type { Bindings } from "core/type_table/nominal"
 import type { Captures } from "../collections/model"
-import type { Local } from "../local"
+import type { Local, LoopBound } from "../local"
+
+export type { LoopBound } from "../local"
 
 export type Context = {
     active: u64,
@@ -57,5 +59,7 @@ export type IterationFrame = {
     gen_wrapped: bool,
     gen_wrapper_type: u32,
     gen_user_type: u32,
-    gen_step_symbol?: u32
+    gen_step_symbol?: u32,
+    base_bounds: LoopBound[],
+    field_bounds: LoopBound[]
 }

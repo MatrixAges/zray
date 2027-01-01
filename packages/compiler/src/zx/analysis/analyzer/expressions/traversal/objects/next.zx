@@ -8,6 +8,7 @@ import { NameKind } from "^analyzer/source/state/model"
 import { finish, nestedExpected } from "../../objects"
 import { Phase, Action } from "../model"
 
+import type { LoopBound } from "^analyzer/iteration"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -27,12 +28,22 @@ export default function (in: Input): Output {
     if (frame.index == frame.fields.length) {
         const evaluation = in.frames.object_evaluations
 
+        const empty_bounds: LoopBound[] = []
+
+        const loop_bounds = match {
+            in.frames.iterations.is_empty => empty_bounds,
+            _ => in.frames.iterations[in.frames.iterations.length - 1].field_bounds
+        }
+
         const result = finish({
             state: in.state,
             entries,
             evaluation: evaluation.slice(frame.eval_start, evaluation.length),
             hint: frame.hint,
             spread_hint: frame.spread_hint,
+            scope_bindings: in.scopes.bindings,
+            pending_constants: in.pending_constants,
+            loop_bounds,
             span: in.source.tree.nodes[frame.node].span
         })
 

@@ -10,6 +10,7 @@ import { hasTypeParam } from "../generics"
 import constrain from "./iteration/constrain"
 import { Action } from "./model"
 
+import type { LoopBound } from "^analyzer/iteration"
 import type { Work } from "./model"
 
 export type Input = Work
@@ -116,6 +117,13 @@ export default function (in: Input): Output {
         }
     }
 
+    const empty_bounds: LoopBound[] = []
+
+    const loop_bounds = match {
+        in.frames.iterations.is_empty => empty_bounds,
+        _ => in.frames.iterations[in.frames.iterations.length - 1].field_bounds
+    }
+
     const opt_peer = frame.optional_peer
 
     if (opt_peer.is_not_null) {
@@ -138,6 +146,7 @@ export default function (in: Input): Output {
             state: in.state,
             scope_bindings: in.scopes.bindings,
             pending_constants: in.pending_constants,
+            loop_bounds,
             value: in.value,
             expected: target_expected,
             span: frame.span
@@ -172,6 +181,7 @@ export default function (in: Input): Output {
         state: in.state,
         scope_bindings: in.scopes.bindings,
         pending_constants: in.pending_constants,
+        loop_bounds,
         value: in.value,
         expected: frame.expected,
         span: frame.span

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { bitmapPopCount } from "../bitmap"
 import { array_max_cardinality, bitmap_words } from "../const"
 import { Container } from "../model"
@@ -99,7 +97,7 @@ function collectRunBits(words: u64[], r: Run, out: u16[]): u16[] {
     const last_mask: u64 = all_ones >> (63 - (e32 & 63))
 
     return loop({ wi: w0, out }, {
-        while: s => s.wi <= w1,
+        while: s => s.wi <= w1 && s.wi < bitmap_words,
         next: s => {
             const mask = match {
                 w0 == w1 => first_mask & last_mask,
@@ -108,7 +106,7 @@ function collectRunBits(words: u64[], r: Run, out: u16[]): u16[] {
                 _ => all_ones
             }
 
-            const base: u16 = integers.narrowShort(s.wi << 6)
+            const base: u16 = s.wi << 6
 
             s.out = appendWordBits(words[s.wi] & mask, base, s.out)
             s.wi += 1

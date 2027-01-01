@@ -1,0 +1,29 @@
+import { max_u32 } from "core/const"
+
+import type { EvalStack } from "./unsigned_narrow_lookup"
+
+export default function pushChild(
+    mut st: EvalStack,
+    arg: {
+        child: u32,
+        field?: u32,
+        depth: u32,
+        fallback: u64
+    }
+): void {
+    if (st.len >= 32) {
+        st.res = arg.fallback
+        st.len -= 1
+
+        return
+    }
+
+    const slot = st.len
+
+    st.nodes[slot] = arg.child
+    st.fields[slot] = arg.field ?? max_u32
+    st.depths[slot] = arg.depth
+    st.stages[slot] = 0
+    st.firsts[slot] = 0
+    st.len = slot + 1
+}

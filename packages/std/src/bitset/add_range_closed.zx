@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { fromRange as bitmapFromRange } from "./bitmap"
 import { array_max_cardinality, max_u16 } from "./const"
 import { containerAddRange } from "./container"
@@ -34,7 +32,7 @@ export default function addRangeClosed(in: Input): Output {
     const merged = loop({ k: key_lo, oi: start_idx, out: with_head }, {
         while: s => s.k <= key_hi,
         next: s => {
-            const k16 = integers.narrowShort(s.k)
+            const k16: u16 = s.k
             const c_min = s.k == key_lo ? low_min : 0
             const c_max = s.k == key_hi ? low_max : max16
 
@@ -77,7 +75,7 @@ function containerFromRange(start: u16, end: u16): Container {
         const items = loop({ v: s32, out: init_items }, {
             while: s => s.v <= e32,
             next: s => {
-                s.out = s.out.appendAssumeCapacity(integers.narrowShort(s.v))
+                s.out = s.out.appendAssumeCapacity(s.v)
                 s.v += 1
             },
             return: s => s.out

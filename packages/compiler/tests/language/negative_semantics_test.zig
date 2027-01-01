@@ -212,3 +212,53 @@ test "negative analyze: wrapping subtract cannot prove bounded unsigned narrowin
         \\}
     , .type_mismatch);
 }
+
+test "negative analyze: bounded loop rejects read after s.wi += 1 in same iteration" {
+    try h.analyzeCase(
+        \\export type Input = void
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\  return loop({ wi: 0, acc: 0 }, {
+        \\    while: s => s.wi < 1024,
+        \\    next: s => {
+        \\      s.wi += 1
+        \\      const bad: u16 = s.wi << 6
+        \\      s.acc += bad
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\}
+    , .type_mismatch);
+}
+
+test "negative analyze: bounded loop rejects non-monotonic write to induction variable" {
+    try h.analyzeCase(
+        \\export type Input = { next_wi: u64 }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\  return loop({ wi: 0, acc: 0 }, {
+        \\    while: s => s.wi < 1024,
+        \\    next: s => {
+        \\      const bad: u16 = s.wi << 6
+        \\      s.acc += bad
+        \\      s.wi = in.next_wi
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\}
+    , .type_mismatch);
+}
+
+test "negative analyze: loop return callback does not inherit while condition upper bound" {
+    try h.analyzeCase(
+        \\export type Input = void
+        \\export type Output = u16
+        \\export default function (in: Input): Output {
+        \\  return loop({ wi: 0 }, {
+        \\    while: s => s.wi < 1024,
+        \\    next: s => { s.wi += 1 },
+        \\    return: s => s.wi << 6
+        \\  })
+        \\}
+    , .type_mismatch);
+}

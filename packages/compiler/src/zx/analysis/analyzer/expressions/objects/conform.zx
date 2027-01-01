@@ -9,6 +9,11 @@ import order from "./order"
 
 import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../../model"
+import type {
+    LoopBound,
+    PendingConstants,
+    ScopeBindings
+} from "../prove_unsigned_narrow"
 import type { Entries } from "./model"
 
 export type Input = {
@@ -16,10 +21,19 @@ export type Input = {
     entries: Entries,
     evaluation: u32[],
     hint?: u32,
+    scope_bindings?: ScopeBindings,
+    pending_constants?: PendingConstants,
+    loop_bounds?: LoopBound[],
     span: Span
 }
 
-export type Output = Input.Omit("span", "hint")
+export type Output = Input.Omit(
+    "span",
+    "hint",
+    "scope_bindings",
+    "pending_constants",
+    "loop_bounds"
+)
 
 export default function (in: Input): Output {
     const hint = in.hint
@@ -54,6 +68,9 @@ export default function (in: Input): Output {
         state: in.state,
         entries: in.entries,
         evaluation: in.evaluation,
+        scope_bindings: in.scope_bindings,
+        pending_constants: in.pending_constants,
+        loop_bounds: in.loop_bounds,
         span: in.span,
         types: table.field_types,
         names: table.field_names,
@@ -118,6 +135,9 @@ export default function (in: Input): Output {
             if (found.is_not_null) {
                 const coerced = coerce({
                     state: current.state,
+                    scope_bindings: current.scope_bindings,
+                    pending_constants: current.pending_constants,
+                    loop_bounds: current.loop_bounds,
                     value: current.entries.values[found],
                     expected: type_id,
                     span: current.span

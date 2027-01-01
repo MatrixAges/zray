@@ -1,0 +1,281 @@
+import { max_u32, max_u64 } from "core/const"
+import { binaryOperator, unaryOperator } from "core/expression_table/decode"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { scalar_u64, scalar_u8 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { unsigned_type_caps } from "../../unsigned_narrow_lookup"
+import upperBound from "../../unsigned_narrow_upper_bound"
+import exprMentionsSymbol from "./expr_mentions_symbol"
+import isStepMonotonic from "./loop_step_monotonic"
+
+import type { Tables } from "core/type_table/model"
+import type { LoopBound } from "^analyzer/local"
+import type { Source } from "../../request"
+import type { NarrowContext } from "../../unsigned_narrow_lookup"
+
+export type Input = {
+    source: Source,
+    tables: Tables,
+    narrow: NarrowContext,
+    cond_param: u32,
+    cond_body: u32,
+    step_param: u32,
+    step_type: u32,
+    step_body_node: u64,
+    postcondition: bool
+}
+
+export type Output = LoopBound[]
+
+export type CandidateBuffer = {
+    fields: FixedArray<u32, 8>,
+    max_values: FixedArray<u64, 8>,
+    len: u64
+}
+
+export default function extractLoopBounds(in: Input): Output {
+    const base_bounds = in.narrow.loop_bounds.or_empty
+
+    if (in.postcondition) {
+        return base_bounds
+    }
+
+    const zero_u32: u32 = 0
+    const zero_u64: u64 = 0
+    const stack_init: FixedArray<u32, 16> = FixedArray.filled(zero_u32)
+
+    mut stack = stack_init
+
+    stack[0] = in.cond_body
+
+    const cands_init: CandidateBuffer = {
+        fields: FixedArray.filled(zero_u32),
+        max_values: FixedArray.filled(zero_u64),
+        len: 0
+    }
+
+    mut cands = cands_init
+
+    const exprs = in.narrow.local.expressions
+
+    loop({ len: 1, steps: 0 }, {
+        while: st => st.len.is_positive && st.steps < 32,
+        next: st => {
+            st.len -= 1
+            st.steps += 1
+
+            const c = stack[st.len]
+
+            if (exprs.kinds[c] == ExpressionKind.Binary) {
+                const op = binaryOperator(exprs.rhs[c])
+                const base: u64 = exprs.lhs[c]
+                const left = exprs.extra[base]
+                const right = exprs.extra[base + 1]
+
+                if (op == BinaryOperator.LogicalAnd) {
+                    if (st.len < 16) {
+                        stack[st.len] = right
+                        st.len += 1
+                    }
+
+                    if (st.len < 16) {
+                        stack[st.len] = left
+                        st.len += 1
+                    }
+                } else {
+                    tryRecordConjunct(in, { op, left, right }, mut cands)
+                }
+            }
+        }
+    })
+
+    const cand_count = cands.len
+
+    if (cand_count.is_zero) {
+        return base_bounds
+    }
+
+    const param_name = in.narrow.local.symbols.names[in.step_param]
+    const tables = in.tables
+    const step_row = row({ tables, id: in.step_type })
+
+    return loop({ i: 0, out: copy(base_bounds) }, {
+        while: s => s.i < cand_count,
+        next: s => {
+            const field_idx = cands.fields[s.i]
+            const is_scalar = field_idx == max_u32
+
+            const is_obj = step_row.kind == Kind.Object
+            const valid_field = is_scalar || (is_obj && field_idx < step_row.second)
+
+            if (valid_field) {
+                const tbl = step_row.delta ? tables.delta : tables.base
+                const field_name =
+                    is_scalar ? "" : tbl.field_names[step_row.first + field_idx]
+
+                if (
+                    isStepMonotonic({
+                        source: in.source,
+                        step_body_node: in.step_body_node,
+                        param_name,
+                        field_name,
+                        is_scalar
+                    })
+                ) {
+                    s.out = s.out.push({
+                        symbol: in.step_param,
+                        field_index: field_idx,
+                        max_value: cands.max_values[s.i]
+                    }).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function tryRecordConjunct(
+    req: Input,
+    bin: { op: BinaryOperator, left: u32, right: u32 },
+    mut cands: CandidateBuffer
+): void {
+    const parsed = match bin.op {
+        BinaryOperator.Less => {
+            subj: bin.left,
+            rhs: bin.right,
+            strict: true,
+            ok: true
+        },
+        BinaryOperator.LessEqual =>
+            {
+                subj: bin.left,
+                rhs: bin.right,
+                strict: false,
+                ok: true
+            },
+        BinaryOperator.Greater =>
+            {
+                subj: bin.right,
+                rhs: bin.left,
+                strict: true,
+                ok: true
+            },
+        BinaryOperator.GreaterEqual =>
+            {
+                subj: bin.right,
+                rhs: bin.left,
+                strict: false,
+                ok: true
+            },
+        _ => {
+            subj: 0,
+            rhs: 0,
+            strict: false,
+            ok: false
+        }
+    }
+
+    if (!parsed.ok) {
+        return
+    }
+
+    const exprs = req.narrow.local.expressions
+
+    const peeled = loop({ node: parsed.subj, hops: 0 }, {
+        while: p => (
+            - p.hops < 4
+            - and exprs.kinds[p.node] == ExpressionKind.Unary
+            - and unaryOperator(exprs.rhs[p.node]) == UnaryOperator.Widen
+        ),
+        next: p => {
+            p.node = exprs.lhs[p.node]
+            p.hops += 1
+        },
+        return: p => p.node
+    })
+
+    const p_kind = exprs.kinds[peeled]
+
+    const target = match {
+        p_kind == ExpressionKind.Field => match {
+            (
+                - exprs.kinds[exprs.lhs[peeled]] == ExpressionKind.Reference
+                - and exprs.lhs[exprs.lhs[peeled]] == req.cond_param
+            ) => {
+                field_idx: exprs.rhs[peeled],
+                target_type: exprs.types[peeled],
+                ok: true
+            },
+            _ => { field_idx: 0, target_type: 0, ok: false }
+        },
+        p_kind == ExpressionKind.Reference => match {
+            exprs.lhs[peeled] == req.cond_param => {
+                field_idx: max_u32,
+                target_type: exprs.types[peeled],
+                ok: true
+            },
+            _ => { field_idx: 0, target_type: 0, ok: false }
+        },
+        _ => { field_idx: 0, target_type: 0, ok: false }
+    }
+
+    if (!target.ok) {
+        return
+    }
+
+    if (target.target_type < scalar_u8 || target.target_type > scalar_u64) {
+        return
+    }
+
+    if (exprMentionsSymbol(exprs, parsed.rhs, req.cond_param)) {
+        return
+    }
+
+    const rhs_ub = upperBound(req.narrow, parsed.rhs)
+
+    if (parsed.strict && rhs_ub.is_zero) {
+        return
+    }
+
+    const max_val = parsed.strict ? rhs_ub - 1 : rhs_ub
+
+    if (max_val >= unsigned_type_caps[target.target_type]) {
+        return
+    }
+
+    insertCandidate(mut cands, target.field_idx, max_val)
+}
+
+function insertCandidate(mut cands: CandidateBuffer, field_idx: u32, max_val: u64): void {
+    const cur_len = cands.len
+
+    const found = loop({ i: 0, hit: false }, {
+        while: s => !s.hit && s.i < cur_len,
+        next: s => {
+            if (cands.fields[s.i] == field_idx) {
+                if (max_val < cands.max_values[s.i]) {
+                    cands.max_values[s.i] = max_val
+                }
+
+                s.hit = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+
+    if (!found && cands.len < 8) {
+        cands.fields[cands.len] = field_idx
+        cands.max_values[cands.len] = max_val
+        cands.len += 1
+    }
+}

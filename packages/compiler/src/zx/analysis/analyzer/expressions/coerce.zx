@@ -18,12 +18,17 @@ import proveUnsignedNarrow from "./prove_unsigned_narrow"
 import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 import type { Result } from "./model"
-import type { PendingConstants, ScopeBindings } from "./prove_unsigned_narrow"
+import type {
+    LoopBound,
+    PendingConstants,
+    ScopeBindings
+} from "./prove_unsigned_narrow"
 
 export type Input = {
     state: Prepared,
     scope_bindings?: ScopeBindings,
     pending_constants?: PendingConstants,
+    loop_bounds?: LoopBound[],
     value: u32,
     expected: u32,
     span: Span
@@ -92,6 +97,7 @@ export default function (in: Input): Output {
                     local: in.state.local,
                     scope_bindings: in.scope_bindings,
                     pending_constants: in.pending_constants,
+                    loop_bounds: in.loop_bounds,
                     value: in.value,
                     actual: current.actual,
                     expected: current.expected

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { bitmap_words, max_u16 } from "../const"
 import countRuns from "./count_runs"
 
@@ -21,27 +19,30 @@ export default function toRuns(in: Input): Output {
     }
 
     const zero64: u64 = 0
+    const zero16: u16 = 0
     const all_ones = ~zero64
+    const max16: u16 = max_u16
     const out: Run[] = Array.withCapacity(num_runs)
 
     const scanned = loop({
         wi: 0,
         out,
         in_run: false,
-        run_start: zero64
+        run_start: zero16
     }, {
         while: s => s.wi < bitmap_words,
         next: s => {
             const word_val = in[s.wi]
-            const w_base: u64 = s.wi << 6
+            const w_base: u16 = s.wi << 6
 
             if (word_val.is_zero) {
                 if (s.in_run) {
-                    const len = w_base - 1 - s.run_start
+                    const wb32: u32 = w_base
+                    const rs32: u32 = s.run_start
 
                     s.out = s.out.appendAssumeCapacity({
-                        start: integers.narrowShort(s.run_start),
-                        length: integers.narrowShort(len)
+                        start: s.run_start,
+                        length: wb32 - 1 - rs32
                     })
                     s.in_run = false
                 }
@@ -69,11 +70,12 @@ export default function toRuns(in: Input): Output {
     })
 
     if (scanned.in_run) {
-        const len = max_u16 - scanned.run_start
+        const rs32: u32 = scanned.run_start
+        const max32: u32 = max16
 
         return scanned.out.appendAssumeCapacity({
-            start: integers.narrowShort(scanned.run_start),
-            length: integers.narrowShort(len)
+            start: scanned.run_start,
+            length: max32 - rs32
         })
     }
 
@@ -82,11 +84,11 @@ export default function toRuns(in: Input): Output {
 
 function scanMixedWord(arg: {
     word_val: u64,
-    w_base: u64,
+    w_base: u16,
     out: Run[],
     in_run: bool,
-    run_start: u64
-}): { out: Run[], in_run: bool, run_start: u64 } {
+    run_start: u16
+}): { out: Run[], in_run: bool, run_start: u16 } {
     const start_step = consumeCarryRun({
         w: arg.word_val,
         w_base: arg.w_base,
@@ -108,16 +110,15 @@ function scanMixedWord(arg: {
             const shifted = s.w >> zeros
             const bit = s.bit + zeros
             const ones: u64 = (~shifted).trailing_zeros
+            const bit16: u16 = bit & 63
+            const start_pos: u16 = arg.w_base | bit16
 
             if (bit + ones == 64) {
                 s.in_run = true
-                s.run_start = arg.w_base + bit
+                s.run_start = start_pos
                 s.w = 0
             } else {
-                s.out = s.out.appendAssumeCapacity({
-                    start: integers.narrowShort(arg.w_base + bit),
-                    length: ones - 1
-                })
+                s.out = s.out.appendAssumeCapacity({ start: start_pos, length: ones - 1 })
                 s.w = shifted >> ones
                 s.bit = bit + ones
             }
@@ -128,16 +129,16 @@ function scanMixedWord(arg: {
 
 function consumeCarryRun(arg: {
     w: u64,
-    w_base: u64,
+    w_base: u16,
     out: Run[],
     in_run: bool,
-    run_start: u64
+    run_start: u16
 }): {
     w: u64,
     bit: u64,
     out: Run[],
     in_run: bool,
-    run_start: u64
+    run_start: u16
 } {
     if (!arg.in_run) {
         return {
@@ -150,31 +151,32 @@ function consumeCarryRun(arg: {
     }
 
     const ones: u64 = (~arg.w).trailing_zeros
+    const wb32: u32 = arg.w_base
+    const rs32: u32 = arg.run_start
 
     if (ones.is_zero) {
-        const len = arg.w_base - 1 - arg.run_start
-
         return {
             w: arg.w,
             bit: 0,
             out: arg.out.appendAssumeCapacity({
-                start: integers.narrowShort(arg.run_start),
-                length: integers.narrowShort(len)
+                start: arg.run_start,
+                length: wb32 - 1 - rs32
             }),
             in_run: false,
             run_start: arg.run_start
         }
     }
 
-    const end = arg.w_base + ones - 1
-    const len = end - arg.run_start
+    const ones16: u16 = ones & 63
+    const end_excl16: u16 = arg.w_base | ones16
+    const end_excl32: u32 = end_excl16
 
     return {
         w: arg.w >> ones,
         bit: ones,
         out: arg.out.appendAssumeCapacity({
-            start: integers.narrowShort(arg.run_start),
-            length: integers.narrowShort(len)
+            start: arg.run_start,
+            length: end_excl32 - 1 - rs32
         }),
         in_run: false,
         run_start: arg.run_start

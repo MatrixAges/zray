@@ -7,6 +7,7 @@ import { NameKind } from "^analyzer/source/state/model"
 import { replace, spread, updateNested } from "../../objects"
 import next from "./next"
 
+import type { LoopBound } from "^analyzer/iteration"
 import type { Prepared } from "^analyzer/model"
 import type { Entries } from "../../objects"
 import type { Work, Object } from "../model"
@@ -81,6 +82,13 @@ function applyField(
         }
     }
 
+    const empty_bounds: LoopBound[] = []
+
+    const loop_bounds = match {
+        work.frames.iterations.is_empty => empty_bounds,
+        _ => work.frames.iterations[work.frames.iterations.length - 1].field_bounds
+    }
+
     const nested = updateNested({
         state: work.state,
         entries: {
@@ -90,6 +98,9 @@ function applyField(
         hint: frame.hint,
         name,
         value: work.value,
+        scope_bindings: work.scopes.bindings,
+        pending_constants: work.pending_constants,
+        loop_bounds,
         span: work.source.tree.nodes[frame.node].span
     })
 

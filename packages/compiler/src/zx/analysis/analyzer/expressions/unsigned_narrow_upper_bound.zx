@@ -1,0 +1,128 @@
+import { max_u32, max_u64 } from "core/const"
+import { scalar_u64, scalar_u8 } from "core/type_table/const"
+
+import combineBinary from "./unsigned_narrow_binary"
+import stepField from "./unsigned_narrow_field"
+import { unsigned_type_caps } from "./unsigned_narrow_lookup"
+import pushChild from "./unsigned_narrow_push"
+import enterScalar from "./unsigned_narrow_scalar"
+
+import type { EvalStack, NarrowContext } from "./unsigned_narrow_lookup"
+
+export default function upperBound(req: NarrowContext, root_node: u32): u64 {
+    const zero_u32: u32 = 0
+    const zero_u8: u8 = 0
+    const zero_u64: u64 = 0
+
+    const init: EvalStack = {
+        nodes: FixedArray.filled(zero_u32),
+        fields: FixedArray.filled(max_u32),
+        depths: FixedArray.filled(zero_u32),
+        stages: FixedArray.filled(zero_u8),
+        firsts: FixedArray.filled(zero_u64),
+        len: 1,
+        res: max_u64
+    }
+
+    mut st = init
+
+    st.nodes[0] = root_node
+    st.depths[0] = 10
+
+    loop({ steps: zero_u32, done: false }, {
+        while: c => !c.done && c.steps < 96,
+        next: c => {
+            stepEval(req, mut st)
+            c.steps += 1
+            c.done = st.len.is_zero
+        }
+    })
+
+    return st.len.is_positive ? max_u64 : st.res
+}
+
+function stepEval(req: NarrowContext, mut st: EvalStack): void {
+    const exprs = req.local.expressions
+    const top = st.len - 1
+    const node = st.nodes[top]
+    const field = st.fields[top]
+    const depth = st.depths[top]
+    const stage = st.stages[top]
+
+    if (field != max_u32) {
+        stepField({
+            req,
+            node,
+            field,
+            depth,
+            stage
+        }, mut st)
+
+        return
+    }
+
+    const expr_type = exprs.types[node]
+
+    if (expr_type < scalar_u8 || expr_type > scalar_u64) {
+        st.res = max_u64
+        st.len = top
+
+        return
+    }
+
+    const t_cap = unsigned_type_caps[expr_type]
+
+    if (stage == 1) {
+        st.res = st.res < t_cap ? st.res : t_cap
+        st.len = top
+
+        return
+    }
+
+    if (stage == 2 || stage == 4) {
+        const base: u64 = exprs.lhs[node]
+        const rhs = exprs.extra[base + 1]
+
+        st.firsts[top] = st.res
+        st.stages[top] = stage == 2 ? 5 : 6
+
+        pushChild(mut st, { child: rhs, depth: depth - 1, fallback: t_cap })
+
+        return
+    }
+
+    if (stage == 5) {
+        const ub_y = st.firsts[top]
+        const ub_max = ub_y > st.res ? ub_y : st.res
+
+        st.res = ub_max < t_cap ? ub_max : t_cap
+        st.len = top
+
+        return
+    }
+
+    if (stage == 3 || stage == 6) {
+        const raw = combineBinary({
+            req,
+            node,
+            t_cap,
+            next: depth - 1,
+            ub_l: stage == 3 ? st.res : st.firsts[top],
+            ub_r: stage == 3 ? null : st.res
+        })
+
+        st.res = raw < t_cap ? raw : t_cap
+        st.len = top
+
+        return
+    }
+
+    if (depth.is_zero) {
+        st.res = t_cap
+        st.len = top
+
+        return
+    }
+
+    enterScalar(req, mut st, { node, depth, t_cap })
+}

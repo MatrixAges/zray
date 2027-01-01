@@ -1,0 +1,207 @@
+import { StatementKind } from "@frontend/parser/body"
+import { ExprKind } from "@frontend/parser/expressions/state"
+
+import unwrapPlace from "./loop_step_place"
+import checkUpdate from "./loop_step_update"
+
+import type { Source } from "../../request"
+import type { StepTarget } from "./loop_step_place"
+
+export type Input = {
+    source: Source,
+    step_body_node: u64,
+    param_name: string,
+    field_name: string,
+    is_scalar: bool
+}
+
+export type Output = bool
+
+export default function isStepMonotonic(in: Input): Output {
+    const step_node = in.source.tree.nodes[in.step_body_node]
+
+    if (step_node.kind != ExprKind.StateBlock) {
+        return false
+    }
+
+    const target: StepTarget = {
+        source: in.source,
+        param_name: in.param_name,
+        field_name: in.field_name,
+        is_scalar: in.is_scalar
+    }
+
+    const mut_ok = checkMutArgs(
+        target,
+        {
+            step_body_node: in.step_body_node,
+            span_start: step_node.span.start,
+            span_end: step_node.span.end
+        }
+    )
+
+    if (!mut_ok) {
+        return false
+    }
+
+    return checkBlocks(target, step_node.first)
+}
+
+function checkMutArgs(
+    target: StepTarget,
+    bounds: { step_body_node: u64, span_start: u64, span_end: u64 }
+): bool {
+    const nodes = target.source.tree.nodes
+
+    const res = loop({
+        k: bounds.step_body_node,
+        steps: 0,
+        ok: true,
+        done: false
+    }, {
+        while: s => (
+            - s.ok
+            - and !s.done
+            - and s.k.is_positive
+            - and s.steps < 512
+        ),
+        next: s => {
+            s.k -= 1
+            s.steps += 1
+
+            const n = nodes[s.k]
+
+            const after_start = n.span.start >= bounds.span_start
+            const before_end = n.span.end <= bounds.span_end
+            const in_span = after_start && before_end
+
+            if (!in_span) {
+                if (bounds.span_start.is_positive && n.span.end <= bounds.span_start) {
+                    s.done = true
+                }
+            } else if (n.kind == ExprKind.Mut && hasMutConflict(target, n.first)) {
+                s.ok = false
+            }
+        }
+    })
+
+    if (!res.ok) {
+        return false
+    }
+
+    const hit_budget = !res.done && res.steps >= 512 && res.k.is_positive
+
+    if (hit_budget) {
+        const prev = nodes[res.k - 1]
+
+        if (prev.span.end > bounds.span_start) {
+            return false
+        }
+    }
+
+    return true
+}
+
+function checkBlocks(target: StepTarget, root_block: u64): bool {
+    const blocks = target.source.blocks
+    const zero_u64: u64 = 0
+    const init_stack: FixedArray<u64, 32> = FixedArray.filled(zero_u64)
+
+    mut stack = init_stack
+
+    stack[0] = root_block
+
+    return loop({ len: 1, budget: 0, ok: true }, {
+        while: b => b.ok && b.len.is_positive,
+        next: b => {
+            b.len -= 1
+
+            const blk = blocks.blocks[stack[b.len]]
+            const step_res = loop({
+                pos: 0,
+                len: b.len,
+                budget: b.budget,
+                ok: true
+            }, {
+                while: s => s.ok && s.pos < blk.count,
+                next: s => {
+                    if (s.budget >= 256) {
+                        s.ok = false
+                    } else {
+                        s.budget += 1
+
+                        const sid = blocks.extra_data[blk.head + s.pos]
+                        const stmt = blocks.statements[sid]
+
+                        if (stmt.kind == StatementKind.Branch) {
+                            if (s.len >= 32) {
+                                s.ok = false
+                            } else {
+                                stack[s.len] = stmt.second
+                                s.len += 1
+
+                                if (stmt.third.is_not_zero) {
+                                    if (s.len >= 32) {
+                                        s.ok = false
+                                    } else {
+                                        stack[s.len] = stmt.third - 1
+                                        s.len += 1
+                                    }
+                                }
+                            }
+                        } else if (stmt.kind == StatementKind.Switch) {
+                            const sw = loop({ c: 0, len: s.len, ok: true }, {
+                                while: w => w.ok && w.c < stmt.count,
+                                next: w => {
+                                    if (w.len >= 32) {
+                                        w.ok = false
+                                    } else {
+                                        const cid = blocks.extra_data[stmt.head + w.c]
+
+                                        stack[w.len] = blocks.cases[cid].body
+                                        w.len += 1
+                                        w.c += 1
+                                    }
+                                }
+                            })
+
+                            s.len = sw.len
+                            s.ok = sw.ok
+                        } else if (stmt.kind == StatementKind.MutBind) {
+                            if (hasMutConflict(target, stmt.first)) {
+                                s.ok = false
+                            }
+                        } else if (stmt.kind == StatementKind.StateUpdate) {
+                            s.ok = checkUpdate(target, stmt)
+                        }
+
+                        s.pos += 1
+                    }
+                }
+            })
+
+            b.len = step_res.len
+            b.budget = step_res.budget
+            b.ok = step_res.ok
+        },
+        return: b => b.ok
+    })
+}
+
+function hasMutConflict(target: StepTarget, node_id: u64): bool {
+    const place = unwrapPlace(target.source, node_id)
+
+    if (place.overflow) {
+        return true
+    }
+
+    if (place.root_name.is_null || place.root_name != target.param_name) {
+        return false
+    }
+
+    return (
+        - place.first_field.is_null
+        - or target.is_scalar
+        - or place.first_field == target.field_name
+    )
+}

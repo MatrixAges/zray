@@ -12,6 +12,7 @@ import { Phase, Action } from "../model"
 import blockType from "./block_type"
 import { throwExpr } from "./divergence"
 
+import type { LoopBound } from "^analyzer/iteration"
 import type { Source } from "../../request"
 import type { Work } from "../model"
 
@@ -106,6 +107,13 @@ export default function (in: Input): Output {
             - and isLoopCall(work.source, statement.first)
         )
 
+        const empty_bounds: LoopBound[] = []
+
+        const loop_bounds = match {
+            work.frames.iterations.is_empty => empty_bounds,
+            _ => work.frames.iterations[work.frames.iterations.length - 1].field_bounds
+        }
+
         const result =
             match {
                 can_discard || is_gen_loop => { state: work.state, value: work.value },
@@ -113,6 +121,7 @@ export default function (in: Input): Output {
                     state: work.state,
                     scope_bindings: work.scopes.bindings,
                     pending_constants: work.pending_constants,
+                    loop_bounds,
                     value: work.value,
                     expected: 0,
                     span: work.source.tree.nodes[statement.first].span

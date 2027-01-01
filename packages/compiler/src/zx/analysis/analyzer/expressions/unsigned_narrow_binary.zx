@@ -1,4 +1,4 @@
-import { max_u16, max_u32, max_u64, max_u8 } from "core/const"
+import { max_u64 } from "core/const"
 import { binaryOperator, unaryOperator } from "core/expression_table/decode"
 import decodeU64 from "core/expression_table/decode/u64"
 import {
@@ -6,14 +6,15 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import { scalar_u16, scalar_u32, scalar_u64, scalar_u8 } from "core/type_table/const"
+import { scalar_u64, scalar_u8 } from "core/type_table/const"
 
 import lookupConstSymbol from "./unsigned_narrow_lookup"
+import { unsigned_type_caps } from "./unsigned_narrow_lookup"
 
-import type { Input } from "./unsigned_narrow_lookup"
+import type { NarrowContext } from "./unsigned_narrow_lookup"
 
 export type BinaryQuery = {
-    req: Input,
+    req: NarrowContext,
     node: u32,
     t_cap: u64,
     next: u32,
@@ -29,25 +30,26 @@ export default function combineBinary(q: BinaryQuery): u64 {
         const ub_r = q.ub_r
         const comb = q.ub_l | ub_r
         const mask_cap = comb.is_zero ? 0 : max_u64 >> comb.leading_zeros
+        const lo_ub = q.ub_l < ub_r ? q.ub_l : ub_r
+        const rem_cap = ub_r.is_positive ? ub_r - 1 : 0
 
         return match op {
-            BinaryOperator.BitAnd => minU64(q.t_cap, minU64(q.ub_l, ub_r)),
-            BinaryOperator.Remainder =>
-                minU64(q.t_cap, minU64(q.ub_l, ub_r.is_positive ? ub_r - 1 : 0)),
-            BinaryOperator.BitOr => minU64(q.t_cap, mask_cap),
-            BinaryOperator.BitXor => minU64(q.t_cap, mask_cap),
+            BinaryOperator.BitAnd => lo_ub,
+            BinaryOperator.Remainder => q.ub_l < rem_cap ? q.ub_l : rem_cap,
+            BinaryOperator.BitOr => mask_cap,
+            BinaryOperator.BitXor => mask_cap,
             BinaryOperator.Add =>
-                minU64(q.t_cap, q.ub_l > max_u64 - ub_r ? max_u64 : q.ub_l + ub_r),
+                q.ub_l > max_u64 - ub_r ? max_u64 : q.ub_l + ub_r,
             _ => match {
                 q.ub_l.is_zero || ub_r.is_zero => 0,
                 q.ub_l > max_u64 / ub_r => q.t_cap,
-                _ => minU64(q.t_cap, q.ub_l * ub_r)
+                _ => q.ub_l * ub_r
             }
         }
     }
 
     if (op == BinaryOperator.Subtract || op == BinaryOperator.SatSub) {
-        return minU64(q.t_cap, q.ub_l)
+        return q.ub_l
     }
 
     const base: u64 = exprs.lhs[q.node]
@@ -55,23 +57,23 @@ export default function combineBinary(q: BinaryQuery): u64 {
 
     return match op {
         BinaryOperator.ShiftRight => match {
-            k.is_null => minU64(q.t_cap, q.ub_l),
+            k.is_null => q.ub_l,
             k >= 64 => 0,
-            _ => minU64(q.t_cap, q.ub_l >> k)
+            _ => q.ub_l >> k
         },
         BinaryOperator.Divide => match {
-            k.is_not_null && k.is_positive => minU64(q.t_cap, q.ub_l / k),
-            _ => minU64(q.t_cap, q.ub_l)
+            k.is_not_null && k.is_positive => q.ub_l / k,
+            _ => q.ub_l
         },
         _ => match {
             k.is_null || k >= 64 => q.t_cap,
             q.ub_l > (max_u64 >> k) => q.t_cap,
-            _ => minU64(q.t_cap, q.ub_l << k)
+            _ => q.ub_l << k
         }
     }
 }
 
-function exactConst(req: Input, start_node: u32, max_steps: u32): u64? {
+function exactConst(req: NarrowContext, start_node: u32, max_steps: u32): u64? {
     const exprs = req.local.expressions
     const none_val: u64? = null
     const zero_u32: u32 = 0
@@ -90,7 +92,7 @@ function exactConst(req: Input, start_node: u32, max_steps: u32): u64? {
             if (expr_type < scalar_u8 || expr_type > scalar_u64) {
                 s.done = true
             } else {
-                const cap = typeCap(expr_type)
+                const cap = unsigned_type_caps[expr_type]
                 const next_mask = s.mask & cap
                 const kind = exprs.kinds[s.node]
 
@@ -128,17 +130,4 @@ function exactConst(req: Input, start_node: u32, max_steps: u32): u64? {
         },
         return: s => s.hit
     })
-}
-
-function minU64(a: u64, b: u64): u64 {
-    return a < b ? a : b
-}
-
-function typeCap(id: u32): u64 {
-    return match id {
-        scalar_u8 => max_u8,
-        scalar_u16 => max_u16,
-        scalar_u32 => max_u32,
-        _ => max_u64
-    }
 }

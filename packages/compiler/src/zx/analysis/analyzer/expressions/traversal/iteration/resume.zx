@@ -5,6 +5,7 @@ import { CaptureMode } from "^analyzer/run_captures"
 import { Phase, Action } from "../model"
 import genCond from "./gen_cond"
 import genFinishIter from "./gen_finish_iter"
+import extractLoopBounds from "./loop_bounds"
 import replay from "./replay"
 import start from "./start"
 
@@ -75,6 +76,29 @@ export default function (in: Input): Output {
             capture_frame: entered.context.capture_frame
         })
 
+        const step_bounds = match {
+            entered.state.diagnostic.message.is_not_empty => frame.base_bounds,
+            _ => extractLoopBounds({
+                source: work.source,
+                tables: {
+                    base: entered.state.types.context.base,
+                    delta: entered.state.types.delta
+                },
+                narrow: {
+                    local: entered.state.local,
+                    scope_bindings: work.scopes.bindings,
+                    pending_constants: work.pending_constants,
+                    loop_bounds: frame.base_bounds
+                },
+                cond_param: frame.condition_parameter,
+                cond_body: body.value,
+                step_param: entered.parameter,
+                step_type: step_input_type,
+                step_body_node: entered.body,
+                postcondition: frame.postcondition
+            })
+        }
+
         const iterations = work.frames.iterations.with(position, {
             ...frame,
             condition_parameter: cond_res.condition_parameter,
@@ -82,7 +106,8 @@ export default function (in: Input): Output {
             condition_captures: captures,
             gen_step_symbol: cond_res.gen_step_symbol,
             parameter: entered.parameter,
-            context: entered.context
+            context: entered.context,
+            field_bounds: step_bounds
         })
 
         return {
@@ -140,7 +165,8 @@ export default function (in: Input): Output {
                 step_body: body.value,
                 step_captures: captures,
                 result_parameter: entered.parameter,
-                context: entered.context
+                context: entered.context,
+                field_bounds: frame.base_bounds
             }),
             frames.actions: work.frames.actions.push(Action.IterationReturn).value
         }

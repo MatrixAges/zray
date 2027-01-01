@@ -149,3 +149,59 @@ test "positive analyze: bounded unsigned narrowing proofs" {
         \\}
     , null);
 }
+
+test "positive analyze: bounded loop induction variable unsigned narrowing" {
+    try h.analyzeCase(
+        \\export type Input = { cond: bool, end16: u16, w1: u16 }
+        \\export type Output = { a: u64, b: u64, c: u64, last: u64 }
+        \\export default function (in: Input): Output {
+        \\  const a = loop({ wi: 0, count: 0 }, {
+        \\    while: s => s.wi < 1024,
+        \\    next: s => {
+        \\      s.count += 1
+        \\      if (in.cond) {
+        \\        const base: u16 = s.wi << 6
+        \\        s.count += base
+        \\      }
+        \\      s.wi += 1
+        \\    },
+        \\    return: s => s.count
+        \\  })
+        \\  const e32: u32 = in.end16
+        \\  const b = loop({ v: 0, acc: 0 }, {
+        \\    while: s => s.v <= e32,
+        \\    next: s => {
+        \\      const cur16: u16 = s.v
+        \\      s.acc += cur16
+        \\      s.v = s.v + 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\  const c = loop({ wi: 0, sum: 0 }, {
+        \\    while: s => s.wi <= in.w1 && s.wi < 1024,
+        \\    next: s => {
+        \\      const b16: u16 = s.wi << 6
+        \\      s.sum += b16
+        \\      s.wi += 1
+        \\    },
+        \\    return: s => s.sum
+        \\  })
+        \\  const last = loop(0, {
+        \\    while: i => i < 200,
+        \\    next: i => {
+        \\      if (in.cond) {
+        \\        const byte: u8 = i
+        \\        if (byte.is_zero) {
+        \\          i += 1
+        \\        } else {
+        \\          i += 1
+        \\        }
+        \\      } else {
+        \\        i += 1
+        \\      }
+        \\    }
+        \\  })
+        \\  return { a, b, c, last }
+        \\}
+    , null);
+}

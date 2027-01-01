@@ -1,4 +1,4 @@
-import integers from "std:integer"
+import { bitmap_words } from "../const"
 
 export type Input = { words: u64[], idx: u32 }
 
@@ -9,13 +9,16 @@ export default function select(in: Input): Output {
     const found: u16? = null
 
     return loop({ wi: 0, rem: rem_init, found }, {
-        while: s => s.wi < in.words.length && s.found.is_null,
+        while: s => s.wi < bitmap_words && s.wi < in.words.length && s.found.is_null,
         next: s => {
             const w = in.words[s.wi]
             const p: u64 = w.ones_count
 
             if (s.rem < p) {
-                s.found = integers.narrowShort((s.wi << 6) | nthSetBit(w, s.rem))
+                const base: u16 = s.wi << 6
+                const bit: u16 = nthSetBit(w, s.rem) & 63
+
+                s.found = base | bit
             } else {
                 s.rem -= p
                 s.wi += 1

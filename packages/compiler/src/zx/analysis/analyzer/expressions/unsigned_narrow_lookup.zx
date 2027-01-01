@@ -1,13 +1,36 @@
-import type { Local } from "../local"
+import { max_u16, max_u32, max_u64, max_u8 } from "core/const"
+
+import peelCapture from "./unsigned_narrow_peel"
+
+import type { Local, LoopBound } from "../local"
+
+export type { LoopBound } from "../local"
+
+export const unsigned_type_caps: u64[] = [
+    max_u64,
+    max_u64,
+    max_u8,
+    max_u16,
+    max_u32,
+    max_u64
+]
 
 export type ScopeBindings = { symbols: u32?[], values: u32[], borrows: bool[] }
 
 export type PendingConstants = { symbols: u32[], values: u32[] }
 
+export type NarrowContext = {
+    local: Local,
+    scope_bindings?: ScopeBindings,
+    pending_constants?: PendingConstants,
+    loop_bounds?: LoopBound[]
+}
+
 export type Input = {
     local: Local,
     scope_bindings?: ScopeBindings,
     pending_constants?: PendingConstants,
+    loop_bounds?: LoopBound[],
     value: u32,
     actual: u32,
     expected: u32
@@ -15,6 +38,7 @@ export type Input = {
 
 export type EvalStack = {
     nodes: FixedArray<u32, 32>,
+    fields: FixedArray<u32, 32>,
     depths: FixedArray<u32, 32>,
     stages: FixedArray<u8, 32>,
     firsts: FixedArray<u64, 32>,
@@ -22,7 +46,8 @@ export type EvalStack = {
     res: u64
 }
 
-export default function lookupConstSymbol(req: Input, sym: u32): u32? {
+export default function lookupConstSymbol(req: NarrowContext, raw_sym: u32): u32? {
+    const sym = peelCapture(req.local, raw_sym)
     const sym_idx: u64 = sym
 
     if (sym_idx < req.local.mut_symbols.length && req.local.mut_symbols[sym_idx]) {

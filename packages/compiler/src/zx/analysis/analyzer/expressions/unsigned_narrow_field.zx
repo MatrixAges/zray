@@ -1,0 +1,160 @@
+import { max_u32, max_u64 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import lookupLoopBound from "./unsigned_narrow_bound"
+import peelCapture from "./unsigned_narrow_peel"
+import pushChild from "./unsigned_narrow_push"
+
+import type { EvalStack, NarrowContext } from "./unsigned_narrow_lookup"
+
+export default function stepField(
+    ctx: {
+        req: NarrowContext,
+        node: u32,
+        field: u32,
+        depth: u32,
+        stage: u8
+    },
+    mut st: EvalStack
+): void {
+    const exprs = ctx.req.local.expressions
+    const top = st.len - 1
+
+    if (ctx.stage == 2) {
+        const base: u64 = exprs.lhs[ctx.node]
+
+        st.firsts[top] = st.res
+        st.stages[top] = 5
+
+        pushField(mut st, {
+            child: exprs.extra[base + 1],
+            field: ctx.field,
+            depth: ctx.depth - 1
+        })
+
+        return
+    }
+
+    if (ctx.stage == 5) {
+        const ub_y = st.firsts[top]
+
+        st.res = ub_y > st.res ? ub_y : st.res
+        st.len = top
+
+        return
+    }
+
+    if (ctx.depth.is_zero) {
+        st.res = max_u64
+        st.len = top
+
+        return
+    }
+
+    const kind = exprs.kinds[ctx.node]
+
+    if (kind == ExpressionKind.Reference) {
+        const sym = peelCapture(ctx.req.local, exprs.lhs[ctx.node])
+        const hit = lookupLoopBound(ctx.req.loop_bounds, sym, ctx.field)
+
+        if (hit.is_not_null) {
+            st.res = hit
+            st.len = top
+
+            return
+        }
+
+        const rhs_id = lookupScopeBinding(ctx.req, sym)
+
+        if (rhs_id.is_not_null && rhs_id != ctx.node) {
+            st.nodes[top] = rhs_id
+            st.depths[top] = ctx.depth - 1
+
+            return
+        }
+    } else if (kind == ExpressionKind.Object) {
+        const base: u64 = exprs.lhs[ctx.node]
+        const count: u64 = exprs.rhs[ctx.node]
+
+        const hit = loop({ k: 0, val: max_u32, found: false }, {
+            while: s => !s.found && s.k < count,
+            next: s => {
+                if (exprs.extra[base + 1 + s.k] == ctx.field) {
+                    s.val = exprs.extra[base + 1 + count + s.k]
+                    s.found = true
+                }
+
+                s.k += 1
+            },
+            return: s => s.pick("found", "val")
+        })
+
+        if (hit.found) {
+            st.nodes[top] = hit.val
+            st.fields[top] = max_u32
+            st.depths[top] = ctx.depth - 1
+            st.stages[top] = 0
+
+            return
+        }
+    } else if (kind == ExpressionKind.Scope) {
+        st.nodes[top] = exprs.extra[exprs.lhs[ctx.node]]
+        st.depths[top] = ctx.depth - 1
+
+        return
+    } else if (kind == ExpressionKind.Conditional) {
+        const base: u64 = exprs.lhs[ctx.node]
+
+        st.stages[top] = 2
+
+        pushField(mut st, {
+            child: exprs.extra[base],
+            field: ctx.field,
+            depth: ctx.depth - 1
+        })
+
+        return
+    }
+
+    st.res = max_u64
+    st.len = top
+}
+
+function pushField(mut st: EvalStack, arg: { child: u32, field: u32, depth: u32 }): void {
+    pushChild(mut st, {
+        child: arg.child,
+        field: arg.field,
+        depth: arg.depth,
+        fallback: max_u64
+    })
+}
+
+function lookupScopeBinding(req: NarrowContext, sym: u32): u32? {
+    const sym_idx: u64 = sym
+
+    if (sym_idx < req.local.mut_symbols.length && req.local.mut_symbols[sym_idx]) {
+        return null
+    }
+
+    const sb = req.scope_bindings
+
+    if (sb.is_null) {
+        return null
+    }
+
+    const empty: u32? = null
+
+    return loop({ i: sb.symbols.length, hit: empty }, {
+        while: s => s.hit.is_null && s.i.is_positive,
+        next: s => {
+            s.i -= 1
+
+            const entry = sb.symbols[s.i]
+
+            if (entry.is_not_null && entry == sym) {
+                s.hit = sb.values[s.i]
+            }
+        },
+        return: s => s.hit
+    })
+}

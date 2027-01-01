@@ -1,0 +1,158 @@
+import { max_u32 } from "core/const"
+import { binaryOperator, unaryOperator } from "core/expression_table/decode"
+import decodeU64 from "core/expression_table/decode/u64"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import lookupLoopBound from "./unsigned_narrow_bound"
+import lookupConstSymbol from "./unsigned_narrow_lookup"
+import peelCapture from "./unsigned_narrow_peel"
+import pushChild from "./unsigned_narrow_push"
+
+import type { EvalStack, NarrowContext } from "./unsigned_narrow_lookup"
+
+export default function enterScalar(
+    req: NarrowContext,
+    mut st: EvalStack,
+    meta: { node: u32, depth: u32, t_cap: u64 }
+): void {
+    const exprs = req.local.expressions
+    const top = st.len - 1
+    const next = meta.depth - 1
+    const kind = exprs.kinds[meta.node]
+
+    if (kind == ExpressionKind.Integer) {
+        const lit = decodeU64({
+            lo: exprs.lhs[meta.node],
+            hi: exprs.rhs[meta.node]
+        })
+
+        st.res = lit < meta.t_cap ? lit : meta.t_cap
+        st.len = top
+
+        return
+    }
+
+    if (kind == ExpressionKind.Unary) {
+        const op = unaryOperator(exprs.rhs[meta.node])
+
+        if (op == UnaryOperator.Widen || op == UnaryOperator.IntTrunc) {
+            const opd = exprs.lhs[meta.node]
+
+            st.stages[top] = 1
+
+            pushChild(mut st, { child: opd, depth: next, fallback: meta.t_cap })
+
+            return
+        }
+
+        const fixed_ub = match op {
+            UnaryOperator.BoolToInt => 1,
+            UnaryOperator.IntClz => 64,
+            UnaryOperator.IntCtz => 64,
+            UnaryOperator.IntPopCount => 64,
+            _ => meta.t_cap
+        }
+
+        st.res = fixed_ub < meta.t_cap ? fixed_ub : meta.t_cap
+        st.len = top
+
+        return
+    }
+
+    if (kind == ExpressionKind.Reference) {
+        const sym = peelCapture(req.local, exprs.lhs[meta.node])
+        const hit = lookupLoopBound(req.loop_bounds, sym, max_u32)
+
+        if (hit.is_not_null) {
+            st.res = hit < meta.t_cap ? hit : meta.t_cap
+            st.len = top
+
+            return
+        }
+
+        const rhs_id = lookupConstSymbol(req, exprs.lhs[meta.node])
+
+        if (rhs_id.is_null || rhs_id == meta.node) {
+            st.res = meta.t_cap
+            st.len = top
+
+            return
+        }
+
+        st.stages[top] = 1
+
+        pushChild(mut st, { child: rhs_id, depth: next, fallback: meta.t_cap })
+
+        return
+    }
+
+    if (kind == ExpressionKind.Field) {
+        st.stages[top] = 1
+
+        pushChild(mut st, {
+            child: exprs.lhs[meta.node],
+            field: exprs.rhs[meta.node],
+            depth: next,
+            fallback: meta.t_cap
+        })
+
+        return
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        const res = exprs.extra[exprs.lhs[meta.node]]
+
+        st.stages[top] = 1
+
+        pushChild(mut st, { child: res, depth: next, fallback: meta.t_cap })
+
+        return
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const cond = exprs.extra[exprs.lhs[meta.node]]
+
+        st.stages[top] = 2
+
+        pushChild(mut st, { child: cond, depth: next, fallback: meta.t_cap })
+
+        return
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const base: u64 = exprs.lhs[meta.node]
+        const op = binaryOperator(exprs.rhs[meta.node])
+
+        const bin_stage: u8 = match op {
+            BinaryOperator.Subtract => 3,
+            BinaryOperator.SatSub => 3,
+            BinaryOperator.ShiftRight => 3,
+            BinaryOperator.Divide => 3,
+            BinaryOperator.ShiftLeft => 3,
+            BinaryOperator.BitAnd => 4,
+            BinaryOperator.Remainder => 4,
+            BinaryOperator.BitOr => 4,
+            BinaryOperator.BitXor => 4,
+            BinaryOperator.Add => 4,
+            BinaryOperator.Multiply => 4,
+            _ => 0
+        }
+
+        if (bin_stage.is_not_zero) {
+            const left = exprs.extra[base]
+
+            st.stages[top] = bin_stage
+
+            pushChild(mut st, { child: left, depth: next, fallback: meta.t_cap })
+
+            return
+        }
+    }
+
+    st.res = meta.t_cap
+    st.len = top
+}

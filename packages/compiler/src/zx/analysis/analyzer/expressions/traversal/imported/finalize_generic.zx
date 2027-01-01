@@ -9,6 +9,7 @@ import mismatchDetail from "../../mismatch_detail"
 
 import type { Table } from "core/type_table/model"
 import type { Span } from "@frontend/lexer"
+import type { LoopBound } from "^analyzer/iteration"
 import type { Prepared } from "^analyzer/model"
 import type { Imported, Work } from "../model"
 
@@ -153,6 +154,12 @@ function coerceArgs(
     const target = row({ tables, id: concrete_input })
     const tbl = target.delta ? tables.delta : tables.base
     const empty_u32: u32[] = []
+    const empty_bounds: LoopBound[] = []
+
+    const loop_bounds = match {
+        work.frames.iterations.is_empty => empty_bounds,
+        _ => work.frames.iterations[work.frames.iterations.length - 1].field_bounds
+    }
 
     return loop({ pos: 0, state: init_state, values: empty_u32 }, {
         while: st => st.state.diagnostic.message.is_empty && st.pos < frame.values.length,
@@ -195,6 +202,7 @@ function coerceArgs(
                     state: st.state,
                     scope_bindings: work.scopes.bindings,
                     pending_constants: work.pending_constants,
+                    loop_bounds,
                     value: arg_val,
                     expected: expected_i,
                     span: arg_span
