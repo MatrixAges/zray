@@ -1,0 +1,44 @@
+<Module>
+    <Type from="model" as="SourceSignatureModel" />
+
+    <Args
+        in={SourceSignatureModel.DefaultSignatureInput}
+        out={SourceSignatureModel.DefaultSignature}
+    />
+
+    <If on={$in.syntax.default_return_type.is_not_zero}>
+        <Call fn="default_mut" in={{ syntax: $in.syntax, types: $in.types }} />
+
+        <Return
+            value={{
+                types: $ctx.default_mut.types,
+                input_type: $ctx.default_mut.input_type,
+                output_type: $ctx.default_mut.output_type,
+                mut_mask: $ctx.default_mut.mut_mask,
+                diagnostic: $ctx.default_mut.diagnostic
+            }}
+        />
+
+        <Else>
+            <Call
+                module="../../analysis/analyzer/signature"
+                in={{
+                    syntax: $in.syntax,
+                    types: $in.types,
+                    file_name: $in.file_name,
+                    bytes: $in.bytes
+                }}
+            />
+
+            <Return
+                value={{
+                    types: $ctx.signature.types,
+                    input_type: $ctx.signature.input_type,
+                    output_type: $ctx.signature.output_type,
+                    mut_mask: 0,
+                    diagnostic: $ctx.signature.diagnostic
+                }}
+            />
+        </Else>
+    </If>
+</Module>

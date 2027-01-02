@@ -29,8 +29,14 @@ export default function (in: Input): Output {
     }
 
     const empty_sigs: ResolvedSignature[] = []
+    const empty_names: string[] = []
 
-    return loop({ state: in.state, index: 0, signatures: empty_sigs }, {
+    return loop({
+        state: in.state,
+        index: 0,
+        signatures: empty_sigs,
+        seen_names: empty_names
+    }, {
         while: cur =>
             (
                 - cur.state.diagnostic.message.is_empty
@@ -43,7 +49,8 @@ export default function (in: Input): Output {
             const name_err = checkName({
                 fn_text,
                 default_name,
-                signatures: cur.signatures
+                seen_names: cur.seen_names,
+                exported: pf.exported
             })
 
             if (name_err.is_not_empty) {
@@ -54,6 +61,8 @@ export default function (in: Input): Output {
                     end: pf.name.end
                 }
             } else {
+                cur.seen_names = cur.seen_names.push(fn_text).value
+
                 const one = resolveOne({
                     state: cur.state,
                     bytes,

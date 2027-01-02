@@ -18,170 +18,8 @@
         <Return value={$ctx.initial} />
     </If>
 
-    <If on={$in.declarations.syntax.default_return_type.is_not_zero}>
-        <Call
-            fn="default_mut"
-            in={{ syntax: $in.declarations.syntax, types: $ctx.declarations.types }}
-        />
-
-        <If on={$ctx.default_mut.diagnostic.message.is_not_empty}>
-            <Call
-                fn="initial"
-                in={{
-                    syntax: $in.declarations.syntax,
-                    types: $ctx.default_mut.types,
-                    diagnostic: $ctx.default_mut.diagnostic
-                }}
-            />
-
-            <Return value={$ctx.initial} />
-        </If>
-
-        <Call
-            fn="../../analysis/analyzer.exports"
-            in={{
-                state: {
-                    types: $ctx.default_mut.types,
-                    diagnostic: $ctx.default_mut.diagnostic
-                }
-            }}
-        />
-
-        <If on={$ctx.exports.state.diagnostic.message.is_not_empty}>
-            <Call
-                fn="initial"
-                in={{
-                    syntax: $in.declarations.syntax,
-                    types: $ctx.exports.state.types,
-                    diagnostic: $ctx.exports.state.diagnostic
-                }}
-            />
-
-            <Return value={$ctx.initial} />
-        </If>
-
-        <Call fn="../../analysis/constants.borrowedValues" in={$in.constant_rows} />
-
-        <Call
-            module="../../analysis/constants/declarations/analyze"
-            in={{
-                ...$in.declarations.pick("bytes", "syntax", "native"),
-                types: $ctx.exports.state.types,
-                imports: $ctx.borrowedValues
-            }}
-        />
-
-        <If on={$ctx.analyze.diagnostic.message.is_not_empty}>
-            <Call
-                fn="initial"
-                in={{
-                    syntax: $in.declarations.syntax,
-                    types: $ctx.analyze.types,
-                    diagnostic: $ctx.analyze.diagnostic
-                }}
-            />
-
-            <Return value={$ctx.initial} />
-        </If>
-
-        <If
-            on={(
-                - $in.declarations.syntax.generator_return_type.is_not_null
-                - and $in.declarations.syntax.body.is_not_null
-                - and !$in.declarations.syntax.generator
-            )}
-        >
-            <Call
-                module="cursor/execute"
-                in={{
-                    syntax: $in.declarations.syntax,
-                    types: $ctx.analyze.types,
-                    file_name: $in.declarations.nominal_origin.owner,
-                    output_type: $ctx.default_mut.output_type
-                }}
-            />
-
-            <If on={$ctx.execute.diagnostic.message.is_not_empty}>
-                <Call
-                    fn="initial"
-                    in={{
-                        syntax: $in.declarations.syntax,
-                        types: $ctx.execute.types,
-                        diagnostic: $ctx.execute.diagnostic
-                    }}
-                />
-
-                <Return value={$ctx.initial} />
-            </If>
-
-            <Call
-                fn="exported_functions"
-                in={{
-                    syntax: $in.declarations.syntax,
-                    bytes: $in.declarations.bytes,
-                    types: $ctx.execute.types,
-                    members: $ctx.execute.members
-                }}
-            />
-
-            <Return
-                value={{
-                    type_delta: $ctx.exported_functions.types.delta,
-                    nominal_delta: $ctx.exported_functions.types.nominal_delta,
-                    input_type: $ctx.default_mut.input_type,
-                    output_type: $ctx.execute.output_type,
-                    mut_mask: $ctx.default_mut.mut_mask,
-                    members: $ctx.exported_functions.members,
-                    surface: {
-                        export_names: $ctx.exports.names,
-                        export_types: $ctx.exports.types,
-                        constant_scope: $ctx.analyze.scope,
-                        constant_first: $ctx.analyze.first
-                    },
-                    type_only: false,
-                    has_store: false,
-                    diagnostic: $ctx.exported_functions.diagnostic
-                }}
-            />
-        </If>
-
-        <Call
-            fn="exported_functions"
-            in={{
-                syntax: $in.declarations.syntax,
-                bytes: $in.declarations.bytes,
-                types: $ctx.analyze.types,
-                members: []
-            }}
-        />
-
-        <Return
-            value={{
-                type_delta: $ctx.exported_functions.types.delta,
-                nominal_delta: $ctx.exported_functions.types.nominal_delta,
-                input_type: $ctx.default_mut.input_type,
-                output_type: $ctx.default_mut.output_type,
-                mut_mask: $ctx.default_mut.mut_mask,
-                members: $ctx.exported_functions.members,
-                surface: {
-                    export_names: $ctx.exports.names,
-                    export_types: $ctx.exports.types,
-                    constant_scope: $ctx.analyze.scope,
-                    constant_first: $ctx.analyze.first
-                },
-                type_only:
-                    (
-                        - $in.declarations.syntax.body.is_null
-                        - or $in.declarations.syntax.generator
-                    ),
-                has_store: false,
-                diagnostic: $ctx.exported_functions.diagnostic
-            }}
-        />
-    </If>
-
     <Call
-        module="../../analysis/analyzer/signature"
+        module="default_signature"
         in={{
             syntax: $in.declarations.syntax,
             types: $ctx.declarations.types,
@@ -190,13 +28,13 @@
         }}
     />
 
-    <If on={$ctx.signature.diagnostic.message.is_not_empty}>
+    <If on={$ctx.default_signature.diagnostic.message.is_not_empty}>
         <Call
             fn="initial"
             in={{
                 syntax: $in.declarations.syntax,
-                types: $ctx.signature.types,
-                diagnostic: $ctx.signature.diagnostic
+                types: $ctx.default_signature.types,
+                diagnostic: $ctx.default_signature.diagnostic
             }}
         />
 
@@ -207,8 +45,8 @@
         fn="../../analysis/analyzer.exports"
         in={{
             state: {
-                types: $ctx.signature.types,
-                diagnostic: $ctx.signature.diagnostic
+                types: $ctx.default_signature.types,
+                diagnostic: $ctx.default_signature.diagnostic
             }
         }}
     />
@@ -250,65 +88,27 @@
         <Return value={$ctx.initial} />
     </If>
 
-    <If
-        on={(
-            - $in.declarations.syntax.generator_return_type.is_not_null
-            - and $in.declarations.syntax.body.is_not_null
-            - and !$in.declarations.syntax.generator
-        )}
-    >
+    <Call
+        module="cursor_step"
+        in={{
+            syntax: $in.declarations.syntax,
+            types: $ctx.analyze.types,
+            file_name: $in.declarations.nominal_origin.owner,
+            output_type: $ctx.default_signature.output_type
+        }}
+    />
+
+    <If on={$ctx.cursor_step.diagnostic.message.is_not_empty}>
         <Call
-            module="cursor/execute"
+            fn="initial"
             in={{
                 syntax: $in.declarations.syntax,
-                types: $ctx.analyze.types,
-                file_name: $in.declarations.nominal_origin.owner,
-                output_type: $ctx.signature.output_type
+                types: $ctx.cursor_step.types,
+                diagnostic: $ctx.cursor_step.diagnostic
             }}
         />
 
-        <If on={$ctx.execute.diagnostic.message.is_not_empty}>
-            <Call
-                fn="initial"
-                in={{
-                    syntax: $in.declarations.syntax,
-                    types: $ctx.execute.types,
-                    diagnostic: $ctx.execute.diagnostic
-                }}
-            />
-
-            <Return value={$ctx.initial} />
-        </If>
-
-        <Call
-            fn="exported_functions"
-            in={{
-                syntax: $in.declarations.syntax,
-                bytes: $in.declarations.bytes,
-                types: $ctx.execute.types,
-                members: $ctx.execute.members
-            }}
-        />
-
-        <Return
-            value={{
-                type_delta: $ctx.exported_functions.types.delta,
-                nominal_delta: $ctx.exported_functions.types.nominal_delta,
-                input_type: $ctx.signature.input_type,
-                output_type: $ctx.execute.output_type,
-                mut_mask: 0,
-                members: $ctx.exported_functions.members,
-                surface: {
-                    export_names: $ctx.exports.names,
-                    export_types: $ctx.exports.types,
-                    constant_scope: $ctx.analyze.scope,
-                    constant_first: $ctx.analyze.first
-                },
-                type_only: false,
-                has_store: false,
-                diagnostic: $ctx.exported_functions.diagnostic
-            }}
-        />
+        <Return value={$ctx.initial} />
     </If>
 
     <Call
@@ -316,8 +116,8 @@
         in={{
             syntax: $in.declarations.syntax,
             bytes: $in.declarations.bytes,
-            types: $ctx.analyze.types,
-            members: []
+            types: $ctx.cursor_step.types,
+            members: $ctx.cursor_step.members
         }}
     />
 
@@ -325,9 +125,9 @@
         value={{
             type_delta: $ctx.exported_functions.types.delta,
             nominal_delta: $ctx.exported_functions.types.nominal_delta,
-            input_type: $ctx.signature.input_type,
-            output_type: $ctx.signature.output_type,
-            mut_mask: 0,
+            input_type: $ctx.default_signature.input_type,
+            output_type: $ctx.cursor_step.output_type,
+            mut_mask: $ctx.default_signature.mut_mask,
             members: $ctx.exported_functions.members,
             surface: {
                 export_names: $ctx.exports.names,
@@ -335,11 +135,7 @@
                 constant_scope: $ctx.analyze.scope,
                 constant_first: $ctx.analyze.first
             },
-            type_only:
-                (
-                    - $in.declarations.syntax.body.is_null
-                    - or $in.declarations.syntax.generator
-                ),
+            type_only: $ctx.cursor_step.type_only,
             has_store: false,
             diagnostic: $ctx.exported_functions.diagnostic
         }}

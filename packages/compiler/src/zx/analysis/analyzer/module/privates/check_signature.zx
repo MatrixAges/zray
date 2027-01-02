@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         - or next_cap.invalid_container
     )
 
-    const is_hook = !pf.generator && hook
+    const is_hook = !pf.exported && !pf.generator && hook
     const bad_in_cap = !is_hook && in_cap.has_capability
     const bad_out_cap = !is_hook && out_cap.has_capability
 
@@ -159,16 +159,18 @@ export default function (in: Input): Output {
     }
 
     if (cap_bad) {
+        const pure_cap_msg = match pf.exported {
+            true => "exported named functions cannot perform capability effects",
+            _ => "private pure functions cannot perform capability effects"
+        }
+
         const cap_err = match {
             invalid_container => {
                 code: "capability",
                 msg:
                     "capability handles cannot be stored in collections, optionals, or tagged unions"
             },
-            in_cap.has_capability => {
-                code: "contract",
-                msg: "private pure functions cannot perform capability effects"
-            },
+            in_cap.has_capability => { code: "contract", msg: pure_cap_msg },
             _ => {
                 code: "capability",
                 msg:

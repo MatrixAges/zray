@@ -80,6 +80,10 @@ _MONO_RE = re.compile(
     r"-Dgenerated-partitions\s*=\s*0\b|\bmonolithic\b|\bsingle-partition\b|单分区",
     re.IGNORECASE,
 )
+_EXPLICIT_SMOKE_PROFILE_RE = re.compile(
+    r"\bsmoke_stage1(?:\.py)?\s*\[\s*(release-small-mono|release-fast-mono|release-small-part|release-fast-part|default)\s*\]",
+    re.IGNORECASE,
+)
 _STAGE_BIN_PATTERNS = (
     re.compile(
         r"\bstage1_bin\s*=\s*(?:[\d,]+\s*B\s*[(\（]\s*(?P<mib>[0-9]+(?:\.[0-9]+)?)\s*Mi?B|(?P<mib2>[0-9]+(?:\.[0-9]+)?)\s*Mi?B|(?P<bytes>[\d,]+)\s*B\b)",
@@ -284,9 +288,20 @@ def _extract_stage_bin_mb(text: str) -> float | None:
 
 def classify_wave_profile(text: str) -> str:
     """Classify the stage1/stage3/smoke_stage1 build profile tested in a wave record."""
+    metrics_raw = _metrics_lines(text)
+    if metrics_raw:
+        metrics_clean = re.sub(r"[`*]", "", metrics_raw)
+        explicit = _EXPLICIT_SMOKE_PROFILE_RE.search(metrics_clean)
+        if explicit:
+            return explicit.group(1).lower()
+
     clean = re.sub(r"[`*]", "", text)
     for pat in _NON_BOOTSTRAP_NOISE_PATTERNS:
         clean = pat.sub(" ", clean)
+
+    explicit = _EXPLICIT_SMOKE_PROFILE_RE.search(clean)
+    if explicit:
+        return explicit.group(1).lower()
 
     clauses = [c.strip() for c in re.split(r"[;\n|·；]+", clean) if c.strip()]
     boot_clauses = [c for c in clauses if _BOOTSTRAP_SUBJECT_RE.search(c)]
@@ -339,14 +354,42 @@ def classify_wave_profile(text: str) -> str:
     if opt is None:
         return "default"
 
-    if boot_text and _PART_RE.search(boot_text):
-        part = "part"
-    elif boot_text and _MONO_RE.search(boot_text):
-        part = "mono"
-    elif _PART_RE.search(clean):
-        part = "part"
-    else:
-        part = "mono"
+    part: str | None = None
+    smoke_clauses = [
+        c
+        for c in boot_clauses
+        if re.search(r"\bsmoke_stage1(?:\.py)?\b", c, re.IGNORECASE)
+    ]
+    for clause in smoke_clauses:
+        has_mono = bool(_MONO_RE.search(clause))
+        has_part = bool(_PART_RE.search(clause))
+        if has_mono and not has_part:
+            part = "mono"
+            break
+        if has_part and not has_mono:
+            part = "part"
+            break
+
+    if part is None:
+        for clause in boot_clauses:
+            has_mono = bool(_MONO_RE.search(clause))
+            has_part = bool(_PART_RE.search(clause))
+            if has_mono and not has_part:
+                part = "mono"
+                break
+            if has_part and not has_mono:
+                part = "part"
+                break
+
+    if part is None:
+        if boot_text and _PART_RE.search(boot_text):
+            part = "part"
+        elif boot_text and _MONO_RE.search(boot_text):
+            part = "mono"
+        elif _PART_RE.search(clean):
+            part = "part"
+        else:
+            part = "mono"
 
     return f"{opt}-{part}"
 

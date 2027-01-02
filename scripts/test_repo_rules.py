@@ -191,6 +191,49 @@ class SmokeRssTests(unittest.TestCase):
         self.assertIsNone(breach_plain)
         self.assertTrue(summary_plain.startswith("[smoke_stage1] rss_curve: "))
 
+    def test_mixed_mono_and_informational_part_metrics_with_explicit_tag(self):
+        record = (
+            "- **Metrics**: `ReleaseSmall -Dgenerated-partitions=0`, "
+            "`smoke_stage1[release-small-mono]=12.72s, 294MB, 16.25MB, mods=12244 fns=7321, PASS` "
+            "| `-Dgenerated-partitions=4: build 19s, bin=17.98MB, smoke[release-small-part]=12.36s, 305MB`"
+        )
+        self.assertEqual(smoke_stage1.classify_wave_profile(record), "release-small-mono")
+        self.assertEqual(smoke_stage1._rss_samples(record), [294.0])
+        self.assertEqual(smoke_stage1._wall_samples(record), [12.72])
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp)
+            (waves / "wave-735.md").write_text(record, encoding="utf-8")
+            self.assertEqual(
+                smoke_stage1.load_rss_history(waves, profile="release-small-mono"),
+                [(735, 294.0)],
+            )
+            self.assertEqual(
+                smoke_stage1.load_wall_history(waves, profile="release-small-mono"),
+                [(735, 12.72, 12244, 7321)],
+            )
+            self.assertEqual(
+                smoke_stage1.load_rss_history(waves, profile="release-small-part"),
+                [],
+            )
+
+    def test_mixed_mono_and_informational_part_metrics_without_explicit_tag(self):
+        record = (
+            "- **Metrics**: `ReleaseSmall -Dgenerated-partitions=0, "
+            "smoke_stage1=12.72s, 294MB, 16.25MB, mods=12244 fns=7321, PASS` "
+            "| `stage1 -Dgenerated-partitions=4: build 19s, bin=17.98MB, 305MB`"
+        )
+        self.assertEqual(smoke_stage1.classify_wave_profile(record), "release-small-mono")
+
+        split_clause_record = (
+            "- **Metrics**: `stage1 ReleaseSmall -Dgenerated-partitions=0`; "
+            "`smoke_stage1=12.72s, 294MB, 16.25MB, PASS` "
+            "| `stage1 -Dgenerated-partitions=4: build 19s, bin=17.98MB, 305MB`"
+        )
+        self.assertEqual(
+            smoke_stage1.classify_wave_profile(split_clause_record),
+            "release-small-mono",
+        )
+
 
 class CommitMessageRuleTests(unittest.TestCase):
     def test_valid_conventional_commit(self) -> None:

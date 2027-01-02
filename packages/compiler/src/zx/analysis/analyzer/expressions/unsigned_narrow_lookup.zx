@@ -1,7 +1,5 @@
 import { max_u16, max_u32, max_u64, max_u8 } from "core/const"
 
-import peelCapture from "./unsigned_narrow_peel"
-
 import type { Local, LoopBound } from "../local"
 
 export type { LoopBound } from "../local"
@@ -112,4 +110,88 @@ export default function lookupConstSymbol(req: NarrowContext, raw_sym: u32): u32
         },
         return: s => s.hit
     })
+}
+
+export function lookupLoopBound(bounds: LoopBound[]?, sym: u32, field: u32): u64? {
+    if (bounds.is_null) {
+        return null
+    }
+
+    const empty: u64? = null
+
+    return loop({ i: bounds.length, hit: empty }, {
+        while: s => s.hit.is_null && s.i.is_positive,
+        next: s => {
+            s.i -= 1
+
+            const entry = bounds[s.i]
+
+            if (entry.symbol == sym && entry.field_index == field) {
+                s.hit = entry.max_value
+            }
+        },
+        return: s => s.hit
+    })
+}
+
+export function peelCapture(local: Local, raw_sym: u32): u32 {
+    const targets = local.captures.bindings.targets
+    const sources = local.captures.bindings.sources
+
+    return loop({ cur: raw_sym, steps: 0, done: false }, {
+        while: s => !s.done && s.steps < 8,
+        next: s => {
+            const hit = loop({ i: targets.length, found: false, src: s.cur }, {
+                while: k => !k.found && k.i.is_positive,
+                next: k => {
+                    k.i -= 1
+
+                    if (targets[k.i] == s.cur && sources[k.i] != s.cur) {
+                        k.src = sources[k.i]
+                        k.found = true
+                    }
+                },
+                return: k => k.pick("found", "src")
+            })
+
+            if (hit.found) {
+                s.cur = hit.src
+                s.steps += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+export function pushChild(
+    mut st: EvalStack,
+    arg: {
+        child: u32,
+        field?: u32,
+        depth: u32,
+        fallback: u64,
+        check_ref?: bool
+    }
+): void {
+    if (st.len >= 32) {
+        st.res = arg.fallback
+        st.len -= 1
+
+        return
+    }
+
+    const slot = st.len
+    const zero_u8: u8 = 0
+    const max_idx_u8: u8 = 255
+
+    st.nodes[slot] = arg.child
+    st.fields[slot] = arg.field ?? max_u32
+    st.depths[slot] = arg.depth
+    st.stages[slot] = zero_u8
+    st.firsts[slot] = 0
+    st.refinements[slot] = arg.check_ref.or_true
+    st.ref_idxs[slot] = max_idx_u8
+    st.len = slot + 1
 }

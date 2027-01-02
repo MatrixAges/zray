@@ -7,9 +7,8 @@
 
 ## Latest Completed Wave
 
-- [wave-736.md](waves/wave-736.md)：实现 **`DX-142`（普通 `.zx` 多具名 `export function` 全链路）并完成冷启三阶段 `stage0` 晋升 `w736-stage3`**（`stage2 == stage3`，`17,051,648 B` / `16.26 MiB`，SHA-256 `130fd2aed6dc52bd58ba396b58347aeeaecb04f189bb1ce102a462d7c67d21c8`；`PROD_ZIG: +88/-38 NET=+50`，`TEST_ZIG: +294/-0`，`TEST_TS: +178/-0`，`smoke_stage1 = 12.56s / 294 MB PASS`，`unref = 0`）。
+- [wave-737.md](waves/wave-737.md)：按 `01:03` 巡检建议收口 **`[x] DX-146`、`[x] DX-147`、`[x] DX-142`（折叠 `unsigned_narrow_{bound,peel,push}.zx` + 内部文档）与 `[x] DX-143`（`std/bitset` 可证窄化清理）**，完成 3× 空载 `smoke_stage1[release-small-mono]` 中位数验证（`12.55s` / `emit 8301ms` / `293 MB` / `bin=16.25 MiB` `PASS`，`unref = 0`）。
 
 ## Next Queue
 
-1. **`[x] DX-142` 折叠 `unsigned_narrow_{bound,peel,push}.zx` 微碎片 + `[x] DX-143` 清理 `std/bitset` & `kit` 存量窄化冗余 + 同步 `SKILL.md`/`rules/代码规范.md`**。
-2. **`SH-2.2` / `AR-1..3` / `AR-8` / `DX-86(2)` → `BT-*` → `FS-*` → `CB-3`**。
+1. **`SH-2.2` / `AR-1..3` / `AR-8` / `DX-86(2)` → `BT-*` → `FS-*` → `CB-3`（对照 [todos_self_hosted.md](../../todos_self_hosted.md) 按依赖与优先级推进）**。

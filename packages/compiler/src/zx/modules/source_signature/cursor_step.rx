@@ -1,0 +1,57 @@
+<Module>
+    <Type from="model" as="SourceSignatureModel" />
+
+    <Args
+        in={SourceSignatureModel.CursorStepInput}
+        out={SourceSignatureModel.CursorStep}
+    />
+
+    <If
+        on={(
+            - $in.syntax.generator_return_type.is_not_null
+            - and $in.syntax.body.is_not_null
+            - and !$in.syntax.generator
+        )}
+    >
+        <Call
+            module="cursor/execute"
+            in={{
+                syntax: $in.syntax,
+                types: $in.types,
+                file_name: $in.file_name,
+                output_type: $in.output_type
+            }}
+        />
+
+        <Return
+            value={{
+                types: $ctx.execute.types,
+                output_type: $ctx.execute.output_type,
+                members: $ctx.execute.members,
+                type_only: false,
+                diagnostic: $ctx.execute.diagnostic
+            }}
+        />
+
+        <Else>
+            <Return
+                value={{
+                    types: $in.types,
+                    output_type: $in.output_type,
+                    members: [],
+                    type_only:
+                        (
+                            - $in.syntax.body.is_null
+                            - or $in.syntax.generator
+                        ),
+                    diagnostic: {
+                        code: "",
+                        message: "",
+                        start: 0,
+                        end: 0
+                    }
+                }}
+            />
+        </Else>
+    </If>
+</Module>

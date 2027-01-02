@@ -164,3 +164,62 @@ test "modules negative: DX-142 export function returning Seq or Cursor or declar
         .contract,
     );
 }
+
+fn rejectMessage(
+    main: []const u8,
+    code: @FieldType(zx.Diagnostic, "code"),
+    expected_substr: []const u8,
+    forbidden_substr: ?[]const u8,
+) !void {
+    var result = try frontend.project.analyze(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .diagnostic);
+    try std.testing.expectEqual(code, result.value.diagnostic.code);
+    try std.testing.expect(std.mem.indexOf(u8, result.value.diagnostic.message, expected_substr) != null);
+
+    if (forbidden_substr) |forbidden| {
+        try std.testing.expect(std.mem.indexOf(u8, result.value.diagnostic.message, forbidden) == null);
+    }
+}
+
+test "modules negative: DX-147 export function name diagnostics identify exported functions" {
+    try rejectMessage(
+        \\export function $bad(x: u64): u64 { return x }
+    ,
+        .contract,
+        "exported function names",
+        "private function",
+    );
+
+    try rejectMessage(
+        \\export function loop(x: u64): u64 { return x }
+    ,
+        .name,
+        "exported function name",
+        "private function",
+    );
+
+    try rejectMessage(
+        \\export function dup(x: u64): u64 { return x }
+        \\export function dup(x: u64): u64 { return x + 1 }
+    ,
+        .name,
+        "duplicate exported function name",
+        null,
+    );
+
+    try rejectMessage(
+        \\export type Input = u64
+        \\export type Output = u64
+        \\export default function same(in: Input): Output { return in }
+        \\export function same(x: u64): u64 { return x }
+    ,
+        .name,
+        "exported function name cannot match default export function",
+        null,
+    );
+}

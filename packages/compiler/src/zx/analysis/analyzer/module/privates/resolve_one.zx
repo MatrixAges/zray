@@ -124,6 +124,39 @@ function resolveBody(req: {
     const cursor = count.is_not_zero
     const node = syntax.types.nodes[pf.return_type]
     const hook = isHookName(fn_text)
+    const exported_fn = pf.exported && !pf.c_extern
+
+    if (exported_fn && cursor) {
+        return {
+            state: {
+                ...param_res.state,
+                diagnostic: {
+                    code: "contract",
+                    message:
+                        "exported named functions cannot return Cursor; use default export for Cursor modules",
+                    start: pf.name.start,
+                    end: pf.name.end
+                }
+            },
+            signature: null
+        }
+    }
+
+    if (exported_fn && pf.generator) {
+        return {
+            state: {
+                ...param_res.state,
+                diagnostic: {
+                    code: "contract",
+                    message:
+                        "exported named functions cannot be generators; use default export for Seq<T> generators",
+                    start: pf.name.start,
+                    end: pf.name.end
+                }
+            },
+            signature: null
+        }
+    }
 
     const ret_type_idx: u64 = match {
         cursor && node.count.is_not_zero => syntax.types.extra_data[node.head],

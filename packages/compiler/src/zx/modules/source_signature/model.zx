@@ -3,12 +3,44 @@ import type { Rows as ConstantRows } from "core/constant/rows"
 import type { Table } from "core/type_table/model"
 import type { Bindings } from "core/type_table/nominal"
 import type { DeclarationInput } from "../../analysis/analyzer/declarations/model"
+import type { Types } from "../../analysis/analyzer/types/state/model"
 import type { Output as Constants } from "../../analysis/publication/constants/write"
 import type { Row as Export } from "../../analysis/publication/exports"
 import type { Diagnostic } from "../../analysis/semantic/resolving"
 import type { Update } from "../../analysis/semantic/types/hash_index"
+import type { Program } from "../../frontend/parser/syntax/model"
 
 export type Request = { declarations: DeclarationInput, constant_rows: ConstantRows }
+
+export type DefaultSignatureInput = {
+    syntax: Program,
+    types: Types,
+    file_name: string,
+    bytes: u8[]
+}
+
+export type DefaultSignature = {
+    types: Types,
+    input_type: u32,
+    output_type: u32,
+    mut_mask: u32,
+    diagnostic: Diagnostic
+}
+
+export type CursorStepInput = {
+    syntax: Program,
+    types: Types,
+    file_name: string,
+    output_type: u32
+}
+
+export type CursorStep = {
+    types: Types,
+    output_type: u32,
+    members: CursorMember[],
+    type_only: bool,
+    diagnostic: Diagnostic
+}
 
 export type CursorMember = {
     name: string,

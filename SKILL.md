@@ -75,9 +75,9 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
         - **Group 3（局部相对路径）**：`..N/`（按层数 `N` 降序再按子路径字典序）→ `../../` → `../` → `./`
     3. **Group 4 — 类型导入**（`import type { ... } from "..."`，内部子顺序与值导入 Group 1–3 一致；用于纯类型与能力类型，或仅作类型标注、完全不当值使用的枚举/标签联合，严禁将 `import type` 引入的枚举/标签联合当值使用）
     4. 导出常量/类型/枚举（`export const`、`export enum`、`export type Input = ...`、可选 `export type Context = { ... }`、`export type Output = ...`）
-    5. `export default function (in: Input): Output { ... }`（或具名导出函数；具名默认导出统一支持 `0..N` 个直接参数列表，如 `export default function empty<T>(): Box<T>`、`export default function get<K, V>(...): V?`，同时兼容经典匿名 `(in: Input): Output` 与 RX `<Call in={[...]} />`；若导出 `Context`，可写为 `(in: Input, ctx: Context): Output` 或解构 `(in: Input, { name }: Context): Output`）
+    5. 公开函数导出（支持可选 `export default function` 与多个具名 `export function <name>(...): R`，或纯多具名导出模块；保持模块内聚单一职责；具名默认与具名导出统一支持 `0..N` 个直接参数列表，如 `export default function empty<T>(): Box<T>`、`export function get<K, V>(...): V?`，同时兼容经典匿名 `(in: Input): Output` 与 RX `<Call in={[...]} />`；调用方按 `import { a, b } from "./mod"` 或命名空间 `import mod from "./mod"` 导入，禁用 `import * as` 与 `import a, { b }`，可经 `index.zx` `export { a, b } from "./mod"` 再导出；`Seq<T>` / `Cursor` 生成器仍使用 `export default function`，`*.state.zx` 与 `export extern "c"` 维持既有规则；若导出 `Context`，可写为 `(in: Input, ctx: Context): Output` 或解构 `(in: Input, { name }: Context): Output`）
         - **可选第二只读对象参数 `Context`**：`Context` 必须为对象（Struct）类型（非对象报错），第二参数为只读绑定（禁用 `mut`），生成器函数（`Seq` / `Cursor`）与 `export extern "c"` 函数禁用第二参数；`Context` 仅能由 RX `<Provider capability="..." with="..." args={{ ... }}>` 注入，禁止在普通 RX `<Call>` 中直接调用带 `Context` 参数的模块
-    6. 文件内私有纯函数（**必须写在 `export default function` 之后**）
+    6. 文件内私有纯函数（**必须写在所有 `export default function` / `export function` 之后**）
 - **硬性长度与注释约束**：
     - 普通 `.zx` 建议 ≤180 行，180–360 行为复杂状态机/算法缓冲区间，`zxc lint` 硬上限 **360 行**（超限时按职责拆到同名子目录，禁止删空行压行或造纯转发壳）。
     - 本仓 `.zx`/`.rx` 源码**禁止任何形式的注释**（`//`、`/* ... */`、`<!-- ... -->`），用清晰命名和小函数表达意图。
@@ -157,7 +157,7 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
 
 #### 极简泛型与具名多参默认导出（四铁律）
 
-1. **声明位置**：仅 `export type Name<T, ...>`、带载荷 `export enum Name<T, ...>`、`export default function name<T, ...>(...): R` 与文件内私有 `function helper<T, ...>(...): R` 允许带 `1..4` 个 `PascalCase` 类型参数（不重名、不遮蔽同模块类型、必被使用否则报 `unused-type-param`；纯单元 `export enum` 不带类型参数）；同步放开所有具名默认导出函数支持 `0..N` 直接参数列表，兼容既有 `(in: Input): Output` 与 RX `<Call in={[...]} />`。
+1. **声明位置**：仅 `export type Name<T, ...>`、带载荷 `export enum Name<T, ...>`、`export default function name<T, ...>(...): R`、`export function name<T, ...>(...): R` 与文件内私有 `function helper<T, ...>(...): R` 允许带 `1..4` 个 `PascalCase` 类型参数（不重名、不遮蔽同模块类型、必被使用否则报 `unused-type-param`；纯单元 `export enum` 不带类型参数）；同步放开公开默认导出与具名导出函数支持 `0..N` 直接参数列表，兼容既有 `(in: Input): Output` 与 RX `<Call in={[...]} />`。
 2. **调用零 `<T>` + 双向推导**：调用点严禁写 `<T>`（报 `call-site-type-args` 与语法错误），100% 由实参正向匹配与目标标注/返回类型反向合一自动推导；未决时报 `cannot infer type parameter`。
 3. **零 Trait / 刚性预检 + 实例化复检**：无 Trait/`where`/运算符重载；定义处裸 `T` 为不透明刚性类型（禁 `x.foo`、`x + 1`、`x == y`，仅允许搬运、容器组合、`T?`、数组/`FixedArray`、`Seq`/`Cursor`、`copy(x)`、嵌入 `Map`/`Set` 或传给泛型函数）；单态化按具体类型元组跨包全局去重并复用 `hashableKey`（`Map`/`Set` 键）、`ownership`/`validate_copy`（防仿射 `owned ref`/`Atomic`/`PageRegion`/`Cursor` 误 `copy`，且 `Task` 禁传入泛型函数）与 `mut_check`。
 4. **边界具体化**：RX `<Args>`/`*.state.zx`/`export extern "c"` 仅接受具体实例化类型（RX `<Call>` 可直调无 `mut` 公开泛型 ZX 函数）；单态化类型嵌套深度硬上限 `16`。
@@ -389,9 +389,10 @@ const out: { state: State, value: Value } = walk({
 
 - `step` 接收只读帧 `{ state, node, context, local, values }`，返回 `{ state, local, next }`；`Walk.Visit` 保存当前帧 `local` 并以初始 `local` 压入子帧；`Walk.Done(v)` 弹出并将 `v` 追加到父帧只读切片 `frame.values`。
 
-#### 文件内私有纯函数与自递归默认函数
+#### 文件内公开具名导出、私有纯函数与自递归默认函数
 
-- **私有纯函数**：写成不带 `export` 的 `function helper(p1: T1, p2: T2): R`，**必须放在 `export default function` 之后**。
+- **单文件多具名导出**：普通 `.zx` 模块支持在保持内聚单一职责与 ≤360 行上限的前提下，声明多个具名 `export function <name>(...): R`（可与可选的 `export default function` 共存，或作为无默认导出的纯多导出工具模块），经 `import { a, b } from "./mod"` 或命名空间 `import mod from "./mod"` 导入（禁用 `import * as` 与混合 `import a, { b }`），并支持在 `index.zx` 中 `export { a, b } from "./mod"` 再导出；`Seq<T>` / `Cursor` 生成器仍使用 `export default function`，`*.state.zx` 与 `export extern "c"` 维持既有规则。
+- **私有纯函数**：写成不带 `export` 的 `function helper(p1: T1, p2: T2): R`，**必须放在所有 `export default function` / `export function` 之后**。
     - 支持 **0–3** 个具名位置参数（≥4 个参数收束为单对象参数），全部参数与返回值必须显式标注类型。
     - 仅用于纯计算（禁 State 写、hooks、capability effect、自递归与互递归）；同文件私有调用图必须无环；不可被其他文件导入或 RX `<Call fn>` 指向；未使用报 `unref`；命名不得以 `$` 开头或用保留名（`in`/`_`/`copy`/`loop`/`walk`/`parallel`/`match`）；超过 6 个私有函数时 `zxc lint` 提示拆分。
 - **自递归**：仅允许具名默认导出 `export default function visit(in: Input): Output` 在函数体内自调 `visit(...)`（`camelCase`，不增额外导出，禁止跨文件互递归）。
@@ -816,7 +817,7 @@ export type * from "./types"
 | 管道与循环           | 少于 3 步或跨行单步的 `->`；`loop(...).value`                                                                                                                                           | 管道 ≥3 步且单行；后处理写进 `loop` 的 `return: s => ...`                                                                                                                                                     |
 | 模块路径与前缀       | 原始 `≥3` 层 `../`（`deep-relative-import`）；局部与包级重名遮蔽（`prefix-shadow-conflict`）；声明未用（`unused-prefix`）；重名祖先未消歧（`ambiguous-ancestor-prefix`）                | 改用 `..N/`（`zxc format` 自动折叠）、`^<dir>/`（重名改 `^<parent>/<dir>/`）、`@/` 或 `@<prefix>/`；避免重名并清理未用前缀                                                                                    |
 | 泛型声明与调用       | 小写类型参数 / `unused-type-param` / 调用点写 `<T>`（`call-site-type-args`）                                                                                                            | `1..4` 个 `PascalCase` 参数且至少使用一次；调用点省略 `<...>`                                                                                                                                                 |
-| 文件/顺序/杂项       | 私有函数在默认导出前；注释；超 360 行（`*.const.zx` 例外但禁函数）；单行微包装；命名违例；未用导出/导入                                                                                 | 按顺序重排；删注释；按职责拆分或直调；遵守命名与 6 条 Barrel 规则                                                                                                                                             |
+| 文件/顺序/杂项       | 私有函数在导出函数（`export default function` / `export function`）前；注释；超 360 行（`*.const.zx` 例外但禁函数）；单行微包装；命名违例；未用导出/导入                                | 按顺序重排；删注释；按职责拆分或直调；遵守命名与 6 条 Barrel 规则                                                                                                                                             |
 
 #### 语义快捷与生成器检查（`zxc check` 警告 / `zxc lint --semantic` 报错）
 
