@@ -1,10 +1,117 @@
-export { default as writeDigest } from "./digest"
-export {
-    writeByte,
-    writeBytes,
-    writeMasked,
-    writeU32Le,
-    writeU32sLe,
-    writeU64Le,
-    writeU64sLe
-} from "./primitives"
+import integers from "std:integer"
+import { sha256_digest_width } from "core/const"
+
+import type { Cursor } from "./model"
+
+export function writeByte(mut cursor: Cursor, value: u8): void {
+    const pos = cursor.pos
+
+    cursor.buf[pos] = value
+    cursor.pos = pos + 1
+}
+
+export function writeBytes(mut cursor: Cursor, data: u8[]): void {
+    const base = cursor.pos
+
+    loop({ i: 0 }, {
+        while: s => s.i < data.length,
+        next: s => {
+            cursor.buf[base + s.i] = data[s.i]
+            s.i += 1
+        }
+    })
+
+    cursor.pos = base + data.length
+}
+
+export function writeDigest(mut cursor: Cursor, keys: u8[], index: u64): void {
+    const start = index * sha256_digest_width
+    const base = cursor.pos
+
+    loop({ i: 0 }, {
+        while: s => s.i < sha256_digest_width,
+        next: s => {
+            cursor.buf[base + s.i] = keys[start + s.i]
+            s.i += 1
+        }
+    })
+
+    cursor.pos = base + sha256_digest_width
+}
+
+export function writeMasked(mut cursor: Cursor, data: u8[], mask: u8): void {
+    const base = cursor.pos
+
+    loop({ i: 0 }, {
+        while: s => s.i < data.length,
+        next: s => {
+            cursor.buf[base + s.i] = data[s.i] & mask
+            s.i += 1
+        }
+    })
+
+    cursor.pos = base + data.length
+}
+
+export function writeU32Le(mut cursor: Cursor, raw: u64): void {
+    const value = integers.narrow(raw)
+    const pos = cursor.pos
+
+    putU32Le(cursor.buf, pos, value)
+
+    cursor.pos = pos + 4
+}
+
+export function writeU64Le(mut cursor: Cursor, value: u64): void {
+    const pos = cursor.pos
+
+    putU64Le(cursor.buf, pos, value)
+
+    cursor.pos = pos + 8
+}
+
+export function writeU32sLe(mut cursor: Cursor, values: u32[]): void {
+    const base = cursor.pos
+
+    loop({ i: 0 }, {
+        while: s => s.i < values.length,
+        next: s => {
+            putU32Le(cursor.buf, base + s.i * 4, values[s.i])
+            s.i += 1
+        }
+    })
+
+    cursor.pos = base + values.length * 4
+}
+
+export function writeU64sLe(mut cursor: Cursor, values: u64[]): void {
+    const base = cursor.pos
+
+    loop({ i: 0 }, {
+        while: s => s.i < values.length,
+        next: s => {
+            putU64Le(cursor.buf, base + s.i * 8, values[s.i])
+            s.i += 1
+        }
+    })
+
+    cursor.pos = base + values.length * 8
+}
+
+function putU32Le(mut buf: u8[], pos: u64, value: u32): void {
+    buf[pos] = value.trunc_u8
+    buf[pos + 1] = (value >> 8).trunc_u8
+    buf[pos + 2] = (value >> 16).trunc_u8
+    buf[pos + 3] = (value >> 24).trunc_u8
+}
+
+function putU64Le(mut buf: u8[], pos: u64, value: u64): void {
+    buf[pos] = value.trunc_u8
+    buf[pos + 1] = (value >> 8).trunc_u8
+    buf[pos + 2] = (value >> 16).trunc_u8
+    buf[pos + 3] = (value >> 24).trunc_u8
+    buf[pos + 4] = (value >> 32).trunc_u8
+    buf[pos + 5] = (value >> 40).trunc_u8
+    buf[pos + 6] = (value >> 48).trunc_u8
+    buf[pos + 7] = (value >> 56).trunc_u8
+}

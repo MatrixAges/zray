@@ -7,7 +7,7 @@
 
 ## Latest Completed Wave
 
-- [wave-737.md](waves/wave-737.md)：按 `01:03` 巡检建议收口 **`[x] DX-146`、`[x] DX-147`、`[x] DX-142`（折叠 `unsigned_narrow_{bound,peel,push}.zx` + 内部文档）与 `[x] DX-143`（`std/bitset` 可证窄化清理）**，完成 3× 空载 `smoke_stage1[release-small-mono]` 中位数验证（`12.55s` / `emit 8301ms` / `293 MB` / `bin=16.25 MiB` `PASS`，`unref = 0`）。
+- [wave-738.md](waves/wave-738.md)：收口 **`[x] DX-50`（`std:bytes` 6 项零分配原地小端写 + `memo/disk/write` 27f -> 9f 并全面 `mut` 化消除假单次 `loop` + `SKILL.md`）与 `[x] DX-43`**（`smoke_stage1[release-small-mono]=12.42s / emit 8071ms / 294MB / bin=16.26MB PASS`，`unref = 0`，`PROD_ZIG = +0/-0`）。
 
 ## Next Queue
 

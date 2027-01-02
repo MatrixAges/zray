@@ -1,0 +1,96 @@
+export function writeU16Le(mut buf: u8[], offset: u64, value: u16): void {
+    if (offset > buf.length || buf.length - offset < 2) {
+        throw error.IndexOutOfBounds
+    }
+
+    buf[offset] = value.trunc_u8
+    buf[offset + 1] = (value >> 8).trunc_u8
+}
+
+export function writeU32Le(mut buf: u8[], offset: u64, value: u32): void {
+    if (offset > buf.length || buf.length - offset < 4) {
+        throw error.IndexOutOfBounds
+    }
+
+    buf[offset] = value.trunc_u8
+    buf[offset + 1] = (value >> 8).trunc_u8
+    buf[offset + 2] = (value >> 16).trunc_u8
+    buf[offset + 3] = (value >> 24).trunc_u8
+}
+
+export function writeU64Le(mut buf: u8[], offset: u64, value: u64): void {
+    if (offset > buf.length || buf.length - offset < 8) {
+        throw error.IndexOutOfBounds
+    }
+
+    buf[offset] = value.trunc_u8
+    buf[offset + 1] = (value >> 8).trunc_u8
+    buf[offset + 2] = (value >> 16).trunc_u8
+    buf[offset + 3] = (value >> 24).trunc_u8
+    buf[offset + 4] = (value >> 32).trunc_u8
+    buf[offset + 5] = (value >> 40).trunc_u8
+    buf[offset + 6] = (value >> 48).trunc_u8
+    buf[offset + 7] = (value >> 56).trunc_u8
+}
+
+export function writeBytes(mut buf: u8[], offset: u64, data: u8[]): void {
+    if (offset > buf.length || buf.length - offset < data.length) {
+        throw error.IndexOutOfBounds
+    }
+
+    if (data.is_empty) {
+        return
+    }
+
+    loop({ i: 0 }, {
+        while: s => s.i < data.length,
+        next: s => {
+            buf[offset + s.i] = data[s.i]
+            s.i += 1
+        }
+    })
+}
+
+export function writeU32sLe(mut buf: u8[], offset: u64, values: u32[]): void {
+    if (offset > buf.length || values.length > (buf.length - offset) / 4) {
+        throw error.IndexOutOfBounds
+    }
+
+    loop({ i: 0 }, {
+        while: s => s.i < values.length,
+        next: s => {
+            const pos = offset + s.i * 4
+            const v = values[s.i]
+
+            buf[pos] = v.trunc_u8
+            buf[pos + 1] = (v >> 8).trunc_u8
+            buf[pos + 2] = (v >> 16).trunc_u8
+            buf[pos + 3] = (v >> 24).trunc_u8
+            s.i += 1
+        }
+    })
+}
+
+export function writeU64sLe(mut buf: u8[], offset: u64, values: u64[]): void {
+    if (offset > buf.length || values.length > (buf.length - offset) / 8) {
+        throw error.IndexOutOfBounds
+    }
+
+    loop({ i: 0 }, {
+        while: s => s.i < values.length,
+        next: s => {
+            const pos = offset + s.i * 8
+            const v = values[s.i]
+
+            buf[pos] = v.trunc_u8
+            buf[pos + 1] = (v >> 8).trunc_u8
+            buf[pos + 2] = (v >> 16).trunc_u8
+            buf[pos + 3] = (v >> 24).trunc_u8
+            buf[pos + 4] = (v >> 32).trunc_u8
+            buf[pos + 5] = (v >> 40).trunc_u8
+            buf[pos + 6] = (v >> 48).trunc_u8
+            buf[pos + 7] = (v >> 56).trunc_u8
+            s.i += 1
+        }
+    })
+}

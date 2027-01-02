@@ -1,2 +1,94 @@
-export { default as writeRange } from "./records/settled"
-export { default as measureRange } from "./sizes/settled"
+import readBool from "core/column_view/bool"
+import { readU32 as readListWord } from "core/column_view/list"
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
+
+import { word_width } from "^memo/encoding"
+import { level_modulus, output_level_modulus } from "^uniqueness/replay/ordered"
+
+import { byte_width, true_byte, wide_width } from "../const"
+import { writeByte, writeDigest, writeMasked, writeU32Le } from "./cursor"
+
+import type { Cursor, Settled, Size } from "./model"
+
+export function measureRange(section: Settled): Size {
+    const { table, rows } = section
+
+    const fixed = sha256_digest_width + 2 * word_width + byte_width
+
+    return loop({ index: section.start, count: 0, bytes: 0 }, {
+        while: s => s.index < section.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const count = memory.listLength(table.callees, index)
+                const output = memory.listLength(table.output, index)
+
+                const payloads = loop({ member: 0, size: 0 }, {
+                    while: p => p.member < count,
+                    next: p => {
+                        p.size +=
+                            memory.readListText(table.levels, index, p.member).length
+                        p.member += 1
+                    },
+                    return: p => p.size
+                })
+
+                s.bytes += fixed + count * wide_width + payloads + output
+                s.count += 1
+            }
+
+            s.index += 1
+        },
+        return: s => { count: s.count, bytes: s.bytes }
+    })
+}
+
+export function writeRange(mut cursor: Cursor, section: Settled): void {
+    const { table, rows } = section
+
+    const mask = level_modulus - true_byte
+    const output_mask = output_level_modulus - true_byte
+
+    loop({ index: section.start }, {
+        while: s => s.index < section.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const count = memory.listLength(table.callees, index)
+
+                writeDigest(cursor, rows.keys, index)
+                writeU32Le(cursor, count)
+
+                loop({ member: 0 }, {
+                    while: p => p.member < count,
+                    next: p => {
+                        const member = p.member
+                        const callee = readListWord({
+                            column: table.callees,
+                            row: index,
+                            member
+                        })
+                        const data =
+                            memory.readListText(table.levels, index, member).bytes
+
+                        writeU32Le(cursor, callee)
+                        writeU32Le(cursor, data.length)
+                        writeMasked(cursor, data, mask)
+                        p.member += 1
+                    }
+                })
+
+                const output = memory.borrowListBytes(table.output, index)
+
+                writeU32Le(cursor, output.length)
+                writeMasked(cursor, output, output_mask)
+                writeByte(cursor, true_byte)
+            }
+
+            s.index += 1
+        }
+    })
+}

@@ -1,2 +1,72 @@
-export { default as writeRange } from "./records/flowed"
-export { default as measureRange } from "./sizes/flowed"
+import readBool from "core/column_view/bool"
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
+
+import { word_width } from "^memo/encoding"
+
+import { byte_width, true_byte } from "../const"
+import { writeByte, writeDigest, writeMasked, writeU32Le, writeU32sLe } from "./cursor"
+
+import type { Cursor, Flowed, Size } from "./model"
+
+export function measureRange(section: Flowed): Size {
+    const { table, rows } = section
+
+    const fixed = sha256_digest_width + 5 * word_width + byte_width
+
+    return loop({ index: section.start, count: 0, bytes: 0 }, {
+        while: s => s.index < section.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const held = memory.listLength(table.held, index)
+                const text = memory.listLength(table.text_held, index)
+                const written = memory.listLength(table.written, index)
+                const read = memory.listLength(table.read, index)
+                const out = memory.readColumnU32List(table.out_held, index)
+
+                s.bytes += fixed + held + text + written + read + out.length * word_width
+                s.count += 1
+            }
+
+            s.index += 1
+        },
+        return: s => { count: s.count, bytes: s.bytes }
+    })
+}
+
+export function writeRange(mut cursor: Cursor, section: Flowed): void {
+    const { table, rows } = section
+
+    loop({ index: section.start }, {
+        while: s => s.index < section.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const held = memory.borrowListBytes(table.held, index)
+                const text = memory.borrowListBytes(table.text_held, index)
+                const written = memory.borrowListBytes(table.written, index)
+                const read = memory.borrowListBytes(table.read, index)
+                const out = memory.readColumnU32List(table.out_held, index)
+
+                writeDigest(cursor, rows.keys, index)
+                writeFlags(cursor, held)
+                writeFlags(cursor, text)
+                writeFlags(cursor, written)
+                writeFlags(cursor, read)
+                writeU32Le(cursor, out.length)
+                writeU32sLe(cursor, out)
+                writeByte(cursor, true_byte)
+            }
+
+            s.index += 1
+        }
+    })
+}
+
+function writeFlags(mut cursor: Cursor, flags: u8[]): void {
+    writeU32Le(cursor, flags.length)
+    writeMasked(cursor, flags, true_byte)
+}

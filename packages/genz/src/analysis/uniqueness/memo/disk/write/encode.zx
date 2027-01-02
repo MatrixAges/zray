@@ -59,33 +59,41 @@ export default function (in: Input): Output {
         }
 
         const buf: u8[] = Array.filled(size, 0)
-        const cursor: Cursor = { buf, pos: 0 }
+        const init_cursor: Cursor = { buf, pos: 0 }
 
-        const written = match section {
-            0 => writeSettled({ ...settled_range, cursor }),
-            1 => writeDemanded({ ...demanded_range, cursor }),
-            2 => writePlanned({ ...planned_range, cursor }),
-            _ => writeFlowed({ ...flowed_range, cursor })
+        mut cursor = init_cursor
+
+        switch (section) {
+            case 0:
+                writeSettled(mut cursor, settled_range)
+            case 1:
+                writeDemanded(mut cursor, demanded_range)
+            case 2:
+                writePlanned(mut cursor, planned_range)
+            default:
+                writeFlowed(mut cursor, flowed_range)
         }
 
-        return written.buf
+        return init_cursor.buf
     }
 
     const m = measure(in.omit("chunk"))
     const buf: u8[] = Array.filled(m.total_bytes, 0)
-    const header = writeBytes({ buf, pos: 0 }, magic.bytes)
+    const init_cursor: Cursor = { buf, pos: 0 }
 
-    const written = header
-        -> writeU32Le(_, m.settled_count)
-        -> writeSettled({ ...settled_range, cursor: _ })
-        -> writeU32Le(_, m.demanded_count)
-        -> writeDemanded({ ...demanded_range, cursor: _ })
-        -> writeU32Le(_, m.planned_count)
-        -> writePlanned({ ...planned_range, cursor: _ })
-        -> writeU32Le(_, m.flowed_count)
-        -> writeFlowed({ ...flowed_range, cursor: _ })
+    mut cursor = init_cursor
 
-    return written.buf
+    writeBytes(mut cursor, magic.bytes)
+    writeU32Le(mut cursor, m.settled_count)
+    writeSettled(mut cursor, settled_range)
+    writeU32Le(mut cursor, m.demanded_count)
+    writeDemanded(mut cursor, demanded_range)
+    writeU32Le(mut cursor, m.planned_count)
+    writePlanned(mut cursor, planned_range)
+    writeU32Le(mut cursor, m.flowed_count)
+    writeFlowed(mut cursor, flowed_range)
+
+    return init_cursor.buf
 }
 
 function bounds(keys: u8[], chunk: Chunk?): Bounds {

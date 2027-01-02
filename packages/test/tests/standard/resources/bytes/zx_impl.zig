@@ -8,7 +8,10 @@ const Args = struct {
     other: []const u8 = &.{},
     text: []const u8 = "",
     chunks: []const []const u8 = &.{},
+    u32s: []const u32 = &.{},
+    u64s: []const u64 = &.{},
     offset: u64 = 0,
+    value: u64 = 0,
     byte: u8 = 0,
     flag: bool = false,
 };
@@ -20,7 +23,10 @@ fn invoke(arena: *std.heap.ArenaAllocator, args: Args) !program.Output {
         .other = args.other,
         .text = args.text,
         .chunks = args.chunks,
+        .u32s = args.u32s,
+        .u64s = args.u64s,
         .offset = args.offset,
+        .value = args.value,
         .byte = args.byte,
         .flag = args.flag,
     });
@@ -36,6 +42,33 @@ fn callRead(args: Args) !u64 {
     const out = try invoke(&arena, args);
 
     return out.value;
+}
+
+fn callWrite(
+    allocator: Allocator,
+    op: u8,
+    buf: []u8,
+    offset: u64,
+    value: u64,
+    other: []const u8,
+    u32s: []const u32,
+    u64s: []const u64,
+) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const out = try invoke(&arena, .{
+        .op = op,
+        .data = buf,
+        .other = other,
+        .u32s = u32s,
+        .u64s = u64s,
+        .offset = offset,
+        .value = value,
+    });
+
+    @memcpy(buf, out.data);
 }
 
 pub fn indexOfAny(data: []const u8, start: u64, needles: []const u8) ?u64 {
@@ -132,4 +165,42 @@ pub fn lastIndexOfText(data: []const u8, needle: []const u8) ?u64 {
     const out = invoke(&arena, .{ .op = 14, .data = data, .text = needle }) catch |err| @panic(@errorName(err));
 
     return out.found;
+}
+
+pub fn writeU16Le(buf: []u8, offset: u64, value: u16) !void {
+    return callWrite(std.testing.allocator, 15, buf, offset, value, &.{}, &.{}, &.{});
+}
+
+pub fn writeU32Le(buf: []u8, offset: u64, value: u32) !void {
+    return callWrite(std.testing.allocator, 16, buf, offset, value, &.{}, &.{}, &.{});
+}
+
+pub fn writeU64Le(buf: []u8, offset: u64, value: u64) !void {
+    return callWrite(std.testing.allocator, 17, buf, offset, value, &.{}, &.{}, &.{});
+}
+
+pub fn writeU32sLe(buf: []u8, offset: u64, values: []const u32) !void {
+    return callWrite(std.testing.allocator, 18, buf, offset, 0, &.{}, values, &.{});
+}
+
+pub fn writeU64sLe(buf: []u8, offset: u64, values: []const u64) !void {
+    return callWrite(std.testing.allocator, 19, buf, offset, 0, &.{}, &.{}, values);
+}
+
+pub fn writeBytes(buf: []u8, offset: u64, data: []const u8) !void {
+    return callWrite(std.testing.allocator, 20, buf, offset, 0, data, &.{}, &.{});
+}
+
+pub fn writeBatchInPlace(backing: Allocator, reps: u64, payload: []const u8) ![]u8 {
+    var arena = std.heap.ArenaAllocator.init(backing);
+
+    defer arena.deinit();
+
+    const out = try invoke(&arena, .{
+        .op = 21,
+        .offset = reps,
+        .other = payload,
+    });
+
+    return backing.dupe(u8, out.data);
 }

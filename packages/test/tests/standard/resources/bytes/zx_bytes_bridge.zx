@@ -6,7 +6,10 @@ export type Input = {
     other: u8[],
     text: string,
     chunks: u8[][],
+    u32s: u32[],
+    u64s: u64[],
     offset: u64,
+    value: u64,
     byte: u8,
     flag: bool
 }
@@ -117,6 +120,111 @@ export default function (in: Input): Output {
                 value: 0,
                 found: bytes.lastIndexOfSlice([in.data, in.other]),
                 data: []
+            }
+        case 15:
+            const buf15 = copy(in.data)
+
+            mut view15 = buf15
+
+            bytes.writeU16Le(mut view15, in.offset, in.value.trunc_u16)
+
+            return {
+                flag: false,
+                value: 0,
+                found: null,
+                data: buf15
+            }
+        case 16:
+            const buf16 = copy(in.data)
+
+            mut view16 = buf16
+
+            bytes.writeU32Le(mut view16, in.offset, in.value.trunc_u32)
+
+            return {
+                flag: false,
+                value: 0,
+                found: null,
+                data: buf16
+            }
+        case 17:
+            const buf17 = copy(in.data)
+
+            mut view17 = buf17
+
+            bytes.writeU64Le(mut view17, in.offset, in.value)
+
+            return {
+                flag: false,
+                value: 0,
+                found: null,
+                data: buf17
+            }
+        case 18:
+            const buf18 = copy(in.data)
+
+            mut view18 = buf18
+
+            bytes.writeU32sLe(mut view18, in.offset, in.u32s)
+
+            return {
+                flag: false,
+                value: 0,
+                found: null,
+                data: buf18
+            }
+        case 19:
+            const buf19 = copy(in.data)
+
+            mut view19 = buf19
+
+            bytes.writeU64sLe(mut view19, in.offset, in.u64s)
+
+            return {
+                flag: false,
+                value: 0,
+                found: null,
+                data: buf19
+            }
+        case 20:
+            const buf20 = copy(in.data)
+
+            mut view20 = buf20
+
+            bytes.writeBytes(mut view20, in.offset, in.other)
+
+            return {
+                flag: false,
+                value: 0,
+                found: null,
+                data: buf20
+            }
+        case 21:
+            const zero: u8 = 0
+            const init_buf: u8[] = Array.filled(64, zero)
+
+            mut view21 = init_buf
+
+            const v16: u16 = 0x1234
+            const v32: u32 = 0x89abcdef
+            const v64: u64 = 0x0102030405060708
+
+            loop({ i: 0 }, {
+                while: s => s.i < in.offset,
+                next: s => {
+                    bytes.writeU16Le(mut view21, 0, v16)
+                    bytes.writeU32Le(mut view21, 2, v32)
+                    bytes.writeU64Le(mut view21, 6, v64)
+                    bytes.writeBytes(mut view21, 14, in.other)
+                    s.i += 1
+                }
+            })
+
+            return {
+                flag: false,
+                value: 0,
+                found: null,
+                data: init_buf
             }
         default:
             return {

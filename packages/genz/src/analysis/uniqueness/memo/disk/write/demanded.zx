@@ -1,2 +1,125 @@
-export { default as writeRange } from "./records/demanded"
-export { default as measureRange } from "./sizes/demanded"
+import readBool from "core/column_view/bool"
+import { readByte, readU32 } from "core/column_view/list"
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
+
+import { word_width } from "^memo/encoding"
+import { growthRow, level_modulus } from "^uniqueness/replay/ordered"
+
+import {
+    byte_width,
+    false_byte,
+    mark_width,
+    normalized_width,
+    renewed_width,
+    true_byte
+} from "../const"
+import { writeByte, writeDigest, writeU32Le, writeU64Le } from "./cursor"
+
+import type { ListColumn } from "memory"
+import type { Cursor, Demanded, Size } from "./model"
+
+export function measureRange(section: Demanded): Size {
+    const { table, rows } = section
+
+    const fixed = sha256_digest_width + 3 * word_width + 2 * byte_width
+
+    return loop({ index: section.start, count: 0, bytes: 0 }, {
+        while: s => s.index < section.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const marks = memory.listLength(table.functions, index)
+                const normalized = memory.listLength(table.normalized_keys, index)
+                const renewed = memory.listLength(table.renewed_keys, index)
+
+                s.bytes += fixed + marks * mark_width
+                s.bytes += normalized * normalized_width + renewed * renewed_width
+                s.count += 1
+            }
+
+            s.index += 1
+        },
+        return: s => { count: s.count, bytes: s.bytes }
+    })
+}
+
+export function writeRange(mut cursor: Cursor, section: Demanded): void {
+    const { table, rows } = section
+
+    const normalized = {
+        keys: table.normalized_keys,
+        wants: table.normalized_wants,
+        wide: false
+    }
+
+    const renewed = { keys: table.renewed_keys, wants: table.renewed_wants, wide: true }
+
+    loop({ index: section.start }, {
+        while: s => s.index < section.end,
+        next: s => {
+            const row = s.index
+
+            if (readBool({ column: rows.used, row })) {
+                const count = memory.listLength(table.functions, row)
+
+                writeDigest(cursor, rows.keys, row)
+                writeU32Le(cursor, count)
+
+                loop({ member: 0 }, {
+                    while: m => m.member < count,
+                    next: m => {
+                        const member = m.member
+                        const output = readByte({ column: table.output, row, member })
+                        const callee = readU32({ column: table.functions, row, member })
+                        const slot = readU32({ column: table.slots, row, member })
+                        const want = readByte({ column: table.wants, row, member })
+                        const flag = output.is_not_zero ? true_byte : false_byte
+
+                        writeByte(cursor, flag)
+                        writeU32Le(cursor, callee)
+                        writeU32Le(cursor, slot)
+                        writeByte(cursor, want % level_modulus)
+                        m.member += 1
+                    }
+                })
+
+                const grew = readBool({ column: table.grew, row })
+
+                writeGrowth(cursor, normalized, row)
+                writeGrowth(cursor, renewed, row)
+                writeByte(cursor, grew ? true_byte : false_byte)
+                writeByte(cursor, true_byte)
+            }
+
+            s.index += 1
+        }
+    })
+}
+
+function writeGrowth(
+    mut cursor: Cursor,
+    source: { keys: ListColumn, wants: ListColumn, wide: bool },
+    row: u64
+): void {
+    const count = memory.listLength(source.keys, row)
+
+    writeU32Le(cursor, count)
+
+    loop({ index: 0 }, {
+        while: s => s.index < count,
+        next: s => {
+            const entry = growthRow({ source, row, index: s.index })
+
+            if (source.wide) {
+                writeU64Le(cursor, entry.key)
+            } else {
+                writeU32Le(cursor, entry.key)
+            }
+
+            writeByte(cursor, entry.want)
+            s.index += 1
+        }
+    })
+}

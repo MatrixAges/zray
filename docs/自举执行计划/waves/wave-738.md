@@ -1,0 +1,9 @@
+# Wave 738 — `[x] DX-50`（`std:bytes` 原地小端写与 `memo/disk/write/` `mut` 化折叠）与 `[x] DX-43`
+
+- **结论**：按 [plan-738.md](../plans/plan-738.md) 3 轨严格互斥并发完成 `DX-50`（新增 `std:bytes` 6 项零分配原地小端写入原语、折叠 `memo/disk/write/` 27f -> 9f 并全面切换 `mut cursor` 消除全部假单次 `loop(cursor, ...)`、同步 `SKILL.md` 与 `bytes_test.zig` 越界/零分配单测）并核准收口 `[x] DX-43`（`PROD_ZIG: +0/-0 NET=+0`，`TEST_ZIG: +218/-0`）。
+- **Metrics**：`ReleaseSmall -Dgenerated-partitions=0`（Stage0: `w736-stage3`） | `bin=16.26MB` (`17,051,648 B`) | `smoke_stage1[release-small-mono]=12.42s, 294MB, 16.26MB, mods=12226 fns=7326, PASS`（`infer 3724ms, emit 8071ms, write 225ms`, `rss_curve: +1MB/+0.2% PASS`, `wall_curve: norm_vs_w737: -0.9%, 15w_norm_low=12.11s@w722 (+2.5%) PASS`） | `unref=0`（`manifests=7 files=0 exports=0 reachable=15926/15073`） | `compiler/cli/standard-core-resources/doc-examples/mut/semantic-lint=PASS`
+- **核心改动**：
+    - `std:bytes` 原地写与规范（`packages/std/src/bytes/{write_le,index}.zx`、`SKILL.md`）：新增 6 项具名 `export function`（`writeU16Le`/`writeU32Le`/`writeU64Le`/`writeU32sLe`/`writeU64sLe`/`writeBytes`），具备加法防溢出与 `error.IndexOutOfBounds` 校验且零堆分配；在 `SKILL.md` 补充 `mut` 原地缓冲写入范例并明令禁用假单次 `loop`。
+    - `memo/disk/write/` 折叠与 `mut` 化（`packages/genz/src/analysis/uniqueness/memo/disk/write/`）：在 `model.zx` 直接定义 `Cursor`，将 `cursor.zx` 改写为 `mut cursor` 直接原地写入（兼顾 `stage0` 既有 `bundle_bootstrap.z`），把 `sizes/*` 与 `records/*` 合并进 `settled`/`demanded`/`planned`/`flowed`（`measureRange` + `mut cursor` `writeRange`），物理删除 18 份 `primitives/*`/`digest`/`sizes/*`/`records/*` 微文件。
+    - 零分配测试（`packages/test/tests/standard/resources/{bytes/zx_bytes_bridge.zx,bytes/zx_impl.zig,bytes_test.zig}`）：补齐 6 项接口往返、极限下标溢出 `error.IndexOutOfBounds` 与 `CountingAllocator` 重复调用零额外分配回归（`alloc_count(64) == alloc_count(1)`）。
+- **工作量证明与 Diff 摘要**：`PROD_ZIG: +0/-0 NET=+0`，`TEST_ZIG: +218/-0`，`EFF_RX_ZX: +46`（`prod_add=+636, eff +382/-336, raw +744/-605 net +139, new_files=1, deleted=18, DIFF=34`）。

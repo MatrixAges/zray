@@ -115,3 +115,141 @@ test "bytes.lastIndexOfText covers ASCII, overlapping, boundaries, missing, and 
     try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfText("你好世界", "你好"));
     try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfText("你好世界", "再见"));
 }
+
+test "bytes.writeU16Le, writeU32Le, writeU64Le, and slice writers mutate in-place with bounds and overflow checks" {
+    var buf: [40]u8 = @splat(0xaa);
+
+    try bytes.writeU16Le(&buf, 0, 0x1234);
+    try bytes.writeU16Le(&buf, 2, 0xabcd);
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[4]);
+    try std.testing.expectEqual(@as(u16, 0x1234), try bytes.readU16Le(&buf, 0));
+    try std.testing.expectEqual(@as(u16, 0xabcd), try bytes.readU16Le(&buf, 2));
+    try bytes.writeU32Le(&buf, 0, 0x89abcdef);
+    try bytes.writeU32Le(&buf, 5, 0x10203040);
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[4]);
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[9]);
+    try std.testing.expectEqual(@as(u32, 0x89abcdef), try bytes.readU32Le(&buf, 0));
+    try std.testing.expectEqual(@as(u32, 0x10203040), try bytes.readU32Le(&buf, 5));
+    try bytes.writeU64Le(&buf, 0, 0x0102030405060708);
+    try bytes.writeU64Le(&buf, 10, 0x1122334455667788);
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[9]);
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[18]);
+    try std.testing.expectEqual(@as(u64, 0x0102030405060708), try bytes.readU64Le(&buf, 0));
+    try std.testing.expectEqual(@as(u64, 0x1122334455667788), try bytes.readU64Le(&buf, 10));
+
+    const vals32 = [_]u32{ 0x11223344, 0x55667788 };
+
+    try bytes.writeU32sLe(&buf, buf.len, &.{});
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU32sLe(&buf, buf.len + 1, &.{}));
+    try bytes.writeU32sLe(&buf, 19, &vals32);
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[18]);
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[27]);
+    try std.testing.expectEqual(@as(u32, 0x11223344), try bytes.readU32Le(&buf, 19));
+    try std.testing.expectEqual(@as(u32, 0x55667788), try bytes.readU32Le(&buf, 23));
+
+    var qbuf: [24]u8 = @splat(0x55);
+    const vals64 = [_]u64{ 0x0102030405060708, 0x1112131415161718 };
+
+    try bytes.writeU64sLe(&qbuf, qbuf.len, &.{});
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU64sLe(&qbuf, qbuf.len + 1, &.{}));
+    try bytes.writeU64sLe(&qbuf, 1, &vals64);
+    try std.testing.expectEqual(@as(u8, 0x55), qbuf[0]);
+    try std.testing.expectEqual(@as(u8, 0x55), qbuf[17]);
+    try std.testing.expectEqual(@as(u64, 0x0102030405060708), try bytes.readU64Le(&qbuf, 1));
+    try std.testing.expectEqual(@as(u64, 0x1112131415161718), try bytes.readU64Le(&qbuf, 9));
+    try bytes.writeBytes(&buf, buf.len, "");
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeBytes(&buf, buf.len + 1, ""));
+    try bytes.writeBytes(&buf, 28, "hello!");
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[27]);
+    try std.testing.expectEqual(@as(u8, 0xaa), buf[34]);
+    try std.testing.expectEqualStrings("hello!", buf[28..34]);
+
+    var small: [10]u8 = @splat(0);
+
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU16Le(&small, 9, 1));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU16Le(&small, std.math.maxInt(u64), 1));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU32Le(&small, 7, 1));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU32Le(&small, std.math.maxInt(u64), 1));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU64Le(&small, 3, 1));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU64Le(&small, std.math.maxInt(u64), 1));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU32sLe(&small, 3, &vals32));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU32sLe(&small, std.math.maxInt(u64), &vals32));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU64sLe(&small, 0, &vals64));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeU64sLe(&small, std.math.maxInt(u64), &vals64));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeBytes(&small, 5, "hello!"));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.writeBytes(&small, std.math.maxInt(u64), "a"));
+}
+
+test "bytes in-place writers perform zero extra heap allocations across repeated calls" {
+    const CountingAllocator = struct {
+        child: std.mem.Allocator,
+        alloc_count: usize = 0,
+        alloc_bytes: usize = 0,
+        fn allocator(self: *@This()) std.mem.Allocator {
+            return .{
+                .ptr = self,
+                .vtable = &vtable,
+            };
+        }
+
+        const vtable: std.mem.Allocator.VTable = .{
+            .alloc = alloc,
+            .resize = resize,
+            .remap = remap,
+            .free = free,
+        };
+        fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+
+            self.alloc_count += 1;
+            self.alloc_bytes += len;
+
+            return ptr;
+        }
+        fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            if (!self.child.rawResize(memory, alignment, new_len, ret_addr)) return false;
+
+            if (new_len > memory.len) {
+                self.alloc_bytes += new_len - memory.len;
+            }
+
+            return true;
+        }
+        fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            const ptr = self.child.rawRemap(memory, alignment, new_len, ret_addr) orelse return null;
+
+            if (new_len > memory.len) {
+                self.alloc_bytes += new_len - memory.len;
+            }
+
+            return ptr;
+        }
+        fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            self.child.rawFree(memory, alignment, ret_addr);
+        }
+    };
+
+    var c1 = CountingAllocator{ .child = std.testing.allocator };
+    var c64 = CountingAllocator{ .child = std.testing.allocator };
+    const out1 = try bytes.writeBatchInPlace(c1.allocator(), 1, "hello!");
+
+    defer c1.allocator().free(out1);
+
+    const out64 = try bytes.writeBatchInPlace(c64.allocator(), 64, "hello!");
+
+    defer c64.allocator().free(out64);
+
+    try std.testing.expectEqualSlices(u8, out1, out64);
+    try std.testing.expectEqual(@as(u16, 0x1234), try bytes.readU16Le(out64, 0));
+    try std.testing.expectEqual(@as(u32, 0x89abcdef), try bytes.readU32Le(out64, 2));
+    try std.testing.expectEqual(@as(u64, 0x0102030405060708), try bytes.readU64Le(out64, 6));
+    try std.testing.expectEqualStrings("hello!", out64[14..20]);
+    try std.testing.expectEqual(c1.alloc_count, c64.alloc_count);
+    try std.testing.expectEqual(c1.alloc_bytes, c64.alloc_bytes);
+}

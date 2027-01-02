@@ -247,7 +247,15 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
     - `E3`：同一调用或活性区间内禁止重叠读写或双重 `mut` 借用（如 `step(mut s.nodes, s.nodes.length)`、`swap(mut a[i], mut a[j])`、`both(mut s.st, mut s.st.nodes)`，或在 `mut` 投影存活期间读取其父容器）；
     - `E4`：零逃逸——`mut` 绑定/投影不可经 `return` 返回、不可跨闭包（`.map`/`.parallelMap`、`async Task`）或生成器 `yield` 捕获、`extern "c"` 函数禁用 `mut` 参数；
     - `E5`：RX 编排边界（`<Call>`/`<Module>`/`<Loop>`）严禁调用含 `mut` 参数的 ZX 函数，保持 RX 模块边界纯值进出。
-- **严禁单轮假 `loop` 绕写**：更新局部结构体或 `FixedArray` 时直接用局部 `mut` 投影或 `mut` 辅助函数，**严禁**写成 `loop({ ..., done: false }, { while: s => !s.done, next: s => { ...; s.done = true } })` 假循环。
+- **严禁单轮假 `loop` 绕写**：更新局部结构体、`FixedArray` 或向预分配缓冲写入固定字段时，直接用局部 `mut` 投影、`mut` 辅助函数或 `std:bytes` 原地写入（如 `bytes.writeU32Le(mut buf, offset, val)`、`bytes.writeBytes(mut buf, offset, slice)`），**严禁**写成 `loop({ ..., done: false }, { while: s => !s.done, next: s => { ...; s.done = true } })` 或 `loop(cursor, ...)` 假单轮循环绕写：
+    ```zx
+    import bytes from "std:bytes"
+
+    export function writeFrame(mut buf: u8[], offset: u64, tag: u32, payload: u8[]): void {
+        bytes.writeU32Le(mut buf, offset, tag)
+        bytes.writeBytes(mut buf, offset + 4, payload)
+    }
+    ```
 
 #### 列式 `Map`/`Set` 零拷贝视图与单消费 `.filter` 计数融合
 
