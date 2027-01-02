@@ -27,7 +27,7 @@ export default function convertEiselLemire(in: Input): Output {
         return { f: 0, e: in.infinite_power }
     }
 
-    const lz: u64 = in.w.leading_zeros
+    const lz: u32 = in.w.leading_zeros
     const w = in.w << lz
     const precision = in.mantissa_explicit_bits + 3
     const r = computeProductApprox(in.q, w, precision)
@@ -40,11 +40,11 @@ export default function convertEiselLemire(in: Input): Output {
         }
     }
 
-    const upper_bit = r.hi >> 63
+    const upper_bit: u32 = r.hi >> 63
     const shift = upper_bit + 64 - precision
     const mantissa_raw = r.hi >> shift
-    const upper_bit_i: i64 = upper_bit.try_u32.or_zero
-    const lz_i: i64 = lz.try_u32.or_zero
+    const upper_bit_i: i64 = upper_bit
+    const lz_i: i64 = lz
     const power2_raw = powerOfTwoFromTen(in.q) + upper_bit_i - lz_i - in.minimum_exponent
     const one: u64 = 1
 

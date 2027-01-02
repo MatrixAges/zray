@@ -228,7 +228,7 @@ function normalizeBase(ax: f64): { ax_m: f64, n: i64 } {
     const scaled = is_sub ? ax * floats.fromBits(two64_bits) : ax
     const base_n: i64 = is_sub ? -64 : 0
     const sb = scaled.bits
-    const exp_u: u32 = (sb >> 52).try_u32.or_zero
+    const exp_u: u32 = sb >> 52
     const exp_i: i64 = exp_u
     const n0 = base_n + (exp_i - 1023)
     const mant_bits = (sb & frac_mask) | one_bits

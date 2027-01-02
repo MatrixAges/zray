@@ -18,7 +18,7 @@ export type Output = RemPio2Result
 // Uses fixed stack records only: zero allocation and zero error paths.
 export default function payneHanek(in: Input): Output {
     const bits = in.bits
-    const exp_u: u32 = ((bits >> 52) & 0x7ff).try_u32.or_zero
+    const exp_u: u32 = (bits >> 52) & 0x7ff
     const exp_i: i64 = exp_u
     const e = exp_i - 1023
     const sig = (bits & frac_mask) | implicit_bit
@@ -31,7 +31,7 @@ export default function payneHanek(in: Input): Output {
 
     const shift_base = e - 76
     const q_units = shift_base >= 0 ? shift_base / 24 : (shift_base - 23) / 24
-    const r_bits: u64 = (shift_base - q_units * 24).try_u16.or_zero
+    const r_bits: u64 = (shift_base - q_units * 24).trunc_u8
 
     // Compute 7 raw 24-bit output limbs (m = 0 is 2^0, m = 1..6 are fractional).
     const raw0 = sumAtUnit(x_chunks, q_units)

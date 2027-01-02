@@ -127,7 +127,7 @@ function decodeFseWeights(stream: u8[], fse: FseTable): WeightList {
                 strict: false
             })
 
-            s.weights[s.i] = e_sym.try_u8.or_zero
+            s.weights[s.i] = e_sym
             s.i += 1
             s.bit_pos = er.bit_pos
 
@@ -138,7 +138,7 @@ function decodeFseWeights(stream: u8[], fse: FseTable): WeightList {
                     throw error.MalformedHuffmanTree
                 }
 
-                s.weights[s.i] = last_sym.try_u8.or_zero
+                s.weights[s.i] = last_sym
                 s.i += 1
                 s.done = true
             } else {
@@ -160,7 +160,7 @@ function decodeFseWeights(stream: u8[], fse: FseTable): WeightList {
                     strict: false
                 })
 
-                s.weights[s.i] = o_sym.try_u8.or_zero
+                s.weights[s.i] = o_sym
                 s.i += 1
                 s.bit_pos = odd_bits_res.bit_pos
 
@@ -171,7 +171,7 @@ function decodeFseWeights(stream: u8[], fse: FseTable): WeightList {
                         throw error.MalformedHuffmanTree
                     }
 
-                    s.weights[s.i] = last_sym2.try_u8.or_zero
+                    s.weights[s.i] = last_sym2
                     s.i += 1
                     s.done = true
                 } else {
@@ -287,8 +287,8 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
                 const nb = max_bits + 1 - w
                 const span = one64 << ((max_bits - nb) & 63)
                 const start_idx = s.starts[nb]
-                const sym_u8 = s.sym.try_u8.or_zero
-                const nb_u8 = nb.try_u8.or_zero
+                const sym_u8: u8 = s.sym
+                const nb_u8: u8 = nb
 
                 const wrote = loop({ k: 0, symbols: s.symbols, num_bits: s.num_bits }, {
                     while: f => f.k < span,

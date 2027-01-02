@@ -37,7 +37,7 @@ export default function convertSlow(in: Input): Output {
         next: s => {
             const n: u64 = s.d.decimal_point.try_u32.or_zero
             const shift = getShift(n)
-            const shift_i: i64 = shift.try_u32.or_zero
+            const shift_i: i64 = shift
 
             s.d = rightShift(s.d, shift)
             s.exp2 += shift_i
@@ -61,7 +61,7 @@ export default function convertSlow(in: Input): Output {
             )
         },
         next: s => {
-            const shift = match s.d.decimal_point.is_zero {
+            const shift: u32 = match s.d.decimal_point.is_zero {
                 true => match s.d.digits[0] <= 1 {
                     true => 2,
                     _ => 1
@@ -69,7 +69,7 @@ export default function convertSlow(in: Input): Output {
                 _ => getShift((-s.d.decimal_point).try_u32.or_zero)
             }
 
-            const shift_i: i64 = shift.try_u32.or_zero
+            const shift_i: i64 = shift
 
             s.d = leftShift(s.d, shift)
             s.exp2 -= shift_i
@@ -85,8 +85,8 @@ export default function convertSlow(in: Input): Output {
         while: s => in.min_exponent + 1 > s.exp2,
         next: s => {
             const diff: u64 = ((in.min_exponent + 1) - s.exp2).try_u32.or_zero
-            const n = diff > 60 ? 60 : diff
-            const n_i: i64 = n.try_u32.or_zero
+            const n: u8 = diff > 60 ? 60 : diff
+            const n_i: i64 = n
 
             s.d = rightShift(s.d, n)
             s.exp2 += n_i
@@ -128,10 +128,10 @@ export default function convertSlow(in: Input): Output {
     return { f: resolved.mantissa & (hidden_bit - 1), e: power2 }
 }
 
-function getShift(n: u64): u64 {
+function getShift(n: u64): u32 {
     const table = slow_shifts
 
-    return n < table.length ? table[n] : 60
+    return n < table.length ? table[n].trunc_u32 : 60
 }
 
 function leftShift(d: DecimalState, shift: u64): DecimalState {
@@ -199,7 +199,7 @@ function leftShift(d: DecimalState, shift: u64): DecimalState {
     const capped_len = raw_len > max_digits ? max_digits : raw_len
     const trimmed_len = trimLen(pass2.digits, capped_len)
 
-    const num_new_i: i64 = num_new.try_u32.or_zero
+    const num_new_i: i64 = num_new
 
     return {
         digits: pass2.digits,
@@ -301,7 +301,7 @@ function rightShift(d: DecimalState, shift: u64): DecimalState {
     }
 }
 
-function numberOfDigitsLeftShift(d: DecimalState, shift: u64): u64 {
+function numberOfDigitsLeftShift(d: DecimalState, shift: u64): u32 {
     const delta = pow2_to_pow5_delta[shift]
     const cutoff = pow2_to_pow5_cutoff[shift].bytes
     const zero: u64 = 0
@@ -329,5 +329,5 @@ function numberOfDigitsLeftShift(d: DecimalState, shift: u64): u64 {
         return: s => s.less
     })
 
-    return cmp ? delta - 1 : delta
+    return (cmp ? delta - 1 : delta).trunc_u32
 }

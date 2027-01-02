@@ -129,9 +129,9 @@ function xorDigest(a: Digest32, b: Digest32): Digest32 {
 }
 
 function appendU32Be(ctx: Sha256Ctx, value: u32): Sha256Ctx {
-    const c0 = appendByte256({ ctx, byte: ((value >> 24) & 255).try_u8.or_zero })
-    const c1 = appendByte256({ ctx: c0, byte: ((value >> 16) & 255).try_u8.or_zero })
-    const c2 = appendByte256({ ctx: c1, byte: ((value >> 8) & 255).try_u8.or_zero })
+    const c0 = appendByte256({ ctx, byte: (value >> 24).trunc_u8 })
+    const c1 = appendByte256({ ctx: c0, byte: (value >> 16).trunc_u8 })
+    const c2 = appendByte256({ ctx: c1, byte: (value >> 8).trunc_u8 })
 
-    return appendByte256({ ctx: c2, byte: (value & 255).try_u8.or_zero })
+    return appendByte256({ ctx: c2, byte: value.trunc_u8 })
 }

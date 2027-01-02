@@ -16,8 +16,8 @@ export default function f64ToI64(in: Input): Output {
     const sig = (bits & frac_mask) | implicit_bit
     const shift = 1075 - exp
     const mag_u64 = sig >> shift
-    const low: i64 = (mag_u64 & 0xffffffff).try_u32.or_zero
-    const high: i64 = (mag_u64 >> 32).try_u32.or_zero
+    const low: i64 = mag_u64.trunc_u32
+    const high: i64 = (mag_u64 >> 32).trunc_u32
     const mag = (high << 32) | low
 
     return (bits & sign_mask).is_not_zero ? -mag : mag

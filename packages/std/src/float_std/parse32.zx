@@ -36,7 +36,7 @@ export default function parse32(in: Input): Output {
             min_exp: -126
         })
 
-        return bits64.try_u32.or_zero.to_f32_bits
+        return bits64.trunc_u32.to_f32_bits
     }
 
     const fast = tryFast32(n)
@@ -138,5 +138,5 @@ function biasedToF32(bf: BiasedFp, negative: bool): f32 {
     const exp_bits: u64 = e_u << 23
     const sign_bit: u64 = negative ? 0x80000000 : 0
 
-    return (bf.f | exp_bits | sign_bit).try_u32.or_zero.to_f32_bits
+    return (bf.f | exp_bits | sign_bit).trunc_u32.to_f32_bits
 }

@@ -41,7 +41,7 @@ export default function adler32Update(in: Input): Output {
         next: c => {
             const avail_blocks = (data.length - c.pos) / 32
             const blocks = avail_blocks <= blocks_max ? avail_blocks : blocks_max
-            const blocks32 = blocks.try_u32.or_zero
+            const blocks32: u32 = blocks
             const s2_base = c.s2 +% (blocks32 *% 32 *% c.s1)
 
             const inner = loop({

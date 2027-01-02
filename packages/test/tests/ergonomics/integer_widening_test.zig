@@ -623,7 +623,8 @@ test "widening: reports actionable integer narrowing diagnostics and rejects inc
         "export type Input = u32\n\nexport type Output = u32\n\nexport default function (in: Input): Output {\n    return in + \"abc\"\n}\n",
         "export type Input = u32\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in == true\n}\n",
         "export type Input = u32\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in == null\n}\n",
-        "export type Input = {\n    u: u32,\n    opt?: u32\n}\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in.u == in.opt\n}\n",
+        "export type Input = {\n    u: u32,\n    opt?: u32\n}\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in.u < in.opt\n}\n",
+        "export type Input = {\n    u: u32,\n    opt?: u32\n}\n\nexport type Output = u32\n\nexport default function (in: Input): Output {\n    return in.u + in.opt\n}\n",
     };
 
     for (non_integer_cases) |src| {
@@ -1064,4 +1065,61 @@ test "narrowing: proves branch inequality bounds and rejects stale/off-by-one gu
     for (negative_cases) |bad| {
         try expectTypeMismatch(allocator, bad);
     }
+}
+
+test "narrowing: propagates outer guard on captured limit into loop body and rejects unguarded loop" {
+    const allocator = std.testing.allocator;
+
+    const guarded_src =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const limit = in\n\n" ++
+        "    if (limit >= 256) {\n" ++
+        "        return 0\n" ++
+        "    }\n\n" ++
+        "    const zero_u64: u64 = 0\n\n" ++
+        "    return loop({ c: 0, acc: zero_u64 }, {\n" ++
+        "        while: s => s.c < limit,\n" ++
+        "        next: s => {\n" ++
+        "            const byte: u8 = s.c\n\n" ++
+        "            s.acc += byte\n" ++
+        "            s.c += 1\n" ++
+        "        },\n" ++
+        "        return: s => s.acc\n" ++
+        "    })\n" ++
+        "}\n";
+
+    const bundle = try compileBundle(allocator, &.{.{ .path = "main.zx", .source = guarded_src }});
+
+    defer bundle.deinit(allocator);
+
+    try runGeneratedRunner(bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "narrowing captured limit" {
+        \\    try std.testing.expectEqual(@as(u64, 10), try gen.executeIn(std.testing.failing_allocator, 5));
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(std.testing.failing_allocator, 256));
+        \\}
+    );
+
+    const unguarded_src =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const limit = in\n" ++
+        "    const zero_u64: u64 = 0\n\n" ++
+        "    return loop({ c: 0, acc: zero_u64 }, {\n" ++
+        "        while: s => s.c < limit,\n" ++
+        "        next: s => {\n" ++
+        "            const byte: u8 = s.c\n\n" ++
+        "            s.acc += byte\n" ++
+        "            s.c += 1\n" ++
+        "        },\n" ++
+        "        return: s => s.acc\n" ++
+        "    })\n" ++
+        "}\n";
+
+    try expectTypeMismatch(allocator, unguarded_src);
 }

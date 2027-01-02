@@ -5,6 +5,7 @@ import { scalar_string } from "core/type_table/const"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import collectMaskedTryUnsignedOrZero from "./masked_try_unsigned_or_zero"
 import collectRedundantRefDisposeTry from "./redundant_ref_dispose_try"
 import collectSignedTryUnsignedOrZero from "./signed_try_unsigned_or_zero"
 
@@ -49,10 +50,21 @@ export default function (in: Input): Output {
 
     const signed_try_issues = collectSignedTryUnsignedOrZero(in)
 
-    return loop({ i: 0, issues: after_dispose }, {
+    const after_signed = loop({ i: 0, issues: after_dispose }, {
         while: s => s.i < signed_try_issues.length,
         next: s => {
             s.issues = s.issues.push(signed_try_issues[s.i]).value
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+
+    const masked_try_issues = collectMaskedTryUnsignedOrZero(in)
+
+    return loop({ i: 0, issues: after_signed }, {
+        while: s => s.i < masked_try_issues.length,
+        next: s => {
+            s.issues = s.issues.push(masked_try_issues[s.i]).value
             s.i += 1
         },
         return: s => s.issues

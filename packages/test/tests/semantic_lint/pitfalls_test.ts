@@ -15,7 +15,8 @@ function pitfall(rule: string, examples: Record<string, Example>) {
             const semantic =
                 rule === 'discarded-allocating-call' ||
                 rule === 'redundant-manual-ref-dispose-try' ||
-                rule === 'signed-try-unsigned-or-zero'
+                rule === 'signed-try-unsigned-or-zero' ||
+                rule === 'masked-try-unsigned-or-zero'
             const files: Record<string, string> = { ...extraFiles, [file]: source }
 
             if (semantic && !('pkg.yaml' in files)) {
@@ -1013,6 +1014,97 @@ export default function (in: Input): Output {
     return in.try_u32.or_zero
 }
 `
+    }
+})
+
+pitfall('masked-try-unsigned-or-zero', {
+    'u64 masked with 255 .try_u8.or_zero warns': {
+        warns: true,
+        source: `export type Input = u64
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    return (in & 255).try_u8.or_zero
+}
+`
+    },
+    'shifted u64 masked with 0xff .try_u8.or_zero warns': {
+        warns: true,
+        source: `export type Input = u64
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    return ((in >> 8) & 0xff).try_u8.or_zero
+}
+`
+    },
+    'u64 masked with 65535 .try_u16.or_zero warns': {
+        warns: true,
+        source: `export type Input = u64
+
+export type Output = u16
+
+export default function (in: Input): Output {
+    return (in & 65535).try_u16.or_zero
+}
+`
+    },
+    'u64 masked with 0xffffffff .try_u32.or_zero warns': {
+        warns: true,
+        source: `export type Input = u64
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return (in & 0xffffffff).try_u32.or_zero
+}
+`
+    },
+    'partial mask 7 .try_u8.or_zero does not warn': {
+        warns: false,
+        source: `export type Input = u64
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    return (in & 7).try_u8.or_zero
+}
+`
+    },
+    'direct u64.trunc_u8 does not warn': {
+        warns: false,
+        source: `export type Input = u64
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    return in.trunc_u8
+}
+`
+    }
+})
+
+test('pitfall lint / masked-try-unsigned-or-zero / signed i64 masked with 255 does not trigger masked rule', () => {
+    const fixture = createFixture({
+        'pkg.yaml': 'name: pitfalls\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
+        'main.zx': `export type Input = i64
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    return (in & 255).try_u8.or_zero
+}
+`
+    })
+
+    try {
+        const result = fixture.run(['lint', '--semantic', 'main.zx'])
+        assert.equal(result.status, 0, result.stderr)
+        assert.doesNotMatch(result.stderr, /masked-try-unsigned-or-zero/)
+    } finally {
+        fixture.cleanup()
     }
 })
 

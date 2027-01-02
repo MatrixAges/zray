@@ -199,7 +199,9 @@ function singleEntry(req: { kind: TreeKind, sym: u64 }): u32 {
 
     if (req.kind == TreeKind.Litlen) {
         if (sym < 256) {
-            return huffdec_literal | (sym.try_u32.or_zero << 16) | 1
+            const sym32: u32 = sym
+
+            return huffdec_literal | (sym32 << 16) | 1
         }
 
         if (sym == 256) {

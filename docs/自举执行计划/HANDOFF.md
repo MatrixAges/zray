@@ -7,7 +7,7 @@
 
 ## Latest Completed Wave
 
-- [wave-739.md](waves/wave-739.md)：收口 **`[x] DX-49`（`arena_runtime` Debug/Safe `ownsPointer`/`LargeNode.owner` 跨区守卫 + `uniqueness` `calleeDetaches` 过程间脱离摘要）与 `[x] DX-148`**（`smoke_stage1[release-small-mono]=12.48s / emit 8138ms / 304MB / bin=16.28MB PASS`，`unref = 0`，`PROD_ZIG = +0/-0`）。
+- [wave-740.md](waves/wave-740.md)：收口 **`[x] DX-149`（`unsigned_narrow` 捕获上界穿透 + `masked-try-unsigned-or-zero` 检查 + 标准库 `.try_u*.or_zero` `159 -> 70`）**（`smoke_stage1[release-small-mono]=12.46s / emit 8146ms / 303MB / bin=16.28MB PASS`，`unref = 0`，`PROD_ZIG = +0/-0`）。
 
 ## Next Queue
 

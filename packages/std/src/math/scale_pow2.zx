@@ -32,7 +32,7 @@ export default function scalePow2(x: f64, k: i64): f64 {
         return: s => s
     })
 
-    const biased: u64 = (stepped.rem + 1023).try_u16.or_zero
+    const biased: u64 = (stepped.rem + 1023).trunc_u16
 
     return stepped.val * floats.fromBits(biased << 52)
 }

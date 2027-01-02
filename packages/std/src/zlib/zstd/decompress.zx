@@ -45,7 +45,7 @@ export default function zstdDecompress(in: Input): Output {
                 }
 
                 if (frame.has_checksum) {
-                    const actual = (xxhash64(frame_out) & 0xffffffff).try_u32.or_zero
+                    const actual = xxhash64(frame_out).trunc_u32
 
                     if (actual != frame.checksum) {
                         throw error.InvalidChecksum

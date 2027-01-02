@@ -56,7 +56,7 @@ export default function ln(in: Input): Output {
     const k_bias: i64 = is_subnormal ? -54 : 0
     const ix = scaled.bits
     const adj = ix + (one_bits - sqrt2_half_bits)
-    const exp_u: u32 = (adj >> 52).try_u32.or_zero
+    const exp_u: u32 = adj >> 52
     const exp_i: i64 = exp_u
     const k = k_bias + (exp_i - 1023)
     const norm_bits = (adj & frac_mask) + sqrt2_half_bits

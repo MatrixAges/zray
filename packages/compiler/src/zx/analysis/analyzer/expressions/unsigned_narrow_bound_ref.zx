@@ -1,17 +1,19 @@
 import { unaryOperator } from "core/expression_table/decode"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
+import { peelCapture } from "./unsigned_narrow_lookup"
+
 import type { Expressions } from "core/expression_table/model"
-import type { Facts } from "@zx_ir/canonical/refinement/facts"
+import type { Local } from "../local"
 
 export type RefinementBoundHit = { index: u64, limit: u32, strict: bool }
 
 export default function findRefinementBound(
-    exprs: Expressions,
-    facts: Facts,
+    local: Local,
     node: u32,
     max_idx: u64
 ): RefinementBoundHit? {
+    const facts = local.refinement.facts
     const targets = facts.bound_targets
     const limits = facts.bound_limits
     const stricts = facts.bound_strict
@@ -39,7 +41,7 @@ export default function findRefinementBound(
 
             const lim = limits[s.i]
 
-            if (lim != node && sameBoundPath(exprs, node, targets[s.i])) {
+            if (lim != node && sameBoundPath(local, node, targets[s.i])) {
                 s.hit = {
                     index: s.i,
                     limit: lim,
@@ -51,7 +53,8 @@ export default function findRefinementBound(
     })
 }
 
-function sameBoundPath(exprs: Expressions, raw_a: u32, raw_b: u32): bool {
+function sameBoundPath(local: Local, raw_a: u32, raw_b: u32): bool {
+    const exprs = local.expressions
     const zero: u64 = 0
 
     return loop({
@@ -77,7 +80,10 @@ function sameBoundPath(exprs: Expressions, raw_a: u32, raw_b: u32): bool {
                 if (ka != kb) {
                     s.done = true
                 } else if (ka == ExpressionKind.Reference) {
-                    s.matched = exprs.lhs[a_idx] == exprs.lhs[b_idx]
+                    const lhs_sym = peelCapture(local, exprs.lhs[a_idx])
+                    const rhs_sym = peelCapture(local, exprs.lhs[b_idx])
+
+                    s.matched = lhs_sym == rhs_sym
                     s.done = true
                 } else if (ka == ExpressionKind.Field) {
                     if (exprs.rhs[a_idx] != exprs.rhs[b_idx]) {

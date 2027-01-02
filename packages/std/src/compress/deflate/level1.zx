@@ -53,7 +53,7 @@ export default function compressLevel1(in: Input): Output {
                 s.head = rb.head
             }
 
-            const rel_pos = ((s.pos - s.base_pos) & 0xffffffff).try_u32.or_zero
+            const rel_pos = (s.pos - s.base_pos).trunc_u32
             const v4 = bytes.readU32LeOrZero(in.src, s.pos)
             const h: u64 = (v4 *% hash_mult) >> hash_shift
             const cur_rel = s.head[h]
@@ -81,10 +81,9 @@ export default function compressLevel1(in: Input): Output {
                 })
 
                 const dist = s.pos - cur
-                const packed = (
-                    - (mlen & 0xffff).try_u32.or_zero
-                    - bit_or (((dist & 0xffff).try_u32.or_zero) << 16)
-                )
+                const mlen32: u32 = mlen & 0xffff
+                const dist32: u32 = dist & 0xffff
+                const packed = mlen32 | (dist32 << 16)
 
                 s.seqs = s.seqs.appendAssumeCapacity(packed)
                 s.block_bytes += mlen
@@ -107,7 +106,7 @@ export default function compressLevel1(in: Input): Output {
 
                     const th = hash4({ src: in.src, pos: tail_pos })
 
-                    s.head[th] = ((tail_pos - s.base_pos) & 0xffffffff).try_u32.or_zero
+                    s.head[th] = (tail_pos - s.base_pos).trunc_u32
                 }
             } else {
                 const lit: u32 = in.src[s.pos]

@@ -78,7 +78,7 @@ export default function decodeDynamicHeader(in: Input): Output {
 
             const sym_idx = precode_order[s.idx]
 
-            s.precode_lens[sym_idx] = (s.bitbuf & 7).try_u8.or_zero
+            s.precode_lens[sym_idx] = s.bitbuf & 7
             s.bitbuf = s.bitbuf >> 3
             s.bitsleft -= 3
             s.idx += 1
@@ -134,7 +134,7 @@ export default function decodeDynamicHeader(in: Input): Output {
             const sym = (entry >> 8) & 255
 
             if (sym < 16) {
-                s.lens[s.i] = sym.try_u8.or_zero
+                s.lens[s.i] = sym
                 s.i += 1
             } else if (sym == 16) {
                 if (s.i.is_zero) {

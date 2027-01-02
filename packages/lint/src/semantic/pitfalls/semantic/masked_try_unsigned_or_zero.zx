@@ -1,0 +1,198 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeU64 from "core/expression_table/decode/u64"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { scalar_u64, scalar_u8 } from "core/type_table/const"
+
+import type { Input, Output } from "./model"
+
+export default function collectMaskedTryUnsignedOrZero(in: Input): Output {
+    const issues: Output = []
+    const ek = in.expr_kinds
+    const el = in.expr_lhs
+    const er = in.expr_rhs
+    const es = in.expr_spans
+    const n_e = ek.length < el.length ? ek.length : el.length
+    const max_e = n_e < er.length ? n_e : er.length
+
+    return loop({ row: 0, issues }, {
+        while: s => s.row < max_e,
+        next: s => {
+            const msg = matchMaskedTry(in, s.row, max_e)
+            const off = s.row * 2
+
+            if (msg.is_not_null && off + 1 < es.length) {
+                s.issues = s.issues.push({
+                    span: {
+                        start: es[off],
+                        end: es[off + 1]
+                    },
+                    message: msg
+                }).value
+            }
+
+            s.row += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function matchMaskedTry(req: Input, row: u64, max_e: u64): string? {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+    const er = req.expr_rhs
+    const ex = req.expr_extra
+
+    if (ek[row] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(er[row]) != BinaryOperator.Coalesce) {
+        return null
+    }
+
+    if (el[row] + 1 >= ex.length) {
+        return null
+    }
+
+    const lhs: u64 = ex[el[row]]
+    const rhs: u64 = ex[el[row] + 1]
+
+    if (lhs >= max_e || rhs >= max_e) {
+        return null
+    }
+
+    if (ek[rhs] != ExpressionKind.Integer) {
+        return null
+    }
+
+    if (el[rhs].is_not_zero || er[rhs].is_not_zero) {
+        return null
+    }
+
+    if (ek[lhs] != ExpressionKind.Unary) {
+        return null
+    }
+
+    const target = targetForOp(decodeUnaryOperator(er[lhs]))
+
+    if (target.is_null) {
+        return null
+    }
+
+    const inner = peelInner(req, el[lhs], max_e)
+
+    if (inner >= max_e || ek[inner] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(er[inner]) != BinaryOperator.BitAnd) {
+        return null
+    }
+
+    if (el[inner] + 1 >= ex.length) {
+        return null
+    }
+
+    const and_l: u64 = ex[el[inner]]
+    const and_r: u64 = ex[el[inner] + 1]
+
+    if (and_l >= max_e || and_r >= max_e) {
+        return null
+    }
+
+    const both_unsigned = (
+        - isUnsignedScalar(req.expr_types, and_l)
+        - and isUnsignedScalar(req.expr_types, and_r)
+    )
+
+    if (!both_unsigned) {
+        return null
+    }
+
+    const masked = (
+        - isExactMask(req, and_l, target.mask)
+        - or isExactMask(req, and_r, target.mask)
+    )
+
+    return masked ? target.message : null
+}
+
+function targetForOp(op: UnaryOperator): { mask: u64, message: string }? {
+    return match op {
+        UnaryOperator.IntTryU8 => {
+            mask: 255,
+            message:
+                "masked-try-unsigned-or-zero: masked .try_u8.or_zero on an unsigned integer is redundant; use .trunc_u8 directly"
+        },
+        UnaryOperator.IntTryU16 => {
+            mask: 65535,
+            message:
+                "masked-try-unsigned-or-zero: masked .try_u16.or_zero on an unsigned integer is redundant; use .trunc_u16 directly"
+        },
+        UnaryOperator.IntTryU32 => {
+            mask: 4294967295,
+            message:
+                "masked-try-unsigned-or-zero: masked .try_u32.or_zero on an unsigned integer is redundant; use .trunc_u32 directly"
+        },
+        _ => null
+    }
+}
+
+function peelInner(req: Input, raw: u64, max_e: u64): u64 {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+    const er = req.expr_rhs
+    const ex = req.expr_extra
+
+    return loop({ cur: raw, steps: 0, done: false }, {
+        while: s => !s.done && s.steps < 8,
+        next: s => {
+            if (s.cur >= max_e) {
+                s.done = true
+            } else {
+                const k = ek[s.cur]
+                const is_widen = (
+                    - k == ExpressionKind.Unary
+                    - and decodeUnaryOperator(er[s.cur]) == UnaryOperator.Widen
+                )
+
+                if (k == ExpressionKind.Scope && el[s.cur] < ex.length) {
+                    s.cur = ex[el[s.cur]]
+                    s.steps += 1
+                } else if (is_widen) {
+                    s.cur = el[s.cur]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+function isUnsignedScalar(types: u32[], node: u64): bool {
+    if (node >= types.length) {
+        return false
+    }
+
+    const ty = types[node]
+
+    return ty >= scalar_u8 && ty <= scalar_u64
+}
+
+function isExactMask(req: Input, node: u64, mask: u64): bool {
+    if (req.expr_kinds[node] != ExpressionKind.Integer) {
+        return false
+    }
+
+    return decodeU64({
+        lo: req.expr_lhs[node],
+        hi: req.expr_rhs[node]
+    }) == mask
+}

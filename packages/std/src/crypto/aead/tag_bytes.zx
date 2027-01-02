@@ -30,9 +30,9 @@ function selectWord(b: Block128, idx: u64): u32 {
     }
 }
 
-function byteShift(pos: u64, little_endian: bool): u32 {
+function byteShift(pos: u32, little_endian: bool): u32 {
     if (little_endian) {
-        return (pos * 8).try_u32.or_zero
+        return pos * 8
     }
 
     return (3 - pos) * 8

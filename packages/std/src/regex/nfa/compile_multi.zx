@@ -54,7 +54,7 @@ export default function compileMulti(in: Input): Output {
 
                 w.classes = appendClasses(w.classes, ast.classes)
 
-                const match_id = w.op_kind.length.try_u32.or_zero
+                const match_id = w.op_kind.length.trunc_u32
                 const pat_id = w.idx.try_u32.or_zero
 
                 w.op_kind = w.op_kind.push(nfa_match).value
@@ -106,7 +106,7 @@ export default function compileMulti(in: Input): Output {
             if (w.op_kind.length >= max_nfa_states) {
                 w.err = err_pattern_too_large
             } else {
-                const sid = w.op_kind.length.try_u32.or_zero
+                const sid = w.op_kind.length.trunc_u32
 
                 w.op_kind = w.op_kind.push(nfa_split).value
                 w.op_a = w.op_a.push(built.entries[w.rem]).value

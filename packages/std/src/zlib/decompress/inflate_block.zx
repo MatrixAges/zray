@@ -102,7 +102,7 @@ export default function inflateBlock(in: Input): Output {
                             s.cap = next_cap
                         }
 
-                        const b: u8 = ((entry >> 16) & 255).try_u8.or_zero
+                        const b: u8 = (entry >> 16).trunc_u8
 
                         s.bitbuf = s.bitbuf >> (clen_lit & 63)
                         s.bitsleft -= clen_lit

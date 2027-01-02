@@ -42,14 +42,14 @@ export default function rleEncodeCodeLens(
                 })
 
                 if (run >= 11) {
-                    const extra = (run - 11).try_u16.or_zero
+                    const extra = (run - 11).trunc_u16
 
                     rle_items[s.count] = 18 | (extra << 8)
                     s.count += 1
                     precode_freqs[18] += 1
                     s.extra_bits += 7
                 } else if (run >= 3) {
-                    const extra = (run - 3).try_u16.or_zero
+                    const extra: u16 = run - 3
 
                     rle_items[s.count] = 17 | (extra << 8)
                     s.count += 1
@@ -98,7 +98,7 @@ export default function rleEncodeCodeLens(
                     while: w => w.rem >= 3,
                     next: w => {
                         const take = w.rem > 6 ? 6 : w.rem
-                        const extra = (take - 3).try_u16.or_zero
+                        const extra: u16 = take - 3
 
                         rle_items[w.count] = 16 | (extra << 8)
                         w.count += 1

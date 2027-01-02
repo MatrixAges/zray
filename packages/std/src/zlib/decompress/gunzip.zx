@@ -51,7 +51,7 @@ export default function gunzip(in: Input): Output {
             const s2: u32 = data[trailer + 6]
             const s3: u32 = data[trailer + 7]
             const expected_isize = s0 | (s1 << 8) | (s2 << 16) | (s3 << 24)
-            const actual_isize = (res.bytes.length & 0xffffffff).try_u32.or_zero
+            const actual_isize = res.bytes.length.trunc_u32
 
             if (actual_isize != expected_isize) {
                 throw error.InvalidLength

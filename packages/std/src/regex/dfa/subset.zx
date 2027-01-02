@@ -212,7 +212,7 @@ export default function subset(in: Input): Output {
                                         rs.accept.appendAssumeCapacity(ec.is_accept)
                                 }
 
-                                rs.ht_buckets[probe.slot] = new_id.try_u32.or_zero
+                                rs.ht_buckets[probe.slot] = new_id.trunc_u32
                                 rs.num_states = new_id + 1
 
                                 if (rs.num_states * 2 >= rs.ht_cap) {
@@ -228,7 +228,7 @@ export default function subset(in: Input): Output {
                                 }
 
                                 rs.trans =
-                                    rs.trans.appendAssumeCapacity(new_id.try_u16.or_zero)
+                                    rs.trans.appendAssumeCapacity(new_id.trunc_u16)
                             }
 
                             rs.work_bits = ec.bits

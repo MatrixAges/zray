@@ -86,12 +86,7 @@ function stepEval(req: NarrowContext, mut st: EvalStack): void {
 
         st.firsts[top] = base_ub
 
-        const hit = findRefinementBound(
-            exprs,
-            req.local.refinement.facts,
-            node,
-            255
-        )
+        const hit = findRefinementBound(req.local, node, 255)
 
         if (hit.is_not_null && depth > 1) {
             st.stages[top] = hit.strict ? 10 : 9
@@ -118,12 +113,7 @@ function stepEval(req: NarrowContext, mut st: EvalStack): void {
 
         const max_idx: u64 = st.ref_idxs[top]
 
-        const hit = findRefinementBound(
-            exprs,
-            req.local.refinement.facts,
-            node,
-            max_idx
-        )
+        const hit = findRefinementBound(req.local, node, max_idx)
 
         if (hit.is_not_null && depth > 1) {
             st.stages[top] = hit.strict ? 10 : 9
