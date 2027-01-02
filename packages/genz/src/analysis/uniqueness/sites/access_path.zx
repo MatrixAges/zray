@@ -1,21 +1,31 @@
 import { max_u32 } from "core/const"
+import { StatementKind } from "core/control_table/model"
 import { isAlignedSliceMutation } from "core/expression_table"
 import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { irIndex, IndexQuery } from "@/analysis/ir/lookup"
+
+import disjointIndex from "./disjoint_index"
+
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 
 export enum AccessPathQuery {
     IsMutation,
     MatchesTarget,
-    SamePath
+    SamePath,
+    DisjointIndex
 }
 
 export type Input = {
     query: AccessPathQuery,
     expressions: Expressions,
+    control?: Control,
     first: u32,
-    second?: u32
+    second?: u32,
+    left_parent?: u32,
+    right_parent?: u32
 }
 
 export type Output = bool
@@ -28,31 +38,23 @@ export default function (in: Input): Output {
             isVoidAlignedSliceMutation(in.expressions, in.first),
         AccessPathQuery.MatchesTarget =>
             matchesTargetPath(in.expressions, in.first, second),
+        AccessPathQuery.DisjointIndex => checkDisjointIndex(in),
         _ => sameAccessPath(in.expressions, in.first, second)
     }
 }
 
 function isVoidAlignedSliceMutation(expressions: Expressions, parent: u32): bool {
-    if (parent == max_u32) {
-        return false
-    }
-
     const idx: u64 = parent
+    const valid = parent != max_u32 && idx < expressions.kinds.length
 
-    if (
-        - idx >= expressions.kinds.length
-        - or expressions.kinds[idx] != ExpressionKind.SystemOp
-    ) {
+    if (!valid || expressions.kinds[idx] != ExpressionKind.SystemOp) {
         return false
     }
 
     const lhs: u64 = expressions.lhs[idx]
+    const ex = expressions.extra
 
-    if (lhs >= expressions.extra.length) {
-        return false
-    }
-
-    return isAlignedSliceMutation(decodeSystemOpKind(expressions.extra[lhs]))
+    return lhs < ex.length && isAlignedSliceMutation(decodeSystemOpKind(ex[lhs]))
 }
 
 function matchesTargetPath(expressions: Expressions, consumer: u32, target: u32): bool {
@@ -75,10 +77,8 @@ function matchesTargetPath(expressions: Expressions, consumer: u32, target: u32)
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const count: u64 = expressions.rhs[ci]
 
-        const start: u64 = match {
-            kind == ExpressionKind.Object => expressions.lhs[ci] + 1 + count,
-            _ => expressions.lhs[ci]
-        }
+        const is_obj = kind == ExpressionKind.Object
+        const start: u64 = expressions.lhs[ci] + (is_obj ? 1 + count : 0)
 
         if (start + count > expressions.extra.length) {
             return false
@@ -87,16 +87,11 @@ function matchesTargetPath(expressions: Expressions, consumer: u32, target: u32)
         return loop({ pos: 0, found: false }, {
             while: st => !st.found && st.pos < count,
             next: st => {
-                if (
-                    sameAccessPath(
-                        expressions,
-                        expressions.extra[start + st.pos],
-                        target
-                    )
-                ) {
-                    st.found = true
-                }
-
+                st.found = sameAccessPath(
+                    expressions,
+                    expressions.extra[start + st.pos],
+                    target
+                )
                 st.pos += 1
             },
             return: st => st.found
@@ -111,65 +106,254 @@ function sameAccessPath(
     left_start: u32,
     right_start: u32
 ): bool {
-    const max_access_path_depth: u32 = 32
+    const { kinds, lhs, rhs, extra } = expressions
 
-    return loop({
-        left_cur: left_start,
-        right_cur: right_start,
-        steps: 0,
-        done: false,
-        equal: false
-    }, {
-        while: st => !st.done && st.steps < max_access_path_depth,
-        next: st => {
-            const li: u64 = st.left_cur
-            const ri: u64 = st.right_cur
+    const z8: u8 = 0
+    const pair0: [u32, u32] = [left_start, right_start]
 
-            if (li >= expressions.kinds.length || ri >= expressions.kinds.length) {
-                st.done = true
-            } else if (expressions.kinds[li] == ExpressionKind.Scope) {
-                st.left_cur = expressions.extra[expressions.lhs[li]]
-                st.steps += 1
-            } else if (expressions.kinds[ri] == ExpressionKind.Scope) {
-                st.right_cur = expressions.extra[expressions.lhs[ri]]
-                st.steps += 1
-            } else if (
-                - expressions.kinds[li] == ExpressionKind.Index
-                - or expressions.kinds[ri] == ExpressionKind.Index
-            ) {
-                st.done = true
-            } else if (st.left_cur == st.right_cur) {
-                st.equal = true
-                st.done = true
+    return loop({ p: pair0, n: z8, res: z8 }, {
+        while: s => s.res.is_zero && s.n < 32,
+        next: s => {
+            const li: u64 = s.p.value
+            const ri: u64 = s.p.part
+            const in_r = li < kinds.length && ri < kinds.length
+            const l_idx = in_r && kinds[li] == ExpressionKind.Index
+            const r_idx = in_r && kinds[ri] == ExpressionKind.Index
+            const bad_step = !in_r || l_idx || r_idx
+
+            if (bad_step) {
+                s.res = 1
+            } else if (kinds[li] == ExpressionKind.Scope) {
+                s.p.value = extra[lhs[li]]
+                s.n += 1
+            } else if (kinds[ri] == ExpressionKind.Scope) {
+                s.p.part = extra[lhs[ri]]
+                s.n += 1
+            } else if (s.p.value == s.p.part) {
+                s.res = 2
             } else {
-                const lk = expressions.kinds[li]
-                const rk = expressions.kinds[ri]
+                const lk = kinds[li]
+                const rk = kinds[ri]
+                const is_f = lk == ExpressionKind.Field || lk == ExpressionKind.TupleField
+                const diff_f = lk != rk || (is_f && rhs[li] != rhs[ri])
+                const step = is_f || lk == ExpressionKind.OptionalValue
 
-                if (lk == ExpressionKind.Reference && rk == ExpressionKind.Reference) {
-                    st.equal = expressions.lhs[li] == expressions.lhs[ri]
-                    st.done = true
-                } else if (lk != rk) {
-                    st.done = true
-                } else if (
-                    - lk == ExpressionKind.Field
-                    - or lk == ExpressionKind.TupleField
-                ) {
-                    if (expressions.rhs[li] != expressions.rhs[ri]) {
-                        st.done = true
-                    } else {
-                        st.left_cur = expressions.lhs[li]
-                        st.right_cur = expressions.lhs[ri]
-                        st.steps += 1
-                    }
-                } else if (lk == ExpressionKind.OptionalValue) {
-                    st.left_cur = expressions.lhs[li]
-                    st.right_cur = expressions.lhs[ri]
-                    st.steps += 1
+                if (diff_f) {
+                    s.res = 1
+                } else if (lk == ExpressionKind.Reference) {
+                    s.res = lhs[li] == lhs[ri] ? 2 : 1
+                } else if (step) {
+                    s.p = [
+                        lhs[li],
+                        lhs[ri]
+                    ]
+                    s.n += 1
                 } else {
-                    st.done = true
+                    s.res = 1
                 }
             }
         },
-        return: st => st.equal && st.steps < max_access_path_depth
+        return: s => s.res == 2 && s.n < 32
     })
+}
+
+function checkDisjointIndex(query: Input): bool {
+    if (query.control.is_null) {
+        return false
+    }
+
+    const ctx = { e: query.expressions, c: query.control }
+    const lp = pathSteps(ctx.e, query.first)
+    const rp = pathSteps(ctx.e, query.second.or_zero)
+    const same_r = lp.value.is_positive && (lp.value / 32) == (rp.value / 32)
+
+    if (!same_r) {
+        return false
+    }
+
+    const p0: [u64, u64] = [lp.value % 32, rp.value % 32]
+
+    const pair: [u32, u32] = loop({ pos: p0, a: max_u32, b: max_u32 }, {
+        while: s => s.pos.value.is_positive && s.pos.part.is_positive,
+        next: s => {
+            const le = lp.part[s.pos.value - 1]
+            const re = rp.part[s.pos.part - 1]
+            const lk = le / 4294967296
+            const lv = (le % 4294967296).trunc_u32
+            const rv = (re % 4294967296).trunc_u32
+            const diff = lk != re / 4294967296 || (lk != 3 && lv != rv)
+
+            if (diff) {
+                s.pos.value = 0
+            } else if (lk == 3) {
+                s.a = lv
+                s.b = rv
+                s.pos.value = 0
+            } else {
+                s.pos.value -= 1
+                s.pos.part -= 1
+            }
+        },
+        return: s => [s.a, s.b]
+    })
+
+    if (pair.value == max_u32) {
+        return false
+    }
+
+    if (disjointIndex({ ctx, idx: pair })) {
+        return true
+    }
+
+    const ps: [u32, u32] = [query.left_parent ?? max_u32, query.right_parent ?? max_u32]
+
+    if (ps.value == max_u32 || ps.part == max_u32) {
+        return false
+    }
+
+    return loop({ b: 0, ok: false }, {
+        while: s => !s.ok && s.b < ctx.c.branch_conditions.length,
+        next: s => {
+            const cond = ctx.c.branch_conditions[s.b]
+            const yb = s.b < ctx.c.branch_yes.length ? ctx.c.branch_yes[s.b] : max_u32
+            const nb = s.b < ctx.c.branch_no.length ? ctx.c.branch_no[s.b] : max_u32
+            const cy = yb != max_u32 && blockHasBoth(ctx, yb, ps)
+            const cn = nb != max_u32 && blockHasBoth(ctx, nb, ps)
+
+            const y_ok = cy && disjointIndex({ ctx, idx: pair, cond: [cond, true] })
+            const n_ok = cn && disjointIndex({ ctx, idx: pair, cond: [cond, false] })
+
+            s.ok = y_ok || n_ok
+            s.b += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function pathSteps(e: Expressions, start: u32): [u64, FixedArray<u64, 16>] {
+    const z64: u64 = 0
+
+    const { kinds, lhs, rhs, extra } = e
+
+    const steps: FixedArray<u64, 16> = FixedArray.filled(z64)
+    const p0 = { cnt: z64, hops: z64, enc: z64 }
+
+    return loop({ cur: start, steps, p: p0 }, {
+        while: s => s.p.enc.is_zero && s.p.hops < 32,
+        next: s => {
+            const ci: u64 = s.cur
+            const k = ci < kinds.length ? kinds[ci] : ExpressionKind.Unit
+            const sk: u64 = match k {
+                ExpressionKind.Field => 1,
+                ExpressionKind.TupleField => 2,
+                ExpressionKind.Index => 3,
+                _ => 0
+            }
+
+            if (k == ExpressionKind.Scope && lhs[ci] < extra.length) {
+                s.cur = extra[lhs[ci]]
+            } else if (k == ExpressionKind.OptionalValue) {
+                s.cur = lhs[ci]
+            } else if (k == ExpressionKind.Reference) {
+                const sym: u64 = lhs[ci]
+
+                s.p.enc = (sym + 1) * 32 + s.p.cnt
+            } else if (sk.is_zero || s.p.cnt >= 16) {
+                s.p.hops = 32
+            } else {
+                s.steps[s.p.cnt] = sk * 4294967296 + rhs[ci]
+                s.p.cnt += 1
+                s.cur = lhs[ci]
+            }
+
+            s.p.hops += 1
+        },
+        return: s => [s.p.enc, s.steps]
+    })
+}
+
+function blockHasBoth(
+    ctx: { e: Expressions, c: Control },
+    blk: u32,
+    ts: [u32, u32]
+): bool {
+    const z64: u64 = 0
+    const top0: u64 = blk
+    const c = ctx.c
+    const init_st: FixedArray<u64, 64> = FixedArray.filled(z64)
+
+    mut st = init_st
+
+    st[0] = top0 * 16
+
+    const c0 = { p: z64, e: z64, d: z64 }
+    const m0 = { t: z64 + 1, f: z64, k: z64 }
+
+    return loop({ st, cur: c0, meta: m0 }, {
+        while: s => s.meta.k < 1024 && s.meta.f < 3,
+        next: s => {
+            if (s.cur.p < s.cur.e) {
+                const sk = c.statement_kinds[s.cur.p]
+                const pl: u64 = c.statement_payloads[s.cur.p]
+                const col: u32[] = match sk {
+                    StatementKind.Evaluate => c.evaluations,
+                    StatementKind.Constant => c.constant_values,
+                    StatementKind.MutBind => c.mut_bind_values,
+                    StatementKind.Destructure => c.destructure_values,
+                    StatementKind.StoreSet => c.setter_values,
+                    StatementKind.Branch => c.branch_conditions,
+                    StatementKind.Switch => c.selection_subjects,
+                    _ => []
+                }
+
+                const is_res = sk == StatementKind.Result && pl < c.results.length
+                const opt_rt: u32? = match {
+                    is_res => c.results[pl],
+                    pl < col.length => col[pl],
+                    _ => null
+                }
+
+                if (opt_rt.is_not_null) {
+                    const ha = (s.meta.f % 2).is_not_zero || hit(ctx.e, opt_rt, ts.value)
+                    const hb = s.meta.f >= 2 || hit(ctx.e, opt_rt, ts.part)
+
+                    s.meta.f = (ha ? 1 : 0) + (hb ? 2 : 0)
+                }
+
+                const br = sk == StatementKind.Branch && s.cur.d < 8
+                const in_b = s.meta.t < 62 && pl < c.branch_yes.length
+                const push_br = br && in_b && pl < c.branch_no.length
+
+                if (push_br) {
+                    const y64: u64 = c.branch_yes[pl]
+                    const n64: u64 = c.branch_no[pl]
+
+                    s.st[s.meta.t] = y64 * 16 + s.cur.d
+                    s.st[s.meta.t + 1] = n64 * 16 + s.cur.d
+                    s.meta.t += 2
+                }
+
+                s.cur.p += 1
+            } else if (s.meta.t.is_zero) {
+                s.meta.k = 1024
+            } else {
+                s.meta.t -= 1
+                const bv = s.st[s.meta.t]
+                const bid = bv / 16
+                const ok = bid < c.block_first.length
+                const sf: u64 = ok ? c.block_first[bid] : 0
+                const se = ok ? sf + c.block_count[bid] : 0
+                const sl = c.statement_kinds.length
+
+                s.cur = { p: sf, e: se < sl ? se : sl, d: (bv % 16) + 1 }
+            }
+
+            s.meta.k += 1
+        },
+        return: s => s.meta.f == 3
+    })
+}
+
+function hit(e: Expressions, r: u32, t: u32): bool {
+    return r == t || irIndex(IndexQuery.Reaches({ table: e, root: r, target: t })).ok
 }

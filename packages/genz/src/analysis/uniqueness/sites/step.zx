@@ -1,5 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import { isAlignedSliceMutation } from "core/expression_table"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
@@ -7,6 +9,7 @@ import { Role } from "../order"
 import { StepKind } from "./model"
 import projectedRange from "./projection_range"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Frame, Site, Step as Output, Walk } from "./model"
 
 export type Input = {
@@ -157,12 +160,38 @@ export default function (in: Input): Output {
     const push_proj = is_field && source.expressions.lhs[payload] == frame.node
     const push_opt = target == ExpressionKind.OptionalValue
 
+    const index_base_match = (
+        - target == ExpressionKind.Index
+        - and source.expressions.lhs[payload] == frame.node
+    )
+
+    const elem_type = match {
+        index_base_match => source.expressions.types[payload],
+        _ => 0
+    }
+
+    const unwrapped_elem = source.layout.unwrapped[elem_type]
+    const elem_members = source.layout.members[unwrapped_elem]
+
+    const elem_is_leaf_slot = (
+        - index_base_match
+        - and source.counts[elem_type] == 1
+        - and elem_members.is_empty
+    )
+
+    const is_index_base = (
+        - elem_is_leaf_slot
+        - and isMutatedAlignedSliceType(source.expressions, elem_type)
+    )
+
     const is_unary_child = (
         - target == ExpressionKind.Unary
         - and source.expressions.lhs[payload] == frame.node
     )
 
-    if (push_proj || push_opt) {
+    const forward = push_proj || push_opt || is_index_base
+
+    if (forward) {
         const next_first = in.walk.consumers.first[parent_index]
         const next_end = in.walk.consumers.first[parent_index + 1]
 
@@ -250,6 +279,33 @@ export default function (in: Input): Output {
             role
         }
     }
+}
+
+function isMutatedAlignedSliceType(expressions: Expressions, type_id: u32): bool {
+    return loop({ i: 0, found: false }, {
+        while: st => !st.found && st.i < expressions.kinds.length,
+        next: st => {
+            if (expressions.kinds[st.i] == ExpressionKind.SystemOp) {
+                const lhs: u64 = expressions.lhs[st.i]
+                const ex = expressions.extra
+
+                if (lhs + 1 < ex.length) {
+                    const op = decodeSystemOpKind(ex[lhs])
+
+                    if (isAlignedSliceMutation(op)) {
+                        const arg0: u64 = ex[lhs + 1]
+
+                        if (arg0 < expressions.types.length) {
+                            st.found = expressions.types[arg0] == type_id
+                        }
+                    }
+                }
+            }
+
+            st.i += 1
+        },
+        return: st => st.found
+    })
 }
 
 function isViewUnary(op: UnaryOperator): bool {

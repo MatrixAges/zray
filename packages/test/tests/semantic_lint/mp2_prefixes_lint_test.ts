@@ -84,7 +84,9 @@ ${identityFn('return fn(in) + 1')}`,
 
     <Call fn="@used/fn" in={$in} />
 
-    <Return value={$ctx.fn} />
+    <Call fn="finish" />
+
+    <Return value={$ctx.finish} />
 </Module>
 `
     })
@@ -146,7 +148,9 @@ ${identityFn('return helper(in) + 1')}`,
 
     <Call fn="^mid/dup/helper" in={$in} />
 
-    <Return value={$ctx.helper} />
+    <Call fn="finish" />
+
+    <Return value={$ctx.finish} />
 </Module>
 `,
         'src/a/b/c/deep_zx.zx': `import helper from "../../../helper"
@@ -310,16 +314,16 @@ export { default as two } from "~scope/pkg/two"
 
 import { one, two } from "@p/bag"
 
-${identityFn('return one(two(in))')}`,
+${identityFn('return one(in) + two(in)')}`,
         'src/work/ok_pkg.zx': `import { one, two } from "@shared/bag"
 
-${identityFn('return one(two(in))')}`,
+${identityFn('return one(in) + two(in)')}`,
         'src/shared/sub/ok_anc.zx': `import { one, two } from "^shared/bag"
 
-${identityFn('return one(two(in))')}`,
+${identityFn('return one(in) + two(in)')}`,
         'src/a/b/c/ok_up3.zx': `import { one, two } from "..3/shared/bag"
 
-${identityFn('return one(two(in))')}`
+${identityFn('return one(in) + two(in)')}`
     })
 
     try {

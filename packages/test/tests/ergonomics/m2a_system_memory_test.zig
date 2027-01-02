@@ -882,3 +882,184 @@ test "DX-14(4): conservative ownership-conflict rejection on subscript AlignedSl
         \\}
     );
 }
+
+test "AR-6: AlignedSlice disjoint subscript accesses allow in-place writes while overlapping or unguarded indices fail" {
+    const allocator = std.testing.allocator;
+
+    const lit_src =
+        \\export type Input = {
+        \\    v: u8
+        \\}
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const arr: AlignedSlice<u8, 64>[] = [
+        \\        AlignedSlice.alloc(8),
+        \\        AlignedSlice.alloc(8)
+        \\    ]
+        \\
+        \\    arr[1].fill(in.v)
+        \\    arr[0].write(0, 42)
+        \\
+        \\    return arr[1][0]
+        \\}
+    ;
+
+    const lit_res = try compileVerified(allocator, lit_src);
+
+    defer lit_res.deinit(allocator);
+
+    if (lit_res == .diagnostic) {
+        std.debug.print("AR-6 literal diagnostic ({s}): {s}\n", .{ @tagName(lit_res.diagnostic.code), lit_res.diagnostic.message });
+    }
+
+    try std.testing.expect(lit_res == .source);
+
+    try runGeneratedRunner(allocator, lit_res.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "AR-6 literal disjoint subscripts" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .v = 17 });
+        \\    try std.testing.expectEqual(@as(u8, 17), out);
+        \\}
+    );
+
+    const off_src =
+        \\export type Input = {
+        \\    i: u64
+        \\}
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const arr: AlignedSlice<u8, 64>[] = [
+        \\        AlignedSlice.alloc(8),
+        \\        AlignedSlice.alloc(8),
+        \\        AlignedSlice.alloc(8)
+        \\    ]
+        \\
+        \\    if (in.i >= 2) {
+        \\        return 0
+        \\    }
+        \\
+        \\    arr[in.i + 1].fill(19)
+        \\    arr[in.i].write(0, 42)
+        \\
+        \\    return arr[in.i + 1][0]
+        \\}
+    ;
+
+    const off_res = try compileVerified(allocator, off_src);
+
+    defer off_res.deinit(allocator);
+
+    if (off_res == .diagnostic) {
+        std.debug.print("AR-6 offset diagnostic ({s}): {s}\n", .{ @tagName(off_res.diagnostic.code), off_res.diagnostic.message });
+    }
+
+    try std.testing.expect(off_res == .source);
+
+    try runGeneratedRunner(allocator, off_res.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "AR-6 checked offset disjoint subscripts" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .i = 0 });
+        \\    try std.testing.expectEqual(@as(u8, 19), out);
+        \\}
+    );
+
+    const branch_src =
+        \\export type Input = {
+        \\    i: u64,
+        \\    j: u64
+        \\}
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const arr: AlignedSlice<u8, 64>[] = [
+        \\        AlignedSlice.alloc(8),
+        \\        AlignedSlice.alloc(8)
+        \\    ]
+        \\
+        \\    if (in.i >= 2 || in.j >= 2) {
+        \\        return 0
+        \\    }
+        \\
+        \\    if (in.i < in.j) {
+        \\        arr[in.j].fill(33)
+        \\        arr[in.i].write(0, 42)
+        \\
+        \\        return arr[in.j][0]
+        \\    }
+        \\
+        \\    return 0
+        \\}
+    ;
+
+    const branch_res = try compileVerified(allocator, branch_src);
+
+    defer branch_res.deinit(allocator);
+
+    if (branch_res == .diagnostic) {
+        std.debug.print("AR-6 branch diagnostic ({s}): {s}\n", .{ @tagName(branch_res.diagnostic.code), branch_res.diagnostic.message });
+    }
+
+    try std.testing.expect(branch_res == .source);
+
+    try runGeneratedRunner(allocator, branch_res.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "AR-6 branch-guarded disjoint subscripts" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .i = 0, .j = 1 });
+        \\    try std.testing.expectEqual(@as(u8, 33), out);
+        \\}
+    );
+
+    try expectOwnershipConflict(allocator,
+        \\export type Input = {
+        \\    i: u64,
+        \\    j: u64
+        \\}
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const arr: AlignedSlice<u8, 64>[] = [
+        \\        AlignedSlice.alloc(8),
+        \\        AlignedSlice.alloc(8)
+        \\    ]
+        \\
+        \\    if (in.i >= 2 || in.j >= 2) {
+        \\        return 0
+        \\    }
+        \\
+        \\    arr[in.i].write(0, 42)
+        \\
+        \\    return arr[in.j][0]
+        \\}
+    );
+
+    try expectOwnershipConflict(allocator,
+        \\export type Output = u8
+        \\
+        \\export default function (): Output {
+        \\    const a: AlignedSlice<u8, 64> = AlignedSlice.alloc(8)
+        \\    const arr: AlignedSlice<u8, 64>[] = [a, a]
+        \\
+        \\    arr[0].write(0, 1)
+        \\
+        \\    return arr[1][0]
+        \\}
+    );
+}

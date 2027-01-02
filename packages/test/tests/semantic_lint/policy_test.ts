@@ -155,9 +155,67 @@ test('policy lint / AST micro-wrapper rejects pure intra-package forwarders and 
     const fixture = createFixture({
         'pkg.yaml': 'name: micro-wrap\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'helper.zx': identityFn('return in + 1'),
+        'other.zx': identityFn('return in + 2'),
+        'make_box.zx': `export type Input = u64
+
+export type Output = { x: u64 }
+
+export default function (in: Input): Output {
+    return { x: in + 1 }
+}
+`,
+        'take.zx': `export type Input = { b: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in.b + 1
+}
+`,
         'wrap.zx': `import helper from "./helper"
 
 ${identityFn('return helper(in)')}`,
+        'wrap_field_in.zx': `import helper from "./helper"
+
+export type Input = { x: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return helper(in.x)
+}
+`,
+        'wrap_field_out.zx': `import makeBox from "./make_box"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return makeBox(in).x
+}
+`,
+        'wrap_comp.zx': `import helper from "./helper"
+import other from "./other"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return other(helper(in))
+}
+`,
+        'wrap_rename.zx': `import take from "./take"
+
+export type Input = { a: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return take({ b: in.a })
+}
+`,
         'main.zx': `import helper from "./helper"
 
 ${identityFn('return helper(in)')}`,
@@ -170,12 +228,25 @@ ${identityFn('return helper(in)')}`,
         'types.zx': `import helper from "./helper"
 
 ${identityFn('return helper(in)')}`,
+        'packages/std/src/trim.zx': `import helper from "./helper"
+
+${identityFn('return helper(in)')}`,
         'index.zx': `export { default as helper } from "./helper"
 export { default as wrap } from "./wrap"
 `,
         'plus_one.zx': `import helper from "./helper"
 
 ${identityFn('return helper(in) + 1')}`,
+        'compute.zx': `import take from "./take"
+
+export type Input = { a: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return take({ b: in.a + 1 })
+}
+`,
         'branch.zx': `import helper from "./helper"
 
 export type Input = u64
@@ -211,13 +282,105 @@ export default function (in: Input): Output {
         assert.equal(sem.status, 1, sem.stderr)
         assert.match(sem.stderr, /error\[micro-wrapper\]:.*wrap\.zx:/)
 
-        const main = fixture.run(['lint', 'main.zx'])
-        assert.equal(main.status, 1, main.stderr)
-        assert.match(main.stderr, /error\[micro-wrapper\]: main\.zx:.*helper/)
+        for (const [file, pattern] of [
+            ['wrap_field_in.zx', /error\[micro-wrapper\]: wrap_field_in\.zx:.*helper/],
+            ['wrap_field_out.zx', /error\[micro-wrapper\]: wrap_field_out\.zx:.*makeBox/],
+            ['wrap_comp.zx', /error\[micro-wrapper\]: wrap_comp\.zx:.*other/],
+            ['wrap_rename.zx', /error\[micro-wrapper\]: wrap_rename\.zx:.*take/]
+        ] as const) {
+            const res = fixture.run(['lint', file])
+            assert.equal(res.status, 1, `${file}: ${res.stderr}`)
+            assert.match(res.stderr, pattern, `${file}: ${res.stderr}`)
+        }
 
-        for (const allowed of ['const.zx', 'model.zx', 'types.zx', 'plus_one.zx', 'branch.zx', 'std_adapter.zx']) {
+        for (const allowed of [
+            'main.zx',
+            'packages/std/src/trim.zx',
+            'const.zx',
+            'model.zx',
+            'types.zx',
+            'plus_one.zx',
+            'compute.zx',
+            'branch.zx',
+            'std_adapter.zx'
+        ]) {
             const res = fixture.run(['lint', allowed])
             assert.equal(res.status, 0, `${allowed}: ${res.stderr}`)
+        }
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('policy lint / AR-26 warns with non-blocking hint on single-Call fake RX and exempts entries, pipelines, and control flows', () => {
+    const single_call = `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="step" in={$in} />
+
+    <Return value={$ctx.step} />
+</Module>
+`
+    const fixture = createFixture({
+        'step.zx': identityFn('return in + 1'),
+        'other.zx': identityFn('return in + 2'),
+        'build.zx': identityFn('return in'),
+        'fake_single.rx': single_call,
+        'delegate.rx': '<Module fn="step" />\n',
+        'app.entry.rx': single_call,
+        'entry.rx': single_call,
+        'main.rx': single_call,
+        'examples/demo.rx': single_call,
+        'build_wrap.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="build" in={$in} />
+
+    <Return value={$ctx.build} />
+</Module>
+`,
+        'with_branch.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <If on={$in.is_zero}>
+        <Return value={0} />
+    </If>
+
+    <Call fn="step" in={$in} />
+
+    <Return value={$ctx.step} />
+</Module>
+`,
+        'two_calls.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="step" in={$in} />
+
+    <Call fn="other" />
+
+    <Return value={$ctx.other} />
+</Module>
+`
+    })
+
+    try {
+        const fake_res = fixture.run(['lint', 'fake_single.rx'])
+        assert.equal(fake_res.status, 0, fake_res.stderr)
+        assert.match(fake_res.stderr, /hint\[fake-rx\]: fake_single\.rx:/)
+
+        for (const exempt of [
+            'delegate.rx',
+            'app.entry.rx',
+            'entry.rx',
+            'main.rx',
+            'examples/demo.rx',
+            'build_wrap.rx',
+            'with_branch.rx',
+            'two_calls.rx'
+        ]) {
+            const res = fixture.run(['lint', exempt])
+            assert.equal(res.status, 0, `${exempt}: ${res.stderr}`)
+            assert.doesNotMatch(res.stderr, /hint\[fake-rx\]/, `${exempt}: ${res.stderr}`)
         }
     } finally {
         fixture.cleanup()

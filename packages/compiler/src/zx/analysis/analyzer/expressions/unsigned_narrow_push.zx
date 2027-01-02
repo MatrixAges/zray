@@ -8,7 +8,8 @@ export default function pushChild(
         child: u32,
         field?: u32,
         depth: u32,
-        fallback: u64
+        fallback: u64,
+        check_ref?: bool
     }
 ): void {
     if (st.len >= 32) {
@@ -19,11 +20,15 @@ export default function pushChild(
     }
 
     const slot = st.len
+    const zero_u8: u8 = 0
+    const max_idx_u8: u8 = 255
 
     st.nodes[slot] = arg.child
     st.fields[slot] = arg.field ?? max_u32
     st.depths[slot] = arg.depth
-    st.stages[slot] = 0
+    st.stages[slot] = zero_u8
     st.firsts[slot] = 0
+    st.refinements[slot] = arg.check_ref.or_true
+    st.ref_idxs[slot] = max_idx_u8
     st.len = slot + 1
 }

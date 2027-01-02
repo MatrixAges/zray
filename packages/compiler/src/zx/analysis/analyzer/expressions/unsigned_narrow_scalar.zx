@@ -9,6 +9,7 @@ import {
 import { scalar_u64, scalar_u8 } from "core/type_table/const"
 
 import lookupLoopBound from "./unsigned_narrow_bound"
+import findRefinementBound from "./unsigned_narrow_bound_ref"
 import lookupConstSymbol from "./unsigned_narrow_lookup"
 import peelCapture from "./unsigned_narrow_peel"
 import pushChild from "./unsigned_narrow_push"
@@ -25,6 +26,43 @@ export default function enterScalar(
     const top = st.len - 1
     const next = meta.depth - 1
     const kind = exprs.kinds[meta.node]
+
+    const is_ref_or_field = (
+        - kind == ExpressionKind.Reference
+        - or kind == ExpressionKind.Field
+    )
+
+    const can_check_ref = (
+        - st.refinements[top]
+        - and is_ref_or_field
+        - and next.is_positive
+    )
+
+    if (can_check_ref) {
+        const ref_hit = findRefinementBound(
+            exprs,
+            req.local.refinement.facts,
+            meta.node,
+            255
+        )
+
+        if (ref_hit.is_not_null) {
+            const st11: u8 = 11
+            const idx255: u8 = 255
+
+            st.stages[top] = st11
+            st.ref_idxs[top] = idx255
+
+            pushChild(mut st, {
+                child: meta.node,
+                depth: meta.depth,
+                fallback: meta.t_cap,
+                check_ref: false
+            })
+
+            return
+        }
+    }
 
     if (kind == ExpressionKind.Integer) {
         const lit = decodeU64({

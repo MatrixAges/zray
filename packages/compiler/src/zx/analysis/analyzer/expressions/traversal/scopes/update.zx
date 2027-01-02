@@ -3,6 +3,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { Operator } from "@frontend/parser/expressions/prepare"
+import { clearBound } from "@zx_ir/canonical/refinement/facts"
 import { reference } from "^analyzer/expressions"
 import { replace } from "^analyzer/iteration/update"
 import { buildMutWrite } from "^analyzer/mut_lower"
@@ -13,6 +14,7 @@ import { Phase, Action } from "../model"
 import updatePending from "./update_pending"
 import updateTarget from "./update_target"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Span } from "@frontend/lexer"
 import type { Place } from "^analyzer/iteration/update"
 import type { Prepared } from "^analyzer/model"
@@ -58,11 +60,24 @@ export default function (in: Input): Output {
             return { ...work, state: built.state }
         }
 
+        const mut_sym = extractRootSymbol(built.state.local.expressions, frame.target)
+
+        const cleared_facts = match {
+            mut_sym.is_not_null => clearBound({
+                facts: built.state.local.refinement.facts,
+                expressions: built.state.local.expressions,
+                symbol: mut_sym
+            }),
+            _ => built.state.local.refinement.facts
+        }
+
+        const next_state = { ...built.state, local.refinement.facts: cleared_facts }
+
         const next_scopes = evaluate({ scopes: work.scopes, value: built.value })
 
         return {
             ...work,
-            state: built.state,
+            state: next_state,
             scopes: next_scopes,
             phase: Phase.ScopeNext,
             frames.updates: work.frames.updates.pop().value
@@ -87,6 +102,34 @@ export default function (in: Input): Output {
     const top_depth = work.scopes.frames.length - 1
     const top_frame = work.scopes.frames[top_depth]
     const state_symbol = top_frame.state_symbol
+
+    const cleared_state_facts = clearBound({
+        facts: value.state.local.refinement.facts,
+        expressions: value.state.local.expressions,
+        symbol: state_symbol
+    })
+
+    const empty_sym: u32? = null
+
+    const place_root = match {
+        frame.places.is_not_empty => extractRootSymbol(
+            value.state.local.expressions,
+            frame.places[0].value
+        ),
+        _ => empty_sym
+    }
+
+    const final_facts = match {
+        place_root.is_not_null && place_root != state_symbol => clearBound({
+            facts: cleared_state_facts,
+            expressions: value.state.local.expressions,
+            symbol: place_root
+        }),
+        _ => cleared_state_facts
+    }
+
+    const cleared_state = { ...value.state, local.refinement.facts: final_facts }
+
     const has_more_statements = top_frame.next < top_frame.statements.length
     const has_pending = hasPendingAtDepth(work.frames.pending_fields, top_depth)
     const should_defer = has_more_statements || has_pending
@@ -99,13 +142,13 @@ export default function (in: Input): Output {
     const can_defer = (
         - direct_field
         - and should_defer
-        - and isObjectSymbol(value.state, state_symbol)
+        - and isObjectSymbol(cleared_state, state_symbol)
     )
 
     if (can_defer) {
         return updatePending({
             work,
-            state: value.state,
+            state: cleared_state,
             value: value.value,
             top_depth,
             field_index: frame.places[1].index,
@@ -115,17 +158,17 @@ export default function (in: Input): Output {
 
     const stale_root = match {
         !direct_field => false,
-        _ => value.state.local.expressions.lhs[frame.places[0].value] != state_symbol
+        _ => cleared_state.local.expressions.lhs[frame.places[0].value] != state_symbol
     }
 
     const refreshed = match stale_root {
         true => refreshRoot({
-            state: value.state,
+            state: cleared_state,
             field: frame.places[1],
             state_symbol,
             span: statement.span
         }),
-        _ => { state: value.state, places: frame.places }
+        _ => { state: cleared_state, places: frame.places }
     }
 
     const replaced = replace({
@@ -148,6 +191,49 @@ export default function (in: Input): Output {
         phase: Phase.ScopeNext,
         frames.updates: work.frames.updates.pop().value
     }
+}
+
+function extractRootSymbol(expressions: Expressions, expr: u32): u32? {
+    const empty: u32? = null
+    const zero: u64 = 0
+
+    return loop({
+        cur: expr,
+        steps: zero,
+        result: empty,
+        done: false
+    }, {
+        while: st => !st.done && st.steps < 32,
+        next: st => {
+            const idx: u64 = st.cur
+
+            if (idx >= expressions.kinds.length) {
+                st.done = true
+            } else {
+                const k = expressions.kinds[idx]
+                const is_step = (
+                    - k == ExpressionKind.Field
+                    - or k == ExpressionKind.TupleField
+                    - or k == ExpressionKind.Index
+                    - or k == ExpressionKind.OptionalValue
+                )
+
+                if (k == ExpressionKind.Reference) {
+                    st.result = expressions.lhs[idx]
+                    st.done = true
+                } else if (is_step) {
+                    st.cur = expressions.lhs[idx]
+                    st.steps += 1
+                } else if (k == ExpressionKind.Scope) {
+                    st.cur = expressions.extra[expressions.lhs[idx]]
+                    st.steps += 1
+                } else {
+                    st.done = true
+                }
+            }
+        },
+        return: st => st.result
+    })
 }
 
 function refreshRoot(arg: {

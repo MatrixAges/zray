@@ -2,6 +2,7 @@ import { max_u32, max_u64 } from "core/const"
 import { scalar_u64, scalar_u8 } from "core/type_table/const"
 
 import combineBinary from "./unsigned_narrow_binary"
+import findRefinementBound from "./unsigned_narrow_bound_ref"
 import stepField from "./unsigned_narrow_field"
 import { unsigned_type_caps } from "./unsigned_narrow_lookup"
 import pushChild from "./unsigned_narrow_push"
@@ -20,6 +21,8 @@ export default function upperBound(req: NarrowContext, root_node: u32): u64 {
         depths: FixedArray.filled(zero_u32),
         stages: FixedArray.filled(zero_u8),
         firsts: FixedArray.filled(zero_u64),
+        refinements: FixedArray.filled(true),
+        ref_idxs: FixedArray.filled(zero_u8),
         len: 1,
         res: max_u64
     }
@@ -74,6 +77,65 @@ function stepEval(req: NarrowContext, mut st: EvalStack): void {
 
     if (stage == 1) {
         st.res = st.res < t_cap ? st.res : t_cap
+        st.len = top
+
+        return
+    }
+
+    if (stage == 11) {
+        const base_ub = st.res < t_cap ? st.res : t_cap
+
+        st.firsts[top] = base_ub
+
+        const hit = findRefinementBound(
+            exprs,
+            req.local.refinement.facts,
+            node,
+            255
+        )
+
+        if (hit.is_not_null && depth > 1) {
+            st.stages[top] = hit.strict ? 10 : 9
+            st.ref_idxs[top] = hit.index.trunc_u8
+
+            pushChild(mut st, { child: hit.limit, depth: depth - 1, fallback: t_cap })
+
+            return
+        }
+
+        st.res = base_ub
+        st.len = top
+
+        return
+    }
+
+    if (stage == 9 || stage == 10) {
+        const strict_ub = st.res.is_positive ? st.res - 1 : 0
+        const ref_ub = stage == 10 ? strict_ub : st.res
+        const prev_min = st.firsts[top]
+        const cur_min = prev_min < ref_ub ? prev_min : ref_ub
+
+        st.firsts[top] = cur_min
+
+        const max_idx: u64 = st.ref_idxs[top]
+
+        const hit = findRefinementBound(
+            exprs,
+            req.local.refinement.facts,
+            node,
+            max_idx
+        )
+
+        if (hit.is_not_null && depth > 1) {
+            st.stages[top] = hit.strict ? 10 : 9
+            st.ref_idxs[top] = hit.index.trunc_u8
+
+            pushChild(mut st, { child: hit.limit, depth: depth - 1, fallback: t_cap })
+
+            return
+        }
+
+        st.res = cur_min < t_cap ? cur_min : t_cap
         st.len = top
 
         return

@@ -15,15 +15,17 @@ import decodeOptional from "@expr_decode/optional"
 import decodeSystemOpKind from "@expr_decode/system_op_kind"
 import decodeUnaryOperator from "@expr_decode/unary_operator"
 import { buffer_slot } from "^uniqueness/flow/body"
+import { crossesConcurrent as crosses, Definition } from "^uniqueness/order"
 
 import aggregate from "../aggregate"
 import { Knowledge, Operation, Table } from "../model"
 import projection from "../projection"
+import usage from "../usage"
 import collection from "./collection"
 import control from "./control"
 import reference from "./reference"
 
-import type { Environment, Request } from "../model"
+import type { Body, Environment, Request } from "../model"
 import type { Resolution as Output } from "./model"
 
 export type Input = { environment: Environment, request: Request }
@@ -33,6 +35,7 @@ export default function (in: Input): Output {
     const kinds = in.environment.context.body.expressions.kinds
     const lhs = in.environment.context.body.expressions.lhs
     const rhs = in.environment.context.body.expressions.rhs
+    const extra = in.environment.context.body.expressions.extra
     const node: u64 = request.node
     const kind = kinds[node]
 
@@ -143,7 +146,7 @@ export default function (in: Input): Output {
                 return current
             }
 
-            const callee = in.environment.context.body.expressions.extra[lhs[node]]
+            const callee = extra[lhs[node]]
 
             const out_len = memory.readColumnIndex(
                 in.environment.context.body.output_lengths,
@@ -224,7 +227,7 @@ export default function (in: Input): Output {
         case ExpressionKind.Scope:
             return {
                 ...current,
-                child_node: in.environment.context.body.expressions.extra[lhs[node]]
+                child_node: extra[lhs[node]]
             }
 
         case ExpressionKind.None:
@@ -237,16 +240,14 @@ export default function (in: Input): Output {
             return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.SystemOp:
-            const sys_op = decodeSystemOpKind(
-                in.environment.context.body.expressions.extra[lhs[node]]
-            )
+            const u_sys = isUniqueSysOp(decodeSystemOpKind(extra[lhs[node]]))
 
-            const unique_sys = (
-                - sys_op == SystemOpKind.AlignedSliceAlloc
-                - or sys_op == SystemOpKind.PageRegionIntoAlignedSlice
-            )
+            return { ...current, value: u_sys ? Knowledge.Unique : Knowledge.None }
 
-            return { ...current, value: unique_sys ? Knowledge.Unique : Knowledge.None }
+        case ExpressionKind.Index:
+            const u_idx = resolveAlignedIndex(in.environment.context.body, node)
+
+            return { ...current, value: u_idx ? Knowledge.Unique : Knowledge.None }
 
         default:
             const branching = match kind {
@@ -259,13 +260,101 @@ export default function (in: Input): Output {
                 _ => false
             }
 
-            return match {
-                branching => control({
-                    environment: in.environment,
-                    request,
-                    base: current
-                }),
-                _ => current
+            if (branching) {
+                return control({ environment: in.environment, request, base: current })
             }
+
+            return current
     }
+}
+
+function isUniqueSysOp(op: SystemOpKind): bool {
+    return (
+        - op == SystemOpKind.AlignedSliceAlloc
+        - or op == SystemOpKind.PageRegionIntoAlignedSlice
+    )
+}
+
+function resolveAlignedIndex(body: Body, node: u64): bool {
+    const exprs = body.expressions
+
+    if (body.counts[exprs.types[node]] != 1) {
+        return false
+    }
+
+    const base = peelUniqueChain(body, exprs.lhs[node])
+
+    if (base >= exprs.kinds.length || exprs.kinds[base] != ExpressionKind.List) {
+        return false
+    }
+
+    const count: u64 = exprs.rhs[base]
+    const head: u64 = exprs.lhs[base]
+
+    const ex = exprs.extra
+
+    if (count.is_zero || head + count > ex.length) {
+        return false
+    }
+
+    return loop({ k: 0, ok: true }, {
+        while: st => st.ok && st.k < count,
+        next: st => {
+            const el = peelUniqueChain(body, ex[head + st.k])
+            const kind = el < exprs.kinds.length ? exprs.kinds[el] : ExpressionKind.Unit
+            const off: u64 = kind == ExpressionKind.SystemOp ? exprs.lhs[el] : max_u32
+
+            if (off >= ex.length) {
+                st.ok = false
+            } else {
+                st.ok = isUniqueSysOp(decodeSystemOpKind(ex[off]))
+            }
+
+            st.k += 1
+        },
+        return: st => st.ok
+    })
+}
+
+function peelUniqueChain(body: Body, start: u32): u64 {
+    const exprs = body.expressions
+    const defs = body.facts.definitions
+
+    return loop({ cur: start, hops: 0, done: false }, {
+        while: st => !st.done && st.hops < 8,
+        next: st => {
+            const idx: u64 = st.cur
+            const k = idx < exprs.kinds.length ? exprs.kinds[idx] : ExpressionKind.Unit
+
+            if (k == ExpressionKind.Scope) {
+                st.cur = exprs.extra[exprs.lhs[idx]]
+                st.hops += 1
+            } else if (k == ExpressionKind.Reference) {
+                const sym = exprs.lhs[idx]
+
+                const crossed = crosses({
+                    parents: body.facts.repeated.parent,
+                    concurrent: body.facts.repeated.concurrent,
+                    inner: body.facts.nodes.repeated[idx],
+                    outer: defs.repeated[sym]
+                })
+
+                const sym_lin = usage({
+                    body,
+                    root: sym,
+                    slot: 0,
+                    observe: false
+                })
+                const is_val = defs.kind[sym] == Definition.Value
+                const ok = !crossed && sym_lin && is_val
+
+                st.cur = ok ? defs.value[sym] : max_u32
+                st.hops += 1
+                st.done = !ok
+            } else {
+                st.done = true
+            }
+        },
+        return: st => st.cur
+    })
 }

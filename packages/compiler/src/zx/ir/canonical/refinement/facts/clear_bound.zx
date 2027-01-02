@@ -1,0 +1,183 @@
+import child from "core/expression_table/child"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Facts } from "./model"
+
+export type Input = { facts: Facts, expressions: Expressions, symbol: u32 }
+
+export type Output = Facts
+
+export default function (in: Input): Output {
+    const raw_targets = in.facts.bound_targets
+    const raw_limits = in.facts.bound_limits
+    const raw_strict = in.facts.bound_strict
+
+    if (raw_targets.is_null || raw_targets.is_empty) {
+        return in.facts
+    }
+
+    if (raw_limits.is_null || raw_strict.is_null) {
+        return in.facts
+    }
+
+    const count = raw_targets.length
+    const lim_len = raw_limits.length
+    const str_len = raw_strict.length
+    const min_ab = count < lim_len ? count : lim_len
+    const len = min_ab < str_len ? min_ab : str_len
+    const init_targets: u32[] = []
+    const init_limits: u32[] = []
+    const init_strict: bool[] = []
+
+    const filtered = loop({
+        i: 0,
+        targets: init_targets,
+        limits: init_limits,
+        strict: init_strict,
+        changed: false
+    }, {
+        while: s => s.i < len,
+        next: s => {
+            const t = raw_targets[s.i]
+            const l = raw_limits[s.i]
+            const st = raw_strict[s.i]
+
+            const drop = (
+                - peelsToSymbol(in.expressions, t, in.symbol)
+                - or exprMentionsSymbol(in.expressions, l, in.symbol)
+            )
+
+            if (drop) {
+                s.changed = true
+            } else {
+                s.targets = s.targets.push(t).value
+                s.limits = s.limits.push(l).value
+                s.strict = s.strict.push(st).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.pick(
+            "changed",
+            "targets",
+            "limits",
+            "strict"
+        )
+    })
+
+    if (!filtered.changed) {
+        return in.facts
+    }
+
+    return {
+        ...in.facts,
+        bound_targets: filtered.targets,
+        bound_limits: filtered.limits,
+        bound_strict: filtered.strict
+    }
+}
+
+function peelsToSymbol(expressions: Expressions, raw: u32, symbol: u32): bool {
+    const zero: u64 = 0
+
+    return loop({
+        cur: raw,
+        steps: zero,
+        matched: false,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 32,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (idx >= expressions.kinds.length) {
+                s.done = true
+            } else {
+                const kind = expressions.kinds[idx]
+                const op_widen = (
+                    decodeUnaryOperator(expressions.rhs[idx]) == UnaryOperator.Widen
+                )
+                const is_widen = kind == ExpressionKind.Unary && op_widen
+                const is_chain = (
+                    - kind == ExpressionKind.Field
+                    - or kind == ExpressionKind.TupleField
+                    - or kind == ExpressionKind.OptionalValue
+                    - or is_widen
+                )
+
+                if (kind == ExpressionKind.Reference) {
+                    s.matched = expressions.lhs[idx] == symbol
+                    s.done = true
+                } else if (is_chain) {
+                    s.cur = expressions.lhs[idx]
+                    s.steps += 1
+                } else if (kind == ExpressionKind.Scope) {
+                    s.cur = expressions.extra[expressions.lhs[idx]]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.matched || !s.done
+    })
+}
+
+function exprMentionsSymbol(expressions: Expressions, raw: u32, symbol: u32): bool {
+    const zero_u32: u32 = 0
+    const zero_u64: u64 = 0
+    const nodes_init: FixedArray<u32, 32> = FixedArray.filled(zero_u32)
+    const idxs_init: FixedArray<u32, 32> = FixedArray.filled(zero_u32)
+
+    mut nodes = nodes_init
+
+    nodes[0] = raw
+
+    return loop({
+        nodes,
+        child_idxs: idxs_init,
+        len: 1,
+        steps: zero_u64,
+        matched: false
+    }, {
+        while: s => !s.matched && s.len.is_positive && s.steps < 256,
+        next: s => {
+            const top = s.len - 1
+            const idx: u64 = s.nodes[top]
+            const k: u64 = s.child_idxs[top]
+
+            s.steps += 1
+
+            if (idx >= expressions.kinds.length) {
+                s.matched = true
+            } else if (expressions.kinds[idx] == ExpressionKind.Reference) {
+                if (expressions.lhs[idx] == symbol) {
+                    s.matched = true
+                }
+
+                s.len = top
+            } else {
+                const next = child({ table: expressions, id: idx, index: k })
+
+                if (next.is_null) {
+                    s.len = top
+                } else {
+                    s.child_idxs[top] = s.child_idxs[top] + 1
+
+                    if (s.len >= 32) {
+                        s.matched = true
+                    } else {
+                        const slot = s.len
+
+                        s.nodes[slot] = next
+                        s.child_idxs[slot] = zero_u32
+                        s.len = slot + 1
+                    }
+                }
+            }
+        },
+        return: s => s.matched || s.len.is_positive
+    })
+}

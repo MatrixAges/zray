@@ -906,3 +906,162 @@ test "narrowing: proves ternary min/clamp, exact constant subtraction, u8 shift,
         try expectTypeMismatch(allocator, bad);
     }
 }
+
+test "narrowing: proves branch inequality bounds and rejects stale/off-by-one guards" {
+    const allocator = std.testing.allocator;
+
+    const field_diff_src =
+        "export type Input = {\n" ++
+        "    bs32: u32,\n" ++
+        "    ae16: u16,\n" ++
+        "    w: { cur_start: u32 }\n" ++
+        "}\n\n" ++
+        "export type Output = {\n" ++
+        "    start16: u16,\n" ++
+        "    span16: u16\n" ++
+        "}\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const ae32: u32 = in.ae16\n\n" ++
+        "    if (in.bs32 <= ae32) {\n" ++
+        "        if (in.bs32 > in.w.cur_start) {\n" ++
+        "            const start16: u16 = in.w.cur_start\n" ++
+        "            const span16: u16 = in.bs32 - in.w.cur_start - 1\n\n" ++
+        "            return { start16, span16 }\n" ++
+        "        }\n" ++
+        "    }\n\n" ++
+        "    return { start16: 0, span16: 0 }\n" ++
+        "}\n";
+
+    const le_widened_src =
+        "export type Input = { x: u32, y: u16 }\n\n" ++
+        "export type Output = u16\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    if (in.x <= in.y) {\n" ++
+        "        return in.x\n" ++
+        "    }\n\n" ++
+        "    return 0\n" ++
+        "}\n";
+
+    const early_return_src =
+        "export type Input = u64\n\n" ++
+        "export type Output = u8\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    if (in >= 256) {\n" ++
+        "        return 0\n" ++
+        "    }\n\n" ++
+        "    return in\n" ++
+        "}\n";
+
+    const else_branch_src =
+        "export type Input = u64\n\n" ++
+        "export type Output = u8\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    if (in > 255) {\n" ++
+        "        return 255\n" ++
+        "    } else {\n" ++
+        "        return in\n" ++
+        "    }\n" ++
+        "}\n";
+
+    const positive_cases = [_][]const u8{
+        field_diff_src,
+        le_widened_src,
+        early_return_src,
+        else_branch_src,
+    };
+
+    for (positive_cases) |src| {
+        const zig = try compileSingleAndValidate(allocator, src);
+
+        allocator.free(zig);
+    }
+
+    const stale_loop_state_src =
+        "export type Input = { init: u64, next: u64 }\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    return loop({ x: in.init, out: 0, done: false }, {\n" ++
+        "        while: s => !s.done,\n" ++
+        "        next: s => {\n" ++
+        "            if (s.x < 256) {\n" ++
+        "                s.x = in.next\n" ++
+        "                const y: u8 = s.x\n\n" ++
+        "                s.out = y\n" ++
+        "            }\n\n" ++
+        "            s.done = true\n" ++
+        "        },\n" ++
+        "        return: s => s.out\n" ++
+        "    })\n" ++
+        "}\n";
+
+    const stale_mut_proj_src =
+        "export type Input = { init: u64, next: u64 }\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    return loop({ out: 0, done: false }, {\n" ++
+        "        while: s => !s.done,\n" ++
+        "        next: s => {\n" ++
+        "            const box = { x: in.init }\n\n" ++
+        "            mut cur = box\n\n" ++
+        "            if (cur.x < 256) {\n" ++
+        "                cur.x = in.next\n" ++
+        "                const y: u8 = cur.x\n\n" ++
+        "                s.out = y\n" ++
+        "            }\n\n" ++
+        "            s.done = true\n" ++
+        "        },\n" ++
+        "        return: s => s.out\n" ++
+        "    })\n" ++
+        "}\n";
+
+    const off_by_one_src =
+        "export type Input = u64\n\n" ++
+        "export type Output = u8\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    if (in <= 256) {\n" ++
+        "        const y: u8 = in\n\n" ++
+        "        return y\n" ++
+        "    }\n\n" ++
+        "    return 0\n" ++
+        "}\n";
+
+    const stale_top_level_mut_src =
+        "export type Input = { init: u64, next: u64 }\n\n" ++
+        "export type Output = u8\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    mut x: u64 = in.init\n\n" ++
+        "    if (x < 256) {\n" ++
+        "        x = in.next\n\n" ++
+        "        return x\n" ++
+        "    }\n\n" ++
+        "    return 0\n" ++
+        "}\n";
+
+    const stale_deep_rhs_limit_src =
+        "export type Input = { a: u64, init: u64 }\n\n" ++
+        "export type Output = u8\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    mut b: u64 = in.init\n\n" ++
+        "    if (in.a < ((((b + b) + (b + b)) + ((b + b) + (b + b))) + (((b + b) + (b + b)) + ((b + b) + (b + b)))) + ((((b + b) + (b + b)) + ((b + b) + (b + b))) + (((b + b) + (b + b)) + ((b + b) + (b + b))))) {\n" ++
+
+        "        b = 1\n\n" ++
+        "        if (b < 7) {\n" ++
+        "            const y: u8 = in.a\n\n" ++
+        "            return y\n" ++
+        "        }\n" ++
+        "    }\n\n" ++
+        "    return 0\n" ++
+        "}\n";
+
+    const negative_cases = [_][]const u8{
+        stale_loop_state_src,
+        stale_mut_proj_src,
+        stale_top_level_mut_src,
+        stale_deep_rhs_limit_src,
+        off_by_one_src,
+    };
+
+    for (negative_cases) |bad| {
+        try expectTypeMismatch(allocator, bad);
+    }
+}

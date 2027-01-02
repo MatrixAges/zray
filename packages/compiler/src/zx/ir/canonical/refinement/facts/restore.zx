@@ -5,6 +5,31 @@ export type Input = { facts: Facts, mark: Mark }
 export type Output = Facts
 
 export default function (in: Input): Output {
+    if (in.facts.bound_targets.is_not_null && in.facts.bound_limits.is_not_null) {
+        if (in.facts.bound_strict.is_not_null) {
+            const raw_mark = in.mark.bounds.or_zero
+            const t_len = in.facts.bound_targets.length
+            const l_len = in.facts.bound_limits.length
+            const s_len = in.facts.bound_strict.length
+            const m_tl = t_len < l_len ? t_len : l_len
+            const min_len = m_tl < s_len ? m_tl : s_len
+            const bound_mark = raw_mark < min_len ? raw_mark : min_len
+
+            return {
+                ...in.facts,
+                nonnull: in.facts.nonnull.splice(0, in.mark.nonnull, []).part,
+                projected: in.facts.projected.splice(0, in.mark.nonnull, []).part,
+                capture_errors:
+                    in.facts.capture_errors.splice(0, in.mark.captures, []).part,
+                capture_results:
+                    in.facts.capture_results.splice(0, in.mark.captures, []).part,
+                bound_targets: in.facts.bound_targets.splice(0, bound_mark, []).part,
+                bound_limits: in.facts.bound_limits.splice(0, bound_mark, []).part,
+                bound_strict: in.facts.bound_strict.splice(0, bound_mark, []).part
+            }
+        }
+    }
+
     return {
         ...in.facts,
         nonnull: in.facts.nonnull.splice(0, in.mark.nonnull, []).part,

@@ -7,6 +7,7 @@ import {
     rx_boundary,
     rx_deep,
     rx_explicit,
+    rx_fake_orchestration,
     rx_import,
     rx_self,
     unused_prefix
@@ -43,10 +44,18 @@ export default function (in: Input): Output {
         total
     })
 
+    const empty_bytes: u8[] = ""
+
     const inspected = loop({
         idx: 0,
         prefixes: collected.prefixes,
-        items: collected.items
+        items: collected.items,
+        has_module_fn: false,
+        has_control: false,
+        call_count: 0,
+        first_line: 0,
+        first_column: 0,
+        first_target: empty_bytes
     }, {
         while: state => state.idx < total,
         next: state => {
@@ -54,28 +63,57 @@ export default function (in: Input): Output {
             const tag = source.slice(node.name.start, node.name.end)
 
             if (!bytes.equals(tag, "Prefix")) {
+                const is_module = bytes.equals(tag, "Module")
                 const call = bytes.equals(tag, "Call")
+
+                if (isControlOrEffectTag(tag)) {
+                    state.has_control = true
+                }
+
+                const is_first_call = call && state.call_count.is_zero
+
+                if (call) {
+                    state.call_count += 1
+
+                    if (is_first_call) {
+                        state.first_line = node.location.line
+                        state.first_column = node.location.column
+                    }
+                }
+
                 const end = node.attribute_start + node.attribute_count
 
                 const attr_res = loop({
                     row: node.attribute_start,
                     prefixes: state.prefixes,
-                    items: state.items
+                    items: state.items,
+                    has_module_fn: state.has_module_fn,
+                    first_target: state.first_target
                 }, {
                     while: attrs => attrs.row < end,
                     next: attrs => {
                         const attr = tree.attributes[attrs.row]
                         const name = source.slice(attr.name.start, attr.name.end)
                         const fn_attr = bytes.equals(name, "fn")
+                        const module_attr = bytes.equals(name, "module")
+
+                        if (is_module && fn_attr) {
+                            attrs.has_module_fn = true
+                        }
 
                         const ref_attr = (
                             - fn_attr
                             - or bytes.equals(name, "from")
-                            - or bytes.equals(name, "module")
+                            - or module_attr
                         )
 
                         if (!attr.expression && ref_attr) {
                             const val = value(source, decoded, attr)
+                            const want_target = is_first_call && (fn_attr || module_attr)
+
+                            if (want_target && attrs.first_target.is_empty) {
+                                attrs.first_target = val
+                            }
 
                             attrs.prefixes = markPrefixUsed(attrs.prefixes, val)
 
@@ -104,6 +142,8 @@ export default function (in: Input): Output {
 
                 state.prefixes = attr_res.prefixes
                 state.items = attr_res.items
+                state.has_module_fn = attr_res.has_module_fn
+                state.first_target = attr_res.first_target
             }
 
             state.idx += 1
@@ -111,7 +151,29 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    return loop({ idx: 0, items: inspected.items }, {
+    const fake_ok = (
+        - !inspected.has_module_fn
+        - and !inspected.has_control
+        - and inspected.call_count == 1
+    )
+
+    const target = inspected.first_target
+    const skip_fake = target.is_empty || isBuildTarget(target)
+
+    const base_items = match {
+        fake_ok && !skip_fake => inspected.items.push({
+            kind: rx_fake_orchestration,
+            line: inspected.first_line,
+            column: inspected.first_column,
+            start: 0,
+            end: 0,
+            text: safeDecode(target),
+            extra: ""
+        }).value,
+        _ => inspected.items
+    }
+
+    return loop({ idx: 0, items: base_items }, {
         while: state => state.idx < inspected.prefixes.length,
         next: state => {
             const entry = inspected.prefixes[state.idx]
@@ -217,4 +279,44 @@ function selfImport(val: u8[]): bool {
     )
 
     return dot || index || prefixed
+}
+
+function isControlOrEffectTag(tag: u8[]): bool {
+    const control_tags: string[] = [
+        "If",
+        "Else",
+        "Switch",
+        "Case",
+        "Loop",
+        "Parallel",
+        "Transaction",
+        "Provider",
+        "State",
+        "Spawn",
+        "Await",
+        "Try",
+        "Catch",
+        "Race"
+    ]
+
+    return control_tags.some(name => bytes.equals(tag, name.bytes))
+}
+
+function isBuildTarget(target: u8[]): bool {
+    const slash_build = (
+        - target.length >= 6
+        - and bytes.startsWithText(target, target.length - 6, "/build")
+    )
+
+    const slash_build_rx = (
+        - target.length >= 9
+        - and bytes.startsWithText(target, target.length - 9, "/build.rx")
+    )
+
+    return (
+        - bytes.equals(target, "build")
+        - or slash_build
+        - or bytes.equals(target, "build.rx")
+        - or slash_build_rx
+    )
 }

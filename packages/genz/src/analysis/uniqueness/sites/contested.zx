@@ -109,6 +109,19 @@ export default function (in: Input): Output {
 
                 const same_path = any_void && same_repeated && same_target
 
+                const disjoint_index = match {
+                    any_void && same_repeated && !same_target => accessPath({
+                        query: AccessPathQuery.DisjointIndex,
+                        expressions: in.query.expressions,
+                        control: in.query.control,
+                        first: sites.top[in.left],
+                        second: sites.top[right],
+                        left_parent,
+                        right_parent
+                    }),
+                    _ => false
+                }
+
                 const ordered = before({
                     query: in.query,
                     observation: right,
@@ -125,6 +138,7 @@ export default function (in: Input): Output {
                 const right_seq = right_void && ordered
 
                 const seq_safe = match {
+                    disjoint_index => true,
                     !same_path => false,
                     both_void || left_seq || right_seq => true,
                     left_void || (right_void && in.left_role == Role.observe) =>

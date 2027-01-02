@@ -1,0 +1,127 @@
+import { unaryOperator } from "core/expression_table/decode"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Facts } from "@zx_ir/canonical/refinement/facts"
+
+export type RefinementBoundHit = { index: u64, limit: u32, strict: bool }
+
+export default function findRefinementBound(
+    exprs: Expressions,
+    facts: Facts,
+    node: u32,
+    max_idx: u64
+): RefinementBoundHit? {
+    const targets = facts.bound_targets
+    const limits = facts.bound_limits
+    const stricts = facts.bound_strict
+
+    if (targets.is_null || targets.is_empty) {
+        return null
+    }
+
+    if (limits.is_null || stricts.is_null) {
+        return null
+    }
+
+    const len_a = targets.length
+    const len_b = limits.length
+    const len_c = stricts.length
+    const min_ab = len_a < len_b ? len_a : len_b
+    const bound_len = min_ab < len_c ? min_ab : len_c
+    const start = max_idx < bound_len ? max_idx : bound_len
+    const empty: RefinementBoundHit? = null
+
+    return loop({ i: start, hit: empty }, {
+        while: s => s.hit.is_null && s.i.is_positive,
+        next: s => {
+            s.i -= 1
+
+            const lim = limits[s.i]
+
+            if (lim != node && sameBoundPath(exprs, node, targets[s.i])) {
+                s.hit = {
+                    index: s.i,
+                    limit: lim,
+                    strict: stricts[s.i]
+                }
+            }
+        },
+        return: s => s.hit
+    })
+}
+
+function sameBoundPath(exprs: Expressions, raw_a: u32, raw_b: u32): bool {
+    const zero: u64 = 0
+
+    return loop({
+        a: raw_a,
+        b: raw_b,
+        steps: zero,
+        matched: false,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const a = peelPathWrapper(exprs, s.a)
+            const b = peelPathWrapper(exprs, s.b)
+            const a_idx: u64 = a
+            const b_idx: u64 = b
+
+            if (a_idx >= exprs.kinds.length || b_idx >= exprs.kinds.length) {
+                s.done = true
+            } else {
+                const ka = exprs.kinds[a_idx]
+                const kb = exprs.kinds[b_idx]
+
+                if (ka != kb) {
+                    s.done = true
+                } else if (ka == ExpressionKind.Reference) {
+                    s.matched = exprs.lhs[a_idx] == exprs.lhs[b_idx]
+                    s.done = true
+                } else if (ka == ExpressionKind.Field) {
+                    if (exprs.rhs[a_idx] != exprs.rhs[b_idx]) {
+                        s.done = true
+                    } else {
+                        s.a = exprs.lhs[a_idx]
+                        s.b = exprs.lhs[b_idx]
+                        s.steps += 1
+                    }
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.matched
+    })
+}
+
+function peelPathWrapper(exprs: Expressions, raw: u32): u32 {
+    const zero: u64 = 0
+
+    return loop({ cur: raw, steps: zero, done: false }, {
+        while: s => !s.done && s.steps < 8,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (idx >= exprs.kinds.length) {
+                s.done = true
+            } else {
+                const k = exprs.kinds[idx]
+                const op = unaryOperator(exprs.rhs[idx])
+                const is_widen = k == ExpressionKind.Unary && op == UnaryOperator.Widen
+
+                if (k == ExpressionKind.Scope) {
+                    s.cur = exprs.extra[exprs.lhs[idx]]
+                    s.steps += 1
+                } else if (k == ExpressionKind.OptionalValue || is_widen) {
+                    s.cur = exprs.lhs[idx]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.cur
+    })
+}

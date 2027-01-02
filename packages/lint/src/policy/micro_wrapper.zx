@@ -6,6 +6,7 @@ import { ExprKind } from "../../zx/frontend/parser/expressions/state"
 import { micro_wrapper } from "./const"
 import finding from "./finding"
 
+import type { ExprNode, ExprTree } from "../../zx/frontend/parser/expressions/state"
 import type { Finding, Parsed } from "./model"
 
 export type Input = Parsed & { path: u8[] }
@@ -52,23 +53,13 @@ export default function (in: Input): Output {
     }
 
     const tree = header.expressions
-    const call = tree.nodes[stmt.first - 1]
+    const callee_idx = matchForwardingWrapper(tree, source, stmt.first - 1)
 
-    if (call.kind != ExprKind.Call || call.count != 1) {
+    if (callee_idx.is_null) {
         return {}
     }
 
-    const callee = tree.nodes[call.first]
-    const arg = tree.nodes[tree.extra_data[call.head]]
-
-    if (callee.kind != ExprKind.Identifier || arg.kind != ExprKind.Identifier) {
-        return {}
-    }
-
-    if (!bytes.equals(source.slice(arg.span.start, arg.span.end), "in")) {
-        return {}
-    }
-
+    const callee = tree.nodes[callee_idx]
     const name = source.slice(callee.span.start, callee.span.end)
 
     return {
@@ -83,14 +74,111 @@ export default function (in: Input): Output {
     }
 }
 
+function matchForwardingWrapper(tree: ExprTree, source: u8[], root_idx: u64): u64? {
+    const root = tree.nodes[root_idx]
+
+    if (root.kind == ExprKind.Field) {
+        const inner = tree.nodes[root.first]
+
+        if (!isSingleIdentCall(tree, inner)) {
+            return null
+        }
+
+        const arg_idx = tree.extra_data[inner.head]
+
+        if (!isInIdent(tree, source, arg_idx)) {
+            return null
+        }
+
+        return inner.first
+    }
+
+    if (!isSingleIdentCall(tree, root)) {
+        return null
+    }
+
+    const arg_idx = tree.extra_data[root.head]
+
+    if (isInOrFieldOfIn(tree, source, arg_idx)) {
+        return root.first
+    }
+
+    const arg = tree.nodes[arg_idx]
+
+    if (isSingleIdentCall(tree, arg)) {
+        const inner_arg_idx = tree.extra_data[arg.head]
+
+        return isInIdent(tree, source, inner_arg_idx) ? root.first : null
+    }
+
+    if (arg.kind == ExprKind.Object && arg.count >= 1) {
+        return isFieldRenameObject(tree, source, arg) ? root.first : null
+    }
+
+    return null
+}
+
+function isSingleIdentCall(tree: ExprTree, node: ExprNode): bool {
+    const valid_shape = (
+        - node.kind == ExprKind.Call
+        - and node.count == 1
+        - and node.type_argument.is_zero
+        - and !node.condition_list
+        - and !node.expression_list
+    )
+
+    if (!valid_shape) {
+        return false
+    }
+
+    return tree.nodes[node.first].kind == ExprKind.Identifier
+}
+
+function isInIdent(tree: ExprTree, source: u8[], idx: u64): bool {
+    const node = tree.nodes[idx]
+
+    if (node.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    return bytes.equals(source.slice(node.span.start, node.span.end), "in")
+}
+
+function isInOrFieldOfIn(tree: ExprTree, source: u8[], idx: u64): bool {
+    if (isInIdent(tree, source, idx)) {
+        return true
+    }
+
+    const node = tree.nodes[idx]
+
+    return node.kind == ExprKind.Field && isInIdent(tree, source, node.first)
+}
+
+function isFieldRenameObject(tree: ExprTree, source: u8[], obj: ExprNode): bool {
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < obj.count,
+        next: s => {
+            const field_idx = tree.extra_data[obj.head + s.i]
+            const field = tree.fields[field_idx]
+
+            s.ok = !field.spread && isInOrFieldOfIn(tree, source, field.value)
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
 function exempt(base: u8[]): bool {
     const model = bytes.equals(base, "index.zx") || bytes.equals(base, "model.zx")
     const types = bytes.equals(base, "const.zx") || bytes.equals(base, "types.zx")
+    const entry = bytes.equals(base, "main.zx") || bytes.equals(base, "entry.zx")
 
     const const_file = (
         - base.length >= 9
         - and bytes.startsWithText(base, base.length - 9, ".const.zx")
     )
 
-    return model || types || const_file
+    const skip_name = model || types || entry
+
+    return skip_name || const_file
 }

@@ -1,6 +1,6 @@
 import strings from "std:string"
 
-import { parent } from "@/standard/path"
+import { basename, parent } from "@/standard/path"
 
 import {
     borrowed_param_cow_copy,
@@ -17,6 +17,7 @@ import {
     rx_boundary,
     rx_deep,
     rx_explicit,
+    rx_fake_orchestration,
     rx_import,
     rx_self,
     self_message,
@@ -72,7 +73,14 @@ export default function (in: Input): Output {
                     local_prefixes,
                     source: request.source
                 }),
-                _ => { message: messageFor(item, paths, local_prefixes) }
+                _ => {
+                    message: messageFor(
+                        request.path,
+                        item,
+                        paths,
+                        local_prefixes
+                    )
+                }
             }
             const target = result.target
             const message = result.message
@@ -82,6 +90,7 @@ export default function (in: Input): Output {
                     - kind == large_input
                     - or kind == prefer_loop_throw
                     - or kind == borrowed_param_cow_copy
+                    - or kind == rx_fake_orchestration
                 )
                 const warning = hint
                 const line = render(
@@ -173,7 +182,12 @@ function isValidPrefixName(name: string): bool {
     })
 }
 
-function messageFor(item: Finding, paths: Paths, local_prefixes: LocalPrefix[]): string? {
+function messageFor(
+    path: string,
+    item: Finding,
+    paths: Paths,
+    local_prefixes: LocalPrefix[]
+): string? {
     const { kind, text, extra } = item
 
     return match {
@@ -184,10 +198,12 @@ function messageFor(item: Finding, paths: Paths, local_prefixes: LocalPrefix[]):
             "prefer ^<dir>/, ..N/, or @/ import instead of >=3-level relative path",
         kind == rx_self => self_message,
         kind == rx_explicit => explicit_message,
+        kind == rx_fake_orchestration && !isFakeRxExemptPath(path) =>
+            `single-<Call> RX module without branching, loops, or effects wraps '${text}'; prefer calling '${text}' directly or using <Module fn="..." />`,
         kind == std_boundary && paths.in_std =>
             `packages/std must not expose low-level atomic or opaque primitive '${text}'`,
         kind == zx_deep => text,
-        kind == micro_wrapper =>
+        kind == micro_wrapper && !paths.in_std =>
             `pure forwarding wrapper delegates directly to '${text}'; import or call the target directly instead`,
         kind == memory_escape && !paths.atomic_allowed =>
             `forbidden low-level memory/atomic escape '${text}.${extra}'`,
@@ -280,6 +296,7 @@ function render(
         kind == large_input => "hint[large-input]",
         kind == borrowed_param_cow_copy => "hint[borrowed-param-cow-copy]",
         kind == prefer_loop_throw => "hint[prefer-loop-throw]",
+        kind == rx_fake_orchestration => "hint[fake-rx]",
         kind == const_function => "error[const-file]",
         kind == micro_wrapper => "error[micro-wrapper]",
         kind == rx_self || kind == rx_explicit => "error[barrel]",
@@ -288,4 +305,23 @@ function render(
     }
 
     return `${label}: ${path}:${item.line}:${item.column}: ${message}\n`
+}
+
+function isFakeRxExemptPath(path: string): bool {
+    const base = basename(path)
+
+    if (base == "entry.rx" || base == "main.rx") {
+        return true
+    }
+
+    if (strings.endsWith(path, ".entry.rx") || strings.endsWith(path, ".gateway.rx")) {
+        return true
+    }
+
+    return (
+        - strings.startsWith(path, "examples/")
+        - or strings.indexOf(path, "/examples/").is_not_null
+        - or strings.startsWith(path, "examples\\")
+        - or strings.indexOf(path, "\\examples\\").is_not_null
+    )
 }

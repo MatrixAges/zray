@@ -2,6 +2,8 @@ import strings from "std:string"
 import { StatementKind } from "core/control_table/model"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
+import { clearBound } from "@zx_ir/canonical/refinement/facts"
+
 import {
     classifyOperator,
     decodeOperator,
@@ -112,8 +114,22 @@ export default function (in: Input): Output {
         return { ...body, expression.state: built.state, phase: Phase.Next }
     }
 
+    const sym = rootRefSymbol(built.state.local.expressions, body.mut_write_target)
+
+    const next_state = match sym.is_null {
+        true => built.state,
+        _ => {
+            ...built.state,
+            local.refinement.facts: clearBound({
+                facts: built.state.local.refinement.facts,
+                expressions: built.state.local.expressions,
+                symbol: sym.or_zero
+            })
+        }
+    }
+
     const emitted = evaluate({
-        state: built.state,
+        state: next_state,
         blocks: body.blocks,
         value: built.value,
         span: statement.span
@@ -244,5 +260,50 @@ function traceRootKind(expressions: Expressions, expr: u32): ExpressionKind {
             st.steps += 1
         },
         return: st => expressions.kinds[st.cur]
+    })
+}
+
+function rootRefSymbol(expressions: Expressions, start: u32): u32? {
+    const empty: u32? = null
+
+    return loop({
+        cur: start,
+        steps: 0,
+        hit: empty,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (idx >= expressions.kinds.length) {
+                s.done = true
+            } else {
+                const kind = expressions.kinds[idx]
+
+                if (kind == ExpressionKind.Reference) {
+                    s.hit = expressions.lhs[idx]
+                    s.done = true
+                } else if (kind == ExpressionKind.Scope) {
+                    s.cur = expressions.extra[expressions.lhs[idx]]
+                    s.steps += 1
+                } else {
+                    const step = (
+                        - kind == ExpressionKind.OptionalValue
+                        - or kind == ExpressionKind.Field
+                        - or kind == ExpressionKind.TupleField
+                        - or kind == ExpressionKind.Index
+                    )
+
+                    if (step) {
+                        s.cur = expressions.lhs[idx]
+                        s.steps += 1
+                    } else {
+                        s.done = true
+                    }
+                }
+            }
+        },
+        return: s => s.hit
     })
 }

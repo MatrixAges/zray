@@ -142,7 +142,7 @@ export type Input = u64
 export type Output = u64
 
 export default function (in: Input): Output {
-    return nestedOne(nestedTwo(in))
+    return nestedOne(in) + nestedTwo(in)
 }
 `,
         'src/nested/list.zx': identityFn(),
@@ -176,14 +176,14 @@ ${identityFn('return one(in)')}`,
         'multi_bypass.zx': `import one from "./util/one"
 import two from "./util/two"
 
-${identityFn('return one(two(in))')}`,
+${identityFn('return one(in) + two(in)')}`,
         'via_barrel.zx': `import { one, two } from "./util"
 
-${identityFn('return one(two(in))')}`,
+${identityFn('return one(in) + two(in)')}`,
         'util/sibling.zx': `import one from "./one"
 import two from "./two"
 
-${identityFn('return one(two(in))')}`
+${identityFn('return one(in) + two(in)')}`
     })
 
     try {
@@ -241,7 +241,18 @@ ${identityFn('return explicitIdx(selfDir(in))')}`,
         'rx/explicit_type.rx': rxWithRefs('../good/index', 'fn', 'run', 'run'),
         'rx/explicit_mod.rx': rxWithRefs('model', 'module', '../good/index', 'index'),
         'rx/explicit_fn.rx': rxWithRefs('model', 'fn', 'sub/index.run', 'run'),
-        'rx/clean.rx': rxWithRefs('../good/bytes/index/model', 'fn', 'index_tokens', 'index_tokens'),
+        'rx/clean.rx': `<Module>
+    <Type from="../good/bytes/index/model" as="Model" />
+
+    <Args in={Model.Input} out={Model.Output} />
+
+    <Call fn="index_tokens" in={$in} />
+
+    <Call fn="finalize" />
+
+    <Return value={$ctx.finalize} />
+</Module>
+`,
         'bytes/index/a.zx': identityFn(),
         'bytes/index/b.zx': identityFn(),
         'bytes/index/index.zx': `export { default as a } from "./a"
@@ -249,10 +260,10 @@ export { default as b } from "./b"
 `,
         'consumer_ok.zx': `import { a, b } from "./bytes/index"
 
-${identityFn('return a(b(in))')}`,
+${identityFn('return a(in) + b(in)')}`,
         'consumer_bad.zx': `import { a, b } from "./bytes/index/index"
 
-${identityFn('return a(b(in))')}`
+${identityFn('return a(in) + b(in)')}`
     })
 
     try {
@@ -317,7 +328,7 @@ export { default as second } from "./second"
         'packages/app/src/consumer.zx': `import readBool from "../../core/column_view/bool"
 import { first } from "../../core/column_view/list"
 
-${identityFn('return first(readBool(in))')}`
+${identityFn('return first(in) + readBool(in)')}`
     })
 
     try {
@@ -333,7 +344,7 @@ test('barrel lint / ./index subdirectory barrel is exempt while current-dir ./in
     const fixture = createFixture({
         'types/find.zx': `import { a, b } from "./index"
 
-${identityFn('return a(b(in))')}`,
+${identityFn('return a(in) + b(in)')}`,
         'types/index/index.zx': `export { default as a } from "./a"
 export { default as b } from "./b"
 `,
@@ -374,7 +385,7 @@ workspace:
         'packages/util/pkg.yaml': 'name: util\nversion: 1.0.0\n\nexports:\n  .: src/main.zx\n',
         'packages/util/src/main.zx': `import { a, b } from "./bag"
 
-${identityFn('return a(b(in))')}`,
+${identityFn('return a(in) + b(in)')}`,
         'packages/util/src/bag/index.zx': `export { default as a } from "./a"
 export { default as b } from "./b"
 `,
@@ -396,7 +407,7 @@ import step from "./flow/step"
 ${identityFn('return callUtil(step(in))')}`,
         'packages/app/src/flow/step.zx': `import { x, y } from "./ops"
 
-${identityFn('return x(y(in))')}`,
+${identityFn('return x(in) + y(in)')}`,
         'packages/app/src/flow/ops/index.zx': `export { default as x } from "./x"
 export { default as y } from "./y"
 `,

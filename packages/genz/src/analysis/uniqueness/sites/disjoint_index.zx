@@ -1,0 +1,338 @@
+import { binaryOperator, unaryOperator } from "core/expression_table/decode"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+
+import { mutSymbols } from "../order"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    ctx: { e: Expressions, c: Control },
+    idx: [u32, u32],
+    cond?: [u32, bool]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { e, c } = in.ctx
+
+    const lu = unwrap(in.ctx, in.idx.value)
+    const ru = unwrap(in.ctx, in.idx.part)
+    const muts = mutSymbols({ expressions: e, control: c, mut_mask: null })
+    const pctx = { e, c, muts }
+
+    if (in.cond.is_not_null) {
+        return condImplies(
+            pctx,
+            { cond: in.cond.value, left: lu, right: ru },
+            in.cond.part
+        )
+    }
+
+    const li: u64 = lu
+    const ri: u64 = ru
+
+    const ints = (
+        - li < e.kinds.length
+        - and ri < e.kinds.length
+        - and e.kinds[li] == ExpressionKind.Integer
+        - and e.kinds[ri] == ExpressionKind.Integer
+    )
+
+    if (ints && e.lhs[li] != e.lhs[ri]) {
+        return true
+    }
+
+    if (ints && e.rhs[li] != e.rhs[ri]) {
+        return true
+    }
+
+    const tl = splitTerm(in.ctx, lu)
+    const tr = splitTerm(in.ctx, ru)
+
+    if (tl.delta != tr.delta && samePure(pctx, tl.base, tr.base)) {
+        return true
+    }
+
+    const same_stride = tl.stride >= 2 && tl.stride == tr.stride
+
+    return same_stride && tl.delta != tr.delta
+}
+
+function unwrap(ctx: { e: Expressions, c: Control }, start: u32): u32 {
+    const z8: u8 = 0
+
+    const { kinds, lhs, rhs, extra } = ctx.e
+
+    return loop({ cur: start, i: z8 }, {
+        while: s => s.i < 8,
+        next: s => {
+            const ci: u64 = s.cur
+            const k = ci < kinds.length ? kinds[ci] : ExpressionKind.Unit
+            const is_u = k == ExpressionKind.Unary
+            const w = is_u && unaryOperator(rhs[ci]) == UnaryOperator.Widen
+            const is_sc = k == ExpressionKind.Scope && lhs[ci] < extra.length
+            const nid: u32? = match {
+                ci >= kinds.length => null,
+                is_sc => extra[lhs[ci]],
+                k == ExpressionKind.OptionalValue || w => lhs[ci],
+                k == ExpressionKind.Reference =>
+                    irLookup(LookupQuery.FindUniqueConstant({
+                        control: ctx.c,
+                        sym: lhs[ci]
+                    })).expr,
+                _ => null
+            }
+
+            s.i = nid.is_null ? 8 : s.i + 1
+            s.cur = nid.is_not_null ? nid : s.cur
+        },
+        return: s => s.cur
+    })
+}
+
+function smallInt(e: Expressions, expr: u32): u32? {
+    const ei: u64 = expr
+
+    const { kinds, lhs, rhs } = e
+
+    const is_i = ei < kinds.length && kinds[ei] == ExpressionKind.Integer
+    const ok = is_i && rhs[ei].is_zero
+
+    return ok && lhs[ei] <= 1000000 ? lhs[ei] : null
+}
+
+function binArgs(
+    ctx: { e: Expressions, c: Control },
+    expr: u32,
+    want: BinaryOperator
+): [u32, u32]? {
+    const ei: u64 = expr
+
+    const { kinds, lhs, rhs, extra } = ctx.e
+
+    const is_b = ei < kinds.length && kinds[ei] == ExpressionKind.Binary
+    const ok = is_b && binaryOperator(rhs[ei]) == want
+    const ep: u64 = ok ? lhs[ei] : 0
+
+    if (!ok || ep + 1 >= extra.length) {
+        return null
+    }
+
+    return [
+        unwrap(ctx, extra[ep]),
+        unwrap(ctx, extra[ep + 1])
+    ]
+}
+
+function splitTerm(
+    ctx: { e: Expressions, c: Control },
+    expr: u32
+): { base: u32, delta: i64, stride: u64 } {
+    const z64: u64 = 0
+    const off = baseAndDelta(ctx, expr)
+
+    const { base, delta, sub } = off
+
+    if (!sub) {
+        const mp = binArgs(ctx, base, BinaryOperator.Multiply)
+
+        if (mp.is_not_null) {
+            const rem = delta.is_negative ? z64 : delta.try_u64.or_zero
+            const sa = smallInt(ctx.e, mp.value)
+            const sb = smallInt(ctx.e, mp.part)
+
+            const stride: u64 = match {
+                sa.is_not_null && sa >= 2 && rem < sa => sa,
+                sb.is_not_null && sb >= 2 && rem < sb => sb,
+                _ => 0
+            }
+
+            return { base, delta, stride }
+        }
+    }
+
+    return { base, delta, stride: z64 }
+}
+
+function baseAndDelta(
+    ctx: { e: Expressions, c: Control },
+    expr: u32
+): { base: u32, delta: i64, sub: bool } {
+    const z: i64 = 0
+    const ap = binArgs(ctx, expr, BinaryOperator.Add)
+
+    if (ap.is_not_null) {
+        const ka = smallInt(ctx.e, ap.value)
+        const kb = smallInt(ctx.e, ap.part)
+
+        if (kb.is_not_null) {
+            return { base: ap.value, delta: kb, sub: false }
+        }
+
+        if (ka.is_not_null) {
+            return { base: ap.part, delta: ka, sub: false }
+        }
+    }
+
+    const sp = ap.is_null ? binArgs(ctx, expr, BinaryOperator.Subtract) : null
+
+    if (sp.is_not_null) {
+        const kb = smallInt(ctx.e, sp.part)
+
+        if (kb.is_not_null) {
+            const d: i64 = kb
+
+            return { base: sp.value, delta: -d, sub: true }
+        }
+    }
+
+    return { base: expr, delta: z, sub: false }
+}
+
+function samePure(
+    ctx: { e: Expressions, c: Control, muts: u32[] },
+    raw_a: u32,
+    raw_b: u32
+): bool {
+    const z8: u8 = 0
+
+    const { kinds, lhs, rhs } = ctx.e
+
+    const uctx = { e: ctx.e, c: ctx.c }
+
+    return loop({
+        a: raw_a,
+        b: raw_b,
+        steps: z8,
+        res: z8
+    }, {
+        while: s => s.res.is_zero && s.steps < 16,
+        next: s => {
+            const ai: u64 = unwrap(uctx, s.a)
+            const bi: u64 = unwrap(uctx, s.b)
+            const ka = ai < kinds.length ? kinds[ai] : ExpressionKind.Unit
+            const bad = ai >= kinds.length || bi >= kinds.length || ka != kinds[bi]
+            const step = (
+                - ka == ExpressionKind.Field
+                - or ka == ExpressionKind.TupleField
+                - or ka == ExpressionKind.Length
+                - or ka == ExpressionKind.Unary
+            )
+
+            if (bad) {
+                s.res = 1
+            } else if (step) {
+                const is_u = ka == ExpressionKind.Unary
+                const pu = !is_u || unaryOperator(rhs[ai]) != UnaryOperator.Copy
+                const sr = ka == ExpressionKind.Length || rhs[ai] == rhs[bi]
+
+                s.res = !pu || !sr ? 1 : 0
+                s.a = lhs[ai]
+                s.b = lhs[bi]
+            } else {
+                const same_l = lhs[ai] == lhs[bi]
+                const same_r = rhs[ai] == rhs[bi]
+                const eq = match ka {
+                    ExpressionKind.Integer => same_l && same_r,
+                    ExpressionKind.NegativeInteger => same_l && same_r,
+                    ExpressionKind.Boolean => same_l,
+                    ExpressionKind.Reference => same_l && !ctx.muts.includes(lhs[ai]),
+                    _ => false
+                }
+
+                s.res = eq ? 2 : 1
+            }
+
+            s.steps += 1
+        },
+        return: s => s.res == 2
+    })
+}
+
+function condImplies(
+    ctx: { e: Expressions, c: Control, muts: u32[] },
+    args: { cond: u32, left: u32, right: u32 },
+    truth: bool
+): bool {
+    const z64: u64 = 0
+
+    const { kinds, lhs, rhs, extra } = ctx.e
+
+    const uctx = { e: ctx.e, c: ctx.c }
+    const f64: u64 = args.cond
+
+    const init_st: FixedArray<u64, 16> = FixedArray.filled(z64)
+
+    mut st = init_st
+
+    st[0] = f64 * 64 + (truth ? 32 : 0)
+
+    return loop({ st, top: z64 + 1, n_ok: z64 }, {
+        while: s => (s.n_ok % 2).is_zero && s.top.is_positive && s.n_ok < 64,
+        next: s => {
+            s.top -= 1
+            const v = s.st[s.top]
+            const t = ((v / 32) % 2).is_not_zero
+            const d: u64 = v % 32
+            const idx32 = (v / 64).trunc_u32
+            const ci: u64 = d < 8 ? unwrap(uctx, idx32) : kinds.length
+            const k = ci < kinds.length ? kinds[ci] : ExpressionKind.Unit
+            const is_u = k == ExpressionKind.Unary
+            const is_not = is_u && unaryOperator(rhs[ci]) == UnaryOperator.Not
+            const is_bin = k == ExpressionKind.Binary && lhs[ci] + 1 < extra.length
+
+            if (is_not) {
+                const n0: u64 = lhs[ci]
+
+                s.st[s.top] = n0 * 64 + (t ? 0 : 32) + d + 1
+                s.top += 1
+            } else if (is_bin) {
+                const op = binaryOperator(rhs[ci])
+                const ep: u64 = lhs[ci]
+                const desc = match t {
+                    true => op == BinaryOperator.LogicalAnd,
+                    _ => op == BinaryOperator.LogicalOr
+                }
+
+                if (desc && s.top < 15) {
+                    const a: u64 = extra[ep]
+                    const b: u64 = extra[ep + 1]
+                    const tb: u64 = t ? 32 : 0
+
+                    s.st[s.top] = a * 64 + tb + d + 1
+                    s.st[s.top + 1] = b * 64 + tb + d + 1
+                    s.top += 2
+                } else if (!desc) {
+                    const lt = op == BinaryOperator.Less
+                    const gt = op == BinaryOperator.Greater
+                    const cmp_t = lt || gt
+                    const imp = match t {
+                        true => cmp_t || op == BinaryOperator.NotEqual,
+                        _ => op == BinaryOperator.Equal
+                    }
+                    const a0 = extra[ep]
+                    const a1 = extra[ep + 1]
+                    const l_eq = samePure(ctx, a0, args.left)
+                    const r_eq = samePure(ctx, a1, args.right)
+                    const rl_eq = samePure(ctx, a0, args.right)
+                    const rr_eq = samePure(ctx, a1, args.left)
+                    const f = l_eq && r_eq
+                    const g = rl_eq && rr_eq
+
+                    s.n_ok += imp && (f || g) ? 1 : 0
+                }
+            }
+
+            s.n_ok += 2
+        },
+        return: s => (s.n_ok % 2).is_not_zero
+    })
+}

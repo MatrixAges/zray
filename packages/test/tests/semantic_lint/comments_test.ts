@@ -147,7 +147,9 @@ export default function (in: Input): Output {
         }}
     />
 
-    <Return value={$ctx.helper} />
+    <Call fn="finish" />
+
+    <Return value={$ctx.finish} />
 </Module>
 `
 

@@ -1,8 +1,14 @@
 import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { scalar_u64, scalar_u8 } from "core/type_table/const"
 
-import { addValue as add, resolveCapture } from "./facts"
+import { addBound, addValue as add, resolveCapture } from "./facts"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Facts } from "./facts"
@@ -19,37 +25,162 @@ export type Output = Facts
 export default function (in: Input): Output {
     const expressions = in.expressions
     const operator = decodeBinaryOperator(expressions.rhs[in.payload])
-
-    if (operator != BinaryOperator.Equal && operator != BinaryOperator.NotEqual) {
-        return in.facts
-    }
-
     const lhs: u64 = expressions.lhs[in.payload]
-    const left: u64 = expressions.extra[lhs]
-    const right: u64 = expressions.extra[lhs + 1]
+    const left_id = expressions.extra[lhs]
+    const right_id = expressions.extra[lhs + 1]
+    const left: u64 = left_id
+    const right: u64 = right_id
 
-    const reference = match {
-        expressions.kinds[right] == ExpressionKind.None => left,
-        expressions.kinds[left] == ExpressionKind.None => right,
-        _ => expressions.kinds.length
+    if (operator == BinaryOperator.Equal || operator == BinaryOperator.NotEqual) {
+        const reference = match {
+            expressions.kinds[right] == ExpressionKind.None => left,
+            expressions.kinds[left] == ExpressionKind.None => right,
+            _ => expressions.kinds.length
+        }
+
+        if (reference == expressions.kinds.length) {
+            return in.facts
+        }
+
+        const present = operator == BinaryOperator.NotEqual ? in.truth : !in.truth
+
+        if (present) {
+            return add({
+                facts: in.facts,
+                expressions,
+                value: integers.narrow(reference)
+            })
+        }
+
+        return match {
+            expressions.kinds[reference] == ExpressionKind.Reference => resolveCapture({
+                facts: in.facts,
+                symbol: expressions.lhs[reference]
+            }),
+            _ => in.facts
+        }
     }
 
-    if (reference == expressions.kinds.length) {
+    const left_type = expressions.types[left]
+    const right_type = expressions.types[right]
+
+    const both_unsigned = (
+        - left_type >= scalar_u8
+        - and left_type <= scalar_u64
+        - and right_type >= scalar_u8
+        - and right_type <= scalar_u64
+    )
+
+    if (!both_unsigned) {
         return in.facts
     }
 
-    const present = operator == BinaryOperator.NotEqual ? in.truth : !in.truth
-
-    if (present) {
-        return add({ facts: in.facts, expressions, value: integers.narrow(reference) })
+    const bound = match operator {
+        BinaryOperator.Less => match in.truth {
+            true => {
+                valid: true,
+                target: left_id,
+                limit: right_id,
+                strict: true
+            },
+            _ => {
+                valid: true,
+                target: right_id,
+                limit: left_id,
+                strict: false
+            }
+        },
+        BinaryOperator.LessEqual => match in.truth {
+            true => {
+                valid: true,
+                target: left_id,
+                limit: right_id,
+                strict: false
+            },
+            _ => {
+                valid: true,
+                target: right_id,
+                limit: left_id,
+                strict: true
+            }
+        },
+        BinaryOperator.Greater => match in.truth {
+            true => {
+                valid: true,
+                target: right_id,
+                limit: left_id,
+                strict: true
+            },
+            _ => {
+                valid: true,
+                target: left_id,
+                limit: right_id,
+                strict: false
+            }
+        },
+        BinaryOperator.GreaterEqual => match in.truth {
+            true => {
+                valid: true,
+                target: right_id,
+                limit: left_id,
+                strict: false
+            },
+            _ => {
+                valid: true,
+                target: left_id,
+                limit: right_id,
+                strict: true
+            }
+        },
+        _ => {
+            valid: false,
+            target: left_id,
+            limit: right_id,
+            strict: false
+        }
     }
 
-    return match {
-        expressions.kinds[reference] == ExpressionKind.Reference => resolveCapture({
-            facts: in.facts,
-            symbol:
-                expressions.lhs[reference]
-        }),
-        _ => in.facts
+    if (!bound.valid) {
+        return in.facts
     }
+
+    return addBound({
+        facts: in.facts,
+        expressions,
+        target: peelWidenScope(expressions, bound.target),
+        limit: bound.limit,
+        strict: bound.strict
+    })
+}
+
+function peelWidenScope(expressions: Expressions, raw: u32): u32 {
+    const zero: u64 = 0
+
+    return loop({ cur: raw, steps: zero, done: false }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (idx >= expressions.kinds.length) {
+                s.done = true
+            } else {
+                const kind = expressions.kinds[idx]
+                const op_widen = (
+                    decodeUnaryOperator(expressions.rhs[idx]) == UnaryOperator.Widen
+                )
+                const is_widen = kind == ExpressionKind.Unary && op_widen
+
+                if (kind == ExpressionKind.Scope) {
+                    s.cur = expressions.extra[expressions.lhs[idx]]
+                    s.steps += 1
+                } else if (is_widen) {
+                    s.cur = expressions.lhs[idx]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.cur
+    })
 }
