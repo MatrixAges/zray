@@ -6,7 +6,7 @@
 
     <If on={$in[0].source.schedule.first_test.is_not_null}>
         <Call
-            fn="continuation/make_step"
+            fn="continuation.makeStep"
             in={{
                 phase: Flow.StepPhase.Condition,
                 step: {
@@ -29,14 +29,14 @@
                         id: $in[0].source.schedule.first_test.or_zero,
                         layout: false
                     },
-                    continuation: $ctx.make_step
+                    continuation: $ctx.makeStep
                 }
             }}
         />
     </If>
 
     <Call
-        module="condition_request"
+        fn="condition_request"
         in={{
             prepared: $in[0],
             mark: $in[1]

@@ -1,7 +1,6 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import literal from "./literal"
 import source from "./source"
 
@@ -63,9 +62,9 @@ export default function (in: Input): Output {
         return invalid
     }
 
-    return resolveKey({
+    return source({
         expressions,
         aliases,
         id: expressions.lhs[lhs.value]
-    })
+    }).key
 }

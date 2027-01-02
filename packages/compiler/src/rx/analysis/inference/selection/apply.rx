@@ -98,9 +98,9 @@
         in={{ ...$in.selection, final: $in.final }}
     />
 
-    <Call module="project" />
+    <Call fn="project_result" />
 
-    <If on={$ctx.project.status == Projection.Status.Missing}>
+    <If on={$ctx.project_result.status == Projection.Status.Missing}>
         <Call fn="diagnostic" in={Diagnostic.Issue.Missing} />
 
         <Return
@@ -123,13 +123,13 @@
 
     <If
         on={(
-            - $ctx.project.status == Projection.Status.Ready
-            - and ($ctx.project.count.is_not_zero || $in.final)
+            - $ctx.project_result.status == Projection.Status.Ready
+            - and ($ctx.project_result.count.is_not_zero || $in.final)
         )}
     >
         <Call
             fn="application/request"
-            in={[{ ...$in.selection, final: $in.final }, $ctx.project]}
+            in={[{ ...$in.selection, final: $in.final }, $ctx.project_result]}
         />
 
         <Call
@@ -139,7 +139,7 @@
                 state: {
                     ...$in.state,
                     phase: Workflow.Phase.Application,
-                    projected: $ctx.project,
+                    projected: $ctx.project_result,
                     source: $in.selection.pick("source", "mode"),
                     pos: 0
                 }

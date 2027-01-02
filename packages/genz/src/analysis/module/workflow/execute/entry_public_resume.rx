@@ -73,7 +73,7 @@
 
         <Case value={Program.Stage.View}>
             <Call
-                module="@/analysis/entry/public/state/publish_prepared_view"
+                fn="@/analysis/entry/public/state/publish_prepared_view"
                 in={{
                     state: $in.source.emit,
                     view: $in.resume.state.stage.View,
@@ -82,7 +82,7 @@
             />
 
             <Call
-                fn="@/analysis/lower_state/emit/publish"
+                fn="@/analysis/lower_state/emit.emitPublish"
                 in={{
                     state: $ctx.publish_prepared_view.state,
                     publication: {
@@ -94,7 +94,7 @@
             <Call
                 module="entry_after_public"
                 in={[
-                    { ...$in.source.omit("emit"), emit: $ctx.publish.state },
+                    { ...$in.source.omit("emit"), emit: $ctx.emitPublish.state },
                     $in.resume.state.aliases
                 ]}
             />

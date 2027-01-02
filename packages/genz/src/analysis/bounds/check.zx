@@ -9,10 +9,10 @@ import checkSame from "./check_same"
 import checkSum from "./check_sum"
 import checkTargetLen from "./check_target_len"
 import checkVarLen from "./check_var_len"
-import resolveKey from "./key"
 import literal from "./literal"
 import sameKey from "./same_key"
 import sliceOrder from "./slice_order"
+import source from "./source"
 import strictSubLen from "./strict_sub_len"
 import upperBound from "./upper_bound"
 import { WitnessKind, no_fact } from "./witness_model"
@@ -239,11 +239,11 @@ function checkSliceEarly(
     }
 
     if (input.expressions.kinds[access.index_val] == ExpressionKind.Length) {
-        const end_arr = resolveKey({
+        const end_arr = source({
             expressions: input.expressions,
             aliases: input.aliases,
             id: input.expressions.lhs[access.index_val]
-        })
+        }).key
 
         if (sameKey({ a: end_arr, b: access.target_key })) {
             return {

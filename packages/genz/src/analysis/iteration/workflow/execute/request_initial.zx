@@ -1,0 +1,27 @@
+import { Evaluation } from "../../initial/model"
+import { makeInit } from "./continuation"
+import { InitPhase } from "./flow_model"
+
+import type { Outcome } from "./flow_model"
+import type { Body } from "./model"
+
+export type Input = Body
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const continuation = makeInit({ phase: InitPhase.Seed, body: in.omit("emit") })
+
+    return {
+        emit: in.emit,
+        next: {
+            initial_scope: in.initial_plan.evaluation == Evaluation.Deep,
+            restore_initial: in.initial_plan.evaluation == Evaluation.Deep,
+            child: {
+                id: in.initial,
+                layout: in.initial_plan.evaluation == Evaluation.Value
+            },
+            continuation
+        }
+    }
+}

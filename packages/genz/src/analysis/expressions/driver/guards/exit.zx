@@ -1,5 +1,5 @@
+import { readValue as cacheGet } from "@/analysis/expressions/cache"
 import {
-    get as cacheGet,
     restoreBinding,
     restoreEntry,
     restoreSnapshot
@@ -138,7 +138,7 @@ function restoreCaches(cache: ExpressionMap, guard: GuardRestore): ExpressionMap
 }
 
 function restoreMatch(map: ExpressionMap, key: u32, prev: u32?): ExpressionMap {
-    const cur = cacheGet({ map, key })
+    const cur = cacheGet({ state: map, key })
 
     if (cur != prev) {
         return restoreEntry({ map, key, previous: prev })

@@ -5,7 +5,7 @@
 
     <If on={$in.projection.is_not_null}>
         <Call
-            module="../../ownership/projection/execute"
+            fn="../../ownership/projection/execute"
             in={{
                 state: $in.state,
                 ownership: $in.projection.ownership,
@@ -58,7 +58,7 @@
 
     <If on={$in.origin_table.is_not_null}>
         <Call
-            fn="@/analysis/construction/origin/execute"
+            fn="@/analysis/construction/origin.originExecute"
             in={{
                 state: $in.state,
                 value: $in.value,
@@ -69,8 +69,8 @@
 
         <Return
             value={{
-                state: $ctx.execute.state,
-                root: $ctx.execute.root,
+                state: $ctx.originExecute.state,
+                root: $ctx.originExecute.root,
                 parts: [],
                 last: 0
             }}
@@ -91,7 +91,12 @@
     />
 
     <If on={$ctx.prepare.emission.is_not_null}>
-        <Call fn="build_emit" in={$ctx.prepare.emission} />
+        <Call fn="@/ast/log.readProjections" in={$ctx.prepare.state.log} />
+
+        <Call
+            fn="build_emit"
+            in={{ ...$ctx.prepare.emission, operands: $ctx.readProjections }}
+        />
 
         <Call
             fn="publish_ast"

@@ -2,7 +2,7 @@ import fs from "std:fs"
 import { Kind } from "std:fs"
 import path from "std:path"
 
-import { parsePackageManifest } from "@manifest/input/ops"
+import { parseBytes } from "@manifest/input/ops"
 
 import { maximum_source_bytes } from "../sources/const"
 
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         return empty
     }
 
-    const parsed = parsePackageManifest(yaml)
+    const parsed = parseBytes(yaml.bytes)
 
     if (parsed.diagnostic.is_not_null || parsed.data.is_null) {
         return empty

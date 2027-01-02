@@ -1,6 +1,5 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
 import offset from "./offset"
@@ -45,7 +44,7 @@ export default function (in: Input): Output {
     const add = offset({ expressions, id: begin.value, subtract: false })
 
     const key = match {
-        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        add.is_not_null => source({ expressions, aliases, id: add.base }).key,
         _ => begin.key
     }
 
@@ -63,11 +62,11 @@ export default function (in: Input): Output {
     const is_len = expressions.kinds[end] == ExpressionKind.Length
 
     const bound: PathKey = match {
-        is_len => resolveKey({
+        is_len => source({
             expressions,
             aliases,
             id: expressions.lhs[end]
-        }),
+        }).key,
         _ => access.idx_key
     }
 

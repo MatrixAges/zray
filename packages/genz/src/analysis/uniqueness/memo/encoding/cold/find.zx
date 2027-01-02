@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import touch from "../../table/touch"
+import position from "../../table/position"
 import { Kind } from "../model"
 import outputWants from "../output_wants"
 import { lane_0_seed, lane_1_seed, lane_2_seed, lane_3_seed } from "./const"
@@ -66,5 +66,5 @@ export default function (in: Input): Output {
         lanes.h3
     ])
 
-    return { digest, row: touch({ ...in.table, key: digest }), state: null }
+    return { digest, row: position({ ...in.table, key: digest }).found, state: null }
 }

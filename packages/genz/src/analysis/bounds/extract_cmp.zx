@@ -4,7 +4,6 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import cmpEmit from "./cmp_emit"
 import { CmpEmitAction } from "./cmp_emit"
-import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
 import source from "./source"
@@ -59,7 +58,7 @@ export default function (in: Input): Output {
     }
 
     const base_key = match {
-        prep.add.is_not_null => resolveKey({ expressions, aliases, id: prep.add.base }),
+        prep.add.is_not_null => source({ expressions, aliases, id: prep.add.base }).key,
         _ => prep.lower.key
     }
 
@@ -192,11 +191,11 @@ function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound
     const length = expressions.kinds[bound.value] == ExpressionKind.Length
 
     const key = match {
-        length => resolveKey({
+        length => source({
             expressions,
             aliases,
             id: expressions.lhs[bound.value]
-        }),
+        }).key,
         _ => bound.key
     }
 

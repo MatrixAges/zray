@@ -8,7 +8,6 @@ import {
 
 import resolveArrayOrigin from "./array_origin"
 import entryMeasure from "./entry_measure"
-import resolveKey from "./key"
 import literal from "./literal"
 import minimum from "./minimum"
 import { FactKind} from "./model"
@@ -79,11 +78,11 @@ export default function (in: Input): Output {
         }
 
         if (expressions.kinds[cnt.value] == ExpressionKind.Length) {
-            const arr = resolveKey({
+            const arr = source({
                 expressions,
                 aliases,
                 id: expressions.lhs[cnt.value]
-            })
+            }).key
 
             if (arr.valid) {
                 return with_static.push({

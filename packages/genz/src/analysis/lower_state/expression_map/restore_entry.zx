@@ -1,4 +1,4 @@
-import put from "./put"
+import { put } from "../../expressions/cache"
 import remove from "./remove"
 
 import type {
@@ -8,7 +8,7 @@ import type {
 
 export default function (in: Input): Output {
     if (in.previous.is_not_null) {
-        return put({ map: in.map, key: in.key, value: in.previous })
+        return put({ state: in.map, key: in.key, value: in.previous })
     }
 
     return remove({ map: in.map, key: in.key }).map

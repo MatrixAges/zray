@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import { optionalText, text } from "../columns"
+import { octets, optionalText } from "../columns"
 
 import type { Store } from "./model"
 
@@ -14,8 +14,8 @@ export default function (in: Input): Output {
     const encoded_id: u8[] = type_id.is_null ? "" : bytes.encodeU32Le(type_id)
 
     return bytes.join("", [
-        text(in.handle),
-        text(in.path),
+        octets(in.handle.bytes),
+        octets(in.path.bytes),
         optionalText(in.type_name),
         bytes.repeat(1, type_id.is_null ? 0 : 1),
         encoded_id,

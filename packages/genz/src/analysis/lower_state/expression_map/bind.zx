@@ -1,10 +1,12 @@
-import get from "./get"
-import put from "./put"
+import { put, readValue } from "../../expressions/cache"
 
 import type { BindResult as Output, PutInput as Input } from "./model"
 
 export default function (in: Input): Output {
-    const previous = get({ map: in.map, key: in.key })
+    const previous = readValue({ state: in.map, key: in.key })
 
-    return { map: put(in), binding: { key: in.key, previous } }
+    return {
+        map: put({ state: in.map, key: in.key, value: in.value }),
+        binding: { key: in.key, previous }
+    }
 }

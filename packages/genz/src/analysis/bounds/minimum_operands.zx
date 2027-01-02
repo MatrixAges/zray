@@ -1,7 +1,6 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import literal from "./literal"
 import sameKey from "./same_key"
 import source from "./source"
@@ -83,16 +82,16 @@ function sameExpr(input: Input, a: u32, b: u32): bool {
 
     if (len_a && len_b) {
         return sameKey({
-            a: resolveKey({
+            a: source({
                 expressions,
                 aliases,
                 id: expressions.lhs[sa.value]
-            }),
-            b: resolveKey({
+            }).key,
+            b: source({
                 expressions,
                 aliases,
                 id: expressions.lhs[sb.value]
-            })
+            }).key
         })
     }
 

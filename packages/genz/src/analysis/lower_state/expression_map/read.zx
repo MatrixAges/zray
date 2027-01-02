@@ -1,11 +1,11 @@
-import get from "./get"
+import { readValue } from "../../expressions/cache"
 
 import type { ReadInput as Input, ReadResult as Output } from "./model"
 
 export default function (in: Input): Output {
     const value = match {
         in.probe.checked => in.probe.value,
-        _ => get({ map: in.map, key: in.key })
+        _ => readValue({ state: in.map, key: in.key })
     }
 
     if (value.is_null) {

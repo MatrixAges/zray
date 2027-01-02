@@ -1,6 +1,6 @@
 import crypto from "std:crypto"
 
-import { text } from "../columns"
+import { octets } from "../columns"
 import { context_domain } from "../const"
 
 import type { Encoded as Input } from "./model"
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     ] = in
 
     return crypto.sha256Parts([
-        text(context_domain),
+        octets(context_domain.bytes),
         types,
         origins,
         native_modules,

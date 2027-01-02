@@ -7,7 +7,6 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import literal from "./literal"
 import offset from "./offset"
 import source from "./source"
@@ -143,7 +142,7 @@ function extractSingle(
     const add = offset({ subtract: false, expressions, id: lower.value })
 
     const idx = match {
-        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        add.is_not_null => source({ expressions, aliases, id: add.base }).key,
         _ => lower.key
     }
 

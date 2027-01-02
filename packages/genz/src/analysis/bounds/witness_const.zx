@@ -1,7 +1,6 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
 import sameArr from "./same_array"
@@ -113,11 +112,11 @@ function verifyModulo(input: Input): bool {
     const mod_src = source({ expressions, aliases, id: rhs })
 
     if (expressions.kinds[mod_src.value] == ExpressionKind.Length) {
-        const marr = resolveKey({
+        const marr = source({
             expressions,
             aliases,
             id: expressions.lhs[mod_src.value]
-        })
+        }).key
 
         return sameArr({
             facts,
@@ -174,7 +173,7 @@ function verifyBitAndMask(input: Input, mask_id: u32): bool {
         return false
     }
 
-    const mod_key = resolveKey({ expressions, aliases, id: sub_lhs })
+    const mod_key = source({ expressions, aliases, id: sub_lhs }).key
 
     return verifyModKey(input, mod_key)
 }

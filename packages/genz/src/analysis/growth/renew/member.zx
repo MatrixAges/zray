@@ -3,7 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import { integer } from "@/printer/text"
 
-import { originName as origin } from "../../construction/origin"
+import { describeOrigin } from "../../construction/origin"
 
 import type { Table } from "core/type_table/model"
 
@@ -35,6 +35,6 @@ export default function (in: Input): Output {
             object => in.types.field_names[index].bytes,
             _ => integer({ output: [], value: in.index })
         },
-        origin: origin({ types: in.types, id: owner })
+        origin: describeOrigin({ types: in.types, id: owner }).name
     }
 }

@@ -6,31 +6,28 @@
     <Call fn="options" in={$in} />
 
     <If on={$ctx.options.identity.is_not_null}>
-        <Call fn="../write/identity" in={$ctx.options.identity} />
+        <Call fn="../write.identity" in={$ctx.options.identity} />
 
         <Call
-            fn="../write/visibility"
+            fn="../write.visibility"
             in={{ private: $ctx.options.private, has_exports: false }}
         />
 
         <Call
-            fn="../write/text.join"
+            fn="../write.joinText"
             in={["", [$ctx.identity, $ctx.visibility]]}
         />
 
-        <Call fn="../input/ops.parsePackageManifest" />
+        <Call fn="../input/ops.parseBytes" in={$ctx.joinText.bytes} />
 
-        <If on={$ctx.parsePackageManifest.diagnostic.is_not_null}>
+        <If on={$ctx.parseBytes.diagnostic.is_not_null}>
             <Return
-                value={{
-                    valid: true,
-                    diagnostic: $ctx.parsePackageManifest.diagnostic.message
-                }}
+                value={{ valid: true, diagnostic: $ctx.parseBytes.diagnostic.message }}
             />
         </If>
 
         <Return
-            value={{ valid: true, body: $ctx.join }}
+            value={{ valid: true, body: $ctx.joinText }}
         />
     </If>
 

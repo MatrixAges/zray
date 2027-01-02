@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import encodeValue from "./text"
+import octets from "./octets"
 
 export type Input = string[]
 
@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const collected = loop({ index: 0, parts }, {
         while: state => state.index < in.length,
         next: state => {
-            state.parts = state.parts.push(encodeValue(in[state.index])).value
+            state.parts = state.parts.push(octets(in[state.index].bytes)).value
             state.index += 1
         },
         return: state => state.parts

@@ -1,0 +1,18 @@
+import expandChunks from "./expand_chunks"
+
+import type { Render } from "./model"
+
+export type Input = Render
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    return [
+        expandChunks({
+            ast: [in.source.omit("first", "count")],
+            first: in.source.first,
+            count: in.source.count,
+            output: []
+        })
+    ]
+}

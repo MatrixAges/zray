@@ -1,4 +1,4 @@
-import { emitOrigin, emitReadProjections } from "@lower_state/emit"
+import { emitOrigin } from "@lower_state/emit"
 
 import resolve from "../../resources/resolve"
 
@@ -10,7 +10,6 @@ export default function finish(request: Request, plan: Plan): Output {
     const resources = resolve({ state: request.state, plan })
 
     const bases = emitOrigin(resources.state)
-    const operands = emitReadProjections(resources.state)
     const referenced = resources.state.cache.borrowed
     const unboxed = resources.state.cache.unboxed
     const shared = resources.state.lower.flags.shared_types
@@ -24,7 +23,7 @@ export default function finish(request: Request, plan: Plan): Output {
         plan,
         referenced,
         unboxed,
-        operands,
+        operands: null,
         emit: null,
         initial_expression_base: bases.expression_base,
         value: request.value,

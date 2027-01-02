@@ -6,12 +6,21 @@ pub const references = @import("references.zig");
 pub const names = @import("names.zig");
 pub const function_analysis = @import("function_analysis.zig");
 pub const Error = std.mem.Allocator.Error || error{InternalOverflow};
+pub const FacadeErrorKind = enum { out_of_memory, internal_overflow, internal_error };
+
+pub fn classifyFacadeError(err: anyerror) FacadeErrorKind {
+    return switch (err) {
+        error.OutOfMemory => .out_of_memory,
+        error.IntegerOverflow, error.Overflow, error.TableFull, error.InternalOverflow => .internal_overflow,
+        else => .internal_error,
+    };
+}
 
 pub fn mapFacadeError(err: anyerror) Error {
-    return switch (err) {
-        error.OutOfMemory => error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow, error.TableFull, error.InternalOverflow => error.InternalOverflow,
-        else => unreachable,
+    return switch (classifyFacadeError(err)) {
+        .out_of_memory => error.OutOfMemory,
+        .internal_overflow => error.InternalOverflow,
+        .internal_error => std.debug.panic("generated facade failed with unexpected internal error: {s}", .{@errorName(err)}),
     };
 }
 
@@ -410,7 +419,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
             worker_scratches: []zx.Arena,
             worker_kept: []zx.Arena,
             next: std.atomic.Value(usize) = .init(0),
-            failed: std.atomic.Value(u8) = .init(0),
+            failed: std.atomic.Value(u16) = .init(0),
             fn run(self: *@This(), participant: usize) void {
                 while (self.failed.load(.acquire) == 0) {
                     const local_w = self.next.fetchAdd(1, .monotonic);
@@ -418,7 +427,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
                     if (local_w >= self.num_windows) break;
 
                     self.window_results[local_w] = Run.stepWindow(&self.worker_scratches[participant], self.worker_kept[participant].allocator(), self.source, self.inline_plan, self.count, @as(u64, self.chunk_start + local_w) * 16) catch |err| {
-                        self.failed.store(if (err == error.InternalOverflow) 2 else 1, .release);
+                        _ = self.failed.cmpxchgStrong(0, @intFromError(err), .release, .acquire);
 
                         return;
                     };
@@ -447,11 +456,9 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
 
             zx.parallel.spread(InlineJob, &job, InlineJob.run, @min(chunk_len, worker_count));
 
-            switch (job.failed.load(.acquire)) {
-                0 => {},
-                2 => return error.InternalOverflow,
-                else => return error.OutOfMemory,
-            }
+            const fail_code = job.failed.load(.acquire);
+
+            if (fail_code != 0) return mapFacadeError(@errorFromInt(fail_code));
 
             for (window_results[0..chunk_len]) |maybe_batch| {
                 const batch = maybe_batch orelse continue;
@@ -630,3 +637,12 @@ pub const partition = struct {
         return .{ .owners = output.owners, .members = output.members };
     }
 };
+
+test "DX-144: classifyFacadeError preserves non-OOM internal errors" {
+    try std.testing.expectEqual(FacadeErrorKind.out_of_memory, classifyFacadeError(error.OutOfMemory));
+    try std.testing.expectEqual(FacadeErrorKind.internal_overflow, classifyFacadeError(error.TableFull));
+    try std.testing.expectEqual(FacadeErrorKind.internal_overflow, classifyFacadeError(error.Overflow));
+    try std.testing.expectEqual(FacadeErrorKind.internal_overflow, classifyFacadeError(error.IntegerOverflow));
+    try std.testing.expectEqual(FacadeErrorKind.internal_overflow, classifyFacadeError(error.InternalOverflow));
+    try std.testing.expectEqual(FacadeErrorKind.internal_error, classifyFacadeError(error.IndexOutOfBounds));
+}

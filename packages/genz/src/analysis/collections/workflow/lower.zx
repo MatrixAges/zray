@@ -1,0 +1,19 @@
+import prepareOperation from "./prepare_operation"
+import { Progress } from "./run_model"
+
+import type { EmitState } from "@lower_state/emit"
+import type { Input as Prepared } from "./prepare_operation"
+import type { Outcome } from "./run_model"
+
+export type Input = Prepared.Omit("cache") & { emit: EmitState }
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const prepared = prepareOperation({ ...in.omit("emit"), cache: in.emit.lower.cache })
+
+    return {
+        emit: in.emit,
+        work: { progress: Progress.Target(prepared), child: prepared.target }
+    }
+}

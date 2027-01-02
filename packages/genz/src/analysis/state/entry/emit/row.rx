@@ -5,19 +5,24 @@
 
     <Call module="prepare" in={$in} />
 
-    <Call fn="@/analysis/lower_state/emit/origin" in={$ctx.prepare.state} />
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$ctx.prepare.state} />
 
     <Call
-        module="build"
-        in={{ value: $in.value, conversion: $ctx.prepare.emission, context: $ctx.origin }}
+        fn="../../conversion/emit.withOperands"
+        in={{ emission: $ctx.prepare.emission, log: $ctx.prepare.state.log }}
     />
 
     <Call
-        fn="../../conversion/emit/publish_ast"
+        module="build"
+        in={{ value: $in.value, conversion: $ctx.withOperands, context: $ctx.emitOrigin }}
+    />
+
+    <Call
+        fn="../../conversion/emit.publishAst"
         in={{ state: $ctx.prepare.state, output: $ctx.build }}
     />
 
     <Return
-        value={{ state: $ctx.publish_ast.state, root: $ctx.publish_ast.root }}
+        value={{ state: $ctx.publishAst.state, root: $ctx.publishAst.root }}
     />
 </Module>

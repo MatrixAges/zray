@@ -5,7 +5,7 @@ import { sha256_digest_width } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
-import touch from "../../memo/table/touch"
+import position from "../../memo/table/position"
 import { identity_domain, word } from "../key"
 import flags from "./memo_flag_bytes"
 
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
 
     const key = crypto.sha256Parts(encoded)
 
-    const row = touch({ keys: memo.keys, buckets: memo.buckets, key })
+    const row = position({ keys: memo.keys, buckets: memo.buckets, key }).found
 
     const cached: Summary? = match {
         row.is_not_null => memo.rows[row].omit("used"),

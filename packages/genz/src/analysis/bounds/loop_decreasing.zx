@@ -2,7 +2,6 @@ import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import invariant from "./invariant"
-import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
 import sameKey from "./same_key"
@@ -76,11 +75,11 @@ function findUpperArray(input: Input): PathKey? {
     const id = src.value
 
     if (expressions.kinds[id] == ExpressionKind.Length) {
-        return resolveKey({
+        return source({
             expressions,
             aliases,
             id: expressions.lhs[id]
-        })
+        }).key
     }
 
     if (expressions.kinds[id] == ExpressionKind.Binary) {
@@ -99,11 +98,11 @@ function findUpperArray(input: Input): PathKey? {
         }
 
         if (shrinks && expressions.kinds[lsrc.value] == ExpressionKind.Length) {
-            return resolveKey({
+            return source({
                 expressions,
                 aliases,
                 id: expressions.lhs[lsrc.value]
-            })
+            }).key
         }
     }
 

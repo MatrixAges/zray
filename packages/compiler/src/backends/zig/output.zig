@@ -143,7 +143,12 @@ pub const tree = struct {
 
             defer arena.deinit();
 
-            const res = (prepare.executeCanonical(arena.allocator(), .{ .types = null, .ast = source, .root_files = null, .part_files = null }) catch return error.OutOfMemory) orelse return error.OutOfMemory;
+            const res = (prepare.executeCanonical(arena.allocator(), .{ .types = null, .ast = source, .root_files = null, .part_files = null }) catch |err| return switch (Mirror.generationFailure(err)) {
+                error.OutOfMemory => error.OutOfMemory,
+                error.InternalOverflow => error.InternalOverflow,
+                else => |unexpected| std.debug.panic("type shard preparation failed with unexpected internal error: {s}", .{@errorName(unexpected)}),
+            }) orelse return error.OutOfMemory;
+
             const rows = res.rows orelse return error.OutOfMemory;
             const copied_names = try owned.alloc([]const u8, res.types.names.len);
             var total_name_bytes: usize = 0;
@@ -401,3 +406,11 @@ pub const Partition = struct {
         }
     };
 };
+
+test "DX-144: Mirror.generationFailure preserves non-OOM internal errors" {
+    try std.testing.expectEqual(@as(anyerror, error.IndexOutOfBounds), Mirror.generationFailure(error.IndexOutOfBounds));
+    try std.testing.expectEqual(@as(anyerror, error.InternalOverflow), Mirror.generationFailure(error.TableFull));
+    try std.testing.expectEqual(@as(anyerror, error.InternalOverflow), Mirror.generationFailure(error.IntegerOverflow));
+    try std.testing.expectEqual(@as(anyerror, error.InternalOverflow), Mirror.generationFailure(error.Overflow));
+    try std.testing.expectEqual(@as(anyerror, error.OutOfMemory), Mirror.generationFailure(error.OutOfMemory));
+}

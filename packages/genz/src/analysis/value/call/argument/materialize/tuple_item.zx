@@ -5,21 +5,21 @@ import type { EmitState } from "@lower_state/emit"
 import type { BorrowedOperand } from "../borrow/model"
 import type { TupleCursor } from "./model"
 
-export type Input = { emit: EmitState, cursor: TupleCursor, value: BorrowedOperand }
+export type Input = { emit: EmitState, cursor: TupleCursor, receipt: BorrowedOperand }
 
 export type Output = { emit: EmitState, cursor: TupleCursor }
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { cursor, receipt } = in
     const { source } = cursor
 
-    const bound = publishOperand({ emit: in.emit, value: value.root })
+    const bound = publishOperand({ emit: in.emit, value: receipt.root })
 
-    const tail: StatementSpan[] = [value.last, bound.span]
+    const tail: StatementSpan[] = [receipt.last, bound.span]
 
     const parts = match {
-        value.parts.is_empty => tail,
-        _ => copy(value.parts).concat(tail).value
+        receipt.parts.is_empty => tail,
+        _ => copy(receipt.parts).concat(tail).value
     }
 
     const index = cursor.index + 1

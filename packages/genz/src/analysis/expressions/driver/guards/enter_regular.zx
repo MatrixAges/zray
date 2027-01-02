@@ -1,7 +1,8 @@
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { get as cacheGet, snapshot as cacheSnapshot } from "@/analysis/lower_state"
+import { readValue as cacheGet } from "@/analysis/expressions/cache"
+import { snapshot as cacheSnapshot } from "@/analysis/lower_state"
 
 import { emptyGuard } from "../modes"
 
@@ -60,7 +61,7 @@ export default function (in: Input): Output {
     const mk = match_key
 
     const prev_match: u32? = match {
-        mk.is_not_null => cacheGet({ map: cache, key: mk }),
+        mk.is_not_null => cacheGet({ state: cache, key: mk }),
         _ => null
     }
 

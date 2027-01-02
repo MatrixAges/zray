@@ -1,7 +1,7 @@
 import integers from "std:integer"
 
+import { readProjections } from "@/ast/log"
 import { ExpressionsKind } from "@/printer/model"
-import { emitReadProjections } from "@lower_state/emit"
 
 import type { FieldRows } from "ast_rows"
 import type { EmitState } from "@lower_state/emit"
@@ -11,7 +11,7 @@ export type Input = { emit: EmitState, parameters: FieldRows, return_type: u32 }
 export type Output = { takes_ptr: bool, returns_error: bool, param_count: u32 }
 
 export default function (in: Input): Output {
-    const rows = emitReadProjections(in.emit)
+    const rows = readProjections(in.emit.log)
     const values = in.parameters.value
 
     const takes_ptr = (

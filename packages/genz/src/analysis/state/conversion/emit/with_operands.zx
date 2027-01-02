@@ -1,0 +1,16 @@
+import { readProjections } from "@/ast/log"
+
+import type { AstLog } from "@/ast/log"
+import type { Input as Emission } from "./model"
+
+export type Input = { emission?: Emission, log: AstLog }
+
+export type Output = Emission?
+
+export default function (in: Input): Output {
+    if (in.emission.is_null) {
+        return null
+    }
+
+    return { ...in.emission, operands: readProjections(in.log) }
+}

@@ -79,12 +79,12 @@
 
     <Call fn="project_indexes" in={$in.request} />
 
-    <Call module="../index/defaults" />
+    <Call fn="../index/default_index" />
 
-    <If on={$ctx.defaults.is_not_null}>
+    <If on={$ctx.default_index.is_not_null}>
         <Call
             fn="span_site"
-            in={[$ctx.defaults.site.spans, $ctx.defaults.site.row]}
+            in={[$ctx.default_index.site.spans, $ctx.default_index.site.row]}
         />
 
         <Return
@@ -100,8 +100,8 @@
                 },
                 unify: {
                     items: [{
-                        left: $ctx.defaults.target,
-                        right: $ctx.defaults.value,
+                        left: $ctx.default_index.target,
+                        right: $ctx.default_index.value,
                         left_wrap: Solve.WrapLeft.ListPayload,
                         right_wrap: Solve.WrapRight.None,
                         layers: 0,

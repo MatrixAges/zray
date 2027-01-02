@@ -1,6 +1,6 @@
 <Module>
     <Type from="execute_model" as="Element" />
-    <Type from="../conversion/model" as="Conversion" />
+    <Type from="../conversion" as="Conversion" />
 
     <Args in={Element.Execute} out={Element.Published} />
 
@@ -44,26 +44,37 @@
         }}
     />
 
-    <Call module="build" in={$ctx.prepare_input.input} />
+    <Call
+        fn="../conversion/emit.withOperands"
+        in={{
+            emission: $ctx.prepare_input.input.conversion,
+            log: $ctx.prepare_input.state.log
+        }}
+    />
 
     <Call
-        fn="../conversion/emit/publish_ast"
+        module="build"
+        in={{ ...$ctx.prepare_input.input, conversion: $ctx.withOperands }}
+    />
+
+    <Call
+        fn="../conversion/emit.publishAst"
         in={{ state: $ctx.prepare_input.state, output: $ctx.build.result }}
     />
 
     <If on={$ctx.query.capture}>
         <Call
             fn="retain_name"
-            in={{ state: $ctx.publish_ast.state, text: $ctx.build.name }}
+            in={{ state: $ctx.publishAst.state, text: $ctx.build.name }}
         />
 
         <Call
             fn="named_result"
             in={[
                 $ctx.retain_name.state,
-                $ctx.publish_ast.root,
-                $ctx.publish_ast.binding,
-                $ctx.publish_ast.body,
+                $ctx.publishAst.root,
+                $ctx.publishAst.binding,
+                $ctx.publishAst.body,
                 $ctx.retain_name.name
             ]}
         />
@@ -74,10 +85,10 @@
     <Call
         fn="named_result"
         in={[
-            $ctx.publish_ast.state,
-            $ctx.publish_ast.root,
-            $ctx.publish_ast.binding,
-            $ctx.publish_ast.body,
+            $ctx.publishAst.state,
+            $ctx.publishAst.root,
+            $ctx.publishAst.binding,
+            $ctx.publishAst.body,
             $in.name
         ]}
     />

@@ -1,4 +1,4 @@
-import { emitReadProjections } from "@lower_state/emit"
+import { readProjections } from "@/ast/log"
 
 import type { AstProjectionSnapshot } from "@/ast/log"
 import type { Input as Source } from "./model"
@@ -11,7 +11,7 @@ export default function publishedRows(
 
     if (emit.is_not_null && initial_expression_base.is_not_null) {
         if (value >= initial_expression_base) {
-            return emitReadProjections(emit)
+            return readProjections(emit.log)
         }
     }
 

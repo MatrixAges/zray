@@ -4,7 +4,6 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import arrayFacts from "./array_facts"
 import branchBounds from "./branch_bounds"
-import resolveKey from "./key"
 import literal from "./literal"
 import loopReturn from "./loop_return"
 import minimumOperands from "./minimum_operands"
@@ -159,11 +158,11 @@ function boundSymLe(
     const s = source({ expressions, aliases, id: expr_id })
 
     if (expressions.kinds[s.value] == ExpressionKind.Length) {
-        const arr = resolveKey({
+        const arr = source({
             expressions,
             aliases,
             id: expressions.lhs[s.value]
-        })
+        }).key
 
         if (arr.valid) {
             return out.push({

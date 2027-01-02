@@ -1,6 +1,7 @@
 import { StateValueMode } from "ast_rows"
 
 import { constructStateValue, originExecute } from "@/analysis/construction"
+import { readProjections } from "@/ast/log"
 
 import { boundItems, selectListType } from "../list"
 import { bindOperand, buildEmit, publishAst } from "./emit"
@@ -102,7 +103,10 @@ function convertGeneral(arg: {
     })
 
     if (prepared.emission.is_not_null) {
-        const built = buildEmit(prepared.emission)
+        const built = buildEmit({
+            ...prepared.emission,
+            operands: readProjections(prepared.state.log)
+        })
 
         const published = publishAst({ state: prepared.state, output: built })
 

@@ -3,9 +3,9 @@ import integers from "std:integer"
 import { delta } from "../constructing"
 import { candidate as entry } from "../entries"
 import { hash, insert } from "../types/hash_index"
+import { encode, find } from "../types/nominal"
 import candidate from "./candidate"
 import { Status } from "./model"
-import nominal from "./nominal"
 import origin from "./origin"
 import references from "./references"
 import structural from "./structural"
@@ -61,14 +61,14 @@ export default function (in: Input): Output {
     }
 
     const result = match {
-        in.is_nom => nominal({
+        in.is_nom => encode(find({
             tables,
             origins: { base: request.base_origins, delta: in.state.origins },
             origin: in.identity,
             candidate: value,
             index: in.nominal_index,
             hash: in.nom_hash
-        }),
+        })),
         _ => structural({
             tables,
             candidate: value,

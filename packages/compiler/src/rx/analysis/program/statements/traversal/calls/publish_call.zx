@@ -1,0 +1,18 @@
+import { binding } from "@/rx/analysis/program/control/write"
+
+import type { Effect } from "../workflow"
+import type { PublishCall } from "./model"
+
+export type Input = PublishCall
+
+export type Output = Effect
+
+export default function (in: Input): Output {
+    const statement = binding({
+        writer: in.control.writer,
+        symbol: in.published.symbol,
+        value: in.published.value
+    })
+
+    return { statement, binding: in.published.symbol }
+}

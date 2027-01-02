@@ -4,7 +4,6 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import extract from "./extract"
 import factUpper from "./fact_upper"
-import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind} from "./model"
 import offset from "./offset"
@@ -94,11 +93,11 @@ function collect(ctx: Input, id: u32, negated: bool): Fact[] {
     const empty: Fact[] = []
 
     if (expressions.kinds[value] == ExpressionKind.Length) {
-        const arr = resolveKey({
+        const arr = source({
             expressions,
             aliases,
             id: expressions.lhs[value]
-        })
+        }).key
 
         if (!arr.valid) {
             return empty
@@ -123,7 +122,7 @@ function collect(ctx: Input, id: u32, negated: bool): Fact[] {
     const add = offset({ expressions, id: value, subtract: false })
 
     const base_key = match {
-        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        add.is_not_null => source({ expressions, aliases, id: add.base }).key,
         _ => resolved.key
     }
 
@@ -301,11 +300,11 @@ function equalLength(ctx: Input, negated: bool, maximum: u64): Fact? {
         return null
     }
 
-    const arr = resolveKey({
+    const arr = source({
         expressions,
         aliases,
         id: expressions.lhs[length]
-    })
+    }).key
 
     if (!arr.valid) {
         return null

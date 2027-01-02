@@ -360,6 +360,14 @@ test('policy lint / AR-26 warns with non-blocking hint on single-Call fake RX an
 
     <Return value={$ctx.other} />
 </Module>
+`,
+        'module_call.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call module="sub_flow" in={$in} />
+
+    <Return value={$ctx.sub_flow} />
+</Module>
 `
     })
 
@@ -376,7 +384,8 @@ test('policy lint / AR-26 warns with non-blocking hint on single-Call fake RX an
             'examples/demo.rx',
             'build_wrap.rx',
             'with_branch.rx',
-            'two_calls.rx'
+            'two_calls.rx',
+            'module_call.rx'
         ]) {
             const res = fixture.run(['lint', exempt])
             assert.equal(res.status, 0, `${exempt}: ${res.stderr}`)

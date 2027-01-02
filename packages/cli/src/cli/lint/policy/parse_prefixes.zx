@@ -1,4 +1,4 @@
-import { parsePackageManifest } from "@manifest/input/ops"
+import { parseBytes } from "@manifest/input/ops"
 
 import type { PathPrefix } from "compiler_rules/path"
 
@@ -7,7 +7,7 @@ export type Input = string
 export type Output = PathPrefix[]
 
 export default function (in: Input): Output {
-    const parsed = parsePackageManifest(in)
+    const parsed = parseBytes(in.bytes)
 
     if (parsed.diagnostic.is_not_null || parsed.data.is_null) {
         return []

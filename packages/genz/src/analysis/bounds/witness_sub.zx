@@ -1,7 +1,6 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
 import offset from "./offset"
@@ -76,7 +75,7 @@ export default function (in: Input): Output {
     const a_add = offset({ expressions, subtract: false, id: a.value })
 
     if (a_add.is_not_null && b.key.valid) {
-        const base = resolveKey({ expressions, aliases, id: a_add.base })
+        const base = source({ expressions, aliases, id: a_add.base }).key
 
         if (base.valid && sameKey({ a: base, b: b.key })) {
             return true
@@ -84,11 +83,11 @@ export default function (in: Input): Output {
     }
 
     if (expressions.kinds[a.value] == ExpressionKind.Length) {
-        const arr = resolveKey({
+        const arr = source({
             expressions,
             aliases,
             id: expressions.lhs[a.value]
-        })
+        }).key
 
         return checkArrSub(
             {
@@ -212,11 +211,11 @@ function checkArrSub(
     const fa = facts[witness.fact_a]
 
     if (expressions.kinds[rhs.b_val] == ExpressionKind.Length) {
-        const barr = resolveKey({
+        const barr = source({
             expressions,
             aliases,
             id: expressions.lhs[rhs.b_val]
-        })
+        }).key
 
         if (!barr.valid || fa.kind != FactKind.SameLength) {
             return false

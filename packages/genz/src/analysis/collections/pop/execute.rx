@@ -3,14 +3,38 @@
 
     <Args in={Pop.Execute} out={Pop.Published} />
 
+    <If on={$in.pop.element.is_not_null}>
+        <Call
+            fn="../../state/conversion/emit.withOperands"
+            in={{ emission: $in.pop.element.conversion, log: $in.emit.log }}
+        />
+
+        <Call
+            module="build"
+            in={{
+                ...$in.pop,
+                element: { ...$in.pop.element, conversion: $ctx.withOperands }
+            }}
+        />
+
+        <Call
+            fn="../../state/conversion/emit.publishAst"
+            in={{ state: $in.emit, output: $ctx.build }}
+        />
+
+        <Return
+            value={{ ...$ctx.publishAst.omit("state"), emit: $ctx.publishAst.state }}
+        />
+    </If>
+
     <Call module="build" in={$in.pop} />
 
     <Call
-        fn="../../state/conversion/emit/publish_ast"
+        fn="../../state/conversion/emit.publishAst"
         in={{ state: $in.emit, output: $ctx.build }}
     />
 
     <Return
-        value={{ ...$ctx.publish_ast.omit("state"), emit: $ctx.publish_ast.state }}
+        value={{ ...$ctx.publishAst.omit("state"), emit: $ctx.publishAst.state }}
     />
 </Module>

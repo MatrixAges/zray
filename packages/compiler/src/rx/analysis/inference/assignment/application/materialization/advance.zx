@@ -1,0 +1,29 @@
+import materialize from "../materialize"
+
+import type { Execution } from "../round"
+import type { State, StepOutcome } from "./model"
+
+export type Input = Execution & { state: State }
+
+export type Output = StepOutcome
+
+export default function (in: Input): Output {
+    const result = materialize({
+        request: {
+            view: in.view,
+            views: {
+                nodes: in.nodes,
+                depths: in.state.depths,
+                deferred: in.state.deferred,
+                classes: in.classes
+            }
+        },
+        next: in.state.next
+    })
+
+    return {
+        done: result.optionals.is_empty,
+        state: { ...in.state, next: result.next },
+        optionals: result.optionals
+    }
+}

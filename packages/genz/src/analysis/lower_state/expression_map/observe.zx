@@ -1,4 +1,4 @@
-import put from "./put"
+import { put } from "../../expressions/cache"
 
 import type { ObserveInput as Input, ObserveResult as Output } from "./model"
 
@@ -6,5 +6,5 @@ export default function (in: Input): Output {
     const index: u64 = in.key
     const prior = index < in.reads.length ? in.reads[index] : 0
 
-    return { map: put({ map: in.map, key: in.key, value: in.value }), prior }
+    return { map: put({ state: in.map, key: in.key, value: in.value }), prior }
 }

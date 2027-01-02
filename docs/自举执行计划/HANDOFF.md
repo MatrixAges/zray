@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-734.md](waves/wave-734.md)：收口 **`[x] AR-6`**、**`[x] DX-145`** 及 **`DX-143`** 证明器 / **`AR-25`/`AR-26`** lint 规则（`PROD_ZIG: +0/-0 NET=+0`，`TEST_ZIG: +327/-0 NET=+327`，`bin = 16.25 MB`，`smoke_stage1` `12.56s / 294 MB PASS`，`unref = 0`）：在 `genz` 接入 `AlignedSlice[]` 四规则不相交下标证明并隔离普通切片索引路径；在编译器前端落地分支不等式上界传递、可写失效与严格 fail-closed `child.zx` 清理；在 `lint`/`cli` 落地扩展纯转发与非阻断单 `<Call>` 假编排提示及 `std`/入口豁免。
+- [wave-735.md](waves/wave-735.md)：收口 **`[x] DX-144`**、**`[x] AR-25`**、**`[x] AR-26`** 并完成 `-Dgenerated-partitions=4` 评估（`PROD_ZIG: +23/-12 NET=+11`，`TEST_ZIG: +17/-0 NET=+17`，`bin = 16.25 MB`，`smoke_stage1[release-small-mono] = 12.72s / 294 MB PASS`，`unref = 0`，`micro-wrapper/fake-rx = 0`）：修复 `genz/render.zig` 与 `compiler/output.zig` 吞掉非 OOM 内部错误问题；清零全仓 13 份内部纯转发 `.zx` 与 24 份单 `<Call fn>` 假编排 RX（`rx_check.zx` 豁免 `<Call module="...">`）。
 
 ## Next Queue
 
-1. **`DX-144`（保真非 OOM 内部错误传播）+ `AR-25`/`AR-26` 仓内存量清理（13 转发 / 56 单 `<Call>` RX）+ 评估常规 `stage1` 切回 `-Dgenerated-partitions=4`**。
-2. **`DX-142`（多具名 `export function` + 三阶段晋升顺带清理 `DX-143` `std/bitset`）+ `SH-2.2` / `AR-1..3` / `AR-8` / `DX-86(2)` → `BT-*` → `FS-*` → `CB-3`**。
+1. **`DX-142`（多具名 `export function` + 冷启三阶段晋升 `stage0` + 顺带清理 `DX-143` `std/bitset` & `kit` 存量）**。
+2. **`SH-2.2` / `AR-1..3` / `AR-8` / `DX-86(2)` → `BT-*` → `FS-*` → `CB-3`**。

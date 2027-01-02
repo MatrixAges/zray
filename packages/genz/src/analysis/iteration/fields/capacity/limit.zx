@@ -1,0 +1,158 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import invariant from "@/analysis/bounds/invariant"
+
+import { CapacityKind } from "../model"
+import isOuterSlice from "./outer_slice"
+import resolveSymbol from "./resolve_symbol"
+import unwrap from "./unwrap"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as Loop } from "../model"
+import type { Alias } from "./unwrap_aliases"
+
+export type Bound = {
+    source: u32,
+    kind: CapacityKind,
+    initial: u32,
+    body: u32,
+    body_aliases: Alias[],
+    parameter: u32
+}
+
+export type Input = {
+    input: Loop,
+    mutable: bool[],
+    initial: u32,
+    body: u32,
+    body_aliases: Alias[],
+    cond_aliases: Alias[],
+    is_length: bool,
+    operand: u32,
+    field_id?: u32
+}
+
+export type Output = Bound?
+
+export default function (in: Input): Output {
+    const expressions = in.input.expressions
+
+    if (in.is_length) {
+        const source = in.field_id
+
+        if (source.is_not_null) {
+            const stable = match {
+                in.mutable.is_not_empty =>
+                    (
+                        - source < in.mutable.length
+                        - and !in.mutable[source]
+                    ),
+                _ => invariant({
+                    expressions,
+                    body: in.input.body,
+                    param: in.input.parameter,
+                    field: source,
+                    length_only: true
+                })
+            }
+
+            if (!stable) {
+                return null
+            }
+
+            return {
+                source,
+                kind: CapacityKind.SliceField,
+                initial: in.initial,
+                body: in.body,
+                body_aliases: in.body_aliases,
+                parameter: in.input.parameter
+            }
+        }
+
+        const outer_operand = resolveCaptureElement(expressions, in.operand)
+
+        if (
+            isOuterSlice({
+                expressions,
+                aliases: in.cond_aliases,
+                value: outer_operand,
+                condition_parameter: in.input.condition_parameter,
+                step_parameter: in.input.parameter
+            })
+        ) {
+            return {
+                source: outer_operand,
+                kind: CapacityKind.OuterLength,
+                initial: in.initial,
+                body: in.body,
+                body_aliases: in.body_aliases,
+                parameter: in.input.parameter
+            }
+        }
+
+        return null
+    }
+
+    const limit = in.field_id
+
+    if (limit.is_null) {
+        return null
+    }
+
+    const init_expr = unwrap({ expressions, value: in.operand })
+
+    if (expressions.kinds[init_expr] != ExpressionKind.Length) {
+        return null
+    }
+
+    if (
+        !invariant({
+            expressions,
+            body: in.input.body,
+            param: in.input.parameter,
+            field: limit,
+            length_only: false
+        })
+    ) {
+        return null
+    }
+
+    return {
+        source: limit,
+        kind: CapacityKind.ScalarField,
+        initial: in.initial,
+        body: in.body,
+        body_aliases: in.body_aliases,
+        parameter: in.input.parameter
+    }
+}
+
+function resolveCaptureElement(expressions: Expressions, value: u32): u32 {
+    if (expressions.kinds[value] != ExpressionKind.TupleField) {
+        return value
+    }
+
+    const tuple_ref = expressions.lhs[value]
+    const field_idx: u64 = expressions.rhs[value]
+
+    if (expressions.kinds[tuple_ref] != ExpressionKind.Reference) {
+        return value
+    }
+
+    const resolved = resolveSymbol({ expressions, value: tuple_ref })
+
+    const is_tuple = expressions.kinds[resolved] == ExpressionKind.Tuple
+
+    if (!is_tuple || field_idx >= expressions.rhs[resolved]) {
+        return value
+    }
+
+    const elem_off: u64 = expressions.lhs[resolved]
+    const elem = expressions.extra[elem_off + field_idx]
+
+    return match {
+        expressions.kinds[elem] == ExpressionKind.Reference => elem,
+        _ => value
+    }
+}

@@ -6,13 +6,12 @@ import { Kind } from "core/type_table/model"
 import { delta } from "../constructing"
 import { candidate as entry } from "../entries"
 import { hash, insert } from "../types/hash_index"
-import { hash as nominalHash } from "../types/nominal"
+import { encode, find, hash as nominalHash } from "../types/nominal"
 import appendRecursive from "./append_recursive"
 import candidate from "./candidate"
 import hasForward from "./has_forward"
 import indexes from "./indexes"
 import { Status } from "./model"
-import nominal from "./nominal"
 import origin from "./origin"
 import references from "./references"
 import structural from "./structural"
@@ -124,7 +123,7 @@ export default function append(merge: Merge, mapping: u32[]): State {
                     _ => 0
                 }
                 const result = match {
-                    is_nominal => nominal({
+                    is_nominal => encode(find({
                         tables,
                         origins: {
                             base: request.base_origins,
@@ -134,7 +133,7 @@ export default function append(merge: Merge, mapping: u32[]): State {
                         candidate: value,
                         index: nominal_index,
                         hash: identity_hash
-                    }),
+                    })),
                     _ => structural({
                         tables,
                         candidate: value,

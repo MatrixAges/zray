@@ -3,7 +3,6 @@ import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import checkSame from "./check_same"
-import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
 import sameKey from "./same_key"
@@ -72,11 +71,11 @@ export default function (in: Input): Output {
     const mod_src = source({ expressions, aliases, id: rhs })
 
     if (expressions.kinds[mod_src.value] == ExpressionKind.Length) {
-        const marr = resolveKey({
+        const marr = source({
             expressions,
             aliases,
             id: expressions.lhs[mod_src.value]
-        })
+        }).key
 
         return matchModLength(in, marr)
     }
@@ -131,7 +130,7 @@ function checkBitAndMask(input: Input, mask_id: u32): Witness? {
         return null
     }
 
-    const mod_key = resolveKey({ expressions, aliases, id: sub_lhs })
+    const mod_key = source({ expressions, aliases, id: sub_lhs }).key
 
     if (!mod_key.valid || !access.target_key.valid) {
         return null

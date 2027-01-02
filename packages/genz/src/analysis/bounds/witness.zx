@@ -2,11 +2,11 @@ import { max_u64 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import accessInfo from "./access_info"
-import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
 import sameArr from "./same_array"
 import sameKey from "./same_key"
+import source from "./source"
 import verifyConstGroup from "./witness_const"
 import { WitnessKind, no_fact } from "./witness_model"
 import checkSliceOrder from "./witness_slice"
@@ -99,11 +99,11 @@ function verifySliceEndLen(input: Input, access: Access): bool {
         return false
     }
 
-    const end_arr = resolveKey({
+    const end_arr = source({
         expressions: input.expressions,
         aliases: input.aliases,
         id: input.expressions.lhs[access.index_val]
-    })
+    }).key
 
     if (!sameArr({
         facts: input.facts,

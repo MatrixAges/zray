@@ -1,4 +1,4 @@
-import { put as cachePut } from "@/analysis/lower_state"
+import { put as cachePut } from "@/analysis/expressions/cache"
 
 import type { LowerState } from "@/analysis/lower_state"
 
@@ -9,6 +9,6 @@ export type Output = LowerState
 export default function (in: Input): Output {
     return {
         ...in.lower,
-        cache: cachePut({ map: in.lower.cache, key: in.key, value: in.reference })
+        cache: cachePut({ state: in.lower.cache, key: in.key, value: in.reference })
     }
 }

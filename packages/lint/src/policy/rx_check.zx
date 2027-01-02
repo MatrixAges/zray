@@ -53,6 +53,7 @@ export default function (in: Input): Output {
         has_module_fn: false,
         has_control: false,
         call_count: 0,
+        first_call_is_fn: false,
         first_line: 0,
         first_column: 0,
         first_target: empty_bytes
@@ -88,6 +89,7 @@ export default function (in: Input): Output {
                     prefixes: state.prefixes,
                     items: state.items,
                     has_module_fn: state.has_module_fn,
+                    first_call_is_fn: state.first_call_is_fn,
                     first_target: state.first_target
                 }, {
                     while: attrs => attrs.row < end,
@@ -99,6 +101,10 @@ export default function (in: Input): Output {
 
                         if (is_module && fn_attr) {
                             attrs.has_module_fn = true
+                        }
+
+                        if (is_first_call && fn_attr) {
+                            attrs.first_call_is_fn = true
                         }
 
                         const ref_attr = (
@@ -143,6 +149,7 @@ export default function (in: Input): Output {
                 state.prefixes = attr_res.prefixes
                 state.items = attr_res.items
                 state.has_module_fn = attr_res.has_module_fn
+                state.first_call_is_fn = attr_res.first_call_is_fn
                 state.first_target = attr_res.first_target
             }
 
@@ -155,6 +162,7 @@ export default function (in: Input): Output {
         - !inspected.has_module_fn
         - and !inspected.has_control
         - and inspected.call_count == 1
+        - and inspected.first_call_is_fn
     )
 
     const target = inspected.first_target

@@ -1,9 +1,7 @@
 import integers from "std:integer"
 
-import {
-    emptyExpressionMap,
-    put as putCache
-} from "@/analysis/lower_state"
+import { put as putCache } from "@/analysis/expressions/cache"
+import { emptyExpressionMap } from "@/analysis/lower_state"
 
 import type { ExpressionMap } from "@/analysis/lower_state"
 
@@ -18,7 +16,7 @@ export default function (in: Input): Output {
             const key: u32 = integers.narrow(in.slots[s.idx])
 
             s.map = putCache({
-                map: s.map,
+                state: s.map,
                 key,
                 value: in.values[s.idx]
             })

@@ -1,0 +1,13 @@
+import { unlink_if_exists } from "@/standard/fs/ops"
+
+import type { Retire } from "./model"
+
+export type Input = Retire
+
+export type Output = Retire
+
+export default function (in: Input): Output {
+    unlink_if_exists(in.paths[in.index])
+
+    return { ...in, index: in.index + 1 }
+}

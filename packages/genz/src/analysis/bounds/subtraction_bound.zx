@@ -5,7 +5,6 @@ import {
     ExpressionKind
 } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import literal from "./literal"
 import minimum from "./minimum"
 import { FactKind} from "./model"
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
     const add = offset({ expressions, subtract: false, id: subtrahend.value })
 
     const idx = match {
-        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        add.is_not_null => source({ expressions, aliases, id: add.base }).key,
         _ => subtrahend.key
     }
 
@@ -93,11 +92,11 @@ export default function (in: Input): Output {
     }
 
     if (expressions.kinds[limit.value] == ExpressionKind.Length) {
-        const arr = resolveKey({
+        const arr = source({
             expressions,
             aliases,
             id: expressions.lhs[limit.value]
-        })
+        }).key
 
         if (!arr.valid) {
             return null
@@ -143,7 +142,7 @@ export default function (in: Input): Output {
     const increase = offset({ expressions, subtract: false, id: minuend.value })
 
     if (increase.is_not_null) {
-        const key = resolveKey({ expressions, aliases, id: increase.base })
+        const key = source({ expressions, aliases, id: increase.base }).key
 
         if (key.valid) {
             const local = findBoundedArray({

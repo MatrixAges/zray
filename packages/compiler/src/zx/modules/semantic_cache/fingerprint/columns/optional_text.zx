@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import text from "./text"
+import octets from "./octets"
 
 export type Input = string?
 
@@ -11,5 +11,5 @@ export default function (in: Input): Output {
         return bytes.repeat(1, 0)
     }
 
-    return bytes.join("", [bytes.repeat(1, 1), text(in)])
+    return bytes.join("", [bytes.repeat(1, 1), octets(in.bytes)])
 }

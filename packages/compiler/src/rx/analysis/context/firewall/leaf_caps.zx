@@ -2,7 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { merge, scanBody } from "@zx_analysis/analyzer/module/effects"
 
-import mapCapability from "./map_capability"
+import capabilityDescriptors from "../capability_descriptors"
 import ownerScope from "./owner_scope"
 
 import type { Expressions } from "core/expression_table/model"
@@ -112,7 +112,7 @@ function direct(data: Input, owner: Owner, pos: u64): string[] {
     return loop({ index: 0, caps }, {
         while: st => st.index < effects.length,
         next: st => {
-            const cap = mapCapability(effects[st.index])
+            const cap = capabilityDescriptors(effects[st.index]).firewallCapability
 
             if (cap.is_not_null && !st.caps.includes(cap)) {
                 st.caps = st.caps.push(cap).value

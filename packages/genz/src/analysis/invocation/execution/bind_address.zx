@@ -1,8 +1,9 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { readProjections } from "@/ast/log"
 import { addressColumns } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
-import { emitPublish, emitReadProjections } from "@lower_state/emit"
+import { emitPublish } from "@lower_state/emit"
 
 import { publishOperand } from "../../aggregate/execute"
 
@@ -18,7 +19,7 @@ export type Target = { emit: EmitState, root: u32, span: u64 }
 export default function (in: Input): Output {
     const { emit } = in
 
-    const rows = emitReadProjections(emit)
+    const rows = readProjections(emit.log)
 
     const addressable = loop({ id: in.value, done: false, result: false }, {
         while: state => !state.done,

@@ -23,7 +23,7 @@
             />
 
             <Call
-                fn="../../state/elements/materialize_type"
+                fn="../../state/elements.materializeType"
                 in={{
                     state: $ctx.write_element.emit,
                     source: $in.cursor.source.ast.elements,
@@ -34,7 +34,7 @@
             <Call
                 module="finish_evaluation"
                 in={{
-                    emit: $ctx.materialize_type.state,
+                    emit: $ctx.materializeType.state,
                     source: $in.cursor.source,
                     buffer: $in.cursor.buffer,
                     evaluated: {
@@ -43,7 +43,7 @@
                         index: $in.cursor.index.root,
                         value: $ctx.write_element.root,
                         spans: $ctx.write_element.spans,
-                        element: $ctx.materialize_type.id
+                        element: $ctx.materializeType.id
                     }
                 }}
             />
@@ -82,7 +82,7 @@
         />
 
         <Call
-            fn="check_bounds"
+            fn="check"
             in={{
                 bases: $ctx.emitOrigin,
                 items: $in.cursor.target.items,
@@ -90,23 +90,25 @@
             }}
         />
 
+        <Call fn="../../intrinsics/guard.publish" />
+
         <Call
             module="../../intrinsics/guard/publish_children"
-            in={{ emit: $ctx.bind_operand.emit, fragment: $ctx.check_bounds }}
+            in={{ emit: $ctx.bind_operand.emit, fragment: $ctx.publish }}
         />
 
         <Call
             fn="@/analysis/lower_state/emit.publishSpan"
             in={{
                 emit: $ctx.publish_children.emit,
-                rows: $ctx.check_bounds.roots,
+                rows: $ctx.publish.roots,
                 variables: null,
                 ownership: AST.AstPayloadOwnership.BorrowingText
             }}
         />
 
         <Call
-            fn="../workflow/append_spans"
+            fn="../workflow.appendSpans"
             in={[$ctx.bind_operand.spans, [$ctx.publishSpan.span]]}
         />
 
@@ -119,7 +121,7 @@
                         ...$in.cursor.target.omit("spans"),
                         spans: { parts: [], last: 0 }
                     },
-                    index: { root: $ctx.bind_operand.root, spans: $ctx.append_spans }
+                    index: { root: $ctx.bind_operand.root, spans: $ctx.appendSpans }
                 },
                 child: $in.cursor.source.value
             }}

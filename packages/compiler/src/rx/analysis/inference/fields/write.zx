@@ -1,0 +1,25 @@
+import growthCapacity from "./growth/capacity"
+import { OutcomeAction } from "./workflow"
+
+import type { Append, Outcome } from "./workflow"
+
+export type Input = Append
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const capacity = growthCapacity([
+        in.site.prefix,
+        in.site.capacity,
+        in.site.published,
+        in.site.prefix + 1
+    ])
+
+    return {
+        action: OutcomeAction.AppendMember,
+        value: 0,
+        name: in.name,
+        capacity,
+        revise: in.revise
+    }
+}

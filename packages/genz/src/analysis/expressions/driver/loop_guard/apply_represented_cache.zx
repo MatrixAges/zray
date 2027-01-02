@@ -1,8 +1,8 @@
 import integers from "std:integer"
 
+import { put as mapPut } from "@/analysis/expressions/cache"
 import {
     emptyExpressionMap,
-    put as mapPut,
     pushScope,
     ScopeKind
 } from "@/analysis/lower_state"
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         while: s => s.idx < slots.length && s.idx < values.length,
         next: s => {
             s.map = mapPut({
-                map: s.map,
+                state: s.map,
                 key: integers.narrow(slots[s.idx]),
                 value: values[s.idx]
             })

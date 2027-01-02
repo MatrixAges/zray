@@ -1,0 +1,35 @@
+import { Assignment } from "../../step/model"
+import { makeStep } from "./continuation"
+import { StepPhase } from "./flow_model"
+
+import type { Outcome, Step } from "./flow_model"
+
+export type Input = Step
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const continuation = makeStep({
+        phase: StepPhase.Step,
+        step: {
+            ...in.omit("prepared"),
+            prepared: {
+                ...in.prepared.omit("body"),
+                body: in.prepared.body.omit("emit")
+            }
+        }
+    })
+
+    return {
+        emit: in.prepared.body.emit,
+        next: {
+            update: {
+                projected:
+                    in.prepared.source.schedule.assignment == Assignment.Projected,
+                delayed: in.prepared.source.renewals.delayed
+            },
+            child: { id: in.prepared.source.schedule.condition, layout: false },
+            continuation
+        }
+    }
+}

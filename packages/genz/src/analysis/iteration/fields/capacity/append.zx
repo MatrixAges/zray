@@ -1,9 +1,10 @@
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
+import resolveSource from "@/analysis/bounds/source"
+
 import field from "./field"
 import member from "./member"
-import resolveValue from "./resolve_value"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Capacity } from "../model"
@@ -39,19 +40,19 @@ export default function (in: Input): Output {
         while: current => current.position < current.count,
         next: current => {
             const slot = current.first + current.position
-            const resolved_value = resolveValue({
+            const resolved_value = resolveSource({
                 expressions: current.expressions,
                 aliases: current.aliases,
                 id: current.expressions.extra[slot + current.count]
-            })
+            }).value
             const value: u64 = resolved_value
 
             if (current.expressions.kinds[value] == ExpressionKind.TupleField) {
-                const operation = resolveValue({
+                const operation = resolveSource({
                     expressions: current.expressions,
                     aliases: current.aliases,
                     id: current.expressions.lhs[value]
-                })
+                }).value
                 const operation_index: u64 = operation
 
                 if (current.expressions.rhs[value].is_zero) {
@@ -60,11 +61,11 @@ export default function (in: Input): Output {
                             ExpressionKind.ListOperation
                     ) {
                         const op_lhs: u64 = current.expressions.lhs[operation_index]
-                        const target_value = resolveValue({
+                        const target_value = resolveSource({
                             expressions: current.expressions,
                             aliases: current.aliases,
                             id: current.expressions.extra[op_lhs + 1]
-                        })
+                        }).value
                         const target = field({
                             expressions: current.expressions,
                             value: target_value,

@@ -23,7 +23,7 @@ import {
 import { effects } from "@/ast/rows"
 import { materializeTypeRows, Representation } from "@ast/builder/types"
 
-import { get as getExpr, put as putExpr } from "../expression_map"
+import { put as putExpr, readValue as getExpr } from "../../expressions/cache"
 
 import type { StatementRows } from "ast_rows"
 import type { AstLog } from "@/ast/log"
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     const top_idx = stack.length - 1
     const ctx = stack[top_idx]
 
-    const cached = getExpr({ map: ctx.types, key: effective_id })
+    const cached = getExpr({ state: ctx.types, key: effective_id })
 
     if (cached.is_not_null) {
         return { state: in.state, id: cached, valid: true }
@@ -230,7 +230,7 @@ function insertEntries(map: ExpressionMap, keys: u32[], values: u32[]): Expressi
         while: s => s.idx < keys.length,
         next: s => {
             s.map = putExpr({
-                map: s.map,
+                state: s.map,
                 key: keys[s.idx],
                 value: values[s.idx]
             })

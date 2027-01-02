@@ -3,9 +3,9 @@ import { SlotAction } from "./entry_rel_slots"
 import intersectOp from "./entry_scan_intersect"
 import { IntersectAction } from "./entry_scan_intersect"
 import factScan from "./fact_scan"
-import resolveKey from "./key"
 import { FactKind} from "./model"
 import sameKey from "./same_key"
+import source from "./source"
 
 import type { Expressions } from "core/expression_table/model"
 import type { ArgSlot } from "./entry_rel_slots"
@@ -85,11 +85,11 @@ function collectArgLengths(input: Input, slots: ArgSlot[]): Fact[] {
             const slot = slots[s.pos]
 
             if (slot.is_len) {
-                const arr_key = resolveKey({
+                const arr_key = source({
                     expressions: input.exprs,
                     aliases: input.aliases,
                     id: input.exprs.lhs[slot.val]
-                })
+                }).key
 
                 const arr_slot = findSlot(
                     input,

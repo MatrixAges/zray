@@ -2,7 +2,6 @@ import { max_u64, type_id_string } from "core/const"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import offset from "./offset"
 import source from "./source"
 import staticLength from "./static_length"
@@ -150,12 +149,12 @@ export default function (in: Input): Output {
     const previous = single && sub.is_not_null && sub.amount == 1
 
     const sub_base_key = match {
-        previous => resolveKey({ expressions, aliases, id: sub.base }),
+        previous => source({ expressions, aliases, id: sub.base }).key,
         _ => invalid_key
     }
 
     const idx_key = match {
-        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        add.is_not_null => source({ expressions, aliases, id: add.base }).key,
         _ => index.key
     }
 

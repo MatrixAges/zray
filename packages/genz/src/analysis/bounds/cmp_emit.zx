@@ -1,7 +1,6 @@
 import { max_u64 } from "core/const"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
 import literal from "./literal"
 import minimum from "./minimum"
 import { FactKind } from "./model"
@@ -149,11 +148,11 @@ function emitCmpFact(req: CmpInput, bound_spec: BoundSpec): Fact? {
     }
 
     if (expressions.kinds[bound.value] == ExpressionKind.Length) {
-        const arr = resolveKey({
+        const arr = source({
             expressions,
             aliases,
             id: expressions.lhs[bound.value]
-        })
+        }).key
 
         if (!arr.valid) {
             return null
