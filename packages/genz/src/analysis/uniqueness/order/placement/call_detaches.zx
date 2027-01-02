@@ -1,0 +1,350 @@
+import prefix expr_decode from "core/expression_table/decode"
+
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeOptional from "@expr_decode/optional"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
+
+import storageFree from "../placement_storage_free"
+import collectParamBindings from "./param_bindings"
+import { BindKind } from "./param_bindings"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Source } from "../placement_model"
+import type { Bindings } from "./param_bindings"
+
+export { default as valueFree } from "./value_free"
+
+export type Input = { source: Source, callee: u64 }
+
+export type Output = bool
+
+export default function calleeDetaches(in: Input): Output {
+    const { source, callee } = in
+
+    if (callee >= source.externals.length || source.externals[callee].is_not_null) {
+        return false
+    }
+
+    if (callee >= source.pure.length || callee >= source.local.length) {
+        return false
+    }
+
+    if (!source.pure[callee] && !source.local[callee]) {
+        return false
+    }
+
+    if (callee < source.functions.mut_masks.length) {
+        if (source.functions.mut_masks[callee].is_not_zero) {
+            return false
+        }
+    }
+
+    const has_body = (
+        - callee < source.functions.expressions.length
+        - and callee < source.functions.control.length
+    )
+
+    if (!has_body) {
+        return false
+    }
+
+    const exprs = source.functions.expressions[callee]
+    const ctrl = source.functions.control[callee]
+
+    if (exprs.kinds.is_empty || exprs.kinds.length > 256) {
+        return false
+    }
+
+    if (callee < source.functions.output_types.length) {
+        if (storageFree([
+            source.types,
+            source.functions.output_types[callee]
+        ])) {
+            return true
+        }
+    }
+
+    if (ctrl.results.is_empty) {
+        return false
+    }
+
+    if (!ctrl.results.every(r => r.is_not_null && r < exprs.kinds.length)) {
+        return false
+    }
+
+    const input_type: u32? = match {
+        callee < source.functions.input_types.length =>
+            source.functions.input_types[callee],
+        _ => null
+    }
+
+    const { meta, bindings } = collectParamBindings({ ctrl, exprs, input_type })
+
+    if (meta.count.is_zero) {
+        return false
+    }
+
+    const may_shallow_copy = exprs.kinds.some(k => match k {
+        ExpressionKind.Iteration => true,
+        ExpressionKind.ListOperation => true,
+        ExpressionKind.ListUpdate => true,
+        _ => false
+    })
+
+    const init_sym = seedSymTaint(source.types, meta.types, bindings.kind)
+    const max_passes: u8 = 16
+
+    return loop({
+        pass: 0,
+        expr_taint: Array.filled(exprs.kinds.length, false),
+        sym_taint: init_sym,
+        changed: true
+    }, {
+        while: s => s.changed && s.pass < max_passes,
+        next: s => {
+            const expr_step = loop({ e: 0, taint: s.expr_taint, changed: false }, {
+                while: cur => cur.e < exprs.kinds.length,
+                next: cur => {
+                    if (!cur.taint[cur.e]) {
+                        const next = evalExprDetached({
+                            types: source.types,
+                            exprs,
+                            row: cur.e,
+                            expr_taint: cur.taint,
+                            sym_taint: s.sym_taint,
+                            may_shallow_copy
+                        })
+
+                        if (next) {
+                            cur.taint[cur.e] = true
+                            cur.changed = true
+                        }
+                    }
+
+                    cur.e += 1
+                }
+            })
+
+            const sym_step = propagateSyms({
+                binds: bindings,
+                expr_taint: expr_step.taint,
+                sym_taint: s.sym_taint,
+                changed: expr_step.changed
+            })
+
+            s.expr_taint = expr_step.taint
+            s.sym_taint = sym_step.sym_taint
+            s.changed = sym_step.changed
+            s.pass += 1
+        },
+        return: s =>
+            (
+                - !s.changed
+                - and ctrl.results.every(r => r.is_not_null && !s.expr_taint[r])
+            )
+    })
+}
+
+function seedSymTaint(types: Table, sym_types: u32?[], kinds: BindKind[]): bool[] {
+    return kinds.map((k, s) => {
+        const unknown = k == BindKind.Unset || k == BindKind.Multi
+        const ty = s < sym_types.length ? sym_types[s] : null
+
+        return match {
+            !unknown => false,
+            ty.is_null => true,
+            _ => !storageFree([types, ty])
+        }
+    }).value
+}
+
+function evalExprDetached(arg: {
+    types: Table,
+    exprs: Expressions,
+    row: u64,
+    expr_taint: bool[],
+    sym_taint: bool[],
+    may_shallow_copy: bool
+}): bool {
+    const { types, exprs, row, expr_taint, sym_taint, may_shallow_copy } = arg
+
+    if (storageFree([
+        types,
+        exprs.types[row]
+    ])) {
+        return false
+    }
+
+    const kind = exprs.kinds[row]
+    const lhs: u64 = exprs.lhs[row]
+    const rhs: u64 = exprs.rhs[row]
+    const extra = exprs.extra
+
+    const is_leaf = match kind {
+        ExpressionKind.Integer => true,
+        ExpressionKind.NegativeInteger => true,
+        ExpressionKind.Float => true,
+        ExpressionKind.String => true,
+        ExpressionKind.Boolean => true,
+        ExpressionKind.None => true,
+        ExpressionKind.Unit => true,
+        ExpressionKind.EnumValue => true,
+        ExpressionKind.ErrorValue => true,
+        ExpressionKind.Length => true,
+        ExpressionKind.Template => true,
+        _ => false
+    }
+
+    if (is_leaf) {
+        return false
+    }
+
+    const is_unary_forward = match kind {
+        ExpressionKind.Field => true,
+        ExpressionKind.Index => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.Some => true,
+        ExpressionKind.Capture => true,
+        _ => false
+    }
+
+    if (is_unary_forward) {
+        return expr_taint[lhs]
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        const payload = decodeOptional(exprs.rhs[row])
+
+        return payload.is_not_null && expr_taint[payload]
+    }
+
+    if (kind == ExpressionKind.Match) {
+        const arms_hit = anyRange(expr_taint, extra, [lhs + 2 + rhs, rhs])
+
+        return expr_taint[extra[lhs + 1]] || arms_hit
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        const fb = decodeOptional(extra[lhs + 1])
+        const fb_hit = fb.is_not_null && expr_taint[fb]
+        const arms_hit = anyRange(expr_taint, extra, [lhs + 2 + 2 * rhs, rhs])
+
+        return fb_hit || arms_hit
+    }
+
+    if (kind == ExpressionKind.ListOperation) {
+        const args_hit = anyRange(expr_taint, extra, [lhs + 2, rhs])
+
+        return expr_taint[extra[lhs + 1]] || args_hit
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        return expr_taint[extra[lhs]] || expr_taint[extra[lhs + 1]]
+    }
+
+    return match kind {
+        ExpressionKind.Reference => lhs < sym_taint.length ? sym_taint[lhs] : true,
+        ExpressionKind.Unary => match decodeUnaryOperator(exprs.rhs[row]) {
+            UnaryOperator.ArrayWithCapacity => false,
+            UnaryOperator.Copy => may_shallow_copy ? expr_taint[lhs] : false,
+            _ => expr_taint[lhs]
+        },
+        ExpressionKind.Binary => match decodeBinaryOperator(exprs.rhs[row]) {
+            BinaryOperator.ArrayFilled => expr_taint[extra[lhs + 1]],
+            _ => expr_taint[extra[lhs]] || expr_taint[extra[lhs + 1]]
+        },
+        ExpressionKind.Scope => expr_taint[extra[lhs]],
+        ExpressionKind.Object => anyRange(expr_taint, extra, [lhs + 1 + rhs, rhs]),
+        ExpressionKind.Tuple => anyRange(expr_taint, extra, [lhs, rhs]),
+        ExpressionKind.List => anyRange(expr_taint, extra, [lhs, rhs]),
+        ExpressionKind.Map => anyRange(expr_taint, extra, [lhs, 2 * rhs]),
+        ExpressionKind.ListUpdate => expr_taint[rhs] || expr_taint[extra[lhs + 1]],
+        ExpressionKind.Call => rhs.is_not_zero || expr_taint[extra[lhs + 1]],
+        _ => true
+    }
+}
+
+function anyRange(expr_taint: bool[], extra: u32[], span: [u64, u64]): bool {
+    const [first, count] = span
+
+    if (count.is_zero) {
+        return false
+    }
+
+    if (first > extra.length || count > extra.length - first) {
+        return true
+    }
+
+    return loop({ i: 0, hit: false }, {
+        while: s => !s.hit && s.i < count,
+        next: s => {
+            const idx: u64 = extra[first + s.i]
+
+            if (idx >= expr_taint.length || expr_taint[idx]) {
+                s.hit = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function evalBind(expr_taint: bool[], kind: BindKind, src: u64): bool {
+    return match kind {
+        BindKind.Expr => expr_taint[src],
+        BindKind.Part => expr_taint[src],
+        BindKind.Iter => true,
+        _ => false
+    }
+}
+
+function propagateSyms(arg: {
+    binds: Bindings,
+    expr_taint: bool[],
+    sym_taint: bool[],
+    changed: bool
+}): { sym_taint: bool[], changed: bool } {
+    const { binds, expr_taint } = arg
+
+    const primary = loop({ s: 0, sym_taint: arg.sym_taint, changed: arg.changed }, {
+        while: cur => cur.s < binds.kind.length,
+        next: cur => {
+            if (!cur.sym_taint[cur.s]) {
+                if (evalBind(expr_taint, binds.kind[cur.s], binds.expr[cur.s])) {
+                    cur.sym_taint[cur.s] = true
+                    cur.changed = true
+                }
+            }
+
+            cur.s += 1
+        },
+        return: cur => cur.omit("s")
+    })
+
+    return loop({ i: 0, sym_taint: primary.sym_taint, changed: primary.changed }, {
+        while: cur => cur.i < binds.extra.length,
+        next: cur => {
+            const eb = binds.extra[cur.i]
+            const sym: u64 = eb.sym
+
+            if (binds.kind[sym] != BindKind.Multi && !cur.sym_taint[sym]) {
+                if (evalBind(expr_taint, eb.kind, eb.expr)) {
+                    cur.sym_taint[sym] = true
+                    cur.changed = true
+                }
+            }
+
+            cur.i += 1
+        },
+        return: cur => cur.omit("i")
+    })
+}

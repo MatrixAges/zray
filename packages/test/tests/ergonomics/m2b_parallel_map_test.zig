@@ -95,10 +95,18 @@ fn expectCompileError(allocator: std.mem.Allocator, source: []const u8, expected
 }
 
 fn runGeneratedRunner(allocator: std.mem.Allocator, generated_code: []const u8, runner_code: []const u8) !void {
-    return runRunner(allocator, generated_code, null, runner_code);
+    return runRunnerOpts(allocator, generated_code, null, runner_code, false);
+}
+
+fn runGeneratedRunnerScrub(allocator: std.mem.Allocator, generated_code: []const u8, runner_code: []const u8) !void {
+    return runRunnerOpts(allocator, generated_code, null, runner_code, true);
 }
 
 fn runRunner(allocator: std.mem.Allocator, generated_code: []const u8, abi: ?[]const u8, runner_code: []const u8) !void {
+    return runRunnerOpts(allocator, generated_code, abi, runner_code, false);
+}
+
+fn runRunnerOpts(allocator: std.mem.Allocator, generated_code: []const u8, abi: ?[]const u8, runner_code: []const u8, rt_scrub: bool) !void {
     var tmp = std.testing.tmpDir(.{});
 
     defer tmp.cleanup();
@@ -110,12 +118,25 @@ fn runRunner(allocator: std.mem.Allocator, generated_code: []const u8, abi: ?[]c
         try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "zxc_abi.zig", .data = types });
     }
 
+    var env_map: ?std.process.Environ.Map = if (rt_scrub) blk: {
+        var map = try std.process.Environ.createMap(std.testing.environ, allocator);
+
+        errdefer map.deinit();
+
+        try map.put("ZXC_RT_SCRUB", "1");
+
+        break :blk map;
+    } else null;
+
+    defer if (env_map) |*em| em.deinit();
+
     const proc = try std.process.run(allocator, std.testing.io, .{
         .cwd = .{ .dir = tmp.dir },
         .argv = if (abi != null)
             &.{ "zig", "test", "--dep", "zxc_abi", "-Mroot=runner.zig", "-Mzxc_abi=zxc_abi.zig" }
         else
             &.{ "zig", "test", "runner.zig" },
+        .environ_map = if (env_map) |*em| em else null,
         .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
     });
 
@@ -1617,4 +1638,172 @@ test "DX-69: generated parallelMap and WorkerSlab preserve the size and alignmen
     ;
 
     try runRunner(allocator, bundle.source, bundle.types, runner_code);
+}
+
+test "DX-49(2): parallelMap calling helper that detaches via copy uses zx_scratch_allocator" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = { items: u64[], bias: u64 }
+        \\
+        \\export type Row = { total: u64, values: u64[] }
+        \\
+        \\export type Output = Row[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.items.parallelMap(x => {
+        \\        const r = buildRow(x, in.bias)
+        \\
+        \\        return detachRow(r)
+        \\    })
+        \\}
+        \\
+        \\function detachRow(r: Row): Row {
+        \\    return {
+        \\        total: r.total,
+        \\        values: match { r.values.is_empty => [], _ => copy(r.values) }
+        \\    }
+        \\}
+        \\
+        \\function buildRow(x: u64, bias: u64): Row {
+        \\    const values: u64[] = Array.filled(4 + (x % 5), x)
+        \\
+        \\    return loop({ values, total: 0, i: 0 }, {
+        \\        while: s => s.i < s.values.length,
+        \\        next: s => {
+        \\            const value = s.values[s.i] + bias + s.i
+        \\
+        \\            s.values[s.i] = value
+        \\            s.total += value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.pick("total", "values")
+        \\    })
+        \\}
+    ;
+
+    const code = try compileZx(allocator, src);
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "zx_scratch_allocator") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "_ = zx_scratch_allocator;") == null);
+
+    const verified = try compileVerified(allocator, src);
+
+    defer verified.deinit(allocator);
+
+    try std.testing.expect(verified == .source);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "detached rows survive scratch rewind under ZXC_RT_SCRUB=1" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const bias: u64 = 13;
+        \\    var items: [512]u64 = undefined;
+        \\    for (&items, 0..) |*item, i| item.* = i * 5 + 2;
+        \\
+        \\    const rows = try gen.executeIn(arena.allocator(), .{ .items = &items, .bias = bias });
+        \\    try std.testing.expectEqual(items.len, rows.len);
+        \\
+        \\    for (items, rows) |x, row| {
+        \\        try std.testing.expectEqual(4 + x % 5, row.values.len);
+        \\
+        \\        var total: u64 = 0;
+        \\        for (row.values, 0..) |value, i| {
+        \\            const expected = x + bias + i;
+        \\            try std.testing.expectEqual(expected, value);
+        \\            total += expected;
+        \\        }
+        \\
+        \\        try std.testing.expectEqual(total, row.total);
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunnerScrub(allocator, verified.source, runner_code);
+}
+
+test "DX-49(2): parallelMap calling forwarding helper without copy keeps caller arena intact" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = { items: u64[], bias: u64 }
+        \\
+        \\export type Row = { total: u64, values: u64[] }
+        \\
+        \\export type Output = Row[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.items.parallelMap(x => forwardRow(buildRow(x, in.bias)))
+        \\}
+        \\
+        \\function forwardRow(r: Row): Row {
+        \\    return r
+        \\}
+        \\
+        \\function buildRow(x: u64, bias: u64): Row {
+        \\    const values: u64[] = Array.filled(4 + (x % 5), x)
+        \\
+        \\    return loop({ values, total: 0, i: 0 }, {
+        \\        while: s => s.i < s.values.length,
+        \\        next: s => {
+        \\            const value = s.values[s.i] + bias + s.i
+        \\
+        \\            s.values[s.i] = value
+        \\            s.total += value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.pick("total", "values")
+        \\    })
+        \\}
+    ;
+
+    const code = try compileZx(allocator, src);
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "_ = zx_scratch_allocator;") != null);
+
+    const verified = try compileVerified(allocator, src);
+
+    defer verified.deinit(allocator);
+
+    try std.testing.expect(verified == .source);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "forwarded rows stay on caller arena and remain valid under ZXC_RT_SCRUB=1" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const bias: u64 = 17;
+        \\    var items: [512]u64 = undefined;
+        \\    for (&items, 0..) |*item, i| item.* = i * 7 + 3;
+        \\
+        \\    const rows = try gen.executeIn(arena.allocator(), .{ .items = &items, .bias = bias });
+        \\    try std.testing.expectEqual(items.len, rows.len);
+        \\
+        \\    for (items, rows) |x, row| {
+        \\        try std.testing.expectEqual(4 + x % 5, row.values.len);
+        \\
+        \\        var total: u64 = 0;
+        \\        for (row.values, 0..) |value, i| {
+        \\            const expected = x + bias + i;
+        \\            try std.testing.expectEqual(expected, value);
+        \\            total += expected;
+        \\        }
+        \\
+        \\        try std.testing.expectEqual(total, row.total);
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunnerScrub(allocator, verified.source, runner_code);
 }

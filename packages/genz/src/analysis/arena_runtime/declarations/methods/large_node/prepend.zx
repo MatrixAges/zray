@@ -1,5 +1,6 @@
 import { stmtPos } from "@/analysis/runtime_ast"
-import { assignment, branch, dereference, field, identifier } from "@/ast/emit"
+import { assignment, branch, builtin, dereference, field, identifier } from "@/ast/emit"
+import { ExpressionsBuiltinName as B } from "@/printer/model"
 import { addFn, objectValues } from "@runtime_ast/mut"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
@@ -15,6 +16,7 @@ export default function prependNode(mut s: RuntimeState, env: Env): void {
     const h_id = identifier(s.context, "h")
     const h_prev = field(s.context, h_id, "prev")
     const self_direct = field(s.context, sym.self_id, "direct_head")
+    const self_owner = builtin(s.context, B.IntFromPtr, [sym.self_id])
     const node_deref = dereference(s.context, node_id)
 
     const node_init = objectValues(s, {
@@ -23,14 +25,16 @@ export default function prependNode(mut s: RuntimeState, env: Env): void {
             "next",
             "alloc_ptr",
             "alloc_len",
-            "alloc_align"
+            "alloc_align",
+            "owner"
         ],
         values: [
             sym.null_val,
             self_direct,
             raw_id,
             len_id,
-            align_id
+            align_id,
+            self_owner
         ]
     })
 

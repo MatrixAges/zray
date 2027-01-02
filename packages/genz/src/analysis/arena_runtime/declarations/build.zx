@@ -4,7 +4,7 @@ import { initialize } from "@/ast/context"
 import { alloc, largeAlloc, largeClass, sizeClass } from "./methods/alloc"
 import { flags, guard, release, scrub } from "./methods/debug"
 import finish from "./methods/finish"
-import free from "./methods/free/free"
+import { free, ownsPointer } from "./methods/free"
 import {
     clearDirect,
     clearLargeCache,
@@ -50,6 +50,7 @@ export default function build(in: Input): Output {
     alloc(mut s, env)
     resize(mut s, env)
     free(mut s, env)
+    ownsPointer(mut s, env)
     flags(mut s, env)
     scrub(mut s, env)
     guard(mut s, env)

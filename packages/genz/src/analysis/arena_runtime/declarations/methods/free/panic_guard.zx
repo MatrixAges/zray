@@ -1,0 +1,39 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    branch,
+    emptyObject,
+    expressionStatement,
+    text
+} from "@/ast/emit"
+import { ExpressionsKind as K } from "@/printer/model"
+import { stdCall } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+
+export type GuardSpan = { start: u32, count: u32 }
+
+export default function panicGuard(
+    mut s: RuntimeState,
+    bad_cond: u32,
+    message: string
+): GuardSpan {
+    const msg = text(s.context, K.String, message)
+    const args = emptyObject(s.context)
+    const panic = stdCall(s.context, ["debug", "panic"], [msg, args])
+    const panic_start = stmtPos(s)
+
+    expressionStatement(s.context, panic)
+
+    const panic_count = stmtPos(s) - panic_start
+    const guard_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: bad_cond,
+        yes_start: panic_start,
+        yes_count: panic_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return { start: guard_start, count: stmtPos(s) - guard_start }
+}

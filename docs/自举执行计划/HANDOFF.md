@@ -7,8 +7,8 @@
 
 ## Latest Completed Wave
 
-- [wave-738.md](waves/wave-738.md)：收口 **`[x] DX-50`（`std:bytes` 6 项零分配原地小端写 + `memo/disk/write` 27f -> 9f 并全面 `mut` 化消除假单次 `loop` + `SKILL.md`）与 `[x] DX-43`**（`smoke_stage1[release-small-mono]=12.42s / emit 8071ms / 294MB / bin=16.26MB PASS`，`unref = 0`，`PROD_ZIG = +0/-0`）。
+- [wave-739.md](waves/wave-739.md)：收口 **`[x] DX-49`（`arena_runtime` Debug/Safe `ownsPointer`/`LargeNode.owner` 跨区守卫 + `uniqueness` `calleeDetaches` 过程间脱离摘要）与 `[x] DX-148`**（`smoke_stage1[release-small-mono]=12.48s / emit 8138ms / 304MB / bin=16.28MB PASS`，`unref = 0`，`PROD_ZIG = +0/-0`）。
 
 ## Next Queue
 
-1. **`SH-2.2` / `AR-1..3` / `AR-8` / `DX-86(2)` → `BT-*` → `FS-*` → `CB-3`（对照 [todos_self_hosted.md](../../todos_self_hosted.md) 按依赖与优先级推进）**。
+1. **`DX-86(2)` / `DX-84` / `AR-1..3` / `AR-8` / `SH-2.2` → `BT-*` → `FS-*` → `CB-3`（对照 [todos_self_hosted.md](../../todos_self_hosted.md) 按依赖与优先级推进）**。

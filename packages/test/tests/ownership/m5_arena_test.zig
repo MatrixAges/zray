@@ -1021,3 +1021,196 @@ test "DX-19(3): OOM safety negative and FailingAllocator zero-leak on auto-reser
         \\}
     );
 }
+
+test "DX-49(1): zx.Arena ownsPointer distinguishes own vs foreign inline and heap allocations and frees valid large slabs" {
+    const src =
+        \\export type Input = void
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return [1, 2, 3]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = src },
+    }, null, "const std = @import(\"std\");\nconst zxc_abi = @import(\"zxc_abi\");\n" ++
+        \\test "ownsPointer distinguishes own vs foreign inline and heap allocations and frees large slabs" {
+        \\    var arena_a = zxc_abi.zx.Arena.init(std.testing.allocator);
+        \\    defer arena_a.deinit();
+        \\    var arena_b = zxc_abi.zx.Arena.init(std.testing.allocator);
+        \\    defer arena_b.deinit();
+        \\
+        \\    const alloc_a = arena_a.allocator();
+        \\    const alloc_b = arena_b.allocator();
+        \\
+        \\    const inl = try alloc_a.alloc(u8, 64);
+        \\    const small = try alloc_a.alloc(u8, 2048);
+        \\    const b_slice = try alloc_b.alloc(u8, 2048);
+        \\
+        \\    try std.testing.expect(arena_a.ownsPointer(@intFromPtr(inl.ptr), inl.len));
+        \\    try std.testing.expect(arena_a.ownsPointer(@intFromPtr(small.ptr), small.len));
+        \\    try std.testing.expect(!arena_b.ownsPointer(@intFromPtr(inl.ptr), inl.len));
+        \\    try std.testing.expect(!arena_b.ownsPointer(@intFromPtr(small.ptr), small.len));
+        \\    try std.testing.expect(!arena_a.ownsPointer(@intFromPtr(inl.ptr) - 1, inl.len));
+        \\    try std.testing.expect(!arena_a.ownsPointer(@intFromPtr(inl.ptr), arena_a.inline_buf.len + 1));
+        \\    try std.testing.expect(!arena_a.ownsPointer(@intFromPtr(small.ptr) - 1, small.len));
+        \\    try std.testing.expect(!arena_a.ownsPointer(@intFromPtr(small.ptr) + 1, arena_a.first.?.size));
+        \\
+        \\    alloc_a.free(small);
+        \\    alloc_b.free(b_slice);
+        \\
+        \\    const large_1 = try alloc_a.alloc(u8, 8192);
+        \\    try std.testing.expect(arena_a.ownsPointer(@intFromPtr(large_1.ptr), large_1.len));
+        \\    try std.testing.expect(!arena_b.ownsPointer(@intFromPtr(large_1.ptr), large_1.len));
+        \\    alloc_a.free(large_1);
+        \\
+        \\    const large_2 = try alloc_a.alloc(u8, 8192);
+        \\    try std.testing.expect(arena_a.ownsPointer(@intFromPtr(large_2.ptr), large_2.len));
+        \\    alloc_a.free(large_2);
+        \\
+        \\    const cached_1 = try alloc_a.alignedAlloc(u8, .@"64", 65536 - 64);
+        \\    try std.testing.expect(arena_a.ownsPointer(@intFromPtr(cached_1.ptr), cached_1.len));
+        \\    alloc_a.free(cached_1);
+        \\
+        \\    const cached_2 = try alloc_a.alignedAlloc(u8, .@"64", 65536 - 64);
+        \\    try std.testing.expect(arena_a.ownsPointer(@intFromPtr(cached_2.ptr), cached_2.len));
+        \\    alloc_a.free(cached_2);
+        \\}
+    );
+}
+
+test "DX-49(1): zx.Arena.free panics on cross-arena small and large pointer frees" {
+    const builtin = @import("builtin");
+
+    if (builtin.single_threaded or (builtin.mode != .debug and builtin.mode != .safe)) return;
+
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = {}
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return [1, 2, 3]
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(allocator, &.{.{ .path = "main.zx", .source = src }}, .{
+        .entry = "main.zx",
+        .root_dir = "/project",
+    });
+
+    defer analysis.deinit();
+
+    try std.testing.expect(analysis.value == .ir);
+    try std.testing.expect(try compiler.validateIr(allocator, analysis.value.ir) == null);
+
+    var bundle = try compiler.zig.emitModules(allocator, &analysis);
+
+    defer bundle.deinit();
+
+    const free_fn_start = std.mem.indexOf(u8, bundle.types, "fn free(").?;
+    const free_body = bundle.types[free_fn_start..];
+
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, bundle.types, "self.ownsPointer(mem_addr, memory.len)"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, bundle.types, "\"zx.Arena.free: cross-arena small pointer\""));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, bundle.types, "\"zx.Arena.free: cross-arena large pointer\""));
+
+    const owns_idx = std.mem.indexOf(u8, free_body, "self.ownsPointer(mem_addr, memory.len)").?;
+    const free_heads_idx = std.mem.indexOf(u8, free_body, "self.free_heads[cls]").?;
+
+    try std.testing.expect(owns_idx < free_heads_idx);
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const runner_src =
+        \\const std = @import("std");
+        \\const zxc_abi = @import("zxc_abi");
+        \\
+        \\pub fn main(init: std.process.Init) !void {
+        \\    const alloc = init.arena.allocator();
+        \\    const args = try init.minimal.args.toSlice(alloc);
+        \\    if (args.len < 2) return error.MissingArg;
+        \\
+        \\    var arena_a = zxc_abi.zx.Arena.init(std.heap.page_allocator);
+        \\    defer arena_a.deinit();
+        \\    var arena_b = zxc_abi.zx.Arena.init(std.heap.page_allocator);
+        \\    defer arena_b.deinit();
+        \\
+        \\    const alloc_a = arena_a.allocator();
+        \\    const alloc_b = arena_b.allocator();
+        \\
+        \\    if (std.mem.eql(u8, args[1], "small")) {
+        \\        const a_small = try alloc_a.alloc(u8, 2048);
+        \\        alloc_b.free(a_small);
+        \\    } else if (std.mem.eql(u8, args[1], "large")) {
+        \\        const a_large = try alloc_a.alloc(u8, 8192);
+        \\        alloc_b.free(a_large);
+        \\    } else {
+        \\        return error.InvalidArg;
+        \\    }
+        \\}
+    ;
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "zxc_abi.zig", .data = bundle.types });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = runner_src });
+
+    const opt_flag = if (builtin.mode == .debug) "-ODebug" else "-OReleaseSafe";
+
+    const build_proc = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .dir = tmp.dir },
+        .argv = &.{
+            "zig",
+            "build-exe",
+            opt_flag,
+            "-femit-bin=runner",
+            "--dep",
+            "zxc_abi",
+            "-Mroot=runner.zig",
+            "-Mzxc_abi=zxc_abi.zig",
+        },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(build_proc.stdout);
+        allocator.free(build_proc.stderr);
+    }
+
+    if (build_proc.term != .exited or build_proc.term.exited != 0) {
+        std.debug.print("runner build failed:\n{s}\n{s}\n", .{ build_proc.stdout, build_proc.stderr });
+
+        return error.ChildProcessFailed;
+    }
+
+    const small_proc = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .dir = tmp.dir },
+        .argv = &.{ "./runner", "small" },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(30), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(small_proc.stdout);
+        allocator.free(small_proc.stderr);
+    }
+
+    try std.testing.expect(small_proc.term != .exited or small_proc.term.exited != 0);
+    try std.testing.expect(std.mem.indexOf(u8, small_proc.stderr, "zx.Arena.free: cross-arena small pointer") != null);
+
+    const large_proc = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .dir = tmp.dir },
+        .argv = &.{ "./runner", "large" },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(30), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(large_proc.stdout);
+        allocator.free(large_proc.stderr);
+    }
+
+    try std.testing.expect(large_proc.term != .exited or large_proc.term.exited != 0);
+    try std.testing.expect(std.mem.indexOf(u8, large_proc.stderr, "zx.Arena.free: cross-arena large pointer") != null);
+}

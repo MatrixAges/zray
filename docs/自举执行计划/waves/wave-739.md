@@ -1,0 +1,9 @@
+# Wave 739 — `[x] DX-49`（`Arena` 跨区释放守卫与 `calleeDetaches` 脱离摘要）与 `[x] DX-148`
+
+- **结论**：按 [plan-739.md](../plans/plan-739.md) 完成 `DX-49` 与巡检指出的 `DX-148`：`arena_runtime` 新增 Debug/Safe `ownsPointer` / `LargeNode.owner` 跨区 `free` `@panic` 守卫（并将 `owner_guard` 移出 `cache_start..cache_count` 分支），`uniqueness` 补齐 fail-closed 过程间 `calleeDetaches` 脱离摘要并收口 `run_layer.zx` `detachVisit`，零新增生产 Zig（`PROD_ZIG: +0/-0`）。
+- **Metrics**：`ReleaseSmall -Dgenerated-partitions=0`（Stage0: `w736-stage3`） | `bin=16.28MB` (`17,068,064 B`) | `smoke_stage1[release-small-mono]=12.48s, 304MB, 16.28MB, mods=12230 fns=7329, PASS`（`infer 3716ms, emit 8138ms, write 222ms`, `rss_curve: +10MB/+3.2% PASS`, `wall_curve: norm_vs_w738: +0.4%, 15w_norm_low=12.13s@w723 (+2.9%) PASS`） | `unref=0`（`manifests=7 files=0 exports=0 reachable=15930/15077`） | `compiler/cli/ownership-contracts/m2b/bt17/mut=PASS`
+- **核心改动**：
+    - `arena_runtime` 跨区守卫与 `DX-148`（`packages/genz/src/analysis/arena_runtime/declarations/`）：在 `chunk_init`/`prepend`/`unlink` 为 `LargeNode` 增加 `owner: usize` 跟踪，在 `methods/free/owns_pointer.zx` 实现 `ownsPointer`（覆盖 `inline_buf`、`first` Chunk 链表与 `direct_head` `LargeNode` 链表），在 `free`/`small_free` 于 `env.debug.check` 下执行 `@panic` 校验并把 `owner_guard` 移出 `cache_start..cache_count` 防生产路径泄漏。
+    - `uniqueness` 过程间脱离摘要（`packages/genz/src/analysis/uniqueness/`）：新增 `order/placement/call_detaches.zx` 实现有界定点 `calleeDetaches` 分析并接入 `placement_observes.zx` 非 `mut` 纯调用，`flow/solve/run_layer.zx` 抽取 `detachVisit` 复用 `calleeDetaches` 脱离识别。
+    - 双重正负回归测试（`packages/test/tests/`）：`m5_arena_test.zig` 新增 `ownsPointer` 三存储域归属、Debug/Safe 跨区 `free` panic 与 `DX-148` 生成代码单次守卫断言；`m2b_parallel_map_test.zig` 新增 `parallelMap` 调用脱离助手与 `ZXC_RT_SCRUB=1` 防误放负例。
+- **工作量证明与 Diff 摘要**：`PROD_ZIG: +0/-0 NET=+0`，`TEST_ZIG: +379/-1`，`EFF_RX_ZX: +487`（`prod_add=+812, eff +539/-52, raw +812/-69 net +743, new_files=4, DIFF=23`）。

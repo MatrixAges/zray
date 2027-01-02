@@ -1,0 +1,296 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    assignment,
+    binary,
+    binding,
+    boolean,
+    branch,
+    builtin,
+    field,
+    identifier,
+    result,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+import { addFn, wrapper } from "@runtime_ast/mut"
+
+import headerConst from "../header_const"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Context } from "@/ast/emit"
+import type { Env } from "../../model"
+
+export default function ownsPointer(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const const_this_ptr = wrapper(s, K.ConstPointer, sym.this_type)
+
+    const addr_id = identifier(s.context, "addr")
+    const len_id = identifier(s.context, "len")
+    const bool_true = boolean(s.context, true)
+    const bool_false = boolean(s.context, false)
+
+    const self_inline_buf = field(s.context, sym.self_id, "inline_buf")
+    const inline_buf_ref = address(s.context, self_inline_buf)
+    const inline_base_expr = builtin(s.context, B.IntFromPtr, [inline_buf_ref])
+    const inline_base_id = identifier(s.context, "inline_base")
+    const inline_len = field(s.context, self_inline_buf, "len")
+
+    const in_inline = addrInRange(s.context, {
+        addr: addr_id,
+        len: len_id,
+        base: inline_base_id,
+        cap: inline_len
+    })
+
+    const hdr_expr = headerConst(s.context, sym)
+    const hdr_id = identifier(s.context, "hdr")
+    const self_first = field(s.context, sym.self_id, "first")
+    const cur_id = identifier(s.context, "cur")
+    const chunk_id = identifier(s.context, "chunk")
+    const chunk_size = field(s.context, chunk_id, "size")
+    const chunk_next = field(s.context, chunk_id, "next")
+    const chunk_addr = builtin(s.context, B.IntFromPtr, [chunk_id])
+
+    const base_expr = binary(
+        s.context,
+        O.Add,
+        chunk_addr,
+        hdr_id
+    )
+
+    const base_id = identifier(s.context, "base")
+
+    const in_chunk = addrInRange(s.context, {
+        addr: addr_id,
+        len: len_id,
+        base: base_id,
+        cap: chunk_size
+    })
+
+    const hit_start = stmtPos(s)
+
+    result(s.context, bool_true)
+
+    const hit_count = stmtPos(s) - hit_start
+    const loop_start = stmtPos(s)
+
+    binding(s.context, { name: "base", type_expr: sym.usize_prim, value: base_expr })
+
+    branch(s.context, {
+        condition: in_chunk,
+        yes_start: hit_start,
+        yes_count: hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, cur_id, chunk_next)
+
+    const loop_count = stmtPos(s) - loop_start
+
+    const self_direct = field(s.context, sym.self_id, "direct_head")
+    const dcur_id = identifier(s.context, "dcur")
+    const node_id = identifier(s.context, "node")
+    const node_size_id = identifier(s.context, "node_size")
+    const node_size_expr = builtin(s.context, B.SizeOf, [sym.large_node_id])
+    const node_addr = builtin(s.context, B.IntFromPtr, [node_id])
+
+    const l_base_expr = binary(
+        s.context,
+        O.Add,
+        node_addr,
+        node_size_id
+    )
+
+    const l_base_id = identifier(s.context, "l_base")
+    const node_alloc_ptr = field(s.context, node_id, "alloc_ptr")
+    const node_alloc_len = field(s.context, node_id, "alloc_len")
+    const alloc_addr = builtin(s.context, B.IntFromPtr, [node_alloc_ptr])
+
+    const l_end_expr = binary(
+        s.context,
+        O.Add,
+        alloc_addr,
+        node_alloc_len
+    )
+
+    const l_end_id = identifier(s.context, "l_end")
+
+    const l_end_ge_base = binary(
+        s.context,
+        O.GreaterEqual,
+        l_end_id,
+        l_base_id
+    )
+
+    const l_cap_expr = binary(
+        s.context,
+        O.Subtract,
+        l_end_id,
+        l_base_id
+    )
+
+    const l_cap_id = identifier(s.context, "l_cap")
+    const node_next = field(s.context, node_id, "next")
+
+    const in_large = addrInRange(s.context, {
+        addr: addr_id,
+        len: len_id,
+        base: l_base_id,
+        cap: l_cap_id
+    })
+
+    const l_hit_start = stmtPos(s)
+
+    binding(s.context, { name: "l_cap", type_expr: sym.usize_prim, value: l_cap_expr })
+
+    branch(s.context, {
+        condition: in_large,
+        yes_start: hit_start,
+        yes_count: hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const l_hit_count = stmtPos(s) - l_hit_start
+    const dloop_start = stmtPos(s)
+
+    binding(s.context, { name: "l_base", type_expr: sym.usize_prim, value: l_base_expr })
+    binding(s.context, { name: "l_end", type_expr: sym.usize_prim, value: l_end_expr })
+
+    branch(s.context, {
+        condition: l_end_ge_base,
+        yes_start: l_hit_start,
+        yes_count: l_hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, dcur_id, node_next)
+
+    const dloop_count = stmtPos(s) - dloop_start
+    const fn_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "inline_base", type_expr: sym.usize_prim, value: inline_base_expr }
+    )
+
+    branch(s.context, {
+        condition: in_inline,
+        yes_start: hit_start,
+        yes_count: hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "hdr", type_expr: sym.usize_prim, value: hdr_expr })
+    variable(s.context, { name: "cur", type_expr: sym.opt_chunk_ptr, value: self_first })
+
+    whileLoop(s.context, {
+        condition: cur_id,
+        capture: "chunk".bytes,
+        body_start: loop_start,
+        body_count: loop_count
+    })
+
+    binding(
+        s.context,
+        { name: "node_size", type_expr: sym.usize_prim, value: node_size_expr }
+    )
+
+    variable(
+        s.context,
+        { name: "dcur", type_expr: sym.opt_large_node_ptr, value: self_direct }
+    )
+
+    whileLoop(s.context, {
+        condition: dcur_id,
+        capture: "node".bytes,
+        body_start: dloop_start,
+        body_count: dloop_count
+    })
+
+    result(s.context, bool_false)
+
+    const body_count = stmtPos(s) - fn_start
+    const exported = s.source.exported
+
+    addFn(s, {
+        name: "ownsPointer",
+        params: [
+            { name: "self", value: const_this_ptr },
+            { name: "addr", value: sym.usize_prim },
+            { name: "len", value: sym.usize_prim }
+        ],
+        return_type: sym.bool_prim,
+        body_start: fn_start,
+        body_count,
+        exported
+    })
+}
+
+function addrInRange(
+    mut ctx: Context,
+    spec: {
+        addr: u32,
+        len: u32,
+        base: u32,
+        cap: u32
+    }
+): u32 {
+    const ge = binary(
+        ctx,
+        O.GreaterEqual,
+        spec.addr,
+        spec.base
+    )
+
+    const le = binary(
+        ctx,
+        O.LessEqual,
+        spec.len,
+        spec.cap
+    )
+
+    const off = binary(
+        ctx,
+        O.Subtract,
+        spec.addr,
+        spec.base
+    )
+
+    const rem = binary(
+        ctx,
+        O.Subtract,
+        spec.cap,
+        spec.len
+    )
+
+    const fit = binary(
+        ctx,
+        O.LessEqual,
+        off,
+        rem
+    )
+
+    const both = binary(
+        ctx,
+        O.LogicalAnd,
+        ge,
+        le
+    )
+
+    return binary(
+        ctx,
+        O.LogicalAnd,
+        both,
+        fit
+    )
+}

@@ -9,15 +9,19 @@ import {
     field,
     identifier,
     slice,
-    subscript
+    subscript,
+    unary
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
 } from "@/printer/model"
+import { methodCall } from "@runtime_ast/mut"
 
 import { slotClass } from "../alloc"
 import { scrubBytes } from "../debug/hooks"
+import panicGuard from "./panic_guard"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Env } from "../../model"
@@ -159,7 +163,32 @@ export default function smallFree(mut s: RuntimeState, env: Env, e: FreeExprs): 
     assignment(s.context, head_slot, e.mem_ptr)
 
     const cache_count = stmtPos(s) - cache_start
+    const mem_addr_id = identifier(s.context, "mem_addr")
+
+    const owns_call = methodCall(
+        s.context,
+        sym.self_id,
+        "ownsPointer",
+        [mem_addr_id, e.mem_len]
+    )
+
+    const not_owned = unary(s.context, U.Not, owns_call)
+
+    const owner_guard = panicGuard(
+        s,
+        not_owned,
+        "zx.Arena.free: cross-arena small pointer"
+    )
+
     const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: env.debug.check,
+        yes_start: owner_guard.start,
+        yes_count: owner_guard.count,
+        no_start: 0,
+        no_count: 0
+    })
 
     branch(s.context, {
         condition: env.debug.cache,

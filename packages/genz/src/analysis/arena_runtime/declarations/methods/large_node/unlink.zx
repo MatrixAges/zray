@@ -14,6 +14,7 @@ export default function unlinkNode(mut s: RuntimeState, env: Env): void {
 
     const node_prev = field(s.context, node_id, "prev")
     const node_next = field(s.context, node_id, "next")
+    const node_owner = field(s.context, node_id, "owner")
     const p_next = field(s.context, p_id, "next")
     const n_prev = field(s.context, n_id, "prev")
     const self_direct = field(s.context, sym.self_id, "direct_head")
@@ -52,6 +53,8 @@ export default function unlinkNode(mut s: RuntimeState, env: Env): void {
         no_count: 0,
         capture: "n".bytes
     })
+
+    assignment(s.context, node_owner, sym.zero)
 
     const body_count = stmtPos(s) - fn_start
 

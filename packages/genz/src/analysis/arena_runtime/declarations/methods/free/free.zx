@@ -3,12 +3,16 @@ import {
     binary,
     binding,
     branch,
+    builtin,
     expressionStatement,
     field,
     identifier,
     slice
 } from "@/ast/emit"
-import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
 import { addFn, methodCall } from "@runtime_ast/mut"
 
 import { scrubBytes } from "../debug/hooks"
@@ -16,6 +20,7 @@ import { largeRange, nodeFromPayload } from "../large_node"
 import cacheOrFree from "../slab_cache"
 import freeExprs from "./exprs"
 import inlineFast from "./inline_fast"
+import panicGuard from "./panic_guard"
 import smallFree from "./small_free"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
@@ -136,6 +141,21 @@ function largeFree(
     )
 
     const node_expr = nodeFromPayload(s.context, sym, e.mem_ptr)
+    const node_owner = field(s.context, node_id, "owner")
+    const self_owner = builtin(s.context, B.IntFromPtr, [sym.self_id])
+
+    const owner_mismatch = binary(
+        s.context,
+        O.NotEqual,
+        node_owner,
+        self_owner
+    )
+
+    const owner_guard = panicGuard(
+        s,
+        owner_mismatch,
+        "zx.Arena.free: cross-arena large pointer"
+    )
 
     const cache = cacheSlab(s, env, {
         node_id,
@@ -147,6 +167,14 @@ function largeFree(
     const start = stmtPos(s)
 
     binding(s.context, { name: "node", type_expr: sym.large_node_ptr, value: node_expr })
+
+    branch(s.context, {
+        condition: env.debug.check,
+        yes_start: owner_guard.start,
+        yes_count: owner_guard.count,
+        no_start: 0,
+        no_count: 0
+    })
 
     expressionStatement(s.context, unlink_call)
     binding(s.context, { name: "alloc_ptr", value: node_ptr_fld })
