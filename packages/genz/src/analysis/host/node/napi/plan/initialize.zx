@@ -8,9 +8,9 @@ export default function (in: Input): Output {
     return {
         source: in,
         context: context(in.bases),
-        aliases: in.types.kinds.map(row => empty).value,
-        reads: in.types.kinds.map(row => false).value,
-        writes: in.types.kinds.map(row => false).value,
+        aliases: Array.filled(in.types.kinds.length, empty),
+        reads: Array.filled(in.types.kinds.length, false),
+        writes: Array.filled(in.types.kinds.length, false),
         supported: true
     }
 }

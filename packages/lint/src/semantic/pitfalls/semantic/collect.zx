@@ -6,6 +6,7 @@ import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import collectRedundantRefDisposeTry from "./redundant_ref_dispose_try"
+import collectSignedTryUnsignedOrZero from "./signed_try_unsigned_or_zero"
 
 import type { Input, Output } from "./model"
 
@@ -37,10 +38,21 @@ export default function (in: Input): Output {
 
     const dispose_issues = collectRedundantRefDisposeTry(in)
 
-    return loop({ i: 0, issues: discarded }, {
+    const after_dispose = loop({ i: 0, issues: discarded }, {
         while: s => s.i < dispose_issues.length,
         next: s => {
             s.issues = s.issues.push(dispose_issues[s.i]).value
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+
+    const signed_try_issues = collectSignedTryUnsignedOrZero(in)
+
+    return loop({ i: 0, issues: after_dispose }, {
+        while: s => s.i < signed_try_issues.length,
+        next: s => {
+            s.issues = s.issues.push(signed_try_issues[s.i]).value
             s.i += 1
         },
         return: s => s.issues

@@ -4,6 +4,7 @@ import {
     ExpressionsBinaryOperator as B
 } from "@/printer/model"
 import { binding } from "@ast/statements/builder"
+import { guard } from "^host/tree"
 
 import { application_name, input_type, deferred_name } from "../task"
 import {
@@ -14,7 +15,6 @@ import {
     invalid_argc,
     is_deferred_name
 } from "./const"
-import guard from "./guard"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -109,13 +109,16 @@ export default function (in: Input): Output {
         right: expected.id
     })
 
-    return guard({
-        state: {
-            ...in,
-            tree.ast.context: wrong.state,
-            tree.ast.statements: declared_extra
-        },
-        condition: wrong.id,
-        error: invalid_argc
-    })
+    return {
+        ...in,
+        tree: guard({
+            tree: {
+                ...in.tree,
+                ast.context: wrong.state,
+                ast.statements: declared_extra
+            },
+            condition: wrong.id,
+            error: invalid_argc
+        })
+    }
 }

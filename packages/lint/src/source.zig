@@ -12,6 +12,7 @@ const redundant_widen_op = zx.facade.Operation(@import("lint_cli_facade"), "Lint
 const barrel_op = zx.facade.Operation(@import("lint_cli_facade"), "LintBarrel", "lint_barrel");
 const policy_op = zx.facade.Operation(@import("lint_cli_facade"), "LintPolicy", "lint_policy");
 const tuple_input_op = zx.facade.Operation(@import("lint_cli_facade"), "LintTupleInput", "lint_tuple_input");
+const duplicates_op = zx.facade.Operation(@import("lint_cli_facade"), "LintDuplicates", "lint_duplicates");
 const BorrowedRequest = generated.ValueInput;
 const Header = zx.syntax.header;
 pub const formatting_required = "import order, blank lines or indentation require formatting";
@@ -361,6 +362,40 @@ fn dupeWarnings(allocator: std.mem.Allocator, items: anytype) std.mem.Allocator.
     for (items, 0..) |item, i| result[i] = .{ .span = .{ .start = @intCast(item.span.start), .end = @intCast(item.span.end) }, .message = try allocator.dupe(u8, item.message) };
 
     return result;
+}
+
+pub const DuplicateFinding = struct {
+    path: []const u8,
+    line: u64,
+    other_path: []const u8,
+    other_line: u64,
+    lines: u64,
+};
+
+pub fn collectDuplicateBodies(allocator: std.mem.Allocator, paths: []const []const u8, sources: []const []const u8) std.mem.Allocator.Error![]DuplicateFinding {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const res = duplicates_op.executeCanonical(arena.allocator(), .{
+        .paths = paths,
+        .sources = sources,
+    }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const items = try allocator.alloc(DuplicateFinding, res.items.len);
+
+    for (res.items, items) |item, *out| out.* = .{
+        .path = try allocator.dupe(u8, item.path),
+        .line = item.line,
+        .other_path = try allocator.dupe(u8, item.other_path),
+        .other_line = item.other_line,
+        .lines = item.lines,
+    };
+
+    return items;
 }
 
 fn borrowedTree(allocator: std.mem.Allocator, context: anytype, root: ?u64) std.mem.Allocator.Error!@FieldType(BorrowedRequest, "tree") {

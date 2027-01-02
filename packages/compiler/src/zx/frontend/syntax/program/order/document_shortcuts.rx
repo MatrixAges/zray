@@ -1,0 +1,41 @@
+<Module>
+    <Type from="document_model" as="Document" />
+
+    <Args in={Document.Parsed} out={Document.Parsed} />
+
+    <Call module="document_body" in={$in.program} />
+
+    <Call
+        fn="lint/syntax/style/shortcut/rewrite"
+        in={{
+            source: $in.source,
+            header: $in.program,
+            tree: $ctx.document_body,
+            comments: $in.program.comments
+        }}
+    />
+
+    <If on={$ctx.rewrite.is_empty}>
+        <Return value={$in} />
+    </If>
+
+    <Call
+        fn="lint/source/apply_edits"
+        in={[$in.source, $ctx.rewrite]}
+    />
+
+    <Call fn="document_rewritten" />
+
+    <Call
+        module="@frontend/parser/program.rx"
+        in={{ source: $ctx.document_rewritten.source }}
+    />
+
+    <If on={$ctx.program.diagnostic.is_not_null}>
+        <Return value={$in} />
+    </If>
+
+    <Return
+        value={{ ...$ctx.document_rewritten, program: $ctx.program }}
+    />
+</Module>

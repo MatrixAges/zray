@@ -27,7 +27,7 @@ import type { Input, Output, SectionTarget } from "./model"
 export default function (in: Input): Output {
     const { types } = in
 
-    const empty_seen = types.kinds.map(row => false).value
+    const empty_seen = Array.filled(types.kinds.length, false)
 
     const after_input = mark({
         types,
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
 function renderSection(output: u8[], types: Table, target: SectionTarget): u8[] {
     const marked = mark({
         types,
-        state: { seen: types.kinds.map(row => false).value, supported: true },
+        state: { seen: Array.filled(types.kinds.length, false), supported: true },
         id: target.root
     })
 

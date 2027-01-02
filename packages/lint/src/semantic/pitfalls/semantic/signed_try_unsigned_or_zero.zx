@@ -1,0 +1,337 @@
+import { StatementKind } from "core/control_table/model"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import {
+    scalar_i32,
+    scalar_i64,
+    scalar_u64,
+    scalar_u8
+} from "core/type_table/const"
+
+import blockContainsRow from "./block_contains_row"
+
+import type { Input, Output } from "./model"
+
+export default function collectSignedTryUnsignedOrZero(in: Input): Output {
+    const issues: Output = []
+    const ek = in.expr_kinds
+    const el = in.expr_lhs
+    const er = in.expr_rhs
+    const ex = in.expr_extra
+    const es = in.expr_spans
+    const n_e = ek.length < el.length ? ek.length : el.length
+    const max_e = n_e < er.length ? n_e : er.length
+    const bin_k = ExpressionKind.Binary
+
+    return loop({ row: 0, issues }, {
+        while: s => s.row < max_e,
+        next: s => {
+            const r = s.row
+            const is_b = ek[r] == bin_k
+            const coal = is_b && decodeBinaryOperator(er[r]) == BinaryOperator.Coalesce
+
+            if (coal && el[r] + 1 < ex.length) {
+                const lhs: u64 = ex[el[r]]
+                const rhs: u64 = ex[el[r] + 1]
+                const ok_lr = lhs < max_e && rhs < max_e
+                const r_int = ok_lr && ek[rhs] == ExpressionKind.Integer
+                const r_zero = r_int && el[rhs].is_zero && er[rhs].is_zero
+                const un_l = r_zero && ek[lhs] == ExpressionKind.Unary
+                const op = un_l ? decodeUnaryOperator(er[lhs]) : UnaryOperator.Not
+                const try_op = match op {
+                    UnaryOperator.IntTryU8 => true,
+                    UnaryOperator.IntTryU16 => true,
+                    UnaryOperator.IntTryU32 => true,
+                    UnaryOperator.IntTryU64 => true,
+                    _ => false
+                }
+                const try_u = un_l && try_op
+                const inner: u64 = el[lhs]
+                const ty = inner < in.expr_types.length ? in.expr_types[inner] : 0
+                const signed = ty == scalar_i32 || ty == scalar_i64
+                const off = r * 2
+                const emit = try_u && signed && off + 1 < es.length
+
+                if (emit && !isProvenNonNegative(in, r, inner)) {
+                    const msg =
+                        "signed-try-unsigned-or-zero: .try_u*.or_zero on a signed integer without a non-negative guard silently maps negative values to 0; guard >= 0 or handle the optional explicitly"
+
+                    s.issues = s.issues.push({
+                        span: {
+                            start: es[off],
+                            end: es[off + 1]
+                        },
+                        message: msg
+                    }).value
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function isProvenNonNegative(req: Input, row: u64, inner: u64): bool {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+    const er = req.expr_rhs
+
+    if (inner >= ek.length || ek[inner] == ExpressionKind.Integer) {
+        return inner < ek.length
+    }
+
+    const is_un_k = ek[inner] == ExpressionKind.Unary
+    const is_un = is_un_k && inner < el.length && inner < er.length
+
+    const un_op = is_un ? decodeUnaryOperator(er[inner]) : UnaryOperator.Not
+    const child: u64 = is_un ? el[inner] : 0
+    const u_w = is_un && un_op == UnaryOperator.Widen && child < req.expr_types.length
+    const ty_c = u_w ? req.expr_types[child] : 0
+    const w_uns = u_w && ty_c >= scalar_u8 && ty_c <= scalar_u64
+    const is_abs = is_un && un_op == UnaryOperator.Abs
+
+    if (is_abs || w_uns) {
+        return true
+    }
+
+    const neg: u64? = is_un && un_op == UnaryOperator.Negate ? child : null
+    const tgt = { id: inner, neg }
+    const es = req.expr_spans
+    const ex = req.expr_extra
+
+    if (loop({ c: 0, ok: false }, {
+        while: s => !s.ok && s.c < ek.length,
+        next: s => {
+            const is_c = (
+                - ek[s.c] == ExpressionKind.Conditional
+                - and s.c < el.length
+                - and s.c < er.length
+            )
+
+            if (is_c && el[s.c] + 1 < ex.length) {
+                const base: u64 = el[s.c]
+                const cond: u64 = er[s.c]
+                const y_h = spanContains(es, ex[base], row)
+                const n_h = !y_h && spanContains(es, ex[base + 1], row)
+
+                if (y_h || n_h) {
+                    s.ok = condGuardsNonNeg(req, tgt, { cond, sense: y_h })
+                }
+            }
+
+            s.c += 1
+        },
+        return: s => s.ok
+    })) {
+        return true
+    }
+
+    const sk = req.control_statement_kinds
+    const sp = req.control_statement_payloads
+    const bf = req.control_block_first
+    const bc = req.control_block_count
+
+    return loop({ blk: 0, ok: false }, {
+        while: s => !s.ok && s.blk < bf.length,
+        next: s => {
+            const first: u64 = bf[s.blk]
+            const count: u64 = bc[s.blk]
+
+            s.ok = loop({ k: 0, found: false }, {
+                while: bs => !bs.found && bs.k < count,
+                next: bs => {
+                    const st = first + bs.k
+
+                    if (st < sk.length && sk[st] == StatementKind.Branch) {
+                        const p: u64 = sp[st]
+                        const yb: u64 = req.control_branch_yes[p]
+                        const nb: u64 = req.control_branch_no[p]
+                        const cond: u64 = req.control_branch_conditions[p]
+                        const early = bs.k + 1 < count && nb < bc.length && bc[nb].is_zero
+                        const y_hit = blockContainsRow(req, { row, blk: yb }, 0)
+                        const n_hit = !y_hit && blockContainsRow(req, { row, blk: nb }, 0)
+
+                        if (y_hit || n_hit) {
+                            bs.found = condGuardsNonNeg(req, tgt, { cond, sense: y_hit })
+                        } else if (early) {
+                            const y_ok = yb < bc.length && bc[yb].is_not_zero
+                            const last: u64 = y_ok ? bf[yb] + bc[yb] - 1 : 0
+                            const res_k = StatementKind.Result
+                            const exits = y_ok && last < sk.length && sk[last] == res_k
+                            const f_br = { cond, sense: false }
+                            const tail_q = { row, blk: s.blk }
+
+                            if (exits && condGuardsNonNeg(req, tgt, f_br)) {
+                                bs.found = blockContainsRow(req, tail_q, bs.k + 1)
+                            }
+                        }
+                    }
+
+                    bs.k += 1
+                },
+                return: bs => bs.found
+            })
+
+            s.blk += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function condGuardsNonNeg(
+    req: Input,
+    tgt: { id: u64, neg: u64? },
+    branch: { cond: u64, sense: bool }
+): bool {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+    const er = req.expr_rhs
+    const u_not = UnaryOperator.Not
+
+    return loop({ stack: [branch], steps: 0, proven: false }, {
+        while: s => !s.proven && s.steps < 32 && s.stack.is_not_empty,
+        next: s => {
+            const { cond, sense } = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop().value
+            s.steps += 1
+
+            const ok = cond < ek.length && cond < el.length && cond < er.length
+            const k = ok ? ek[cond] : ExpressionKind.None
+            const is_not_op = k == ExpressionKind.Unary
+            const is_not = is_not_op && decodeUnaryOperator(er[cond]) == u_not
+            const is_bin_k = k == ExpressionKind.Binary
+            const is_bin = is_bin_k && el[cond] + 1 < req.expr_extra.length
+
+            if (is_not) {
+                s.stack = s.stack.push({
+                    cond: el[cond],
+                    sense: !sense
+                }).value
+            } else if (is_bin) {
+                const op = decodeBinaryOperator(er[cond])
+                const base: u64 = el[cond]
+                const left: u64 = req.expr_extra[base]
+                const right: u64 = req.expr_extra[base + 1]
+                const split_a = op == BinaryOperator.LogicalAnd && sense
+                const split_o = op == BinaryOperator.LogicalOr && !sense
+                const is_lt = (
+                    - op == BinaryOperator.Less
+                    - or op == BinaryOperator.LessEqual
+                )
+                const is_gt = (
+                    - op == BinaryOperator.Greater
+                    - or op == BinaryOperator.GreaterEqual
+                )
+
+                if (split_a || split_o) {
+                    s.stack = s.stack.push({ cond: left, sense }).value
+                    s.stack = s.stack.push({ cond: right, sense }).value
+                } else if (is_lt || is_gt) {
+                    const flip = sense != is_gt
+                    const strict = sense == (
+                        - op == BinaryOperator.Less
+                        - or op == BinaryOperator.Greater
+                    )
+                    const hi = flip ? right : left
+                    const lo = flip ? left : right
+                    const lo_k = lo < ek.length ? ek[lo] : ExpressionKind.None
+                    const lo_one = (
+                        - lo_k == ExpressionKind.NegativeInteger
+                        - and el[lo] == 1
+                        - and er[lo].is_zero
+                    )
+                    const is_int_k = lo_k == ExpressionKind.Integer
+                    const lo_ok = is_int_k || (strict && lo_one)
+
+                    if (lo_ok && sameTarget(req, hi, tgt.id)) {
+                        s.proven = true
+                    } else if (tgt.neg.is_not_null && sameTarget(req, lo, tgt.neg)) {
+                        const hi_k = hi < ek.length ? ek[hi] : ExpressionKind.None
+                        const hi_z = (
+                            - hi_k == ExpressionKind.Integer
+                            - and el[hi].is_zero
+                            - and er[hi].is_zero
+                        )
+
+                        s.proven = hi_z || hi_k == ExpressionKind.NegativeInteger
+                    }
+                }
+            }
+        },
+        return: s => s.proven
+    })
+}
+
+function sameTarget(req: Input, a: u64, b: u64): bool {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+    const er = req.expr_rhs
+
+    return loop({ a, b, n: 0 }, {
+        while: s => s.n < 20,
+        next: s => {
+            const a_ok = s.a < ek.length && s.a < el.length && s.a < er.length
+            const b_ok = s.b < ek.length && s.b < el.length && s.b < er.length
+
+            if (s.a == s.b) {
+                s.n = 101
+            } else if (!a_ok || !b_ok) {
+                s.n = 100
+            } else {
+                const ka = ek[s.a]
+                const kb = ek[s.b]
+                const w = UnaryOperator.Widen
+                const a_un = ka == ExpressionKind.Unary
+                const b_un = kb == ExpressionKind.Unary
+                const a_w = a_un && decodeUnaryOperator(er[s.a]) == w
+                const b_w = b_un && decodeUnaryOperator(er[s.b]) == w
+
+                if (ka == ExpressionKind.OptionalValue || a_w) {
+                    s.a = el[s.a]
+                    s.n += 1
+                } else if (kb == ExpressionKind.OptionalValue || b_w) {
+                    s.b = el[s.b]
+                    s.n += 1
+                } else if (
+                    - ka == ExpressionKind.Reference
+                    - and kb == ExpressionKind.Reference
+                ) {
+                    s.n = el[s.a] == el[s.b] ? 101 : 100
+                } else if (
+                    - ka == ExpressionKind.Field
+                    - and kb == ExpressionKind.Field
+                ) {
+                    s.n = er[s.a] == er[s.b] ? s.n + 4 : 100
+                    s.a = el[s.a]
+                    s.b = el[s.b]
+                } else {
+                    s.n = 100
+                }
+            }
+        },
+        return: s => s.n == 101
+    })
+}
+
+function spanContains(spans: u64[], outer: u32, inner: u64): bool {
+    const o: u64 = outer
+
+    if (o * 2 + 1 >= spans.length || inner * 2 + 1 >= spans.length) {
+        return false
+    }
+
+    const os = spans[o * 2]
+    const oe = spans[o * 2 + 1]
+    const is = spans[inner * 2]
+    const ie = spans[inner * 2 + 1]
+    const non_empty = os < oe && is < ie
+
+    return non_empty && os <= is && ie <= oe
+}

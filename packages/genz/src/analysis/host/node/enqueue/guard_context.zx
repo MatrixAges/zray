@@ -1,9 +1,9 @@
 import { path } from "@/ast/context"
+import { guard } from "^host/tree"
 
 import { closing_name, busy_name } from "../context"
 import { context_name } from "../task"
 import { environment_closing, reentrant_invocation } from "./const"
-import guard from "./guard"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -14,19 +14,19 @@ export default function (in: Input): Output {
     })
 
     const available = guard({
-        state: { ...in, tree.ast.context: closing.state },
+        tree: { ...in.tree, ast.context: closing.state },
         condition: closing.id,
         error: environment_closing
     })
 
-    const busy = path({
-        state: available.tree.ast.context,
-        path: [context_name, busy_name]
-    })
+    const busy = path({ state: available.ast.context, path: [context_name, busy_name] })
 
-    return guard({
-        state: { ...available, tree.ast.context: busy.state },
-        condition: busy.id,
-        error: reentrant_invocation
-    })
+    return {
+        ...in,
+        tree: guard({
+            tree: { ...available, ast.context: busy.state },
+            condition: busy.id,
+            error: reentrant_invocation
+        })
+    }
 }

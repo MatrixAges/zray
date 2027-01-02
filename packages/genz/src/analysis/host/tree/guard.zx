@@ -2,25 +2,27 @@ import { text } from "@/ast/context"
 import { ExpressionsKind as K } from "@/printer/model"
 import { branch, open, result } from "@ast/statements/builder"
 
-import type { State, State as Output } from "./model"
+import type { State as Tree } from "./model"
 
-export type Input = { state: State, condition: u32, error: string }
+export type Input = { tree: Tree, condition: u32, error: string }
+
+export type Output = Tree
 
 export default function (in: Input): Output {
     const value = text({
-        state: in.state.tree.ast.context,
+        state: in.tree.ast.context,
         kind: K.ErrorValue,
         value: in.error.bytes
     })
 
-    const scope = open(in.state.tree.ast.statements)
+    const scope = open(in.tree.ast.statements)
 
     const returned = result({ state: scope.state, value: value.id })
 
     return {
-        ...in.state,
-        tree.ast.context: value.state,
-        tree.ast.statements: branch({
+        ...in.tree,
+        ast.context: value.state,
+        ast.statements: branch({
             scope: { ...scope, state: returned },
             condition: in.condition
         })

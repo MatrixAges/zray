@@ -12,7 +12,10 @@ type Example = {
 function pitfall(rule: string, examples: Record<string, Example>) {
     for (const [name, { source, file = 'main.zx', warns, extraFiles }] of Object.entries(examples)) {
         test(`pitfall lint / ${rule} / ${name}`, () => {
-            const semantic = rule === 'discarded-allocating-call' || rule === 'redundant-manual-ref-dispose-try'
+            const semantic =
+                rule === 'discarded-allocating-call' ||
+                rule === 'redundant-manual-ref-dispose-try' ||
+                rule === 'signed-try-unsigned-or-zero'
             const files: Record<string, string> = { ...extraFiles, [file]: source }
 
             if (semantic && !('pkg.yaml' in files)) {
@@ -937,5 +940,133 @@ pitfall('redundant-manual-ref-dispose-try', {
         source: streamMain(`const s = stream.openStream(1)
 
     return try! stream.tryRead(s, in)`)
+    }
+})
+
+pitfall('signed-try-unsigned-or-zero', {
+    'unguarded i64.try_u32.or_zero warns': {
+        warns: true,
+        source: `export type Input = i64
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return in.try_u32.or_zero
+}
+`
+    },
+    'unguarded i32.try_u16.or_zero warns': {
+        warns: true,
+        source: `export type Input = i32
+
+export type Output = u16
+
+export default function (in: Input): Output {
+    return in.try_u16.or_zero
+}
+`
+    },
+    'guarded >= 0 ternary does not warn': {
+        warns: false,
+        source: `export type Input = i64
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return in.is_non_negative ? in.try_u32.or_zero : 0
+}
+`
+    },
+    'guarded < 0 false-branch ternary does not warn': {
+        warns: false,
+        source: `export type Input = i64
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return in.is_negative ? 6 : in.try_u32.or_zero
+}
+`
+    },
+    'early return on < 0 does not warn': {
+        warns: false,
+        source: `export type Input = i64
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    if (in.is_negative) {
+        return 0
+    }
+
+    return in.try_u32.or_zero
+}
+`
+    },
+    'unsigned u64.try_u32.or_zero does not warn': {
+        warns: false,
+        source: `export type Input = u64
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return in.try_u32.or_zero
+}
+`
+    }
+})
+
+function duplicateBodyModule(linesCount: number, commentSuffix = ''): string {
+    const bodyLines: string[] = []
+
+    for (let i = 0; i < linesCount; i++) {
+        bodyLines.push(`    const v${i}: u64 = in + ${i}`)
+    }
+
+    const extraComment = commentSuffix.length > 0 ? `\n\n    ${commentSuffix}` : ''
+    const lastIdx = linesCount - 1
+
+    return `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+${bodyLines.join('\n')}${extraComment}
+
+    return v${lastIdx}
+}
+`
+}
+
+test('batch lint / cross-file duplicate function body > 20 lines warns', () => {
+    const fixture = createFixture({
+        'a.zx': duplicateBodyModule(20),
+        'b.zx': duplicateBodyModule(20, '// extra comment')
+    })
+
+    try {
+        const result = fixture.run(['lint', 'a.zx', 'b.zx'])
+        assert.equal(result.status, 0, result.stderr)
+        assert.match(
+            result.stderr,
+            /warning\[duplicate\]: b\.zx:\d+:1: function body \(\d+ lines\) duplicates a\.zx:\d+/
+        )
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('batch lint / cross-file duplicate function body <= 20 lines does not warn', () => {
+    const fixture = createFixture({
+        'a.zx': duplicateBodyModule(19),
+        'b.zx': duplicateBodyModule(19, '// extra comment')
+    })
+
+    try {
+        const result = fixture.run(['lint', 'a.zx', 'b.zx'])
+        assert.equal(result.status, 0, result.stderr)
+        assert.doesNotMatch(result.stderr, /warning\[duplicate\]/)
+    } finally {
+        fixture.cleanup()
     }
 })

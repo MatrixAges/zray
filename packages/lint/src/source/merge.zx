@@ -2,7 +2,12 @@ import sortEdits from "./sort_edits"
 
 import type { Edit } from "./model"
 
-export type Input = { ordered: Edit[], header: Edit[], body: Edit[] }
+export type Input = {
+    ordered: Edit[],
+    header: Edit[],
+    body: Edit[],
+    shortcuts?: Edit[]
+}
 
 export type Output = Edit[]
 
@@ -43,5 +48,31 @@ export default function (in: Input): Output {
         return: state => state.out
     })
 
-    return sortEdits(all)
+    if (in.shortcuts.is_null) {
+        return sortEdits(all)
+    }
+
+    const shortcuts = in.shortcuts
+
+    if (shortcuts.is_empty) {
+        return sortEdits(all)
+    }
+
+    const with_shortcuts = loop({ index: 0, out: all }, {
+        while: state => state.index < shortcuts.length,
+        next: state => {
+            const edit = shortcuts[state.index]
+
+            const overlaps = state.out.some(e => edit.start < e.end && e.start < edit.end)
+
+            if (!overlaps) {
+                state.out = state.out.push(edit).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.out
+    })
+
+    return sortEdits(with_shortcuts)
 }

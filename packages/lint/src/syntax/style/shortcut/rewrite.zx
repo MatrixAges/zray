@@ -1,0 +1,360 @@
+import bytes from "std:bytes"
+
+import { ExprKind, ImportKind, Operator, StatementKind } from "@/syntax/model"
+
+import sliceSpan from "./slice_span"
+
+import type { Edit, Span } from "@/source"
+import type { Body, ExprNode, ExprTree, Program } from "@/syntax/model"
+
+export type Input = {
+    source: u8[],
+    header: Program,
+    tree?: Body,
+    comments: Span[]
+}
+
+export type Output = Edit[]
+
+export default function (in: Input): Output {
+    const { source, header, tree } = in
+
+    if (tree.is_null) {
+        return []
+    }
+
+    const nodes = tree.expressions.nodes
+    const stmts = tree.blocks.statements
+
+    const init_mut_rhs: bool[] = Array.filled(nodes.length, false)
+
+    const mut_rhs = loop({ i: 0, flags: init_mut_rhs }, {
+        while: s => s.i < stmts.length,
+        next: s => {
+            const stmt = stmts[s.i]
+
+            if (stmt.kind == StatementKind.MutBind && stmt.first < nodes.length) {
+                s.flags[stmt.first] = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.flags
+    })
+
+    const has_math = hasStdMathImport(source, header)
+
+    const candidates: Edit[] = loop({ i: 0, edits: [] }, {
+        while: state => state.i < nodes.length,
+        next: state => {
+            const edit = rewriteExpr(in, {
+                row: state.i,
+                mut_rhs: mut_rhs[state.i],
+                has_math
+            })
+
+            if (edit.is_not_null) {
+                state.edits = state.edits.push(edit).value
+            }
+
+            state.i += 1
+        },
+        return: state => state.edits
+    })
+
+    return filterNonOverlapping(candidates)
+}
+
+function hasStdMathImport(source: u8[], header: Program): bool {
+    return header.imports.some(imp => {
+        const ok = (
+            - imp.kind == ImportKind.Function
+            - and !imp.wildcard
+            - and imp.count == 1
+            - and imp.path.end > imp.path.start + 2
+            - and imp.path.end <= source.length
+            - and imp.first < header.import_names.length
+        )
+
+        const path_span: Span = { start: imp.path.start + 1, end: imp.path.end - 1 }
+
+        return match {
+            !ok => false,
+            !spanEq(source, path_span, "std:math") => false,
+            _ => spanEq(source, header.import_names[imp.first], "math")
+        }
+    })
+}
+
+function rewriteExpr(
+    req: Input,
+    spec: { row: u64, mut_rhs: bool, has_math: bool }
+): Edit? {
+    if (req.tree.is_null) {
+        return null
+    }
+
+    const { source, comments } = req
+
+    const exprs = req.tree.expressions
+    const nodes = exprs.nodes
+    const node = nodes[spec.row]
+
+    if (node.condition_list || node.expression_list) {
+        return null
+    }
+
+    const skip_coalesce = spec.mut_rhs && node.operator == Operator.Coalesce
+
+    const found = match node.kind {
+        ExprKind.Call => spec.has_math ? matchMathAbs(source, exprs, node) : null,
+        ExprKind.Binary => skip_coalesce ? null : matchBinary(source, nodes, node),
+        _ => null
+    }
+
+    if (found.is_null) {
+        return null
+    }
+
+    const is_bin = node.kind == ExprKind.Binary
+    const edit_start = is_bin ? nodeStart(nodes, spec.row) : node.span.start
+    const edit_end = node.span.end
+    const target = nodes[found.target]
+    const t_start = nodeStart(nodes, found.target)
+
+    const bad = (
+        - edit_start >= edit_end
+        - or edit_end > source.length
+        - or t_start > target.span.end
+        - or target.span.end > source.length
+        - or comments.some(c => c.start < edit_end && edit_start < c.end)
+    )
+
+    if (bad) {
+        return null
+    }
+
+    const raw = source.slice(t_start, target.span.end)
+
+    const prefix = match isPostfixOrAtomic(target.kind) {
+        true => raw,
+        _ => bytes.join("", ["(", raw, ")"])
+    }
+
+    return {
+        start: edit_start,
+        end: edit_end,
+        replacement: bytes.join("", [prefix, found.suffix])
+    }
+}
+
+function matchMathAbs(
+    source: u8[],
+    exprs: ExprTree,
+    node: ExprNode
+): { target: u64, suffix: u8[] }? {
+    const nodes = exprs.nodes
+    const callee = nodes[node.first]
+
+    if (node.count != 1 || node.type_argument.is_not_zero) {
+        return null
+    }
+
+    if (callee.kind != ExprKind.Field) {
+        return null
+    }
+
+    const recv = nodes[callee.first]
+    const ok = recv.kind == ExprKind.Identifier && spanEq(source, recv.name, "math")
+
+    if (ok && spanEq(source, callee.name, "abs")) {
+        return {
+            target: exprs.extra_data[node.head],
+            suffix: ".abs"
+        }
+    }
+
+    return null
+}
+
+function matchBinary(
+    source: u8[],
+    nodes: ExprNode[],
+    node: ExprNode
+): { target: u64, suffix: u8[] }? {
+    const left = nodes[node.first]
+    const right = nodes[node.second]
+
+    if (node.operator == Operator.Coalesce) {
+        const empty_list = right.kind == ExprKind.List && right.count.is_zero
+
+        return match {
+            isZero(right, source) => { target: node.first, suffix: ".or_zero" },
+            isEmptyStr(right, source) || empty_list =>
+                { target: node.first, suffix: ".or_empty" },
+            right.kind == ExprKind.Boolean => {
+                target: node.first,
+                suffix: right.flag ? ".or_true" : ".or_false"
+            },
+            _ => null
+        }
+    }
+
+    const eq = node.operator == Operator.Equal
+    const ne = node.operator == Operator.NotEqual
+
+    if (eq || ne) {
+        const ml = modTwo(nodes, source, node.first)
+        const mr = modTwo(nodes, source, node.second)
+        const nul = (left.kind == ExprKind.Null) != (right.kind == ExprKind.Null)
+        const emp = isEmptyStr(left, source) != isEmptyStr(right, source)
+        const nul_t = left.kind == ExprKind.Null ? node.second : node.first
+        const emp_t = isEmptyStr(left, source) ? node.second : node.first
+        const parity_s: u8[] = eq ? ".is_even" : ".is_odd"
+
+        const hit: { target: u64, suffix: u8[] }? = match {
+            nul => { target: nul_t, suffix: eq ? ".is_null" : ".is_not_null" },
+            emp => { target: emp_t, suffix: eq ? ".is_empty" : ".is_not_empty" },
+            ml.is_not_null && isNumLit(right, source, "0") =>
+                { target: ml, suffix: parity_s },
+            mr.is_not_null && isNumLit(left, source, "0") =>
+                { target: mr, suffix: parity_s },
+            eq && ml.is_not_null && isNumLit(right, source, "1") =>
+                { target: ml, suffix: ".is_odd" },
+            eq && mr.is_not_null && isNumLit(left, source, "1") =>
+                { target: mr, suffix: ".is_odd" },
+            _ => null
+        }
+
+        if (hit.is_not_null) {
+            return hit
+        }
+    }
+
+    const lz = isZero(left, source) && !isNonZeroTarget(right, source)
+    const rz = isZero(right, source) && !isNonZeroTarget(left, source)
+
+    if (!lz && !rz) {
+        return null
+    }
+
+    const target = rz ? node.first : node.second
+
+    return match node.operator {
+        Operator.Equal => { target, suffix: ".is_zero" },
+        Operator.NotEqual => { target, suffix: ".is_not_zero" },
+        Operator.Greater => { target, suffix: rz ? ".is_positive" : ".is_negative" },
+        Operator.Less => { target, suffix: rz ? ".is_negative" : ".is_positive" },
+        _ => null
+    }
+}
+
+function nodeStart(nodes: ExprNode[], row: u64): u64 {
+    return loop({ cur: row, done: false, steps: 0 }, {
+        while: s => !s.done && s.cur < nodes.length && s.steps < nodes.length,
+        next: s => {
+            const n = nodes[s.cur]
+            const left_span = match n.kind {
+                ExprKind.Binary => true,
+                ExprKind.Pipeline => true,
+                ExprKind.Conditional => true,
+                ExprKind.Range => true,
+                _ => false
+            }
+            const step = left_span && (s.cur == row || !n.parenthesized)
+
+            if (step) {
+                s.cur = n.first
+                s.steps += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => {
+            const leaf = nodes[s.cur]
+            const unwrapped_child = s.cur != row && leaf.parenthesized
+
+            return unwrapped_child ? leaf.outer_span.start : leaf.span.start
+        }
+    })
+}
+
+function isPostfixOrAtomic(kind: ExprKind): bool {
+    return match kind {
+        ExprKind.Identifier => true,
+        ExprKind.Field => true,
+        ExprKind.Index => true,
+        ExprKind.Call => true,
+        ExprKind.List => true,
+        ExprKind.Map => true,
+        ExprKind.Object => true,
+        ExprKind.String => true,
+        ExprKind.Char => true,
+        ExprKind.Number => true,
+        ExprKind.Boolean => true,
+        ExprKind.Template => true,
+        _ => false
+    }
+}
+
+function modTwo(nodes: ExprNode[], source: u8[], row: u64): u64? {
+    const node = nodes[row]
+    const is_rem = node.kind == ExprKind.Binary && node.operator == Operator.Remainder
+    const list = node.expression_list || node.condition_list
+    const ok = is_rem && !list && isNumLit(nodes[node.second], source, "2")
+
+    return ok ? node.first : null
+}
+
+function spanEq(source: u8[], span: Span, expected: u8[]): bool {
+    return bytes.equals(sliceSpan({ source, span }), expected)
+}
+
+function isNumLit(node: ExprNode, source: u8[], expected: u8[]): bool {
+    return node.kind == ExprKind.Number && spanEq(source, node.span, expected)
+}
+
+function isZero(node: ExprNode, source: u8[]): bool {
+    return isNumLit(node, source, "0") || isNumLit(node, source, "0.0")
+}
+
+function isEmptyStr(node: ExprNode, source: u8[]): bool {
+    return node.kind == ExprKind.String && spanEq(source, node.span, "\"\"")
+}
+
+function isNonZeroTarget(node: ExprNode, source: u8[]): bool {
+    if (node.kind == ExprKind.Number) {
+        return true
+    }
+
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    return spanEq(source, node.name, "length") || spanEq(source, node.name, "size")
+}
+
+function filterNonOverlapping(candidates: Edit[]): Edit[] {
+    const sorted = candidates.sort((a, b) => match {
+        a.start < b.start => -1,
+        a.start > b.start => 1,
+        a.end > b.end => -1,
+        a.end < b.end => 1,
+        _ => 0
+    }).value
+
+    return loop({ index: 0, prev_end: 0, out: [] }, {
+        while: state => state.index < sorted.length,
+        next: state => {
+            const edit = sorted[state.index]
+
+            if (edit.start >= state.prev_end) {
+                state.out = state.out.push(edit).value
+                state.prev_end = edit.end
+            }
+
+            state.index += 1
+        },
+        return: state => state.out
+    })
+}

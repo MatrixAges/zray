@@ -1,9 +1,9 @@
 import { path } from "@/ast/context"
+import { guard } from "^host/tree"
 
 import { running_name } from "../context"
 import { context_name } from "../task"
 import { pending_async } from "./const"
-import guard from "./guard"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -13,11 +13,12 @@ export default function (in: Input): Output {
         path: [context_name, running_name]
     })
 
-    const guarded = guard({
-        state: { ...in, tree.ast.context: running.state },
-        condition: running.id,
-        error: pending_async
-    })
-
-    return guarded
+    return {
+        ...in,
+        tree: guard({
+            tree: { ...in.tree, ast.context: running.state },
+            condition: running.id,
+            error: pending_async
+        })
+    }
 }

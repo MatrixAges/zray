@@ -4,12 +4,11 @@ import {
     ExpressionsBinaryOperator as B,
     ExpressionsKind as K
 } from "@/printer/model"
-import { errorUnion, method } from "^host/tree"
+import { errorUnion, guard, method } from "^host/tree"
 
 import { api_name } from "../../context"
 import { ok_tag, status_type, status_name, check_name } from "../../task"
 import { pending_tag, pending_exception, invalid_node_value } from "./const"
-import guard from "./guard"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -29,14 +28,14 @@ export default function (in: Input): Output {
         right: pending.id
     })
 
-    const pending_guard = guard({
-        state: { ...in, tree.ast.context: pending_status.state },
+    const pending_tree = guard({
+        tree: { ...in.tree, ast.context: pending_status.state },
         condition: pending_status.id,
         error: pending_exception
     })
 
     const ok = text({
-        state: pending_guard.tree.ast.context,
+        state: pending_tree.ast.context,
         kind: K.EnumLiteral,
         value: ok_tag.bytes
     })
@@ -48,40 +47,27 @@ export default function (in: Input): Output {
         right: ok.id
     })
 
-    const invalid_guard = guard({
-        state: {
-            ...in,
-            tree.ast.context: bad.state,
-            tree.ast.statements: pending_guard.tree.ast.statements
-        },
+    const invalid_tree = guard({
+        tree: { ...pending_tree, ast.context: bad.state },
         condition: bad.id,
         error: invalid_node_value
     })
 
     const status_type_node = path({
-        state: invalid_guard.tree.ast.context,
+        state: invalid_tree.ast.context,
         path: [api_name, status_type]
     })
 
     const unit = primitive({ state: status_type_node.state, value: P.Void })
 
     const return_type = errorUnion({
-        state: {
-            ...in.tree,
-            ast.context: unit.state,
-            ast.statements: invalid_guard.tree.ast.statements
-        },
+        state: { ...invalid_tree, ast.context: unit.state },
         payload: unit.id,
         inferred: true
     })
 
     const tree = method({
-        state: {
-            ...in.tree,
-            ast.context: return_type.state.ast.context,
-            ast.statements: invalid_guard.tree.ast.statements,
-            extra: return_type.state.extra
-        },
+        state: { ...return_type.state, ast.statements: invalid_tree.ast.statements },
         name: check_name,
         parameters: [{ name: status_name, value: status_type_node.id }],
         return_type: return_type.id,

@@ -1,0 +1,94 @@
+import { StatementKind } from "core/control_table/model"
+
+import type { Input } from "./model"
+
+export default function blockContainsRow(
+    req: Input,
+    query: { row: u64, blk: u64 },
+    start: u64
+): bool {
+    const sk = req.control_statement_kinds
+    const sp = req.control_statement_payloads
+    const bf = req.control_block_first
+    const bc = req.control_block_count
+    const yb = req.control_branch_yes
+    const nb = req.control_branch_no
+
+    return loop({ stack: [query.blk], first: true, found: false }, {
+        while: s => !s.found && s.stack.is_not_empty,
+        next: s => {
+            const blk = s.stack[s.stack.length - 1]
+            const k0 = s.first ? start : 0
+
+            s.stack = s.stack.pop().value
+            s.first = false
+
+            if (blk < bf.length && blk < bc.length) {
+                const base: u64 = bf[blk]
+                const count: u64 = bc[blk]
+                const st_ok = base + count <= sk.length && base + count <= sp.length
+                const k_end = st_ok ? count : 0
+
+                const res = loop({ k: k0, stack: s.stack, found: false }, {
+                    while: bs => !bs.found && bs.k < k_end,
+                    next: bs => {
+                        const st = base + bs.k
+                        const kind = sk[st]
+                        const p: u64 = sp[st]
+                        const erow = stmtExpr(req, kind, p)
+
+                        const hit = (
+                            - erow.is_not_null
+                            - and spanContains(req.expr_spans, erow, query.row)
+                        )
+
+                        if (hit) {
+                            bs.found = true
+                        } else if (kind == StatementKind.Branch && p < yb.length) {
+                            bs.stack = bs.stack.push(yb[p]).value.push(nb[p]).value
+                        }
+
+                        bs.k += 1
+                    },
+                    return: bs => bs.pick("stack", "found")
+                })
+
+                s.stack = res.stack
+                s.found = res.found
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function stmtExpr(req: Input, kind: StatementKind, p: u64): u32? {
+    if (kind == StatementKind.Result) {
+        return p < req.control_results.length ? req.control_results[p] : null
+    }
+
+    const xs: u32[] = match kind {
+        StatementKind.Evaluate => req.control_evaluations,
+        StatementKind.Constant => req.control_constant_values,
+        StatementKind.Destructure => req.control_destructure_values,
+        StatementKind.Branch => req.control_branch_conditions,
+        _ => []
+    }
+
+    return p < xs.length ? xs[p] : null
+}
+
+function spanContains(spans: u64[], outer: u32, inner: u64): bool {
+    const o: u64 = outer
+
+    if (o * 2 + 1 >= spans.length || inner * 2 + 1 >= spans.length) {
+        return false
+    }
+
+    const os = spans[o * 2]
+    const oe = spans[o * 2 + 1]
+    const is = spans[inner * 2]
+    const ie = spans[inner * 2 + 1]
+    const non_empty = os < oe && is < ie
+
+    return non_empty && os <= is && ie <= oe
+}

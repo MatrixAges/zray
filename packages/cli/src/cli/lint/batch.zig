@@ -1,4 +1,5 @@
 const std = @import("std");
+const lint = @import("lint");
 const lint_io_ops = @import("cli_source").lint_io_ops;
 const Compile = @import("../compilation/state.zig");
 const max_workers: usize = 8;
@@ -201,6 +202,29 @@ pub fn run(
         if (item.stdout.len != 0) try stdout.writeAll(item.stdout);
         if (item.stderr.len != 0) try stderr.writeAll(item.stderr);
         if (!item.ok) all_ok = false;
+    }
+
+    if (options.linting and files.len >= 2) {
+        const tmp = collect_arena.allocator();
+        var zx_paths: std.ArrayList([]const u8) = .empty;
+        var zx_sources: std.ArrayList([]const u8) = .empty;
+
+        for (files) |file_path| {
+            if (!std.mem.endsWith(u8, file_path, ".zx")) continue;
+
+            const src = std.Io.Dir.cwd().readFileAlloc(io, file_path, tmp, .limited(2 * 1024 * 1024)) catch continue;
+
+            try zx_paths.append(tmp, file_path);
+            try zx_sources.append(tmp, src);
+        }
+
+        if (zx_paths.items.len >= 2) {
+            const findings = try lint.source.collectDuplicateBodies(tmp, zx_paths.items, zx_sources.items);
+
+            for (findings) |item| {
+                try stderr.print("warning[duplicate]: {s}:{d}:1: function body ({d} lines) duplicates {s}:{d}\n", .{ item.path, item.line, item.lines, item.other_path, item.other_line });
+            }
+        }
     }
 
     return all_ok;

@@ -13,6 +13,7 @@ import {
     ExpressionsUnaryOperator as U
 } from "@/printer/model"
 import { binding, branch, forLoop, open } from "@ast/statements/builder"
+import { guard } from "^host/tree"
 
 import { api_name, env_name } from "../context"
 import { check } from "../task"
@@ -28,7 +29,6 @@ import {
     expected_function,
     is_deferred_name
 } from "./const"
-import guard from "./guard"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -93,14 +93,14 @@ export default function (in: Input): Output {
         right: function_kind.id
     })
 
-    const guarded = guard({
-        state: { ...in, tree: { ...checked, ast.context: condition.state } },
+    const next_tree = guard({
+        tree: { ...checked, ast.context: condition.state },
         condition: condition.id,
         error: expected_function
     })
 
     const loop = forLoop({
-        scope: { ...scope, state: guarded.tree.ast.statements },
+        scope: { ...scope, state: next_tree.ast.statements },
         columns: in.loops,
         iterable: values.id,
         capture: callback_value.bytes
@@ -111,5 +111,9 @@ export default function (in: Input): Output {
         condition: not_deferred.id
     })
 
-    return { ...guarded, tree.ast.statements: branched, loops: loop.columns }
+    return {
+        ...in,
+        tree: { ...next_tree, ast.statements: branched },
+        loops: loop.columns
+    }
 }

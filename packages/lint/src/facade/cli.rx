@@ -128,6 +128,19 @@
             </If>
         </Case>
 
+        <Case value={Facade.Op.LintDuplicates}>
+            <If on={$in.lint_duplicates.is_not_null}>
+                <Call
+                    fn="../semantic/duplicate/detect"
+                    in={$in.lint_duplicates}
+                />
+
+                <Return
+                    value={{ lint_duplicates: { items: $ctx.detect } }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Op.FormatConfigJson}>
             <If on={$in.format_config_json.is_not_null}>
                 <Call

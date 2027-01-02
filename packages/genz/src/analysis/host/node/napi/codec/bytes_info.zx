@@ -1,5 +1,6 @@
 import { address, binary, integer, path } from "@/ast/context"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
+import { guard } from "^host/tree"
 
 import { env_name } from "../../context"
 import { value_name } from "../../task"
@@ -15,7 +16,6 @@ import {
     uint8_array_kind,
     uint8_clamped_kind
 } from "./const"
-import guard from "./guard"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -82,21 +82,12 @@ export default function (in: Input): Output {
         right: bad_second.id
     })
 
-    const guarded = guard({
-        state: {
-            ...in,
-            tree.ast.context: bad.state,
-            tree.ast.statements: queried.ast.statements,
-            tree.extra: queried.extra
-        },
-        condition: bad.id,
-        error: expected_byte_array
-    })
-
     return {
         ...in,
-        tree.ast.context: guarded.tree.ast.context,
-        tree.ast.statements: guarded.tree.ast.statements,
-        tree.extra: queried.extra
+        tree: guard({
+            tree: { ...queried, ast.context: bad.state },
+            condition: bad.id,
+            error: expected_byte_array
+        })
     }
 }

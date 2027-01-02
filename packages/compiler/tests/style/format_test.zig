@@ -448,7 +448,7 @@ test "style: CT-2 formats pure numeric arrays into compact aligned multi-column 
         "    const signed_ints = [\n" ++
         "        -100, 0, -1, 1000, -42, 7\n" ++
         "    ]\n\n" ++
-        "    return in + signed_ints[0] + (signed_floats[0] < 0.0 ? 1 : 0)\n" ++
+        "    return in + signed_ints[0] + (signed_floats[0].is_negative ? 1 : 0)\n" ++
         "}\n";
 
     try expectFormatted(signed_float_input, "signed_float.zx", expected_signed_float);
@@ -747,4 +747,183 @@ test "style: DX-93 strips redundant double parentheses around loop while, bindin
     ;
 
     try expectFormatted(source, "condition_list_double_parens.zx", expected);
+}
+
+test "style: AR-28 rewrites unconditionally equivalent shortcuts and is idempotent" {
+    const source =
+        \\import math from "std:math"
+        \\
+        \\export type Input = {
+        \\    x: i64,
+        \\    f: f64,
+        \\    s: string,
+        \\    opt?: i64,
+        \\    fopt?: f64,
+        \\    sopt?: string,
+        \\    lopt?: u64[],
+        \\    bopt?: bool,
+        \\    a: i64,
+        \\    b: i64
+        \\}
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const n1 = in.x == null
+        \\    const n2 = null == in.x
+        \\    const n3 = in.x != null
+        \\    const n4 = null != in.x
+        \\    const z1 = in.x == 0
+        \\    const z2 = 0 == in.x
+        \\    const z3 = in.f == 0.0
+        \\    const z4 = 0.0 == in.f
+        \\    const nz1 = in.x != 0
+        \\    const nz2 = 0 != in.x
+        \\    const p1 = in.x > 0
+        \\    const p2 = 0 < in.x
+        \\    const ng1 = in.x < 0
+        \\    const ng2 = 0 > in.x
+        \\    const e1 = in.s == ""
+        \\    const e2 = "" == in.s
+        \\    const ne1 = in.s != ""
+        \\    const ne2 = "" != in.s
+        \\    const ev1 = in.x % 2 == 0
+        \\    const ev2 = 0 == in.x % 2
+        \\    const od1 = in.x % 2 != 0
+        \\    const od2 = 0 != in.x % 2
+        \\    const od3 = in.x % 2 == 1
+        \\    const od4 = 1 == in.x % 2
+        \\    const c1 = in.opt ?? 0
+        \\    const c2 = in.fopt ?? 0.0
+        \\    const c3 = in.sopt ?? ""
+        \\    const c4 = in.lopt ?? []
+        \\    const c5 = in.bopt ?? true
+        \\    const c6 = in.bopt ?? false
+        \\    const m1 = math.abs(in.x)
+        \\    const m2 = math.abs(in.a + in.b)
+        \\    const b1 = in.a + in.b == 0
+        \\    const b2 = (in.a + in.b) == 0
+        \\    const b3 = 0 == (in.a + in.b)
+        \\    const b4 = (in.a + in.b) % 2 == 0
+        \\    const g1 = n1 && n2 && n3 && n4 && z1 && z2 && z3 && z4
+        \\    const g2 = nz1 && nz2 && p1 && p2 && ng1 && ng2 && e1 && e2
+        \\    const g3 = ne1 && ne2 && ev1 && ev2 && od1 && od2 && od3 && od4
+        \\    const g4 = b1 && b2 && b3 && b4 && helper(c1) && c5 && c6
+        \\    const g5 = c2 > 1.0 && c3 != "x" && c4.length > 0 && m1 == m2
+        \\
+        \\    return g1 && g2 && g3 && g4 && g5
+        \\}
+        \\
+        \\function helper(v: i64): bool {
+        \\    return v == 0
+        \\}
+        \\
+    ;
+
+    const expected =
+        \\import math from "std:math"
+        \\
+        \\export type Input = {
+        \\    x: i64,
+        \\    f: f64,
+        \\    s: string,
+        \\    opt?: i64,
+        \\    fopt?: f64,
+        \\    sopt?: string,
+        \\    lopt?: u64[],
+        \\    bopt?: bool,
+        \\    a: i64,
+        \\    b: i64
+        \\}
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const n1 = in.x.is_null
+        \\    const n2 = in.x.is_null
+        \\    const n3 = in.x.is_not_null
+        \\    const n4 = in.x.is_not_null
+        \\    const z1 = in.x.is_zero
+        \\    const z2 = in.x.is_zero
+        \\    const z3 = in.f.is_zero
+        \\    const z4 = in.f.is_zero
+        \\    const nz1 = in.x.is_not_zero
+        \\    const nz2 = in.x.is_not_zero
+        \\    const p1 = in.x.is_positive
+        \\    const p2 = in.x.is_positive
+        \\    const ng1 = in.x.is_negative
+        \\    const ng2 = in.x.is_negative
+        \\    const e1 = in.s.is_empty
+        \\    const e2 = in.s.is_empty
+        \\    const ne1 = in.s.is_not_empty
+        \\    const ne2 = in.s.is_not_empty
+        \\    const ev1 = in.x.is_even
+        \\    const ev2 = in.x.is_even
+        \\    const od1 = in.x.is_odd
+        \\    const od2 = in.x.is_odd
+        \\    const od3 = in.x.is_odd
+        \\    const od4 = in.x.is_odd
+        \\    const c1 = in.opt.or_zero
+        \\    const c2 = in.fopt.or_zero
+        \\    const c3 = in.sopt.or_empty
+        \\    const c4 = in.lopt.or_empty
+        \\    const c5 = in.bopt.or_true
+        \\    const c6 = in.bopt.or_false
+        \\    const m1 = in.x.abs
+        \\    const m2 = (in.a + in.b).abs
+        \\    const b1 = (in.a + in.b).is_zero
+        \\    const b2 = (in.a + in.b).is_zero
+        \\    const b3 = (in.a + in.b).is_zero
+        \\    const b4 = (in.a + in.b).is_even
+        \\    const g1 = n1 && n2 && n3 && n4 && z1 && z2 && z3 && z4
+        \\    const g2 = nz1 && nz2 && p1 && p2 && ng1 && ng2 && e1 && e2
+        \\    const g3 = ne1 && ne2 && ev1 && ev2 && od1 && od2 && od3 && od4
+        \\    const g4 = b1 && b2 && b3 && b4 && helper(c1) && c5 && c6
+        \\    const g5 = c2 > 1.0 && c3 != "x" && c4.length > 0 && m1 == m2
+        \\
+        \\    return g1 && g2 && g3 && g4 && g5
+        \\}
+        \\
+        \\function helper(v: i64): bool {
+        \\    return v.is_zero
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "shortcuts_rewrite.zx", expected);
+}
+
+test "style: AR-28 preserves comments, mut coalesce initializers, length/size checks, and non-std math" {
+    const source =
+        \\export type Input = {
+        \\    x: i64,
+        \\    opt?: i64,
+        \\    lopt?: u64[],
+        \\    items: u64[],
+        \\    map: Map<string, u64>
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const kept_left = in.x /* keep */ == 0
+        \\    const kept_right = in.x == /* keep */ 0
+        \\    const kept_len = in.items.length == 0
+        \\    const kept_len_rev = 0 == in.items.length
+        \\    const kept_size = in.map.size == 0
+        \\    const kept_len_gt = in.items.length > 0
+        \\    const kept_num = 5 == 0
+        \\    const kept_math = math.abs(in.x)
+        \\    const ok1 = kept_left && kept_right && kept_len && kept_len_rev
+        \\    const ok2 = kept_size && kept_len_gt && kept_num && kept_math > 1
+        \\
+        \\    mut xs = in.lopt ?? []
+        \\    mut n = in.opt ?? 0
+        \\
+        \\    return xs.length + n + (ok1 && ok2 ? 1 : 0)
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "shortcuts_preserve.zx", source);
 }

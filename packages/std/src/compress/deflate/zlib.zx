@@ -16,7 +16,7 @@ export default function compressZlib(in: Input): Output {
         throw error.InvalidCompressionLevel
     }
 
-    const level: u64 = in.level == -1 ? 6 : in.level.try_u32.or_zero
+    const level: u64 = in.level.is_negative ? 6 : in.level.try_u32.or_zero
     const bound = compressBound({ container: Container.Zlib, length: in.data.length })
     const out: u8[] = Array.withCapacity(bound)
 

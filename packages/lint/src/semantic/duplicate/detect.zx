@@ -1,0 +1,348 @@
+import bytes from "std:bytes"
+
+export type Entry = {
+    path: string,
+    line: u64,
+    other_path: string,
+    other_line: u64,
+    lines: u64
+}
+
+export type Input = { paths: string[], sources: u8[][] }
+
+export type Output = Entry[]
+
+export default function detectDuplicates(in: Input): Output {
+    const empty_out: Entry[] = []
+    const empty_seen: Map<u8[], { path: string, line: u64 }> = Map.empty()
+
+    return loop({ i: 0, out: empty_out, seen: empty_seen }, {
+        while: s => s.i < in.paths.length && s.i < in.sources.length,
+        next: s => {
+            const path = in.paths[s.i]
+            const src = in.sources[s.i]
+            const fns = extractFunctions(src)
+
+            const inner = loop({ j: 0, out: s.out, seen: s.seen }, {
+                while: fs => fs.j < fns.length,
+                next: fs => {
+                    const fn_item = fns[fs.j]
+                    const norm = normalizeBody(src.slice(fn_item.start, fn_item.end))
+
+                    if (norm.length > 20) {
+                        const key = bytes.join("\n", norm)
+                        const prev = fs.seen.get(key)
+
+                        if (prev.is_not_null) {
+                            if (prev.path != path || prev.line != fn_item.line) {
+                                fs.out = fs.out.push({
+                                    path,
+                                    line: fn_item.line,
+                                    other_path: prev.path,
+                                    other_line: prev.line,
+                                    lines: norm.length
+                                }).value
+                            }
+                        } else {
+                            fs.seen = fs.seen.set(key, { path, line: fn_item.line }).value
+                        }
+                    }
+
+                    fs.j += 1
+                },
+                return: fs => fs
+            })
+
+            s.out = inner.out
+            s.seen = inner.seen
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function extractFunctions(src: u8[]): { line: u64, start: u64, end: u64 }[] {
+    const empty_fns: { line: u64, start: u64, end: u64 }[] = []
+    const empty_tpl: u64[] = []
+    const fn_word = "function".bytes
+
+    const res = loop({
+        pos: 0,
+        line: 1,
+        depth: 0,
+        mode: 0,
+        escaped: false,
+        tpl_depths: empty_tpl,
+        pending: 0,
+        paren_depth: 0,
+        fn_line: 0,
+        cand_start: 0,
+        cand_end: 0,
+        advance: 1,
+        out: empty_fns
+    }, {
+        while: s => s.pos < src.length,
+        next: s => {
+            const b = src[s.pos]
+            const next_b: u8 = s.pos + 1 < src.length ? src[s.pos + 1] : 0
+            const line_delta: u64 = b == '\n' ? 1 : 0
+
+            s.advance = 1
+
+            if (s.mode == 1) {
+                if (b == '\n') {
+                    s.mode = 0
+                }
+            } else if (s.mode == 2) {
+                if (b == '*' && next_b == '/') {
+                    s.mode = 0
+                    s.advance = 2
+                }
+            } else if (s.mode == 3) {
+                if (s.escaped) {
+                    s.escaped = false
+                } else if (b == '\\') {
+                    s.escaped = true
+                } else if (b == '"') {
+                    s.mode = 0
+                }
+            } else if (s.mode == 4) {
+                if (s.escaped) {
+                    s.escaped = false
+                } else if (b == '\\') {
+                    s.escaped = true
+                } else if (b == '\'') {
+                    s.mode = 0
+                }
+            } else if (s.mode == 5) {
+                if (s.escaped) {
+                    s.escaped = false
+                } else if (b == '\\') {
+                    s.escaped = true
+                } else if (b == '`') {
+                    s.mode = 0
+                } else if (b == '$' && next_b == '{') {
+                    s.tpl_depths = s.tpl_depths.push(s.depth).value
+                    s.depth += 1
+                    s.mode = 0
+                    s.advance = 2
+                }
+            } else if (b == '/' && next_b == '/') {
+                s.mode = 1
+                s.advance = 2
+            } else if (b == '/' && next_b == '*') {
+                s.mode = 2
+                s.advance = 2
+            } else if (b == '"') {
+                s.mode = 3
+            } else if (b == '\'') {
+                s.mode = 4
+            } else if (b == '`') {
+                s.mode = 5
+            } else if (s.pending == 5) {
+                const is_ws = b == ' ' || b == '\t' || b == '\r'
+
+                if (is_ws || b == '\n') {
+                    s.advance = 1
+                } else if (b == '{') {
+                    s.cand_start = s.pos + 1
+                    s.depth = 1
+                    s.pending = 4
+                } else {
+                    s.out = s.out.push({
+                        line: s.fn_line,
+                        start: s.cand_start,
+                        end: s.cand_end
+                    }).value
+                    s.pending = 0
+                    s.advance = 0
+                }
+            } else if (s.pending == 1) {
+                if (b == '(') {
+                    s.pending = 2
+                    s.paren_depth = 1
+                }
+            } else if (s.pending == 2) {
+                if (b == '(') {
+                    s.paren_depth += 1
+                } else if (b == ')') {
+                    s.paren_depth -= 1
+
+                    if (s.paren_depth.is_zero) {
+                        s.pending = 3
+                    }
+                }
+            } else if (s.pending == 3) {
+                if (b == '{') {
+                    s.cand_start = s.pos + 1
+                    s.depth = 1
+                    s.pending = 4
+                }
+            } else if (s.depth.is_zero) {
+                if (b == '{') {
+                    s.depth = 1
+                } else if (b == 'f' && isWordAt({ src, pos: s.pos, word: fn_word })) {
+                    s.pending = 1
+                    s.fn_line = s.line
+                    s.advance = fn_word.length
+                }
+            } else if (b == '{') {
+                s.depth += 1
+            } else if (b == '}') {
+                s.depth -= 1
+
+                const top_tpl = s.tpl_depths.last
+
+                if (top_tpl.is_not_null && s.depth == top_tpl) {
+                    s.tpl_depths = s.tpl_depths.pop().value
+                    s.mode = 5
+                } else if (s.pending == 4 && s.depth.is_zero) {
+                    s.cand_end = s.pos
+                    s.pending = 5
+                }
+            }
+
+            if (s.advance == 1) {
+                s.line += line_delta
+            }
+
+            s.pos += s.advance
+        },
+        return: s => s
+    })
+
+    if (res.pending == 5) {
+        return res.out.push({
+            line: res.fn_line,
+            start: res.cand_start,
+            end: res.cand_end
+        }).value
+    }
+
+    return res.out
+}
+
+function isWordAt(args: { src: u8[], pos: u64, word: u8[] }): bool {
+    const { src, pos, word } = args
+
+    if (pos + word.length > src.length) {
+        return false
+    }
+
+    if (pos.is_not_zero) {
+        const prev = src[pos - 1]
+
+        if (prev.is_alnum || prev == '_') {
+            return false
+        }
+    }
+
+    if (pos + word.length < src.length) {
+        const after = src[pos + word.length]
+
+        if (after.is_alnum || after == '_') {
+            return false
+        }
+    }
+
+    return bytes.equals(src.slice(pos, pos + word.length), word)
+}
+
+function normalizeBody(body: u8[]): u8[][] {
+    const empty: u8[][] = []
+
+    return loop({ pos: 0, line_start: 0, lines: empty }, {
+        while: s => s.pos <= body.length,
+        next: s => {
+            const at_end = s.pos == body.length
+            const is_nl = !at_end && body[s.pos] == '\n'
+
+            if (at_end || is_nl) {
+                const stripped = stripLineComment({
+                    src: body,
+                    start: s.line_start,
+                    end: s.pos
+                })
+                const trimmed = trimAsciiLine(stripped)
+
+                const only_brace = (
+                    - trimmed.is_single
+                    - and (trimmed[0] == '{' || trimmed[0] == '}')
+                )
+
+                if (trimmed.is_not_empty && !only_brace) {
+                    s.lines = s.lines.push(trimmed).value
+                }
+
+                s.line_start = s.pos + 1
+            }
+
+            s.pos += 1
+        },
+        return: s => s.lines
+    })
+}
+
+function stripLineComment(args: { src: u8[], start: u64, end: u64 }): u8[] {
+    const { src, start, end } = args
+
+    const cut = loop({
+        k: start,
+        quote: 0,
+        escaped: false,
+        hit: end
+    }, {
+        while: s => s.hit == end && s.k < end,
+        next: s => {
+            const b = src[s.k]
+            const is_q = b == '"' || b == '\'' || b == '`'
+
+            if (s.quote.is_not_zero) {
+                if (s.escaped) {
+                    s.escaped = false
+                } else if (b == '\\') {
+                    s.escaped = true
+                } else if (b == s.quote) {
+                    s.quote = 0
+                }
+            } else if (is_q) {
+                s.quote = b
+            } else if (b == '/' && s.k + 1 < end) {
+                if (src[s.k + 1] == '/') {
+                    s.hit = s.k
+                }
+            }
+
+            s.k += 1
+        },
+        return: s => s.hit
+    })
+
+    return src.slice(start, cut)
+}
+
+function trimAsciiLine(line: u8[]): u8[] {
+    const s = loop({ i: 0 }, {
+        while: st => match {
+            st.i >= line.length => false,
+            _ => line[st.i] == ' ' || line[st.i] == '\t' || line[st.i] == '\r'
+        },
+        next: st => {
+            st.i += 1
+        },
+        return: st => st.i
+    })
+
+    const e = loop({ i: line.length }, {
+        while: st => match {
+            st.i <= s => false,
+            _ => line[st.i - 1] == ' ' || line[st.i - 1] == '\t' || line[st.i - 1] == '\r'
+        },
+        next: st => {
+            st.i -= 1
+        },
+        return: st => st.i
+    })
+
+    return line.slice(s, e)
+}

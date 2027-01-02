@@ -10,6 +10,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsUnaryOperator as U } from "@/printer/model"
 import { binding, result } from "@ast/statements/builder"
+import { guard } from "^host/tree"
 
 import { env_name } from "../../context"
 import { value_name, result_name } from "../../task"
@@ -21,7 +22,6 @@ import {
     get_bigint_i64,
     get_bigint_u64
 } from "./const"
-import guard from "./guard"
 import typeName from "./name"
 
 import type { State as Input, State as Output } from "./model"
@@ -85,26 +85,13 @@ export default function (in: Input): Output {
         operand: lossless_value.id
     })
 
-    const guarded = guard({
-        state: {
-            ...in,
-            tree.ast.context: bad.state,
-            tree.ast.statements: checked.ast.statements,
-            tree.extra: checked.extra
-        },
+    const next_tree = guard({
+        tree: { ...checked, ast.context: bad.state },
         condition: bad.id,
         error: integer_out_of_range
     })
 
-    const returned = result({
-        state: guarded.tree.ast.statements,
-        value: result_value.id
-    })
+    const returned = result({ state: next_tree.ast.statements, value: result_value.id })
 
-    return {
-        ...in,
-        tree.ast.context: guarded.tree.ast.context,
-        tree.ast.statements: returned,
-        tree.extra: checked.extra
-    }
+    return { ...in, tree: { ...next_tree, ast.statements: returned } }
 }

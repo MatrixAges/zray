@@ -1,21 +1,24 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2027-01-01 19:03`
-- **当前状态**：**持续异常静默中断（第 11 个巡检周期；代码主线健康，无需回退或止损）：目标会话自 `2026-12-31 22:16:54` 调研 `DX-141` 时无报错停在空闲态，至今已 `1247` 分钟（约 `20.8` 小时，较上次 `17:03` 巡检再增 `2` 小时仍零新进展）**
-- **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
+- **最新更新时间**：`2027-01-01 21:03`
+- **当前状态**：**健康推进（有构建内存与瓶颈提示，无需回退或止损）：用户新开会话 `b4409a1d` 已于 `20:19:48` 接棒原停摆会话 `6c62c18b`，42.8 分钟内已交付 `6b34f5054`（`w732`）并正 3 轨并行推进 `plan-733.md`**
+- **目标会话**：`b4409a1d-1ea4-49b3-9059-4b9f2ec9195e`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
-## 1. 本周期核查结论（`17:03 -> 19:03`）
+## 1. 本周期核查结论（`19:03 -> 21:03`）
 
-1. **会话持续静默停摆，仓库无新增提交**：
-    - `6c62c18b` 自 `2026-12-31 22:16:54`（`2027-01-01T03:16:54Z`）完成 `execute_model.zx`（`L47765`）读取后无最终回复、无报错，已连续静默空闲 **`1247` 分钟**（第 11 周期无推进）；`378` 个子会话全部闲置（最新子会话 `35ea8810` 已闲置 `1310` 分钟），近 3 小时无其他顶层项目会话更新，无活跃构建或测试进程。
-    - 仓库仍停留在 `725c03901`（`w731`，`2026-12-31 22:12`），本周期 **0 笔新提交**，`docs/自举执行计划/plans/` 尚未创建 `plan-732.md`；工作区仅保留巡检写入的未提交诊断更新（`AGENTS.md`、`docs/behavior_health_diagnosis.md`、`docs/todos_self_hosted.md` 1 行 `DX-141` 补强及历史报告轮转），无业务代码半截改动。
-    - 环境与阈值正常：无多余 `git worktree`、无残留 `--serve` 或孤儿 `zig`/`run_bounded` 进程；`.zig-cache` 稳定在 **`36.1G`**（`compiler 15G`、`cli 13G`、`root 4.4G`、`test 3.7G`、`pkgs 39M`，磁盘可用 `613Gi` / `32%` 已用）；`smoke_stage1.py` 与 `verify_tier1.py` 无改动且阈值未被放宽；`docs/user_request.log` 无新增指令（仍 `382` 行）。
-2. **源码复核确认（无新增 `(g)` 根因，延续微注记）**：
-    - 本周期无新提交或业务代码改动，未新增 `(g)` 异常信号；`725c03901` 实测生产 Zig（排除 `packages/compiler/tests/` 与 `packages/test/` 的 `+294/-0`）仍为 `+244/-231 NET=+13`（`wave-731.md` 仍记 `NET=+0`）。
-    - `docs/todos_self_hosted.md` 中的 `DX-139..141` 已完整涵盖待办与精确源码落点（`DX-141` 已含重复 `isStringList` 与 `map_view_result.zx`/`emit_borrowed.zx` 核查），无需新增或改动。
+1. **会话恢复并高速推进，环境卫生良好**：
+    - `b4409a1d` 已接管并交付提交 `6b34f5054`（`w732`，`DX-139/140/141`，`PROD_ZIG = +0/-0`、`TEST_ZIG = +308/-0`，`smoke_stage1 = 12.38s / 293MB / 16.20MB PASS`），第一批 3 路子代理已及时 `kill_all` 清理。
+    - 当前按 `plan-733.md` 派发 3 路 `Gemini Hydrogen (High)` 严格互斥并发推进 `AR-24`、`AR-18`、`AR-10`、`AR-28`：Track A `d5483498` 已完成，Track B `9a819522` 与 Track C `f26e37e6` 活跃运行中；无多余 `git worktree`、无残留 `--serve` 或孤儿 `zig` 进程；`.zig-cache` 已从 **`36.1G`** 降至 **`5.1G`**（可用磁盘 `610Gi` / `33%` 已用）；`smoke_stage1.py` 与 `verify_tier1.py` 阈值未被放宽。
+2. **实测构建内存风险与收口摩擦（待留意）**：
+    - 构建单分区 `ReleaseSmall -Dgenerated-partitions=0` `stage1` 时，`step 284` 撞上 `run_bounded.py` 默认 **`8192 MB`** OOM 守卫被杀（实测 **`8291.5 MB`**，`exit=137`，耗时 `4m0s`），随后 `step 295` 显式放宽至 **`--max-rss-mb 12288`** 才通过（`3m47s`）；`plan-733.md` 第 3 节仍写着跑 `-Dgenerated-partitions=0`。虽然 `smoke_stage1` 运行期 RSS 稳定在 **`293 MB`**，单翻译单元合并链接峰值已越过默认 `8 GiB` 护栏。
+    - 收口 `check_repo_rules.py` 与 `git commit`（`lint-staged`）时，因缺少 `ZXC_BIN` / `--base` / `ZXC` 环境变量连续报错重跑 3 次（实际二进制位于根 `zig-out/bin/zxc` 而非 `packages/cli/zig-out/bin/zxc`）。
+3. **源码级 `(g)` 根因归类（已自动排入 `docs/todos_self_hosted.md`）**：
+    - **`DX-142`（确凿的语言或编译器能力缺口）**：全仓 `packages/{compiler,genz,std}/src/` 中 `^export function ` 零匹配，`SKILL.md:78` 限定单 `.zx` 文件仅允许单个 `export default function` 公开导出，导致 `unsigned_narrow_{bound,peel,push}.zx`（`27L`/`32L`/`29L`）等内聚辅助被迫碎片化拆为多文件。
+    - **`DX-143`（已有能力的局部缺陷或未接通）**：`std/bitset` 与 `kit` 仍残留 **`55` 处** `integers.narrow*`（`36` + `19`）与 **`159` 处** `.try_u*.or_zero`（典型如 `packages/std/src/bitset/run/diff.zx:57-79`、`run/remove_range.zx`），核心欠缺 `if`/`while` 分支不等式上界传递与 `u16` 字段算术上界合并。
+    - 注：`plan-733.md` 的 `AR-18`（`genz/src/analysis/` 仅余 5 处真实行转换 `.kinds.map(`）、`AR-24`（删 4 份重复 `guard.zx`）与 `AR-10`（修 `compress/deflate/{gzip,raw,zlib}.zx` `in.level == -1` 漏判其他负数）方向正确。
 
-## 2. 恢复执行指导（供原会话恢复后遵循）
+## 2. 后续建议（供活跃会话在 `plan-733` 收口时参考）
 
-1. 在原会话直接按 `HANDOFF.md` 创建 `plan-732.md` 并并行推进 `DX-139`、`DX-140` 与已补强根因的 `DX-141`（先抽取共享 `isUmbraKeyList` / `isUmbraKeyElement` 替换 5 处漏判点并核对 `map_view_result.zx` 的 `wrap_bytes` 与 `emit_borrowed.zx` 路径；无需修改 `is_tier1_umbra.zx`）。
-2. 提交前统一处理工作区中巡检更新的 `docs/todos_self_hosted.md` / `docs/behavior_health_diagnosis.md` / `AGENTS.md` / `artifacts/metrics/perf-analysis/history/` 变更；后续 `wave-NNN.md` 净行数统计直接取自 `git show --numstat`（区分生产与测试 Zig）。
-3. 收口 `DX-139..141` 后及时回归 **`SH-2.2`** / **`AR-1..3`** 自举主线，保持 `Hydrogen (High)` 并发编排。
+1. 完成在途 `plan-733.md` 交付；收口前检查是否应将 `stage1` 构建评估切回 `-Dgenerated-partitions=4`（或排查单分区合并链接越过 `8 GiB` 根因），避免每波先撞默认 `8192 MB` `OOM_GUARD` 白费 ~4 分钟。
+2. 跑 `check_repo_rules.py` 与 `git commit` 时显式携带 `ZXC_BIN=/Users/xwd/Documents/MatrixAges/zxc/zig-out/bin/zxc` 及 `ZXC=...`；后续提交前同步保留巡检新入队的 `DX-142`、`DX-143` 与本诊断更新。
+3. 收口 `plan-733.md` 后优先推进 `SH-2.2` / `AR-1..3` 自举主线（`DX-142`/`DX-143` 按队列择机排入）。

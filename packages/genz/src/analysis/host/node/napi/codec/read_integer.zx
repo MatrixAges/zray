@@ -5,7 +5,7 @@ import {
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
 import { result } from "@ast/statements/builder"
-import { invoke } from "^host/tree"
+import { guard, invoke } from "^host/tree"
 
 import { std_name } from "../../context"
 import { result_name } from "../../task"
@@ -17,7 +17,6 @@ import {
     min_int_name,
     max_int_name
 } from "./const"
-import guard from "./guard"
 import typeName from "./name"
 
 import type { State as Input, State as Output } from "./model"
@@ -105,19 +104,22 @@ export default function (in: Input): Output {
         right: high.id
     })
 
-    const guarded = guard({
-        state: { ...in, tree.ast.context: bad.state },
+    const next_tree = guard({
+        tree: { ...in.tree, ast.context: bad.state },
         condition: bad.id,
         error: integer_out_of_range
     })
 
     const cast = builtin({
-        state: guarded.tree.ast.context,
+        state: next_tree.ast.context,
         name: Builtin.IntFromFloat,
         arguments: [value.id]
     })
 
-    const returned = result({ state: guarded.tree.ast.statements, value: cast.id })
+    const returned = result({ state: next_tree.ast.statements, value: cast.id })
 
-    return { ...in, tree.ast.context: cast.state, tree.ast.statements: returned }
+    return {
+        ...in,
+        tree: { ...next_tree, ast.context: cast.state, ast.statements: returned }
+    }
 }

@@ -4,7 +4,7 @@ import {
     ExpressionsUnaryOperator as U
 } from "@/printer/model"
 import { binding, result } from "@ast/statements/builder"
-import { errorUnion, method } from "^host/tree"
+import { errorUnion, guard, method } from "^host/tree"
 
 import { api_name, env_name, env_type } from "../../context"
 import { result_name, value_type, value_name } from "../../task"
@@ -16,7 +16,6 @@ import {
     is_array,
     expected_array
 } from "./const"
-import guard from "./guard"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -44,23 +43,18 @@ export default function (in: Input): Output {
 
     const bad = unary({ state: checked.ast.context, operator: U.Not, operand: array.id })
 
-    const array_guard = guard({
-        state: {
-            ...in,
-            tree.ast.context: bad.state,
-            tree.ast.statements: checked.ast.statements,
-            tree.extra: checked.extra
-        },
+    const array_tree = guard({
+        tree: { ...checked, ast.context: bad.state },
         condition: bad.id,
         error: expected_array
     })
 
-    const zero = integer({ state: array_guard.tree.ast.context, value: 0 })
+    const zero = integer({ state: array_tree.ast.context, value: 0 })
 
     const size_type = primitive({ state: zero.state, value: P.U32 })
 
     const result_variable = binding({
-        state: array_guard.tree.ast.statements,
+        state: array_tree.ast.statements,
         name: result_name.bytes,
         value: zero.id,
         mutable: true,
@@ -73,10 +67,9 @@ export default function (in: Input): Output {
 
     const counted = check({
         state: {
-            ...in.tree,
+            ...array_tree,
             ast.context: result_pointer.state,
-            ast.statements: result_variable,
-            extra: checked.extra
+            ast.statements: result_variable
         },
         name: array_length,
         arguments: [env.id, value.id, result_pointer.id]
@@ -93,22 +86,16 @@ export default function (in: Input): Output {
 
     const return_type = errorUnion({
         state: {
-            ...in.tree,
+            ...counted,
             ast.context: value_type_node.state,
-            ast.statements: returned,
-            extra: counted.extra
+            ast.statements: returned
         },
         payload: size_type.id,
         inferred: false
     })
 
     const tree = method({
-        state: {
-            ...in.tree,
-            ast.context: return_type.state.ast.context,
-            ast.statements: returned,
-            extra: return_type.state.extra
-        },
+        state: { ...return_type.state, ast.statements: returned },
         name: length_name,
         parameters: [
             { name: env_name, value: env_type_node.id },

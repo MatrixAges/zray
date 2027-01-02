@@ -61,12 +61,27 @@
             in={[$in.source, $ctx.spacing_header.comments, $ctx.boundaries]}
         />
 
-        <Call
-            fn="merge"
-            in={{ ordered: $ctx.plan, header: $ctx.header, body: $ctx.body }}
-        />
-
         <If on={$in.apply}>
+            <Call
+                fn="../syntax/style/shortcut/rewrite"
+                in={{
+                    source: $in.source,
+                    header: $ctx.parsed_view.header,
+                    tree: $ctx.parsed_view.tree,
+                    comments: $ctx.spacing_header.comments
+                }}
+            />
+
+            <Call
+                fn="merge"
+                in={{
+                    ordered: $ctx.plan,
+                    header: $ctx.header,
+                    body: $ctx.body,
+                    shortcuts: $ctx.rewrite
+                }}
+            />
+
             <Call
                 fn="apply_edits"
                 in={[$in.source, $ctx.merge]}
@@ -80,6 +95,11 @@
             <Return value={$ctx.report} />
 
             <Else>
+                <Call
+                    fn="merge"
+                    in={{ ordered: $ctx.plan, header: $ctx.header, body: $ctx.body }}
+                />
+
                 <Call
                     fn="first_edit"
                     in={{

@@ -27,17 +27,21 @@
     />
 
     <Call
-        module="document_layout"
+        module="document_shortcuts"
         in={{ ...$ctx.document_source, program: $ctx.document_syntax }}
+    />
+
+    <Call
+        module="document_layout"
     />
 
     <Call
         module="document_spacing"
         in={{
-            original: $ctx.document_source.source,
+            original: $ctx.document_shortcuts.source,
             formatted: $ctx.document_layout.formatted,
             edits: $ctx.document_layout.edits,
-            program: $ctx.document_syntax
+            program: $ctx.document_shortcuts.program
         }}
     />
 
