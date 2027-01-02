@@ -17,6 +17,14 @@ export type CExportRow = {
     return_type: u32
 }
 
+export type NamedExportRow = {
+    name: string,
+    function_id: u32,
+    input_type: u32,
+    output_type: u32,
+    mut_mask: u32
+}
+
 export type ModuleOutput = {
     type_delta: Table
     nominal_delta: Bindings
@@ -26,6 +34,7 @@ export type ModuleOutput = {
     export_names: string[]
     export_types: u32[]
     c_exports: CExportRow[]
+    named_exports: NamedExportRow[]
     constant_scope?: Values
     constant_first: u64
     input_type: u32

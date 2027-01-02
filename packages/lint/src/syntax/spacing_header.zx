@@ -98,7 +98,11 @@ export default function spacingHeader(source: u8[], header: Header): HeaderInput
             const item = header.private_functions[state.row]
 
             state.spans = state.spans.push(item.span).value
-            state.before = state.before.push(item.before_default).value
+            state.before = state.before.push((
+                - item.before_default
+                - and !item.c_extern
+                - and !item.exported
+            )).value
             state.row += 1
         },
         return: state => state

@@ -135,6 +135,7 @@ pub const PrivateFunction = struct {
     generator: bool = false,
     before_default: bool = false,
     c_extern: bool = false,
+    exported: bool = false,
 };
 
 pub const Program = struct {

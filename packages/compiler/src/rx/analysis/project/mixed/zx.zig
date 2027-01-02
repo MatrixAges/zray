@@ -178,11 +178,22 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
 
     const first_function = state.functions.count();
 
+    const combined_members = if (analyzed.result.named_exports.len != 0) blk: {
+        const buf = try state.backing.alloc(Binding, analyzed.members.len + analyzed.result.named_exports.len);
+
+        @memcpy(buf[0..analyzed.members.len], analyzed.members);
+        @memcpy(buf[analyzed.members.len..], analyzed.result.named_exports);
+
+        break :blk buf;
+    } else analyzed.members;
+
+    defer if (analyzed.result.named_exports.len != 0) state.backing.free(combined_members);
+
     const body: Source.Input = .{
         .program = program,
         .function_suffix = if (analyzed.result.function_suffix) |tail| tail.* else null,
         .nominal_types = analyzed.result.nominal_types,
-        .members = analyzed.members,
+        .members = combined_members,
         .owned_declarations = true,
         .type_suffix = analyzed.result.type_suffix,
     };

@@ -1,0 +1,322 @@
+import encoding from "std:encoding"
+import { scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { checkCapability } from "../../analysis/analyzer"
+import {
+    checkUnusedParams,
+    validateParams
+} from "../../analysis/analyzer/expressions/generics"
+import emptyLocal from "../../analysis/analyzer/local/initial"
+import { resolveParams } from "../../analysis/analyzer/module/privates"
+import { annotation, construct } from "../../analysis/analyzer/types"
+import { text } from "../../analysis/semantic/resolving/source"
+import { cursorArgs } from "../../frontend/parser/types"
+
+import type { Stores } from "core/store_table/model"
+import type { Prepared } from "../../analysis/analyzer"
+import type { Types } from "../../analysis/analyzer/types/state/model"
+import type { Diagnostic } from "../../analysis/semantic/resolving"
+import type { PrivateFunction, Program } from "../../frontend/parser/syntax/model"
+import type { CursorMember } from "./model"
+
+export type Input = {
+    syntax: Program,
+    bytes: u8[],
+    types: Types,
+    members: CursorMember[]
+}
+
+export type Output = { types: Types, members: CursorMember[], diagnostic: Diagnostic }
+
+export default function (in: Input): Output {
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    if (!in.syntax.private_functions.some(pf => pf.exported)) {
+        return { types: in.types, members: in.members, diagnostic: empty_diag }
+    }
+
+    const fn_span = in.syntax.function_name
+
+    const default_name: string? = match {
+        fn_span.is_not_null => text({ source: in.bytes, span: fn_span }).text,
+        _ => null
+    }
+
+    const empty_names: string[] = []
+    const empty_members: CursorMember[] = []
+    const init_members = in.members.is_empty ? empty_members : copy(in.members)
+
+    return loop({
+        index: 0,
+        types: in.types,
+        members: init_members,
+        seen_names: empty_names,
+        diagnostic: empty_diag
+    }, {
+        while: cur =>
+            (
+                - cur.diagnostic.message.is_empty
+                - and cur.index < in.syntax.private_functions.length
+            ),
+        next: cur => {
+            const pf = in.syntax.private_functions[cur.index]
+            const fn_name = text({ source: in.bytes, span: pf.name }).text
+            const name_err = checkFnName(fn_name, default_name, cur.seen_names)
+
+            if (name_err.is_not_empty) {
+                cur.diagnostic = {
+                    code: "name",
+                    message: name_err,
+                    start: pf.name.start,
+                    end: pf.name.end
+                }
+            } else {
+                cur.seen_names = cur.seen_names.push(fn_name).value
+
+                if (pf.exported) {
+                    const one = resolveExported({
+                        syntax: in.syntax,
+                        bytes: in.bytes,
+                        types: cur.types,
+                        pf,
+                        fn_name
+                    })
+
+                    cur.types = one.types
+                    cur.diagnostic = one.diagnostic
+
+                    if (one.diagnostic.message.is_empty && one.member.is_not_null) {
+                        cur.members = cur.members.push(one.member).value
+                    }
+                }
+            }
+
+            cur.index += 1
+        },
+        return: cur => ({
+            types: cur.types,
+            members: cur.members,
+            diagnostic: cur.diagnostic
+        })
+    })
+}
+
+function checkFnName(
+    fn_text: string,
+    default_name: string?,
+    seen_names: string[]
+): string {
+    const fn_bytes = encoding.encodeUtf8(fn_text)
+    const dollar_name = fn_bytes.is_not_empty && fn_bytes[0] == '$'
+
+    if (dollar_name) {
+        return "private function names starting with '$' are reserved; remove the leading '$'"
+    }
+
+    const reserved = (
+        - fn_text == "in"
+        - or fn_text == "_"
+        - or fn_text == "copy"
+        - or fn_text == "loop"
+        - or fn_text == "walk"
+        - or fn_text == "yield"
+        - or fn_text == "parallel"
+        - or fn_text == "match"
+    )
+
+    if (reserved) {
+        return `private function name '${fn_text}' is reserved; choose another name`
+    }
+
+    if (default_name.is_not_null && fn_text == default_name) {
+        return "private function name cannot match default export function"
+    }
+
+    if (seen_names.includes(fn_text)) {
+        return "duplicate private function name"
+    }
+
+    return ""
+}
+
+function resolveExported(req: {
+    syntax: Program,
+    bytes: u8[],
+    types: Types,
+    pf: PrivateFunction,
+    fn_name: string
+}): { types: Types, member?: CursorMember, diagnostic: Diagnostic } {
+    const { syntax, bytes, types, pf, fn_name } = req
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const cursor_count = cursorArgs({
+        source: bytes,
+        tree: syntax.types,
+        id: pf.return_type
+    })
+
+    if (!pf.c_extern && cursor_count.is_positive) {
+        return fail(types, {
+            code: "contract",
+            message:
+                "exported named functions cannot return Cursor; use default export for Cursor modules",
+            start: pf.name.start,
+            end: pf.name.end
+        })
+    }
+
+    if (!pf.c_extern && pf.generator) {
+        return fail(types, {
+            code: "contract",
+            message:
+                "exported named functions cannot be generators; use default export for Seq<T> generators",
+            start: pf.name.start,
+            end: pf.name.end
+        })
+    }
+
+    const validated = match {
+        pf.type_param_count.is_not_zero => validateParams({
+            types,
+            bytes,
+            spans: syntax.type_params,
+            first: pf.type_param_first,
+            count: pf.type_param_count,
+            fallback_span: pf.name
+        }),
+        _ => { names: [], diagnostic: empty_diag }
+    }
+
+    if (validated.diagnostic.message.is_not_empty) {
+        return fail(types, validated.diagnostic)
+    }
+
+    const param_names = validated.names
+
+    const scoped_types: Types = match {
+        param_names.is_not_empty => { ...types, context.type_params: param_names },
+        _ => types
+    }
+
+    const empty_stores: Stores = {
+        paths: [],
+        types: [],
+        handles: [],
+        readable: [],
+        writable: []
+    }
+
+    const base_state: Prepared = {
+        types: scoped_types,
+        local: emptyLocal({
+            signature: { output_type: 0, context_type: null, mut_mask: 0 },
+            stores: empty_stores,
+            allow_store: false
+        }),
+        input_type: 0,
+        diagnostic: empty_diag
+    }
+
+    const param_res = resolveParams({
+        state: base_state,
+        bytes,
+        parameters: syntax.private_parameters,
+        first: pf.first_parameter,
+        count: pf.parameter_count,
+        allow_in: false
+    })
+
+    if (param_res.state.diagnostic.message.is_not_empty) {
+        return fail(param_res.state.types, param_res.state.diagnostic)
+    }
+
+    const input_res: { state: Prepared, id: u32 } = match {
+        param_res.type_ids.is_empty => { state: param_res.state, id: scalar_void },
+        param_res.type_ids.is_single => {
+            state: param_res.state,
+            id: param_res.type_ids[0]
+        },
+        _ => construct({
+            state: param_res.state,
+            candidate: {
+                kind: Kind.Tuple,
+                first: 0,
+                second: 0,
+                label: "",
+                children: param_res.type_ids,
+                fields: { names: [], types: [] },
+                names: []
+            },
+            span: pf.name
+        })
+    }
+
+    if (input_res.state.diagnostic.message.is_not_empty) {
+        return fail(input_res.state.types, input_res.state.diagnostic)
+    }
+
+    const output_res = annotation({
+        state: input_res.state,
+        reference: { enumeration: false, index: pf.return_type }
+    })
+
+    if (output_res.state.diagnostic.message.is_not_empty) {
+        return fail(output_res.state.types, output_res.state.diagnostic)
+    }
+
+    const unused_diag = checkUnusedParams({
+        tables: {
+            base: output_res.state.types.context.base,
+            delta: output_res.state.types.delta
+        },
+        ids: [input_res.id, output_res.id],
+        param_names,
+        spans: syntax.type_params,
+        first: pf.type_param_first
+    })
+
+    const clean_types: Types = { ...output_res.state.types, context.type_params: [] }
+
+    if (unused_diag.message.is_not_empty) {
+        return { types: clean_types, member: null, diagnostic: unused_diag }
+    }
+
+    const cap_diag = checkCapability({
+        types: clean_types,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        span: pf.name,
+        allow_capability_output: false
+    })
+
+    const member: CursorMember? = match {
+        cap_diag.message.is_empty => {
+            name: fn_name,
+            input_type: input_res.id,
+            output_type: output_res.id,
+            mut_mask: param_res.mut_mask
+        },
+        _ => null
+    }
+
+    return { types: clean_types, member, diagnostic: cap_diag }
+}
+
+function fail(
+    types: Types,
+    diagnostic: Diagnostic
+): { types: Types, member?: CursorMember, diagnostic: Diagnostic } {
+    return { types: { ...types, context.type_params: [] }, member: null, diagnostic }
+}

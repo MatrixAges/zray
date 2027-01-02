@@ -62,3 +62,105 @@ test "modules negative: call wrong input" {
 test "modules negative: local value shadows function" {
     try reject("import compute from \"./dep\"\n export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { const compute = 1\n return compute(in) }", "export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { return in }", .type_mismatch);
 }
+
+test "modules negative: DX-142 duplicate export function name rejected" {
+    try reject(
+        \\export function dup(x: u64): u64 { return x }
+        \\export function dup(x: u64): u64 { return x + 1 }
+    ,
+        "",
+        .name,
+    );
+}
+
+test "modules negative: DX-142 export function colliding with default, private, const, type, and re-export rejected" {
+    try reject(
+        \\export type Input = u64
+        \\export type Output = u64
+        \\export function compute(x: u64): u64 { return x }
+        \\export default function compute(in: Input): Output { return in }
+    ,
+        "",
+        .name,
+    );
+
+    try reject(
+        \\export function helper(x: u64): u64 { return x }
+        \\function helper(x: u64): u64 { return x + 1 }
+    ,
+        "",
+        .name,
+    );
+
+    try reject(
+        \\export const value: u64 = 1
+        \\export function value(x: u64): u64 { return x }
+    ,
+        "",
+        .name,
+    );
+
+    try reject(
+        \\export type Item = u64
+        \\export function Item(x: u64): u64 { return x }
+    ,
+        "",
+        .name,
+    );
+
+    try reject(
+        \\export { foo } from "./dep"
+        \\export function foo(x: u64): u64 { return x }
+    ,
+        "export const foo: u64 = 1\n",
+        .name,
+    );
+}
+
+test "modules negative: DX-142 unused private helper in multi-export-function module rejected" {
+    var result = try frontend.project.analyze(std.testing.allocator, &.{
+        .{
+            .path = "main.zx",
+            .source =
+                \\export function a(x: u64): u64 { return x + 1 }
+                \\export function b(x: u64): u64 { return x + 2 }
+                \\function deadHelper(x: u64): u64 { return x * 2 }
+            ,
+        },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .diagnostic);
+    try std.testing.expectEqual(.contract, result.value.diagnostic.code);
+    try std.testing.expect(std.mem.indexOf(u8, result.value.diagnostic.message, "unused private function") != null);
+}
+
+test "modules negative: DX-142 export function returning Seq or Cursor or declaring requires rejected" {
+    try reject(
+        \\export function gen(x: u64): Seq<u64> {
+        \\    yield x
+        \\}
+    ,
+        "",
+        .contract,
+    );
+
+    try reject(
+        \\export function cur(x: u64): Cursor<u64> {
+        \\    yield x
+        \\}
+    ,
+        "",
+        .contract,
+    );
+
+    try reject(
+        \\export function checked(x: u64): u64 requires(x > 0) {
+        \\    return x
+        \\}
+    ,
+        "",
+        .contract,
+    );
+}

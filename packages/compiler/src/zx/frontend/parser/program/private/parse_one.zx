@@ -14,6 +14,7 @@ export type Input = Context & {
     before_default: bool,
     fn_index: u64,
     c_extern: bool,
+    exported: bool,
     export_start: u64
 }
 
@@ -43,37 +44,52 @@ export default function (in: Input): Output {
     const name_tok = tokenAt({ prepared, index: name_index })
 
     if (name_tok.symbol == Symbol.Less) {
+        const message = match {
+            in.exported => "exported functions must have a name",
+            _ => "private functions must have a name"
+        }
+
         return {
             ...state,
             diagnostic: {
                 code: "contract",
                 start: name_tok.span.start,
                 end: name_tok.span.end,
-                message: "private functions must have a name"
+                message
             }
         }
     }
 
     if (name_tok.kind != Kind.Identifier) {
+        const message = match {
+            in.exported => "expected exported function name",
+            _ => "expected private function name"
+        }
+
         return {
             ...state,
             diagnostic: {
                 code: "syntax",
                 start: name_tok.span.start,
                 end: name_tok.span.end,
-                message: "expected private function name"
+                message
             }
         }
     }
 
     if (name_tok.dollar) {
+        const message = match {
+            in.exported => "exported function names cannot start with $",
+            _ => "private function names cannot start with $"
+        }
+
         return {
             ...state,
             diagnostic: {
                 code: "contract",
                 start: name_tok.span.start,
                 end: name_tok.span.end,
-                message: "private function names cannot start with $"
+                message
             }
         }
     }
@@ -184,11 +200,19 @@ export default function (in: Input): Output {
         id: ret.result
     })
 
-    if (in.c_extern && generator) {
+    const bad_generator = (in.c_extern || in.exported) && generator
+
+    if (bad_generator) {
         const end_tok = tokenAt({
             prepared,
             index: ret.index.is_not_zero ? ret.index - 1 : 0
         })
+
+        const message = match {
+            in.c_extern => "extern \"c\" functions cannot be generators",
+            _ =>
+                "exported named functions cannot be generators; use default export for Seq<T> generators"
+        }
 
         return {
             ...state,
@@ -198,7 +222,7 @@ export default function (in: Input): Output {
                 code: "contract",
                 start,
                 end: end_tok.span.end,
-                message: "extern \"c\" functions cannot be generators"
+                message
             }
         }
     }
@@ -227,6 +251,11 @@ export default function (in: Input): Output {
     }
 
     if (is_contract) {
+        const message = match {
+            in.exported => "exported functions do not support contracts",
+            _ => "private functions do not support contracts"
+        }
+
         return {
             ...state,
             types: ret.types,
@@ -235,7 +264,7 @@ export default function (in: Input): Output {
                 code: "contract",
                 start: after_ret.span.start,
                 end: after_ret.span.end,
-                message: "private functions do not support contracts"
+                message
             }
         }
     }
@@ -270,6 +299,7 @@ export default function (in: Input): Output {
         generator,
         before_default: in.before_default,
         c_extern: in.c_extern,
+        exported: in.exported,
         type_param_first: parsed_tp.first,
         type_param_count: parsed_tp.count
     }).value

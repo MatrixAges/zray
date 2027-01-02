@@ -25,6 +25,7 @@ pub fn run(project: *Project, root: usize) zx.HostError!Analysis.Result {
         .nominal_types = project.nominal_origins.items.view(),
         .modules = project.modules.items,
         .store_initializers = project.store_initializers.items,
+        .public_functions = unit.named_exports,
     };
 
     const prog = &result.value.ir;

@@ -124,6 +124,17 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     }
 
     const restored_function = if (restored) |value| value.recursive else null;
+    const named_exports = if (restored == null) analysis_res.named_exports else &.{};
+
+    const combined_members = if (named_exports.len != 0) blk: {
+        const buf = try arena.allocator().alloc(project_api.FunctionImport, frame.export_functions.items.len + named_exports.len);
+
+        @memcpy(buf[0..frame.export_functions.items.len], frame.export_functions.items);
+        @memcpy(buf[frame.export_functions.items.len..], named_exports);
+
+        break :blk buf;
+    } else frame.export_functions.items;
+
     const Facts = @typeInfo(@FieldType(Input, "facts")).optional.child;
     const OptionsInput = @typeInfo(@FieldType(Input, "options")).optional.child;
     const Merge = @typeInfo(@FieldType(Input, "merge")).optional.child;
@@ -136,7 +147,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
     const own_constants = ConstantRows.borrow(program.constant_exports);
     const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
-    const fwd_members = project_api.FunctionImport.borrowColumns(frame.export_functions.items);
+    const fwd_members = project_api.FunctionImport.borrowColumns(combined_members);
 
     const facts_view: Facts = .{
         .type_only = program.type_only,
@@ -203,6 +214,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         unit.exports = try surface.Owned.takeTypes(project.allocator, merged.types);
         unit.constants = try surface.Owned.takeConstants(project.allocator, merged.constants);
         unit.members = try project_api.FunctionImport.takePublished(project.allocator, merged.members);
+        unit.named_exports = named_exports;
         unit.generator_exports = frame.export_generators.items;
 
         if (cursor) |key| unit.members = try cursorMembers(project.allocator, &project.functions, first_function, key, unit.members);

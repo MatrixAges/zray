@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import createFixture from './fixture.ts'
+
+const executable = resolve(process.argv[2])
 
 function identityFn(body = 'return in'): string {
     return `export type Input = u64
@@ -478,6 +483,115 @@ export declare function loadAtomicU64(ptr: Box): u64 concurrent
             assert.equal(res.status, 1, `${file}: ${res.stderr}`)
             assert.match(res.stderr, pattern, `${file}: ${res.stderr}`)
         }
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('policy lint / DX-142 allows multi-named export functions, enforces camelCase and const-file, and runs E2E', () => {
+    const fixture = createFixture({
+        'pkg.yaml': `name: dx142-policy
+version: 1.0.0
+
+entry: main.rx
+`,
+        'lib.zx': `export type Input = u64
+
+export type Output = u64
+
+export function beforeDefault(x: u64): u64 {
+    return x + 1
+}
+
+export default function (in: Input): Output {
+    return beforeDefault(in) + add(in, 2)
+}
+
+export function add(a: u64, b: u64): u64 {
+    return a + b
+}
+
+export function pushItem(mut items: u32[], v: u32): void {
+    items = items.push(v).value
+}
+
+export function pickFirst<T>(a: T, b: T): T {
+    return a
+}
+`,
+        'barrel/index.zx': 'export { add, pickFirst, pushItem } from "../lib"\n',
+        'compute.zx': `import { add, pickFirst, pushItem } from "./barrel"
+
+export type Input = { a: u64, b: u64, item: u32 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const seed: u32[] = []
+
+    mut items = seed
+
+    pushItem(mut items, in.item)
+
+    const chosen = pickFirst(in.a, in.b)
+    const label = pickFirst("ok", "no")
+
+    return add(chosen, label.length + items.length)
+}
+`,
+        'main.rx': `<Module>
+    <Args in={{ a: u64, b: u64, item: u32 }} out={{ direct_sum: u64, total: u64 }} />
+
+    <Call fn="lib.add" in={[$in.a, $in.b]} />
+
+    <Call fn="compute" in={$in} />
+
+    <Return value={{ direct_sum: $ctx.add, total: $ctx.compute }} />
+</Module>
+`,
+        'bad_name.zx': `export function bad_snake_case(x: u64): u64 {
+    return x
+}
+`,
+        'tables.const.zx': `export function notAllowedInConst(x: u64): u64 {
+    return x
+}
+`
+    })
+
+    try {
+        const libOk = fixture.run(['lint', 'lib.zx'])
+        assert.equal(libOk.status, 0, libOk.stderr)
+
+        const badName = fixture.run(['lint', 'bad_name.zx'])
+        assert.equal(badName.status, 1, badName.stderr)
+        assert.match(badName.stderr, /naming: function names must use camelCase/)
+
+        const badConst = fixture.run(['lint', 'tables.const.zx'])
+        assert.equal(badConst.status, 1, badConst.stderr)
+        assert.match(badConst.stderr, /error\[const-file\]:.*tables\.const\.zx/)
+
+        const binPath = join(fixture.root, process.platform === 'win32' ? 'app.exe' : 'app')
+        const buildRes = spawnSync(executable, ['build', 'main.rx', '--out', binPath], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 180_000,
+            env: { ...process.env, ZXC_CACHE_DIR: join(fixture.root, 'cache') }
+        })
+        assert.ifError(buildRes.error)
+        assert.equal(buildRes.signal, null, buildRes.stderr)
+        assert.equal(buildRes.status, 0, `${buildRes.stderr}\n${buildRes.stdout}`)
+        assert.ok(existsSync(binPath), 'built native binary should exist')
+
+        const execRes = spawnSync(binPath, [JSON.stringify({ a: 10, b: 32, item: 7 })], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 60_000
+        })
+        assert.ifError(execRes.error)
+        assert.equal(execRes.signal, null, execRes.stderr)
+        assert.equal(execRes.status, 0, execRes.stderr)
+        assert.deepEqual(JSON.parse(execRes.stdout), { direct_sum: 42, total: 13 })
     } finally {
         fixture.cleanup()
     }

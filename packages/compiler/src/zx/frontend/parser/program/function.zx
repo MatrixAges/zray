@@ -79,7 +79,15 @@ export default function (in: Input): Output {
 
     if (token.kind == Kind.Eof) {
         const has_c_extern = in.privates.private_functions.some(item => item.c_extern)
-        const has_privates = in.privates.private_functions.is_not_empty && !has_c_extern
+
+        const has_exported_fn =
+            in.privates.private_functions.some(item => item.exported)
+
+        const has_privates = (
+            - in.privates.private_functions.is_not_empty
+            - and !has_c_extern
+            - and !has_exported_fn
+        )
 
         const has_reexport =
             declarations_stage.prefix.imports.imports.some(item => item.exported)
@@ -90,7 +98,7 @@ export default function (in: Input): Output {
             - and !has_reexport
         )
 
-        const empty_types = !has_c_extern && no_type_exports
+        const empty_types = !has_c_extern && !has_exported_fn && no_type_exports
 
         return {
             index,
@@ -118,31 +126,6 @@ export default function (in: Input): Output {
                     },
                     _ => diagnostic
                 }
-        }
-    }
-
-    const exported_private = (
-        - token.word == Keyword.Export
-        - and index + 1 < tokens.length
-        - and tokens[index + 1].word == Keyword.Function
-    )
-
-    if (exported_private) {
-        return {
-            index,
-            start: token.span.start,
-            generator: false,
-            present: false,
-            name: null,
-            type_params: base_type_params,
-            default_type_param_first: 0,
-            default_type_param_count: 0,
-            diagnostic: {
-                code: "contract",
-                start: token.span.start,
-                end: tokens[index + 1].span.end,
-                message: "private functions must not be exported; remove export"
-            }
         }
     }
 

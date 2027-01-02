@@ -170,6 +170,7 @@ pub const Unit = struct {
     exports: []const ir.Export = &.{},
     constants: []const ir.Constant = &.{},
     members: []const FunctionImport = &.{},
+    named_exports: []const FunctionImport = &.{},
     pub fn nominalOrigin(self: Unit) []const u8 { return if (self.origin.len != 0) self.origin else self.path; }
 };
 

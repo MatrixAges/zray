@@ -61,6 +61,7 @@ pub const Analysis = struct {
     entry: ?ir.FunctionId = null,
     suffix: ?*const ir.FunctionTable = null,
     generator_constants: []const ir.Constant = &.{},
+    named_exports: []const FunctionImport = &.{},
 };
 
 pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_name: []const u8, finish: ?Entry) zx.Error!Analysis {
@@ -185,23 +186,26 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
 
     const body = try interface.bodyView(allocator, published.body);
 
-    var result: Analysis = .{ .program = .{
-        .file_name = published.file_name,
-        .types = if (analyzer.body_scratch == null) analyzer.types.view() else .{},
-        .input_type = @fromBackingInt(output.analysis.input_type),
-        .output_type = @fromBackingInt(output.analysis.output_type),
-        .output_ownership = @fromBackingInt(@backingInt(output.analysis.output_ownership)),
-        .mut_mask = output.analysis.mut_mask,
-        .symbols = body.symbols,
-        .expressions = body.expressions,
-        .body = body.control,
-        .stores = body.stores,
-        .contracts = if (published.contracts) |rows| borrow.view(ir.ContractTable, rows) else .{},
-        .exports = try interface.exportRows(analyzer.allocator, published.exports),
-        .constant_exports = if (published.constants) |rows| try interface.constantRows(analyzer.allocator, rows) else &.{},
-        .c_exports = try interface.cExportRows(allocator, output.analysis.c_exports),
-        .type_only = output.analysis.type_only,
-    } };
+    var result: Analysis = .{
+        .program = .{
+            .file_name = published.file_name,
+            .types = if (analyzer.body_scratch == null) analyzer.types.view() else .{},
+            .input_type = @fromBackingInt(output.analysis.input_type),
+            .output_type = @fromBackingInt(output.analysis.output_type),
+            .output_ownership = @fromBackingInt(@backingInt(output.analysis.output_ownership)),
+            .mut_mask = output.analysis.mut_mask,
+            .symbols = body.symbols,
+            .expressions = body.expressions,
+            .body = body.control,
+            .stores = body.stores,
+            .contracts = if (published.contracts) |rows| borrow.view(ir.ContractTable, rows) else .{},
+            .exports = try interface.exportRows(analyzer.allocator, published.exports),
+            .constant_exports = if (published.constants) |rows| try interface.constantRows(analyzer.allocator, rows) else &.{},
+            .c_exports = try interface.cExportRows(allocator, output.analysis.c_exports),
+            .type_only = output.analysis.type_only,
+        },
+        .named_exports = try interface.namedExportRows(allocator, output.analysis.named_exports),
+    };
 
     if (published.entry) |plan| {
         const program = &result.program;
@@ -347,6 +351,23 @@ pub const Published = struct {
                 .param_types = ptypes,
                 .return_type = @fromBackingInt(ce.return_type),
                 .convention = .c,
+            };
+        }
+
+        return out;
+    }
+    pub fn namedExportRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const FunctionImport {
+        if (rows.len == 0) return &.{};
+
+        const out = try allocator.alloc(FunctionImport, rows.len);
+
+        for (rows, out) |row, *slot| {
+            slot.* = .{
+                .name = try allocator.dupe(u8, row.name),
+                .id = @fromBackingInt(row.function_id),
+                .input_type = @fromBackingInt(row.input_type),
+                .output_type = @fromBackingInt(row.output_type),
+                .mut_mask = row.mut_mask,
             };
         }
 

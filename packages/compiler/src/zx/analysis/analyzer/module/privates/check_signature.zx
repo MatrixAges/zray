@@ -97,6 +97,28 @@ export default function (in: Input): Output {
         _ => cAbiType({ tables, type_id: ports.ret_id, is_return: true })
     }
 
+    const exported_fn = pf.exported && !pf.c_extern
+
+    if (exported_fn && cursor) {
+        return {
+            code: "contract",
+            message:
+                "exported named functions cannot return Cursor; use default export for Cursor modules",
+            start: pf.name.start,
+            end: pf.name.end
+        }
+    }
+
+    if (exported_fn && pf.generator) {
+        return {
+            code: "contract",
+            message:
+                "exported named functions cannot be generators; use default export for Seq<T> generators",
+            start: pf.name.start,
+            end: pf.name.end
+        }
+    }
+
     const is_gen_or_cursor = pf.generator || cursor
 
     if (is_gen_or_cursor && in.mut_mask.is_not_zero) {

@@ -61,6 +61,7 @@ export default function (in: Input): Output {
                     before_default: in.before_default,
                     fn_index: cur.state.index,
                     c_extern: false,
+                    exported: false,
                     export_start: tok.span.start
                 })
             } else if (tok.word == Keyword.Export) {
@@ -72,16 +73,16 @@ export default function (in: Input): Output {
                 const is_extern = isIdentWord(in.prepared.source, next, "extern")
 
                 if (next.word == Keyword.Function) {
-                    cur.state = {
-                        ...cur.state,
-                        diagnostic: {
-                            code: "contract",
-                            start: tok.span.start,
-                            end: next.span.end,
-                            message:
-                                "private functions must not be exported; remove export"
-                        }
-                    }
+                    cur.state = parseOne({
+                        prepared: in.prepared,
+                        omit_bodies: in.omit_bodies,
+                        state: cur.state,
+                        before_default: in.before_default,
+                        fn_index: cur.state.index + 1,
+                        c_extern: false,
+                        exported: true,
+                        export_start: tok.span.start
+                    })
                 } else if (is_extern) {
                     const conv = tokenAt({
                         prepared: in.prepared,
@@ -138,6 +139,7 @@ export default function (in: Input): Output {
                                 before_default: in.before_default,
                                 fn_index: cur.state.index + 3,
                                 c_extern: true,
+                                exported: false,
                                 export_start: tok.span.start
                             })
                         }

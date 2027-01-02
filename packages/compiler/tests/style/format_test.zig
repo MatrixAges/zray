@@ -927,3 +927,45 @@ test "style: AR-28 preserves comments, mut coalesce initializers, length/size ch
 
     try expectFormatted(source, "shortcuts_preserve.zx", source);
 }
+
+test "style: DX-142 preserves export function before export default function while moving private function after default" {
+    const source =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export function beforeDefault(x: u64): u64 {
+        \\    return helper(x) + 1
+        \\}
+        \\
+        \\function helper(x: u64): u64 {
+        \\    return x * 2
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return beforeDefault(in)
+        \\}
+        \\
+    ;
+
+    const expected =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export function beforeDefault(x: u64): u64 {
+        \\    return helper(x) + 1
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return beforeDefault(in)
+        \\}
+        \\
+        \\function helper(x: u64): u64 {
+        \\    return x * 2
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "named_export_order.zx", expected);
+}

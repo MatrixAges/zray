@@ -27,12 +27,10 @@ export default function (in: Input): Output {
     const header_target = loop({ row: 0, target: in.function_start }, {
         while: state => state.row < in.private_functions.length,
         next: state => {
-            if (in.private_before[state.row]) {
-                const start = in.private_functions[state.row].start
+            const start = in.private_functions[state.row].start
 
-                if (start < state.target) {
-                    state.target = start
-                }
+            if (start < state.target) {
+                state.target = start
             }
 
             state.row += 1
@@ -146,32 +144,82 @@ export default function (in: Input): Output {
         return: state => state.edits
     })
 
-    return loop({ row: 0, cursor: in.default_end, edits: header_edits }, {
+    const pre_default: u64? = null
+
+    const spaced = loop({
+        row: 0,
+        cursor: in.default_end,
+        pre_cursor: pre_default,
+        edits: header_edits
+    }, {
         while: state => state.row < in.private_functions.length,
         next: state => {
-            if (!in.private_before[state.row]) {
+            if (in.private_before[state.row]) {
+                state.pre_cursor = null
+            } else {
                 const span = in.private_functions[state.row]
-                const cursor = state.cursor
 
-                if (cursor.is_not_null && cursor <= span.start) {
-                    const edit = resolve({
-                        source: in.source,
-                        comments: in.comments,
-                        left: cursor,
-                        right: span.start,
-                        separate: true
-                    })
+                if (in.default_end.is_not_null && span.end <= in.default_end) {
+                    const pre = state.pre_cursor
 
-                    if (edit.is_not_null) {
-                        state.edits = state.edits.push(edit).value
+                    if (pre.is_not_null && pre <= span.start) {
+                        const edit = resolve({
+                            source: in.source,
+                            comments: in.comments,
+                            left: pre,
+                            right: span.start,
+                            separate: true
+                        })
+
+                        if (edit.is_not_null) {
+                            state.edits = state.edits.push(edit).value
+                        }
+                    }
+
+                    state.pre_cursor = span.end
+                } else {
+                    const cursor = state.cursor
+
+                    if (cursor.is_not_null && cursor <= span.start) {
+                        const edit = resolve({
+                            source: in.source,
+                            comments: in.comments,
+                            left: cursor,
+                            right: span.start,
+                            separate: true
+                        })
+
+                        if (edit.is_not_null) {
+                            state.edits = state.edits.push(edit).value
+                        }
+                    }
+
+                    if (cursor.is_null || span.end > cursor) {
+                        state.cursor = span.end
                     }
                 }
-
-                state.cursor = span.end
             }
 
             state.row += 1
         },
-        return: state => state.edits
+        return: state => state
     })
+
+    const last_pre = spaced.pre_cursor
+
+    if (last_pre.is_not_null && last_pre <= in.function_start) {
+        const edit = resolve({
+            source: in.source,
+            comments: in.comments,
+            left: last_pre,
+            right: in.function_start,
+            separate: true
+        })
+
+        if (edit.is_not_null) {
+            return spaced.edits.push(edit).value
+        }
+    }
+
+    return spaced.edits
 }

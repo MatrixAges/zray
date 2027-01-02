@@ -14,7 +14,11 @@ export default function (in: Input): Output {
 
     const privates = analysis.privates
 
-    const skip_for_type_only = analysis.type_only && analysis.c_exports.is_empty
+    const skip_for_type_only = (
+        - analysis.type_only
+        - and analysis.c_exports.is_empty
+        - and analysis.named_exports.is_empty
+    )
 
     const skip = (
         - analysis.state.diagnostic.message.is_not_empty
@@ -91,12 +95,31 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
+    const seeded_named = loop({ pos: 0, visited: seeded_c.visited, work: seeded_c.work }, {
+        while: cur => cur.pos < analysis.named_exports.length,
+        next: cur => {
+            const target: u64 = analysis.named_exports[cur.pos].function_id
+
+            if (target >= base_count && target < base_count + count) {
+                const rel = target - base_count
+
+                if (!cur.visited[rel]) {
+                    cur.visited[rel] = true
+                    cur.work = cur.work.push(rel).value
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur
+    })
+
     const cursor_prefix = strings.join("", [module.file_name, "#$cursor_"])
 
     const seeded_cursors = loop({
         idx: 0,
-        visited: seeded_c.visited,
-        work: seeded_c.work
+        visited: seeded_named.visited,
+        work: seeded_named.work
     }, {
         while: cur => cur.idx < count,
         next: cur => {

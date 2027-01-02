@@ -54,8 +54,21 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const NativeBindings = @FieldType(Input, "native_bindings");
     const Facts = @FieldType(NativeBindings, "facts");
     const Source = @FieldType(Facts, "members");
+    var temp_arena = std.heap.ArenaAllocator.init(project.scratch());
+
+    defer temp_arena.deinit();
+
     const native = frame.export_functions.items;
-    const forwarded = frame.signature_members.items;
+
+    const combined_forwarded = if (signature.members.len != 0) blk: {
+        const buf = try temp_arena.allocator().alloc(Member, frame.signature_members.items.len + signature.members.len);
+
+        @memcpy(buf[0..frame.signature_members.items.len], frame.signature_members.items);
+        @memcpy(buf[frame.signature_members.items.len..], signature.members);
+
+        break :blk buf;
+    } else frame.signature_members.items;
+
     const readable = @import("function_import.zig").Readable.borrowRows(native);
     const named_view = readable.view(@FieldType(Source, "named"));
     const source: Source = .{ .named = named_view, .fallback = null, .mut_masks = zx.columns.pointer(@typeInfo(@FieldType(Source, "mut_masks")).optional.child, &readable.mut_mask) };
@@ -77,18 +90,18 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
         .members = null,
     };
 
-    const fwd_names = zx.memory.borrowTextColumn("name", forwarded);
-    const fwd_kinds = zx.memory.borrowReadColumn(Member.Kind, "kind", forwarded);
-    const fwd_inputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "input_type" }, forwarded);
-    const fwd_outputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "output_type" }, forwarded);
-    const fwd_mut_masks = zx.memory.borrowNestedColumn(u32, &.{ "ports", "mut_mask" }, forwarded);
-    const fwd_stores = zx.memory.borrowReadColumn(bool, "has_store", forwarded);
-    const fwd_sources = zx.memory.borrowTextColumn("source", forwarded);
+    const fwd_names = zx.memory.borrowTextColumn("name", combined_forwarded);
+    const fwd_kinds = zx.memory.borrowReadColumn(Member.Kind, "kind", combined_forwarded);
+    const fwd_inputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "input_type" }, combined_forwarded);
+    const fwd_outputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "output_type" }, combined_forwarded);
+    const fwd_mut_masks = zx.memory.borrowNestedColumn(u32, &.{ "ports", "mut_mask" }, combined_forwarded);
+    const fwd_stores = zx.memory.borrowReadColumn(bool, "has_store", combined_forwarded);
+    const fwd_sources = zx.memory.borrowTextColumn("source", combined_forwarded);
     const Forwarded = @FieldType(Input, "forwarded");
 
     const forwarded_view: Forwarded = .{
         .names = zx.columns.pointer(@FieldType(Forwarded, "names"), &fwd_names),
-        .count = forwarded.len,
+        .count = combined_forwarded.len,
         .kinds = zx.columns.pointer(@FieldType(Forwarded, "kinds"), &fwd_kinds),
         .inputs = zx.columns.pointer(@FieldType(Forwarded, "inputs"), &fwd_inputs),
         .outputs = zx.columns.pointer(@FieldType(Forwarded, "outputs"), &fwd_outputs),
@@ -119,10 +132,6 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     };
 
     const allocator = project.allocator;
-    var temp_arena = std.heap.ArenaAllocator.init(project.scratch());
-
-    defer temp_arena.deinit();
-
     const result = rule.executeCanonical(temp_arena.allocator(), input) catch |err| return @import("project.zig").executionError(err);
 
     if (result.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, try allocator.dupe(u8, issue));
@@ -134,11 +143,9 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
 
     for (declarations.constants, constants) |row, *slot| slot.* = try interface.ownedConstant(allocator, row.name, row.value);
 
-    const members = try allocator.alloc(Member, result.members.len + signature.members.len);
+    const members = try allocator.alloc(Member, result.members.len);
 
-    @memcpy(members[result.members.len..], signature.members);
-
-    for (members[0..result.members.len], result.members) |*slot, row| slot.* = .{
+    for (members, result.members) |*slot, row| slot.* = .{
         .name = try allocator.dupe(u8, row.name),
         .kind = @fromBackingInt(row.kind),
         .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type), .mut_mask = row.mut_mask },
@@ -363,7 +370,7 @@ pub const Generated = struct {
         for (members, output.members) |*slot, row| slot.* = .{
             .name = try types.allocator.dupe(u8, row.name),
             .kind = .callable,
-            .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type) },
+            .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type), .mut_mask = row.mut_mask },
         };
 
         const empty_surface = output.surface.export_names.len == 0 and (output.surface.constant_scope == null or output.surface.constant_scope.?.names.len <= output.surface.constant_first);

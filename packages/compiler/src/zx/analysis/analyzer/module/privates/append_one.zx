@@ -35,6 +35,7 @@ export default function (in: Input): Output {
     const check_pure = (
         - no_diag
         - and !sig.c_extern
+        - and !sig.exported
         - and !isHookName(sig.name)
     )
 
@@ -170,6 +171,17 @@ export default function (in: Input): Output {
         }).value
     }
 
+    const named_exports = match {
+        sig.exported && !sig.c_extern => loop_state.named_exports.push({
+            name: sig.name,
+            function_id: fn_id,
+            input_type: sig.input_type,
+            output_type: sig.output_type,
+            mut_mask: sig.mut_mask
+        }).value,
+        _ => loop_state.named_exports
+    }
+
     const next_pos = loop_state.pos + 1
 
     return {
@@ -182,7 +194,8 @@ export default function (in: Input): Output {
             tuples,
             mut_masks,
             spans,
-            c_exports
+            c_exports,
+            named_exports
         },
         running: next_pos < loop_state.order.length
     }

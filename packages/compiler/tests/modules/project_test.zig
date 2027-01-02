@@ -302,3 +302,153 @@ test "modules: cross-module ZX artifact preserves Map.values, Map.keys, and Set.
         },
     }, "main.zx");
 }
+
+test "modules: DX-142 multi-named export functions without default support named and namespace imports" {
+    try valid(&.{
+        .{
+            .path = "lib.zx",
+            .source =
+                \\export function zero(): u64 {
+                \\    return 0
+                \\}
+                \\export function inc(x: u64): u64 {
+                \\    return x + 1
+                \\}
+                \\export function addDouble(a: u64, b: u64): u64 {
+                \\    return inc(a) + double(b)
+                \\}
+                \\function double(x: u64): u64 {
+                \\    return x * 2
+                \\}
+            ,
+        },
+        .{
+            .path = "by_name.zx",
+            .source =
+                \\import { addDouble, inc, zero } from "./lib"
+                \\export type Input = u64
+                \\export type Output = u64
+                \\export default function (in: Input): Output {
+                \\    return zero() + inc(in) + addDouble(in, 2)
+                \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+                \\import byName from "./by_name"
+                \\import lib from "./lib"
+                \\export type Input = u64
+                \\export type Output = u64
+                \\export default function (in: Input): Output {
+                \\    return byName(in) + lib.zero() + lib.inc(in) + lib.addDouble(in, 3)
+                \\}
+            ,
+        },
+    }, "main.zx");
+}
+
+test "modules: DX-142 export default coexists with export functions before and after default" {
+    try valid(&.{
+        .{
+            .path = "lib.zx",
+            .source =
+                \\export type Input = u64
+                \\export type Output = u64
+                \\export function beforeDefault(x: u64): u64 {
+                \\    return x + 10
+                \\}
+                \\export default function (in: Input): Output {
+                \\    return beforeDefault(in) + afterDefault(in)
+                \\}
+                \\export function afterDefault(x: u64): u64 {
+                \\    return x + 20
+                \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+                \\import compute from "./lib"
+                \\import { afterDefault, beforeDefault } from "./lib"
+                \\export type Input = u64
+                \\export type Output = u64
+                \\export default function (in: Input): Output {
+                \\    return compute(in) + beforeDefault(in) + afterDefault(in)
+                \\}
+            ,
+        },
+    }, "main.zx");
+}
+
+test "modules: DX-142 barrel index.zx supports named and wildcard re-exports of export functions" {
+    try valid(&.{
+        .{
+            .path = "lib.zx",
+            .source =
+                \\export function add(a: u64, b: u64): u64 {
+                \\    return a + b
+                \\}
+                \\export function mul(a: u64, b: u64): u64 {
+                \\    return a * b
+                \\}
+            ,
+        },
+        .{
+            .path = "named_barrel/index.zx",
+            .source = "export { add, mul } from \"../lib\"\n",
+        },
+        .{
+            .path = "star_barrel/index.zx",
+            .source = "export * from \"../lib\"\n",
+        },
+        .{
+            .path = "main.zx",
+            .source =
+                \\import { add, mul } from "./named_barrel"
+                \\import star from "./star_barrel"
+                \\export type Input = u64
+                \\export type Output = u64
+                \\export default function (in: Input): Output {
+                \\    return add(in, 1) + mul(in, 2) + star.add(in, 3) + star.mul(in, 4)
+                \\}
+            ,
+        },
+    }, "main.zx");
+}
+
+test "modules: DX-142 cross-module mut parameter, generic, and capability-using export functions" {
+    try valid(&.{
+        .{
+            .path = "lib.zx",
+            .source =
+                \\import clock from "std:time"
+                \\export function pushItem(mut items: u32[], v: u32): void {
+                \\    items = items.push(v).value
+                \\}
+                \\export function pickFirst<T>(a: T, b: T): T {
+                \\    return a
+                \\}
+                \\export function nowPlus(offset: u64): u64 {
+                \\    return offset + clock.monotonicNs()
+                \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+                \\import { nowPlus, pickFirst, pushItem } from "./lib"
+                \\export type Input = { v: u32, a: u64, b: u64 }
+                \\export type Output = u64
+                \\export default function (in: Input): Output {
+                \\    const seed: u32[] = []
+                \\    mut items = seed
+                \\    pushItem(mut items, in.v)
+                \\    const chosen = pickFirst(in.a, in.b)
+                \\    const label = pickFirst("ok", "no")
+                \\    return items.length + chosen + label.length + nowPlus(1)
+                \\}
+            ,
+        },
+    }, "main.zx");
+}

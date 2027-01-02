@@ -288,3 +288,67 @@ test('report-unreferenced / multi-manifest union, scope normalization, --out-jso
         fixture.cleanup()
     }
 })
+
+test('semantic lint / DX-142 --report-unreferenced reports unreferenced export function and passes when called', () => {
+    const fixture = createFixture({
+        'pkg.yaml': 'name: dx142-unref\nversion: 1.0.0\nentry: main.rx\n',
+        'lib.zx': `export function usedFn(x: u64): u64 {
+    return x + 1
+}
+
+export function deadFn(x: u64): u64 {
+    return x + 2
+}
+`,
+        'caller.zx': `import { usedFn } from "./lib"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return usedFn(in) + 10
+}
+`,
+        'main.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="caller" in={$in} />
+
+    <Return value={$ctx.caller} />
+</Module>
+`
+    })
+
+    try {
+        const warnRes = fixture.run(['lint', 'pkg.yaml', '--semantic', '--report-unreferenced'])
+        assert.equal(warnRes.status, 0, warnRes.stderr)
+        assert.match(warnRes.stderr, /lib\.zx:.*warning\[unreferenced-export\]: exported function 'deadFn'/)
+        assert.doesNotMatch(warnRes.stderr, /'usedFn'/)
+        assert.doesNotMatch(warnRes.stderr, /lib\.zx:1:1: warning\[unreferenced-file\]/)
+
+        const failRes = fixture.run(['lint', 'pkg.yaml', '--semantic', '--report-unreferenced', '--fail-on-findings'])
+        assert.equal(failRes.status, 1, failRes.stderr)
+        assert.match(failRes.stderr, /warning\[unreferenced-export\]: exported function 'deadFn'/)
+
+        writeFileSync(
+            join(fixture.root, 'caller.zx'),
+            `import { deadFn, usedFn } from "./lib"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return usedFn(in) + deadFn(in)
+}
+`
+        )
+
+        const cleanRes = fixture.run(['lint', 'pkg.yaml', '--semantic', '--report-unreferenced', '--fail-on-findings'])
+        assert.equal(cleanRes.status, 0, cleanRes.stderr)
+        assert.equal(cleanRes.stderr, '')
+    } finally {
+        fixture.cleanup()
+    }
+})

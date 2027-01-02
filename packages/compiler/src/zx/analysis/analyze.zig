@@ -35,6 +35,7 @@ pub const ResolvedResult = struct {
     /// Rows added after the borrowed project prefix. References keep their analysis IDs.
     type_suffix: ?zx.ir.TypeTable = null,
     generator_constants: []const zx.ir.Constant = &.{},
+    named_exports: []const @import("../modules/function_import.zig") = &.{},
 };
 
 pub const StoreBinding = struct { handle: []const u8, path: []const u8, type_name: ?[]const u8 = null, type_id: ?zx.ir.TypeId = null, readable: bool = true, writable: bool = true };
@@ -100,7 +101,7 @@ fn analyzeInput(allocator: std.mem.Allocator, input: anytype, file_name: []const
 
     const result = try analyzeInputIn(arena.allocator(), input, file_name, context, null, null, true);
 
-    return .{ .arena = arena, .value = result.value, .nominal_types = result.nominal_types, .store_initializers = result.store_initializers, .entry_function = result.entry_function };
+    return .{ .arena = arena, .value = result.value, .nominal_types = result.nominal_types, .store_initializers = result.store_initializers, .entry_function = result.entry_function, .public_functions = result.named_exports };
 }
 
 fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []const u8, context: Context, resolved: ?Resolved.Input, scratch: ?*zx.Arena, retain_scratch: bool) zx.HostError!ResolvedResult {
@@ -154,5 +155,6 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
         .function_suffix = analyzed.suffix,
         .type_suffix = if (scratch != null) copied_types.view() else null,
         .generator_constants = analyzed.generator_constants,
+        .named_exports = analyzed.named_exports,
     };
 }

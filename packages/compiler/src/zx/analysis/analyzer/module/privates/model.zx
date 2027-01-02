@@ -12,10 +12,10 @@ import type {
 } from "../../expressions/traversal/generator/state/model"
 import type { Functions } from "../../functions"
 import type { Prepared } from "../../model"
-import type { CExportRow } from "../../output"
+import type { CExportRow, NamedExportRow } from "../../output"
 import type { Body } from "../../statements/traversal/model"
 
-export type { CExportRow } from "../../output"
+export type { CExportRow, NamedExportRow } from "../../output"
 
 export type ResolvedParam = GeneratorParam
 
@@ -32,6 +32,7 @@ export type ResolvedSignature = {
     body: u64,
     generator: bool,
     c_extern: bool,
+    exported: bool,
     cursor: bool,
     cursor_arity: u8,
     cursor_return_type: u32,
@@ -57,6 +58,7 @@ export type LoopState = {
     mut_masks: u32[],
     spans: Span[],
     c_exports: CExportRow[],
+    named_exports: NamedExportRow[],
     base_count: u64,
     default_name?: string
 }

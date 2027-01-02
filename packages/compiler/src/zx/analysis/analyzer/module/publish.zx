@@ -21,6 +21,11 @@ export default function (in: Input): Output {
         _ => []
     }
 
+    const named_exports = match {
+        diagnostic.is_null => in.named_exports,
+        _ => []
+    }
+
     const body: Body = match in.is_generator_module {
         true => {
             stores: in.state.local.stores,
@@ -53,6 +58,7 @@ export default function (in: Input): Output {
         export_names: in.names,
         export_types: in.types,
         c_exports,
+        named_exports,
         constant_scope: in.constant_scope,
         constant_first: in.constant_first,
         input_type: in.state.input_type,
