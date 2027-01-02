@@ -11,16 +11,14 @@ import {
 import {
     kind_aligned_slice,
     kind_fixed_array,
-    kind_list,
-    kind_scalar,
-    kind_vector,
-    scalar_string
+    kind_vector
 } from "core/type_table/const"
 
 import {
     isBorrowedFixedArrayToArray,
     isFusedFilterTransform,
-    isTier1UmbraView
+    isTier1UmbraView,
+    isUmbraKey
 } from "@/analysis/collections/filter_fusion"
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
@@ -135,7 +133,12 @@ export default function expressionAllocates(
 }
 
 function allocatingUmbraView(types: Table, exprs: Expressions, row: u64): bool {
-    if (!isStringList(types, exprs.types[row])) {
+    if (!isUmbraKey(
+        types.kinds,
+        types.first,
+        exprs.types[row],
+        true
+    )) {
         return false
     }
 
@@ -148,20 +151,4 @@ function allocatingUmbraView(types: Table, exprs: Expressions, row: u64): bool {
         ),
         unary_id: row.trunc_u32
     })
-}
-
-function isStringList(types: Table, type_id: u32): bool {
-    const tid: u64 = type_id
-
-    if (tid >= types.kinds.length || types.kinds[tid] != kind_list) {
-        return false
-    }
-
-    const elem: u64 = types.first[tid]
-
-    return (
-        - elem < types.kinds.length
-        - and types.kinds[elem] == kind_scalar
-        - and types.first[elem] == scalar_string
-    )
 }

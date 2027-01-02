@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = { words: u64[], bit: u16 }
 
 export type Output = u32
@@ -12,23 +10,26 @@ export default function rank(in: Input): Output {
     const bit64: u64 = in.bit
     const w = bit64 >> 6
     const limit = w < in.words.length ? w : in.words.length
-    const zero64: u64 = 0
+    const zero32: u32 = 0
 
-    const prefix_total = loop({ wi: 0, total: zero64 }, {
+    const prefix_total = loop({ wi: 0, total: zero32 }, {
         while: s => s.wi < limit,
         next: s => {
-            s.total += in.words[s.wi].ones_count
+            const oc: u32 = in.words[s.wi].ones_count
+
+            s.total += oc
             s.wi += 1
         },
         return: s => s.total
     })
 
     if (w >= in.words.length) {
-        return integers.narrow(prefix_total)
+        return prefix_total
     }
 
+    const zero64: u64 = 0
     const mask = (~zero64) >> (63 - (bit64 & 63))
-    const total = prefix_total + (in.words[w] & mask).ones_count
+    const tail: u32 = (in.words[w] & mask).ones_count
 
-    return integers.narrow(total)
+    return prefix_total + tail
 }

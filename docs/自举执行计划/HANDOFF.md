@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-731.md](waves/wave-731.md)：收口 **`[x] DX-97`**、**`[x] DX-100`** 与 **`[x] DX-128`** 并晋升三阶段逐字节一致 `w731-stage3`（`PROD_ZIG = +240/-240 NET=+0`，`bin = 16.20 MiB` `+0 B`，`smoke_stage1` `12.21s / 293 MB PASS`）：在 `genz` `PrinterSelection`/`Rendered` 与 `RenderCache` 落地 `"rendered-v3"` 结构化收集引用模块名并清零后端 `@import` 文本扫描，恢复 RX 精确 `callInputTree` 校验并以结构化 `effect_fn_ids` 与统一 `checkZxEntry` 收敛 `scoped ref` 检查，同时打通 `*.state.zx` 对预编译 `.zxcir` 的导出类型解析（7 清单 `unref == 0`）。
+- [wave-732.md](waves/wave-732.md)：收口 **`[x] DX-139`**、**`[x] DX-140`** 与 **`[x] DX-141`**（`PROD_ZIG = +0/-0 NET=+0`，`TEST_ZIG = +308/-0`，`bin = 16.20 MiB` `+0 B`，`smoke_stage1` `12.38s / 293 MB PASS`）：在 `genz` 清零最后两处 `children({ ..., deep: true })` BFS 并抽取共享 `bfsEnqueue`；补齐前端无符号窄化三元 `min`/夹紧与精确常量减法证明并清理 `std` 可证窄化冗余；打通 `Set<u8[]>.values` 与 `Map<u8[], V>.keys` 三档 `UmbraStr` 视图（含 `state_active`）并抽取共享 `isUmbraKey` 去重 `isStringList`。
 
 ## Next Queue
 
-1. **`DX-139` + `DX-140` + `DX-141` `genz` 原地 `mut` BFS 清零、`Set<u8[]>`/`Map<u8[], V>` `UmbraStr` 视图修复与无符号窄化证明增强批次（`plan-732.md`）**：并行将最后两处 `children({ deep: true })` BFS（`state/duplicates.zx`、`types/closure/walk.zx`）升级为零分配 `childSlice`/`isUnary` 原地 `mut` BFS（`DX-139`）、补齐 `u8[]` 键在 `Map`/`Set` `.keys`/`.values` 的三档 `UmbraStr` 降级（`DX-141`），以及合并 `unsigned_narrow_{bound,peel,push}.zx`、补强减法/三元夹紧/有界累加证明并清理 `std`/`kit` 可证窄化冗余（`DX-140`）。
-2. **`DX-86(2), DX-84` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`DX-86(2), DX-84` → `AR-1..3, AR-8, AR-24, AR-28`**（或先行评估 `SH-2.2` 自举主线与 `AR` 并发切口）。
+2. **`BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

@@ -158,10 +158,10 @@ function leftShift(d: DecimalState, shift: u64): DecimalState {
             const digit64: u64 = s.digits[s.read_idx]
             const n = s.carry + (digit64 << shift)
             const q = n / 10
-            const r = n - q * 10
+            const r: u8 = n % 10
 
             if (s.write_idx < max_digits) {
-                s.digits = s.digits.with(s.write_idx, r.try_u8.or_zero)
+                s.digits = s.digits.with(s.write_idx, r)
             } else if (r.is_not_zero) {
                 s.truncated = true
             }
@@ -182,10 +182,10 @@ function leftShift(d: DecimalState, shift: u64): DecimalState {
             s.write_idx -= 1
 
             const q = s.carry / 10
-            const r = s.carry - q * 10
+            const r: u8 = s.carry % 10
 
             if (s.write_idx < max_digits) {
-                s.digits = s.digits.with(s.write_idx, r.try_u8.or_zero)
+                s.digits = s.digits.with(s.write_idx, r)
             } else if (r.is_not_zero) {
                 s.truncated = true
             }

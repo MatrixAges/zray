@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import countRuns from "./count_runs"
 
 import type { Run } from "../model"
@@ -15,40 +13,37 @@ export default function arrayToRuns(in: Input): Output {
 
     const num_runs = countRuns(in)
     const out: Run[] = Array.withCapacity(num_runs)
-    const first: u64 = in[0]
+    const first: u16 = in[0]
 
     const built = loop({
         i: 1,
-        start: in[0],
+        start: first,
         prev: first,
         out
     }, {
         while: s => s.i < in.length,
         next: s => {
             const cur = in[s.i]
-            const v: u64 = cur
+            const v: u32 = cur
+            const prev32: u32 = s.prev
 
-            if (v == s.prev + 1) {
-                s.prev = v
+            if (v == prev32 + 1) {
+                s.prev = cur
             } else {
-                const start64: u64 = s.start
-
                 s.out = s.out.appendAssumeCapacity({
                     start: s.start,
-                    length: integers.narrowShort(s.prev - start64)
+                    length: s.prev - s.start
                 })
                 s.start = cur
-                s.prev = v
+                s.prev = cur
             }
 
             s.i += 1
         }
     })
 
-    const last_start: u64 = built.start
-
     return built.out.appendAssumeCapacity({
         start: built.start,
-        length: integers.narrowShort(built.prev - last_start)
+        length: built.prev - built.start
     })
 }

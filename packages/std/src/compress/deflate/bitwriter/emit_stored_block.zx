@@ -15,7 +15,7 @@ export default function emitStoredBlock(in: Input): Output {
     const b1 = putBits({ bw: b0, val: 0, nbits: 2 })
     const aligned = flushToByte(b1)
 
-    const len16 = (in.data.length & 0xffff).try_u32.or_zero
+    const len16: u32 = in.data.length & 0xffff
     const nlen16 = len16 ^ 0xffff
     const header32 = len16 | (nlen16 << 16)
     const with_hdr = aligned.out.appendSliceAssumeCapacity(simd.u32ToBytesLe(header32))

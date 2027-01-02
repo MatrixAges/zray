@@ -79,23 +79,34 @@ function stepEval(req: NarrowContext, mut st: EvalStack): void {
         return
     }
 
-    if (stage == 2 || stage == 4) {
+    const is_branch_stage = stage == 2 || stage == 4 || stage == 7
+
+    if (is_branch_stage) {
         const base: u64 = exprs.lhs[node]
         const rhs = exprs.extra[base + 1]
 
         st.firsts[top] = st.res
-        st.stages[top] = stage == 2 ? 5 : 6
+
+        st.stages[top] = match stage {
+            2 => 5,
+            7 => 8,
+            _ => 6
+        }
 
         pushChild(mut st, { child: rhs, depth: depth - 1, fallback: t_cap })
 
         return
     }
 
-    if (stage == 5) {
+    if (stage == 5 || stage == 8) {
         const ub_y = st.firsts[top]
-        const ub_max = ub_y > st.res ? ub_y : st.res
 
-        st.res = ub_max < t_cap ? ub_max : t_cap
+        const ub_comb = match stage {
+            8 => ub_y < st.res ? ub_y : st.res,
+            _ => ub_y > st.res ? ub_y : st.res
+        }
+
+        st.res = ub_comb < t_cap ? ub_comb : t_cap
         st.len = top
 
         return

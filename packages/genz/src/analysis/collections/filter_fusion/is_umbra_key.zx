@@ -1,0 +1,51 @@
+import {
+    kind_list,
+    kind_scalar,
+    scalar_string,
+    scalar_u8
+} from "core/type_table/const"
+
+export default function isUmbraKey(
+    kinds: u8[],
+    first: u32[],
+    type_id: u32,
+    as_list: bool
+): bool {
+    if (!as_list) {
+        return isUmbraElement(kinds, first, type_id)
+    }
+
+    const lid: u64 = type_id
+    const invalid = lid >= kinds.length || lid >= first.length || kinds[lid] != kind_list
+
+    if (invalid) {
+        return false
+    }
+
+    return isUmbraElement(kinds, first, first[lid])
+}
+
+function isUmbraElement(kinds: u8[], first: u32[], elem_id: u32): bool {
+    const eid: u64 = elem_id
+
+    if (eid >= kinds.length || eid >= first.length) {
+        return false
+    }
+
+    if (kinds[eid] == kind_scalar) {
+        return first[eid] == scalar_string
+    }
+
+    if (kinds[eid] == kind_list) {
+        const inner: u64 = first[eid]
+
+        return (
+            - inner < kinds.length
+            - and inner < first.length
+            - and kinds[inner] == kind_scalar
+            - and first[inner] == scalar_u8
+        )
+    }
+
+    return false
+}

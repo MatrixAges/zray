@@ -41,6 +41,24 @@ export default function (in: Input): Output {
             proven: source.proven
         })
 
+        const represented = match {
+            projection.is_not_null && projection.active => query({
+                value: projection.queries[source.type_id],
+                property: Property.Represented
+            }),
+            _ => false
+        }
+
+        if (represented) {
+            const read = readRepresented({
+                emit: direct.emit,
+                type_id: source.type_id,
+                value: direct.value
+            })
+
+            return { emit: read.emit, expression: read.value }
+        }
+
         return { emit: direct.emit, expression: direct.value }
     }
 

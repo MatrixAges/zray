@@ -18,7 +18,7 @@ export default function verifyTag16(in: Input): Output {
         next: s => {
             const word = selectWord(in.expected, s.j >> 2)
             const shift: u32 = byteShift(s.j & 3, in.little_endian)
-            const exp_byte: u8 = ((word >> (shift & 31)) & 255).try_u8.or_zero
+            const exp_byte: u8 = (word >> (shift & 31)) & 255
 
             if (s.j < actual.length) {
                 s.acc |= exp_byte ^ actual[s.j]
@@ -48,5 +48,5 @@ function byteShift(pos: u64, little_endian: bool): u32 {
         return (pos * 8).try_u32.or_zero
     }
 
-    return ((3 - pos) * 8).try_u32.or_zero
+    return (3 - pos) * 8
 }

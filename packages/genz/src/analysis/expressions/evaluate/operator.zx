@@ -1,8 +1,9 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
-import { kind_map, kind_scalar, kind_vector, scalar_string } from "core/type_table/const"
+import { kind_map, kind_vector } from "core/type_table/const"
 
+import { isUmbraKey } from "../../collections/filter_fusion"
 import { materializeType } from "../../state/elements"
 import { selectType as selectListType } from "../../state/list/emit"
 import isCopyShallow from "./copy_shallow_check"
@@ -125,12 +126,14 @@ export default function (in: Input): Output {
 
     const inner_type = types.first[type_id]
 
-    const inner_is_string = (
-        - is_map_view
-        - and inner_type < types.kinds.length
-        - and types.kinds[inner_type] == kind_scalar
-        - and types.first[inner_type] == scalar_string
+    const umbra_elem = isUmbraKey(
+        types.kinds,
+        types.first,
+        inner_type,
+        false
     )
+
+    const inner_is_string = is_map_view && umbra_elem
 
     const wrap_bytes = match operator {
         UnaryOperator.StringBytes => selectListType({

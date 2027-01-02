@@ -1,0 +1,74 @@
+import { childSlice, isUnary, Kind } from "core/type_table"
+import kind from "core/type_table/kind"
+
+import type { Table } from "core/type_table/model"
+
+export type BfsBuf = { visited: bool[], queue: u32[] }
+
+export default function bfsEnqueue(
+    mut bfs: BfsBuf,
+    types: Table,
+    req: { id?: u32, items?: u32[] }
+): void {
+    if (req.id.is_not_null) {
+        enqueueChildren(bfs, types, req.id)
+
+        return
+    }
+
+    if (req.items.is_not_null) {
+        enqueueSlice(bfs, req.items)
+    }
+}
+
+function enqueueUnique(mut bfs: BfsBuf, id: u32): void {
+    const idx: u64 = id
+
+    if (!bfs.visited[idx]) {
+        bfs.visited[idx] = true
+        bfs.queue = bfs.queue.push(id).value
+    }
+}
+
+function enqueueSlice(mut bfs: BfsBuf, items: u32[]): void {
+    loop(0, {
+        while: i => i < items.length,
+        next: i => {
+            enqueueUnique(bfs, items[i])
+            i += 1
+        }
+    })
+}
+
+function enqueueChildren(mut bfs: BfsBuf, types: Table, id: u32): void {
+    const idx: u64 = id
+    const target = kind(types.kinds[idx])
+
+    if (isUnary(target) || target == Kind.Task) {
+        enqueueUnique(bfs, types.first[idx])
+
+        return
+    }
+
+    if (target == Kind.Map) {
+        enqueueUnique(bfs, types.first[idx])
+        enqueueUnique(bfs, types.second[idx])
+
+        return
+    }
+
+    const has_children = (
+        - target == Kind.Object
+        - or target == Kind.Tuple
+        - or target == Kind.TaggedUnion
+    )
+
+    if (has_children) {
+        enqueueSlice(bfs, childSlice(
+            types,
+            target,
+            types.first[idx],
+            types.second[idx]
+        ))
+    }
+}

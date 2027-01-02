@@ -1,17 +1,16 @@
-import { childSlice, isUnary, Kind } from "core/type_table"
+import { Kind } from "core/type_table"
 import kind from "core/type_table/kind"
 
+import { bfsEnqueue } from "../types"
 import scanTable from "./grown_table"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Table } from "core/type_table/model"
 import type { Program } from "../model"
+import type { BfsBuf } from "../types"
 
 export type Input = { program: Program, boxed: bool[], has_list: bool[] }
 
 export type Output = bool[]
-
-export type BfsBuf = { visited: bool[], queue: u32[] }
 
 export default function (in: Input): Output {
     const fn_stores = in.program.functions.stores
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
 
     mut bfs = bfs_init
 
-    enqueueSlice(mut bfs, in.program.stores.types)
+    bfsEnqueue(mut bfs, types, { items: in.program.stores.types })
 
     loop(0, {
         while: i => i < fn_stores.length,
@@ -51,7 +50,7 @@ export default function (in: Input): Output {
             const fn_types = fn_stores[i].types
 
             if (fn_types.is_not_empty) {
-                enqueueSlice(mut bfs, fn_types)
+                bfsEnqueue(mut bfs, types, { items: fn_types })
             }
 
             i += 1
@@ -71,7 +70,7 @@ export default function (in: Input): Output {
                 state.boxed[idx] = true
             }
 
-            enqueueChildren(mut bfs, types, id)
+            bfsEnqueue(mut bfs, types, { id })
             state.pos += 1
             state.done = state.pos >= bfs.queue.length
         },
@@ -93,56 +92,4 @@ function scanTables(tables: Expressions[], init_grown: bool[]): bool[] {
         },
         return: state => state.grown
     })
-}
-
-function enqueueUnique(mut bfs: BfsBuf, id: u32): void {
-    const idx: u64 = id
-
-    if (!bfs.visited[idx]) {
-        bfs.visited[idx] = true
-        bfs.queue = bfs.queue.push(id).value
-    }
-}
-
-function enqueueSlice(mut bfs: BfsBuf, items: u32[]): void {
-    loop(0, {
-        while: i => i < items.length,
-        next: i => {
-            enqueueUnique(bfs, items[i])
-            i += 1
-        }
-    })
-}
-
-function enqueueChildren(mut bfs: BfsBuf, types: Table, id: u32): void {
-    const idx: u64 = id
-    const target = kind(types.kinds[idx])
-
-    if (isUnary(target) || target == Kind.Task) {
-        enqueueUnique(bfs, types.first[idx])
-
-        return
-    }
-
-    if (target == Kind.Map) {
-        enqueueUnique(bfs, types.first[idx])
-        enqueueUnique(bfs, types.second[idx])
-
-        return
-    }
-
-    const has_children = (
-        - target == Kind.Object
-        - or target == Kind.Tuple
-        - or target == Kind.TaggedUnion
-    )
-
-    if (has_children) {
-        enqueueSlice(bfs, childSlice(
-            types,
-            target,
-            types.first[idx],
-            types.second[idx]
-        ))
-    }
 }

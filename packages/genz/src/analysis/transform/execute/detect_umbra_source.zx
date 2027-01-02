@@ -1,9 +1,9 @@
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
-import { scalar_string } from "core/type_table/const"
 import decodeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { isUmbraKey } from "../../collections/filter_fusion"
 import { UmbraSource } from "./model"
 
 export type Input = {
@@ -31,28 +31,12 @@ export default function (in: Input): Output {
         return none
     }
 
-    const src_ty: u64 = in.source_type
-
-    if (src_ty >= in.type_kinds.length || src_ty >= in.type_first.length) {
-        return none
-    }
-
-    if (decodeKind(in.type_kinds[src_ty]) != Kind.List) {
-        return none
-    }
-
-    const elem_ty: u64 = in.type_first[src_ty]
-
-    if (elem_ty >= in.type_kinds.length || elem_ty >= in.type_first.length) {
-        return none
-    }
-
-    const elem_is_string = (
-        - decodeKind(in.type_kinds[elem_ty]) == Kind.Scalar
-        - and in.type_first[elem_ty] == scalar_string
-    )
-
-    if (!elem_is_string) {
+    if (!isUmbraKey(
+        in.type_kinds,
+        in.type_first,
+        in.source_type,
+        true
+    )) {
         return none
     }
 

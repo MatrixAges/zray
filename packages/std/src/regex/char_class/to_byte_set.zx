@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import simd from "std:simd"
 
 import type { ByteSet } from "std:bytes/scan"
@@ -21,7 +20,7 @@ export default function toByteSet(in: Input): Output {
 
             if ((word & (one << (s.pos & 63))).is_not_zero) {
                 const row = s.pos >> 3
-                const bit = one_u8 << integers.narrow(s.pos & 7)
+                const bit = one_u8 << (s.pos & 7)
 
                 s.buf[row] = s.buf[row] | bit
             }
@@ -38,7 +37,7 @@ export default function toByteSet(in: Input): Output {
 
             if ((word & (one << (s.pos & 63))).is_not_zero) {
                 const row = s.pos >> 3
-                const bit = one_u8 << integers.narrow(s.pos & 7)
+                const bit = one_u8 << (s.pos & 7)
 
                 s.buf[row] = s.buf[row] | bit
             }

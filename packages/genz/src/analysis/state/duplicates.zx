@@ -1,9 +1,9 @@
+import { childSlice, isUnary, Kind } from "core/type_table"
 import kind from "core/type_table/kind"
-import { Kind } from "core/type_table/model"
 
-import { children } from "../types"
 import scanTable from "./grown_table"
 
+import type { Table } from "core/type_table/model"
 import type { Program } from "../model"
 
 export type Input = {
@@ -14,6 +14,23 @@ export type Input = {
 }
 
 export type Output = bool[]
+
+export type DupBuf = {
+    boxed: bool[],
+    seen: u64[],
+    stack: u32[],
+    queue: u32[],
+    queue_pos: u64,
+    generation: u64,
+    index: u64
+}
+
+export type BoxedContext = {
+    types: Table,
+    has_list: bool[],
+    mut_owned: bool[],
+    max_fields: u32
+}
 
 export default function (in: Input): Output {
     const max_fields: u32 = 7
@@ -77,7 +94,6 @@ export default function (in: Input): Output {
 
     const has_list = fn_scan.mutated
     const mut_owned = fn_scan.mut_owned
-
     const types = in.program.types
     const outputs = in.program.functions.output_types
     const visible = in.visible
@@ -85,87 +101,58 @@ export default function (in: Input): Output {
     const zero: u64 = 0
     const seen: u64[] = Array.filled(types.kinds.length, zero)
     const total = outputs.length + 1
-    const stack: u32[] = []
-    const queue: u32[] = []
-    const reached: u32[] = []
-    const pending: u32[] = []
 
-    return loop({
-        boxed: in.boxed.slice(),
+    const ctx: BoxedContext = {
+        types,
+        has_list,
+        mut_owned,
+        max_fields
+    }
+
+    const buf_init: DupBuf = {
+        boxed: copy(in.boxed),
         seen,
-        stack,
-        queue,
+        stack: [],
+        queue: [],
         queue_pos: 0,
-        reached,
-        reached_step: 0,
-        pending,
-        pending_rem: 0,
         generation: 0,
         index: 0
-    }, {
-        while: state => {
-            const has_pending = state.pending_rem.is_not_zero
-            const has_reached = state.reached_step < state.reached.length
-            const has_queue = state.queue_pos < state.queue.length
-            const has_stack = state.stack.is_not_empty
-            const has_more = state.index < total
+    }
 
-            return (
-                - has_pending
-                - or has_reached
-                - or has_queue
-                - or has_stack
-                - or has_more
-            )
+    return loop({ buf: buf_init }, {
+        while: state => {
+            const has_queue = state.buf.queue_pos < state.buf.queue.length
+            const has_stack = state.buf.stack.is_not_empty
+            const has_more = state.buf.index < total
+
+            return has_queue || has_stack || has_more
         },
         next: state => {
-            if (state.pending_rem.is_not_zero) {
-                state.pending_rem -= 1
-                state.stack =
-                    state.stack.push(state.pending[state.pending_rem]).value
-            } else if (state.reached_step < state.reached.length) {
-                const child = state.reached[state.reached_step]
-                const idx: u64 = child
-                const k = types.kinds[idx]
-                const n = types.second[idx]
-                const small_mutated = has_list[idx] && n <= max_fields
-                const keep = (
-                    - (kind(k) == Kind.Object || kind(k) == Kind.Tuple)
-                    - and (mut_owned[idx] || small_mutated)
-                )
+            if (state.buf.queue_pos < state.buf.queue.length) {
+                const qid = state.buf.queue[state.buf.queue_pos]
 
-                if (!state.boxed[idx] && !keep) {
-                    state.boxed[idx] = true
-                    state.queue = state.queue.push(child).value
-                }
-
-                state.reached_step += 1
-            } else if (state.queue_pos < state.queue.length) {
-                const qid = state.queue[state.queue_pos]
-
-                state.queue_pos += 1
-                state.reached = children({ types, id: qid, deep: true })
-                state.reached_step = 0
-            } else if (state.stack.is_not_empty) {
-                const id = state.stack[state.stack.length - 1]
+                state.buf.queue_pos += 1
+                enqueueBoxedChildren(mut state.buf, ctx, qid)
+            } else if (state.buf.stack.is_not_empty) {
+                const id = state.buf.stack[state.buf.stack.length - 1]
                 const idx: u64 = id
                 const node_kind = kind(types.kinds[idx])
 
-                state.stack = state.stack.pop().value
+                state.buf.stack = state.buf.stack.pop().value
 
-                if (!state.boxed[idx] && !small[idx]) {
+                if (!state.buf.boxed[idx] && !small[idx]) {
                     const aggregate = (
                         - node_kind == Kind.Object
                         - or node_kind == Kind.Tuple
                     )
                     const repeated = (
                         - aggregate
-                        - and state.seen[idx] == state.generation
+                        - and state.buf.seen[idx] == state.buf.generation
                     )
                     const cycle_node = node_kind == Kind.TaggedUnion
                     const revisited_union = (
                         - cycle_node
-                        - and state.seen[idx] == state.generation
+                        - and state.buf.seen[idx] == state.buf.generation
                     )
 
                     const duplicate_object = (
@@ -175,28 +162,25 @@ export default function (in: Input): Output {
                     )
 
                     if (duplicate_object) {
-                        state.boxed[idx] = true
-                        state.queue = state.queue.push(id).value
+                        state.buf.boxed[idx] = true
+                        state.buf.queue = state.buf.queue.push(id).value
                     } else if (!repeated && !revisited_union) {
                         if (aggregate || cycle_node) {
-                            state.seen[idx] = state.generation
+                            state.buf.seen[idx] = state.buf.generation
                         }
 
-                        const next = children({ types, id, deep: true })
-
-                        state.pending = next
-                        state.pending_rem = next.length
+                        pushDfsChildren(mut state.buf, types, id)
                     }
                 }
             } else {
-                const is_root = state.index.is_zero
+                const is_root = state.buf.index.is_zero
                 const id_u32 = match {
                     is_root => in.program.output_type,
-                    _ => outputs[state.index - 1]
+                    _ => outputs[state.buf.index - 1]
                 }
                 const root: u64 = id_u32
-                const generation = state.index + 1
-                const already = !is_root && state.seen[root].is_not_zero
+                const generation = state.buf.index + 1
+                const already = !is_root && state.buf.seen[root].is_not_zero
                 const target = kind(types.kinds[root])
                 const non_container = match target {
                     Kind.Object => false,
@@ -207,19 +191,118 @@ export default function (in: Input): Output {
                 }
                 const skip = (
                     - already
-                    - or state.boxed[root]
+                    - or state.buf.boxed[root]
                     - or small[root]
                     - or non_container
                 )
 
-                state.index += 1
+                state.buf.index += 1
 
                 if (!skip) {
-                    state.generation = generation
-                    state.stack = state.stack.push(id_u32).value
+                    state.buf.generation = generation
+                    state.buf.stack = state.buf.stack.push(id_u32).value
                 }
             }
         },
-        return: state => state.boxed
+        return: state => state.buf.boxed
     })
+}
+
+function maybeEnqueueBoxed(mut buf: DupBuf, ctx: BoxedContext, child: u32): void {
+    const idx: u64 = child
+    const k = ctx.types.kinds[idx]
+    const n = ctx.types.second[idx]
+    const small_mutated = ctx.has_list[idx] && n <= ctx.max_fields
+
+    const keep = (
+        - (kind(k) == Kind.Object || kind(k) == Kind.Tuple)
+        - and (ctx.mut_owned[idx] || small_mutated)
+    )
+
+    if (!buf.boxed[idx] && !keep) {
+        buf.boxed[idx] = true
+        buf.queue = buf.queue.push(child).value
+    }
+}
+
+function enqueueBoxedChildren(mut buf: DupBuf, ctx: BoxedContext, qid: u32): void {
+    const idx: u64 = qid
+    const target = kind(ctx.types.kinds[idx])
+
+    if (isUnary(target) || target == Kind.Task) {
+        maybeEnqueueBoxed(buf, ctx, ctx.types.first[idx])
+
+        return
+    }
+
+    if (target == Kind.Map) {
+        maybeEnqueueBoxed(buf, ctx, ctx.types.first[idx])
+        maybeEnqueueBoxed(buf, ctx, ctx.types.second[idx])
+
+        return
+    }
+
+    const has_children = (
+        - target == Kind.Object
+        - or target == Kind.Tuple
+        - or target == Kind.TaggedUnion
+    )
+
+    if (has_children) {
+        const kids = childSlice(
+            ctx.types,
+            target,
+            ctx.types.first[idx],
+            ctx.types.second[idx]
+        )
+
+        loop(0, {
+            while: k => k < kids.length,
+            next: k => {
+                maybeEnqueueBoxed(buf, ctx, kids[k])
+                k += 1
+            }
+        })
+    }
+}
+
+function pushDfsChildren(mut buf: DupBuf, types: Table, id: u32): void {
+    const idx: u64 = id
+    const target = kind(types.kinds[idx])
+
+    if (isUnary(target) || target == Kind.Task) {
+        buf.stack = buf.stack.push(types.first[idx]).value
+
+        return
+    }
+
+    if (target == Kind.Map) {
+        buf.stack = buf.stack.push(types.second[idx]).value
+        buf.stack = buf.stack.push(types.first[idx]).value
+
+        return
+    }
+
+    const has_children = (
+        - target == Kind.Object
+        - or target == Kind.Tuple
+        - or target == Kind.TaggedUnion
+    )
+
+    if (has_children) {
+        const kids = childSlice(
+            types,
+            target,
+            types.first[idx],
+            types.second[idx]
+        )
+
+        loop(kids.length, {
+            while: k => k.is_not_zero,
+            next: k => {
+                k -= 1
+                buf.stack = buf.stack.push(kids[k]).value
+            }
+        })
+    }
 }

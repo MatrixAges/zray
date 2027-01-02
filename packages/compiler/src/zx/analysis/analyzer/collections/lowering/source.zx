@@ -1,7 +1,8 @@
-import { type_id_string, type_id_void } from "core/const"
+import { type_id_string, type_id_u8, type_id_void } from "core/const"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
+import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { reference, symbol } from "../building"
@@ -140,12 +141,17 @@ function detectUmbraDirect(
 
     const list_type = exprs.types[idx]
 
-    const elem_type = row({
-        tables: { base: req.state.types.context.base, delta: req.state.types.delta },
-        id: list_type
-    }).first
+    const tables = { base: req.state.types.context.base, delta: req.state.types.delta }
 
-    if (elem_type != type_id_string) {
+    const elem_type = row({ tables, id: list_type }).first
+    const elem_row = row({ tables, id: elem_type })
+
+    const is_umbra_elem = (
+        - elem_type == type_id_string
+        - or (elem_row.kind == Kind.List && elem_row.first == type_id_u8)
+    )
+
+    if (!is_umbra_elem) {
         return null
     }
 

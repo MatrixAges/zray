@@ -11,8 +11,8 @@ export default function sha256Finish(in: Input): Output {
     const padded = sha256PutByte({ buf: in.buf, pos: in.used, byte: 0x80 })
 
     const bits = in.total *% 8
-    const hi = (bits >> 32).try_u32.or_zero
-    const lo = (bits & 0xffffffff).try_u32.or_zero
+    const hi: u32 = bits >> 32
+    const lo: u32 = bits & 0xffffffff
 
     if (in.used >= 56) {
         const mid = sha256Compress({ state: in.state, block: padded })

@@ -1160,3 +1160,257 @@ test "CM-3: SIMD FilterCount multi-width u8/u16/u32/u64/i64/f64 and flipped pred
 
     try runGeneratedRunner(allocator, zcode, runner);
 }
+
+test "DX-141: Set<u8[]>.values and Map<u8[], u64>.keys across all 3 UmbraStr tiers and state_active" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        \\export type Input = { count: u64, mode: u64 }
+        \\
+        \\export type Output = {
+        \\    keys: u8[][],
+        \\    first_len: u64,
+        \\    total_len: u64,
+        \\    match_count: u64,
+        \\    has_long: bool,
+        \\    all_valid: bool,
+        \\    view_count: u64,
+        \\    extra_len: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match in.mode {
+        \\        0 => pureMapKeys(in.count),
+        \\        1 => pureSetValues(in.count),
+        \\        2 => stateActiveMapKeys(in.count),
+        \\        _ => stateActiveSetValues(in.count)
+        \\    }
+        \\}
+        \\
+        \\function buildMap(count: u64): Map<u8[], u64> {
+        \\    const init_m: Map<u8[], u64> = Map.empty()
+        \\    const seeded = init_m.set("".bytes, 0).value.set("external_umbra_bytes_key_alpha".bytes, 99).value
+        \\
+        \\    return loop({ i: 1, acc: seeded }, {
+        \\        while: s => s.i <= count,
+        \\        next: s => {
+        \\            const k = match s.i % 2 {
+        \\                0 => `kb_${s.i}`.bytes,
+        \\                _ => `long_umbra_bytes_${s.i}`.bytes
+        \\            }
+        \\
+        \\            s.acc = s.acc.set(k, s.i).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\
+        \\function buildSet(count: u64): Set<u8[]> {
+        \\    const init_s: Set<u8[]> = Set.empty()
+        \\    const seeded = init_s.add("".bytes).value.add("external_umbra_bytes_set_beta".bytes).value
+        \\
+        \\    return loop({ i: 1, acc: seeded }, {
+        \\        while: s => s.i <= count,
+        \\        next: s => {
+        \\            const k = match s.i % 2 {
+        \\                0 => `sb_${s.i}`.bytes,
+        \\                _ => `long_umbra_set_bytes_${s.i}`.bytes
+        \\            }
+        \\
+        \\            s.acc = s.acc.add(k).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\
+        \\function pureMapKeys(count: u64): Output {
+        \\    const m = buildMap(count)
+        \\    const first_len = m.keys[1].length
+        \\    const lengths = m.keys.map(k => k.length).value
+        \\    const map_sum = lengths.reduce((acc, n) => acc + n, 0).part
+        \\    const direct_sum = m.keys.reduce((acc, k) => acc + k.length, 0).part
+        \\    const match_count = m.keys.filter(k => k.length > 12).value.length
+        \\    const has_long = m.keys.some(k => k.length > 20)
+        \\    const all_valid = m.keys.every(k => k.length < 100)
+        \\    const ks = m.keys
+        \\    const view_count = ks.length
+        \\    const same_sum: u64 = map_sum == direct_sum ? 1 : 0
+        \\    const extra_len = ks[0].length + ks[1].length + same_sum
+        \\
+        \\    return {
+        \\        keys: m.keys,
+        \\        first_len,
+        \\        total_len: direct_sum,
+        \\        match_count,
+        \\        has_long,
+        \\        all_valid,
+        \\        view_count,
+        \\        extra_len
+        \\    }
+        \\}
+        \\
+        \\function pureSetValues(count: u64): Output {
+        \\    const s = buildSet(count)
+        \\    const first_len = s.values[1].length
+        \\    const lengths = s.values.map(v => v.length).value
+        \\    const map_sum = lengths.reduce((acc, n) => acc + n, 0).part
+        \\    const direct_sum = s.values.reduce((acc, v) => acc + v.length, 0).part
+        \\    const match_count = s.values.filter(v => v.length > 12).value.length
+        \\    const has_long = s.values.some(v => v.length > 20)
+        \\    const all_valid = s.values.every(v => v.length < 100)
+        \\    const vs = s.values
+        \\    const view_count = vs.length
+        \\    const same_sum: u64 = map_sum == direct_sum ? 1 : 0
+        \\    const extra_len = vs[0].length + vs[1].length + same_sum
+        \\
+        \\    return {
+        \\        keys: s.values,
+        \\        first_len,
+        \\        total_len: direct_sum,
+        \\        match_count,
+        \\        has_long,
+        \\        all_valid,
+        \\        view_count,
+        \\        extra_len
+        \\    }
+        \\}
+        \\
+        \\function stateActiveMapKeys(count: u64): Output {
+        \\    const m = buildMap(count)
+        \\    const buf0: u8[] = Array.withCapacity(4)
+        \\
+        \\    mut buf = buf0
+        \\
+        \\    buf = buf.push('A').value
+        \\
+        \\    const rows0: u8[][] = Array.withCapacity(4)
+        \\
+        \\    mut rows = rows0
+        \\
+        \\    rows = rows.push(copy(m.keys[1])).value
+        \\
+        \\    const first_len = m.keys[1].length
+        \\    const tagged = m.keys.map(k => copy(k).push('!').value).value
+        \\    const match_count = m.keys.filter(k => k.length > 12).value.length
+        \\    const total_len = m.keys.reduce((acc, k) => acc + k.length, 0).part
+        \\    const has_long = m.keys.some(k => k.length > 20)
+        \\    const all_valid = m.keys.every(k => k.length < 100)
+        \\    const ks = m.keys
+        \\    const view_count = ks.length
+        \\    const extra_len = buf.length + rows[0].length + tagged[1].length + ks[1].length
+        \\
+        \\    return {
+        \\        keys: m.keys,
+        \\        first_len,
+        \\        total_len,
+        \\        match_count,
+        \\        has_long,
+        \\        all_valid,
+        \\        view_count,
+        \\        extra_len
+        \\    }
+        \\}
+        \\
+        \\function stateActiveSetValues(count: u64): Output {
+        \\    const s = buildSet(count)
+        \\    const buf0: u8[] = Array.withCapacity(4)
+        \\
+        \\    mut buf = buf0
+        \\
+        \\    buf = buf.push('B').value
+        \\
+        \\    const rows0: u8[][] = Array.withCapacity(4)
+        \\
+        \\    mut rows = rows0
+        \\
+        \\    rows = rows.push(copy(s.values[1])).value
+        \\
+        \\    const first_len = s.values[1].length
+        \\    const tagged = s.values.map(v => copy(v).push('!').value).value
+        \\    const match_count = s.values.filter(v => v.length > 12).value.length
+        \\    const total_len = s.values.reduce((acc, v) => acc + v.length, 0).part
+        \\    const has_long = s.values.some(v => v.length > 20)
+        \\    const all_valid = s.values.every(v => v.length < 100)
+        \\    const vs = s.values
+        \\    const view_count = vs.length
+        \\    const extra_len = buf.length + rows[0].length + tagged[1].length + vs[1].length
+        \\
+        \\    return {
+        \\        keys: s.values,
+        \\        first_len,
+        \\        total_len,
+        \\        match_count,
+        \\        has_long,
+        \\        all_valid,
+        \\        view_count,
+        \\        extra_len
+        \\    }
+        \\}
+    ;
+
+    const zcode = try compileZx(allocator, source, "dx141_u8_slice_umbra_views.zx");
+
+    defer allocator.free(zcode);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "DX-141 Map<u8[], u64>.keys and Set<u8[]>.values Tier-1/2/3 and state_active" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const pm = try gen.execute(&arena, .{ .count = 4, .mode = 0 });
+        \\    try std.testing.expectEqual(@as(usize, 6), pm.keys.len);
+        \\    try std.testing.expectEqualStrings("", pm.keys[0]);
+        \\    try std.testing.expectEqualStrings("external_umbra_bytes_key_alpha", pm.keys[1]);
+        \\    try std.testing.expectEqualStrings("long_umbra_bytes_1", pm.keys[2]);
+        \\    try std.testing.expectEqualStrings("kb_2", pm.keys[3]);
+        \\    try std.testing.expectEqual(@as(u64, 30), pm.first_len);
+        \\    try std.testing.expectEqual(@as(u64, 3), pm.match_count);
+        \\    try std.testing.expect(pm.has_long);
+        \\    try std.testing.expect(pm.all_valid);
+        \\    try std.testing.expectEqual(@as(u64, 6), pm.view_count);
+        \\    try std.testing.expectEqual(@as(u64, 31), pm.extra_len);
+        \\
+        \\    const ps = try gen.execute(&arena, .{ .count = 4, .mode = 1 });
+        \\    try std.testing.expectEqual(@as(usize, 6), ps.keys.len);
+        \\    try std.testing.expectEqualStrings("", ps.keys[0]);
+        \\    try std.testing.expectEqualStrings("external_umbra_bytes_set_beta", ps.keys[1]);
+        \\    try std.testing.expectEqualStrings("long_umbra_set_bytes_1", ps.keys[2]);
+        \\    try std.testing.expectEqualStrings("sb_2", ps.keys[3]);
+        \\    try std.testing.expectEqual(@as(u64, 29), ps.first_len);
+        \\    try std.testing.expectEqual(@as(u64, 3), ps.match_count);
+        \\    try std.testing.expect(ps.has_long);
+        \\    try std.testing.expect(ps.all_valid);
+        \\    try std.testing.expectEqual(@as(u64, 6), ps.view_count);
+        \\    try std.testing.expectEqual(@as(u64, 30), ps.extra_len);
+        \\
+        \\    const sm = try gen.execute(&arena, .{ .count = 4, .mode = 2 });
+        \\    try std.testing.expectEqual(@as(usize, 6), sm.keys.len);
+        \\    try std.testing.expectEqualStrings("external_umbra_bytes_key_alpha", sm.keys[1]);
+        \\    try std.testing.expectEqual(pm.first_len, sm.first_len);
+        \\    try std.testing.expectEqual(pm.total_len, sm.total_len);
+        \\    try std.testing.expectEqual(pm.match_count, sm.match_count);
+        \\    try std.testing.expect(sm.has_long);
+        \\    try std.testing.expect(sm.all_valid);
+        \\    try std.testing.expectEqual(@as(u64, 6), sm.view_count);
+        \\    try std.testing.expectEqual(@as(u64, 1 + 30 + 31 + 30), sm.extra_len);
+        \\
+        \\    const ss = try gen.execute(&arena, .{ .count = 4, .mode = 3 });
+        \\    try std.testing.expectEqual(@as(usize, 6), ss.keys.len);
+        \\    try std.testing.expectEqualStrings("external_umbra_bytes_set_beta", ss.keys[1]);
+        \\    try std.testing.expectEqual(ps.first_len, ss.first_len);
+        \\    try std.testing.expectEqual(ps.total_len, ss.total_len);
+        \\    try std.testing.expectEqual(ps.match_count, ss.match_count);
+        \\    try std.testing.expect(ss.has_long);
+        \\    try std.testing.expect(ss.all_valid);
+        \\    try std.testing.expectEqual(@as(u64, 6), ss.view_count);
+        \\    try std.testing.expectEqual(@as(u64, 1 + 29 + 30 + 29), ss.extra_len);
+        \\}
+    ;
+
+    try runGeneratedRunnerRtDebug(allocator, zcode, runner);
+}

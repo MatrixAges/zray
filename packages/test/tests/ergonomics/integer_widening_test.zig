@@ -852,3 +852,57 @@ test "widening: preserves u64 captured in loop when compared against u32 local" 
         \\}
     );
 }
+
+test "narrowing: proves ternary min/clamp, exact constant subtraction, u8 shift, and ones_count" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        "export type Input = {\n" ++
+        "    x: u64,\n" ++
+        "    y: u64,\n" ++
+        "    bit: u64,\n" ++
+        "    pos: u64,\n" ++
+        "    cap: u16\n" ++
+        "}\n\n" ++
+        "export type Output = {\n" ++
+        "    clamped: u8,\n" ++
+        "    limit: u16,\n" ++
+        "    limit_const: u16,\n" ++
+        "    subbed: u8,\n" ++
+        "    shifted: u8,\n" ++
+        "    pop: u32\n" ++
+        "}\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const clamped: u8 = in.x > 60 ? 60 : in.x\n" ++
+        "    const w: u64 = in.bit >> 6\n" ++
+        "    const limit: u16 = w < in.cap ? w : in.cap\n" ++
+        "    const cap_u64: u64 = 65535\n" ++
+        "    const limit_const: u16 = w < cap_u64 ? w : cap_u64\n" ++
+        "    const subbed: u8 = (in.x & 300) - 50\n" ++
+        "    const one_u8: u8 = 1\n" ++
+        "    const shifted: u8 = one_u8 << (in.pos & 7)\n" ++
+        "    const pop: u32 = in.x.ones_count\n\n" ++
+        "    return {\n" ++
+        "        clamped,\n" ++
+        "        limit,\n" ++
+        "        limit_const,\n" ++
+        "        subbed,\n" ++
+        "        shifted,\n" ++
+        "        pop\n" ++
+        "    }\n" ++
+        "}\n";
+
+    const zig = try compileSingleAndValidate(allocator, source);
+
+    allocator.free(zig);
+
+    const rejected_cases = [_][]const u8{
+        "export type Input = { x: u64, y: u64 }\n\nexport type Output = u8\n\nexport default function (in: Input): Output {\n    return in.x > 60 ? in.x : 60\n}\n",
+        "export type Input = { x: u64, y: u64 }\n\nexport type Output = u8\n\nexport default function (in: Input): Output {\n    return in.x > 60 ? 60 : in.y\n}\n",
+        "export type Input = { x: u64 }\n\nexport type Output = u8\n\nexport default function (in: Input): Output {\n    return (in.x & 511) - 1\n}\n",
+    };
+
+    for (rejected_cases) |bad| {
+        try expectTypeMismatch(allocator, bad);
+    }
+}

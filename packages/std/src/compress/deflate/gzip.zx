@@ -35,7 +35,7 @@ export default function compressGzip(in: Input): Output {
     const with_hdr = out.appendSliceAssumeCapacity(hdr)
     const compressed = compressPayload({ data: in.data, out: with_hdr, level })
     const crc = crc32(in.data)
-    const isize = (in.data.length & 0xffffffff).try_u32.or_zero
+    const isize: u32 = in.data.length & 0xffffffff
 
     return compressed.appendSliceAssumeCapacity(
         simd.u32ToBytesLe(crc)

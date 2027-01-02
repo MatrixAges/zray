@@ -9,8 +9,12 @@ import {
 } from "@/ast/context"
 import { emitOrigin, emitPublish, publishSpan } from "@lower_state/emit"
 
+import { emitBorrowed } from "../../state/list/emit"
+import { inlineStored } from "../../state/locals"
 import freshName from "./fresh_name"
 
+import type { State as ContextState } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
 import type { Published } from "../../state/elements"
 import type { ElementCapture as Input } from "./model"
 
@@ -53,12 +57,59 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const bound = binding({ state: as_slice.state, name: elem_name, value: as_slice.id })
+    const stored = inlineStored({ ...in.ast.elements.omit("active"), list: in.list })
 
+    const elem_stored = in.ast.elements.active && stored
+
+    if (!elem_stored) {
+        const bound = binding({
+            state: as_slice.state,
+            name: elem_name,
+            value: as_slice.id
+        })
+
+        return publishBinding(uk.emit, bound, uk.name)
+    }
+
+    requireAllocation(as_slice.state.valid)
+
+    const raw_pub = emitPublish({
+        state: uk.emit,
+        publication: {
+            expression: {
+                source: as_slice.state.expressions,
+                forms: as_slice.state.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    })
+
+    const borrowed = emitBorrowed({
+        state: raw_pub.state,
+        type_id: in.ast.elements.types.first[in.list],
+        value: as_slice.id
+    })
+
+    const bind_origin = emitOrigin(borrowed.state)
+
+    const ctx_b = initContext({
+        capture: null,
+        expression_base: bind_origin.expression_base,
+        statement_base: bind_origin.statement_base,
+        field_base: 0,
+        serial: 0
+    })
+
+    const bound = binding({ state: ctx_b, name: elem_name, value: borrowed.root })
+
+    return publishBinding(borrowed.state, bound, uk.name)
+}
+
+function publishBinding(emit: EmitState, bound: ContextState, name: u8[]): Output {
     requireAllocation(bound.valid)
 
     const expr_pub = emitPublish({
-        state: uk.emit,
+        state: emit,
         publication: {
             expression: {
                 source: bound.expressions,
@@ -80,6 +131,6 @@ export default function (in: Input): Output {
         root: 0,
         binding: stmt_pub.span,
         body: 0,
-        name: uk.name
+        name
     }
 }

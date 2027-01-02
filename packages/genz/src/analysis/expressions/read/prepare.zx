@@ -1,7 +1,7 @@
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
-import { kind_scalar, scalar_string } from "core/type_table/const"
 
+import { isUmbraKey } from "../../collections/filter_fusion"
 import lowerType from "../../types/lowering/type_expression"
 import requireRow from "../require_row"
 import evaluate from "./evaluate"
@@ -24,10 +24,11 @@ export default function (in: Input): Output {
 
     const raw_operand = action == ReadAction.Empty ? 0 : expressions.lhs[row]
 
-    const elem_str = (
-        - type_id < in.members.type_kinds.length
-        - and in.members.type_kinds[type_id] == kind_scalar
-        - and in.members.type_first[type_id] == scalar_string
+    const elem_str = isUmbraKey(
+        in.members.type_kinds,
+        in.members.type_first,
+        type_id,
+        false
     )
 
     const umbra_kind = resolveUmbraKeyKind(

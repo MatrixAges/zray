@@ -6,12 +6,14 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import { scalar_u64, scalar_u8 } from "core/type_table/const"
 
 import lookupLoopBound from "./unsigned_narrow_bound"
 import lookupConstSymbol from "./unsigned_narrow_lookup"
 import peelCapture from "./unsigned_narrow_peel"
 import pushChild from "./unsigned_narrow_push"
 
+import type { Expressions } from "core/expression_table/model"
 import type { EvalStack, NarrowContext } from "./unsigned_narrow_lookup"
 
 export default function enterScalar(
@@ -114,11 +116,21 @@ export default function enterScalar(
     }
 
     if (kind == ExpressionKind.Conditional) {
-        const cond = exprs.extra[exprs.lhs[meta.node]]
+        const cond = exprs.rhs[meta.node]
+        const base: u64 = exprs.lhs[meta.node]
+        const yes = exprs.extra[base]
+        const no = exprs.extra[base + 1]
 
-        st.stages[top] = 2
+        const is_min = isConditionalMin({
+            exprs,
+            cond,
+            yes,
+            no
+        })
 
-        pushChild(mut st, { child: cond, depth: next, fallback: meta.t_cap })
+        st.stages[top] = is_min ? 7 : 2
+
+        pushChild(mut st, { child: yes, depth: next, fallback: meta.t_cap })
 
         return
     }
@@ -155,4 +167,119 @@ export default function enterScalar(
 
     st.res = meta.t_cap
     st.len = top
+}
+
+function isConditionalMin(req: {
+    exprs: Expressions,
+    cond: u32,
+    yes: u32,
+    no: u32
+}): bool {
+    const { exprs, cond, yes, no } = req
+
+    if (cond >= exprs.kinds.length || exprs.kinds[cond] != ExpressionKind.Binary) {
+        return false
+    }
+
+    const op = binaryOperator(exprs.rhs[cond])
+    const c_base: u64 = exprs.lhs[cond]
+    const lhs_c = exprs.extra[c_base]
+    const rhs_c = exprs.extra[c_base + 1]
+    const lhs_t = exprs.types[lhs_c]
+    const rhs_t = exprs.types[rhs_c]
+    const lhs_unsigned = lhs_t >= scalar_u8 && lhs_t <= scalar_u64
+    const rhs_unsigned = rhs_t >= scalar_u8 && rhs_t <= scalar_u64
+
+    if (!lhs_unsigned || !rhs_unsigned) {
+        return false
+    }
+
+    if (op == BinaryOperator.Less || op == BinaryOperator.LessEqual) {
+        return samePureExpr(exprs, yes, lhs_c) && samePureExpr(exprs, no, rhs_c)
+    }
+
+    if (op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual) {
+        return samePureExpr(exprs, yes, rhs_c) && samePureExpr(exprs, no, lhs_c)
+    }
+
+    return false
+}
+
+function peelWiden(exprs: Expressions, raw: u32): u32 {
+    const zero32: u32 = 0
+
+    return loop({ cur: raw, hops: zero32, done: false }, {
+        while: s => !s.done && s.hops < 4,
+        next: s => {
+            const is_widen = (
+                - s.cur < exprs.kinds.length
+                - and exprs.kinds[s.cur] == ExpressionKind.Unary
+                - and unaryOperator(exprs.rhs[s.cur]) == UnaryOperator.Widen
+            )
+
+            if (is_widen) {
+                s.cur = exprs.lhs[s.cur]
+                s.hops += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+function samePureExpr(exprs: Expressions, raw_a: u32, raw_b: u32): bool {
+    const zero32: u32 = 0
+
+    return loop({
+        a: raw_a,
+        b: raw_b,
+        steps: zero32,
+        matched: false,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 5,
+        next: s => {
+            const a = peelWiden(exprs, s.a)
+            const b = peelWiden(exprs, s.b)
+
+            if (a == b) {
+                s.matched = true
+                s.done = true
+            } else {
+                const kind = exprs.kinds[a]
+
+                if (kind != exprs.kinds[b]) {
+                    s.done = true
+                } else if (kind == ExpressionKind.Integer) {
+                    s.matched = (
+                        - exprs.lhs[a] == exprs.lhs[b]
+                        - and exprs.rhs[a] == exprs.rhs[b]
+                    )
+                    s.done = true
+                } else if (kind == ExpressionKind.Reference) {
+                    s.matched = exprs.lhs[a] == exprs.lhs[b]
+                    s.done = true
+                } else if (
+                    - kind == ExpressionKind.Field
+                    - or kind == ExpressionKind.TupleField
+                ) {
+                    if (exprs.rhs[a] != exprs.rhs[b]) {
+                        s.done = true
+                    } else {
+                        s.a = exprs.lhs[a]
+                        s.b = exprs.lhs[b]
+                        s.steps += 1
+                    }
+                } else if (kind == ExpressionKind.Length) {
+                    s.a = exprs.lhs[a]
+                    s.b = exprs.lhs[b]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.matched
+    })
 }

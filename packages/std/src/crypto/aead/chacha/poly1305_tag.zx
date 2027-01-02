@@ -246,9 +246,9 @@ function finalize(pk: Poly1305Key, acc: Poly1305Acc): Block128 {
     const t3 = (((f_h3 >> 18) | (f_h4 << 8)) & mask32) +% pk.pad3 +% (t2 >> 32)
 
     return {
-        c0: (t0 & mask32).try_u32.or_zero,
-        c1: (t1 & mask32).try_u32.or_zero,
-        c2: (t2 & mask32).try_u32.or_zero,
-        c3: (t3 & mask32).try_u32.or_zero
+        c0: t0 & mask32,
+        c1: t1 & mask32,
+        c2: t2 & mask32,
+        c3: t3 & mask32
     }
 }

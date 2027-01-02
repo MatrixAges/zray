@@ -26,7 +26,7 @@ export default function fillCanonicalCodewords(
             const prev_cnt: u32 = req.bl_count[(s.bits - 1) & 15]
             const next_c: u32 = (s.code + prev_cnt) << 1
 
-            next_code[s.bits & 15] = (next_c & 0xffff).try_u16.or_zero
+            next_code[s.bits & 15] = next_c & 0xffff
             s.code = next_c
             s.bits += 1
         }

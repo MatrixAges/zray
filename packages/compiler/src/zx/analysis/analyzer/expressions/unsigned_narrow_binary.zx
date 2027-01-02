@@ -48,12 +48,15 @@ export default function combineBinary(q: BinaryQuery): u64 {
         }
     }
 
-    if (op == BinaryOperator.Subtract || op == BinaryOperator.SatSub) {
-        return q.ub_l
-    }
-
     const base: u64 = exprs.lhs[q.node]
     const k = exactConst(q.req, exprs.extra[base + 1], q.next)
+
+    if (op == BinaryOperator.Subtract || op == BinaryOperator.SatSub) {
+        return match {
+            k.is_not_null => q.ub_l >= k ? q.ub_l - k : 0,
+            _ => q.ub_l
+        }
+    }
 
     return match op {
         BinaryOperator.ShiftRight => match {

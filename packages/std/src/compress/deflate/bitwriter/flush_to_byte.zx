@@ -10,7 +10,7 @@ export default function flushToByte(in: Input): Output {
     const flushed = flushBits(in)
 
     if (flushed.bitcount.is_not_zero) {
-        const last = (flushed.bitbuf & 255).try_u8.or_zero
+        const last: u8 = flushed.bitbuf & 255
 
         return { out: flushed.out.appendAssumeCapacity(last), bitbuf: 0, bitcount: 0 }
     }

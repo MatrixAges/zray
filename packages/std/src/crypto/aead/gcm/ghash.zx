@@ -132,9 +132,9 @@ function blockToU128(b: Block128): U128 {
 
 function u128ToBlock(v: U128): Block128 {
     return {
-        c0: (v.hi >> 32).try_u32.or_zero,
-        c1: (v.hi & 0xffffffff).try_u32.or_zero,
-        c2: (v.lo >> 32).try_u32.or_zero,
-        c3: (v.lo & 0xffffffff).try_u32.or_zero
+        c0: v.hi >> 32,
+        c1: v.hi & 0xffffffff,
+        c2: v.lo >> 32,
+        c3: v.lo & 0xffffffff
     }
 }

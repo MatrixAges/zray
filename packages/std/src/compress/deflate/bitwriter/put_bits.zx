@@ -12,7 +12,7 @@ export default function putBits(in: Input): Output {
 
     const pre_out = match {
         in.bw.bitcount >= 32 => in.bw.out.appendSliceAssumeCapacity(
-            simd.u32ToBytesLe((in.bw.bitbuf & 0xffffffff).try_u32.or_zero)
+            simd.u32ToBytesLe(in.bw.bitbuf & 0xffffffff)
         ),
         _ => in.bw.out
     }
@@ -21,7 +21,7 @@ export default function putBits(in: Input): Output {
     const next_cnt = pre_cnt + in.nbits
 
     if (next_cnt >= 32) {
-        const lo = (next_buf & 0xffffffff).try_u32.or_zero
+        const lo: u32 = next_buf & 0xffffffff
 
         return {
             out: pre_out.appendSliceAssumeCapacity(simd.u32ToBytesLe(lo)),
