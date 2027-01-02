@@ -1,22 +1,29 @@
+import { address } from "@/ast/context"
 import { binding, header } from "@/ast/statements"
 import { constant_temp_aux, StatementsKind } from "@/printer/model"
 
+import type { Node } from "@/ast/context"
 import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const children = in.branches.pick("tags", "offsets")
 
+    const addr: Node = match {
+        in.source.by_address => address({ state: in.context, value: in.source.subject }),
+        _ => { id: in.source.subject, state: in.context }
+    }
+
     const subject = binding({
         synthetic: constant_temp_aux,
         table: {
-            ...in.context.statements,
+            ...addr.state.statements,
             ...in.branches,
             tags: [],
             offsets: []
         },
         base: 0,
         name: in.source.name,
-        value: in.source.subject
+        value: addr.id
     })
 
     const root = in.value
@@ -46,7 +53,8 @@ export default function (in: Input): Output {
     }
 
     return {
-        expressions: in.context.expressions,
+        expressions: addr.state.expressions,
+        forms: addr.state.forms,
         extra: in.extra,
         statements: {
             ...subject.table,
@@ -60,6 +68,6 @@ export default function (in: Input): Output {
         children,
         tail: in.tail,
         arms: in.arms,
-        valid: in.context.valid && subject.valid && outer.valid
+        valid: addr.state.valid && subject.valid && outer.valid
     }
 }

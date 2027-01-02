@@ -1,7 +1,11 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { effects } from "@/ast/rows"
+import { empty as emptyExpressions } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+import { readProjections } from "@/ast/log"
+import { addressColumns, effects } from "@/ast/rows"
+import { ExpressionsKind } from "@/printer/model"
 import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { identifierRows as identifier, reference as boundReference } from "../binding"
@@ -16,12 +20,21 @@ export default function evaluateOperand(
 ): { emit: EmitState, operand: Operand } {
     const key = prepared.key
     const reserved = prepared.name
+    const borrow = isAddressable(emit, value)
+
+    const addr_res = match {
+        borrow => emitAddressOf(emit, value),
+        _ => { emit, id: value }
+    }
+
+    const base_emit = addr_res.emit
+    const bound_value = addr_res.id
 
     if (reserved.is_not_null) {
-        const reference = emit.log.expr_count
+        const ident_id = base_emit.log.expr_count
 
         const published = emitPublish({
-            state: emit,
+            state: base_emit,
             publication: {
                 expression: {
                     source: identifier(reserved),
@@ -30,18 +43,16 @@ export default function evaluateOperand(
             }
         })
 
-        return {
-            emit: published.state,
-            operand: {
-                key,
-                name: reserved,
-                value,
-                reference
-            }
-        }
+        return finishOperand(published.state, {
+            key,
+            name: reserved,
+            value: bound_value,
+            root: ident_id,
+            borrow
+        })
     }
 
-    const current = emitOrigin(emit)
+    const current = emitOrigin(base_emit)
     const ref = boundReference(current.pick("expression_base", "serial"))
 
     requireAllocation(ref.valid)
@@ -49,7 +60,7 @@ export default function evaluateOperand(
     const name = ref.name
 
     const published = emitPublish({
-        state: emit,
+        state: base_emit,
         publication: {
             effects: effects([ref.serial, false]),
             expression: {
@@ -59,13 +70,132 @@ export default function evaluateOperand(
         }
     })
 
-    return {
-        emit: published.state,
-        operand: {
-            key,
-            name,
-            value,
-            reference: ref.root
+    return finishOperand(published.state, {
+        key,
+        name,
+        value: bound_value,
+        root: ref.root,
+        borrow
+    })
+}
+
+function finishOperand(
+    emit: EmitState,
+    params: {
+        key: u32,
+        name: u8[],
+        value: u32,
+        root: u32,
+        borrow: bool
+    }
+): { emit: EmitState, operand: Operand } {
+    if (!params.borrow) {
+        return {
+            emit,
+            operand: {
+                key: params.key,
+                name: params.name,
+                value: params.value,
+                reference: params.root
+            }
         }
     }
+
+    const deref = emitDereference(emit, params.root)
+
+    return {
+        emit: deref.emit,
+        operand: {
+            key: params.key,
+            name: params.name,
+            value: params.value,
+            reference: deref.id
+        }
+    }
+}
+
+function emitAddressOf(emit: EmitState, value: u32): { emit: EmitState, id: u32 } {
+    const id = emit.log.expr_count
+
+    const columns = addressColumns({
+        tags: [ExpressionsKind.AddressOf],
+        offsets: [0],
+        field_target: [],
+        field_name: [],
+        address_of: [value]
+    })
+
+    const published = emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: columns.rows,
+                forms: columns.forms,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    })
+
+    return { emit: published.state, id }
+}
+
+function emitDereference(emit: EmitState, target: u32): { emit: EmitState, id: u32 } {
+    const id = emit.log.expr_count
+
+    const published = emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Dereference],
+                    offsets: [0],
+                    dereference: [target]
+                },
+                forms: emptyForms({}),
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    })
+
+    return { emit: published.state, id }
+}
+
+function isAddressable(emit: EmitState, value: u32): bool {
+    const rows = readProjections(emit.log)
+
+    return loop({
+        id: value,
+        steps: 0,
+        done: false,
+        result: false
+    }, {
+        while: state => !state.done && state.steps < 16,
+        next: state => {
+            const index: u64 = state.id
+
+            if (index >= rows.tags.length) {
+                state.done = true
+                state.result = false
+            } else {
+                const kind = rows.tags[index]
+                const offset: u64 = rows.offsets[index]
+
+                if (
+                    - kind == ExpressionsKind.Field
+                    - and offset < rows.field_target.length
+                ) {
+                    state.id = rows.field_target[offset]
+                    state.steps += 1
+                } else {
+                    state.done = true
+                    state.result = (
+                        - kind == ExpressionsKind.Identifier
+                        - or kind == ExpressionsKind.Dereference
+                    )
+                }
+            }
+        },
+        return: state => state.result
+    })
 }

@@ -1,5 +1,7 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const rx = @import("rx");
+const rx_analysis = @import("rx_analysis");
 
 fn analyzeAndEmit(allocator: std.mem.Allocator, source: []const u8) !compiler.zig.Bundle {
     var analysis = try compiler.project.analyze(allocator, &.{
@@ -72,23 +74,6 @@ fn checkBundle(bundle: compiler.zig.Bundle, branch: []const u8, escapes: bool, e
     const slot = std.mem.indexOf(u8, function, "var state_reference_") orelse return error.MissingSlot;
     const decision = std.mem.indexOf(u8, function, branch) orelse return error.MissingBranch;
 
-    if (escapes) {
-        try std.testing.expect(slot < decision);
-        try std.testing.expect(std.mem.indexOf(u8, function[decision..], "var state_reference_") == null);
-    } else {
-        try std.testing.expect(decision < slot);
-        try std.testing.expect(std.mem.indexOf(u8, function[decision..slot], ": {") != null);
-        try std.testing.expect(std.mem.indexOf(u8, function[slot..], "break :") != null);
-    }
-
-    var tmp = std.testing.tmpDir(.{});
-
-    defer tmp.cleanup();
-
-    const dir_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
-
-    defer allocator.free(dir_path);
-
     const runner = try std.fmt.allocPrint(allocator,
         \\const std = @import("std");
         \\const app = @import("application");
@@ -103,6 +88,31 @@ fn checkBundle(bundle: compiler.zig.Bundle, branch: []const u8, escapes: bool, e
     , .{ expected[0], expected[1] });
 
     defer allocator.free(runner);
+
+    if (escapes) {
+        try std.testing.expect(slot < decision);
+        try std.testing.expect(std.mem.indexOf(u8, function[decision..], "var state_reference_") == null);
+    } else {
+        try std.testing.expect(decision < slot);
+        try std.testing.expect(std.mem.indexOf(u8, function[decision..slot], ": {") != null);
+        try std.testing.expect(std.mem.indexOf(u8, function[slot..], "break :") != null);
+    }
+
+    try runBundleModes(bundle, runner);
+}
+
+fn runBundleModes(bundle: compiler.zig.Bundle, runner: []const u8) !void {
+    const allocator = std.testing.allocator;
+
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{bundle.source});
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const dir_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(dir_path);
 
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = runner });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "app.zig", .data = bundle.source });
@@ -127,6 +137,36 @@ fn checkBundle(bundle: compiler.zig.Bundle, branch: []const u8, escapes: bool, e
             return error.ChildProcessFailed;
         }
     }
+}
+
+fn analyzeRxAndEmit(
+    allocator: std.mem.Allocator,
+    rx_src: []const u8,
+    sources: []const compiler.project.Source,
+) !compiler.zig.Bundle {
+    var parsed = try rx.parseXml(allocator, rx_src);
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .node);
+
+    var inferred = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+        .sources = sources,
+    });
+
+    defer inferred.deinit();
+
+    if (inferred.value == .diagnostic) {
+        std.debug.print("unexpected rx diagnostic: {s}\n", .{inferred.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    try std.testing.expect(try compiler.validateIr(allocator, inferred.value.contract.program) == null);
+
+    return try compiler.zig.emitBundle(allocator, inferred.value.contract.program);
 }
 
 test "DX-26 match scopes the result and fallback separately" {
@@ -209,4 +249,220 @@ test "DX-51: both scalar record slots outlive the match arms that construct them
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.types, "big: *const ") != null);
     try checkBundle(bundle, "if (", true, .{ 318, 923 });
+}
+
+test "AR-8: TaggedUnion match binds subject by address without copying union" {
+    const allocator = std.testing.allocator;
+
+    const types_zx =
+        \\export type Frame = { items: u64[], a: u64, b: u64, c: u64, d: u64 }
+        \\
+        \\export enum Choice { Fast, Cold(Frame), Warm({ frame: Frame, tag: u64 }) }
+    ;
+    const score_zx =
+        \\import type { Frame } from "./types"
+        \\
+        \\export type Input = Frame
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a + in.b + in.c + in.d + in.items.length
+        \\}
+    ;
+    const main_rx =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={T.Choice} out={u64} />
+        \\
+        \\    <Switch on={$in}>
+        \\        <Case value={T.Choice.Fast}>
+        \\            <Return value={1} />
+        \\        </Case>
+        \\
+        \\        <Case value={T.Choice.Cold}>
+        \\            <Call fn="score" in={$in.Cold} />
+        \\
+        \\            <Return value={$ctx.score + 10} />
+        \\        </Case>
+        \\
+        \\        <Case value={T.Choice.Warm}>
+        \\            <Call fn="score" in={$in.Warm.frame} />
+        \\
+        \\            <Return value={$ctx.score + $in.Warm.tag} />
+        \\        </Case>
+        \\    </Switch>
+        \\</Module>
+    ;
+
+    const bundle = try analyzeRxAndEmit(allocator, main_rx, &.{
+        .{ .path = "types.zx", .source = types_zx },
+        .{ .path = "score.zx", .source = score_zx },
+    });
+
+    defer bundle.deinit(allocator);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{bundle.source});
+
+    const start = std.mem.indexOf(u8, bundle.source, "fn executeState(") orelse
+        std.mem.indexOf(u8, bundle.source, "fn executeIn(") orelse return error.MissingEntry;
+
+    const entry = bundle.source[start..];
+    const end = std.mem.indexOfPos(u8, entry, 1, "\npub fn ") orelse entry.len;
+    const function = entry[0..end];
+    const borrow_pos = std.mem.indexOf(u8, function, "= &in") orelse return error.MissingPointerBorrow;
+    const switch_pos = std.mem.indexOf(u8, function, "switch (") orelse return error.MissingSwitch;
+
+    try std.testing.expect(borrow_pos < switch_pos);
+
+    const brace_pos = std.mem.indexOfPos(u8, function, switch_pos, "{") orelse return error.MissingSwitchBrace;
+
+    try std.testing.expect(std.mem.indexOf(u8, function[switch_pos..brace_pos], ".*") != null);
+    try std.testing.expect(std.mem.indexOf(u8, function, "= in.*;") == null);
+    try std.testing.expect(std.mem.indexOf(u8, function, "= in;") == null);
+
+    const runner =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\
+        \\test "tagged union switch borrows subject by pointer" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const items = [_]u64{ 7, 8, 9 };
+        \\    const frame: @FieldType(app.Input, "Cold") = .{ .items = &items, .a = 1, .b = 2, .c = 3, .d = 4 };
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 1), try app.execute(&arena, .Fast));
+        \\    try std.testing.expectEqual(@as(u64, 23), try app.execute(&arena, .{ .Cold = frame }));
+        \\    try std.testing.expectEqual(@as(u64, 63), try app.execute(&arena, .{ .Warm = .{ .frame = frame, .tag = 50 } }));
+        \\}
+    ;
+
+    try runBundleModes(bundle, runner);
+}
+
+test "AR-8: nested struct spread borrows source via pointer in initial binding" {
+    const allocator = std.testing.allocator;
+
+    const bundle = try analyzeAndEmit(allocator,
+        \\export type Frame = { items: u64[], a: u64, b: u64, c: u64, d: u64 }
+        \\
+        \\export type Input = { frame: Frame, tag: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return updateFrame(in)
+        \\}
+        \\
+        \\function updateFrame(req: Input): u64 {
+        \\    const updated: Frame = { ...req.frame, a: req.tag + 1 }
+        \\
+        \\    return updated.a + updated.b + updated.c + updated.d + updated.items.length
+        \\}
+    );
+
+    defer bundle.deinit(allocator);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{bundle.source});
+
+    const fn_start = std.mem.indexOf(u8, bundle.source, "fn executeState(") orelse
+        std.mem.indexOf(u8, bundle.source, "fn executeIn(") orelse return error.MissingEntry;
+
+    const fn_rest = bundle.source[fn_start..];
+    const fn_end = std.mem.indexOfPos(u8, fn_rest, 1, "\npub fn ") orelse fn_rest.len;
+    const function = fn_rest[0..fn_end];
+
+    try std.testing.expect(std.mem.indexOf(u8, function, "= &in.frame") != null);
+    try std.testing.expect(std.mem.indexOf(u8, function, "= in.*.frame;") == null);
+    try std.testing.expect(std.mem.indexOf(u8, function, "= in.frame;") == null);
+
+    const runner =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\
+        \\test "nested struct spread borrows source via pointer" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const items = [_]u64{ 7, 8, 9 };
+        \\    const frame: @FieldType(app.Input, "frame") = .{ .items = &items, .a = 10, .b = 2, .c = 3, .d = 4 };
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 112), try app.execute(&arena, .{ .frame = frame, .tag = 99 }));
+        \\}
+    ;
+
+    try runBundleModes(bundle, runner);
+}
+
+test "AR-8: wide struct spread update block borrows source via pointer" {
+    const allocator = std.testing.allocator;
+
+    const bundle = try analyzeAndEmit(allocator,
+        \\export type Frame = {
+        \\    items: u64[],
+        \\    a: u64,
+        \\    b: u64,
+        \\    c: u64,
+        \\    d: u64,
+        \\    e: u64,
+        \\    f: u64,
+        \\    g: u64,
+        \\    h: u64,
+        \\    i: u64
+        \\}
+        \\
+        \\export type Input = { frame: Frame, tag: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const updated: Frame = { ...in.frame, a: in.tag + 1 }
+        \\    const low = updated.a + updated.b + updated.c + updated.d + updated.e
+        \\    const high = updated.f + updated.g + updated.h + updated.i + updated.items.length
+        \\
+        \\    return low + high
+        \\}
+    );
+
+    defer bundle.deinit(allocator);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{bundle.source});
+
+    const fn_start = std.mem.indexOf(u8, bundle.source, "fn executeState(") orelse
+        std.mem.indexOf(u8, bundle.source, "fn executeIn(") orelse return error.MissingEntry;
+
+    const fn_rest = bundle.source[fn_start..];
+    const fn_end = std.mem.indexOfPos(u8, fn_rest, 1, "\npub fn ") orelse fn_rest.len;
+    const function = fn_rest[0..fn_end];
+
+    try std.testing.expect(std.mem.indexOf(u8, function, "= &in.frame") != null);
+    try std.testing.expect(std.mem.indexOf(u8, function, "= in.*.frame;") == null);
+    try std.testing.expect(std.mem.indexOf(u8, function, "= in.frame;") == null);
+
+    const runner =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\
+        \\test "wide struct spread borrows source via pointer" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const items = [_]u64{ 7, 8, 9 };
+        \\    const frame: @FieldType(app.Input, "frame") = .{
+        \\        .items = &items,
+        \\        .a = 10,
+        \\        .b = 2,
+        \\        .c = 3,
+        \\        .d = 4,
+        \\        .e = 5,
+        \\        .f = 6,
+        \\        .g = 7,
+        \\        .h = 8,
+        \\        .i = 9,
+        \\    };
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 147), try app.execute(&arena, .{ .frame = frame, .tag = 99 }));
+        \\}
+    ;
+
+    try runBundleModes(bundle, runner);
 }

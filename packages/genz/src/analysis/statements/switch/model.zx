@@ -1,5 +1,6 @@
 import type { Input as Bases, State as Context } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
+import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Statements } from "@/ast/statements"
 import type { StatementsKind } from "@/printer/model"
 import type { Arms } from "../../match/model"
@@ -18,6 +19,7 @@ export type Cases = {
 export type Input = {
     name: u8[],
     subject: u32,
+    by_address: bool,
     reference: u32,
     selected: bool,
     union_switch: bool,
@@ -65,6 +67,7 @@ export type Item = { state: State, index: u64 }
 
 export type Output = {
     expressions: Expressions,
+    forms: Forms,
     extra: Extra,
     statements: Statements,
     children: Headers,

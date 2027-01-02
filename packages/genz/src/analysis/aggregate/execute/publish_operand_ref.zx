@@ -1,0 +1,113 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { empty as emptyExpressions } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+import { readProjections } from "@/ast/log"
+import { addressColumns } from "@/ast/rows"
+import { ExpressionsKind } from "@/printer/model"
+import { emitPublish } from "@lower_state/emit"
+
+import publishOperand from "./publish_operand"
+
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = { emit: EmitState, value: u32 }
+
+export type Output = {
+    emit: EmitState,
+    root: u32,
+    name: u8[],
+    span: u64
+}
+
+export default function (in: Input): Output {
+    if (!isAddressable(in.emit, in.value)) {
+        return publishOperand(in)
+    }
+
+    const addr_id = in.emit.log.expr_count
+
+    const addr_columns = addressColumns({
+        tags: [ExpressionsKind.AddressOf],
+        offsets: [0],
+        field_target: [],
+        field_name: [],
+        address_of: [in.value]
+    })
+
+    const after_addr = emitPublish({
+        state: in.emit,
+        publication: {
+            expression: {
+                source: addr_columns.rows,
+                forms: addr_columns.forms,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    })
+
+    const bound = publishOperand({ emit: after_addr.state, value: addr_id })
+    const deref_id = bound.emit.log.expr_count
+
+    const after_deref = emitPublish({
+        state: bound.emit,
+        publication: {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Dereference],
+                    offsets: [0],
+                    dereference: [bound.root]
+                },
+                forms: emptyForms({}),
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    })
+
+    return {
+        emit: after_deref.state,
+        root: deref_id,
+        name: bound.name,
+        span: bound.span
+    }
+}
+
+function isAddressable(emit: EmitState, value: u32): bool {
+    const rows = readProjections(emit.log)
+
+    return loop({
+        id: value,
+        steps: 0,
+        done: false,
+        result: false
+    }, {
+        while: state => !state.done && state.steps < 16,
+        next: state => {
+            const index: u64 = state.id
+
+            if (index >= rows.tags.length) {
+                state.done = true
+                state.result = false
+            } else {
+                const kind = rows.tags[index]
+                const offset: u64 = rows.offsets[index]
+
+                if (
+                    - kind == ExpressionsKind.Field
+                    - and offset < rows.field_target.length
+                ) {
+                    state.id = rows.field_target[offset]
+                    state.steps += 1
+                } else {
+                    state.done = true
+                    state.result = (
+                        - kind == ExpressionsKind.Identifier
+                        - or kind == ExpressionsKind.Dereference
+                    )
+                }
+            }
+        },
+        return: state => state.result
+    })
+}

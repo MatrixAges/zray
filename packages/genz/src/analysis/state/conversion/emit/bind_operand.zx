@@ -10,7 +10,7 @@ import publishedRows from "./published_rows"
 
 import type { Body } from "@/ast/body"
 import type { Node } from "@/ast/context"
-import type { Step } from "./model"
+import type { Input as Source, Step } from "./model"
 
 export type Input = { step: Step, value: Node, absent_origin: bool }
 
@@ -70,7 +70,10 @@ export default function (in: Input): Output {
         return { value, body }
     }
 
-    const by_address = mode == Mode.ValueLayout
+    const by_address = (
+        - mode == Mode.ValueLayout
+        - or isAddressableLvalue(source, value, base)
+    )
 
     const operand = match {
         by_address => address({ state: value.state, value: value.id }),
@@ -95,4 +98,90 @@ export default function (in: Input): Output {
         },
         body: bound.body
     }
+}
+
+function isAddressableLvalue(source: Source, value: Node, base: u32): bool {
+    const exprs = value.state.expressions
+    const forms = value.state.forms
+
+    return loop({
+        id: value.id,
+        steps: 0,
+        result: false,
+        done: false
+    }, {
+        while: st => !st.done && st.steps < 16,
+        next: st => {
+            if (st.id >= base) {
+                const idx: u64 = st.id - base
+
+                if (idx >= exprs.tags.length || idx >= exprs.offsets.length) {
+                    st.done = true
+                } else {
+                    const tag = exprs.tags[idx]
+                    const off: u64 = exprs.offsets[idx]
+
+                    if (tag == ExpressionsKind.Identifier) {
+                        st.result = true
+                        st.done = true
+                    } else if (tag == ExpressionsKind.Field) {
+                        if (off < exprs.field_target.length) {
+                            st.id = exprs.field_target[off]
+                            st.steps += 1
+                        } else {
+                            st.done = true
+                        }
+                    } else if (tag == ExpressionsKind.Dereference) {
+                        if (off < exprs.dereference.length) {
+                            st.id = exprs.dereference[off]
+                            st.steps += 1
+                        } else {
+                            st.done = true
+                        }
+                    } else if (tag == ExpressionsKind.OptionalUnwrap) {
+                        if (off < forms.optional_unwrap.length) {
+                            st.id = forms.optional_unwrap[off]
+                            st.steps += 1
+                        } else {
+                            st.done = true
+                        }
+                    } else {
+                        st.done = true
+                    }
+                }
+            } else {
+                const pub = publishedRows([source, st.id])
+                const idx: u64 = st.id
+
+                if (pub.is_null) {
+                    st.done = true
+                } else if (idx >= pub.tags.length || idx >= pub.offsets.length) {
+                    st.done = true
+                } else {
+                    const tag = pub.tags[idx]
+                    const off: u64 = pub.offsets[idx]
+
+                    const hit = (
+                        - tag == ExpressionsKind.Identifier
+                        - or tag == ExpressionsKind.Dereference
+                    )
+
+                    if (hit) {
+                        st.result = true
+                        st.done = true
+                    } else if (tag == ExpressionsKind.Field) {
+                        if (off < pub.field_target.length) {
+                            st.id = pub.field_target[off]
+                            st.steps += 1
+                        } else {
+                            st.done = true
+                        }
+                    } else {
+                        st.done = true
+                    }
+                }
+            }
+        },
+        return: st => st.result
+    })
 }

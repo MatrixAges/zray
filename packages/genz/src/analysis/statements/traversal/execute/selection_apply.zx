@@ -1,11 +1,17 @@
 import { AstPayloadOwnership } from "ast_rows"
+import { ExpressionKind } from "core/expression_table/kinds"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 import { requireAllocation } from "memory"
 
+import { readProjections } from "@/ast/log"
+import { ExpressionsKind } from "@/printer/model"
 import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import switchReference from "../../switch/reference"
 
-import type { OpenSelection, StepInput, StepResult } from "./model"
+import type { EmitState } from "@lower_state/emit"
+import type { Context, OpenSelection, StepInput, StepResult } from "./model"
 
 export default function selectionApply(
     step_input: StepInput,
@@ -16,9 +22,16 @@ export default function selectionApply(
     const { context, state, child, placement } = step
     const { payload, subject: subject_ir, name } = selection
 
+    const by_address = isAddressableUnionSubject(
+        context,
+        emit,
+        subject_ir,
+        subject
+    )
+
     const ref_origin = emitOrigin(emit)
 
-    const ref = switchReference({ name, bases: ref_origin })
+    const ref = switchReference({ name, bases: ref_origin, deref: by_address })
 
     requireAllocation(ref.valid)
 
@@ -45,6 +58,7 @@ export default function selectionApply(
             selection_subjects: state.selection_subjects.with(placement, subject_ir),
             selection_names: state.selection_names.with(placement, name),
             selection_values: state.selection_values.with(placement, subject),
+            selection_by_address: state.selection_by_address.with(placement, by_address),
             selection_references: state.selection_references.with(placement, ref.root),
             selection_fallbacks: state.selection_fallbacks.with(
                 placement,
@@ -52,4 +66,150 @@ export default function selectionApply(
             )
         }
     }
+}
+
+function isAddressableUnionSubject(
+    context: Context,
+    emit: EmitState,
+    subject_ir: u32,
+    subject: u32
+): bool {
+    const subject_idx: u64 = subject_ir
+
+    if (subject_idx >= context.expressions.types.length) {
+        return false
+    }
+
+    const subject_type: u64 = context.expressions.types[subject_idx]
+
+    if (subject_type >= context.types.kinds.length) {
+        return false
+    }
+
+    if (typeKind(context.types.kinds[subject_type]) != Kind.TaggedUnion) {
+        return false
+    }
+
+    if (!isAddressableZigLvalue(emit, subject)) {
+        return false
+    }
+
+    return isImmutableIrRoot(context, emit, subject_ir)
+}
+
+function isAddressableZigLvalue(emit: EmitState, subject: u32): bool {
+    const rows = readProjections(emit.log)
+
+    return loop({
+        id: subject,
+        steps: 0,
+        done: false,
+        result: false
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const idx: u64 = s.id
+
+            if (idx >= rows.tags.length) {
+                s.done = true
+            } else {
+                const kind = rows.tags[idx]
+                const off: u64 = rows.offsets[idx]
+
+                const is_leaf = (
+                    - kind == ExpressionsKind.Identifier
+                    - or kind == ExpressionsKind.Dereference
+                )
+
+                const is_field = (
+                    - kind == ExpressionsKind.Field
+                    - and off < rows.field_target.length
+                )
+
+                if (is_leaf) {
+                    s.done = true
+                    s.result = true
+                } else if (is_field) {
+                    s.id = rows.field_target[off]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.result
+    })
+}
+
+function isImmutableIrRoot(context: Context, emit: EmitState, subject_ir: u32): bool {
+    const exprs = context.expressions
+
+    const root_id = loop({ cur: subject_ir, steps: 0, done: false }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (idx >= exprs.kinds.length) {
+                s.done = true
+            } else {
+                const kind = exprs.kinds[idx]
+
+                const step_lhs = (
+                    - kind == ExpressionKind.Field
+                    - or kind == ExpressionKind.TupleField
+                    - or kind == ExpressionKind.OptionalValue
+                )
+
+                if (step_lhs) {
+                    s.cur = exprs.lhs[idx]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.cur
+    })
+
+    const root_idx: u64 = root_id
+
+    if (
+        - root_idx >= exprs.kinds.length
+        - or exprs.kinds[root_idx] != ExpressionKind.Reference
+    ) {
+        return false
+    }
+
+    const sym: u64 = exprs.lhs[root_idx]
+    const symbols = emit.lower.symbols
+
+    if (sym >= symbols.mutable_symbols.length || symbols.mutable_symbols[sym]) {
+        return false
+    }
+
+    if (
+        - sym < symbols.mut_pointer_symbols.length
+        - and symbols.mut_pointer_symbols[sym]
+    ) {
+        return false
+    }
+
+    if (
+        - sym < symbols.mutated_const_symbols.length
+        - and symbols.mutated_const_symbols[sym]
+    ) {
+        return false
+    }
+
+    if (
+        - sym < symbols.mut_entry_shadows.length
+        - and symbols.mut_entry_shadows[sym].is_not_empty
+    ) {
+        return false
+    }
+
+    return (
+        - sym >= symbols.mut_val_origins.length
+        - or symbols.mut_val_origins[sym].is_empty
+    )
 }
